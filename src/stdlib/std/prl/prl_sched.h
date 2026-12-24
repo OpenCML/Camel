@@ -387,6 +387,16 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
 
     const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
+    /// Runs the pipeline's function value as the entry, with the captures the value carries
+    /// bound into the root frame of the graph it names. `std::prl` as an entry takes this path:
+    /// its bytecode interpreter fills the frame from the value, and a program with a JOIN or a
+    /// keyed repetition falls back to the node VM's same entry. The fill is
+    /// `camel::execute::bindEntryFunctionCaptures`, shared with `std::nvm`, `std::fvm` and
+    /// `std::jit`.
+    const Function *applyWithFunction(
+        const camel::runtime::Program *program, const Function *function,
+        std::ostream &os) override;
+
     ctx::EachFramePool framePool_{1 * camel::core::mm::MB};
     /// The run's worker count, from workerCount; the WorkPool of the chains uses it.
     size_t workers_ = 1;
@@ -520,6 +530,10 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
     // these three names once were -- CAMEL_TF_BYTECODE, CAMEL_TF_LINEAR, CAMEL_TF_DIAG -- are
     // gone: pass settings are pass parameters since the standard library declares them, std.cml.)
     std::unique_ptr<BytecodeHandoff> handoff_;
+    /// The entry function value `applyWithFunction` was asked for, rooted for this run because
+    /// it lives on the heap and moves at safepoints. The root frame's captures are read from
+    /// this root at the fill, never from a pointer kept across a safepoint.
+    std::shared_ptr<camel::core::mm::RootHandle> entryFunctionRoot_;
     /// Compiles every graph reachable from `root` into one image that admits graphs created at run
     /// time, and records the entry of every compiled graph in its plan. On the thread that starts
     /// the run, before any graph is evaluated.

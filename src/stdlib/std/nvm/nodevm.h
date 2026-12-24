@@ -301,7 +301,10 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
     /// Runs `function` -- the pipeline's value, whose graph is the program's root -- as the entry,
     /// with the captures the value carries bound into the graph's closure nodes. This is the
-    /// entry run, so its answer sets the process exit code the way `apply` does.
+    /// entry run, so its answer sets the process exit code the way `apply` does. The value is
+    /// rooted here and read from its root at the fill; the fill is
+    /// `camel::execute::bindEntryFunctionCaptures`, the rule the fast VM and the prl scheduler
+    /// also use (the prl scheduler falls back to this entry for a JOIN or a keyed repetition).
     const Function *applyWithFunction(
         const camel::runtime::Program *program, const Function *function,
         std::ostream &os) override;

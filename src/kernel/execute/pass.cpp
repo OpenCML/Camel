@@ -2580,6 +2580,17 @@ PassRunResult applyRegisteredPass(
     const Function *producedFunction = scheduling != nullptr
                                            ? scheduling->applyFrom(program, entry, os)
                                            : pass->apply(program, os);
+    // Root the function value the pass handed on before anything else can collect: it lives on
+    // the heap, and the program it names stays alive only through it. Every read after this is
+    // through the root.
+    std::shared_ptr<camel::core::mm::RootHandle> functionRoot;
+    if (producedFunction != nullptr) {
+        functionRoot = std::make_shared<camel::core::mm::RootHandle>(
+            camel::core::mm::autoSpace(),
+            const_cast<Function *>(producedFunction),
+            nullptr,
+            "camel.pass.function");
+    }
     if (pass->hasErrorValue()) {
         if (caller != nullptr) {
             caller->failWithErrorValue(pass->errorValue(), pass->errorCause());
@@ -2600,7 +2611,7 @@ PassRunResult applyRegisteredPass(
             return {nullptr, {}, nullptr, true, false};
         }
     }
-    if (producedFunction == nullptr) {
+    if (functionRoot == nullptr) {
         // The one place an empty answer is an answer: an execution pass ran and there is nothing to
         // hand on. Every other empty answer is a failure, and stays one (the field is false).
         return {
@@ -2610,13 +2621,6 @@ PassRunResult applyRegisteredPass(
             true,
             scheduling != nullptr && scheduling->executesTheProgram()};
     }
-    // Root the function value the pass handed on at once: the next safepoint may move it, and the
-    // program it names stays alive only through it.
-    auto functionRoot = std::make_shared<camel::core::mm::RootHandle>(
-        camel::core::mm::autoSpace(),
-        const_cast<Function *>(producedFunction),
-        nullptr,
-        "camel.pass.function");
     const Function *function = functionRoot->getAs<Function>();
     if (function == nullptr || function->program() == nullptr) {
         if (ctx) {
@@ -2658,7 +2662,9 @@ PassRunResult applyRegisteredPass(
         }
     }
     PassRunResult result;
-    result.function     = function;
+    // The boundary checks and the settling can collect and move the value: read it through
+    // the root again before handing the result on.
+    result.function     = functionRoot->getAs<Function>();
     result.functionRoot = std::move(functionRoot);
     result.program      = produced;
     result.changed      = changed;
@@ -2667,10 +2673,12 @@ PassRunResult applyRegisteredPass(
 
 namespace {
 
-/// A function value a pass handed on, rooted for the caller that reads it after the pass.
+/// A function value a pass handed on, held only by its root: the value lives on the heap and
+/// moves at safepoints, so every use reads it from the root at that use instead of keeping a
+/// pointer to where it was first seen.
 struct CarriedFunction {
-    const Function *function = nullptr;
     std::shared_ptr<camel::core::mm::RootHandle> root;
+    const Function *function() const { return root != nullptr ? root->getAs<Function>() : nullptr; }
 };
 
 /// The function value a pass hands on, with the captures the value it was applied to carried
@@ -2680,15 +2688,16 @@ struct CarriedFunction {
 /// is. `keepPreviousOnSameGraph` lets a caller holding the previous value itself receive that
 /// value when the product names the same graph version instead of a rebound copy.
 CarriedFunction carryFunctionCaptures(
-    const Function *previous, CarriedFunction product, bool keepPreviousOnSameGraph) {
-    if (previous == nullptr || product.function == nullptr) {
-        return product;
+    const Function *previous, std::shared_ptr<camel::core::mm::RootHandle> productRoot,
+    bool keepPreviousOnSameGraph) {
+    const Function *produced = productRoot != nullptr ? productRoot->getAs<Function>() : nullptr;
+    if (previous == nullptr || produced == nullptr) {
+        return CarriedFunction{std::move(productRoot)};
     }
-    const Function *produced                      = product.function;
     const camel::runtime::Program *productProgram = produced->program();
     camel::runtime::GCGraph *productGraph         = produced->graph();
     if (productProgram == nullptr || productGraph == nullptr) {
-        return product;
+        return CarriedFunction{std::move(productRoot)};
     }
     const camel::runtime::EnvTable *productTable = productProgram->tableForGraph(productGraph);
     const bool hasOwnCaptures =
@@ -2696,16 +2705,14 @@ CarriedFunction carryFunctionCaptures(
     const bool rewritesTheSameGraph = productGraph != nullptr && previous->graph() != nullptr &&
                                       productGraph->id() == previous->graph()->id();
     if (!rewritesTheSameGraph || hasOwnCaptures) {
-        return product;
+        return CarriedFunction{std::move(productRoot)};
     }
     const auto rootedPrevious = [previous]() {
-        return CarriedFunction{
-            previous,
-            std::make_shared<camel::core::mm::RootHandle>(
-                camel::core::mm::autoSpace(),
-                const_cast<Function *>(previous),
-                nullptr,
-                "camel.pass.result")};
+        return CarriedFunction{std::make_shared<camel::core::mm::RootHandle>(
+            camel::core::mm::autoSpace(),
+            const_cast<Function *>(previous),
+            nullptr,
+            "camel.pass.result")};
     };
     if (keepPreviousOnSameGraph && productGraph == previous->graph()) {
         return rootedPrevious();
@@ -2718,15 +2725,11 @@ CarriedFunction carryFunctionCaptures(
     auto *result = static_cast<Function *>(
         previous->clone(camel::core::mm::autoSpace(), productGraph->funcType(), false));
     result->rebind(productProgram, productGraph, productTable);
-    CarriedFunction answer;
-    answer.function = result;
-    answer.root     = std::make_shared<camel::core::mm::RootHandle>(
+    return CarriedFunction{std::make_shared<camel::core::mm::RootHandle>(
         camel::core::mm::autoSpace(),
         result,
         nullptr,
-        "camel.pass.result");
-    answer.function = answer.root->getAs<Function>();
-    return answer;
+        "camel.pass.result")};
 }
 
 } // namespace
@@ -2754,11 +2757,15 @@ PassRunResult applyRegisteredPass(
     const Function *base = baseRoot->getAs<Function>();
     std::optional<camel::runtime::ProgramHold> closureHold;
     closureHold.emplace(*ctx, ctx->reserveProgram());
+    // Reserving the closure program is a safepoint: read the value through its root again
+    // before it is the subject of the closure, and again after the closure has been built.
+    base = baseRoot->getAs<Function>();
     closureHold->get()->holdClosureOf(*base);
     closureHold->get()->setContext(ctx->handle());
+    base                                 = baseRoot->getAs<Function>();
     const camel::runtime::GCGraph *entry = base->graph();
     PassRunResult run = applyRegisteredPass(closureHold->get(), spec, ctx, os, caller, entry);
-    if (run.function == nullptr) {
+    if (run.functionRoot == nullptr) {
         return run;
     }
     // The pass handed on a function value. A result that names the same function graph (the same
@@ -2766,13 +2773,13 @@ PassRunResult applyRegisteredPass(
     // the function the call named, and the caller's closure is that function's closure; a result
     // that names another graph is another function value, whose own captures are its own. A result
     // that carries a closure of its own is used as it is in either case: replacing its captures
-    // with the caller's would run the wrong values.
+    // with the caller's would run the wrong values. The value is held only by its root: read it
+    // from that root again after the carry has decided.
     const Function *currentBase = baseRoot->getAs<Function>();
-    CarriedFunction carried =
-        carryFunctionCaptures(currentBase, {run.function, std::move(run.functionRoot)}, true);
-    run.function     = carried.function;
+    CarriedFunction carried = carryFunctionCaptures(currentBase, std::move(run.functionRoot), true);
+    run.function            = carried.function();
     run.functionRoot = std::move(carried.root);
-    run.program      = carried.function->program();
+    run.program             = run.function != nullptr ? run.function->program() : nullptr;
     return run;
 }
 
@@ -3036,7 +3043,6 @@ PassApplyResult applyPassesDetailed(
     // program alone is its graph and tables; the captures live only in the value, so the pipeline
     // carries the value itself from the pass that made it to the pass that runs it.
     std::shared_ptr<camel::core::mm::RootHandle> carriedRoot;
-    const Function *carried = nullptr;
     for (const auto &p : passes) {
         if (program == nullptr) {
             return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
@@ -3140,7 +3146,12 @@ PassApplyResult applyPassesDetailed(
             // check.
             GraphIdsHeld given = graphIdsHeld(*program);
             try {
-                const Function *producedFunction = pass->applyWithFunction(program, carried, os);
+                // The other side of the pass can collect: read the carried value from its root
+                // at the call, not from a pointer kept from the previous pass.
+                const Function *carriedFunction =
+                    carriedRoot != nullptr ? carriedRoot->getAs<Function>() : nullptr;
+                const Function *producedFunction =
+                    pass->applyWithFunction(program, carriedFunction, os);
                 // The function value names the program the pass made; the value is rooted here,
                 // before anything can collect, and its program and graph are read through the
                 // root. The value is the pipeline's value from here, and the program it names is
@@ -3156,26 +3167,30 @@ PassApplyResult applyPassesDetailed(
                 }
                 // The captures of a value are its own: a pass that rewrote the same graph and
                 // answered with a value carrying none of them gets the previous value's captures.
-                CarriedFunction next = carryFunctionCaptures(
-                    carried,
-                    {producedFunction, std::move(producedRoot)},
-                    false);
+                const Function *previous =
+                    carriedRoot != nullptr ? carriedRoot->getAs<Function>() : nullptr;
+                CarriedFunction next =
+                    carryFunctionCaptures(previous, std::move(producedRoot), false);
                 // The next pass reads the value's closure as its program: a function that is not
                 // the root of the program it names gets a program made over its closure. The
-                // value itself is kept, so a capture it carries reaches the pass that runs it.
-                const Function *nextFunction               = next.function;
+                // value is held by its root, and read from that root again after the reserve
+                // (a safepoint) and before the closure is built.
                 const camel::runtime::Program *nextProgram = nullptr;
                 std::optional<camel::runtime::ProgramHold> nextHold;
-                if (nextFunction != nullptr) {
-                    const camel::runtime::Program *owner = nextFunction->program();
-                    camel::runtime::GCGraph *graph       = nextFunction->graph();
-                    if (owner != nullptr && graph != nullptr && graph != owner->root()) {
-                        nextHold.emplace(*ctx, ctx->reserveProgram());
-                        nextHold->get()->holdClosureOf(*nextFunction);
-                        nextHold->get()->setContext(ctx->handle());
-                        nextProgram = nextHold->get();
-                    } else {
-                        nextProgram = owner;
+                {
+                    const Function *nextFunction = next.function();
+                    if (nextFunction != nullptr) {
+                        const camel::runtime::Program *owner = nextFunction->program();
+                        camel::runtime::GCGraph *graph       = nextFunction->graph();
+                        if (owner != nullptr && graph != nullptr && graph != owner->root()) {
+                            nextHold.emplace(*ctx, ctx->reserveProgram());
+                            nextFunction = next.function();
+                            nextHold->get()->holdClosureOf(*nextFunction);
+                            nextHold->get()->setContext(ctx->handle());
+                            nextProgram = nextHold->get();
+                        } else {
+                            nextProgram = owner;
+                        }
                     }
                 }
                 programHold = std::move(nextHold);
@@ -3183,7 +3198,6 @@ PassApplyResult applyPassesDetailed(
                     programHold.emplace(*ctx, nextProgram);
                 }
                 program     = nextProgram;
-                carried     = nextFunction;
                 carriedRoot = std::move(next.root);
             } catch (const camel::core::error::Diagnostic &) {
                 // A runtime fault is reported as a Diagnostic, which does not pass through the

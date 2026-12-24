@@ -1050,11 +1050,18 @@ const Function *FastVMSchedPass::applyWithFunction(
     if (function == nullptr) {
         return apply(program, os);
     }
+    // The entry value lives on the heap and every compile and safepoint before the root frame is
+    // filled can move it. Keep its root, and read the value from that root at each use; the
+    // caller's own root ends with this call.
     struct ClearOnExit {
-        const Function **field;
+        std::shared_ptr<camel::core::mm::RootHandle> *field;
         ~ClearOnExit() { *field = nullptr; }
-    } clearOnExit{&entryFunction_};
-    entryFunction_ = function;
+    } clearOnExit{&entryFunctionRoot_};
+    entryFunctionRoot_ = std::make_shared<camel::core::mm::RootHandle>(
+        camel::core::mm::autoSpace(),
+        const_cast<Function *>(function),
+        nullptr,
+        "camel.pass.entry");
     return apply(program, os);
 }
 
@@ -1110,9 +1117,12 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
                 ++nodeVmFallbacks_;
             }
             const camel::runtime::GCGraph *entry = entryGraph_;
-            const Function *entryFunction        = entryFunction_;
             entryGraph_                          = nullptr;
             NodeVMSchedPass fallback(context_);
+            // The fallback's construction can collect; read the entry value from its root
+            // after it, at the call into the node VM.
+            const Function *entryFunction =
+                entryFunctionRoot_ != nullptr ? entryFunctionRoot_->getAs<Function>() : nullptr;
             if (entryFunction != nullptr) {
                 return fallback.applyWithFunction(program, entryFunction, os);
             }
@@ -1169,31 +1179,13 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
 
     // The entry is a function value whose graph captures values where it was written: the root
     // frame reads them from the graph's closure nodes, so they are filled from the value before
-    // the first instruction. A run without a value (the program's own root) has none to fill.
+    // the first instruction. The value is read from its root here, after `precompile` (which can
+    // collect and move it), and the fill rule is the one shared by all four back ends. A run
+    // without a value (the program's own root) has none to fill.
     const auto bindEntryClosure = [this](camel::runtime::GCGraph *graph, Frame *frame) {
-        if (entryFunction_ == nullptr) {
-            return;
-        }
-        const auto closureNodes = graph->closureNodes();
-        if (closureNodes.empty()) {
-            return;
-        }
-        const ::Tuple *closure = entryFunction_->tuple();
-        GUARD(
-            closure != nullptr,
-            std::format("FastVM entry function '{}' has no closure tuple.", graph->name()));
-        GUARD(
-            closure->size() == closureNodes.size(),
-            std::format(
-                "FastVM entry function closure-arity mismatch for graph '{}': expected {}, got {}.",
-                graph->name(),
-                closureNodes.size(),
-                closure->size()));
-        for (size_t i = 0; i < closureNodes.size(); ++i) {
-            const auto *port = graph->node(closureNodes[i]);
-            GUARD(port != nullptr, "FastVM entry function closure port is null.");
-            frame->set(port->dataIndex, closure->get<slot_t>(i));
-        }
+        const Function *entry =
+            entryFunctionRoot_ != nullptr ? entryFunctionRoot_->getAs<Function>() : nullptr;
+        camel::execute::bindEntryFunctionCaptures(entry, *graph, *frame);
     };
 
     stackDepth_  = 0;

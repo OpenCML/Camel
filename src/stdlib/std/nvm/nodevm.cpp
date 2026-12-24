@@ -2476,7 +2476,18 @@ const Function *NodeVMSchedPass::applyFrom(
 
 const Function *NodeVMSchedPass::applyWithFunction(
     const camel::runtime::Program *program, const Function *function, std::ostream &os) {
-    auto *graph = function != nullptr ? function->graph() : program->root();
+    // The value is held by a root for this entry: it lives on the heap and can move while the
+    // run scope and the root frame are prepared, before the captures are read. The graph it
+    // names is in graph space and does not move.
+    std::shared_ptr<camel::core::mm::RootHandle> entryRoot;
+    if (function != nullptr) {
+        entryRoot = std::make_shared<camel::core::mm::RootHandle>(
+            camel::core::mm::autoSpace(),
+            const_cast<Function *>(function),
+            nullptr,
+            "camel.pass.entry");
+    }
+    auto *graph = entryRoot != nullptr ? entryRoot->getAs<Function>()->graph() : program->root();
     (void)os;
     GUARD(graph != nullptr, "NodeVM requires a non-null runtime root graph.");
     if (camel::profile::enabled()) {
@@ -2485,29 +2496,12 @@ const Function *NodeVMSchedPass::applyWithFunction(
     camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
     camel::execute::RunScope runScope(programs_, *context_, program);
     Frame *rootFrame = framePool_.acquire(graph->frameLayout());
-    if (function != nullptr) {
+    if (entryRoot != nullptr) {
         // The body reads what it captured where it was written from the graph's closure nodes;
-        // only the holder of the function value knows those values, so they are filled here.
-        const auto closureNodes = graph->closureNodes();
-        if (!closureNodes.empty()) {
-            const ::Tuple *closure = function->tuple();
-            GUARD(
-                closure != nullptr,
-                std::format("NodeVM entry function '{}' has no closure tuple.", graph->name()));
-            GUARD(
-                closure->size() == closureNodes.size(),
-                std::format(
-                    "NodeVM entry function closure-arity mismatch for graph '{}': expected {}, "
-                    "got {}.",
-                    graph->name(),
-                    closureNodes.size(),
-                    closure->size()));
-            for (size_t i = 0; i < closureNodes.size(); ++i) {
-                const auto *port = graph->node(closureNodes[i]);
-                GUARD(port != nullptr, "NodeVM entry function closure port is null.");
-                rootFrame->set(port->dataIndex, closure->get<slot_t>(i));
-            }
-        }
+        // only the holder of the function value knows those values, so they are filled here,
+        // through the one rule every entry back end shares. The value is read from its root at
+        // the fill, after the frame is acquired.
+        camel::execute::bindEntryFunctionCaptures(entryRoot->getAs<Function>(), *graph, *rootFrame);
     }
     slot_t result = call(graph, rootFrame, program, true);
     context_->captureProcessExitCode(graph, result);

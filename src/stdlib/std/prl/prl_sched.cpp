@@ -435,6 +435,26 @@ void PrlSchedPass::dropFreedGraphs() {
     freedGraphs_->settled();
 }
 
+const Function *PrlSchedPass::applyWithFunction(
+    const camel::runtime::Program *program, const Function *function, std::ostream &os) {
+    if (function == nullptr) {
+        return apply(program, os);
+    }
+    // The value lives on the heap and can move while the run is prepared; keep its root and
+    // read the entry value through that root at the fill. The caller's own root ends with this
+    // call.
+    struct ClearOnExit {
+        std::shared_ptr<camel::core::mm::RootHandle> *field;
+        ~ClearOnExit() { *field = nullptr; }
+    } clearOnExit{&entryFunctionRoot_};
+    entryFunctionRoot_ = std::make_shared<camel::core::mm::RootHandle>(
+        camel::core::mm::autoSpace(),
+        const_cast<Function *>(function),
+        nullptr,
+        "camel.pass.entry");
+    return apply(program, os);
+}
+
 const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     GUARD(graph != nullptr, "The prl scheduler requires a non-null runtime root graph.");
@@ -469,7 +489,12 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
         }
         if (hasJoin || hasKeyedEach) {
             NodeVMSchedPass fallback(context_);
-            return fallback.apply(program, os);
+            // The fallback's construction can collect; read the entry value from its root
+            // after it, at the call into the node VM.
+            const Function *entryFunction =
+                entryFunctionRoot_ != nullptr ? entryFunctionRoot_->getAs<Function>() : nullptr;
+            return entryFunction != nullptr ? fallback.applyWithFunction(program, entryFunction, os)
+                                            : fallback.apply(program, os);
         }
     }
     // Every stream producer this run opens is a segment with a bounded queue between it and the
@@ -586,11 +611,15 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
             // parallelise runs as bytecode from here.
             const camel::profile::counters::BusyScope busy;
             GcRegion region;
-            result = callGraph(
-                graph,
-                region,
-                [](Frame *) {},
-                /*allowWait=*/workers_ == 1);
+            // The entry function value's captures are filled by the same rule the other back
+            // ends use, reading the value through its root at the fill; the root frame belongs
+            // to the interpreter and is available here.
+            const auto fillEntry = [this, graph](Frame *frame) {
+                const Function *entry =
+                    entryFunctionRoot_ != nullptr ? entryFunctionRoot_->getAs<Function>() : nullptr;
+                camel::execute::bindEntryFunctionCaptures(entry, *graph, *frame);
+            };
+            result = callGraph(graph, region, fillEntry, /*allowWait=*/workers_ == 1);
         }
         context_->captureProcessExitCode(graph, result);
     } catch (Diagnostic &fault) {

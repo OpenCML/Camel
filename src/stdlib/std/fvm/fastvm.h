@@ -354,10 +354,12 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// The graph `applyFrom` was asked for, read and cleared by `apply`: the entry graph of this
     /// run, and nullptr when the run starts at the program's own entry.
     const camel::runtime::GCGraph *entryGraph_ = nullptr;
-    /// The function value `applyWithFunction` was asked for: the entry function of this run,
-    /// read by `apply` to bind the captures into its graph's closure nodes, and nullptr when the
-    /// run has only the program's root. The caller holds the value rooted for the run's length.
-    const Function *entryFunction_ = nullptr;
+    /// The function value `applyWithFunction` was asked for: the entry function of this run, held
+    /// by a root because it lives on the heap and moves at safepoints. Every read of the entry
+    /// value goes through this root, after the compile that can collect. Null when the run has
+    /// only the program's root. `std::jit` is this same pass with the JIT switched on and takes
+    /// the same entry path, including this root.
+    std::shared_ptr<camel::core::mm::RootHandle> entryFunctionRoot_;
 
   public:
     /// are keyed by a graph address, and the space may hand that address to the next graph it
@@ -756,7 +758,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
     /// Runs `function` -- the pipeline's value, whose graph is the program's root -- as the entry,
     /// with the captures the value carries bound into the graph's closure nodes. This is the
-    /// entry run, so its answer sets the process exit code the way `apply` does.
+    /// entry run, so its answer sets the process exit code the way `apply` does. `std::jit` is
+    /// this pass with the JIT switched on, so both front ends take this entry and the same
+    /// capture binding.
     const Function *applyWithFunction(
         const camel::runtime::Program *program, const Function *function,
         std::ostream &os) override;
