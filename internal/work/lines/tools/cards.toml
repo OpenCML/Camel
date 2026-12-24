@@ -12,3 +12,8 @@ done = "半页规格先给决策者过；工具并入现有清理/监督链路�
 id = "C-1216-605"
 do = "D-1224-115 四：测试/工具建临时目录统一走脚本库一个函数，退出（含失败）自动删、留现场显式开关；先改该单所点六个 .test.mjs，补全 work、check-process-traces，再查其余 mkdtempSync。"
 done = "统一函数在 scripts/lib 落地、退出（含失败）也删（留现场显式开关）；8 个测试文件切换并各有失败路径自测；其余 mkdtempSync 清点完（改/列）；guards/AST/traces；规则 29 不涉。"
+
+[[card]]
+id = "C-1216-611"
+do = "C-529 窗口（一行级）：test/tools/unitcache/main.cpp:1673-1677 同一 check 调用里先拼消息后填 why，Windows 打出空串；把 containerWouldBeReadBack 提到拼消息前。"
+done = "Windows 自检消息含 the imports 指纹句；C-529 四例转绿；点名读数、guards/AST/traces。"
