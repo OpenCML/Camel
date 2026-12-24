@@ -110,3 +110,9 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 
 ### 2026-12-24T21:18 1224-26 批落 177ab30b5a
 - C-600（ed98007abc0b）、C-565（9418b107b240）、C-611（078a7c015e46）落。C-600 已关（D-140 ASan 那遍另留 **C-1216-627**，仍开，不随 C-600 消失；loop-delivery 跑 36d8 vs 707bbe4b9b）。C-565 已关。
+
+### 2026-12-24T21:46 C-627 交回：batch_norm prl ASan 40×2 两树皆 0/40
+- 36d8（C-600 枝）ASan 构建 `20261224_211001_59504_ily0` exit 0、build 229.5 s、`36d8cb1ffd (clean)`；直跑 `-t4` 20/20、`-t8` 20/20，四组检索（heap-use-after-free / ERROR: AddressSanitizer / still unjoined / unaligned fastbin|malloc_consolidate）无文件。
+- 707b（集成尖，起跑时固定；21:19 起跑前尖已到 177ab30b5a 含 C-600，按令钉落点前 `707bbe4b9b`）ASan 构建 `20261224_211916_38672_1y1z` exit 0、build 341.9 s、`707bbe4b9b (clean)`；`-t4` 20/20、`-t8` 20/20、同四组无文件。
+- 两树同用 `/home/zjwei/retained/outline-id-free-3548655410/sanitize-address`；`--version` 36d8=`…145_11433_g36d8cb1ffd`、707b=`…145_11465_g707bbe4b9b`；ldd 无 libasan、strings 有 `__asan_report_*`（静态链接）；ASAN_OPTIONS=`detect_leaks=0:symbolize=1:halt_on_error=1`。
+- 结论：348 未再现 ＋ 两树 ASan 40×2 皆 0 → D-140 的 ASan 那遍完结、无真崩不开卡；C-627 关（记录提交 6c21… 后的 docs 落点）。C-629（ChainScope 计数+drain 分路，2d44b08766）继续。
