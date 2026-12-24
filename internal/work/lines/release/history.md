@@ -119,3 +119,6 @@
 - **C-688**：改 append 期望前先把规范行（原文/新文/依据/是否放宽）发 DM 看，等点头再改；C-689 照常。**C-694**：先证 3967 give 行是哪个值（pre-guard），别名则列全行再按 D-1225-58 以证据改。**C-548 抽查收**。
 - **C-609 关**（1224-42 落 `d60246a2d4`）：no compile（42 文件）；点名 136/136 PASS；`-Changed`（对 348 表）14 旧红 + NEW=1 node_kinds（C-698 基漂移，落点后清）；compile/rulesets+smoke 125/73/0/52；known_fail 3→2；126 断言未改；规则 29/30 齐。C-691 交回（`5efbc20c7d`，1 文件 plan toml）排 1224-45；**C-704 新开**（opt::cse 后程序内图版本仍带 writings，C-691 观察）。**C-685 do 修到 200 字**（加 C-704 时被卡面长度挡）。
 - **351 起批条件（D-1225-62 四）**：350 已过（promotion 349），**等 C-700、C-694、C-633 落两件再起 351**（现尖上）；C-548/C-609 已落，C-690 在 C-681 后。
+## 2026-12-25T07:30+08:00 1224-45 C-681 落 `b8ce953d08`（关）
+- 1224-45 落 `b8ce953d08`（parents `9894fc8303` + `9e3f650628`；`5ad9f03a34` 祖先 yes；基 7a4ecba72f51；no compile 2 文件：`camel-remote.ps1` + args 自测；guards 0 above；moved-entries 9026→9026）。交回：fast-lane watcher 检出（`camel-fast-lane.json` 的 seat）上拒 plan/check/record/bypass 运行；merge/promote `-Reserved` 豁免两种活（`-Build release -RunCamel`、`-NoBuild -Check host-slots` 实跑各 exit 0）；拒绝语 `use your own worktree for this run: …`；自测 181/0；规则 29 无期望改动。**座位后续用新 `camel-remote.ps1`**；宿主 camel-run/host-slots 未动无需 install。C-681 关。
+- 下一步：seat-2 等 C-692 换底读数（本地 `8059ca96b5d9`）→ 1224-46；C-685 第一段 `d14fb58c34` → 1224-47（起前核换底）；C-693 换底 `0c5ddc7c60` 读数中 → 1224-48。
