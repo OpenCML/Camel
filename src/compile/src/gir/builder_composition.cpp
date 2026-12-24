@@ -130,11 +130,6 @@ Builder::buildComposition(const GCT::node_ptr_t &gct, Type *expected, bool inter
     return buildCompositionWith(gct, lhs, rhs, intervalOnly, intervalOnly ? ".." : "<>");
 }
 
-bool Builder::isIntervalExpr(const GCT::node_ptr_t &expr) {
-    return expr != nullptr && expr->size() == 3 && expr->at(0)->type() == GCT::NodeKind::DREF &&
-           expr->at(0)->name() == camel::core::kCompositionCall;
-}
-
 node_handle_t Builder::buildCompositionWith(
     const GCT::node_ptr_t &gct, node_handle_t lhs, node_handle_t rhs, bool intervalOnly,
     std::string_view opText) {
