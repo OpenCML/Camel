@@ -699,7 +699,10 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
             found->program,
             found->graph,
             noClosure,
-            camel::core::mm::autoSpace());
+            camel::core::mm::autoSpace(),
+            found->program->tableForGraph(found->graph) != nullptr
+                ? found->program->tableForGraph(found->graph)
+                : found->program->rootTable());
         PassFunction argument;
         argument.name = written;
         argument.value = camel::core::rtdata::toSlot(value);
@@ -1143,7 +1146,12 @@ const Function *passResultFunction(const camel::runtime::Program *program) {
     // The function value is made in the auto space while nothing may collect: the program it names
     // is read by the creation, and the caller roots the value before the next safepoint.
     const camel::core::mm::NoCollectionScope noCollection;
-    return ::Function::create(program, program->root(), noClosure, camel::core::mm::autoSpace());
+    return ::Function::create(
+        program,
+        program->root(),
+        noClosure,
+        camel::core::mm::autoSpace(),
+        program->rootTable());
 }
 
 namespace camel::execute {

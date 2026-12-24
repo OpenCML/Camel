@@ -263,9 +263,10 @@ class EncodeSession {
         graph_ptr_t rootGraph, camel::runtime::Program &program,
         camel::runtime::GraphIdAllocator *freshIds,
         const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
-        const std::vector<graph_ptr_t> *extraRoots)
+        const std::vector<graph_ptr_t> *extraRoots, const camel::runtime::EnvTable *functionTable)
         : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds),
-          directCalleeKeys_(directCalleeKeys), extraRoots_(extraRoots) {}
+          directCalleeKeys_(directCalleeKeys), extraRoots_(extraRoots),
+          functionTable_(functionTable) {}
 
     void run() {
         GUARD(rootGraph_ != nullptr, "Cannot encode a null compile graph.");
@@ -727,7 +728,8 @@ class EncodeSession {
                 &program_,
                 prepared->runtime,
                 funcObj->tupleType(),
-                programStaticValues());
+                programStaticValues(),
+                functionTable_);
             objectCache.emplace(object, runtimeFunc);
             if (::Tuple *closure = funcObj->tuple()) {
                 ::Tuple *runtimeClosure             = runtimeFunc->tuple();
@@ -1013,6 +1015,10 @@ class EncodeSession {
     camel::runtime::GraphIdAllocator *freshIds_;
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys_;
     const std::vector<graph_ptr_t> *extraRoots_;
+    /// The table every function value this encode makes resolves its names in, when the program
+    /// being encoded is one module's own (a rule instance): the program has no table set of its
+    /// own yet, so the caller names the module's table.
+    const camel::runtime::EnvTable *functionTable_;
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
     std::unordered_map<runtime::GraphId, PreparedGraph *> preparedById_;
@@ -1029,8 +1035,8 @@ void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     camel::runtime::GraphIdAllocator *freshIds,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
-    const std::vector<graph_ptr_t> &extraRoots) {
-    EncodeSession(rootGraph, program, freshIds, directCalleeKeys, &extraRoots).run();
+    const std::vector<graph_ptr_t> &extraRoots, const camel::runtime::EnvTable *functionTable) {
+    EncodeSession(rootGraph, program, freshIds, directCalleeKeys, &extraRoots, functionTable).run();
     CAMEL_LOG_INFO_S(
         "GIREncode",
         "Encoded runtime root '{}' with {} runtime graphs.",

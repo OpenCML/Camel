@@ -3,6 +3,7 @@
 
 #include "vmap.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/reachable.h"
 #include "reinterp_walk.h"
 
 #include "camel/graph/graph_view.h"
@@ -716,8 +717,14 @@ class VmapHost final : public WalkHost {
             return rt::kInvalidNodeRef;
         }
         const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
-        auto *functionValue =
-            ::Function::create(entry->instances[at].program, callee, closureType, mm::autoSpace());
+        auto *functionValue     = ::Function::create(
+            entry->instances[at].program,
+            callee,
+            closureType,
+            mm::autoSpace(),
+            entry->instances[at].program->tableForGraph(callee) != nullptr
+                ? entry->instances[at].program->tableForGraph(callee)
+                : tableReachedByGraph(*entry->instances[at].program, callee));
         if (functionValue == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -809,8 +816,14 @@ class VmapHost final : public WalkHost {
             return rt::kInvalidNodeRef;
         }
         const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
-        auto *functionValue =
-            ::Function::create(entry->instances[at].program, callee, closureType, mm::autoSpace());
+        auto *functionValue     = ::Function::create(
+            entry->instances[at].program,
+            callee,
+            closureType,
+            mm::autoSpace(),
+            entry->instances[at].program->tableForGraph(callee) != nullptr
+                ? entry->instances[at].program->tableForGraph(callee)
+                : tableReachedByGraph(*entry->instances[at].program, callee));
         if (functionValue == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;

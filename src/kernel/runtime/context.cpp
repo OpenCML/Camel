@@ -1376,6 +1376,10 @@ const camel::runtime::Program *Context::entryProgram() {
     return runtimeGraphMgr_->entry() ? runtimeGraphMgr_->entry() : loadEntryProgram();
 }
 
+const camel::runtime::Program *Context::entryProgramIfLoaded() const {
+    return runtimeGraphMgr_ != nullptr ? runtimeGraphMgr_->entry() : nullptr;
+}
+
 const camel::runtime::Program *Context::loadEntryProgram() {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->clear();

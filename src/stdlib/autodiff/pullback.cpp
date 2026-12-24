@@ -38,6 +38,7 @@
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/reachable.h"
 #include "camel/utils/type.h"
 // The two payload readings that answer both spellings of a construction and of a member read
 // (`camel/runtime/node_operator_view.h`): a node built as one kind says it in its body, and the
@@ -1121,7 +1122,19 @@ class ForwardRewrite {
         if (target == nullptr) {
             return nullptr;
         }
-        return ::Function::create(program, target, target->closureTupleType(), mm::autoSpace());
+        const camel::runtime::EnvTable *table = program->tableForGraph(target);
+        if (table == nullptr) {
+            table = camel::runtime::tableReachedByGraph(*program, target);
+        }
+        if (table == nullptr && target == program->root()) {
+            table = program->rootTable();
+        }
+        return ::Function::create(
+            program,
+            target,
+            target->closureTupleType(),
+            mm::autoSpace(),
+            table);
     }
 
     ::Function *evidentFunction(gc_node_ref_t node) const {
@@ -5630,11 +5643,19 @@ GCGraph *Engine::gradientFromRule(
         // gradient from the body. A function value that carries no captured values is called with
         // the arguments the gradient function received: its `with` arguments are the call's `with`
         // arguments (after the callee, as a call writes them) and its ordinary ones are the call's.
+        const camel::runtime::EnvTable *primalTable = group_.program()->tableForGraph(function);
+        if (primalTable == nullptr) {
+            primalTable = camel::runtime::tableReachedByGraph(*group_.program(), function);
+        }
+        if (primalTable == nullptr && function == group_.program()->root()) {
+            primalTable = group_.program()->rootTable();
+        }
         ::Function *const primal = ::Function::create(
             group_.program(),
             function,
             TupleType::create(std::vector<Type *>{}),
-            mm::autoSpace());
+            mm::autoSpace(),
+            primalTable);
         const gc_node_ref_t primalNode =
             draft.materializeStaticValue(toSlot<::Function *>(primal), type);
         std::vector<gc_node_ref_t> callWith{primalNode};

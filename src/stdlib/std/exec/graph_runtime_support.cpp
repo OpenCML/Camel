@@ -17,6 +17,7 @@
 #include "camel/runtime/call_handoff.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/reachable.h"
 #include "camel/runtime/region_roots.h"
 
 #include "camel/core/rtdata/array.h"
@@ -1732,11 +1733,20 @@ Function *makeBoundFunction(
     const BindTarget &target, std::span<const slot_t> values,
     camel::core::context::Frame *rootFrame, camel::runtime::gc_data_idx_t rootSlot) {
     auto *targetGraph = target.program != nullptr ? target.program->graph(target.graph) : nullptr;
-    auto *function    = Function::create(
+    const camel::runtime::EnvTable *table =
+        target.program != nullptr ? target.program->tableForGraph(targetGraph) : nullptr;
+    if (table == nullptr && target.program != nullptr) {
+        table = camel::runtime::tableReachedByGraph(*target.program, targetGraph);
+    }
+    if (table == nullptr && target.program != nullptr && targetGraph == target.program->root()) {
+        table = target.program->rootTable();
+    }
+    auto *function = Function::create(
         target.program,
         targetGraph,
         target.closureType,
-        camel::core::mm::autoSpace());
+        camel::core::mm::autoSpace(),
+        table);
     GUARD(function != nullptr, "a bind's function value is null.");
     if (rootFrame != nullptr && rootSlot != 0) {
         rootFrame->set(rootSlot, camel::core::rtdata::toSlot(function));

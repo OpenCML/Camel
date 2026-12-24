@@ -10,6 +10,8 @@
 #include "camel/core/mm.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
+#include "camel/runtime/reachable.h"
 
 namespace camel::autodiff {
 
@@ -29,7 +31,17 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
     // A rule is a function of the program, not a closure: an empty closure layout.
     auto *closure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
-    return ::Function::create(program, ruleGraph, closure, camel::core::mm::autoSpace());
+    const camel::runtime::EnvTable *table = program->tableForGraph(graph);
+    if (table == nullptr) {
+        table = program->tableForGraph(ruleGraph);
+    }
+    if (table == nullptr) {
+        table = camel::runtime::tableReachedByGraph(*program, graph);
+    }
+    if (table == nullptr && graph == program->root()) {
+        table = program->rootTable();
+    }
+    return ::Function::create(program, ruleGraph, closure, camel::core::mm::autoSpace(), table);
 }
 
 ::Function *ruleOf(const ::Function *function) {
@@ -45,11 +57,28 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
     // one the value keeps, and the value's tables are the ones its by-name calls resolve in.
     auto *closureType =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
+    const camel::runtime::EnvTable *table =
+        closure.program()->tableForGraph(graph->ruleGraphs().front());
+    if (table == nullptr) {
+        table = closure.program()->tableForGraph(graph);
+    }
+    if (table == nullptr && function->envTable() != nullptr &&
+        closure.program()->envTables() != nullptr) {
+        table = closure.program()->envTables()->table(function->envTable()->moduleKey());
+    }
+    if (table == nullptr) {
+        table =
+            camel::runtime::tableReachedByGraph(*closure.program(), graph->ruleGraphs().front());
+    }
+    if (table == nullptr && graph == closure.program()->root()) {
+        table = closure.program()->rootTable();
+    }
     return ::Function::create(
         closure.program(),
         graph->ruleGraphs().front(),
         closureType,
-        camel::core::mm::autoSpace());
+        camel::core::mm::autoSpace(),
+        table);
 }
 
 } // namespace camel::autodiff

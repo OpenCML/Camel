@@ -407,6 +407,9 @@ class Context : public std::enable_shared_from_this<Context> {
     /// of a pipeline and is never replaced: a rewrite or a pass that follows returns a program of
     /// its own and nothing publishes it here.
     const camel::runtime::Program *entryProgram();
+    /// The entry program when the context has one already, without loading it: null while the
+    /// entry module is still being compiled, and in a context that never loads one.
+    const camel::runtime::Program *entryProgramIfLoaded() const;
     /// Encodes the main module's graphs into the program `entryProgram` hands out.
     const camel::runtime::Program *loadEntryProgram();
     /// A new, empty Program owned by the context, for whoever builds one.
