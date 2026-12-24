@@ -105,7 +105,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
         size_t constantBudgetBytes, bool safeFp, bool reportCalls)
         : RuntimeGraphRewritePass(context), preferred_(std::move(preferred)),
           constantBudgetBytes_(constantBudgetBytes), safeFp_(safeFp), reportCalls_(reportCalls) {}
-    const runtime::Program *apply(const runtime::Program *program, std::ostream &out) override {
+    const Function *apply(const runtime::Program *program, std::ostream &out) override {
         // A `#on(tiles::gpu(0))` scope's gradient is not expanded here: `grad` and `with_grad` are
         // macro operators, and the pass that builds their derived graph ahead of time is
         // `std::macro` (design principles 8), which the pipeline writes before this one. This pass
@@ -202,7 +202,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
                 *compiled,
                 core::OperatorTable::instance().intern(preferred_.executeUri),
                 out);
-        return compiled;
+        return passResultFunction(compiled);
     }
 };
 } // namespace

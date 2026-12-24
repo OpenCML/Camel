@@ -34,6 +34,5 @@ inline constexpr const char *kInterleaveLoopRangeTestPass = "test:interleave_loo
 class InterleaveLoopRangeTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

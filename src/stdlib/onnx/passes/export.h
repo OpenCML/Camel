@@ -47,8 +47,7 @@ class OnnxExportPass : public GraphTranslatePass {
         : GraphTranslatePass(ctx), out_(std::move(out)), trace_(trace), dump_(dump),
           prepStats_(prepStats), target_(std::move(target)) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     std::string out_; // the parameter `out`; empty: not given

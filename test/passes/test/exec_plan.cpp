@@ -21,8 +21,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph_walk.h"
 
-const camel::runtime::Program *
-ExecPlanTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ExecPlanTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     // The graphs the entry runs: a declaration no live node uses is not run, and `std::stats`
     // counts the same closure in the same run.
@@ -71,7 +70,7 @@ ExecPlanTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                << " members " << members << " in-plan " << laid << "\n";
         }
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

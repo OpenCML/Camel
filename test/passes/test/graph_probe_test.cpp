@@ -37,13 +37,12 @@ class HandleProbePass final : public GraphIRPass {
   public:
     explicit HandleProbePass(const camel::core::context::context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         const camel::runtime::GCGraph *graph =
             program != nullptr ? program->root() : nullptr;
         if (graph == nullptr) {
             os << "HANDLE_PROBE no root graph\n";
-            return program;
+            return passResultFunction(program);
         }
         // The control: node 0 of a graph that has it is a handle the program can name.
         Handle *named = Handle::create(
@@ -68,7 +67,7 @@ class HandleProbePass final : public GraphIRPass {
         const uint32_t missingRegion = graph->nodeRegion(missing);
         os << "REGION_PROBE answered the body for a node that is not there: " << missingRegion
            << "\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 

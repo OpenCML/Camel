@@ -64,8 +64,7 @@ class PassParamsTestPass final : public GraphIRPass {
         const context_ptr_t &ctx, const PassArgs &args, std::vector<PassParam> declared)
         : GraphIRPass(ctx), args_(args), declared_(std::move(declared)) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         os << "test::params";
         for (const auto &p : declared_) {
             os << ' ' << p.name << '=';
@@ -104,7 +103,7 @@ class PassParamsTestPass final : public GraphIRPass {
             os << (args_.given(p.name) ? " (given)" : " (default)");
         }
         os << std::format(" declared={}\n", declared_.size());
-        return program;
+        return passResultFunction(program);
     }
 
   private:
@@ -127,8 +126,7 @@ class DeclaredParamsTestPass final : public GraphIRPass {
     DeclaredParamsTestPass(const context_ptr_t &ctx, const PassArgs &args)
         : GraphIRPass(ctx), args_(args) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         const std::vector<std::string> names = args_.names();
         os << "test::declared";
         for (const auto &name : names) {
@@ -144,7 +142,7 @@ class DeclaredParamsTestPass final : public GraphIRPass {
             os << (args_.given(name) ? " (given)" : " (default)");
         }
         os << std::format(" declared={}\n", names.size());
-        return program;
+        return passResultFunction(program);
     }
 
   private:
@@ -174,12 +172,11 @@ class InvokeTwiceTestPass final : public GraphIRPass {
   public:
     explicit InvokeTwiceTestPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         // A rewrite pass is applied once per graph of the program, and what this pass has to say is
         // about the entry graph alone: the first application is where it says it.
         if (reported_) {
-            return program;
+            return passResultFunction(program);
         }
         reported_           = true;
         auto vm             = std::make_shared<FastVMSchedPass>(context_);
@@ -205,7 +202,7 @@ class InvokeTwiceTestPass final : public GraphIRPass {
                     reused));
         }
         (void)os;
-        return program;
+        return passResultFunction(program);
     }
 
   private:

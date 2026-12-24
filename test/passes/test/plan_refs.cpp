@@ -65,8 +65,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/graph/oper_shape.h"
 
-const camel::runtime::Program *
-PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     for (auto *graph : program->graphs()) {
         if (!graph->hasNodePayload()) {
@@ -225,7 +224,7 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         os << "PLAN_REF_MARKED " << name << " marked " << marked << " with-give " << withGive
            << "\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

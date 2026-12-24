@@ -51,8 +51,7 @@ class ProfilePass : public RuntimeGraphRewritePass {
         bool opStats, bool variantTrace, bool blockTrace, bool commitCheckCounts,
         bool liveVersionHolders);
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     /// One hint per LOOP node of a reachable graph: what its body is, and why it stays on the

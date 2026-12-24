@@ -10,6 +10,6 @@ class GraphTranslatePass : public GraphIRPass {
     GraphTranslatePass(const camel::core::context::context_ptr_t &ctx) : GraphIRPass(ctx) {};
     virtual ~GraphTranslatePass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override = 0;
 };

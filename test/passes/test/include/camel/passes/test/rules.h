@@ -11,16 +11,14 @@ inline constexpr const char *kRulesGreedyTestPass = "test:rules_greedy";
 class RulesTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
     bool acceptsWritings() const override { return true; }
 };
 /* The same rules applied one way, in place (DraftWritings::rewrite). */
 class RulesGreedyTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /* Test-only: the savepoint of a draft. A rewrite that fails partway leaves the draft as it found
@@ -31,6 +29,5 @@ inline constexpr const char *kSavepointTestPass = "test:savepoint";
 class SavepointTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

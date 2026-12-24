@@ -91,8 +91,7 @@ size_t countContextRootSets() {
 
 } // namespace
 
-const camel::runtime::Program *
-ContextLifetimeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ContextLifetimeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::core::context;
 
     const size_t liveBefore    = liveContextCount();
@@ -136,7 +135,7 @@ ContextLifetimeTestPass::apply(const camel::runtime::Program *program, std::ostr
        << " deferred_before=" << (pendingBefore ? 1 : 0)
        << " deferred_after=" << (pendingAfter ? 1 : 0) << " ran=" << (ran ? 1 : 0)
        << " alive=" << (alive ? 1 : 0) << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

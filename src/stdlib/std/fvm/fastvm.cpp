@@ -1026,7 +1026,7 @@ void FastVMSchedPass::reportConfig(std::ostream &os) const {
        << " stats=" << (statsPath_.empty() ? std::string("(none)") : statsPath_) << '\n';
 }
 
-const camel::runtime::Program *FastVMSchedPass::applyFrom(
+const Function *FastVMSchedPass::applyFrom(
     const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
     std::ostream &os) {
     if (entry == nullptr) {
@@ -1045,8 +1045,7 @@ const camel::runtime::Program *FastVMSchedPass::applyFrom(
     return apply(program, os);
 }
 
-const camel::runtime::Program *
-FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     (void)os;
     GUARD(
         entryGraph_ != nullptr || program->root() != nullptr,

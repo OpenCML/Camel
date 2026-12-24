@@ -25,31 +25,29 @@
 
 using namespace camel::runtime;
 
-const camel::runtime::Program *
-BreakExitTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *BreakExitTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *root    = program->root();
     if (root == nullptr) {
         os << "test::break_exit: no root graph\n";
-        return program;
+        return passResultFunction(program);
     }
     const gc_node_ref_t exit = root->exitNodeRef();
     if (exit == kInvalidNodeRef) {
         os << "test::break_exit: the root graph has no exit node\n";
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(root);
     transaction.edit().eraseNode(exit);
     os << "test::break_exit: erased exit node " << static_cast<unsigned>(exit) << '\n';
-    return session.commit();
+    return passResultFunction(session.commit());
 }
 
-const camel::runtime::Program *
-BreakPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *BreakPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *root    = program->root();
     if (root == nullptr) {
         os << "test::break_ports: no root graph\n";
-        return program;
+        return passResultFunction(program);
     }
     // The first operator node of any graph the program has gets its first ordinary port pointed at a
     // node of no type: the port is live, so the graph encodes, and the call it stands for is one
@@ -72,13 +70,13 @@ BreakPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &
     }
     if (target == kInvalidNodeRef) {
         os << "test::break_ports: the program has no operator node\n";
-        return program;
+        return passResultFunction(program);
     }
     const std::span<const gc_node_ref_t> given = targetGraph->normInputsOf(target);
     std::vector<gc_node_ref_t> ports(given.begin(), given.end());
     if (ports.empty()) {
         os << "test::break_ports: operator node " << static_cast<unsigned>(target) << " has no ports\n";
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(targetGraph);
@@ -88,11 +86,10 @@ BreakPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &
     draft.setNormInputs(target, ports);
     os << "test::break_ports: operator node " << static_cast<unsigned>(target)
        << " port 0 now reads untyped node " << static_cast<unsigned>(untyped) << '\n';
-    return session.commit();
+    return passResultFunction(session.commit());
 }
 
-const camel::runtime::Program *
-DanglePortTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *DanglePortTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     GCGraph *targetGraph = nullptr;
     gc_node_ref_t target = kInvalidNodeRef;
     for (auto *graph : program->graphs()) {
@@ -110,13 +107,13 @@ DanglePortTestPass::apply(const camel::runtime::Program *program, std::ostream &
     }
     if (target == kInvalidNodeRef) {
         os << "test::dangle_port: the program has no operator node\n";
-        return program;
+        return passResultFunction(program);
     }
     const std::span<const gc_node_ref_t> given = targetGraph->normInputsOf(target);
     std::vector<gc_node_ref_t> ports(given.begin(), given.end());
     if (ports.empty()) {
         os << "test::dangle_port: operator node " << static_cast<unsigned>(target) << " has no ports\n";
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(targetGraph);
@@ -124,10 +121,10 @@ DanglePortTestPass::apply(const camel::runtime::Program *program, std::ostream &
     transaction.edit().setNormInputs(target, ports);
     os << "test::dangle_port: operator node " << static_cast<unsigned>(target)
        << " port 0 now reads a node the graph does not have\n";
-    return session.commit();
+    return passResultFunction(session.commit());
 }
 
-const camel::runtime::Program *FailsWithValueTestPass::apply(
+const Function *FailsWithValueTestPass::apply(
     const camel::runtime::Program *program, std::ostream &os) {
     os << "test::fails_with_value: ending with an error value instead of a program\n";
     failWithErrorValue(camel::core::rtdata::makeError(
@@ -135,11 +132,10 @@ const camel::runtime::Program *FailsWithValueTestPass::apply(
     return nullptr;
 }
 
-const camel::runtime::Program *
-BreakJoinTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *BreakJoinTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program->root() == nullptr) {
         os << "test::break_join: no root graph\n";
-        return program;
+        return passResultFunction(program);
     }
     for (auto *graph : program->graphs()) {
         // A branch that names one arm more than it reads values for: the draft is allowed to be
@@ -167,14 +163,13 @@ BreakJoinTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         draft.rewriteNode(pick, init);
         os << "test::break_join: branch " << static_cast<unsigned>(pick) << " now names "
            << body.armCount << " arms\n";
-        return session.commit();
+        return passResultFunction(session.commit());
     }
     os << "test::break_join: the program has no branch node\n";
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-NestedBreakTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *NestedBreakTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The nested pass is named the way `std::cxx::saturate` names `opt::saturate` and the
     // `std::opt` rounds name `rules::simplify`: through the registry, not through a hand-built
     // object. The spec is the source spelling a pipeline writes (`test::break_exit`); the kernel is
@@ -184,7 +179,7 @@ NestedBreakTestPass::apply(const camel::runtime::Program *program, std::ostream 
         applyRegisteredPass(program, passDisplayName(kBreakExitTestPass), context_, os, this);
     os << "test::nested_break: the nested pass returned "
        << (nested.program == nullptr ? "nothing" : "a program") << '\n';
-    return nested.program;
+    return passResultFunction(nested.program);
 }
 
 namespace {

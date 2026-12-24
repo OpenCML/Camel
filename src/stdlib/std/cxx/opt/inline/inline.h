@@ -16,7 +16,7 @@ class InlineRewritePass : public RuntimeGraphRewritePass {
         : RuntimeGraphRewritePass(ctx), config_(config), growthBudget_(growthBudget) {};
     virtual ~InlineRewritePass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:

@@ -47,8 +47,7 @@ void attempt(
 
 } // namespace
 
-const camel::runtime::Program *
-OperatorSemanticsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *OperatorSemanticsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     OperatorTable &table = OperatorTable::instance();
 
     // ---- Registration checks (design 4.4): each declaration below breaks one rule. ----
@@ -200,7 +199,7 @@ OperatorSemanticsTestPass::apply(const camel::runtime::Program *program, std::os
     }
     os << "SEMANTICS permissions_text ["
        << permissionsText(kReassociate | kContract | kNoNans | kNoInfs) << "]\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

@@ -1022,16 +1022,14 @@ std::string dumpCompactRuntimeGraph(camel::runtime::GCGraph *graph, const contex
     return pass.dumpDot(graph);
 }
 
-const camel::runtime::Program *
-GraphVizDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *GraphVizDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The entry point hands over the graph as a value (`program->root()`); the dump does not name
     // its type, only the face it reads it through.
     auto *graph = program->root();
     program_                       = camel::runtime::ProgramHold(*context_, program);
     os << dumpGraph(graph);
-    return program;
+    return passResultFunction(program);
 }
-
 
 using camel::execute::makePass;
 

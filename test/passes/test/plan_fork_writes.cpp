@@ -50,8 +50,7 @@ ExecPlan forkWritePlan(GCGraph &graph, gc_node_ref_t first, gc_node_ref_t wait, 
 
 } // namespace
 
-const camel::runtime::Program *
-PlanForkWritesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PlanForkWritesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     {
         auto transaction = GraphTransaction::open(context_->graphIds().allocate());
         auto &draft      = transaction->edit();
@@ -139,7 +138,7 @@ PlanForkWritesTestPass::apply(const camel::runtime::Program *program, std::ostre
         }
     }
     os << "FORKSHARED summary graphs=" << allGraphs.size() << " records=" << records << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 using camel::execute::makePass;

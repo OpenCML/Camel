@@ -27,6 +27,5 @@ inline constexpr const char *kPlanForkWritesTestPass = "test:plan_fork_writes";
 class PlanForkWritesTestPass : public RuntimeGraphTranslatePass {
   public:
     using RuntimeGraphTranslatePass::RuntimeGraphTranslatePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

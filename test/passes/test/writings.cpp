@@ -522,8 +522,7 @@ void chains(Report &r, const Program &program) {
 
 } // namespace
 
-const camel::runtime::Program *
-WritingsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *WritingsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     Report report{os};
     unionFind(report);
     layers(report);
@@ -535,15 +534,14 @@ WritingsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     facts(report, context_, *program);
     chains(report, *program);
     apart(report, *program);
-    return result;
+    return passResultFunction(result);
 }
 
-const camel::runtime::Program *
-TabledTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *TabledTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     (void)os;
     const auto *graph    = graphNamed(*program, "f");
     if (graph == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     session.setGraphState(GraphState::Tabled);
@@ -565,7 +563,7 @@ TabledTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
     const gc_node_ref_t commuted = writings.lookupOrAdd(init, std::array{inputs[1], inputs[0]});
     writings.assertEqual(add, commuted);
     writings.save();
-    return session.commit();
+    return passResultFunction(session.commit());
 }
 
 namespace {

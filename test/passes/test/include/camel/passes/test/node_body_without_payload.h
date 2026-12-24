@@ -10,6 +10,5 @@ inline constexpr const char *kNodeBodyWithoutPayloadTestPass = "test:node_body_w
 class NodeBodyWithoutPayloadTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

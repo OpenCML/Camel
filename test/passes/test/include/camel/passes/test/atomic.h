@@ -39,8 +39,7 @@ inline constexpr const char *kAtomicTestPass = "test:atomic";
 class AtomicTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// The pass that asks a commit the declaration's question: it publishes the body the program already
@@ -51,6 +50,5 @@ inline constexpr const char *kDeclaredEffectPass = "test:declared_effect";
 class DeclaredEffectPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

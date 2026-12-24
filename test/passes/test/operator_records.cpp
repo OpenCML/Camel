@@ -75,9 +75,9 @@ constexpr size_t kListedMissing = 24;
 
 } // namespace
 
-const Program *OperatorRecordsTestPass::apply(const Program *program, std::ostream &os) {
+const Function *OperatorRecordsTestPass::apply(const Program *program, std::ostream &os) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     // A callee is named by value, and the program is the table that holds those graphs
     // (graph/callee_graph_of.h): the same resolver `test::graph_faces` reads its graphs through.
@@ -170,7 +170,7 @@ const Program *OperatorRecordsTestPass::apply(const Program *program, std::ostre
     // no OPER node, and "every OPER node answers" over an empty set is not an answer.
     os << "[OO] oper=" << oper << " answered=" << answered << " missing=" << unnamed.size()
        << " graphs=" << graphs << " ok=" << (oper > 0 ? 1 : 0) << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

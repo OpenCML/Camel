@@ -19,8 +19,7 @@
 #include <format>
 #include <vector>
 
-const camel::runtime::Program *
-TagsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *TagsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     std::vector<camel::runtime::GCGraph *> graphs = program->graphs();
     std::sort(graphs.begin(), graphs.end(), [](const auto *a, const auto *b) {
         return a->name() < b->name();
@@ -35,7 +34,7 @@ TagsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
             graph->name(),
             camel::runtime::portableGraphHash(*program, graph));
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

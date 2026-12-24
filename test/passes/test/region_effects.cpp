@@ -39,11 +39,11 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
 
-    const Program *apply(const Program *program, std::ostream &os) override {
+    const Function *apply(const Program *program, std::ostream &os) override {
         GCGraph *root = program->root();
         if (root == nullptr) {
             os << "REGION-FX none\n";
-            return program;
+            return passResultFunction(program);
         }
         camel::facts::Store &store = context_->factsStore();
         for (GCGraph *graph : collectReachableGraphs(*program, root)) {
@@ -82,7 +82,7 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
             }
         }
         os << "REGION-FX done\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 

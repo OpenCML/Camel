@@ -22,8 +22,7 @@ using namespace camel::core::context;
 using namespace camel::jit;
 #endif
 
-const camel::runtime::Program *
-JitAsmDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *JitAsmDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
 #if ENABLE_FASTVM_JIT
     auto linked = compileAndLink(
@@ -86,7 +85,7 @@ JitAsmDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         os << "\n";
     }
 
-    return program;
+    return passResultFunction(program);
 #else
     (void)graph;
     os << "[JIT] JIT not enabled (ENABLE_FASTVM_JIT=0), cannot dump assembly.\n";

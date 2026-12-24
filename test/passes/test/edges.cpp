@@ -99,29 +99,25 @@ const Program *commitEdit(
 
 } // namespace
 
-const camel::runtime::Program *
-EdgesCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return commitEdit(context_, program, os, Edit::Cycle);
+const Function *EdgesCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(commitEdit(context_, program, os, Edit::Cycle));
 }
 
-const camel::runtime::Program *
-EdgesTypeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return commitEdit(context_, program, os, Edit::Type);
+const Function *EdgesTypeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(commitEdit(context_, program, os, Edit::Type));
 }
 
-const camel::runtime::Program *
-EdgesOkTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return commitEdit(context_, program, os, Edit::Ok);
+const Function *EdgesOkTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(commitEdit(context_, program, os, Edit::Ok));
 }
 
 // The order edge the design adds (docs/design/effects/edges.cn.md 1.5): it is not a port and not
 // a control input, it survives the commit as an edge of the frozen graph, and the seal check
 // refuses one whose user is a pure node (4.6).
-const camel::runtime::Program *
-EdgesOrderOkTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesOrderOkTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const GraphId rootId = program->root()->id();
     RuntimeGraphDraftSession session(context_, program);
@@ -161,18 +157,17 @@ EdgesOrderOkTestPass::apply(const camel::runtime::Program *program, std::ostream
         os << "ORDER frozen_agrees=" << (seen == root->orderEdgeCount() ? 1 : 0)
            << " some_node_ordered=" << (ordered != 0 ? 1 : 0)
            << " frozen_sorted=" << (sorted ? 1 : 0) << "\n";
-        return next;
+        return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 
-const camel::runtime::Program *
-EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     // A negative case must be built in the layer that owns the invariant. The seal check owns "no
     // order edge on a pure node" (docs/design/effects/edges.cn.md 4.6) and it reads a finished
@@ -245,14 +240,13 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const GraphId rootId = program->root()->id();
     RuntimeGraphDraftSession session(context_, program);
@@ -261,7 +255,7 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
     const gc_node_ref_t exit = camel::passes::test::exitGateOf(transaction);
     if (exit == kInvalidNodeRef) {
         os << "ORDER no_exit=1\n";
-        return program;
+        return passResultFunction(program);
     }
     // Three anchors: two the exit waits for, so both run and neither reaches the other, and one
     // nothing waits for, so it does not run at all.
@@ -307,10 +301,10 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
         }
         os << "ORDER ordered_pairs=" << orderedPairs << " obeyed=" << orderedOk << "\n";
         os << "ORDER unexecuted_pred_absent=" << droppedAbsent << "\n";
-        return next;
+        return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 
@@ -395,14 +389,13 @@ void printOrderEdges(const Program *program, GraphId rootId, std::ostream &os) {
 } // namespace
 
 // The orderings that pass through a removed node survive it: A -> B -> C becomes A -> C.
-const camel::runtime::Program *
-EdgesOrderSpliceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesOrderSpliceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     GraphId rootId;
     OrderChain chain;
     const Program *withChain = writeOrderChain(context_, program, rootId, chain);
     if (withChain == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     printOrderEdges(withChain, rootId, os);
     // The same call a dead-code pass makes to drop a statement the graph no longer needs.
@@ -413,23 +406,22 @@ EdgesOrderSpliceTestPass::apply(const camel::runtime::Program *program, std::ost
         committed = session.commit();
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return withChain;
+        return passResultFunction(withChain);
     }
     os << "EDGES accepted\n";
     printOrderEdges(committed, rootId, os);
-    return committed;
+    return passResultFunction(committed);
 }
 
 // A replacement takes the replaced node's order edges, both directions: A -> B -> C becomes
 // A -> D -> C.
-const camel::runtime::Program *
-EdgesOrderReplaceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesOrderReplaceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     GraphId rootId;
     OrderChain chain;
     const Program *withChain = writeOrderChain(context_, program, rootId, chain);
     if (withChain == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     printOrderEdges(withChain, rootId, os);
     RuntimeGraphDraftSession session(context_, withChain);
@@ -443,18 +435,17 @@ EdgesOrderReplaceTestPass::apply(const camel::runtime::Program *program, std::os
         committed = session.commit();
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return withChain;
+        return passResultFunction(withChain);
     }
     os << "EDGES accepted replacer=" << replacement << "\n";
     printOrderEdges(committed, rootId, os);
-    return committed;
+    return passResultFunction(committed);
 }
 
-const camel::runtime::Program *
-CommitIndependentTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *CommitIndependentTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     // Three sessions over one program. The first two edit the same graph (the root), the third
     // another one: every commit makes a program of its own, none of them refuses, and the program
@@ -491,14 +482,13 @@ CommitIndependentTestPass::apply(const camel::runtime::Program *program, std::os
                                   rootBefore->nodeCount() == rootNodesStart ? 1 : 0)
        << " third_root_shared="
        << (tre != nullptr && tre->graph(rootId) == rootBefore ? 1 : 0) << "\n";
-    return two;
+    return passResultFunction(two);
 }
 
-const camel::runtime::Program *
-EdgesSyncForkTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesSyncForkTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(program->root());
@@ -515,18 +505,17 @@ EdgesSyncForkTestPass::apply(const camel::runtime::Program *program, std::ostrea
     try {
         const Program *next = session.commit();
         os << "EDGES accepted\n";
-        return next;
+        return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 
-const camel::runtime::Program *
-EdgesSyncForkGateTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesSyncForkGateTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(program->root());
@@ -551,18 +540,17 @@ EdgesSyncForkGateTestPass::apply(const camel::runtime::Program *program, std::os
     try {
         const Program *next = session.commit();
         os << "EDGES accepted\n";
-        return next;
+        return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 
-const camel::runtime::Program *
-EdgesSyncGateManyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesSyncGateManyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const GraphId rootId = program->root()->id();
     RuntimeGraphDraftSession session(context_, program);
@@ -602,18 +590,17 @@ EdgesSyncGateManyTestPass::apply(const camel::runtime::Program *program, std::os
         }
         os << "EDGES accepted\n";
         os << "SYNCMANY frozen_widest_gate=" << widest << "\n";
-        return next;
+        return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 
-const camel::runtime::Program *
-EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const GraphId rootId = program->root()->id();
     RuntimeGraphDraftSession session(context_, program);
@@ -635,7 +622,7 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
     const bool wrote = draft.setSyncPredecessor(gate, tail);
     os << "SYNCGATE wrote=" << (wrote ? 1 : 0) << "\n";
     if (!wrote) {
-        return program;
+        return passResultFunction(program);
     }
     try {
         const Program *next = session.commit();
@@ -727,10 +714,10 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
            << " shared_value_direct=" << (sharedValueDirect ? 1 : 0)
            << " order_on_gate=" << (orderOnGate ? 1 : 0)
            << " order_on_value=" << (orderOnValue ? 1 : 0) << "\n";
-        return committed;
+        return passResultFunction(committed);
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 
@@ -739,11 +726,10 @@ EdgesSyncGateTestPass::apply(const camel::runtime::Program *program, std::ostrea
 // camel/runtime/cycle.h walks sync with the other four kinds, so both the draft's check and the
 // freeze's walk must name it. The pass prints what the draft's side reports -- found, and whether
 // the chain it returns holds both nodes -- and then what the commit does with the same graph.
-const camel::runtime::Program *
-EdgesSyncCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesSyncCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction             = session.edit(program->root());
@@ -768,10 +754,10 @@ EdgesSyncCycleTestPass::apply(const camel::runtime::Program *program, std::ostre
     try {
         const Program *next = session.commit();
         os << "EDGES accepted\n";
-        return next;
+        return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 
@@ -933,17 +919,16 @@ std::string spelledEdges(const GCGraph &graph) {
 // changed and the edge is the whole difference; `reused` is the object identity of the graph, so a
 // commit that threw the copy away shows as `reused=1` with the edge missing, and one that kept it
 // as `reused=0` with the edge there.
-const camel::runtime::Program *
-EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const EdgePair pair = findEdgePair(program);
     os << "EDITONLY oper=" << pair.operators << " statements=" << pair.statements << "\n";
     if (pair.user == kInvalidNodeRef || pair.pred == kInvalidNodeRef) {
         os << "EDITONLY no_pair\n";
-        return program;
+        return passResultFunction(program);
     }
     auto *target             = pair.target;
     const GraphId targetId   = target->id();
@@ -970,7 +955,7 @@ EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostrea
             target  = next->graph(targetId);
         } catch (const std::exception &error) {
             os << "EDITONLY refused: " << error.what() << "\n";
-            return program;
+            return passResultFunction(program);
         }
     }
     // Nothing at all: the graph must stay the one it was. The draft wrote nothing and the commit
@@ -982,10 +967,10 @@ EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostrea
         try {
             const Program *next = session.commit();
             os << "EDITONLY untouched reused=" << (next->graph(targetId) == target ? 1 : 0) << "\n";
-            return next;
+            return passResultFunction(next);
         } catch (const std::exception &error) {
             os << "EDITONLY refused: " << error.what() << "\n";
-            return program;
+            return passResultFunction(program);
         }
     }
 }
@@ -998,17 +983,16 @@ EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostrea
 // something else happened to change, rather than because the edge was legal). The unrelated write
 // here is a node nothing reads and nothing runs, so it adds no edge: the node count differs between
 // the two runs and the four edge lists must not.
-const camel::runtime::Program *
-EdgesCommitDifferentialTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesCommitDifferentialTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const EdgePair pair = findEdgePair(program);
     os << "DIFF oper=" << pair.operators << " statements=" << pair.statements << "\n";
     if (pair.user == kInvalidNodeRef || pair.pred == kInvalidNodeRef) {
         os << "DIFF no_pair\n";
-        return program;
+        return passResultFunction(program);
     }
     auto *target             = pair.target;
     const GraphId targetId   = target->id();
@@ -1047,18 +1031,18 @@ EdgesCommitDifferentialTestPass::apply(const camel::runtime::Program *program, s
     const std::string alone = run(false, error);
     if (!error.empty()) {
         os << "DIFF refused: " << error << "\n";
-        return program;
+        return passResultFunction(program);
     }
     const std::string withUnrelatedWrite = run(true, error);
     if (!error.empty()) {
         os << "DIFF refused: " << error << "\n";
-        return program;
+        return passResultFunction(program);
     }
     // The two lines are what a red reading shows: the edge list of each committed graph, in full.
     os << "DIFF a " << alone << "\n";
     os << "DIFF b " << withUnrelatedWrite << "\n";
     os << "DIFF same=" << (alone == withUnrelatedWrite ? 1 : 0) << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 // The commit's delivery check (camel/runtime/graph_build.h, `verifyDraftDelivery`). The first half
@@ -1068,16 +1052,15 @@ EdgesCommitDifferentialTestPass::apply(const camel::runtime::Program *program, s
 // is the state an encoding that lost an edge leaves behind, and the check must name it: the graph,
 // the kind of edge, the two nodes. It reports by throwing (never by an ASSERT, which `NDEBUG` makes
 // nothing of), so a shipped build that runs it can still say what is wrong.
-const camel::runtime::Program *
-EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const EdgePair pair = findEdgePair(program);
     if (pair.user == kInvalidNodeRef || pair.pred == kInvalidNodeRef) {
         os << "DELIVERY no_pair\n";
-        return program;
+        return passResultFunction(program);
     }
     auto *target           = pair.target;
     const GraphId targetId = target->id();
@@ -1090,7 +1073,7 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
         auto &draft       = transaction.edit();
         if (!draft.setSyncPredecessor(pair.user, pair.pred)) {
             os << "DELIVERY no_pair\n";
-            return program;
+            return passResultFunction(program);
         }
         try {
             next = session.commit();
@@ -1098,7 +1081,7 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
                << " accepted=" << (next->graph(targetId) != nullptr ? 1 : 0) << "\n";
         } catch (const std::exception &error) {
             os << "DELIVERY refused: " << error.what() << "\n";
-            return program;
+            return passResultFunction(program);
         }
     }
     // The pair that disagrees: the same edit written into a draft of the graph the commit started
@@ -1111,7 +1094,7 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
         auto &draft       = transaction.edit();
         if (!draft.setSyncPredecessor(pair.user, pair.pred)) {
             os << "DELIVERY no_second_pair\n";
-            return next;
+            return passResultFunction(next);
         }
         try {
             verifyDraftDelivery(transaction, *target, target->name());
@@ -1120,7 +1103,7 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
             os << "DELIVERY refused: " << error.what() << "\n";
         }
     }
-    return next;
+    return passResultFunction(next);
 }
 
 // One node read in every kind there is, and the two readings of its users. The draft keeps one
@@ -1131,11 +1114,10 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
 // from either side -- the graph had no accessor for five of those lists at all before this case
 // existed -- so the sets are compared node for node, in the runtime refs the commit gives the
 // draft's nodes (a draft's ids stop meaning anything once it is encoded).
-const camel::runtime::Program *
-EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const GraphId rootId = program->root()->id();
     RuntimeGraphDraftSession session(context_, program);
@@ -1168,7 +1150,7 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     const gc_node_ref_t follower = chainAnchorNode(transaction);
     if (!draft.setSyncPredecessor(follower, source)) {
         os << "EDGE_USERS wrote=0\n";
-        return program;
+        return passResultFunction(program);
     }
     draft.appendInput(camel::runtime::DraftEdgeKind::Sync, contextual, wait);
     // An order edge out of `source`: it says it runs before `orderedAfter` when both run, and it
@@ -1177,7 +1159,7 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     const gc_node_ref_t orderedAfter = anchorNode(transaction);
     if (!draft.appendOrderDependency(orderedAfter, source)) {
         os << "EDGE_USERS order=0\n";
-        return program;
+        return passResultFunction(program);
     }
     // The runtime ref of every live node of the draft, read before the commit, which encodes the
     // drafts as they are now.
@@ -1213,7 +1195,7 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         next = session.commit();
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
     os << "EDGES accepted\n";
     const auto *root        = next->graph(rootId);
@@ -1248,14 +1230,13 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
        << " order=" << root->view().successors(sourceRef, camel::graph::EdgeKind::Order).size()
        << " nodes=" << committed.size()
        << " disagree=" << disagreeingNodes << "\n";
-    return next;
+    return passResultFunction(next);
 }
 
-const camel::runtime::Program *
-EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const auto calleeOf = [](const Program *in, std::string_view name) {
         for (const GCGraph *ref : in->root()->refs()) {
@@ -1381,7 +1362,7 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
             }
         }
     }
-    return committed;
+    return passResultFunction(committed);
 }
 
 namespace {

@@ -50,8 +50,7 @@ uint64_t hashOf(camel::core::context::Context &context, const char *function, st
 
 } // namespace
 
-const camel::runtime::Program *
-ContentIdentityTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ContentIdentityTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     std::vector<uint64_t> hashes;
     for (const char *function : kReadings) {
         hashes.push_back(hashOf(*context_, function, os));
@@ -62,7 +61,7 @@ ContentIdentityTestPass::apply(const camel::runtime::Program *program, std::ostr
         hashes.size() == 3 && hashes[0] != 0 && hashes[2] != 0 && hashes[0] != hashes[2];
     os << "CONTENT_IDENTITY same_content " << (same ? 1 : 0) << "\n";
     os << "CONTENT_IDENTITY one_constant_differs " << (differs ? 1 : 0) << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

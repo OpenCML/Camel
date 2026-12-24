@@ -34,8 +34,7 @@
 #include <vector>
 #include "camel/core/operator_names.h"
 
-const camel::runtime::Program *
-RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     // A refusal is worth reading only if it is the refusal the case is about: the check's own text
     // ends by naming what the read would have had to be ("... nor the exit of a region it owns"),
@@ -606,7 +605,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
         }
     }
     if (largest == nullptr || largest->storedNodeCount() < 8) {
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &draft = session.edit(largest).edit();
@@ -740,7 +739,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
         os << " said=\"" << refusal.substr(0, 140) << "\"";
     }
     os << "\n";
-    return last;
+    return passResultFunction(last);
 }
 
 namespace {

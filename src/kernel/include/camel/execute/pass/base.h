@@ -4,6 +4,7 @@
 #pragma once
 
 #include "camel/core/context/context.h"
+#include "camel/core/mm/root_handle.h"
 #include "camel/core/slot.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
@@ -25,12 +26,12 @@ class GraphIRPass {
     GraphIRPass(const camel::core::context::context_ptr_t &ctx) : context_(ctx) {};
     virtual ~GraphIRPass() = default;
 
-    // Compile finishes before pass execution starts. The post-compile pipeline
-    // therefore carries runtime programs (camel/runtime/program.h) exclusively: a pass gets
-    // the program the previous one left and returns the program for the next, the one it was
-    // given when it did not rewrite, nullptr when it consumed the program.
-    virtual const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) = 0;
+    // Compile finishes before pass execution starts. A pass works over a program -- the closure
+    // of a function value when it is applied to one -- and produces a function value: the root
+    // function of the program it made, with the closure the next pass reads. It returns the
+    // function over the program it was given when it did not rewrite, nullptr when it consumed
+    // the program.
+    virtual const Function *apply(const camel::runtime::Program *program, std::ostream &os) = 0;
 
     // A pass is `(f: F) => F!` (design principles 9.1): it can fail, and its failure is an error
     // value, not a diagnostic. A pass that cannot produce the program calls failWithErrorValue
@@ -97,6 +98,11 @@ class GraphIRPass {
     std::shared_ptr<const camel::core::error::Diagnostic> errorCause_;
 };
 
+/// The function value a pass hands on for the program it made: the root function of `program`
+/// with an empty closure. A pass that keeps the program it was given returns the function over
+/// that program; the driver keeps the closure the pass was applied to when the graph did not
+/// change and reattaches it when it did.
+const Function *passResultFunction(const camel::runtime::Program *program);
 
 using PassFactory =
     std::function<std::unique_ptr<GraphIRPass>(const camel::core::context::context_ptr_t &ctx)>;
@@ -266,11 +272,19 @@ PassApplyResult applyPassesDetailed(
 
 /// The outcome of one registered pass run, for a pass that runs another pass on the program it
 /// is given (std::opt runs the rules library's algebra, `rules::simplify`, as its algebraic
-/// stage). `program` is what the pass produced (unchanged when a rewrite pass produced nothing);
-/// `changed` says whether the produced program holds graphs of different content.
+/// stage). `function` is the function value the pass produced; `functionRoot` keeps it and the
+/// program it names alive while the result is held. `program` is the program the function names,
+/// unchanged when a rewrite pass produced nothing; `changed` says whether the produced program
+/// holds graphs of different content.
 struct PassRunResult {
+    /// The function value the pass handed on, or null when the pass failed or executed the
+    /// program.
+    const Function *function = nullptr;
+    /// Keeps `function` (and through it its program) rooted for as long as this result lives.
+    std::shared_ptr<camel::core::mm::RootHandle> functionRoot;
     // program-holder-exempt: kept-by-another-root -- the program a pass produced is in the
-    // provisional set until the caller settles.
+    // provisional set until the caller settles, and `functionRoot` keeps the function value that
+    // names it alive with this result.
     const camel::runtime::Program *program = nullptr;
     bool changed                           = false;
     // An execution pass that succeeded leaves no program: it ran, and what is left is the empty
@@ -289,9 +303,9 @@ PassRunResult applyRegisteredPass(
     const camel::runtime::Program *program, const std::string &spec,
     const camel::core::context::context_ptr_t &ctx, std::ostream &os, GraphIRPass *caller = nullptr,
     const camel::runtime::GCGraph *entry = nullptr);
-/// The same applied to the function value a pass call names: its graph is the subject and the
-/// Program it names is the base. The execution entry is the version the Program holds for the
-/// graph's id; a graph the Program no longer holds leaves the scheduling pass its default entry.
+/// The same applied to the function value a pass call names: its graph is the execution entry
+/// and its closure (`Program::holdClosureOf`) is the program base the pass is given. The answer is
+/// the function value the pass produced, with the closure the call names carried onto it.
 PassRunResult applyRegisteredPass(
     const Function *function, const std::string &spec,
     const camel::core::context::context_ptr_t &ctx, std::ostream &os,

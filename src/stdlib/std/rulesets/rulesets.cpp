@@ -139,8 +139,7 @@ bool isRhsGraph(const camel::runtime::GCGraph &graph) {
 }
 } // namespace
 
-const camel::runtime::Program *
-RulesetsPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *RulesetsPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // Every right side the program holds, before the index below: a rule's right side is a graph of
     // its own, and the question `sig=true` answers is about the graphs, not about the index entry
     // that names one.
@@ -197,7 +196,7 @@ RulesetsPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     }
     os.flush();
     // A reading of the index, not a rewrite: the graph goes on exactly as it came.
-    return program;
+    return passResultFunction(program);
 }
 
 CAMEL_PASS_KERNEL(

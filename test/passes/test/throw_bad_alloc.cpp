@@ -12,8 +12,7 @@
 
 #include <new>
 
-const camel::runtime::Program *
-ThrowBadAllocTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+const Function *ThrowBadAllocTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
     throw std::bad_alloc();
 }
 

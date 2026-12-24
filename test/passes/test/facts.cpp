@@ -141,8 +141,7 @@ void probe(
 
 } // namespace
 
-const camel::runtime::Program *
-FactsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph        = program->root();
     const TestKinds &k = testKinds();
     Store &store       = context_->factsStore();
@@ -327,13 +326,12 @@ FactsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     os << std::format(
         "FACTS counts puts={} hits={} misses={} stale={} revalidated={} computed={}\n",
         c.puts, c.hits, c.misses, c.stale, c.revalidated, c.computed);
-    return program2;
+    return passResultFunction(program2);
 }
 
 // ---- Anchors closure: a callee graph changes, its caller's fact goes stale ------------------
 
-const camel::runtime::Program *
-FactClosureTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactClosureTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     const TestKinds &k = testKinds();
     Store &store       = context_->factsStore();
     auto *root         = program->root();
@@ -380,7 +378,7 @@ FactClosureTestPass::apply(const camel::runtime::Program *program, std::ostream 
     context_->collectRuntimeGraphs();
     probe(os, store, "closure_main", k.kind, {Anchor{changedMain, 0}});
     probe(os, store, "closure_f", k.kind, {Anchor{changedF, 0}});
-    return changed;
+    return passResultFunction(changed);
 }
 
 // ---- Seed and check: facts across other passes ----------------------------------------------
@@ -590,8 +588,7 @@ void seedCore(const Program &program) {
 
 } // namespace
 
-const camel::runtime::Program *
-FactLoadRulesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactLoadRulesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     const auto &table     = camel::core::OperatorTable::instance();
     const uint64_t before = table.declarationEpoch();
     std::string problem;
@@ -601,11 +598,10 @@ FactLoadRulesTestPass::apply(const camel::runtime::Program *program, std::ostrea
         before,
         table.declarationEpoch(),
         problem.empty() ? 0 : 1);
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-FactSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     seedCore(*program);
     // Record the facts the seed left for the check: every stored fact, the kinds the seed named
     // and the kinds computing them kept. The shared store is not only these by the time the check
@@ -648,11 +644,10 @@ FactSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     os << std::format(
         "FACTS epoch seed={}\n", camel::core::OperatorTable::instance().declarationEpoch());
     printRevisions(os, *program, program->root(), "seed");
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-FactCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     os << std::format(
         "FACTS epoch check={}\n", camel::core::OperatorTable::instance().declarationEpoch());
@@ -762,7 +757,7 @@ FactCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     os << std::format(
         "FACTS counts puts={} hits={} misses={} stale={} revalidated={} computed={}\n",
         total.puts, total.hits, total.misses, total.stale, total.revalidated, total.computed);
-    return program;
+    return passResultFunction(program);
 }
 
 // ---- An upstream constant that changed ------------------------------------------------------
@@ -793,8 +788,7 @@ std::string instanceTextAt(camel::facts::Store &store, GCGraph &graph, gc_node_r
 
 } // namespace
 
-const camel::runtime::Program *
-FactUpstreamSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactUpstreamSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     upstreamSeed().reset();
     for (auto *graph : collectReachableGraphs(*program)) {
         camel::facts::Store *store = camel::facts::storeHolding(*graph);
@@ -856,19 +850,18 @@ FactUpstreamSeedTestPass::apply(const camel::runtime::Program *program, std::ost
                     graph->name(),
                     ref,
                     in);
-                return changed;
+                return passResultFunction(changed);
             }
         }
     }
     os << "FACTS upstream seeded none\n";
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-FactUpstreamCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactUpstreamCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (!upstreamSeed()) {
         os << "FACTS upstream checked none\n";
-        return program;
+        return passResultFunction(program);
     }
     context_->collectRuntimeGraphs();
     for (auto *graph : collectReachableGraphs(*program)) {
@@ -890,10 +883,10 @@ FactUpstreamCheckTestPass::apply(const camel::runtime::Program *program, std::os
                 ? 1
                 : 0,
             after != upstreamSeed()->before ? 1 : 0);
-        return program;
+        return passResultFunction(program);
     }
     os << "FACTS upstream checked none\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

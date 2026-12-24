@@ -64,8 +64,7 @@ int aliveAs(auto &draft, camel::runtime::gc_node_ref_t id) {
 
 } // namespace
 
-const camel::runtime::Program *
-DraftEraseUnreadTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *DraftEraseUnreadTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     DraftOwners owners;
     const auto make = [&owners]() {
         return std::make_shared<DraftGraphBuilder>(camel::runtime::GraphTransaction::open(
@@ -135,14 +134,14 @@ DraftEraseUnreadTestPass::apply(const camel::runtime::Program *program, std::ost
     // A witness that could not run its own case must say so instead of reporting nothing wrong.
     if (!refused || copyAlive != 1 || midAlive != 1 || midReaders != 1) {
         say(os, "MISSING the refusal did not leave the set as it was found");
-        return program;
+        return passResultFunction(program);
     }
     if (!acceptedAlone || outsideAlive != 0 || !acceptedClosedSet) {
         say(os, "MISSING the accept side did not erase what nothing reads");
-        return program;
+        return passResultFunction(program);
     }
     say(os, "ok");
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

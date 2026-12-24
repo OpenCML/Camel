@@ -61,7 +61,7 @@ string TopoNodeSeqDumpPass::getPtrRepr(const string &prefix, uintptr_t ptrVal, b
     return ss.str();
 }
 
-const camel::runtime::Program *
+const Function *
 TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     GCGraph *graph = program->root();
     ASSERT(graph != nullptr, "Topo dump requires a non-null runtime root graph.");
@@ -201,7 +201,7 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
 
     oss << format("CALL: {}", graph->name()) << "\n";
     os << oss.str();
-    return program;
+    return passResultFunction(program);
 }
 
 using camel::execute::makePass;
