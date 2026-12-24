@@ -293,3 +293,4 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - C-652（defects）：defunctionalize `mentionsFamily` 与 `mentions` 近同段、深度>8 返“不含”、都不看结构体/枚举里的函数字段 → 合一个函数、用类型替换同套遍历答“替换后变不变”、去深度上限；用例：结构体字段带函数类型的参数。派 rule-engine-b（C-557 后）。
 - C-653（defects）：C-526 续——Windows 小栈 2 MiB 可用/1 MiB 栈 128 KiB 底理由无依据（Python 主线程无限递归能顶到）；补 1 MiB、8 MiB 两条用例，要“递归过深”报错非崩；崩则把底加到够异常展开。派 reds-448（C-548 后）。
 - C-617、C-526 卡待续卡落点后关。
+## 2026-12-24T23:42+08:00 关卡 C-1216-516（7eb5118a55）：368d 基已含修复（a34c571433 合 50ee7c3874 + 7eb5118a55）；目标 8/8 绿（4 负例含 ruleset + answer_node 4 后端）；无代码 diff；§16 引文+旧缺口 run grjw 与守卫原文；347 表无 rules_actions/answer 行 → NEW=0
