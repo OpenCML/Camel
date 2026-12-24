@@ -87,7 +87,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-25T03:21+08:00 关卡 C-1216-684（a525953e8a）：34 of 35 merged branches deleted after checks (content on origin/develop, no worktree using them); 1 kept in outline-id-free (C-633 active, dirty); list D:\Temp\C-684-delete-list.txt; no remote or archive touched
 
 ## 2026-12-25T03:58+08:00 关卡 C-1216-654（清理：host /tmp 与 D:\Temp；lane-fmt）
-- 枝 `lane/C-1216-654-cleanup` @`55cd7a06d5`（空提交记四组/名单/容量）；C-607 工作先落 `lane/C-1216-607-fault-bounds` @`327421c423`（未推，暂缓待回）。
+- 枝 `lane/C-1216-654-cleanup` @`4ac14c937f`（原 55cd7a06d5 已 amend 去掉说明里的卡号）（空提交记四组/名单/容量）；C-607 工作先落 `lane/C-1216-607-fault-bounds` @`327421c423`（未推，暂缓待回）。
 - **第 5 组**：删 `/tmp/vr-before/vr-before2/vr-after/vr-after2` 四目录 3,128MB + 同组 `vr-*` 小文件 10 项；顶层读数/探针先归档 `D:\Temp\archive\2026-12\c654-host\c654-host-readings.tar.gz`（130 文件）与 `c654-vr-extra.tar.gz`；owner=zjwei、age≥348h、无活进程、revision 均在 Camel.git。
 - **第 7 组**：删 `camel3bd-2` 782MB、`c516` 632MB、`c1216_539` 671MB（满 24h 后核无进程删）；留 `aa2ff-out` 632MB（20h，下一轮 06:24 后）；顶层 58 读数先归档。
 - **第 8 组** `D:\Temp` 旧 `c[0-9]*` 115 项（名单 `C-654-g8-items.txt`，1,995.6MB）：删 113（65 项读数日志先归档 `D:\Temp\archive\2026-12\c654-g8` 65 tar/196MB；47 项无读数；2 旧 install `c461-pos-a/b` 857MB）；留 `c366-base-size`（git 无 HEAD、1912 staged A，脏则留）、`c470`（9 文件 11.4MB，`ast.err.log` 被进程占用，已归档）；C-603 后新增 4 项另列 `C-654-g8-after-c603.txt` 未并。
