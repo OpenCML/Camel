@@ -68,7 +68,9 @@ check('the first state that holds is the state', () => {
     const open = (id) => id === 'C-1216-48'
     const plain = front.cards[0]
     assert.equal(cardState({ ...plain, hold: 'x' }, { ...none, hands: 1 }, open), '搁置')
-    assert.equal(cardState(lang.cards[0], { ...none, hands: 1 }, open), '等前面的')
+    assert.equal(cardState(lang.cards[0], none, open), '等前面的')
+    assert.equal(cardState(lang.cards[0], { ...none, hands: 1 }, open), '在做')
+    assert.equal(cardState(lang.cards[0], { ...none, open: [{ handedBack: true }] }, open), '已交回')
     assert.equal(cardState(plain, { ...none, landed: true }, open), '已合入')
     assert.equal(cardState(plain, { hands: 1, landed: true, open: [{ handedBack: false }] }, open), '在做')
     assert.equal(cardState(plain, { hands: 1, landed: false, open: [{ handedBack: true }] }, open), '已交回')
