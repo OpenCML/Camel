@@ -46,6 +46,7 @@ kind = "behavior"
 case = "../../../cases/modules/nn/svm.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
+expect_stdout_contains = ["Trained SVM model:", "[[0.40356058], [0.1701323], [-2.3426142]]", "Predictions:", "[[-1.0], [-1.0], [-1.0], [1.0], [1.0], [1.0]]"]
 timeout_ms = 120000
 
 [[tests]]

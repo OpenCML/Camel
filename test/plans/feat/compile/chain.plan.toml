@@ -104,6 +104,7 @@ tool = "camel"
 case = "../../../../test/cases/compile/chain/inline_sync_first.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"canonical\": true", "\"format\": \"camel.gir\"", "\"op\": \"std:io/println@1.0\"", "\"kind\": \"GATE\""]
 timeout_ms = 120000
 
 [[tests]]
@@ -114,4 +115,5 @@ tool = "camel"
 case = "../../../../test/cases/compile/chain/inline_sync_second.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"canonical\": true", "\"format\": \"camel.gir\"", "\"op\": \"std:io/println@1.0\"", "\"kind\": \"GATE\""]
 timeout_ms = 120000

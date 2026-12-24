@@ -545,6 +545,7 @@ kind = "behavior"
 case = "../../../cases/compile/stream/range_step_value.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["{ start: 0, stop: 10, step: 3 }\n{ start: 10, stop: 0, step: -3 }\n[0, 3, 6, 9]\ntrue\n[0, 3, 6, 9]\ntrue\n3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -1482,6 +1483,7 @@ kind = "behavior"
 case = "../../../cases/compile/stream/each_paired_stream_space.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
+expect_stdout_contains = ["[1, 2, 3]"]
 timeout_ms = 30000
 
 [[tests]]
@@ -1491,6 +1493,7 @@ kind = "behavior"
 case = "../../../cases/compile/stream/each_paired_stream_space.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["digraph GraphIR {", "label=\"std:op/add_l\"", "label=\"LOOP while\"", "label=\"std:io/println\""]
 timeout_ms = 30000
 
 [[tests]]

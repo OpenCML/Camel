@@ -303,6 +303,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::jgir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"name\": \"main\"", "\"name\": \"chain\"", "\"name\": \"small\"", "\"name\": \"anchor\"", "\"name\": \"keep\"", "\"label\": \"std:io/println\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 timeout_ms = 20000
 
@@ -501,6 +502,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/unused_target.cml"
 args = ["${case}", "std::cxx::fold", "std::cxx::inline", "std::cxx::fold", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"name\": \"main\"", "\"label\": \"std:io/println\"", "\"label\": \"4\"", "\"label\": \"7\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 timeout_ms = 20000
 
@@ -563,6 +565,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_var_target.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::jgir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"name\": \"main\"", "\"label\": \"std:io/println\"", "\"label\": \"3\"", "\"label\": \"5\"", "\"label\": \"7\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 timeout_ms = 20000
 

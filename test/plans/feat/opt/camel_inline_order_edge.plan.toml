@@ -205,6 +205,7 @@ kind = "behavior"
 case = "../../../cases/opt/camel_inline/effect_beyond_inlined_type.cml"
 args = ["${case}", "std::opt", "std::nop"]
 expect_exit = 0
+expect_stdout_exact = ""
 timeout_ms = 120000
 
 [[tests]]
@@ -214,6 +215,7 @@ kind = "behavior"
 case = "../../../cases/opt/camel_inline/instance_declares_its_template_effect.cml"
 args = ["${case}", "std::opt", "std::nop"]
 expect_exit = 0
+expect_stdout_exact = ""
 timeout_ms = 120000
 
 [[tests]]

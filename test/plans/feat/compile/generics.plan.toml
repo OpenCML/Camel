@@ -74,6 +74,8 @@ kind = "negative"
 case = "../../../cases/compile/generic_explicit_mixed.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_stdout_exact = ""
+expect_stderr_contains = ["Unexpected '>'; expected a type", "SyntaxDiag::UnexpectedToken"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

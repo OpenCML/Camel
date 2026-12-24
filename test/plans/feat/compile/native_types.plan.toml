@@ -15,6 +15,7 @@ desc = "`Node<T>` in a generic declaration compiles: a type variable is an argum
 case = "../../../cases/compile/native_types/node_variable.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_exact = ""
 
 [[tests]]
 name = "native_types.not_provided"

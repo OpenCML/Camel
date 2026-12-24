@@ -10,6 +10,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/hello.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["Hello, Camel!"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -20,6 +21,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/zen.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["The Zen of Camel", "Let the graph speak.", "Order emerges from dependencies, not from syntax."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

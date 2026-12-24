@@ -34,6 +34,7 @@ kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value_is_a_plain_value.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

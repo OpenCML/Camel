@@ -977,6 +977,7 @@ kind = "behavior"
 case = "../../../cases/modules/nn/lr.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["Iteration 0: MSE Loss = 0.9180565476417542", "Final MSE Loss: 0.08476275205612183", "Predictions: [[0.98675436], [1.0231245], [0.42388058], [1.0801699]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -987,6 +988,7 @@ kind = "behavior"
 case = "../../../cases/modules/nn/lrit.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["Iteration 0: MSE Loss = 0.9180565476417542", "Final MSE Loss: 0.08476275205612183", "Predictions: [[0.98675436], [1.0231245], [0.42388058], [1.0801699]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -997,6 +999,7 @@ kind = "behavior"
 case = "../../../cases/modules/nn/mnist.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["Final Cross-Entropy Loss: 1.8278094482421876", "Accuracy: 58.0 / 100 = 0.58"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -1007,6 +1010,7 @@ kind = "behavior"
 case = "../../../cases/modules/nn/tensor_smoke.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -1017,6 +1021,7 @@ kind = "behavior"
 case = "../../../cases/modules/nn/svm.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["=== Support Vector Machine ===", "Trained SVM model:", "[[0.40356058], [0.1701323], [-2.3426142]]", "Predictions:", "[[-1.0], [-1.0], [-1.0], [1.0], [1.0], [1.0]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -1194,6 +1199,7 @@ case = "../../../cases/modules/nn/svm.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["=== Support Vector Machine ===", "Trained SVM model:", "[[0.40356058], [0.1701323], [-2.3426142]]", "Predictions:", "[[-1.0], [-1.0], [-1.0], [1.0], [1.0], [1.0]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
