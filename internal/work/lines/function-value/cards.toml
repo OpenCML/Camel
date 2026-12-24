@@ -3,3 +3,44 @@ id = "C-1216-198"
 do = "按 S1 到 S6 把函数值换成图、捕获加环境表；顶层被调只答名字；规则右值闭包按图编号+规则所在程序定位，被改程序已有同编号另一版本时指向规则那一份（module.cpp 三处钩子收成一个函数）"
 done = "每一段落进集成分支并过对应验收；最后 func.h 里没有 Program 指针和图编号"
 page = "docs/design/module-cache/environment-table.cn.md"
+
+[[card]]
+id = "C-1216-563"
+do = "函数值 S5c：闭包基座 A（`Program::holdClosureOf`、`RuntimeGraphDraftSession(context, function)`、`GraphDraftGroup(context, function)`、`TxnState(context, function)`、`Function::create*` 显式表）；onnx 导出删 `fn->program()` 二选一、owner 只留 `programOfRuntimeGraph`；rewrite 11 点收函数值/闭包；`Function::equals` 定义移到 runtime 层、删 func.cpp 手写前置声明"
+done = "A 基座 + onnx 1 点 + rewrite 11 点落尖；`src/kernel/core` 无手写 `camel::runtime` 前置声明、分层计数不升、相等用例不变；changed 对 343 表 new=0"
+page = "docs/design/module-cache/environment-table.cn.md"
+
+[[card]]
+id = "C-1216-564"
+do = "函数值 S5d：`graphmod::Handle` 改持函数值/闭包（或图+表）；`checkPassBoundary` 收闭包；read/facts/rewrite 的 `handle->program()` 归零；draft clone 显式传源表/目标表、不比 Program 指针；`GraphDraftGroup` 走闭包"
+done = "graph/txn/module 5 点 + draft 3 点落尖；`handle->program()` 0 命中；changed 对 343 表 new=0"
+page = "docs/design/module-cache/environment-table.cn.md"
+after = ["C-1216-563"]
+
+[[card]]
+id = "C-1216-565"
+do = "函数值 S5e：`GraphIRPass::apply` 产品改函数值；`camel_pass_applier` 返回函数值不再取 Program；`pass.cpp` entry 取 `function->graph()`、base 取闭包；`producedHold_`/`collectGivenProgram` 按结果根"
+done = "流水线 2 点落尖；按 id 取 Program 版本的旧路 0 命中；changed 对 343 表 new=0"
+page = "docs/design/module-cache/environment-table.cn.md"
+after = ["C-1216-563"]
+
+[[card]]
+id = "C-1216-566"
+do = "函数值 S5e：`build*Graph` 与 `Compiler`/`inspectRegions`/`RuleSource` 收函数值/闭包并返回函数值；jvp_operator 从值闭包找 lineage 源图与表；ruleOf 用值闭包建规则函数；tiles 去掉 runtimeProgram 二源"
+done = "transforms 8 + autodiff 2 + tiles 5 点落尖；`program->graph(from)` 取源图旧路 0 命中；changed 对 343 表 new=0"
+page = "docs/design/module-cache/environment-table.cn.md"
+after = ["C-1216-563"]
+
+[[card]]
+id = "C-1216-567"
+do = "函数值 S5f：`RunPrograms`/`RunScope`/`NodeWalk`/`Frame`/`FunctionInvoker` 收闭包；fvm/nvm/jit 取 program 的入口改闭包（删 `programs_.of` 回退、jit 判空）；`std/exec` note 记闭包"
+done = "fvm 5 + nvm 6 + jit 2 + exec 1 点落尖；运行入口按 program 取源 0 新命中；changed 对 343 表 new=0"
+page = "docs/design/module-cache/environment-table.cn.md"
+after = ["C-1216-564"]
+
+[[card]]
+id = "C-1216-568"
+do = "函数值 S5 收尾：`func.h` 里没有 Program 指针与图编号；`Function::program()` 消费点 0；`Function::equals` 在 runtime 层"
+done = "全树函数值 `->program()` 0 命中；`func.h` 无 Program 指针/图编号；changed 对 343 表 new=0"
+page = "docs/design/module-cache/environment-table.cn.md"
+after = ["C-1216-565", "C-1216-566", "C-1216-567"]
