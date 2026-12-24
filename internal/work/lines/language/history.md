@@ -46,3 +46,11 @@
 ## 2026-12-24T17:39+08:00 关卡 C-1216-591（2d8ac2d73a）：2bdbdf5f94（44 文件 +138/-129；graph.cml#exit 声明 Node?、read.cpp void 返回 NullSlot/非 void 挂 Node?、调用点显式解包）；changed 20261224_165035_47216_5w98 45 红全在 344 表 new=0；R29 三处已列；guards 0、traces 0、doc-links 0；落点 2d8ac2d73a（合点 44fcd2c697）
 
 ## 2026-12-25T00:22+08:00 关卡 C-1216-557（6556c96ae8）：1224-28b 落 6556c96ae8：资源泛型函数值（46 文件/20 src）；vs 347 新红 0、30 红全在表；census +232；AST/traces/guards 0；C-569 未混入
+
+## 2026-12-25T06:50+08:00 C-569 落 `5f9808ad24`（关）；C-682 换底读数绿排 1224-50；C-574 排给 lane-rule-engine-b
+- **1224-49 C-569 落** `5f9808ad24c7075503ed129be387b0e100080d99`（merge `a6db7cb464`，parents `cf8dafb85a`+`a6db7cb464`；3 文件 +219/−176 `effect_analysis.cpp`/`resources.h`/`resources.cpp`；`compile 3 of 3`、build 408.2 s、期间尖 `562a`→`cf8dafb85a` 自动重合并；seat-1；`97057f3d20` 祖先 rc=0）→ **关**。C-702→51、C-699→52、C-664→53、C-700→55。
+- **C-682 换底读数绿**：`7efa5efcd903`（`40a8977711`+`7efa5efcd9`，基 `562a748409`；24 文件 +557/−72；run `17252-20261225063144` done exit=0；对现尖 `5f9808ad24` merge-tree clean `f1be8607d2`）→ **排 1224-50**（seat-2）。
+- **351**：seat-1 挂 watcher 盯 C-693/C-700/C-682 任一落（或 07:15 无落）即起，pin 当时尖、baseline 349 表、`--publish --jobs 16`。
+- **C-574 派工**：lane-rule-engine-b 在 C-699 换底读数交回后接 C-574（language：开放资源判定沿类型成员统一递归；枝 `lane/C-1216-574-open-resource-types`，从现尖起）；C-625 已归 lane-p6-audit（D-1225-76 三）。
+- **C-701 裁（D-1225-57）**：③ 检查点每叶两次（漂移闭包逐叶下载 + N031C 整 Mlp 下载）算“任一叶搬两次”→ 代码错，先修 `resident_flow.cpp`（一份主机拷贝），不放宽断言；(a) 授权建 348 release+profile（只挑可证明死的过期槽，-Detach 后以 `7c0e3069` 建，不碰活 run/车道）；(b) 断言按实际搬运（profile 传输计数/实际驻留-传输报告），不按 GIR 下载节点/类型名，依据 `values.cn.md` §4。
+- **C-673/C-692 已关**；**C-700 换底** `e2d9cf28bc`（父 `528f474c50`，两笔 range-diff `=`）；C-633 借 C-693 两笔后 Release 600/600（14→0）。

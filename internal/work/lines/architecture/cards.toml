@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-569"
-do = "C-556 三对收成一份：编译 `addFunctionArgumentReach`/`openCallbackReach`/`functionParameterIsOpen` 与运行期 `addFunctionArgumentAccesses`/`…ForCall`/`hasOpenFunctionParameter` 各留一处共用（输入不改、不删 walk）；排 C-557、C-509 之后。"
-done = "三对重复收成一份、草稿与冻结图各留薄适配；C-1216-556 两类用例仍绿；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-572"
 do = "C-569 后两段：删编译 walk 只留一份。先补四类视图输入：owner 按名/Bind/函数值→图解析、live inferred/open、capture/模块变量身份、revision/facts 缓存；段二删 reachOfFunc 等 4–9，段三删 footprintOf/settleInferredResources/buildCallGraph 与 R3 桥。"
 done = "四类输入经 GraphView 可读；段二/段三段各一枝、旧路真删；草稿与冻结图同视图同读数；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
