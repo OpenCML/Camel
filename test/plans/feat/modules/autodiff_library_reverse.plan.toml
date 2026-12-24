@@ -258,7 +258,7 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/library_function_value_recursion.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_iterate\""]
+expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_iterate<(v: float) => float pure>\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

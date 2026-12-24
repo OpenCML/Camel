@@ -42,6 +42,10 @@ namespace camel::compile::gir {
 
 class OverloadCandidates;
 
+/// The source positions of a declaration's parameters, in the order their ports are made.
+std::vector<camel::source::origin_id_t> parameterPortOrigins(
+    const camel::core::context::context_ptr_t &context, const GCT::node_ptr_t &gct);
+
 /// A body the hit accepted could not be bound after the program was encoded. The trial load in
 /// `readUnitFromTheCache` decodes, binds and validates every block before the hit; this names the
 /// remaining failure -- a check the target program's own state makes, or an origin input the
