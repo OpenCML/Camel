@@ -53,3 +53,8 @@ done = "两处修齐；用例绿；program->graph(from) 0 命中；-Changed new=
 id = "C-1216-682"
 do = "C-651 余项三样：① 重绑时不给默认表——先列全没有表的函数值从哪里来（348 红表是现成清单），每处产出时带上表，最后才去掉默认表，顺序不能反；② 卡表 vjp_api.the_two_tables_are_compared 与 benchmark_gradients_vs_torch 两慢红归此卡。"
 done = "① 无表函数值来源逐条列全（348 红表）且每处产出时已带表；② 默认表去掉；③ 两慢红归因或转绿。[NEW]=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-692"
+do = "C-673 真缺陷（DM 点）：applyPassesDetailed 的 nextFunction/carried 裸指针跨建程序或跨一遍，只留根、用时从 carriedRoot 取、建完程序再读；FastVM entryFunction_ 同理；入口函数捕获写根帧收成一处，写明 prl/jit 入口走哪条、没走到补上。判据：函数值带堆数组捕获、两遍间强制回收一次（现有开关），四后端输出一致。"
+done = "四后端一致；裸指针只剩根的用法；入口捕获一处；用现有强制回收开关；-Changed NEW=0；compile/rulesets+benchmarks.smoke；guards/AST/traces；规则 29/30。"
