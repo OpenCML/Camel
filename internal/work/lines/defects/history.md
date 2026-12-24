@@ -188,3 +188,6 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 
 ### 2026-12-24T21:18 C-617 交回收下；1224-26 批落 177ab30b5a
 - C-617 枝 lane/C-1216-617-defun-reachable @9d4aa1426f（基 09e8，单笔）：reachableFrom(followRules=false) 对所有 ref（含根/声明表 roles=5/0）目标 ruleSide()!=None 跳过，其余照跟；诊断 lowered=23/runReach=5、use variants=1；点名 3/3 PASS（impl_body_effect.body_within_declaration 496.05ms、rules.right_side_builds_a_closure、function_value_call_may_allocate；[SUMMARY] total 21 pass 3 fail 0 skip 18）；-Changed 对 346：total 7277 pass 4300 fail 25 skip 2964?（原文 skip 2952）[NEW] 0；guards 0、traces 1/0、doc-links 0；规则 29 0 行；规则 30 旧全表扫描删净、lowered 一处供 3 用、directlyCalled 全表有意；代码量 compile 84.8k/core 387.3k。→ 换底最新尖进 1224-27。
+
+### 2026-12-24T21:34 C-624 换底；C-533 快车道；C-544 重跑
+- C-624 @a9359fccdf 单笔 on 1cef094868（8 笔→1 笔；C-482/C-618 自然丢弃）。C-533 已令 seat-2 走快车道（test-only）。C-544 新头 05e4310909 在 09e8 基重跑整份 -Changed（前趟 34dd 81 红全在 346、6 悬案全绿）。池：prl-each free、refcount-rule 放给 frontend-typing（C-602）、frontend-typing 树交 prl-each（C-569 @824824fb30）；主检出 ff develop 2e7bc2560a。

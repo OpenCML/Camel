@@ -36,3 +36,6 @@
 
 ### 2026-12-24T21:18 1224-26 批落 177ab30b5a
 - C-606（412b4f1ca5a7）、C-618（895a389ec88c）、C-611 同批落（078a7c015e46）；C-606/618 已关。C-608：新尖 34192 读数 15 计划 952/901/50/1，50 红全在 346 表（not-in-346=0）、旧 22 红已随退枝转绿；slow r2 跑中，完后最终交回→1224-27。
+
+### 2026-12-24T21:34 C-608 交回收下；C-567 派 s3-fuse；C-624 换底
+- C-608 枝 lane/C-1216-608-semantic-assertions @310e136615（基 34192a3a46；9 计划 +159/−322）：fast 952/901/50/1（50 红全在 346、not-in-346=0、旧 22 红转绿）、slow r2 showcase_s2 10/10、AST 6277/0 stale、plan-fields 0、guards 0、traces 1/0；133 trace（93 changed/40 unchanged）+42 literal 表收下 → **快车道**（seat-2 排 C-533 后）。C-567（S5f 闭包入口）派 s3-fuse 就地切枝（s3-4-capture 树）。C-624 换底 a9359fccdf 单笔 on 1cef094868（kernel-tidy 读数中）。
