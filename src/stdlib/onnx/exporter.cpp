@@ -6347,8 +6347,13 @@ Model exportBound(
         // captured function values to those stale versions. A graph no program owns, and the
         // value's closure otherwise, is read from the value's own graph and table.
         const camel::runtime::Program *owner = ctx.programOfRuntimeGraph(*graph);
-        const bool ownerHoldsGraph =
-            owner != nullptr && owner->owns(graph->id()) && owner->graph(graph->id()) == graph;
+        // A value made before the load attached its module table has no table of its own: its
+        // closure names no graph, so an export has to read it from the program that holds its
+        // graph. The value's own table closure is preferred otherwise -- it answers for the
+        // versions the value captured, where a program that only inherited the graph may still
+        // hold an earlier version of them.
+        const bool ownerHoldsGraph = owner != nullptr && owner->graph(graph->id()) == graph &&
+                                     (owner->owns(graph->id()) || fn->envTable() == nullptr);
         camel::runtime::RuntimeGraphDraftSession session =
             ownerHoldsGraph ? camel::runtime::RuntimeGraphDraftSession(context, owner, graph)
                             : camel::runtime::RuntimeGraphDraftSession(context, *fn);
