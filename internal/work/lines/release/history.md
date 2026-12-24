@@ -42,3 +42,7 @@
 - `Merge the batch built at 5486fb78c81e: lane/C-1216-671-open-callback-external`；基 `efca69be05`；C-671 关（目标 29/26/0/3；rulesets 95/49/0/46；smoke 30/24/0/6；-Changed 5380/3409/18/1953 NEW=0 对 348；AST 0 stale；规则 29 零既有期望改动、+1 新用例与 AST 行；规则 30 三点）。1224-37 = C-674@22c264f71e。
 ## 2026-12-25T03:58+08:00 fsh-dev 落点（ef7e24e404，快车道）
 - `Merge the batch built at 1af0eb92022d: fsh-dev`：camel-oversight `lines.js`/`measure.js` + 两份测试 + `internal/work/lines/frontend-dedup/cards.toml`（C-657 after C-624）；即第 45 条派工里的前件（C-657 等 C-624、按分支认车道、评分读交回枝分类按 import 找文件）。`-Cancel -CancelRun` 工具尚未在此落点，合入后再通知各车道。
+## 2026-12-25T04:14+08:00 D-1225-49（tools）：C-681 归属、C-461 两趟、抽查 C-671/C-652/C-580
+- C-654 关后 tools 线 0 条，C-681、C-655 还在：**C-609 或 C-607 谁先交回，谁接 C-681**（feat/para keep_keeps_every_round.fvm 自带超时没被收走、占构建机；查超时为什么不生效并修、写明谁在这检出上起的）。
+- C-461 又挂两趟（排 9–22 分钟）：`-CancelRun` 随 `782d49d43a`（camel-remote: end one run of a checkout by its id）或下一次 fsh-dev 合投入位后一律用它；当前 integration `bb4683cead` 尚无。
+- 抽查三笔：C-671 直接访问与回调分开记对；C-652 按函数型一族替换对；**C-580 两点 → prl 小卡 C-697（不挡晋级）**：①`hosted.cpp` build/appendGraph 写字节码范围进版本状态并清旧机器码、`std::fvm` apply 同段还有一份→收成一个函数；②appendGraph 别线程在跑时 `codeLease.reset()` 与 `jitEntry` 置零，同图版机器码正被另一解释器执行会被释放——说清谁保证没人跑，说不出就补保证，加 jit=true 运行中追加图用例。
