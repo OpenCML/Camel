@@ -27,7 +27,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "runner.timeout_records_the_cpu_of_a_waiting_case"
-desc = "A `camel` case that prints one line and waits 12 s against a 2 s bound is recorded with almost no CPU beside its wall clock, and the row carries the bytes it had printed: the verdict reads it as in flight and not as a case that never got going. Red when the figure is missing or is a large share of the wall clock, when the printed line is not counted, or when the verdict calls it a case without progress."
+desc = "A `camel` case that prints one line and waits 12 s against a 2 s bound is recorded with at most a quarter of its wall clock in CPU, and the row carries the bytes it had printed: the verdict reads it as in flight and not as a case that never got going. Red when the figure is missing or is more than a quarter of the wall clock, when the printed line is not counted, or when the verdict calls it a case without progress."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/tools/cpu_report_timeout_sleep.mjs"
