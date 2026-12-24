@@ -26,6 +26,7 @@
 #include "camel/core/source/manager.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
@@ -87,9 +88,11 @@ using rt::GCGraph;
 using rt::kInvalidNodeRef;
 using rt::LoopView;
 using type::ArrayType;
+using type::asStreamType;
 using type::FunctionType;
 using type::FunctionTypeFactory;
 using type::param_vec_t;
+using type::StreamType;
 using type::StructType;
 using type::TupleType;
 using type::Type;
@@ -766,6 +769,40 @@ std::string uniqueSuffix() {
 /// it depends on a differentiated value is refused instead (see Backward::run).
 bool carriesGradient(Type *type) { return camel::core::carriesGradient(type); }
 
+/// A call's argument at a stream port whose elements can carry a gradient, where `active` says
+/// that argument reaches the value being differentiated. A call with such an argument has no
+/// rule for what happens to the elements' gradients, so the derivative must refuse it rather
+/// than treat the call as a constant (design principles 9.9).
+template <typename Active>
+std::optional<gc_node_ref_t>
+activeStreamArgument(GCGraph *callee, std::span<const gc_node_ref_t> inputs, Active &&active) {
+    const std::vector<Type *> ports = portTypesOf(callee->view());
+    if (inputs.size() != ports.size()) {
+        return std::nullopt;
+    }
+    for (size_t i = 0; i < ports.size(); ++i) {
+        const StreamType *stream = asStreamType(ports[i]);
+        if (stream != nullptr && carriesGradient(stream->elemType()) && active(inputs[i])) {
+            return inputs[i];
+        }
+    }
+    return std::nullopt;
+}
+
+/// The refusal for a call that is passed a stream whose elements can carry a gradient and which
+/// reaches a differentiated value: a call with a stream argument has no rule yet, so treating it
+/// as a constant would drop the gradient without a sign (design principles 9.9).
+std::string streamCallRefusal(std::string_view calleeName, Type *elementType) {
+    return std::format(
+        "cannot differentiate through this call of '{}': it is passed a stream of '{}' whose "
+        "elements can carry a gradient and which depends on a differentiated parameter, but a "
+        "call with a stream argument has no derivative rule; that stream's contribution to the "
+        "gradient would be dropped without a diagnostic. Read the stream with a consumer the "
+        "derivative has a rule for, or stop depending on the differentiated value",
+        calleeName,
+        elementType == nullptr ? std::string("unknown") : elementType->toString());
+}
+
 /// The rule a plan follows for "this port gets a gradient": every type that has a tangent, except
 /// in a loop, where only the types a gradient can be carried in do (carriesGradient).
 using TangentEligibility = bool (*)(Type *);
@@ -1391,6 +1428,9 @@ class Backward final : public VjpBuilder {
     /// An input of `call` (for a closure call, a captured value as well) that is a function
     /// value carrying an active value, or kInvalidNodeRef.
     gc_node_ref_t activeFunctionInput(gc_node_ref_t call) const;
+    /// An input of `call` at a stream port whose elements can carry a gradient and which reaches
+    /// a differentiated value (active or tainted), or kInvalidNodeRef.
+    gc_node_ref_t activeStreamInput(gc_node_ref_t call) const;
     /// The node the function a refused `call` calls was chosen at, or kInvalidNodeRef when the
     /// call names it: the same choice refusalReason's words describe, as a place.
     gc_node_ref_t chosenFunction(gc_node_ref_t call) const;
@@ -3161,8 +3201,28 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
     // What a call of the callee is worth: its declared result and, beside it, the final value of
     // each `var` parameter (FunctionType::loweredExitType), which flows to the caller's names.
     Type *valueType        = type->loweredExitType();
+    const auto refuseActiveStreamArgument = [&]() {
+        if (machineryTangentTypeOf(valueType) == nullptr) {
+            return;
+        }
+        std::vector<gc_node_ref_t> callInputs = copyOf(draft().withInputsOf(call));
+        for (gc_node_ref_t input : draft().normInputsOf(call)) {
+            callInputs.push_back(input);
+        }
+        const auto streamInput = activeStreamArgument(callee, callInputs, [&](gc_node_ref_t input) {
+            return dependsOnTangentPort(input);
+        });
+        if (!streamInput.has_value()) {
+            return;
+        }
+        const auto *stream = asStreamType(typeOf(transaction_, *streamInput));
+        failAt(
+            draft().nodeOrigin(call),
+            streamCallRefusal(callee->name(), stream == nullptr ? nullptr : stream->elemType()));
+    };
     const bool carriesFlow = machineryTangentTypeOf(valueType) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || callee->isMacro()) {
+        refuseActiveStreamArgument();
         return;
     }
     if (hasRule(callee)) {
@@ -3199,6 +3259,7 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
             });
         return;
     }
+    refuseActiveStreamArgument();
     std::vector<gc_node_ref_t> inputs = copyOf(draft().withInputsOf(call));
     for (gc_node_ref_t input : draft().normInputsOf(call)) {
         inputs.push_back(input);
@@ -4217,10 +4278,28 @@ gc_node_ref_t Backward::activeFunctionInput(gc_node_ref_t call) const {
     return kInvalidNodeRef;
 }
 
+gc_node_ref_t Backward::activeStreamInput(gc_node_ref_t call) const {
+    GCGraph *const callee = calleeOf(forwardTransaction_, call);
+    if (callee == nullptr) {
+        return kInvalidNodeRef;
+    }
+    std::vector<gc_node_ref_t> inputs = copyOf(forward().withInputsOf(call));
+    for (gc_node_ref_t input : forward().normInputsOf(call)) {
+        inputs.push_back(input);
+    }
+    const auto stream = activeStreamArgument(callee, inputs, [&](gc_node_ref_t input) {
+        return active_.contains(input) || tainted_.contains(input);
+    });
+    return stream.value_or(kInvalidNodeRef);
+}
+
 gc_node_ref_t Backward::chosenFunction(gc_node_ref_t call) const {
     // The words of refusalReason, as the place they are about: the input that carries the
     // function value when one does (the reason then explains why it is not evident), and the
     // callee the call names otherwise, which the reason names too.
+    if (const gc_node_ref_t input = activeStreamInput(call); input != kInvalidNodeRef) {
+        return input;
+    }
     if (const gc_node_ref_t input = activeFunctionInput(call); input != kInvalidNodeRef) {
         return input;
     }
@@ -4232,6 +4311,13 @@ gc_node_ref_t Backward::chosenFunction(gc_node_ref_t call) const {
 }
 
 std::string Backward::refusalReason(gc_node_ref_t call) const {
+    if (const gc_node_ref_t streamInput = activeStreamInput(call); streamInput != kInvalidNodeRef) {
+        const auto *stream    = asStreamType(typeOf(forwardTransaction_, streamInput));
+        GCGraph *const callee = calleeOf(forwardTransaction_, call);
+        return streamCallRefusal(
+            callee == nullptr ? std::string_view() : callee->name(),
+            stream == nullptr ? nullptr : stream->elemType());
+    }
     static constexpr std::string_view passed =
         "it is passed (as an argument or a captured value) a function value that depends on a "
         "differentiated parameter, and which function that is is not evident where it is "
@@ -4402,7 +4488,8 @@ void Backward::visit(gc_node_ref_t node) {
         // on the differentiated parameter through a function that could not be followed into
         // the callee. Taking the call for a constant would drop that part of the gradient
         // without any sign of it.
-        if (activeFunctionInput(node) != kInvalidNodeRef) {
+        if (activeFunctionInput(node) != kInvalidNodeRef ||
+            activeStreamInput(node) != kInvalidNodeRef) {
             refused_.push_back(node);
         }
         return;

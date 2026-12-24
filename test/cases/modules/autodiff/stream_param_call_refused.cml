@@ -1,0 +1,23 @@
+/**
+ * A call that receives a stream whose elements can carry a gradient must not be treated as a
+ * constant when the stream depends on the differentiated value. The derivative has no rule for
+ * such a call yet, so it refuses it here and names the call; before the refusal the call was
+ * skipped and the stream's contribution to the gradient was silently dropped.
+ */
+import { with_grad } from autodiff
+
+/// A user-written reader of a stream; the derivative has no rule for a call like this one.
+func read(s: float..) => float {
+    return (loop acc = 0.0 for x in s do acc + x)->last
+}
+
+with <w: float>
+func loss(a: float) => float {
+    let s = stream([w, w * 2.0 + a])
+    return read(s)
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>(0.0)
+    println('loss {} grad {}'->format<v, g>)
+}

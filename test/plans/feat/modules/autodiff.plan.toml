@@ -1547,6 +1547,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
+name = "stream_param_call_refused"
+desc = "A call passed a stream of `float` whose elements can carry a gradient, where the stream is built from the differentiated parameter, is refused at the call: a call with a stream argument has no derivative rule yet, so taking it for a constant would drop the stream's contribution without a sign. The diagnostic is located at the call and names the callee, the stream's element type, and why the call cannot be differentiated."
+kind = "negative"
+case = "../../../cases/modules/autodiff/stream_param_call_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_line = 17
+expect_output_contains = ["cannot differentiate through this call of '", "stream of 'float'", "no derivative rule", "dropped without a diagnostic"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
 name = "loop_grad_tensor_iterable.runtime.nvm"
 desc = "The adjoint of a loop over a tensor's first axis, where the refusal stood: `for row in w` takes the row an index names (`w` is `f32[2, 3]`, so the rows are rank-1 slices), and the reverse pass scatters each round's row gradient back with the tensor's own scatter, `tensor:row_add_at` (`TangentSpace::scatterUri`) -- a row of the tensor's dtype at its own width, not the core's slot-array `:tangent/scatter_add_arr`. `d` is the six ones in `w`'s own shape, and the same derivative is read again as a finite difference along `v` = [1..6] with `eps` = 2^-10 = 9.765625e-4 (the case writes `e = 1.0 / 1024.0`): `fd` (the two-sided difference of the forward) and `dot` (`sum(d * v)`) agree, `ok` is the case's own `gap < 0.001`, and the plan asserts the whole line, so `ok=true` is required. Before the scatter was there the program printed two uninitialized floats and `shape(d)` was `[2]`. (grad built at run time)"
 kind = "behavior"
