@@ -297,8 +297,16 @@ void rebindFunctionValuesInSlot(
             if (GCGraph *version = program.graph(named.id); version != nullptr) {
                 // The value holds the table of the version it names: a load that attached the
                 // tables after the values were made binds them here, and a commit that encoded a
-                // new version binds the fresh values to the new version's table.
-                function->rebind(&program, version, program.tableForGraph(version));
+                // new version binds the fresh values to the new version's table. A version that
+                // is not a module graph (a graph the value brought with it) has no indexed
+                // table, so the value keeps the table of the module it was already bound to;
+                // that table is this program's remapped table for the same module.
+                const EnvTable *table = program.tableForGraph(version);
+                if (table == nullptr && function->envTable() != nullptr &&
+                    program.envTables() != nullptr) {
+                    table = program.envTables()->table(function->envTable()->moduleKey());
+                }
+                function->rebind(&program, version, table);
             }
         }
         ::Tuple *closure                   = function->tuple();

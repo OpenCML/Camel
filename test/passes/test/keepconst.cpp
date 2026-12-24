@@ -2,43 +2,45 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * An escaped constant function value keeps the program and the graph it names. A function value a
+ * An escaped constant function value keeps the graph and the table it names. A function value a
  * graph's static area holds is a pool constant of the heap: the pool holds one reference to it,
- * and the value names the program and the graph it is of with no reference of its own to either.
- * In count mode a value is not traced, so a pool constant naming a program nothing else roots is
- * kept only while the references that hold it from outside the pools and the values they reach
+ * and the value names a graph and carries an environment table; its source program need not stay
+ * alive (a commit adopts the graph and table closure of a static value from the value itself). In
+ * count mode a value is not traced, so a pool constant naming a graph and table nothing else roots
+ * is kept only while the references that hold it from outside the pools and the values they reach
  * outnumber the references those pools and values make: then the value is a root of the graph
- * space and its Program trace keeps the program (docs/design/release/graph-model/storage.cn.md §7;
+ * space and its trace keeps the graph and table (docs/design/release/graph-model/storage.cn.md §7;
  * docs/design/module-cache/environment-table.cn.md, the root section). A frame that receives the
  * value keeps a count of its own (the holders rise above the pool's one), which is the remainder
  * the rule reads.
  *
  * The scenario: a graph `made` copied from the case's `add` under a graph id the case's program
  * does not have, in a program `middle` of its own; a commit replaces `middle` (so the old `made`
- * the value names is bound in no commit's program); a program `target` of its own over `middle`
- * (`makeProgram`: it holds `middle`'s graphs and owns none of them); and a commit of the case's
- * program puts a constant naming `target` and `made` into the case's static slot for `add`. The
- * copy names `target` and `made`: a commit adopts the graphs a static value names from the
- * program the value was made in only when that program owns them, and `target` owns none.
- * `holder` is the program that commit answers.
+ * is bound in no commit's program); a program `target` of its own over `middle` (`makeProgram`: it
+ * holds `middle`'s graphs and owns none of them); and a commit of the case's program puts a
+ * constant naming `target` and `made` into the case's static slot for `add`. A commit adopts the
+ * graph and table closure a static function value names, so the delivered copy names the committing
+ * program `holder` and a fresh graph of `made`, and carries the table of the module the value was
+ * bound to. `target` and the old `made` are no longer required to stay alive; what the value names
+ * and carries is.
  *
  * `test:keepconst` hands `holder` on: the case reads the constant into a formal (a holder of its
  * own, count above the pool's one), asks for a collection and calls through it.
  * `test:keepconstcheck` reads the same thing between passes: a count is taken on the constant, the
- * count a frame gives it (the pool holds one), a collection runs, and whether the program the value
- * names is still allocated is printed; the count is given back, a collection runs, and whether the
- * program was freed is printed. In both modes the holder program the pass hands on is a root, and
- * the graph's pool constant is on the path that root marks: the target is kept with the frame's
- * count gone in both modes (`freed=0`), through the static value's trace in mark-sweep mode and
- * through the pool-value edge in count mode.
+ * count a frame gives it (the pool holds one), a collection runs, and whether the graph the value
+ * itself names and its table are still allocated is printed; the count is given back, a collection
+ * runs, and whether they were freed is printed. In both modes the holder program the pass hands on
+ * is a root, and the graph's pool constant is on the path that root marks: the graph and table are
+ * kept with the frame's count gone in both modes (`freed=0`), through the static value's trace in
+ * mark-sweep mode and through the pool-value edge in count mode.
  *
- * `test:keepconstcheck` reads the constant's table after the frame count is given back: the
- * constant carries `target`'s table for the case's graph, the holder program the pass hands on is a
- * root of the collection, and a graph's static function values keep the program, graph and table
- * they name (the D7 rule of docs/design/module-cache/environment-table.cn.md: a graph
- * -> the function values of its constant pool -> the graph and table they hold). So the target and
- * the table are kept with the frame's count gone (`freed=0`, `table=1`, `read=1`), not only while
- * the count is there; the table edge is the one `test:keepfn` and the pool-root cases also read.
+ * `test:keepconstcheck` reads that table after the frame count is given back too: the constant
+ * carries the table of the module its graph copy belongs to, the holder program the pass hands on
+ * is a root of the collection, and a graph's static function values keep the graph and table they
+ * name (the D7 rule of docs/design/module-cache/environment-table.cn.md: a graph
+ * -> the function values of its constant pool -> the graph and table they hold). So the graph and
+ * table are kept with the frame's count gone (`freed=0`, `table=1`, `read=1`), not only while the
+ * count is there; the table edge is the one `test:keepfn` and the pool-root cases also read.
  *
  * `test:keepconst` prints "KEEPCONST graph=<name> slot=<n>", `test:keepconstcheck` prints
  * "KEEPCONST alive=<0|1> freed=<0|1> graph=<name> slot=<n> table=<0|1|none> read=<0|1>". The
@@ -74,11 +76,9 @@ using camel::core::type::TypeCode;
 /// What the two passes read back from the scenario.
 struct EscapedConstant {
     const Program *holder = nullptr; // the case's program after the commit
-    const Program *target = nullptr; // the program the constant names
-    GCGraph *made         = nullptr; // the graph the constant names
     GraphId slotGraphId{};           // the case's graph whose static slot reads the constant
     size_t slotIndex = 0;
-    std::string madeName;
+    std::string graphName;
 };
 
 /// Builds the scenario over `program`; false and a diagnostic line when the case has no `add` graph
@@ -158,13 +158,11 @@ bool makeEscapedConstant(
         second.commit();
     }
 
-    // The program the value names. A commit that copies a static function value naming another
-    // program's graph adopts the program the value was made in, and the value is copied to name
-    // the committing program, whenever that program owns the graph (`adoptProgram`,
-    // `cloneStaticSlot`). A program of its own made over `middle` (`makeProgram`, a program for
-    // graphs created while the program runs) holds `middle`'s graphs and owns none of them, so a
-    // value naming it and the old `made` stays naming it: the copy the case's commit makes names
-    // this program, and the program is held by no commit's table and rooted by nothing else.
+    // The program the value was made in. A commit adopts the graph and table closure of a static
+    // function value from the value itself (`adoptProgram`, `cloneStaticSlot`), so a program of
+    // its own made over `middle` (`makeProgram`, a program for graphs created while the program
+    // runs) that holds `middle`'s graphs and owns none of them is enough for the value to be
+    // adopted: the delivered copy names the committing program and a fresh graph of `made`.
     const Program *target = makeProgram(*context, middle, std::span<GCGraph *const>{});
     if (target == nullptr || target->graph(madeId) != made) {
         os << "KEEPCONST graph=lost\n";
@@ -183,12 +181,12 @@ bool makeEscapedConstant(
     }
     auto *constant = ::Function::createConstant(target, made, emptyClosure, heap, constantTable);
 
-    // The program the case runs: its graph's static slot reads the constant. The commit copies the
-    // value; `made`'s id is not one the case's program holds and `target` owns none of its graphs,
-    // so the copy stays a constant of `target`, the program the value names. The slot takes the
-    // count the value was made with (`GraphDraft::holdsStaticSlotCounts`): the commit's graph
-    // holds a copy, so the draft gives that count back when the commit settles, and the
-    // construction does not give it again.
+    // The program the case runs: its graph's static slot reads the constant. The commit adopts the
+    // value's graph and table closure and copies the value; the copy names the committing program
+    // and the fresh graph the commit made for `made`, and carries the table of the module the
+    // value was bound to. The slot takes the count the value was made with
+    // (`GraphDraft::holdsStaticSlotCounts`): the commit's graph holds a copy, so the draft gives
+    // that count back when the commit settles, and the construction does not give it again.
     const Program *holder = nullptr;
     {
         camel::core::mm::RootHandle held(
@@ -204,12 +202,10 @@ bool makeEscapedConstant(
     }
 
     out.holder      = holder;
-    out.target      = target;
-    out.made        = made;
     out.slotGraphId = slotGraph->id();
     out.slotIndex   = slotIndex;
-    out.madeName    = made->name();
-    os << "KEEPCONST graph=" << out.madeName << " slot=" << out.slotIndex << "\n";
+    out.graphName   = made->name();
+    os << "KEEPCONST graph=" << out.graphName << " slot=" << out.slotIndex << "\n";
     return true;
 }
 
@@ -246,28 +242,36 @@ KeepConstCheckTestPass::apply(const camel::runtime::Program *program, std::ostre
         return made.holder;
     }
 
-    bool alive = false;
-    // The reference a frame gives the value: one more count on top of the pool's one, so the
-    // value's holders exceed the reference the pool makes and the root rule makes it a root. (A
-    // RootHandle roots the value for the trace but adds no count, so it leaves the count-mode
-    // reading at the pool's one.)
+    // The constant the pass made is a value of the graph space's pool: what escapes from the
+    // commit is the graph it names and the table it carries, not the program it was made in.
+    // A frame's reference is one more count on top of the pool's one, so the value's holders
+    // exceed the reference the pool makes and the root rule makes it a root. (A RootHandle roots
+    // the value for the trace but adds no count, so it leaves the count-mode reading at the
+    // pool's one.)
     constant->retainCount();
     context_->collectRuntimeGraphs();
-    // The program the value names, and the graph it names, are what the escaped value keeps.
-    alive = camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(made.target)) &&
-            camel::core::mm::graphSpace().isAllocated(made.made);
+    GCGraph *copyGraph = constant->graph();
+    const bool copyGraphAlive =
+        copyGraph != nullptr && camel::core::mm::graphSpace().isAllocated(copyGraph);
+    const EnvTable *copyTable = constant->envTable();
+    const bool copyTableAlive =
+        copyTable != nullptr &&
+        camel::core::mm::graphSpace().isAllocated(const_cast<EnvTable *>(copyTable));
+    // The graph the value names and the table it carries are what the escaped value keeps.
+    const bool alive = copyGraphAlive && copyTableAlive;
     // The value is let go again: the pool's reference is all that is left on it.
     constant->releaseCount();
     context_->collectRuntimeGraphs();
-    const bool freed =
-        !camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(made.target)) &&
-        !camel::core::mm::graphSpace().isAllocated(made.made);
-    // What the pool constant still carries after the program it names is freed: its table and an
-    // entry of it. The value is in the graph's static area, not a root, so the table is read from
-    // the value alone and must be one the live program's table set still holds.
+    GCGraph *copyGraphAfter = constant->graph();
+    const bool copyGraphAfterAlive =
+        copyGraphAfter != nullptr && camel::core::mm::graphSpace().isAllocated(copyGraphAfter);
+    // What the pool constant still carries after the frame's count is gone: its graph and its
+    // table and an entry of it. The value is in the graph's static area, not a root, so the table
+    // is read from the value alone and must be one the live program's table set still holds.
     const EnvTable *table = constant->envTable();
     const bool tableAlive = table != nullptr && camel::core::mm::graphSpace().isAllocated(
                                                     const_cast<EnvTable *>(table));
+    const bool freed      = !copyGraphAfterAlive && !tableAlive;
     bool tableRead        = false;
     if (tableAlive) {
         for (const EnvEntry &entry : table->entries()) {
@@ -279,7 +283,7 @@ KeepConstCheckTestPass::apply(const camel::runtime::Program *program, std::ostre
         }
     }
     os << "KEEPCONST alive=" << (alive ? 1 : 0) << " freed=" << (freed ? 1 : 0)
-       << " graph=" << made.madeName << " slot=" << made.slotIndex
+       << " graph=" << made.graphName << " slot=" << made.slotIndex
        << " table=" << (table == nullptr ? "none" : (tableAlive ? "1" : "0"))
        << " read=" << (tableRead ? 1 : 0) << "\n";
     return made.holder;
