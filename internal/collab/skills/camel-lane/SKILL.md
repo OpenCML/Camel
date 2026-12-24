@@ -54,7 +54,7 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
   ```
 
   构建机起跑处是固定槽位（构建 3、测试 3，各留 1 给合并位），不在槽位里就拒跑；构建 `-j 10`、测试 `--jobs 8`，不看负载。槽位工具合进来之前，车道测试用 `-Jobs 3`。
-- **只跑你改动涉及的**：`-Plan` 用正斜杠全路径，多份用逗号连成一个字符串；要点名条目用 `-Entry 'a,b'`（同时给 `-Plan`），名字从 `node test/tools/run-tests.mjs --list-cases <计划> --tier <层>` 取，形如 `planId/条目名.后端`；或 `-Changed`（快层加改动选中的慢层）。`matched no entry` 先怀疑名字，再查条目的 `build` 是否含这次的构建、`-Tier` 层里有没有它。临时探针用单独的临时计划文件并显式写 `build`，跑完撤掉。
+- **只跑你改动涉及的**：`-Plan` 用正斜杠全路径，多份用逗号连成一个字符串；要点名条目用 `-Entry 'a,b'`（同时给 `-Plan`），名字从 `node test/tools/run-tests.mjs --list-cases <计划> --tier <层>` 取，形如 `planId/条目名.后端`；或 `-Changed`（快层加改动选中的慢层）。**`-Changed` 一律用 Release 跑**；Debug 只跑点名的用例——这枝改到的断言所在的那些计划（`-Plan`/`-Entry`），不要把 `--build debug` 套在整个 changed 上：整套 Debug 常超过 30 分钟上限被截断（上限不放宽，未跑到的行不算读数）。`matched no entry` 先怀疑名字，再查条目的 `build` 是否含这次的构建、`-Tier` 层里有没有它。临时探针用单独的临时计划文件并显式写 `build`，跑完撤掉。
 - **`-Entry` 多个值用数组写法 `-Entry 'a','b'`**，写两次 `-Entry` 会被参数集拒；`-Tier fast` 对整份只含 slow 条目的计划选 0 条，要 `-Tier slow`——先看计划声明的层，“选了 0 条”不是绿；探针用例会随卡消失，跑之前先 `Test-Path`，或在交回里写明它属于哪张卡。
 - **`-Entry` 跑红时默认不落 `output.txt`**：用 `-FetchFile "fail/<plan-id>/<entry>/stdout.txt" -FromThisRun` 定点取回那条用例的 stdout（落在 `test/results/fetched/<run>/failures/…`），先取再谈归因，取回路径写进交回，不手工复跑同一条。
 - **构建前先试本地语法检查**：`clang++ -std=c++20 -fsyntax-only -DNDEBUG <文件>`，`-I` 取 `src/**/camel` 的每个父目录（19 个根，含 `src/kernel/include`）加 `src/stdlib/graph`、`src/kernel/runtime`、`src/stdlib/std` 与仓库根；过了就省一次构建，没过不要折腾编译器开关，把第一趟构建当语法检查（别把语法检查和第一次编译分成两趟）。报读数写清是哪一种，判据里写“本机 clang++ 过”要带 `-I` 与 `-D`；报“0 命中”要说清量的是哪个字符串。

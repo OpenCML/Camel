@@ -41,3 +41,6 @@ lane-rule-engine-b 两查：① 信息在类型里**有**（实参 `bump` 的“
 
 ## 2026-12-24T09:15+08:00 卡面过程移入 history（D-1224-62）
 C-1216-556：原卡 do 里的过程与例子移此——`run(f: (c: int&) => void, c: int&) { f(c) }` 调 `run(bump, counter)` 得 `1 1`（应 `1 2`）；修 `addFunctionArgumentReach`/`addFunctionArgumentAccesses` 两处（编译期与运行期）与注释同改；只读不得当写。卡面保留目标与验收。
+
+## 2026-12-24T09:31+08:00 C-1216-561 开卡（C-555 外溢的 debug-only JIT 红）
+lane-stream-s3-fuse 在 C-555 修后的 debug 全跑（183 条 attempt+macro，目标 `attempt.macro.marked_call` PASS 492.40 ms）里见 6 条 `attempt` JIT 条目 SIGABRT：`attempt.depth.jit`、`attempt.depth.limit.jit`、`attempt.compiled.jit`、`attempt.compiled.inline_jit`、`attempt.compiled.jit_log`、`attempt.lowest_index.jit`；栈 `FastVMSchedPass::invokeOwnedJitFrame → retainBorrowedGraphReturn → Frame::get<int>(idx=7)`。这些条目 args 只有 `std::jit`、不经 `std::macro`，`retainBorrowedGraphReturn` 于 12-21 `9d7a392686` 引入、341 表（release）无此红 → 基上既有、非 C-555 带入；裁 A：C-555 只交宏修复，另开本卡。
