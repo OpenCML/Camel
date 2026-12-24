@@ -1,4 +1,4 @@
-# 124 failed in this layer; 5 taken in as known; 119 left in this table
+# 119 failed in this layer; 5 taken in as known; 115 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -9,10 +9,9 @@ consistency.entry	entry.error_json.fvm	assertion	verification exited 1
 consistency.entry	entry.error_json.jit	assertion	verification exited 1
 consistency.entry	entry.error_json.nvm	assertion	verification exited 1
 consistency.entry	entry.error_json.prl	assertion	verification exited 1
-feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
-gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
+gpu.block_residency	adam_three_rounds_cuda	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.fvm	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.jit	exit	expected exit 0, got exit 1
@@ -73,9 +72,6 @@ modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_na
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
 modules.onnx	export_each_if	exit	expected exit 0, got exit 1
-modules.onnx	export_each_map	exit	expected exit 0, got exit 1
-modules.onnx	export_each_map_dynamic	exit	expected exit 0, got exit 1
-modules.onnx	export_each_range	exit	expected exit 0, got exit 1
 modules.onnx	ort_library_gradient	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_for_scan_output	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_for_scan_output_shape	exit	expected exit 0, got exit 1
