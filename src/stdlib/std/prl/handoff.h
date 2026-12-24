@@ -256,7 +256,7 @@ class BytecodeHandoff::ChainScope {
   private:
     static void onFork(
         void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
-        std::optional<uint32_t> offeredChain);
+        std::optional<uint32_t> offeredChain, uint8_t flags);
     static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain);
     static bool onEnd(void *host, ctx::Frame *frame, uint32_t chain);
     static void onUnwind(void *host);

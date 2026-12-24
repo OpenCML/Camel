@@ -873,7 +873,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         currFrame,
                         chainOpenCalls(),
                         camel::core::error::faultIsolationDepth(),
-                        offeredChain);
+                        offeredChain,
+                        bc->flags);
                 }
                 NEXT();
             }

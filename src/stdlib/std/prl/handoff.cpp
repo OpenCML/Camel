@@ -318,12 +318,14 @@ FastVmChainHook BytecodeHandoff::ChainScope::hook() {
 
 void BytecodeHandoff::ChainScope::onFork(
     void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
-    std::optional<uint32_t> offeredChain) {
+    std::optional<uint32_t> offeredChain, uint8_t flags) {
     auto &scope = *static_cast<ChainScope *>(host);
     // Mark the values this chain shares with the group before its token is pushed: without the
     // mark both chains read the value's count as private and write it in place, or both drop the
-    // same reference at once.
-    if (offeredChain.has_value()) {
+    // same reference at once. The compiler sets kForkShares only when the plan's table has an entry
+    // for this chain; an empty table is the common case and needs neither the plan lookup nor the
+    // walk.
+    if (offeredChain.has_value() && (flags & BytecodeHeader::kForkShares) != 0) {
         scope.owner_.markSharedValues(*frame, *offeredChain);
     }
     ChainTask *task  = scope.acquireTask();
