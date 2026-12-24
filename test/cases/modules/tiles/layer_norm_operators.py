@@ -47,7 +47,7 @@ def main():
     camel = cli.parse_args().camel.resolve()
     env = dict(os.environ, CAMEL_HOME=str(camel.parent.parent))
     graph = run(camel, env, '0', 'std::gir', 'std::nop')
-    for label in ('tensor:layer_norm', 'tensor:layer_norm_grad', 'tiles:run_preferred_resident'):
+    for label in ('tensor:layer_norm', 'tensor:layer_norm_grad', 'tiles:exec_block'):
         assert f'label="{label}"' in graph, graph
     cpu = read(run(camel, env, 'cpu', 'std::nvm'))
     gpu = read(run(camel, env, '0', 'std::nvm'))

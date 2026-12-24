@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
  * A `camel` case that prints one line and then waits: the runner records its CPU time, and the
- * figure is almost none of the wall clock, beside a byte count that says it got as far as printing.
+ * figure is at most a quarter of the wall clock, beside a byte count that says it got as far as
+ * printing.
  *
  * This is the other half of `cpu_report_timeout_busy`: the same bound ends both, and the record has
  * to tell them apart. A case waiting on the clock has no CPU to speak of, and the bytes on its pipes
  * say it was alive rather than stuck before its first statement -- "hung" and "still working" are
  * different readings of the same wall clock, and the verdict says which one it made from the count.
- * Red when the row has no figure, when the figure is a large share of the wall clock (a wait is not
- * work), when nothing was printed (this program prints before it waits), or when the verdict reads as
- * if the case had made no progress.
+ * Red when the row has no figure, when the figure is more than a quarter of the wall clock (a wait
+ * is not work), when nothing was printed (this program prints before it waits), or when the verdict
+ * reads as if the case had made no progress.
  *
  * Run: node test/cases/tools/cpu_report_timeout_sleep.mjs
  */
@@ -63,9 +64,12 @@ check(
 check('the run recorded a row for it', row !== null, reading.output.slice(-1500))
 check('the row says the bound ended it', row && row.timed_out === true, JSON.stringify(row))
 check('the row carries a CPU figure', row && typeof row.cpu_ms === 'number' && row.cpu_ms > 0, JSON.stringify(row && row.cpu_ms))
+// A waiting case has paid only the cost of starting the process; a busy one spends nearly all of
+// its wall clock (`cpu_report_timeout_busy` uses three quarters as its bar). A quarter leaves room
+// for a loaded host's startup cost while keeping the waiting reading on its own side of the gap.
 check(
     'the figure says the case was waiting, not working',
-    row && typeof row.cpu_ms === 'number' && typeof row.child_ms === 'number' && row.cpu_ms * 10 <= row.child_ms,
+    row && typeof row.cpu_ms === 'number' && typeof row.child_ms === 'number' && row.cpu_ms * 4 <= row.child_ms,
     row ? `cpu_ms ${row.cpu_ms} against child_ms ${row.child_ms}` : 'no row',
 )
 check(

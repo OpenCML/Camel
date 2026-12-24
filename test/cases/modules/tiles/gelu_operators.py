@@ -43,7 +43,7 @@ def main():
     camel = cli.parse_args().camel.resolve()
     env = dict(os.environ, CAMEL_HOME=str(camel.parent.parent))
     graph = run(camel, env, '0', 'std::gir', 'std::nop')
-    assert 'tiles:run_preferred_resident' in graph, graph
+    assert 'tiles:exec_block' in graph, graph
     assert 'tensor:gelu' in graph and 'tensor:gelu_grad' in graph, graph
     cpu = tensors(run(camel, env, 'cpu', 'std::nvm'))
     gpu = tensors(run(camel, env, '0', 'std::nvm'))

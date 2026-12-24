@@ -3,7 +3,7 @@ import { upload, run_preferred_resident, download } from tiles
 
 func check(x: f32[...], b: float) => f32[...] sync {
     let q = 1.0 / b
-    return x
+    return x * f32(q)
 }
 func main() sync {
     println(download(run_preferred_resident<check>((zeros::<f32>([0]), upload(0.0)))))
