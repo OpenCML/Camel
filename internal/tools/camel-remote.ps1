@@ -1990,6 +1990,39 @@ if ($gpuReadingWanted -and $checkNames -notcontains $citationWalkName) {
 # so the pattern and the verdict are one reader's, and what the walk adds is which commit wrote the line.
 # A window it cannot read is a refusal and not an empty range, the same rule the hook states: a check
 # that did not run must not read like one that passed.
+# The fast-lane watcher's checkout is not a lane's tree. `scripts/fast-lane.mjs` records its seat in
+# `camel-fast-lane.json` in the common git directory; a plan, checker or recording started there takes
+# the checkout the auto-merge watcher merges in, and because the lane name a run records is derived
+# from the checkout's leaf, a borrowed run there would be recorded as the watcher's own lane. Refuse
+# those runs here, before the trace check, transfer or build. The watcher's own merge-seat host runs
+# (`-Kind merge` and its promotion counterpart) are exempt; so are builds without a plan, `-Generate`,
+# `-RunCamel`, `-Clean` and `-Cancel`.
+$seatRunExempt = $Reserved -and ($Kind -eq 'merge' -or $Kind -eq 'promote')
+if (-not $Clean -and -not $Cancel -and -not $seatRunExempt -and ($planRunNamed -or "$Tier".Trim() -ne '' -or $Check.Count -gt 0 -or $UpdateGolden -or $UpdateAstHashes)) {
+    $guardRoot = ''
+    $guardName = ''
+    $seat = ''
+    try {
+        $guardRoot = (Resolve-Path $Path).Path
+        $guardName = Split-Path -Leaf $guardRoot
+        $common = (git -C $guardRoot rev-parse --git-common-dir 2>$null | Out-String).Trim()
+        if ($common) {
+            $commonFull = if ([System.IO.Path]::IsPathRooted($common)) { $common } else { Join-Path $guardRoot $common }
+            $stateFile = Join-Path $commonFull 'camel-fast-lane.json'
+            if (Test-Path -LiteralPath $stateFile) {
+                $seat = [string](Get-Content -Raw -LiteralPath $stateFile | ConvertFrom-Json).seat
+            }
+        }
+    } catch {
+        $seat = ''
+    }
+    $seat = "$seat".Trim()
+    if ($guardRoot -and $seat -and ($seat.TrimEnd('\', '/') -ieq $guardRoot.TrimEnd('\', '/'))) {
+        Write-Host "[camel-remote] $guardRoot is the fast-lane watcher's checkout (its seat in camel-fast-lane.json), so no plan run, checker or recording runs here"
+        Write-Host "[camel-remote] run in your own worktree: a run here would take the checkout the auto-merge watcher merges in and would be recorded as lane '$guardName'"
+        exit 2
+    }
+}
 $traceWalkBase = ''
 foreach ($candidate in @('origin/integration', 'integration', 'origin/develop', 'develop')) {
     & git -C $Path rev-parse --verify --quiet "$candidate^{commit}" *> $null

@@ -407,6 +407,28 @@ function Invoke-ConfigRun {
     $lines = & $script:psExe -NoProfile -File (Join-Path $PSScriptRoot 'camel-remote.ps1') -Path $cfgTree -LocalConfig $cfgSettings @Extra 2>&1
     [pscustomobject]@{ Text = (@($lines) -join "`n"); Code = $LASTEXITCODE }
 }
+# The fast-lane watcher records its seat in `camel-fast-lane.json` in the common git dir. A checkout
+# that is that seat must not take a plan or checker from a lane: the run would be recorded under the
+# checkout's leaf name as lane `fast-lane`, and the watcher's checkout would be held for the run. A
+# build-only run still belongs to the watcher and is not refused by this guard. The fixture is a
+# committed scratch repository with the watcher state file, so the test reaches the guard and then
+# stops at the settings with no host, before anything leaves this machine.
+$seatTree = Join-Path $scratch 'fast-lane'
+$seatSettings = Join-Path $scratch 'seat-settings.json'
+New-Item -ItemType Directory -Force -Path $seatTree | Out-Null
+Set-Content -LiteralPath (Join-Path $seatTree 'package.json') -Value '{}' -Encoding utf8
+Set-Content -LiteralPath $seatSettings -Value (@{ sshHost = '127.0.0.1'; stateDir = $scratch } | ConvertTo-Json -Compress) -Encoding utf8
+function Invoke-SeatGit { git -C $seatTree -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false @args | Out-Null }
+Invoke-SeatGit init -q
+Invoke-SeatGit commit -q --allow-empty -m seat
+Invoke-SeatGit update-ref refs/remotes/origin/integration HEAD
+Set-Content -LiteralPath (Join-Path $seatTree '.git/camel-fast-lane.json') -Value (@{ seat = (Resolve-Path $seatTree).Path } | ConvertTo-Json -Compress) -Encoding utf8
+function Invoke-SeatRun {
+    param([string[]]$Extra)
+    $ErrorActionPreference = 'Continue'
+    $lines = & $script:psExe -NoProfile -File (Join-Path $PSScriptRoot 'camel-remote.ps1') -Path $seatTree -LocalConfig $seatSettings @Extra 2>&1
+    [pscustomobject]@{ Text = (@($lines) -join "`n"); Code = $LASTEXITCODE }
+}
 $cfgDefault = Invoke-ConfigRun @()
 Check 'with neither named, the run says it builds the profile configuration' ($cfgDefault.Text -like '*build configuration: RelWithDebInfo (-Build profile)*') $cfgDefault.Text
 Check 'and it stops before a host is needed, because the settings file names none' ($cfgDefault.Code -eq 2 -and $cfgDefault.Text -like '*sshHost*') "$($cfgDefault.Code) $($cfgDefault.Text)"
@@ -430,6 +452,9 @@ $planRelease = Invoke-ConfigRun @('-Plan', 'smoke', '-Build', 'release')
 Check 'the same plan run with -Build release passes the argument stage' ($planRelease.Text -notlike '*must name its build*' -and $planRelease.Text -like '*build configuration: Release (-Build release)*')"$($planRelease.Code) $($planRelease.Text)"
 $planReleaseNb = Invoke-ConfigRun @('-Plan', 'smoke', '-Build', 'release', '-NoBuild')
 Check 'and so does a -NoBuild plan run that names -Build' ($planReleaseNb.Text -notlike '*must name its build*' -and $planReleaseNb.Text -like '*build configuration: Release (-Build release)*') "$($planReleaseNb.Code) $($planReleaseNb.Text)"
+$seatPlan = Invoke-SeatRun @('-Plan', 'smoke', '-Build', 'release')
+Check 'a plan run in the fast-lane watcher seat is refused before any host is read' ($seatPlan.Code -eq 2 -and $seatPlan.Text -like '*fast-lane watcher''s checkout*' -and $seatPlan.Text -notlike '*sshHost*') "$($seatPlan.Code) $($seatPlan.Text)"
+Check 'and says the run would be recorded as lane fast-lane' ($seatPlan.Text -like '*recorded as lane ''fast-lane''*') $seatPlan.Text
 $runCamelOnly = Invoke-ConfigRun @('-RunCamel', 'inspect --facts')
 Check 'a -RunCamel-only run without -Build is not refused, and keeps the profile default' ($runCamelOnly.Text -notlike '*must name its build*' -and $runCamelOnly.Text -like '*build configuration: RelWithDebInfo (-Build profile)*') "$($runCamelOnly.Code) $($runCamelOnly.Text)"
 
