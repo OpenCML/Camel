@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 342,
-  "tip": "8a7a91d884d884feabd2c40036e4de8133d5a835",
+  "promotion": 344,
+  "tip": "4ee235cb96e28e238c7378135354f257723a9859",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/compile/src/gct/builder.cpp (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_control.cpp (shared), src/compile/src/gir/builder_expr.cpp (shared), src/compile/src/gir/effect_analysis.cpp (shared) and 10 more changed)",
-    "note": "1334 entries of the fast layer declare more than one back end (4547 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1334,
-    "copies": 4547,
+    "why": "all (because src/stdlib/std/fvm/bcdump.cpp (fvm), src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/mir/mir_optimize.cpp (fvm), src/stdlib/std/fvm/jit/mir/mir_optimize.h (fvm), src/stdlib/std/prl/prl_sched.cpp (prl), src/stdlib/std/prl/resident_stream.cpp (prl) and 48 more changed)",
+    "note": "1347 entries of the fast layer declare more than one back end (4585 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1347,
+    "copies": 4585,
     "names": [
       "fvm",
       "inline_fvm",
@@ -209,6 +209,7 @@
       "test/plans/feat/consistency/unwrap.plan.toml",
       "test/plans/feat/consistency/values.plan.toml",
       "test/plans/feat/docs_headers.plan.toml",
+      "test/plans/feat/effects/callback_handle_order.plan.toml",
       "test/plans/feat/effects/commit_tier_inplace.plan.toml",
       "test/plans/feat/effects/function_value_clause.plan.toml",
       "test/plans/feat/effects/masking_transition.plan.toml",
@@ -539,18 +540,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 511,
-    "hash": "27d6e1270dbbe6eb78bb53d357f8e1b84207d7f89d9b8b1bc6c448649e5ddd67"
+    "count": 512,
+    "hash": "1332b4cbeba9e63544a1165484a0f820b7e718693cc23497aea0b585f86c0c7d"
   },
   "jobs": 8,
-  "measured_at": "2026-12-24T00:57:42.535Z",
+  "measured_at": "2026-12-24T06:56:41.139Z",
   "readings": {
-    "total": 9725,
-    "pass": 9520,
-    "fail": 115,
-    "red": 115,
+    "total": 9784,
+    "pass": 9571,
+    "fail": 114,
+    "red": 114,
     "not_run": 0,
-    "skip": 85,
+    "skip": 94,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -562,23 +563,37 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-24-promotion-341-reds.tsv",
+    "against": "2026-12-24-promotion-343-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 4,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "unattributed_reds": [
+      "opt.camel_optimize camel_optimize.default_inlines"
+    ],
+    "vanished_reds": 2,
+    "unread_reds": 1,
+    "unread_red_names": [
+      "gpu.block_residency adam_three_rounds_cuda"
+    ],
+    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-24-promotion-342-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "modules.graph node_kinds_match_the_graph",
+        "card": "C-1216-590"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "modules.graph node_kinds_match_the_graph",
+        "card": "C-1216-590"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-24-promotion-344-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -589,19 +604,72 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-24-promotion-342-reds.tsv",
-  "red_table_rows": 115,
-  "durations_file": "internal/reports/2026-12-24-promotion-342-durations.tsv",
-  "durations_on": "record/promotion-342-8a7a91d884d8",
-  "next_promotion_compares_against": "internal/reports/2026-12-24-promotion-342-reds.tsv",
-  "cards_read_at": "8a7a91d884d884feabd2c40036e4de8133d5a835",
+  "compile": {
+    "config": "RelWithDebInfo",
+    "exit": 0,
+    "seconds": 24
+  },
+  "red_table": "internal/reports/2026-12-24-promotion-344-reds.tsv",
+  "red_table_rows": 114,
+  "durations_file": "internal/reports/2026-12-24-promotion-344-durations.tsv",
+  "durations_on": "record/promotion-344-4ee235cb96e2",
+  "next_promotion_compares_against": "internal/reports/2026-12-24-promotion-344-reds.tsv",
+  "new_red_names": [
+    "opt.camel_optimize camel_optimize.default_inlines"
+  ],
+  "merges_in_range": [
+    "4ee235cb96 Merge the batch built at 2c2fb4027dc2: lane/C-1216-576-loop-member-join, lane/C-1216-198-s5c-closure-base, lane/C-1216-573-range-methods, lane/C-1216-592-append-copies-expectations, lane/C-1216-581-stream-segments, lane/C-1216-578-gcgraph-release-deadlock, lane/C-1216-570-held-function-values",
+    "a5a57d0ed3 work: card the standard-library cache the install leaves out and put it first on the defect line",
+    "b5da0139b8 work: card the open-callback instance gap and the compile-time leak, record the rule-side-result hand-back",
+    "a3e42e77bf work: record the deferred-release hand-back under the reference-count line",
+    "d8817fe940 work: record the held-function-values hand-back and the stream-segment queue readings",
+    "9a5181771c work: record the eight performance cards in the backlog and the stream-segment hand-back",
+    "d24401bb26 work: record the fast-lane landing of the tool fixes and the report addendum",
+    "ba11d06355 Merge the batch built at b4f7dfb96f30: fsh-dev",
+    "edc14b1524 work: record the two callback-and-instance answers, the expectation hold, and the three approved speed changes with the stealing-count question",
+    "f52717605d work: the 14:00 status report section and the release history entry",
+    "b175287367 work: the four variable-plan reds carded, the interface page refreshed, the card table rows added",
+    "2bb9d166b0 work: hand-back summaries for the held-value, loop-member, collector, function-value and rule-side cards",
+    "9d9b64f78b work: retire seven finished work-item directories, record the graph exit question and put the interface page in the tree",
+    "8ef3f3061c work: the 10:00 to 14:00 status report section",
+    "c92be01991 work: the work-pool card on the prl line, the engine-interface page note, the graph node-kinds card and the leftover-branch cleanup",
+    "4db9db6f9e work: the P4 to P6 audit, its six follow-up cards and the C-1204-258 closure",
+    "e8d2061599 work: close six landed cards and record the audit's missing readings",
+    "dc57d79c37 work: close the frontend-dedup cards C-515, C-512 and C-525",
+    "e11ba27b0f work: the prl P7 and P8 cards, the deadlock ruling and the card-length fixes",
+    "839971ed03 docs: close the cards of the 1224-19 batch and claim the two count-mode reds",
+    "ead41a3a25 Merge the batch built at f8bb3cd915dc: lane/C-1216-562-parameter-type-source, lane/C-1216-561-jit-choice-slot, lane/C-1216-540-loop-cotangent-member-split, lane/C-1216-558-draft-pool-return, lane/C-1216-559-loop-state-read",
+    "07e765d7af docs: the open-position page revision and its type-variable follow-up card",
+    "f9ab0a9361 docs: card rulings and closures, the open-position and host-bridge cards, and today's readings",
+    "5f745a34da docs: split the resource-template card and add the open-position follow-up card",
+    "e1895f3531 docs: record the reference-count handover cards and claim the four reds of the reading",
+    "851715a713 Merge the batch built at 7aa7e003fc35: lane/C-1216-556-callback-handle-order, lane/C-1216-505-counts-unreturned",
+    "6b94e3dfa7 docs: record the 1224-17 landing, the stop-order cleanup and the earlier handbacks",
+    "b4f58db449 generated files checked and regenerated on the merged tree",
+    "a6b8a24d02 Merge the batch built at aa3ea1caf090: lane/C-1216-515-checker-operand-record, lane/C-1216-198-s5b, lane/C-1216-545-draft-static-slot-retain, lane/C-1216-543-stop-order-cleanup, lane/C-1216-537-export-from-graph",
+    "859aef535a generated files checked and regenerated on the merged tree",
+    "45624b6dd4 Merge lane/C-1216-527-528-534-test-tools into integration",
+    "b0b20e86a1 Merge docs-push-1224-27 into integration",
+    "1063e497e9 Merge the batch built at 3196c54ff58d: fsh-dev",
+    "d068f45900 Merge record/promotion-343-e19b03611b19 into integration",
+    "df2e8cdd10 generated files checked and regenerated on the merged tree",
+    "60b2710f2e Merge lane/C-1216-555-attempt-marked-call-slot into integration",
+    "524d223774 Merge lane/C-1216-538-var-clause-read-write into integration",
+    "bf01191ae4 Merge lane/C-1216-543-debugger-stop into integration"
+  ],
+  "cards_read_at": "546abfd0eff6f31c3c660bb9882fd022ee2d444e",
   "cards_at_publish": {
-    "read_at": "8a7a91d884d884feabd2c40036e4de8133d5a835",
-    "known_by_card": [],
+    "read_at": "546abfd0eff6f31c3c660bb9882fd022ee2d444e",
+    "known_by_card": [
+      {
+        "case": "opt.camel_optimize camel_optimize.default_inlines",
+        "card": "C-1216-598"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "6215a1b5069cbaa3a2a9692672edff7b9ef34146",
-  "pushed_develop_sha": "8a7a91d884d884feabd2c40036e4de8133d5a835",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "e19b03611b19ebd6cb7fcf7834030d8d617ed87b",
+  "pushed_develop_sha": "4ee235cb96e28e238c7378135354f257723a9859",
+  "published_by": "promote.mjs publish, after the measurement"
 }
