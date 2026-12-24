@@ -239,7 +239,7 @@ assert(!out.includes('shared id'), 'one graph per GraphId')
 [[tests]]
 name = "rewrite_opt"
 tier = "slow"
-desc = "The same across std::opt, which does not change layer, total or twice (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, the kinds that read declarations (core.instance, core.reorder and the core's effect, resource and whole-sequence kinds) and core.arrangeable, whose computation reads operator records, go stale, except for the facts std::opt computes again on an unchanged graph at the new epoch (one core.nodeEffects on layer); their shape, range, calls, controlRegions, sequenceUse, loopDomain and constant facts stay valid. std::opt rewrites count, countdown and __root__ into new graph objects and drops main, prelude::last<int, pure> and prelude::collect<int, pure>: the seed's facts are about the graphs the seed read, and the store carries a seeded fact to the new object only along the graph's version line and only while the anchor node exists. Of the seeded facts about the rewritten graphs, 4 on countdown read valid (std::opt computed the same fact on the new object again), 3 on count and 1 on the root read stale (the store holds them for the new object and the stamp moved), and the rest are gone; the dropped graphs take their 163 facts (main 98, last 16 and collect 49), and 21 more seeded facts are anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1). The recompute computes every seeded fact the program can still answer (the kinds the seed names and the facts of the kinds computing them keep), after which no fact a consumer can read is stale: 165 valid and 211 gone (the dropped graphs' 163 facts and the 21 the walk from the root cannot reach among them). Every fact that verifies equals a fresh computation."
+desc = "The same across std::opt, which does not change layer, total or twice (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, the kinds that read declarations (core.instance, core.reorder and the core's effect, resource and whole-sequence kinds) and core.arrangeable, whose computation reads operator records, go stale, except for the facts std::opt computes again on an unchanged graph at the new epoch (one core.nodeEffects on layer); their shape, range, calls, controlRegions, sequenceUse, loopDomain and constant facts stay valid. std::opt rewrites count, countdown and __root__ into new graph objects and drops main, prelude::last<int, pure> and prelude::collect<int, pure>: the seed's facts are about the graphs the seed read, and the store carries a seeded fact to the new object only along the graph's version line and only while the anchor node exists. Of the seeded facts about the rewritten graphs, 4 on countdown, 3 on count and 1 on the root read valid (std::opt computed those facts on the new object again), and none read stale; the rest are gone; the dropped graphs take their 163 facts (main 98, last 16 and collect 49), and 18 more seeded facts are anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1). The recompute computes every seeded fact the program can still answer (the kinds the seed names and the facts of the kinds computing them keep), after which no fact a consumer can read is stale: 153 valid and 220 gone (the dropped graphs' 163 facts and the 18 the walk from the root cannot reach among them). Every fact that verifies equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::opt", "test::facts_check"]
@@ -275,17 +275,17 @@ for (const l of [
   'FACTS graph twice valid=30 revalidated=0 stale=24 gone=0',
   // A rewritten graph is a new object, and the store carries a seeded fact to the new object only
   // along the graph's version line and only while the anchor node still exists: 4 seeded facts of
-  // countdown read valid (std::opt computed the same fact on the new object again); the 3 on count
-  // and 1 on the root read stale (the store holds them for the new object, the stamp moved), the
-  // rest are gone rather than stale. The main graph is dropped by std::opt, so it has no tally.
-  'FACTS graph count valid=0 revalidated=0 stale=3 gone=41',
+  // countdown, 3 of count and 1 of the root read valid (std::opt computed those facts on the new
+  // object again), and none read stale; the rest are gone rather than stale. The main graph is
+  // dropped by std::opt, so it has no tally.
+  'FACTS graph count valid=3 revalidated=0 stale=0 gone=41',
   'FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38',
-  'FACTS graph __root__ valid=0 revalidated=0 stale=1 gone=11',
-  // 274 gone: the 90 seeded facts on the three rewritten graphs, the 163 facts of main and of
-  // prelude::last<int, pure> and prelude::collect<int, pure>, which std::opt drops, and the 21 whose anchor is a
+  'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11',
+  // 271 gone: the 90 seeded facts on the three rewritten graphs, the 163 facts of main and of
+  // prelude::last<int, pure> and prelude::collect<int, pure>, which std::opt drops, and the 18 whose anchor is a
   // graph the walk from the root does not reach.
-  'FACTS gone 274', '60.0', 'FACTS verify equal=155 differ=0',
-  'FACTS after recompute valid=165 stale=0 gone=211',
+  'FACTS gone 271', '60.0', 'FACTS verify equal=145 differ=0',
+  'FACTS after recompute valid=153 stale=0 gone=220',
 ]) line(l)
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
@@ -316,10 +316,10 @@ assert(!tallyGraph['main'], 'main has a tally although std::opt dropped it')
 assert(seeded + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 355, `the seed left ${seeded + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} facts, not 355`)
 assert(!tallyGraph['prelude::last<int, pure>'] && !tallyGraph['prelude::collect<int, pure>'], 'prelude::last<int, pure> or prelude::collect<int, pure> has a tally although std::opt dropped it')
 assert(goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 253, `the per-graph tallies count ${goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} gone, not 253`)
-// The 21 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
-// tally, so the total is 253 + 21.
+// The 18 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
+// tally, so the total is 253 + 18.
 const goneTotal = out.match(/^FACTS gone (\d+)$/m)
-assert(goneTotal && Number(goneTotal[1]) === 253 + 21, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 274`)
+assert(goneTotal && Number(goneTotal[1]) === 253 + 18, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 271`)
 
 // The graphs std::opt did not change: a fact that reads declarations or operator records is
 // stale (a pass that reads the same node again after the epoch moved can store it again, as
@@ -374,7 +374,7 @@ const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d
 assert(after, 'missing the after-recompute line')
 assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
 assert(Number(after[1]) > 0, 'no fact was readable after the recompute')
-assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 376, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 376 the seed left`)
+assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 373, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 373 the seed left`)
 assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
 }
 """
@@ -382,7 +382,7 @@ assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies 
 [[tests]]
 name = "rewrite_macro_simplify"
 tier = "slow"
-desc = "The same across std::macro and std::opt: std::macro adds no declaration and changes none of these graphs; std::opt's algebra phase loads the rules library, which declares operators, so the epoch moves. On the graphs std::opt did not change the declaration-reading kinds and core.arrangeable go stale, except for the facts std::opt computes again there at the new epoch (one core.nodeEffects on layer), and the facts that read none stay valid; on the graphs it rewrote (count, countdown, __root__) only the 4 seeded facts on countdown it computed again on the new object read valid, 3 on count and 1 on the root read stale, and the rest are gone; std::opt drops main, and prelude::last<int, pure> and prelude::collect<int, pure> take their 163 seeded facts with them, and 21 more seeded facts anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1) counted with the gone. As in rewrite_opt the recompute makes every seeded fact the program can still answer valid (165), none that is gone readable (211), and every fact that verifies equals a fresh computation."
+desc = "The same across std::macro and std::opt: std::macro adds no declaration and changes none of these graphs; std::opt's algebra phase loads the rules library, which declares operators, so the epoch moves. On the graphs std::opt did not change the declaration-reading kinds and core.arrangeable go stale, except for the facts std::opt computes again there at the new epoch (one core.nodeEffects on layer), and the facts that read none stay valid; on the graphs it rewrote (count, countdown, __root__) the 4 seeded facts on countdown, 3 on count and 1 on the root it computed again on the new object read valid, and none read stale; the rest are gone; std::opt drops main, and prelude::last<int, pure> and prelude::collect<int, pure> take their 163 seeded facts with them, and 18 more seeded facts anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1) counted with the gone. As in rewrite_opt the recompute makes every seeded fact the program can still answer valid (153), none that is gone readable (220), and every fact that verifies equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::macro", "std::opt", "test::facts_check"]
@@ -418,17 +418,17 @@ for (const l of [
   'FACTS graph twice valid=30 revalidated=0 stale=24 gone=0',
   // A rewritten graph is a new object, and the store carries a seeded fact to the new object only
   // along the graph's version line and only while the anchor node still exists: 4 seeded facts of
-  // countdown read valid (std::opt computed the same fact on the new object again); the 3 on count
-  // and 1 on the root read stale (the store holds them for the new object, the stamp moved), the
-  // rest are gone rather than stale. The main graph is dropped by std::opt, so it has no tally.
-  'FACTS graph count valid=0 revalidated=0 stale=3 gone=41',
+  // countdown, 3 of count and 1 of the root read valid (std::opt computed those facts on the new
+  // object again), and none read stale; the rest are gone rather than stale. The main graph is
+  // dropped by std::opt, so it has no tally.
+  'FACTS graph count valid=3 revalidated=0 stale=0 gone=41',
   'FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38',
-  'FACTS graph __root__ valid=0 revalidated=0 stale=1 gone=11',
-  // 274 gone: the 90 seeded facts on the three rewritten graphs, the 163 facts of main and of
-  // prelude::last<int, pure> and prelude::collect<int, pure>, which std::opt drops, and the 21 whose anchor is a
+  'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11',
+  // 271 gone: the 90 seeded facts on the three rewritten graphs, the 163 facts of main and of
+  // prelude::last<int, pure> and prelude::collect<int, pure>, which std::opt drops, and the 18 whose anchor is a
   // graph the walk from the root does not reach.
-  'FACTS gone 274', '60.0', 'FACTS verify equal=155 differ=0',
-  'FACTS after recompute valid=165 stale=0 gone=211',
+  'FACTS gone 271', '60.0', 'FACTS verify equal=145 differ=0',
+  'FACTS after recompute valid=153 stale=0 gone=220',
 ]) line(l)
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
@@ -459,10 +459,10 @@ assert(!tallyGraph['main'], 'main has a tally although std::opt dropped it')
 assert(seeded + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 355, `the seed left ${seeded + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} facts, not 355`)
 assert(!tallyGraph['prelude::last<int, pure>'] && !tallyGraph['prelude::collect<int, pure>'], 'prelude::last<int, pure> or prelude::collect<int, pure> has a tally although std::opt dropped it')
 assert(goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 253, `the per-graph tallies count ${goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} gone, not 253`)
-// The 21 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
-// tally, so the total is 253 + 21.
+// The 18 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
+// tally, so the total is 253 + 18.
 const goneTotal = out.match(/^FACTS gone (\d+)$/m)
-assert(goneTotal && Number(goneTotal[1]) === 253 + 21, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 274`)
+assert(goneTotal && Number(goneTotal[1]) === 253 + 18, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 271`)
 
 // The graphs std::opt did not change: a fact that reads declarations or operator records is
 // stale (a pass that reads the same node again after the epoch moved can store it again, as
@@ -517,7 +517,7 @@ const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d
 assert(after, 'missing the after-recompute line')
 assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
 assert(Number(after[1]) > 0, 'no fact was readable after the recompute')
-assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 376, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 376 the seed left`)
+assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 373, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 373 the seed left`)
 assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
 }
 """
