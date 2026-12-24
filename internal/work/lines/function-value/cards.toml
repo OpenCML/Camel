@@ -40,11 +40,6 @@ do = "C-566 续：rebindProgramFunctionValues 无表退 rootTable()→匿名函�
 done = "两处修齐；用例绿；program->graph(from) 0 命中；-Changed new=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-682"
-do = "C-651 余项三样：① 重绑时不给默认表——先列全没有表的函数值从哪里来（348 红表是现成清单），每处产出时带上表，最后才去掉默认表，顺序不能反；② 卡表 vjp_api.the_two_tables_are_compared 与 benchmark_gradients_vs_torch 两慢红归此卡；③ C-688 的 appended=4 是旧程序重复编译，表来源理清后应回 0。"
-done = "① 无表函数值来源逐条列全（348 红表）且每处产出时已带表；② 默认表去掉；③ 两慢红归因或转绿；④ 保留 program.cpp:376（图无表可达）最小用例，触发图/命令由 fact-layer 交；⑤ 提交未改被调图时入口 main 函数值也指新程序、appended 回 0 且期望改回 0（不含则单开小卡，不拦本卡）。guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-701"
 do = "GPU 红 c2_training_cpu_cuda（349 起；348 二进制绿）：downloads 5=1×Mlp+2×f32[...]+2×float（348 为 3×Mlp），断言 value_type=\"Mlp\" 计 3 失败；疑因 C-640 ca95bf37fd2（循环序列携带设备叶）；定因后修码或规则 29 改期望（values.cn.md §4）。"
 done = "用剖析传输计数比 348 与现尖：实际搬的叶子数/字节/每轮次数；新≤旧且检查点与损失对→按规则 29 改断言（轮间模型叶子不回主机、检查点每叶一次；values.cn.md §4，不写 Mlp==3）；任一叶搬两次→修 resident_flow.cpp，期望不放宽；c2 绿；-Changed NEW=0；guards/AST/traces。"
@@ -56,5 +51,5 @@ done = "EACH 一般体的转置/回传规则做全（含计算体）；原被拒
 
 [[card]]
 id = "C-1216-710"
-do = "C-682 ⑤：提交未改被调图时入口 main 函数值仍指旧程序（root 图静态槽里 buildEntryCall 的 Function 带旧 Program*；rebind 未走到入口值）；commit_made_no_append appended=4、graphs=5；让入口 main 值随新程序重绑、appended 回 0，C-688 期望改回 0。"
-done = "commit_made_no_append 在 profile 下 appended=0；C-688 期望改回 0；-Changed NEW=0；guards/AST/traces。"
+do = "C-682 ⑤ 与抽查同做：入口 main 值随新程序重绑、appended 回 0、C-688 期望改回 0；一图两表不同时按名调用同目标则任取、异则报错点名两持有者（先计数报撞几次）；bindInstanceTable/attachProgramTable 收成 runtime 一处。"
+done = "appended=0；一图两表计数报数（0 则只留报错支）；bindInstanceTable/attachProgramTable 收一处（给代码行）；-Changed NEW=0；guards/AST/traces；C-675 键随后定。"
