@@ -19,3 +19,8 @@
 - **C-688**：改 append 期望前先把规范行（原文/新文/依据/是否放宽）发 DM 看，等点头再改；C-689 照常。**C-694**：先证 3967 give 行是哪个值（pre-guard），别名则列全行再按 D-1225-58 以证据改。**C-548 抽查收**。
 - **C-609 关**（1224-42 落 `d60246a2d4`）：no compile（42 文件）；点名 136/136 PASS；`-Changed`（对 348 表）14 旧红 + NEW=1 node_kinds（C-698 基漂移，落点后清）；compile/rulesets+smoke 125/73/0/52；known_fail 3→2；126 断言未改；规则 29/30 齐。C-691 交回（`5efbc20c7d`，1 文件 plan toml）排 1224-45；**C-704 新开**（opt::cse 后程序内图版本仍带 writings，C-691 观察）。**C-685 do 修到 200 字**（加 C-704 时被卡面长度挡）。
 - **351 起批条件（D-1225-62 四）**：350 已过（promotion 349），**等 C-700、C-694、C-633 落两件再起 351**（现尖上）；C-548/C-609 已落，C-690 在 C-681 后。
+## 2026-12-25T06:30+08:00 D-1225-66：C-704 定为缺陷（非设计）；C-688 对照待跑；C-624 不碰 effect_analysis
+- **C-704 = 缺陷**（D-1225-66；依据 `storage.cn.md` 第 5 节：多种写法可在遍之间保留，但执行或导出前必须提取；`opt::cse` 定义 `opt.cml` = `saturate_rules<[]>` 接 `extract_choice<nodes_cost>`，提取是它自己最后一步 → 返回程序里够得着的图都该只有一种写法；`std::stats` 拒绝对，检查不放宽）。卡 do（179 字）：①列哪几张图带表、谁拿着（直接调用/函数值/闭包捕获/没人够得着）；②饱和与提取的图集合是否同一，不一致就改成同一份“够得着的图”、与 C-702 共用那段、不另写；③若已没人够得着，查检查方 `severalWritingsOf` 的 `collectReachableGraphs` 为何算进。验收：`opt::cse` 后 `std::stats` 通过；最小用例（函数值拿着图里两处相同计算）接 `std::nvm` 可跑且图里只剩一处。**排崩溃/内存卡之后；派 lane-moved-witness 在 C-682/C-680 之后接**。
+- **C-688 对照**（D-1225-65）：lane-prl-each 已把规范行发 DM（等点头）；DM 追加两对照（改 `takes_int` 体、改 `main`，四后端，报 append 的新旧 program）；C-689 同意 fallback_other=2。
+- **C-624**（lane-kernel-tidy）：不碰 `effect_analysis.cpp` 或 `resources.*`→ lane-exec-unify 的 C-569 按卡做全三对，不只运行期侧。枝 `lane/C-1216-569-resource-reach-one-copy` 由 frontend-typing detach 释放；frontend-typing C-693 修 `byId_` 加 manager 递归锁，stress 两轮 30/30 + 4000 单探针 1/1 PASS，`-Changed` 在跑。
+- **C-569 绑定已改对**（exec-unify 会话 23964432 行绑 `dev/architecture/C-1216-569`；rule-engine-b 会话 9301e78e 行暂绑 C-1216-681 补两处）。
