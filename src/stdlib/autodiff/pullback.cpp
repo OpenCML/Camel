@@ -5854,11 +5854,7 @@ GradientGraph buildGradientGraph(
 GradientGraph buildGradientGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function, bool withValue,
     bool hasAux) {
-    if (function == nullptr || function->graph() == nullptr) {
-        return GradientGraph{};
-    }
-    camel::runtime::GraphDraftGroup closure(context, function);
-    return buildGradientGraph(context, closure.program(), function->graph(), withValue, hasAux);
+    return buildGradientGraph(context, function->program(), function->graph(), withValue, hasAux);
 }
 
 } // namespace camel::autodiff
