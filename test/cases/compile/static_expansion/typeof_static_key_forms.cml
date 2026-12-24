@@ -4,8 +4,8 @@
  * accessed member. The literal, call and fold forms are called with the type argument implicit
  * and explicit; the constant-name form is a `constas` parameter, which has no function value, so
  * it is called directly. Every call gives the member's value and the same type. The checker
- * settles the result for the literal form; the constant-name, call and fold forms exercise the
- * one key that waits for the graph builder.
+ * settles all four key forms with the shared compile-time evaluator and writes the key on the
+ * access record; the graph builder reads that key instead of evaluating it.
  */
 import { is_same } from types
 
