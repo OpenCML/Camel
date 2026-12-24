@@ -1,4 +1,9 @@
 [[card]]
+id = "C-1216-555"
+do = "`attempt.macro.marked_call` 在 debug 读到未初始化槽（`Frame::get(idx=2)`，纯基 `6215a1b506` 也复现；release 碰巧没出事）。先判是计划没排生产者还是生产者被跳过，在产出处修、不在 `Frame::get` 兜底；对最近落点只跑这一条 debug 找引入笔（重点 C-542 第一步与 C-198 S5）"
+done = "根因判明（计划未排生产者/生产者被跳过）并在产出处修掉；debug 上 `attempt` 与 `macro` 两目录全跑无同类；该例 debug 绿；changed 对当时红表 new=0；guards/AST/traces"
+
+[[card]]
 id = "C-1216-511"
 do = "337 新红 2 条：runtime.exit_type 两条被规则两侧结果类型检查（0x03000252）在编译期先拒，原期望 RuntimeDiag::ExitTypeMismatch；两例改 edit 换出口、断言块错误值；并做 ExitTypeMismatch 退役（检查并入 graph_edges 普通违规、删 GraphExitTypeMismatch 与 pass.cpp 特例）"
 done = "两条红绿（edit 换出口、块错误值含图名+两类型）；改期望列 文件:条目 原文/新文/依据；ExitTypeMismatch 引用 0（代码/registry/examples/生成件），检查仍一处、旧号按退役写法不复用；changed 对 337 表 new=0；guards/AST/traces"
