@@ -153,6 +153,14 @@ check('a stopped line is timed from the first look that saw it short, and from a
     assert.equal(haltedLines(lines, full, none, ['lane/C-1216-48-x'], took.memo, later).halted.size, 0)
     assert.equal(haltedLines(lines, full, { open: [{ name: 'lane/C-1216-48-x', at: later - HOUR }], landed: new Map() }, [], took.memo, later).halted.size, 0)
 })
+check('an empty seat is no stop while every card left waits for another one', () => {
+    const none = { open: [], landed: new Map() }
+    const held = readLine('front', head('standing', 'seats = 2\n'), card('C-1216-48') + card('C-1216-4', 'after = ["C-1216-48"]\n'))
+    const look = (line, memo, now) => haltedLines([line], rows.slice(0, 1), none, [], memo, now)
+    assert.equal(look(held, look(held, {}, HOUR).memo, 2 * HOUR).halted.size, 0)
+    const free = readLine('front', head('standing', 'seats = 2\n'), card('C-1216-48') + card('C-1216-4'))
+    assert.equal(look(free, look(free, {}, HOUR).memo, 2 * HOUR).halted.size, 1)
+})
 check('a look keeps, for every line, the cards a lane could start on and none has', () => {
     const none = { open: [], landed: new Map() }
     const waiting = (all) => Object.fromEntries(Object.entries(haltedLines(all, rows.slice(0, 1), none, [], {}, HOUR).memo).map(([id, one]) => [id, one.waiting]))
