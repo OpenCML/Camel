@@ -37,5 +37,6 @@ kind = "behavior"
 case = "../../../../examples/tty/snake.cml"
 args = ["check", "--diag-format", "short", "${case}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

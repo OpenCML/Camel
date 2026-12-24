@@ -87,6 +87,7 @@ kind = "behavior"
 case = "../../../cases/consistency/fail_never/never_inferred.cml"
 args = ["check", "--diag-format", "short", "${case}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

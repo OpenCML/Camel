@@ -50,6 +50,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_args_arities.cml"
 args = ["check", "${case}"]
 expect_exit = 0
+expect_stdout_exact = ""
 
 [[tests]]
 name = "graph_function.inline_args_type_refused"
@@ -102,6 +103,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_function/nested_view_println.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["digraph GraphIR {", "label=\"graph:nodes\"", "label=\"std:io/println\""]
 
 [[tests]]
 name = "graph_function.nested_view_with_println_runs"

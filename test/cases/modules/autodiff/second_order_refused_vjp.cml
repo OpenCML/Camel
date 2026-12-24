@@ -20,9 +20,9 @@
 // transforms are evaluated at the `std::macro` stage), so the call site is handed the call's answer
 // as a graph and reads the second line. Measured both ways on one build: the same case with that
 // tag removed answers the first line, and putting it back answers the second -- nothing else about
-// the program changes. Both are pinned, one entry each
-// (`test/plans/feat/modules/autodiff.plan.toml`, `second_order_refused_vjp` and
-// `second_order_refused_vjp_func`); the wording that named the operator that computed a value --
+// the program changes. The second is pinned by `second_order_refused_vjp_func`
+// (`test/plans/feat/modules/autodiff.plan.toml`); the first by `compositions.grad_vmap_f`,
+// whose known-fail reason names the sentence. The wording that named the operator that computed a value --
 // "the function is the result of 'transforms:split'" -- is still gone, because that one judged by
 // provenance and this engine does not read provenance (removed 2026-11-04 04:20,
 // `modules/autodiff/pullback.cpp#Backward::whyNotEvident`).

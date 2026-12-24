@@ -25,6 +25,7 @@ kind = "behavior"
 case = "../../../cases/compile/long_expression/var_chain_200.cml"
 args = ["${case}", "std::nop"]
 expect_exit = 0
+expect_stdout_exact = ""
 
 [[tests]]
 name = "compile.long_expression.var_chain_5000"
@@ -65,6 +66,7 @@ kind = "behavior"
 case = "../../../cases/compile/long_expression/var_chain_448_terms.cml"
 args = ["${case}", "std::nop"]
 expect_exit = 0
+expect_stdout_exact = ""
 
 [[tests]]
 name = "compile.long_expression.var_chain_449_terms"
@@ -89,6 +91,7 @@ kind = "behavior"
 case = "../../../cases/compile/long_expression/lit_chain_448_terms.cml"
 args = ["${case}", "std::nop"]
 expect_exit = 0
+expect_stdout_exact = ""
 
 [[tests]]
 name = "compile.long_expression.lit_chain_449_terms"

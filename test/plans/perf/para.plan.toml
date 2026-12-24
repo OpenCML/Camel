@@ -10,6 +10,7 @@ kind = "benchmark"
 case = "../../cases/para/core/asian_option_mc.cml"
 args = ["--timeit", "std::nvm/1", "--diag-format", "json", "${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # The cost bound is this test's own CPU time (user + system), and the timeout below is its liveness
 # bound, by the rule:
@@ -62,6 +63,7 @@ kind = "benchmark"
 case = "../../cases/para/core/asian_option_mc.cml"
 args = ["--timeit", "std::prl/1", "--diag-format", "json", "${case}", "${run_prl}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::prl\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 70.24 s CPU read above (the higher of 70.12 s and 70.24 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
@@ -83,6 +85,7 @@ kind = "benchmark"
 case = "../../cases/para/core/merge_sort.cml"
 args = ["--spaces", "block_mb=8192", "--timeit", "std::nvm/1", "--diag-format", "json", "${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 53.07 s CPU read above (the higher of 51.12 s and 53.07 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
@@ -97,6 +100,7 @@ kind = "benchmark"
 case = "../../cases/para/core/merge_sort.cml"
 args = ["--spaces", "block_mb=16384", "--timeit", "std::prl/1", "--diag-format", "json", "${case}", "${run_prl}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::prl\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 69.90 s CPU read above (the higher of 69.90 s and 61.85 s) rounded up: 1.65x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
@@ -117,6 +121,7 @@ kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/merge_sort_blocks.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "n=8000000", "--arg", "leaf=10000", "${case}", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -145,6 +150,7 @@ kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/merge_sort_blocks_prepared.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "path=${test_tmp}/merge_sort_blocks_input.bin", "--arg", "n=1000000", "--arg", "leaf=10000", "--arg", "prepare=true", "${case}", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
@@ -159,6 +165,7 @@ kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/merge_sort_blocks_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "n=8000000", "--arg", "leaf=10000", "${case}", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -176,6 +183,7 @@ kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/mc_pi_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "repeat=16", "${case}", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -191,6 +199,7 @@ kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/monte_carlo_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "seeds=16", "--arg", "m=200000", "${case}", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
@@ -201,6 +210,7 @@ kind = "benchmark"
 case = "../../cases/para/core/monte_carlo_pi.cml"
 args = ["--timeit", "std::nvm/1", "--diag-format", "json", "${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 31.51 s CPU read above (the higher of 31.37 s and 31.51 s) rounded up: 1.65x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
@@ -215,6 +225,7 @@ kind = "benchmark"
 case = "../../cases/para/core/monte_carlo_pi.cml"
 args = ["--timeit", "std::prl/1", "--diag-format", "json", "${case}", "${run_prl}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::prl\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 32.16 s CPU read above (the highest of 31.63 s, 31.69 s and 32.16 s) rounded up: 1.65x
 # the busiest. The timeout below stays as the liveness bound (the rule quoted on

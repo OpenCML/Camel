@@ -157,6 +157,7 @@ kind = "behavior"
 case = "../../../cases/compile/var/loop_write_outside_read.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"canonical\": true", "\"op\": \"std:op/fill\"", "\"op\": \"std:op/mul_l@1.0\"", "\"op\": \"std:op/add_l@1.0\"", "\"op\": \"std:range/to_range@1.0\"", "\"op\": \"std:io/println@1.0\"", "\"kind\": \"LOOP\"", "\"kind\": \"GATE\""]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
@@ -199,6 +200,7 @@ kind = "behavior"
 case = "../../../cases/compile/var/closure_read.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"canonical\": true", "\"op\": \"std:io/println@1.0\"", "\"kind\": \"BIND\"", "\"kind\": \"CALL\""]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 

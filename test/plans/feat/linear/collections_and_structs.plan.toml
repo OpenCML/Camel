@@ -31,6 +31,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/fill_mixed.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["1\n2\n3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -41,6 +42,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/render.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["..........\n..........\n..........\n..........\n..........\n.....O....\n.....O....\n.....O....\n..........\n.........."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -51,6 +53,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/index.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["Analyzer: [(2, 4), (9, 19)]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -61,6 +64,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/mapping.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["many 1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -89,6 +93,7 @@ kind = "behavior"
 case = "../../../cases/linear/jit/builtin_operator_chain.cml"
 args = ["${case}", "${run_jit}"]
 expect_exit = 0
+expect_stdout_contains = ["count=4 text=jit-ops-ok"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

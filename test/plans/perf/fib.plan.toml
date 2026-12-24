@@ -26,6 +26,7 @@ kind = "benchmark"
 case = "../../cases/linear/fib_recursive.cml"
 args = ["${timeit_nvm_10}", "${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # The cost bound is this test's own CPU time (user + system), and the timeout below is its liveness
 # bound, by the rule:
@@ -62,6 +63,7 @@ kind = "benchmark"
 case = "../../cases/linear/fib_recursive.cml"
 args = ["${timeit_inline_nvm_10}", "${case}", "${run_inline_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # CPU time, by the rule quoted on nvm_timeit above; measured with it at the
 # same two run lengths and the same 1-minute loads:
@@ -83,6 +85,7 @@ kind = "benchmark"
 case = "../../cases/linear/fib_recursive.cml"
 args = ["${timeit_fvm_10}", "${case}", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 15000
 
@@ -93,6 +96,7 @@ kind = "benchmark"
 case = "../../cases/linear/fib_recursive.cml"
 args = ["${timeit_inline_fvm_10}", "${case}", "${run_inline_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 15000
 
@@ -103,6 +107,7 @@ kind = "benchmark"
 case = "../../cases/linear/fib_recursive.cml"
 args = ["${timeit_jit_10}", "${case}", "${run_jit}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::jit\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 15000
 
@@ -113,5 +118,6 @@ kind = "benchmark"
 case = "../../cases/linear/fib_recursive.cml"
 args = ["${timeit_inline_jit_10}", "${case}", "${run_inline_jit}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::jit\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 1500

@@ -686,6 +686,7 @@ kind = "behavior"
 case = "../../../cases/compile/tags/tag_export_order_type_tags_first.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["digraph GraphIR {", "O00 [label=\"EXIT\", type=\"EXIT\"];", "N00 [label=\"null\", type=\"DATA\", value_type=\"void\"];", "N00 -> O00 [label=\"0\", type=\"EXIT\"];"]
 timeout_ms = 60000
 
 [[tests]]
@@ -695,6 +696,7 @@ kind = "behavior"
 case = "../../../cases/compile/tags/tag_export_order_type_export_first.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["digraph GraphIR {", "O00 [label=\"EXIT\", type=\"EXIT\"];", "N00 [label=\"null\", type=\"DATA\", value_type=\"void\"];", "N00 -> O00 [label=\"0\", type=\"EXIT\"];"]
 timeout_ms = 60000
 
 [[tests]]
@@ -704,6 +706,7 @@ kind = "behavior"
 case = "../../../cases/compile/tags/tag_export_order_func_tags_first.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["digraph GraphIR {", "O00 [label=\"EXIT\", type=\"EXIT\"];", "N00 [label=\"null\", type=\"DATA\", value_type=\"void\"];", "N00 -> O00 [label=\"0\", type=\"EXIT\"];"]
 timeout_ms = 60000
 
 [[tests]]
@@ -713,6 +716,7 @@ kind = "behavior"
 case = "../../../cases/compile/tags/tag_export_order_func_export_first.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["digraph GraphIR {", "O00 [label=\"EXIT\", type=\"EXIT\"];", "N00 [label=\"null\", type=\"DATA\", value_type=\"void\"];", "N00 -> O00 [label=\"0\", type=\"EXIT\"];"]
 timeout_ms = 60000
 
 [[tests]]

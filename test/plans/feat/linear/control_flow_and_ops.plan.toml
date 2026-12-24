@@ -86,6 +86,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/neuro.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["output: 0.869892"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
