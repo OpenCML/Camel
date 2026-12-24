@@ -6922,7 +6922,85 @@ if [ '$NoBuild' = 'True' ]; then
         echo "[camel-remote] WARNING: scripts/build-info.js is missing in this checkout; -NoBuild cannot verify out/$verifyTag (the tree predates the H149 guard)"
     fi
 fi
+# The plan can read a kept install in place of a build of its own: one this run's build kept, or one
+# another run kept of exactly these sources.
+# >>> plan_from_kept
+plan_from_kept() {   # plan_from_kept <checkout> <kept install> <tag>: move this run there, or answer 1 with nothing changed
+    local at="`$1" kept_at="`$2" tag="`$3" lock_file one
+    [ -f "`$kept_at/build-info.json" ] && [ -d "`$kept_at.buildtree" ] || return 1
+    if [ -e "`$at/out/`$tag" ] && [ ! -L "`$at/out/`$tag" ]; then return 1; fi
+    lock_file=`$(bash "`$install_lock_tool" install-lock-path "`$kept_at") || return 1
+    mkdir -p "`$at/out" "`$at/build" || return 1
+    for one in "`$kept_at.buildtree"/*; do
+        [ -e "`$one" ] || continue
+        rm -rf "`$at/build/`$(basename -- "`$one")"
+        cp -a -- "`$one" "`$at/build/" || return 1
+    done
+    rm -f "`$at/out/`$tag"
+    ln -s "`$kept_at" "`$at/out/`$tag" || return 1
+    # Descriptor 5 leaves the slot's install and takes the kept one. The slot is still held here, so
+    # nothing writes the slot's install in between.
+    exec 5>>"`$lock_file"
+    if ! bash "`$install_lock_tool" install-lock shared 5 "`$kept_at"; then
+        rm -f "`$at/out/`$tag"
+        return 1
+    fi
+    cd "`$at" || return 1
+    R="`$at"
+    export CAMEL_HOME="`$at/out/`$tag" CAMEL_PLAN_INSTALL="`$kept_at"
+    install_found="`$kept_at"
+    symlinked_install='True'
+}
+# <<< plan_from_kept
+# A build of sources that are already built gives the same install again, minutes of a slot later. The
+# installs every tree's builds kept are asked first, by their stamp (sources, options, configuration), and
+# asked again once a slot is held, because the build a run waited behind can be of the same tree. A
+# promotion builds its own, an instrumented build is not kept for others, and a checker or a
+# generated-file step that reads the build tree needs one.
+# >>> reuse_kept_build
+reuse_kept_build() {   # reuse_kept_build <checkout> <tag> <config>: read such an install, or answer 1 with nothing changed
+    local at="`$1" tag="`$2" config="`$3" kept_root one name mtime sum
+    local kept_all=()
+    kept_root=`$(dirname -- "`$(dirname -- "`$(bash "`$install_lock_tool" retained-path any "`$tag" 2>/dev/null)")")
+    for one in "`$kept_root"/*/"`$tag"; do
+        [ -f "`$one/.camel-artefacts" ] && [ -d "`$one.buildtree" ] && kept_all+=("`$one")
+    done
+    [ "`${#kept_all[@]}" -gt 0 ] || return 1
+    one=`$(node "`$at/scripts/build-info.js" find --config "`$config" --root "`$at" "`${kept_all[@]}" 2>/dev/null) && [ -n "`$one" ] || return 1
+    plan_from_kept "`$at" "`$one" "`$tag" || return 1
+    # Read again now that it is locked: its tree may have built something else in between.
+    if node "`$at/scripts/build-info.js" find --config "`$config" --root "`$at" "`$one" >/dev/null 2>&1; then
+        while read -r name mtime sum; do
+            [ -n "`$sum" ] || continue
+            find "`$one" -maxdepth 2 -name "`$name" -type f -exec sha256sum {} + 2>/dev/null | grep -q "^`$sum " || { sum=bad; break; }
+        done < "`$one/.camel-artefacts"
+        if [ "`${sum:-}" != bad ]; then
+            echo "[camel-remote] these sources are already built: this run reads `$one, and nothing is compiled"
+            return 0
+        fi
+    fi
+    rm -f "`$at/out/`$tag"
+    exec 5>&-
+    unset CAMEL_HOME CAMEL_PLAN_INSTALL
+    install_found=''; symlinked_install=''
+    return 1
+}
+# <<< reuse_kept_build
+may_reuse=''
+if [ '$NoBuild' != 'True' ] && [ "$readingKind" != promote ] && [ -z '$Sanitize' ] && [ '$Generate' != 'True' ] && [ -z '$slotCheckList' ]; then
+    may_reuse=1
+fi
+build_here=''
 if [ '$NoBuild' != 'True' ]; then
+    build_here=1
+    if [ -n "`$may_reuse" ] && reuse_kept_build "`$R" '$verifyTag' '$Config'; then
+        build_here=''
+        echo 'BUILD_SECONDS=0.0'
+        echo 'BUILD_EXIT=0'
+        stage_end before-build
+    fi
+fi
+if [ -n "`$build_here" ]; then
     # A ``-NoBuild`` run that read an install from another checkout leaves out/<tag> as a symlink to it,
     # and this run must build nowhere near that: ``collect-out`` writes into out/<tag>, which through a
     # link is the other checkout's install. A link left behind by a run that died before its cleanup
@@ -6981,6 +7059,16 @@ if [ '$NoBuild' != 'True' ]; then
         echo "[camel-remote] the build was refused by the guard: it is not running in a slot" >&2
         exit 3
     fi
+    if [ -n "`$may_reuse" ] && reuse_kept_build "`$R" '$verifyTag' '$Config'; then
+        build_here=''
+        release_slot 7
+        echo "[camel-remote] build slot returned: another run built these sources meanwhile"
+        echo 'BUILD_SECONDS=0.0'
+        echo 'BUILD_EXIT=0'
+        stage_end build
+    fi
+fi
+if [ -n "`$build_here" ]; then
     # >>> slot_tree_sync --------------------------------------------------------------------
     # A tree that already existed on the host arrives with the time of its checkout, and that time
     # can be older than an object the slot built later. ninja compares times, so it reads "unchanged"
@@ -7423,34 +7511,6 @@ build_started_s=`$(date +%s)
     # gives the build slot to the next build. A checker that is not `sourcesOnly` and the generated-file
     # step read the build tree itself (compile paths, products that are not kept), so a run with either stays in
     # the slot, and so does one whose copy could not be kept or locked.
-    # >>> plan_from_kept
-    plan_from_kept() {   # plan_from_kept <checkout> <kept install> <tag>: move this run there, or answer 1 with nothing changed
-        local at="`$1" kept_at="`$2" tag="`$3" lock_file one
-        [ -f "`$kept_at/build-info.json" ] && [ -d "`$kept_at.buildtree" ] || return 1
-        if [ -e "`$at/out/`$tag" ] && [ ! -L "`$at/out/`$tag" ]; then return 1; fi
-        lock_file=`$(bash "`$install_lock_tool" install-lock-path "`$kept_at") || return 1
-        mkdir -p "`$at/out" "`$at/build" || return 1
-        for one in "`$kept_at.buildtree"/*; do
-            [ -e "`$one" ] || continue
-            rm -rf "`$at/build/`$(basename -- "`$one")"
-            cp -a -- "`$one" "`$at/build/" || return 1
-        done
-        rm -f "`$at/out/`$tag"
-        ln -s "`$kept_at" "`$at/out/`$tag" || return 1
-        # Descriptor 5 leaves the slot's install and takes the kept one. The slot is still held here, so
-        # nothing writes the slot's install in between.
-        exec 5>>"`$lock_file"
-        if ! bash "`$install_lock_tool" install-lock shared 5 "`$kept_at"; then
-            rm -f "`$at/out/`$tag"
-            return 1
-        fi
-        cd "`$at" || return 1
-        R="`$at"
-        export CAMEL_HOME="`$at/out/`$tag" CAMEL_PLAN_INSTALL="`$kept_at"
-        install_found="`$kept_at"
-        symlinked_install='True'
-    }
-    # <<< plan_from_kept
     slot_stays=''
     if [ -z "`$kept_now" ]; then slot_stays='no copy of this build was kept'
     elif [ -n '$slotCheckList' ]; then slot_stays='these checks read the build tree: $slotCheckList'
