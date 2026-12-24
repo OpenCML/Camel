@@ -38,3 +38,5 @@
 - `Merge the batch built at 78107ad8889c: lane/C-1216-580-prl-jit`；基 `dd80bfb09b`；C-580 关。C-652@9d68ef11fd 与 C-674 随后排 1224-35。
 ## 2026-12-25T03:47+08:00 1224-35 落点（abafa0cda5，seat-2，C-652 单独批）
 - `Merge the batch built at f5b51c0362f5: lane/C-1216-652-defun-mentions`；基 `05cf12ff3a`；C-652 关。C-671/C-674 随后 1224-36。
+## 2026-12-25T03:57+08:00 1224-36 落点（e4267c048b，seat-2，C-671 单独批）
+- `Merge the batch built at 5486fb78c81e: lane/C-1216-671-open-callback-external`；基 `efca69be05`；C-671 关（目标 29/26/0/3；rulesets 95/49/0/46；smoke 30/24/0/6；-Changed 5380/3409/18/1953 NEW=0 对 348；AST 0 stale；规则 29 零既有期望改动、+1 新用例与 AST 行；规则 30 三点）。1224-37 = C-674@22c264f71e。
