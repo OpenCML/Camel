@@ -20,13 +20,18 @@
 
 namespace camel::transforms {
 
-/// The table of `source`'s module in `program`'s own environment-table set. The table must exist:
-/// a result value that cannot name its module's table in the program that holds its graph is a
-/// broken closure, not a case to fall back from the source's table.
+/// The table of `source`'s module in `program`'s own environment-table set. A source that names a
+/// module must find that module's table there: a result value whose table belongs to another
+/// program resolves its names through a table the graph's program does not hold, so there is no
+/// fallback to the source's table. A source with no module table (a lambda, whose names resolve in
+/// the table of the graph that holds it) has no module to look up, and its value keeps the null
+/// table the source had.
 inline const camel::runtime::EnvTable *closureTableFor(
     const camel::runtime::Program *program, const ::Function *source, const char *reading) {
     const camel::runtime::EnvTable *sourceTable = source != nullptr ? source->envTable() : nullptr;
-    GUARD(sourceTable != nullptr, reading);
+    if (sourceTable == nullptr) {
+        return nullptr;
+    }
     const camel::runtime::EnvTable *table =
         program != nullptr && program->envTables() != nullptr
             ? program->envTables()->table(sourceTable->moduleKey())
