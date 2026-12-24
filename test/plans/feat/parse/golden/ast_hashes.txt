@@ -2985,6 +2985,8 @@ cb99c73be85996a1 ok test/cases/compile/unused_values/fallible_repetition.cml
 0b0739ffefcf89e4 ok test/cases/compile/unused_values/tail_let_initializer_takes_its_own_position.cml
 dcbffaaa9f2db8a1 ok test/cases/compile/var/append_after_a_snapshot.cml
 ac1dc1699e4c67db ok test/cases/compile/var/append_after_the_copy.cml
+048911cdbc0f668a ok test/cases/compile/var/append_collection_allocs.cml
+4cd6bbf4429a5b48 ok test/cases/compile/var/append_collection_two_states.cml
 dfac1c96c09b3e78 ok test/cases/compile/var/append_in_arm.cml
 cd85db095b7066e2 ok test/cases/compile/var/arm_let.cml
 438d93585c631714 ok test/cases/compile/var/arm_shadow_var.cml
