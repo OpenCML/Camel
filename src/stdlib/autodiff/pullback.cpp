@@ -1109,48 +1109,49 @@ class ForwardRewrite {
     }
 
     /// The function a function value is, where the graph itself says so: a constant function, or a
-    /// closure built in this graph (a construction over a constant function). Null for anything
+    /// closure built in this graph (a construction over a constant function). Nothing for anything
     /// else (a port, the result of a branch or of a call, an element of a container).
-    /// A function value naming `graph` with an empty closure, for a bind: the engine asks a
-    /// function for the graph it runs.
-    ::Function *functionOfGraph(rt::GraphId graph) const {
-        const rt::Program *program = draft().program();
-        if (program == nullptr) {
-            return nullptr;
-        }
-        auto *target = program->graph(graph);
-        if (target == nullptr) {
-            return nullptr;
-        }
-        const camel::runtime::EnvTable *table = program->tableForGraph(target);
-        if (table == nullptr) {
-            table = camel::runtime::tableReachedByGraph(*program, target);
-        }
-        if (table == nullptr && target == program->root()) {
-            table = program->rootTable();
-        }
-        return ::Function::create(
-            program,
-            target,
-            target->closureTupleType(),
-            mm::autoSpace(),
-            table);
-    }
+    ///
+    /// A bind names a graph; no function value stands for it. A value made only to name the graph
+    /// would hold the program it names with a count no one gives back, so the graph itself is the
+    /// answer (`value` is null and `closureType` is the layout of the captures the bind fills).
+    struct EvidentFunction {
+        GCGraph *graph                                  = nullptr;
+        const ::Function *value                         = nullptr;
+        const camel::core::type::TupleType *closureType = nullptr;
+    };
 
-    ::Function *evidentFunction(gc_node_ref_t node) const {
+    /// The graph a bind names, taken into the engine's session: the graphs it calls are read from
+    /// now on, as they are for a function value `Engine::graphOf` is handed. The program the graph
+    /// belongs to is the draft's, and the table its names resolve in is the one a value over that
+    /// graph would carry; no function value is made to carry it. Defined after `Engine`.
+    GCGraph *takeBindGraph(GCGraph *graph) const;
+
+    /// The graph an evident function names, taken into the engine's session: a value is adopted as
+    /// `Engine::graphOf` adopts a function value's graphs, a bind as its graph's program is.
+    GCGraph *takeEvident(const EvidentFunction &evident) const;
+
+    EvidentFunction evidentFunction(gc_node_ref_t node) const {
         node = ungated(draft(), node);
         if (!isFunctionType(typeOf(transaction_, node))) {
-            return nullptr;
+            return {};
         }
-        gc_node_ref_t constant = node;
-        // A closure built in this graph is a bind: it names the graph, and a function over that
-        // graph stands for it.
+        // A closure built in this graph is a bind: it names the graph, and the graph itself says
+        // which function it is.
         if (const auto bound = rt::bindOf(draft(), node); bound.has_value()) {
-            return functionOfGraph(bound->target);
+            const rt::Program *program = draft().program();
+            GCGraph *target = program != nullptr ? program->graph(bound->target) : nullptr;
+            if (target == nullptr) {
+                return {};
+            }
+            return EvidentFunction{target, nullptr, target->closureTupleType()};
         }
-        const auto value = staticValue(transaction_, constant);
+        const auto value = staticValue(transaction_, node);
         auto *function   = value ? fromSlot<::Function *>(*value) : nullptr;
-        return function != nullptr && function->graph() != nullptr ? function : nullptr;
+        if (function == nullptr || function->graph() == nullptr) {
+            return {};
+        }
+        return EvidentFunction{function->graph(), function, function->tupleType()};
     }
     /// Brings the functions that function values stand for into this graph, so that the calls
     /// of those values become calls of closures built here (see the definition).
@@ -1531,6 +1532,13 @@ class Engine {
         inlining_.adoptProgram(*function);
         return function->graph();
     }
+    /// The graphs a value over `graph` reaches named by a bind: the program the graph belongs to
+    /// and the table its names resolve in, taken in as `graphOf` takes a function value's graphs.
+    /// No function value stands for the bind.
+    void
+    adoptGraph(const rt::Program &program, GCGraph *graph, const camel::runtime::EnvTable *table) {
+        inlining_.adoptProgram(program, graph, table);
+    }
     /// Whether one more call may be brought into a graph to follow a function value. The bound
     /// is on the whole transformation, so following ends for a recursion that passes on
     /// function values without end.
@@ -1713,10 +1721,10 @@ void ForwardRewrite::followFunctionValues() {
                 continue;
             }
             // The function whose body would come in (for a closure, the function it closes).
-            auto *const function =
+            GCGraph *const function =
                 kind == camel::graph::NodeKind::Func
                     ? calleeOf(transaction_, id)
-                    : engine_.graphOf(evidentFunction(draft().withInputsOf(id).front()));
+                    : takeEvident(evidentFunction(draft().withInputsOf(id).front()));
             if (scope_.enclosing.contains(function)) {
                 engine_.noteRecursion(function);
                 left.insert(id);
@@ -1777,10 +1785,39 @@ void ForwardRewrite::followFunctionValues() {
     }
 }
 
+GCGraph *ForwardRewrite::takeBindGraph(GCGraph *graph) const {
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    const rt::Program *program = draft().program();
+    if (program == nullptr) {
+        return graph;
+    }
+    // The table a value over the graph would carry (what `functionOfGraph` gave the value it
+    // made, before no value is made): the graph's own, else the one its names reach, else the
+    // root table's for the root graph itself.
+    const camel::runtime::EnvTable *table = program->tableForGraph(graph);
+    if (table == nullptr) {
+        table = camel::runtime::tableReachedByGraph(*program, graph);
+    }
+    if (table == nullptr && graph == program->root()) {
+        table = program->rootTable();
+    }
+    engine_.adoptGraph(*program, graph, table);
+    return graph;
+}
+
+GCGraph *ForwardRewrite::takeEvident(const EvidentFunction &evident) const {
+    if (evident.value != nullptr) {
+        return engine_.graphOf(evident.value);
+    }
+    return takeBindGraph(evident.graph);
+}
+
 /// Whether a call (FUNC, or CALL of an evident function) passes an evident function value to
 /// its callee, as an argument or a captured value, or gets a function value back from it.
 bool ForwardRewrite::carriesFunctionValue(gc_node_ref_t call) const {
-    const auto evident = [&](gc_node_ref_t node) { return evidentFunction(node) != nullptr; };
+    const auto evident = [&](gc_node_ref_t node) { return evidentFunction(node).graph != nullptr; };
     // A macro, and a function with a derivative rule of its own, are not differentiated
     // through their bodies.
     const auto opaque = [](const auto *graph) {
@@ -1797,13 +1834,13 @@ bool ForwardRewrite::carriesFunctionValue(gc_node_ref_t call) const {
         if (withInputs.empty()) {
             return false;
         }
-        const ::Function *function = evidentFunction(withInputs.front());
-        if (function == nullptr || opaque(function->graph())) {
+        const EvidentFunction function = evidentFunction(withInputs.front());
+        if (function.graph == nullptr || opaque(function.graph)) {
             return false;
         }
-        graph = engine_.graphOf(function);
+        graph = takeEvident(function);
         // Captured values: those the function value holds, and those filled in here.
-        if (const auto *held = function->tupleType()) {
+        if (const auto *held = function.closureType) {
             for (size_t i = 0; i < held->size(); ++i) {
                 if (isFunctionType(held->typeAt(i))) {
                     return true;
@@ -2983,26 +3020,26 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
     auto calleeValue         = staticValue(transaction_, fill);
     auto *function           = calleeValue ? fromSlot<::Function *>(*calleeValue) : nullptr;
     // A closure built in this graph: a construction of a function value with the captured values.
+    // The bind names a graph; no function value is made for it (see `EvidentFunction`).
     std::vector<gc_node_ref_t> filled; // captured values by closure slot, where filled here
     bool builtHere = false;
+    GCGraph *boundGraph = nullptr;
     if (function == nullptr) {
         if (const auto bound = rt::bindOf(draft(), fill); bound.has_value()) {
-            auto *target = functionOfGraph(bound->target);
-            if (target != nullptr && target->graph() != nullptr) {
-                engine_.graphOf(target);
-                const size_t n = target->graph()->closureNodes().size();
+            const rt::Program *program = draft().program();
+            boundGraph = program != nullptr ? program->graph(bound->target) : nullptr;
+            if (boundGraph != nullptr) {
+                takeBindGraph(boundGraph);
+                const size_t n = boundGraph->closureNodes().size();
                 filled.assign(n, kInvalidNodeRef);
                 builtHere = bound->captures.size() <= n;
                 for (size_t k = 0; builtHere && k < bound->captures.size(); ++k) {
                     filled[k] = bound->captures[k];
                 }
-                if (builtHere) {
-                    function = target;
-                }
             }
         }
     }
-    if (function == nullptr) {
+    if (function == nullptr && !builtHere) {
         // grad(f) and with_grad(f) of static functions that std::macro has not expanded
         // (autodiff applied inside a function being differentiated).
         function = macroCallee(fill);
@@ -3010,13 +3047,20 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
     GCGraph *graph = nullptr;
     if (function != nullptr && function->graph() != nullptr) {
         graph = engine_.graphOf(function);
+    } else if (builtHere) {
+        graph = boundGraph;
+    }
+    if (graph != nullptr) {
         std::vector<gc_node_ref_t> inputs(withInputs.begin() + 1, withInputs.end());
         for (gc_node_ref_t input : draft().normInputsOf(call)) {
             inputs.push_back(input);
         }
         if (hasRule(graph)) {
             FunctionType *type = graph->funcType();
-            ::Function *rule   = ruleOf(function);
+            // A bind's rule is the rule of the graph it names: the program the graph belongs to
+            // says it, and no function value stands for the bind.
+            ::Function *rule =
+                function != nullptr ? ruleOf(function) : ruleOf(draft().program(), graph);
             if (rule == nullptr) {
                 failAt(
                     draft().nodeOrigin(call),
@@ -3038,7 +3082,9 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
             // filled here are the nodes that were captured, the rest are the constants the
             // function value already holds.
             std::vector<gc_node_ref_t> captures(captureCount, kInvalidNodeRef);
-            const ::Tuple *held = function->tuple();
+            // The constants only the value the graph holds carries: a bind fills its captures
+            // here, and has no value to read them from.
+            const ::Tuple *held = function != nullptr ? function->tuple() : nullptr;
             for (size_t i = 0; i < captureCount; ++i) {
                 if (i < filled.size() && filled[i] != kInvalidNodeRef) {
                     captures[i] = filled[i];
