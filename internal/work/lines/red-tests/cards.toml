@@ -37,3 +37,9 @@ done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 n
 id = "C-1216-602"
 do = "基红 `9d7153` 慢层：`perf.mm.gc_collections` 6 条 `std::coll/map_put` 对 `Map<string,int[]>` 无匹配；`perf.collections_fuzz` 4 条 `as Map<int,int[]>` 转换失败；fvm 同红；非 C-544；343/344 快层不含。"
 done = "定因（前端对 Map/数组值类型的匹配与转换）并修或归现有卡；该 10 条回绿或按规则 29 说明；changed 对当时红表 new=0；guards/AST。"
+
+[[card]]
+id = "C-1216-632"
+do = "GPU 12 未录红+6 被拒逐条定因，按因归组一因一卡；用 348 前晋级日志定首次变红趟+提交区间收窄（不逐条二分）；GpuScopeUnsupported 5 条查是否收窄判据；async_native_submissions（CUDA_ERROR_ILLEGAL_ADDRESS 内存错）单独卡优先；shape_*/rank_guard 4 查文字/位置；占卡按例外表登记、改坏不准登记。"
+done = "12+6 逐条归因（一因一卡）；seat-2 重读清单用上；例外表登记带证据；async 与文字/位置各开卡；guards/AST；规则 29/30。"
+after = ["C-1216-602"]
