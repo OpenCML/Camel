@@ -970,9 +970,11 @@ class FramePool {
     inline Frame *acquireImpl(const camel::runtime::FrameLayout *layout, ::Tuple *staticArea) {
         // The frame's graph record names the table its loop activities belong to. The pool's
         // context wrote that table here; a graph belongs to one context, so every pool of that
-        // context writes the same pointer. The store is atomic because a parallel pass may acquire
-        // frames of one graph on several workers.
-        if (layout != nullptr) {
+        // context writes the same pointer. A relaxed load sees it once published; only a different
+        // table needs a release store, so the common per-frame acquisition does not write the
+        // layout's cache line on every frame.
+        if (layout != nullptr &&
+            layout->activityTable.load(std::memory_order_relaxed) != activities_) {
             layout->activityTable.store(activities_, std::memory_order_release);
         }
         EXEC_WHEN_DEBUG({
