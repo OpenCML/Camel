@@ -301,6 +301,113 @@ Variant &variantOf(TypePlan &plan, const GCGraph &target) {
     return plan.variants.emplace(target.id(), std::move(variant)).first->second;
 }
 
+/// Whether `type` is a function type of `family`'s shape, or holds one inside a tuple, an array
+/// or another function's signature. The signature's own function type is not its business: a
+/// graph's signature keeps its shape (`leaveSignatures`), so only what that signature *mentions*
+/// is substituted.
+bool mentionsFamily(const ty::Type *type, const ty::Type *family, int depth = 0) {
+    if (type == nullptr || family == nullptr || depth > 8) {
+        return false;
+    }
+    if (type == family || type->typeId() == family->typeId() ||
+        type->equals(const_cast<ty::Type *>(family)) ||
+        sameFamily(const_cast<ty::Type *>(type), const_cast<ty::Type *>(family))) {
+        return true;
+    }
+    if (type->code() == TypeCode::Tuple) {
+        for (const ty::Type *member : static_cast<const ty::TupleType *>(type)->types()) {
+            if (mentionsFamily(member, family, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (type->code() == TypeCode::Array) {
+        return mentionsFamily(
+            static_cast<const ty::ArrayType *>(type)->elemType(),
+            family,
+            depth + 1);
+    }
+    if (type->code() != TypeCode::Function) {
+        return false;
+    }
+    const auto *function = static_cast<const ty::FunctionType *>(type);
+    for (ty::Type *param : function->withTypesSpan()) {
+        if (mentionsFamily(param, family, depth + 1)) {
+            return true;
+        }
+    }
+    for (ty::Type *param : function->normTypesSpan()) {
+        if (mentionsFamily(param, family, depth + 1)) {
+            return true;
+        }
+    }
+    return function->hasExitType() && mentionsFamily(function->exitType(), family, depth + 1);
+}
+
+/// Whether the pass rewrites the signature of `graph`: a variant with captures gains them as
+/// trailing parameters, and a signature with a parameter or result that mentions a family's
+/// function type is retyped by the substitution. A signature that is itself a family member is
+/// left a function (`leaveSignatures`); only what it mentions changes.
+bool signatureMentionsPlanned(const GCGraph &graph, const std::map<TypeId, TypePlan> &plans) {
+    if (plans.empty()) {
+        return false;
+    }
+    const auto *signature = graph.funcType();
+    if (signature == nullptr) {
+        return false;
+    }
+    for (const auto &[id, plan] : plans) {
+        (void)id;
+        // A type with no value the program builds is no family: its argument positions keep their
+        // function type, so a function taking it is not one whose signature the lowering changes.
+        if (plan.variants.empty()) {
+            continue;
+        }
+        for (ty::Type *param : signature->withTypesSpan()) {
+            if (mentionsFamily(param, plan.type)) {
+                return true;
+            }
+        }
+        for (ty::Type *param : signature->normTypesSpan()) {
+            if (mentionsFamily(param, plan.type)) {
+                return true;
+            }
+        }
+        if (signature->hasExitType() && mentionsFamily(signature->exitType(), plan.type)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether `graph` directly names a function whose signature the pass rewrites: a call or a
+/// function value names the graph it calls or holds, and a static function constant names the
+/// graph it points at. A graph outside the walk from the entry that names one of these is lowered
+/// with it; leaving it alone would leave a call or a value on the old signature aimed at a
+/// function that now has the new one.
+bool referencesRewrittenFunction(
+    const GCGraph &graph, const Program &program, const std::set<GraphId> &rewritten) {
+    if (rewritten.empty()) {
+        return false;
+    }
+    for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
+        const GCNode &node    = **it;
+        const GCGraph *target = nullptr;
+        if (node.kind == GCNodeKind::Func || node.kind == GCNodeKind::Bind) {
+            target = program.calleeOf(program.tableForGraph(graph), graph, it.ref());
+        } else if (node.kind == GCNodeKind::Data && node.dataIndex < 0) {
+            if (const ::Function *function = staticFunctionOf(graph, node)) {
+                target = function->graph();
+            }
+        }
+        if (target != nullptr && rewritten.contains(target->id())) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The draft's own type is not named here: the editable graph is going away, and the ledger that
 // counts the places still wired straight to it may only fall (`test/cases/runtime/
 // graph_draft_ledger`). Every helper below reads the draft it is handed, whatever the session
@@ -711,9 +818,40 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     const GraphId rootGraphId =
         program->root() != nullptr ? program->root()->id() : GraphId::Invalid;
 
-    for (const auto *graph : program->graphs()) {
+    // Collect values from the graphs the program reaches from its entry by calls and function
+    // values, not through a reference to a rule's side. A rule side (left, right or condition) is
+    // not code a call or a function value reaches: a closure written in one is that rule's own
+    // shape, and a family that took it in would give every value of the same function type a
+    // variant the program never builds. The program's declaration table lists rule sides as
+    // callee and static entries too, without the rule role bit, so the reachability walk skips
+    // every reference to a `ruleSide() != None` graph, whatever roles the entry carries; the
+    // other reference-table entries still lead to the function values they name.
+    //
+    // One graph outside that walk is lowered all the same: a graph that names a function whose
+    // signature the lowering rewrites. A call or a function value left with the old signature
+    // aimed at a function that now has the new one is not a program, so such a graph joins the
+    // set, and the set is closed again until adding one graph names no more. Every later step
+    // that rewrites code reads this one set: the calls and values read in step (3), the type
+    // objects collected for retyping, and the graphs committed are the lowered set. The set of
+    // functions called directly still reads every graph of the program, because that is a fact
+    // about a function's uses anywhere, not about which graph it was reached from.
+    std::set<GraphId> loweredIds;
+    const auto includeReachable = [&](GCGraph *start) {
+        std::vector<const GCGraph *> fresh;
+        if (start == nullptr) {
+            return fresh;
+        }
+        for (GCGraph *graph : program->reachableFrom(std::span<GCGraph *>(&start, 1), false)) {
+            if (loweredIds.insert(graph->id()).second) {
+                fresh.push_back(graph);
+            }
+        }
+        return fresh;
+    };
+
+    const auto scanValues = [&](const GCGraph *graph) {
         if (graph->id() == rootGraphId) {
-            continue;
+            return;
         }
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             const GCNode &node = **it;
@@ -794,6 +932,73 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             }
             refuseIfUnsaid(plan, "a value is not a plain reference to a function");
         }
+    };
+
+    for (const GCGraph *graph : includeReachable(program->root())) {
+        scanValues(graph);
+    }
+    for (;;) {
+        bool added = false;
+        // A function the scan took as a variant is itself part of the lowering: its captures can
+        // become trailing parameters and its body is rewritten with the values it builds. The walk
+        // from the graph that held it should already have brought it in; this closes the set even
+        // if a value names a function by a reference the walk did not take.
+        std::vector<GraphId> missingVariants;
+        for (const auto &[id, plan] : plans) {
+            (void)id;
+            for (const auto &[graphId, variant] : plan.variants) {
+                (void)variant;
+                if (!loweredIds.contains(graphId)) {
+                    missingVariants.push_back(graphId);
+                }
+            }
+        }
+        for (GraphId graphId : missingVariants) {
+            if (GCGraph *graph = program->graph(graphId)) {
+                for (const GCGraph *fresh : includeReachable(graph)) {
+                    scanValues(fresh);
+                }
+                added = true;
+            }
+        }
+        // The functions whose signatures the lowering rewrites, among the graphs it lowers: a
+        // variant whose captures become trailing parameters, and a graph whose signature mentions
+        // a planned function type. A rule body outside the set is not rewritten, so a function
+        // only it names is not reported as rewritten here.
+        std::set<GraphId> rewritten;
+        for (const auto &[id, plan] : plans) {
+            (void)id;
+            for (const auto &[graphId, variant] : plan.variants) {
+                if (!variant.captures.empty() && loweredIds.contains(graphId)) {
+                    rewritten.insert(graphId);
+                }
+            }
+        }
+        for (const auto *graph : program->graphs()) {
+            if (loweredIds.contains(graph->id()) && signatureMentionsPlanned(*graph, plans)) {
+                rewritten.insert(graph->id());
+            }
+        }
+        for (const auto *graph : program->graphs()) {
+            if (loweredIds.contains(graph->id()) ||
+                !referencesRewrittenFunction(*graph, *program, rewritten)) {
+                continue;
+            }
+            GCGraph *start = const_cast<GCGraph *>(graph);
+            for (const GCGraph *fresh : includeReachable(start)) {
+                scanValues(fresh);
+            }
+            added = true;
+        }
+        if (!added) {
+            break;
+        }
+    }
+    std::vector<const GCGraph *> lowered;
+    for (const auto *graph : program->graphs()) {
+        if (loweredIds.contains(graph->id())) {
+            lowered.push_back(graph);
+        }
     }
 
     if (plans.empty()) {
@@ -817,7 +1022,11 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     std::map<TypeId, std::set<TypeId>> wrapsInto;
     // The edges that carry such a value, per graph, to be wrapped once the enums exist.
     std::map<uint64_t, std::vector<WrapEdge>> wrapEdges;
-    for (const auto *graph : program->graphs()) {
+    // The same graphs step (1) collected: what reads a value and every call through its type are
+    // lowered together. A graph outside the set -- a derivative rule no lowered graph reaches --
+    // is not rewritten, so its calls are neither counted nor widened here; counting them is what
+    // let a rule body's closure into a family the program never builds.
+    for (const auto *graph : lowered) {
         // The shell's own graph, as in step (1): the call it makes through the entry value is the
         // run time's, and counting it would put a call on a family the program's values make.
         if (graph->id() == rootGraphId) {
@@ -1026,7 +1235,10 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     }
 
     // A function whose captures become parameters cannot also be called directly: that call does
-    // not pass them.
+    // not pass them. Every graph of the program is read here, not only the lowered set: a direct
+    // call is a fact about the function's uses anywhere, and a caller outside the set is still
+    // collected above when the call names a function whose signature is rewritten. The refusal
+    // must not depend on which graph the caller was reached from.
     std::set<GraphId> directlyCalled;
     for (const auto *graph : program->graphs()) {
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
@@ -1392,7 +1604,11 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             }
         }
     };
-    for (const auto *graph : program->graphs()) {
+    // Only the graphs the lowering rewrites are retyped. A derivative rule left outside the
+    // collected set keeps its old function types: retyping it without rewriting the closures in
+    // its body would leave its signature and its nodes on two different types. Every object equal
+    // to a member inside a lowered graph goes in the table, so no lowered graph keeps half a type.
+    for (const auto *graph : lowered) {
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             noteType((**it).dataType());
         }
@@ -1581,9 +1797,12 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 }
             }
         }
+        // Only the graphs the lowering collected are committed: a derivative rule left outside the
+        // set keeps its old function values and signature together, and retyping it without
+        // rewriting what its body builds would break that. The wrappers written above are already
+        // in the lowered form and are skipped with them.
         for (auto *graph : session.program()->graphs()) {
-            // A graph the pass wrote is already in the form the program is being lowered to.
-            if (wrappedGraphs.contains(graph->id())) {
+            if (!loweredIds.contains(graph->id()) || wrappedGraphs.contains(graph->id())) {
                 continue;
             }
             auto &transaction = session.edit(graph);
