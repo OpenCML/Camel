@@ -2,16 +2,12 @@
 #
 # Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
 # (a C-... card), never a decision number.
-modules.tiles	gpu_scope.macro_of_a_function_the_run_chooses	C-1216-672
 modules.autodiff	grad_function_value_recursion.default	C-1216-674
 modules.autodiff	grad_function_value_recursion.macro	C-1216-674
 modules.autodiff	grad_refuse_function	C-1216-674
 modules.autodiff_library_reverse	autodiff.function_value_recursion_is_refused_by_name	C-1216-674
 modules.graph_facts	rewrite_inline	C-1216-674
 modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	C-1216-674
-defun	defun.effects.kept	C-1216-672
-defun	defun.nested_signature.lowered	C-1216-672
-defun	defun.widened_parameter.wrapped	C-1216-672
 lit2.graph_identity	graph_identity.program	C-1216-674
 lit2.graph_identity	graph_identity.types	C-1216-674
 opt.operator_records	operator_records.branch_graph	C-1216-674
