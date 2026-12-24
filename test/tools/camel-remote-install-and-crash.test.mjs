@@ -20,11 +20,12 @@
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { gitBash } from '../../scripts/lib/git-bash.mjs'
+import { tempDir } from '../../scripts/lib/temp-dir.mjs'
+import { tempDirExitProbe } from '../../scripts/lib/temp-dir-probe.mjs'
 import { crashBacktraceFromStderr, crashSignalOf, withCoresEnabled } from './crash-backtrace.mjs'
 
 const here = path.dirname(url.fileURLToPath(import.meta.url))
@@ -60,7 +61,7 @@ process.exit(4)
 `
 
 function makeWorld({ own, seats }) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-install-'))
+    const dir = tempDir('camel-install-')
     const tree = path.join(dir, 'tree')
     const home = path.join(dir, 'home')
     fs.mkdirSync(path.join(tree, 'scripts'), { recursive: true })
@@ -161,7 +162,7 @@ function runSearch(world, options) {
 
 // 1g. `build-info.js find` names the install of the same sources in the same configuration, else none.
 {
-    const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-find-'))
+    const tree = tempDir('camel-find-')
     const tool = (...args) => spawnSync(process.execPath, [path.join(root, 'scripts', 'build-info.js'), ...args, '--root', tree], { encoding: 'utf8' })
     fs.mkdirSync(path.join(tree, 'src'))
     fs.writeFileSync(path.join(tree, 'src', 'a.cpp'), 'int a;\n')
@@ -203,7 +204,7 @@ assert.match(launch.args[1], /ulimit -S -c unlimited/)
 
 // 2c. the helper never fails the run and says why there is no stack: here, no gdb on the path
 {
-    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-nogdb-'))
+    const empty = tempDir('camel-nogdb-')
     const helper = posix(path.join(root, 'scripts', 'host-core-backtrace.sh'))
     const done = spawnSync(gitBash(), ['-c', 'B=$(command -v bash); PATH="$1" "$B" "$2" /x/camel 0', '_', posix(empty), helper], {
         encoding: 'utf8',
@@ -211,6 +212,13 @@ assert.match(launch.args[1], /ulimit -S -c unlimited/)
     })
     assert.equal(done.status, 0)
     assert.match(done.stdout, /^\[crash backtrace\] gdb is not installed on this host/)
+}
+
+// 3. the temporary-directory contract's failure path: an uncaught error still removes its directory
+{
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    assert.equal(probe.status, 1)
+    assert.equal(probe.removed, true)
 }
 
 console.log('camel-remote install choice and crash backtrace: 5 install cases, runner crash rules, handler stderr stack, helper without gdb')
