@@ -8158,118 +8158,19 @@ struct TypeChecker::Impl {
         return find(root);
     }
 
-    /// The type a tag parameter's written type names, for the type of `tags`. A function type
-    /// and a type parameter are not read here: a tag carrying a function has no readable value
-    /// in a static head, and the graph builder refuses it when the tags are read.
-    Type *tagParameterType(const std::string &written) {
-        const auto trimmed = [](std::string text) {
-            size_t first = 0;
-            size_t last  = text.size();
-            while (first < last && (text[first] == ' ' || text[first] == '\t' ||
-                                    text[first] == '\n' || text[first] == '\r')) {
-                ++first;
-            }
-            while (last > first && (text[last - 1] == ' ' || text[last - 1] == '\t' ||
-                                    text[last - 1] == '\n' || text[last - 1] == '\r')) {
-                --last;
-            }
-            return text.substr(first, last - first);
-        };
-        std::string text = trimmed(written);
-        if (text.empty()) {
+    /// The type a tag parameter resolved to in the module that declares the tag, for the type of
+    /// `tags`. Only a value type is readable here: a function, a type parameter and an unresolved
+    /// parameter are not read, and the graph builder refuses a tag argument accordingly.
+    Type *tagParameterType(camel::core::tag::TagId id, size_t index) {
+        if (module.context() == nullptr) {
             return nullptr;
         }
-        if (text.front() == '(') {
-            size_t depth     = 0;
-            bool closesOuter = false;
-            size_t closeAt   = 0;
-            for (size_t i = 0; i < text.size(); ++i) {
-                if (text[i] == '(') {
-                    ++depth;
-                } else if (text[i] == ')') {
-                    --depth;
-                    if (depth == 0) {
-                        closesOuter = true;
-                        closeAt     = i;
-                        break;
-                    }
-                }
-            }
-            // `(x: int) => int` is a function type, not a tuple.
-            if (closesOuter && closeAt + 1 == text.size()) {
-                const std::string inside = text.substr(1, text.size() - 2);
-                std::vector<std::string> parts;
-                size_t start = 0;
-                depth        = 0;
-                for (size_t i = 0; i <= inside.size(); ++i) {
-                    const char c = i < inside.size() ? inside[i] : ',';
-                    if (c == '(' || c == '[' || c == '{' || c == '<') {
-                        ++depth;
-                    } else if (c == ')' || c == ']' || c == '}' || c == '>') {
-                        --depth;
-                    } else if (c == ',' && depth == 0) {
-                        parts.push_back(std::string(trimmed(inside.substr(start, i - start))));
-                        start = i + 1;
-                    }
-                }
-                if (parts.size() == 1) {
-                    return tagParameterType(parts.front());
-                }
-                std::vector<Type *> elements;
-                elements.reserve(parts.size());
-                for (const std::string &part : parts) {
-                    Type *element = tagParameterType(part);
-                    if (element == nullptr) {
-                        return nullptr;
-                    }
-                    elements.push_back(element);
-                }
-                return camel::core::type::TupleType::create(std::move(elements));
-            }
+        const camel::core::tag::ParamType *resolved =
+            module.context()->tagParamType(module, id, index);
+        if (resolved == nullptr || resolved->kind != camel::core::tag::ParamTypeKind::Value) {
+            return nullptr;
         }
-        if (gct::node_ptr_t declaration = typeDeclarationNode(text); declaration != nullptr) {
-            for (size_t i = 0; i < declaration->size(); ++i) {
-                if (declaration->at(i) != nullptr &&
-                    declaration->at(i)->type() == gct::NodeKind::TYPE) {
-                    if (Type *type = declaration->at(i)->dataType(); type != nullptr) {
-                        return type;
-                    }
-                }
-            }
-        }
-        if (auto imported =
-                module.getImportedType(Reference(text), camel::core::module::ImportLayer::All);
-            imported.has_value()) {
-            return *imported;
-        }
-        if (module.context() != nullptr && module.context()->preludeModule() != nullptr) {
-            if (auto fromPrelude =
-                    module.context()->preludeModule()->getExportedType(Reference(text));
-                fromPrelude.has_value()) {
-                return *fromPrelude;
-            }
-        }
-        // The builtin scalar names are not declarations; a tag's parameter may name one.
-        if (text == "int" || text == "int64" || text == "i64" || text == "integer") {
-            return Type::Int64();
-        }
-        if (text == "int32" || text == "i32") {
-            return Type::Int32();
-        }
-        if (text == "float" || text == "float64" || text == "f64" || text == "double" ||
-            text == "real") {
-            return Type::Float64();
-        }
-        if (text == "float32" || text == "f32") {
-            return Type::Float32();
-        }
-        if (text == "bool" || text == "boolean") {
-            return Type::Bool();
-        }
-        if (text == "string" || text == "str" || text == "text") {
-            return Type::String();
-        }
-        return nullptr;
+        return resolved->type;
     }
 
     void collectFieldTagUse(
@@ -8306,9 +8207,9 @@ struct TypeChecker::Impl {
                 i < decl->params.size() ? decl->params[i].name : std::to_string(i);
             Type *type = nullptr;
             if (i < decl->params.size()) {
-                type = tagParameterType(decl->params[i].type);
+                type = tagParameterType(*id, i);
             } else if (decl->variadic && !decl->params.empty()) {
-                type = tagParameterType(decl->params.back().type);
+                type = tagParameterType(*id, decl->params.size() - 1);
             } else if (decl->names) {
                 type = Type::String();
             }

@@ -2616,11 +2616,13 @@ fe0d74ae6630988f ok test/cases/compile/tags/tag_arg_field_tags.cml
 b3111fc3bdcda56a ok test/cases/compile/tags/tag_arg_tuple.cml
 a054316f3df77a1a no test/cases/compile/tags/tag_argument_named.cml
 da57ee69cde2453a ok test/cases/compile/tags/tag_compound_condition.cml
+cfeaac8e74f586e1 ok test/cases/compile/tags/tag_declared_type.cml
 082cc83ac7797b73 ok test/cases/compile/tags/tag_export_order_func_export_first.cml
 347196638f5f8e81 ok test/cases/compile/tags/tag_export_order_func_tags_first.cml
 0f98fbacbe0db5ab ok test/cases/compile/tags/tag_export_order_type_export_first.cml
 059175116537e029 ok test/cases/compile/tags/tag_export_order_type_tags_first.cml
 a52972a6e411eca9 ok test/cases/compile/tags/tag_on_unnamed_field.cml
+f2332fe0339618ae ok test/cases/compile/tags/tag_type_source.cml
 87017a02d5f4f994 ok test/cases/compile/transforms/a_refusal_keeps_stdout_to_the_program.cml
 6ae33073bbca1d59 ok test/cases/compile/transforms/abs_gradient_both_legs.cml
 63a42f767061ae51 ok test/cases/compile/transforms/add_gradient_both_legs.cml

@@ -5,6 +5,7 @@
 // the data, tag, resource, function, type, enum and struct declarations.
 
 #include "builder.h"
+#include <algorithm>
 #include <exception>
 #include <set>
 
@@ -282,6 +283,8 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
                 path = func->operatorSymbol().empty() ? func->ref().paths() : func->declaredIn();
             } else if (load->stmtType() == AST::StmtType::Type) {
                 path = stmt->loadAs<AST::TypeDeclLoad>()->ref().paths();
+            } else if (load->stmtType() == AST::StmtType::Tag) {
+                path = stmt->loadAs<AST::TagDeclLoad>()->ref().paths();
             } else if (
                 load->stmtType() == AST::StmtType::Data &&
                 !stmt->loadAs<AST::DataDeclLoad>()->refs().empty()) {
@@ -370,6 +373,12 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
         }
     }
     compileImportedModules();
+    // The prelude carries the core tags' types: its own types are declared and its imports are
+    // compiled by now. This is the one place those types are resolved; a context without a
+    // prelude resolves none, and no module fills them in later.
+    if (context_ != nullptr && module_ == context_->preludeModule()) {
+        resolveCoreTagParamTypes();
+    }
     for (size_t i = 0; i < stmtNodes->size(); ++i) {
         if (isTypeDecl(stmtNodes->at(i))) {
             continue;
@@ -717,7 +726,9 @@ node_ptr_t Builder::visitStmt(const AST::node_ptr_t &ast) {
         break;
     case AST::StmtType::Tag:
         // A tag declaration has no node: it is registered when the module is entered
-        // (visitTagDecl, visitModule), so that a use written before it reads it.
+        // (visitTagDecl, visitModule), so that a use written before it reads it. Its parameter
+        // types are resolved here, in the second pass, after the module's types and imports exist.
+        resolveTagParamTypes(ast);
         LEAVE("Stmt");
         return nullptr;
     case AST::StmtType::Resource:
@@ -1077,6 +1088,101 @@ void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
     const auto id = camel::core::tag::declare(std::move(tag));
     module_->addDeclaredTag(decl->ref().toString(), id);
     LEAVE("TagDecl");
+}
+
+camel::core::tag::ParamType Builder::resolveTagParamType(
+    const AST::node_ptr_t &typeNode, const std::vector<std::string> &typeParams,
+    const std::vector<std::string> &functionTypeParams) {
+    camel::core::tag::ParamType result;
+    if (typeNode == nullptr) {
+        return result;
+    }
+    pushScope();
+    for (const std::string &name : typeParams) {
+        typeScope_->insert(Reference(name), TypeVarType::create(name, false));
+    }
+    // The resolver reports at the node it was given and records the type it finds; a tag
+    // parameter's type is not a type expression the program writes there, so both are kept away
+    // from the module's diagnostics and its semantic records. An unresolved type is a result
+    // (Unresolved), not a failed declaration.
+    const camel::core::error::diagnostics_ptr_t savedDiags = diags_;
+    diags_                 = std::make_shared<camel::core::error::Diagnostics>("", "");
+    resolvingTagParamType_ = true;
+    Type *resolved         = nullptr;
+    try {
+        resolved = visitType(typeNode);
+    } catch (const BuildAbortException &) {
+        resolved = nullptr;
+    } catch (...) {
+        resolvingTagParamType_ = false;
+        diags_                 = savedDiags;
+        popScope();
+        throw;
+    }
+    resolvingTagParamType_ = false;
+    diags_                 = savedDiags;
+    popScope();
+
+    if (resolved == nullptr) {
+        return result;
+    }
+    if (resolved->code() == camel::core::type::TypeCode::Function) {
+        result.kind = camel::core::tag::ParamTypeKind::Function;
+        return result;
+    }
+    if (resolved->code() == camel::core::type::TypeCode::TypeVar) {
+        const auto *variable = static_cast<const TypeVarType *>(resolved);
+        result.kind =
+            std::find(functionTypeParams.begin(), functionTypeParams.end(), variable->name()) !=
+                    functionTypeParams.end()
+                ? camel::core::tag::ParamTypeKind::Function
+                : camel::core::tag::ParamTypeKind::TypeParameter;
+        return result;
+    }
+    result.kind = camel::core::tag::ParamTypeKind::Value;
+    result.type = resolved;
+    return result;
+}
+
+void Builder::resolveTagParamTypes(const AST::node_ptr_t &ast) {
+    const auto decl = ast->loadAs<AST::TagDeclLoad>();
+    if (decl == nullptr) {
+        return;
+    }
+    const std::optional<camel::core::tag::TagId> id = module_->declaredTag(decl->ref().toString());
+    if (!id.has_value()) {
+        return;
+    }
+    const camel::core::tag::Decl *tag = camel::core::tag::get(*id);
+    const std::vector<std::string> functionTypeParams =
+        tag != nullptr ? tag->functionTypeParams : std::vector<std::string>{};
+    std::vector<camel::core::tag::ParamType> results;
+    results.reserve(decl->params().size());
+    for (const AST::TagDeclLoad::Param &param : decl->params()) {
+        results.push_back(
+            resolveTagParamType(param.typeNode, decl->typeParams(), functionTypeParams));
+    }
+    module_->setTagParameterTypes(*id, std::move(results));
+}
+
+void Builder::resolveCoreTagParamTypes() {
+    for (const camel::core::tag::TagId id : camel::core::tag::coreParameterTagIds()) {
+        const camel::core::tag::Decl *tag = camel::core::tag::get(id);
+        if (tag == nullptr) {
+            continue;
+        }
+        std::vector<camel::core::tag::ParamType> results;
+        results.reserve(tag->params.size());
+        for (const camel::core::tag::TagParam &param : tag->params) {
+            AST::node_ptr_t typeNode;
+            if (!param.type.empty()) {
+                typeNode = std::make_shared<AST::Node>(
+                    std::make_shared<AST::RefTypeLoad>(Reference(param.type)));
+            }
+            results.push_back(resolveTagParamType(typeNode, {}, {}));
+        }
+        context_->setCoreTagParameterTypes(id, std::move(results));
+    }
 }
 
 namespace {

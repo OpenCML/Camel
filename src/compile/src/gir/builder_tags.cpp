@@ -80,69 +80,29 @@ bool isFunctionTypeText(std::string_view type) {
     return type.find("=>") != std::string_view::npos;
 }
 
-/// Whether the declared type is one of the declaration's type parameters (`::<F>`).
-bool namesTypeParameter(const camel::core::tag::Decl &decl, std::string_view type) {
-    const std::string t = foldedType(type);
-    for (const std::string &param : decl.typeParams) {
-        if (foldedType(param) == t) {
-            return true;
-        }
-    }
-    return false;
-}
+ArgKind kindOfValue(camel::core::type::TypeCode code);
 
-/// Whether the declaration's condition says the parameter's type is a function
-/// (`when is_function::<F>()`). The condition is read from its expression tree: the type
-/// parameters its positive conjuncts require to be functions. A condition that also says
-/// something else still selects every type parameter it names this way; one under `!` or `||`
-/// selects none.
-bool conditionSelectsFunction(const camel::core::tag::Decl &decl, std::string_view type) {
-    const std::string t = foldedType(type);
-    for (const std::string &param : decl.functionTypeParams) {
-        if (foldedType(param) == t) {
-            return true;
-        }
-    }
-    return false;
-}
-
-ArgKind kindOfDeclaredType(
-    const camel::core::tag::Decl &decl, std::string_view type, Type *resolved = nullptr) {
-    const std::string t = foldedType(type);
-    if (t == "int" || t == "int8" || t == "int16" || t == "int32" || t == "int64" || t == "i8" ||
-        t == "i16" || t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "u32" ||
-        t == "u64" || t == "uint" || t == "integer") {
-        return ArgKind::Int;
-    }
-    if (t == "float" || t == "float32" || t == "float64" || t == "f32" || t == "f64" ||
-        t == "double" || t == "real" || t == "bf16" || t == "f16") {
-        return ArgKind::Float;
-    }
-    if (t == "bool" || t == "boolean") {
-        return ArgKind::Bool;
-    }
-    if (t == "string" || t == "str" || t == "text") {
-        return ArgKind::String;
-    }
-    if (isFunctionTypeText(type)) {
+/// The kind a resolved parameter type lets a tag carry. The kind is decided from the resolved
+/// type the declaration's module stored, never from the written text: a function type or a type
+/// parameter the condition selects is a function argument; a type parameter it does not select,
+/// or a type ordinary resolution did not resolve, is refused at the use (TagParameterType).
+ArgKind kindOfDeclaredType(const camel::core::tag::ParamType &declared) {
+    using camel::core::tag::ParamTypeKind;
+    using camel::core::type::TypeCode;
+    if (declared.kind == ParamTypeKind::Function) {
         return ArgKind::Func;
     }
-    if (namesTypeParameter(decl, type) && conditionSelectsFunction(decl, type)) {
-        return ArgKind::Func;
+    if (declared.kind != ParamTypeKind::Value || declared.type == nullptr) {
+        return ArgKind::Other;
     }
+    const TypeCode code = declared.type->code();
     // A named struct or tuple type is a tag parameter when its value is in the closed set of
     // compile-time values: a struct whose fields are constant kinds, or a tuple of them.
-    if (resolved != nullptr && GCT::isConstValue(resolved)) {
-        if (resolved->code() == camel::core::type::TypeCode::Struct) {
-            return ArgKind::Struct;
-        }
-        if (resolved->code() == camel::core::type::TypeCode::Tuple) {
-            return ArgKind::Tuple;
-        }
+    if ((code == TypeCode::Struct || code == TypeCode::Tuple) &&
+        !GCT::isConstValue(declared.type)) {
+        return ArgKind::Other;
     }
-    // No other type a tag parameter may declare: a parameter of any other type is reported
-    // where the tag is written (TagParameterType).
-    return ArgKind::Other;
+    return kindOfValue(code);
 }
 
 /// The comparable form of a function type: lowercased, without spaces and without the parameter
@@ -178,12 +138,11 @@ std::string foldedSignature(std::string_view text) {
     return out;
 }
 
-/// The compile-time kind a tag parameter restores to, read from the type name the declaration
-/// writes. The language's own names are `int` (i64) and `float` (f64), and their explicit
-/// spellings name the same objects, so a parameter restores as the type it names and not as the
-/// kind the fact happens to be stored in (`int8`, `bf16` and the like are `Other`: the
-/// compile-time value layer has no value of those types to make, so those fall back to the stored
-/// kind rather than inventing one).
+/// The compile-time kind a tag parameter restores to, read from its resolved type. The
+/// language's own names are `int` (i64) and `float` (f64), so a parameter restores as the type it
+/// resolves to and not as the kind the fact happens to be stored in (`int8`, `bf16` and the like
+/// are `Other`: the compile-time value layer has no value of those types to make, so those fall
+/// back to the stored kind rather than inventing one).
 enum class RestoredKind {
     Int64,
     Int32,
@@ -197,41 +156,39 @@ enum class RestoredKind {
     Other
 };
 
-RestoredKind restoredKindOf(
-    const camel::core::tag::Decl &decl, std::string_view type, Type *resolved = nullptr) {
-    const std::string t = foldedType(type);
-    if (t == "int" || t == "int64" || t == "i64" || t == "integer") {
-        return RestoredKind::Int64;
-    }
-    if (t == "int32" || t == "i32") {
-        return RestoredKind::Int32;
-    }
-    if (t == "float" || t == "float64" || t == "f64" || t == "double" || t == "real") {
-        return RestoredKind::Float64;
-    }
-    if (t == "float32" || t == "f32") {
-        return RestoredKind::Float32;
-    }
-    if (t == "bool" || t == "boolean") {
-        return RestoredKind::Bool;
-    }
-    if (t == "string" || t == "str" || t == "text") {
-        return RestoredKind::String;
-    }
-    if (kindOfDeclaredType(decl, type, resolved) == ArgKind::Func) {
+RestoredKind restoredKindOf(const camel::core::tag::ParamType &declared) {
+    using camel::core::tag::ParamTypeKind;
+    using camel::core::type::TypeCode;
+    if (declared.kind == ParamTypeKind::Function) {
         return RestoredKind::Func;
     }
-    if (kindOfDeclaredType(decl, type, resolved) == ArgKind::Struct) {
-        return RestoredKind::Struct;
+    if (declared.kind != ParamTypeKind::Value || declared.type == nullptr) {
+        return RestoredKind::Other;
     }
-    if (kindOfDeclaredType(decl, type, resolved) == ArgKind::Tuple) {
-        return RestoredKind::Tuple;
+    switch (declared.type->code()) {
+    case TypeCode::Int64:
+        return RestoredKind::Int64;
+    case TypeCode::Int32:
+        return RestoredKind::Int32;
+    case TypeCode::Float64:
+        return RestoredKind::Float64;
+    case TypeCode::Float32:
+        return RestoredKind::Float32;
+    case TypeCode::Bool:
+        return RestoredKind::Bool;
+    case TypeCode::String:
+        return RestoredKind::String;
+    case TypeCode::Struct:
+        return GCT::isConstValue(declared.type) ? RestoredKind::Struct : RestoredKind::Other;
+    case TypeCode::Tuple:
+        return GCT::isConstValue(declared.type) ? RestoredKind::Tuple : RestoredKind::Other;
+    default:
+        return RestoredKind::Other;
     }
-    return RestoredKind::Other;
 }
 
 /// The compile-time kind of a field or tuple element read from its type: the same scalar
-/// restoration a parameter's written type name gives, for a composite's parts.
+/// restoration a parameter's resolved type gives, for a composite's parts.
 RestoredKind restoredKindOfType(Type *type) {
     if (type == nullptr) {
         return RestoredKind::Other;
@@ -350,115 +307,6 @@ std::optional<camel::core::tag::TagId> Builder::tagNamed(const std::string &writ
     // core tag of an unqualified name, then the tag an import brings. A function, type or value of
     // the name is not the tag (design principles 6.2).
     return camel::compile::gir::resolveTagUse(*module_, exports(), written);
-}
-
-Type *Builder::tagTypeNamed(const std::string &written) {
-    if (written.empty()) {
-        return nullptr;
-    }
-    // A tuple type is written out (`(int, int)`) rather than named, so it is built from its
-    // elements; a parenthesized single type is that type. A named type has no outer parenthesis
-    // and is found below.
-    const auto trimmedText = [](std::string_view text) {
-        size_t first = 0;
-        size_t last  = text.size();
-        while (first < last && (text[first] == ' ' || text[first] == '\t' || text[first] == '\n' ||
-                                text[first] == '\r')) {
-            ++first;
-        }
-        while (last > first && (text[last - 1] == ' ' || text[last - 1] == '\t' ||
-                                text[last - 1] == '\n' || text[last - 1] == '\r')) {
-            --last;
-        }
-        return text.substr(first, last - first);
-    };
-    std::string text = std::string(trimmedText(written));
-    if (text.size() >= 2 && text.front() == '(') {
-        size_t depth     = 0;
-        bool closesOuter = false;
-        for (size_t i = 0; i < text.size(); ++i) {
-            if (text[i] == '(') {
-                ++depth;
-            } else if (text[i] == ')') {
-                --depth;
-                if (depth == 0) {
-                    closesOuter = i + 1 == text.size();
-                    break;
-                }
-            }
-        }
-        if (closesOuter) {
-            const std::string inside = text.substr(1, text.size() - 2);
-            std::vector<std::string> parts;
-            size_t start = 0;
-            depth        = 0;
-            for (size_t i = 0; i <= inside.size(); ++i) {
-                const char c = i < inside.size() ? inside[i] : ',';
-                if (c == '(' || c == '[' || c == '{' || c == '<') {
-                    ++depth;
-                } else if (c == ')' || c == ']' || c == '}' || c == '>') {
-                    --depth;
-                } else if (c == ',' && depth == 0) {
-                    parts.push_back(
-                        std::string(
-                            trimmedText(std::string_view(inside).substr(start, i - start))));
-                    start = i + 1;
-                }
-            }
-            if (parts.size() == 1) {
-                return tagTypeNamed(parts.front());
-            }
-            std::vector<Type *> elements;
-            elements.reserve(parts.size());
-            for (const std::string &part : parts) {
-                Type *element = tagTypeNamed(part);
-                if (element == nullptr) {
-                    return nullptr;
-                }
-                elements.push_back(element);
-            }
-            return camel::core::type::TupleType::create(std::move(elements));
-        }
-    }
-    const Reference ref(text);
-    if (const ModuleUnit *unit = currentModuleUnit(); unit != nullptr) {
-        if (const auto at = unit->typeDecls.find(ref); at != unit->typeDecls.end()) {
-            return at->second;
-        }
-    }
-    if (auto imported = importedType(ref, camel::core::module::ImportLayer::All);
-        imported.has_value()) {
-        return imported.value();
-    }
-    if (context_ != nullptr && context_->preludeModule() != nullptr) {
-        if (auto fromPrelude = context_->preludeModule()->getExportedType(ref);
-            fromPrelude.has_value()) {
-            return fromPrelude.value();
-        }
-    }
-    // The builtin scalar names are not declarations. A tuple written out names its elements
-    // with these.
-    using camel::core::type::Type;
-    if (text == "int" || text == "int64" || text == "i64" || text == "integer") {
-        return Type::Int64();
-    }
-    if (text == "int32" || text == "i32") {
-        return Type::Int32();
-    }
-    if (text == "float" || text == "float64" || text == "f64" || text == "double" ||
-        text == "real") {
-        return Type::Float64();
-    }
-    if (text == "float32" || text == "f32") {
-        return Type::Float32();
-    }
-    if (text == "bool" || text == "boolean") {
-        return Type::Bool();
-    }
-    if (text == "string" || text == "str" || text == "text") {
-        return Type::String();
-    }
-    return nullptr;
 }
 
 data_ptr_t Builder::tagTopLevelConstant(const std::string &written) {
@@ -584,8 +432,24 @@ std::optional<bool> Builder::caseTagAnswer(const std::string &tag, Type *subject
     return typeCarriesTag(subject, *tagId);
 }
 
-camel::core::attr::AttrValueId
-Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) {
+const camel::core::tag::ParamType *Builder::tagParamType(
+    const camel::core::tag::Decl &decl, camel::core::tag::TagId tagId, size_t index,
+    camel::source::origin_id_t at) {
+    const camel::core::tag::ParamType *resolved =
+        context_ != nullptr && module_ != nullptr ? context_->tagParamType(*module_, tagId, index)
+                                                  : nullptr;
+    if (resolved == nullptr) {
+        diags_->of(InternalDiag::UnknownInternalError)
+            .atOrigin(at)
+            .commit(
+                "the parameter type of tag '" + decl.name + "' has no resolved declaration record");
+        throw BuildAbortException();
+    }
+    return resolved;
+}
+
+camel::core::attr::AttrValueId Builder::tagValueOf(
+    const camel::core::tag::Decl &decl, camel::core::tag::TagId tagId, const GCT::TagUse &use) {
     if (decl.variadic) {
         if (use.args.empty()) {
             diags_->of(SemanticDiag::TagArgumentCount)
@@ -804,15 +668,19 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
     // `declared`. A scalar compares its kind; a struct or tuple compares its closed value type
     // (a struct literal's field order is the declaration's, and its named type is the declared
     // one; a named struct of another type is not this parameter's struct).
-    const auto argumentCompatible = [&](const camel::core::tag::TagParam &param,
+    const auto paramTypeOf = [&](size_t index) -> const camel::core::tag::ParamType & {
+        return *tagParamType(decl, tagId, index, use.origin);
+    };
+    const auto argumentCompatible = [&](const camel::core::tag::ParamType &parameter,
                                         ArgKind declared,
                                         const data_ptr_t &data) -> bool {
         Type *actualType = data != nullptr ? data->type() : nullptr;
         if (actualType == nullptr) {
             return false;
         }
+        const Type *declaredType =
+            parameter.kind == camel::core::tag::ParamTypeKind::Value ? parameter.type : nullptr;
         if (declared == ArgKind::Struct) {
-            Type *declaredType = tagTypeNamed(param.type);
             if (declaredType == nullptr ||
                 declaredType->code() != camel::core::type::TypeCode::Struct ||
                 actualType->code() != camel::core::type::TypeCode::Struct) {
@@ -827,7 +695,6 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
                                            camel::core::type::StructRelation::None;
         }
         if (declared == ArgKind::Tuple) {
-            Type *declaredType = tagTypeNamed(param.type);
             return declaredType != nullptr && declaredType->code() == actualType->code() &&
                    (declaredType == actualType || declaredType->assignableFrom(actualType));
         }
@@ -836,26 +703,27 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
     // A struct argument enters the declared struct type before its fact is written: the fact's
     // fields are in the declaration's order (design principles 5.2, 5.4), whatever order the
     // literal wrote them in or the anonymous struct kept them.
-    const auto coerceArgument = [&](const camel::core::tag::TagParam &param,
+    const auto coerceArgument = [&](const camel::core::tag::ParamType &parameter,
                                     ArgKind declared,
                                     data_ptr_t data) -> data_ptr_t {
         if (declared != ArgKind::Struct || data == nullptr || data->type() == nullptr ||
             data->type()->code() != camel::core::type::TypeCode::Struct) {
             return data;
         }
-        Type *declaredType = tagTypeNamed(param.type);
+        Type *declaredType =
+            parameter.kind == camel::core::tag::ParamTypeKind::Value ? parameter.type : nullptr;
         if (declaredType == nullptr || data->type() == declaredType) {
             return data;
         }
         data_ptr_t converted = data->convertTo(declaredType);
         return converted != nullptr ? converted : data;
     };
-    const auto declaredKindOf = [&](const camel::core::tag::TagParam &param) {
-        return kindOfDeclaredType(decl, param.type, tagTypeNamed(param.type));
+    const auto declaredKindOf = [&](size_t index) {
+        return kindOfDeclaredType(paramTypeOf(index));
     };
     bool takesFunction = false;
-    for (const camel::core::tag::TagParam &param : decl.params) {
-        takesFunction = takesFunction || declaredKindOf(param) == ArgKind::Func;
+    for (size_t i = 0; i < decl.params.size(); ++i) {
+        takesFunction = takesFunction || declaredKindOf(i) == ArgKind::Func;
     }
     if (takesFunction) {
         // A parameter declared as a function names a function of the program (design principles
@@ -866,9 +734,10 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
         std::vector<camel::core::attr::AttrValueId> values;
         values.reserve(use.args.size());
         for (size_t i = 0; i < use.args.size(); ++i) {
-            const camel::core::tag::TagParam &param = decl.params[i];
-            const ArgKind declared                  = declaredKindOf(param);
-            const GCT::node_ptr_t &arg              = use.args[i];
+            const camel::core::tag::TagParam &param      = decl.params[i];
+            const camel::core::tag::ParamType &parameter = paramTypeOf(i);
+            const ArgKind declared                       = kindOfDeclaredType(parameter);
+            const GCT::node_ptr_t &arg                   = use.args[i];
             if (declared == ArgKind::Func) {
                 std::optional<compile_graph_ptr_t> graph;
                 if (arg != nullptr && arg->type() == GCT::NodeKind::DREF) {
@@ -934,14 +803,14 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
                     .commit(param.name, use.name, param.type);
                 throw BuildAbortException();
             }
-            if (!argumentCompatible(param, declared, data)) {
+            if (!argumentCompatible(parameter, declared, data)) {
                 const ArgKind actual = kindOfValue(data->type()->code());
                 diags_->of(SemanticDiag::TagArgumentType)
                     .atOrigin(use.origin)
                     .commit(param.name, use.name, param.type, writtenText(data), kindName(actual));
                 throw BuildAbortException();
             }
-            values.push_back(valueOf(coerceArgument(param, declared, data)));
+            values.push_back(valueOf(coerceArgument(parameter, declared, data)));
         }
         if (values.empty()) {
             return camel::core::attr::unit();
@@ -956,8 +825,9 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
     // and a function name written for a parameter declared with a kind the language does not have
     // would otherwise be reported as an argument that is not a compile-time value -- telling the
     // writer to write what they wrote.
-    for (const camel::core::tag::TagParam &param : decl.params) {
-        if (declaredKindOf(param) == ArgKind::Other) {
+    for (size_t i = 0; i < decl.params.size(); ++i) {
+        const camel::core::tag::TagParam &param = decl.params[i];
+        if (declaredKindOf(i) == ArgKind::Other) {
             diags_->of(SemanticDiag::TagParameterType)
                 .atOrigin(use.origin)
                 .commit(param.name, use.name, param.type);
@@ -985,16 +855,17 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
         // than the one the parameter declares is refused here, before a names or value tag reads
         // it. The declared kind is the same rule in this branch as in the function branch above.
         if (i < decl.params.size()) {
-            const camel::core::tag::TagParam &param = decl.params[i];
-            const ArgKind declared                  = declaredKindOf(param);
-            if (!argumentCompatible(param, declared, data)) {
+            const camel::core::tag::TagParam &param      = decl.params[i];
+            const camel::core::tag::ParamType &parameter = paramTypeOf(i);
+            const ArgKind declared                       = kindOfDeclaredType(parameter);
+            if (!argumentCompatible(parameter, declared, data)) {
                 const ArgKind actual = kindOfValue(data->type()->code());
                 diags_->of(SemanticDiag::TagArgumentType)
                     .atOrigin(use.origin)
                     .commit(param.name, use.name, param.type, writtenText(data), kindName(actual));
                 throw BuildAbortException();
             }
-            data = coerceArgument(param, declared, data);
+            data = coerceArgument(parameter, declared, data);
         }
         args.push_back(data);
     }
@@ -1044,16 +915,22 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
 }
 
 camel::core::data::data_ptr_t Builder::tagArgumentValue(
-    const camel::core::tag::Decl *decl, const std::string &qualified, size_t index,
-    camel::core::attr::AttrValueId id, const GCT::node_ptr_t &head) {
+    const camel::core::tag::Decl *decl, camel::core::tag::TagId tagId, const std::string &qualified,
+    size_t index, camel::core::attr::AttrValueId id, const GCT::node_ptr_t &head) {
     using camel::core::attr::ValueKind;
     using camel::core::data::data_ptr_t;
     const camel::core::attr::Value value = camel::core::attr::value(id);
     Type *declaredType                   = nullptr;
     RestoredKind declared                = RestoredKind::Other;
     if (decl != nullptr && index < decl->params.size()) {
-        declaredType = tagTypeNamed(decl->params[index].type);
-        declared     = restoredKindOf(*decl, decl->params[index].type, declaredType);
+        const camel::core::tag::ParamType &parameter = *tagParamType(
+            *decl,
+            tagId,
+            index,
+            head != nullptr ? head->origin() : camel::source::kInvalidOriginId);
+        declaredType =
+            parameter.kind == camel::core::tag::ParamTypeKind::Value ? parameter.type : nullptr;
+        declared = restoredKindOf(parameter);
     }
     // Restores one stored fact (a scalar, or a tuple of them for a struct or tuple argument) to
     // the value of its declared type. A composite gets its declared struct type back, so a
@@ -1266,7 +1143,7 @@ void Builder::addTagFacts(
                 positionsText(decl->on));
         throw BuildAbortException();
     }
-    const auto value = tagValueOf(*decl, use);
+    const auto value = tagValueOf(*decl, *id, use);
     if (decl->permission != 0) {
         // A numeric permission is a tag (design principles 6.6, 7.2) but its fact is the
         // permission column, not an attribute: the nodes get it through the permission scope
@@ -1537,7 +1414,8 @@ std::optional<Builder::ImplTag> Builder::implTagOf(const GCT::node_ptr_t &gct) {
         // The argument is one name, carried as a one-item tuple of symbols (`namesAreTags`
         // false: the name is a declaration, not a tag). A wrong number or kind is reported by
         // tagValueOf here, at the tag, like every other argument mistake.
-        const camel::core::attr::Value value = camel::core::attr::value(tagValueOf(*decl, use));
+        const camel::core::attr::Value value =
+            camel::core::attr::value(tagValueOf(*decl, *implTag, use));
         if (value.kind != camel::core::attr::ValueKind::Tuple || value.items.size() != 1) {
             continue;
         }

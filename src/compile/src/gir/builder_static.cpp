@@ -844,8 +844,12 @@ struct StaticExtentScope {
 /// The tag a fact on a field belongs to: its attribute key is the tag's qualified name, and the
 /// declaration is where the name the program writes and the parameters its arguments were
 /// written for are read.
-const camel::core::tag::Decl *tagOf(camel::core::attr::AttrKey key) {
+const camel::core::tag::Decl *
+tagOf(camel::core::attr::AttrKey key, camel::core::tag::TagId *tagId) {
     const auto id = camel::core::tag::find(std::string(camel::core::attr::keyName(key)));
+    if (tagId != nullptr) {
+        *tagId = id.has_value() ? *id : camel::core::tag::kNoTag;
+    }
     return id.has_value() ? camel::core::tag::get(*id) : nullptr;
 }
 
@@ -861,7 +865,7 @@ std::string tagFieldName(camel::core::attr::AttrKey key, const camel::core::tag:
 } // namespace
 
 camel::core::data::data_ptr_t Builder::tagArgumentsRecord(
-    const camel::core::tag::Decl *decl, const std::string &qualified,
+    const camel::core::tag::Decl *decl, camel::core::tag::TagId tagId, const std::string &qualified,
     camel::core::attr::AttrValueId id, const GCT::node_ptr_t &head) {
     const camel::core::attr::Value value = camel::core::attr::value(id);
     std::vector<camel::core::attr::AttrValueId> items;
@@ -880,7 +884,7 @@ camel::core::data::data_ptr_t Builder::tagArgumentsRecord(
     for (size_t i = 0; i < items.size(); ++i) {
         const std::string name =
             decl != nullptr && i < decl->params.size() ? decl->params[i].name : std::to_string(i);
-        const data_ptr_t argument = tagArgumentValue(decl, qualified, i, items[i], head);
+        const data_ptr_t argument = tagArgumentValue(decl, tagId, qualified, i, items[i], head);
         record.add(name, argument);
         shape.push_back(field_tags::Argument{name, argument->type()});
     }
@@ -916,7 +920,8 @@ node_handle_t Builder::staticFieldTagsNode(
             // of the record: the second one is reported rather than dropped by the factory.
             std::map<std::string, std::string> written;
             for (const camel::core::attr::Attr &entry : camel::core::attr::entries(facts)) {
-                const camel::core::tag::Decl *tagDecl = tagOf(entry.key);
+                camel::core::tag::TagId tagId         = camel::core::tag::kNoTag;
+                const camel::core::tag::Decl *tagDecl = tagOf(entry.key, &tagId);
                 const std::string qualified(std::string(camel::core::attr::keyName(entry.key)));
                 const std::string name = tagFieldName(entry.key, tagDecl);
                 const auto first       = written.find(name);
@@ -928,7 +933,7 @@ node_handle_t Builder::staticFieldTagsNode(
                 }
                 written.emplace(name, qualified);
                 const data_ptr_t arguments =
-                    tagArgumentsRecord(tagDecl, qualified, entry.value, head);
+                    tagArgumentsRecord(tagDecl, tagId, qualified, entry.value, head);
                 tags.add(name, arguments);
                 shape.push_back(field_tags::Tag{name, arguments->type()});
             }

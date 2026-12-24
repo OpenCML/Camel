@@ -9,9 +9,11 @@
 #include "camel/core/graph_id.h"
 #include "camel/core/slot.h"
 #include "camel/core/source/manager.h"
+#include "camel/core/tag_param_type.h"
 
 #include <fstream>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <ostream>
@@ -253,6 +255,17 @@ class Context : public std::enable_shared_from_this<Context> {
     /// The module of the prelude's declaration file once it was read, else null: a dependency of
     /// every program.
     module_ptr_t preludeModule() const { return preludeModule_; }
+    /// The resolved parameter types of a core tag (one the kernel declares, with no module),
+    /// stored once while this context's prelude is built; null when none was stored.
+    const std::vector<camel::core::tag::ParamType> *coreTagParameterTypes(uint32_t tagId) const;
+    /// Stores the resolved parameter types of a core tag while the prelude is built.
+    void setCoreTagParameterTypes(uint32_t tagId, std::vector<camel::core::tag::ParamType> types);
+    /// The resolved type of parameter `index` of `tagId` as a use in `importer` reads it. The
+    /// declaration module is reached along the importer's own declaration, the ambient prelude,
+    /// or a direct import; the context's module list is never searched. Null when no result was
+    /// stored. A core tag in a context without a prelude is Unresolved: no module fills it in.
+    const camel::core::tag::ParamType *
+    tagParamType(const module::Module &importer, uint32_t tagId, size_t index) const;
     /// A declaration of the prelude names the built-in rule `rule` and writes its signature. The
     /// claims are applied once the whole file is read: a rule that exactly one declaration names
     /// gets that declaration's signature for the parameters of its calls (an overload set, or a
@@ -276,6 +289,9 @@ class Context : public std::enable_shared_from_this<Context> {
     bool preludeChecked_ = false;
     std::string preludeProblem_;
     module_ptr_t preludeModule_;
+    /// The resolved parameter types of the core tags, by tag id, written while the prelude is
+    /// built (see tagParamType).
+    std::map<uint32_t, std::vector<camel::core::tag::ParamType>> coreTagParameterTypes_;
     std::vector<std::pair<
         std::shared_ptr<camel::core::type::FuncTypeResolver>,
         std::vector<camel::core::type::FunctionType *>>>
