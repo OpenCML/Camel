@@ -261,11 +261,13 @@ void addConservativeFunctionArgument(NodeResources &r) {
     r.declared = false;
 }
 
-/// The resources a function value brings when it is handed to a call. Its own parameter resources
-/// are supplied by the callee and counted at the calls it makes; its ambient accesses and unknown
-/// classes are the caller's count even when the callee never calls it. This is the runtime
-/// counterpart of the compiler's `addFunctionArgumentReach`, so a published signature and a
-/// footprint measured after a pass agree.
+/// The resources a function value brings when it is handed to a call. Its ambient accesses and
+/// unknown classes are the caller's count even when the callee never calls it. A use of its own
+/// parameter is supplied by the callee at a call this site cannot see: the actual resource is not
+/// named here, so the class the signature wrote is left unknown with the mode the signature wrote.
+/// A read stays a read. This is the runtime counterpart of the compiler's
+/// `addFunctionArgumentReach`, so a published signature and a footprint measured after a pass
+/// agree.
 void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node_ref_t operand) {
     if (operand == kInvalidNodeRef) {
         addConservativeFunctionArgument(r);
@@ -296,6 +298,17 @@ void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node
                 .modifiers = use.modifiers,
             });
     }
+    for (const auto &use : signature.params) {
+        // A function slot belongs to the argument value, which `addFunctionArgumentAccesses` adds
+        // on its own recursion; an ambient use was added precisely above. What remains is the
+        // callback's use of its own parameter: the class is known, the resource is not.
+        if (use.kind != sem::ResourceSignature::ParamKind::Value ||
+            use.cls == ResourceClass::Ambient || use.cls == ResourceClass::Unknown) {
+            continue;
+        }
+        r.accesses.push_back(
+            NodeAccess{.resource = {.cls = use.cls}, .mode = use.mode, .anyValue = true});
+    }
     for (const ResourceClass cls : signature.anyOf) {
         r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
     }
@@ -307,8 +320,10 @@ void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node
 
 /// A call whose callee has an open callback parameter: the callee's unknown classes are what its
 /// declaration cannot know about that callback, so they are replaced by the actual argument's
-/// resources (the reading the compiler's effect analysis makes). The callee's own named accesses
-/// stay; the unknown an open callback contributes is dropped, not left beside the argument's own.
+/// resources (the reading the compiler's effect analysis makes), including the classes of the
+/// argument's own parameter uses, which `addFunctionArgumentAccesses` leaves unknown in turn. The
+/// callee's own named accesses stay; the unknown an open callback contributes is dropped, not left
+/// beside the argument's own.
 void addFunctionArgumentAccessesForCall(
     NodeResources &r, const GCGraph &graph, gc_node_ref_t ref,
     const core::type::FunctionType *calleeType, size_t withArgBase) {
@@ -1060,7 +1075,18 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
             // type cannot say is what an absent clause (`Generic`) says, and that keeps the
             // conservative answer below.
             if (site.clause.has_value()) {
-                return fromSignature(*site.clause, site.withCount, graph, ref, site.withArgBase);
+                // A call through a value reads the function arguments it is handed the same way a
+                // call to a known body does: the argument's own resources are the caller's count,
+                // and an open callback's unknown classes are replaced by that argument's reading.
+                NodeResources r =
+                    fromSignature(*site.clause, site.withCount, graph, ref, site.withArgBase);
+                addFunctionArgumentAccessesForCall(
+                    r,
+                    graph,
+                    ref,
+                    functionTypeOfValue(graph, valueBehindGates(graph, with[0])),
+                    site.withArgBase);
+                return r;
             }
         }
         // No clause to read: anything may happen.
