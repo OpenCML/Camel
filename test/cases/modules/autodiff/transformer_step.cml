@@ -90,12 +90,12 @@ func main(steps: int, lr: float) sync {
     let grad = with_grad(loss)
     let started = now()
     // The EMA of `w1`, updated after every step: one more tensor op on a tensor of the model.
-    let (trained, state, ema, done) = loop b = block, opt = adam_state(block), e = block.w1, step = 0 while step < steps do {
+    let (trained, state, ema, done) = (loop b = block, opt = adam_state(block), e = block.w1, step = 0 while step < steps do {
         let (value, gradient) = grad<b>(x, labels)
         let next = adam(b, gradient, opt, lr)
         let moved = e * 0.9 + next.0.w1 * 0.1
         (next.0, next.1, moved, step + 1)
-    }
+    })->last
     let elapsed = now() - started
     
     'perf transformer seconds={:.6f} ms_per_step={:.3f} ema={} logits={}'->format<elapsed, elapsed * 1000.0 / float(done), sum(ema), sum(trained.w1)>->println
