@@ -61,3 +61,4 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 规则 29（新增 5 条，无改旧期望/描述）：`test/plans/feat/compile/stream.plan.toml` 的 `stream.while_effects_prl_threads`、`stream.pull_order_prl_threads`、`stream.fanout_effects_prl_threads`、`stream.take_terminates_prl_threads`（`-t16`、nvm/prl、精确输出同对应旧条目；据 spec §2.3 L256-260、§2.6 L273-279）；`test/plans/feat/opt/stream_fuse.plan.toml` 的 `stream_fuse.take_effects.backends_threads`（`-t16` 四后端；据 §2.3/§2.6 与 P8 判据 L474-479）。规则 30 不适用。
 - “带 println 生产者先跑计数=0”：未加永久计数；由 `-t16` 带效应生产者逐字节输出、`pull_order`/`while_effects` 读取顺序、只有可自由安排事实才压记号 共同证明；`yield_after_effects` 一类在 changed/流探针中照旧。
 - 排 **1224-22**；卡收。
+## 2026-12-24T15:58+08:00 关卡 C-1216-582（324a65c651）：交回 2026-12-24：f1f8e0e528（9 源 + 2 计划 +871/−90）；-t16 264/264、-t1 264/264、changed 999/971/7 红全为 344 表已有/newReds=0、定向四后端 4/4；规则 29 新增 5 条、无改旧期望；guards 0、traces 0；排 1224-22。
