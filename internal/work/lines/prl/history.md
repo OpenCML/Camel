@@ -83,3 +83,9 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 枝 `lane/C-1216-579-prl-jit-framepool` @ `ca108cdb55` → 合点 `b8d89370a2` → 落点 `99c0be4740`（18:10:56，pin `d93d7b679a`；与 C-566 同批装两枝）。
 - compile 25/26 进构建；BUILD_EXIT=0/RUN_EXIT=0；build 337.8 s；regen 532.7 s；total 1192.2 s；skipped=[]。
 - 卡销：C-1216-579（在 origin）；345/346 表无此红；347 对 346 表复核。
+
+## 2026-12-24T19:48+08:00 C-1216-565 交回（待裁→D-1224-135）与 host 断
+- 枝 `lane/C-1216-565-graphir-pass-function-value` @ `e84fb3f99f`（基 `ce7d630a93`，217 文件 974+/1250-，153 个测试文件迁移，无 .cml/.plan.toml；只 `camel_pass_applier` 等 4 文件与 C-551 重叠）。读数 run `20261224_185131_16616_rfss`：8408 total / 5417 pass / 73 fail / 2917 skip；`[NEW]=12` = 10 条基红/C-616·617（defun 6、compile.tagged、tiles 2、impl_body_effect）+ jvp_of_a_transpose.fvm（C-622 卡）+ **jgir_canonical_from_a_call（本枝唯一新红）**。规则 30：结果函数与闭包重接集中 `pass.cpp:2668-2730`；旧 Program 返回接口、applier 抽 Program、operator 按 subjectId 查图等旧路已删（grep 0）。规则 29 无期望改动；guards 0 above、traces 0、ast-hashes/doc-links exit 0。
+- jgir 差异：call 路线 `f->std::jgir`（f=twice）曾印整程序 368 行（golden，`entry: g1`、`twice` 与整程序多图）；C-565 后印 twice 闭包 85 行、`entry: null`、单图 g0。golden `test/plans/feat/compile/golden/pass_call/jgir_canonical_from_a_call.txt` 由 `jgir_canonical_from_a_call` 与 `jgir_canonical_from_the_word` 两个条目共用（规则 29 草稿 `D:\Temp\c565-jgir-rule29.md`）。
+- **D-1224-135 裁**：图内容按新语义（原则 10.1：遍施加在根图上，对单函数施加遍就是普通调用 `loss->simplify`；call 路线以 twice 为根，root 写 g0，旧整程序输出才是错的）；**删 `entry` 字段**（不是 (a)/(b)）：entry 由根图出口反推“它调用了谁”（`gir_canonical.cpp#entryGraphJson`），根为普通函数时出口是调用会误报入口，信息图上已可读，root 已说明；删 `entryGraphJson` 及引用，`docs/technical/gir-interchange.md:116,151` 附近同步删且不留“以前有”；两条路线各用各 golden（call 用闭包文档，word 保留原 golden 去 entry 行），改用例头注释与计划里“同一份文本”说法；`test/tools/std-pass-cache.test.mjs` 与 `h4-n3-driver.mjs` 同 .cml 一并核；放 C-565 枝单独一笔，host 通后补点名/`-Changed`/guards/AST/traces，过了交回。
+- C-565 与 C-551 在 `camel_pass_applier.cpp`/`rewrite/module.cpp` 两序皆冲突 → 不同批；先入批者留，另一换底重放。
