@@ -41,3 +41,9 @@ C-1216-554：D-1224-45——先出一页接口与移动清单给决策者看过�
 
 C-1216-515（续）：非静态轮 GIR 不再靠 inferTypeOf 的 scratch 报；该要求随卡面收短移此。
 
+
+## 2026-12-24T11:36+08:00 C-515 落 1224-17（pin `dbaa9ddfb2`；落 `b4f58db449e4`）
+lane-frontend-typing 交回 `lane/C-1216-515-checker-operand-record` @ **`dbaa9ddfb2`**（基 `26a801a2d8`；6 笔、15 文件 +737/−86）。checker 报 operand `NoMatchingFunction` 并记（唯一出口 `reportNoMatchingFunction`，`report.cpp:12`；builder 见 `ReportedNoMatching` 即停）；pending 泛型结果型在实例化时定并记（`type_checker.cpp:2167-2173`）；静态 key `StaticKeyNeedsEvaluation` 只在 builder `builder_generics.cpp:4309-4318` 调 `inferTypeOf`（定义 4076、唯一调用 4314）；`StaticTags`/`tagsBindings_`/`PendingGeneric` 在 `src/compile` 0 命中；删 resolvePlaceholder 两处窄回退。目标 10/10（r6/r9 同）；r9 changed run `20261224_102846_57360_v7du`：8358=5231/54/3072，54 红全在 341/342/343 表内、new=0；AST `ast_hashes.txt` 6255 行 +2（sha256 `81a14b4b…`）、`frontend.ast_record_changed` PASS；guards 0、diagnostics-ownership 47、doc-links 60、traces 6/6/0。规则 29：只新增 3 条计划（`typeof.static_key_forms`/_graph/_not_constant）+2 个 .cml，无旧期望改动、无放宽。规则 30：三件事各一处化、旧路 0 命中（见上）。**落**：`a6b8a24d02`（p1=`859aef535a`、p2=`aa3ea1caf090`）→ `b4f58db449e4`（regen）。
+
+## 2026-12-24T11:36+08:00 C-512 收尾判被 C-515 覆盖、不再单独合
+`lane/C-1216-512-tags-comment-verify` @ `0822689889` 只改 `src/compile/src/gir/builder_generics.cpp` 一处（resolveTypeNode 的 typeof 注释删掉字段 `tags` 回退）；该段落已在 C-515 `dbaa9ddfb2` 重写为 “The old inference remains for one case: an operand whose…”（无 tags 回退句），无第二 hunk → 覆盖，不从 1224-17 合、不再入批；枝留本地不用。
