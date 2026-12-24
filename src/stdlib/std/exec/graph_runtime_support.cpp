@@ -104,7 +104,7 @@ void RunPrograms::beginAt(
     std::lock_guard lock(mutex_);
     context_ = &context;
     main_    = main;
-    closures_.clear();
+    others_.clear();
     // A new run: the graphs a bind remembered are this run's, and the ones from the last are going
     // back where a new graph can land (graph_runtime_support.cpp, `DirectInvokeBind`).
     directInvokeBindEpoch.fetch_add(1, std::memory_order_relaxed);
@@ -126,23 +126,26 @@ void RunPrograms::end() {
         }
     }
     active_ = false;
-    closures_.clear();
+    others_.clear();
     main_    = nullptr;
     context_ = nullptr;
 }
 
-void RunPrograms::note(const camel::runtime::Program *closure) {
-    if (closure == main_ || closure == nullptr) {
+void RunPrograms::note(const camel::runtime::Program *program) {
+    if (program == main_ || program == nullptr) {
         return;
     }
     std::lock_guard lock(mutex_);
-    for (const auto &held : closures_) {
-        if (held.get() == closure) {
-            return;
-        }
+    if (std::find(others_.begin(), others_.end(), program) == others_.end()) {
+        // Not rooted: the function value the program came with is in a frame while its graph
+        // runs, and the collector of run-time values keeps what that value reaches.
+        others_.push_back(program);
     }
-    if (context_ != nullptr) {
-        closures_.emplace_back(*context_, closure);
+}
+
+void RunPrograms::note(const Function *function) {
+    if (function != nullptr) {
+        note(function->program());
     }
 }
 

@@ -228,7 +228,7 @@ void Program::holdClosureOf(const Function &function) {
     makeSatellite();
     const std::vector<std::pair<GCGraph *, const EnvTable *>> reachable =
         reachableGraphTables(function);
-    const EnvTable *rootTable = closureRootTable(function);
+    const EnvTable *rootTable = function.envTable();
     const EnvTableSet *tables = rootTable != nullptr ? copyEnvTableClosure(rootTable) : nullptr;
     if (tables != nullptr) {
         setEnvTables(tables);
