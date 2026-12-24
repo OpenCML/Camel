@@ -414,8 +414,8 @@ Handle *Handle::createAt(
 
 Handle *Handle::create(
     HandleKind kind, const Program *program, GraphId graph, uint32_t index, Type *typeRef,
-    mm::IAllocator &allocator) {
-    return createAt(std::source_location{}, kind, program, graph, index, typeRef, allocator);
+    mm::IAllocator &allocator, const std::source_location &site) {
+    return createAt(site, kind, program, graph, index, typeRef, allocator);
 }
 
 Handle *Handle::createInTransactionAt(
@@ -445,8 +445,8 @@ Handle *Handle::createInTransactionAt(
 
 Handle *Handle::createInTransaction(
     const camel::runtime::GraphTransaction &transaction, camel::runtime::gc_node_ref_t node,
-    rtdata::Object *draft, mm::IAllocator &allocator) {
-    return createInTransactionAt(std::source_location{}, transaction, node, draft, allocator);
+    rtdata::Object *draft, mm::IAllocator &allocator, const std::source_location &site) {
+    return createInTransactionAt(site, transaction, node, draft, allocator);
 }
 
 Handle *Handle::createDraftAt(
@@ -474,8 +474,9 @@ Handle *Handle::createDraftAt(
 
 Handle *Handle::createDraft(
     const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft,
-    const Program *program, GraphId graph, mm::IAllocator &allocator) {
-    return createDraftAt(std::source_location{}, transaction, draft, program, graph, allocator);
+    const Program *program, GraphId graph, mm::IAllocator &allocator,
+    const std::source_location &site) {
+    return createDraftAt(site, transaction, draft, program, graph, allocator);
 }
 
 Handle *Handle::createRegionInTransactionAt(
@@ -505,13 +506,8 @@ Handle *Handle::createRegionInTransactionAt(
 
 Handle *Handle::createRegionInTransaction(
     const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft, uint32_t region,
-    mm::IAllocator &allocator) {
-    return createRegionInTransactionAt(
-        std::source_location{},
-        transaction,
-        draft,
-        region,
-        allocator);
+    mm::IAllocator &allocator, const std::source_location &site) {
+    return createRegionInTransactionAt(site, transaction, draft, region, allocator);
 }
 
 bool Handle::equals(const rtdata::Object *other, const Type *type, bool deep) const {

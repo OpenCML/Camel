@@ -1,0 +1,29 @@
+/**
+ * `cast_like` is internal to the tensor module, so a test program cannot declare it. The public
+ * path that reaches its same-element-type arm is the gradient of `max` over booleans:
+ * `extremumAllVjp` builds `cast_like(strict_eq_mask, broadcast_like(dy))`, and both the mask and
+ * the spread are bool. The kernel answers a second holder of `g` (`Tensor::share`) and hands that
+ * owner to `wrap`; neither the answer nor the release of the temporary result may take the
+ * operand's own count. The original bool input is read after the gradient, and under count mode
+ * the report says whether the shared mask was released only once.
+ */
+
+import { max } from tensor
+import { grad } from autodiff
+
+with <x: bool[...]>
+func extremum() => bool {
+    return max(x)
+}
+
+func gradient_of(x: bool[2]) => bool[2] {
+    return grad(extremum)<x>() as bool[2]
+}
+
+func main() sync {
+    let original = [true, false] as bool[2]
+    let gradient = gradient_of(original)
+    'cast_like_same_dtype'->println
+    println(gradient)
+    println(original)
+}

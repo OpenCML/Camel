@@ -31,8 +31,8 @@ Stream *Stream::createSequenceAt(
 
 Stream *Stream::createSequence(
     rtdata::Object *source, const type::Type *sourceType, const type::Type *elemType, size_t count,
-    camel::core::mm::IAllocator &allocator) {
-    return createSequenceAt(std::source_location{}, source, sourceType, elemType, count, allocator);
+    camel::core::mm::IAllocator &allocator, const std::source_location &site) {
+    return createSequenceAt(site, source, sourceType, elemType, count, allocator);
 }
 
 Stream *Stream::createRegionAt(
@@ -57,15 +57,9 @@ Stream *Stream::createRegionAt(
 
 Stream *Stream::createRegion(
     const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
-    Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator) {
-    return createRegionAt(
-        std::source_location{},
-        program,
-        graph,
-        construct,
-        captures,
-        captureType,
-        allocator);
+    Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator,
+    const std::source_location &site) {
+    return createRegionAt(site, program, graph, construct, captures, captureType, allocator);
 }
 
 Stream *Stream::createJoinAt(
@@ -90,15 +84,9 @@ Stream *Stream::createJoinAt(
 
 Stream *Stream::createJoin(
     const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
-    Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator) {
-    return createJoinAt(
-        std::source_location{},
-        program,
-        graph,
-        construct,
-        captures,
-        captureType,
-        allocator);
+    Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator,
+    const std::source_location &site) {
+    return createJoinAt(site, program, graph, construct, captures, captureType, allocator);
 }
 
 Stream *Stream::createTryAt(
@@ -123,8 +111,8 @@ Stream *Stream::createTryAt(
 
 Stream *Stream::createTry(
     Stream *child, const type::Type *elemType, bool boxesNormals,
-    camel::core::mm::IAllocator &allocator) {
-    return createTryAt(std::source_location{}, child, elemType, boxesNormals, allocator);
+    camel::core::mm::IAllocator &allocator, const std::source_location &site) {
+    return createTryAt(site, child, elemType, boxesNormals, allocator);
 }
 
 Stream *Stream::createFailedAt(
@@ -144,8 +132,9 @@ Stream *Stream::createFailedAt(
 }
 
 Stream *Stream::createFailed(
-    slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator) {
-    return createFailedAt(std::source_location{}, errorElement, elemType, allocator);
+    slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator,
+    const std::source_location &site) {
+    return createFailedAt(site, errorElement, elemType, allocator);
 }
 
 Stream *Stream::createQueueAt(
@@ -168,8 +157,9 @@ Stream *Stream::createQueueAt(
 }
 
 Stream *Stream::createQueue(
-    StreamQueue *queue, const type::Type *elemType, camel::core::mm::IAllocator &allocator) {
-    return createQueueAt(std::source_location{}, queue, elemType, allocator);
+    StreamQueue *queue, const type::Type *elemType, camel::core::mm::IAllocator &allocator,
+    const std::source_location &site) {
+    return createQueueAt(site, queue, elemType, allocator);
 }
 
 bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool deep) const {

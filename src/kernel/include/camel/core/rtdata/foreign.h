@@ -129,7 +129,7 @@ class ForeignResourceObject final : public Object {
         ForeignResourceDescriptor descriptor, void *resource);
     static ForeignResourceObject *create(
         camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor,
-        void *resource);
+        void *resource, const std::source_location &site = std::source_location::current());
 
     ForeignResourceControlBlock *control() noexcept { return &control_; }
     const ForeignResourceControlBlock *control() const noexcept { return &control_; }

@@ -96,8 +96,9 @@ JsonValue *JsonValue::createAt(
         allocator);
 }
 
-JsonValue *JsonValue::create(Kind kind, slot_t payload, mm::IAllocator &allocator) {
-    return createAt(std::source_location{}, kind, payload, allocator);
+JsonValue *JsonValue::create(
+    Kind kind, slot_t payload, mm::IAllocator &allocator, const std::source_location &site) {
+    return createAt(site, kind, payload, allocator);
 }
 
 JsonValue *JsonValue::fromJson(const nlohmann::json &document) {

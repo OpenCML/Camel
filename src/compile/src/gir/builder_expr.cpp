@@ -1494,7 +1494,36 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
         if (deferResources) {
-            pendingAnnotationResources_.push_back({gct->origin(), node, declaredType, true});
+            // A written clause is the type the name carries. Where the value's own type is open
+            // in a position (a named function's inferred resources, a parameter's open callback)
+            // the annotation's clause fixes it at that position; where both name resources the
+            // position takes the union, as a parameter's type does at a call. The value keeps its
+            // own measured type for the check below, and the name carries the type the annotation
+            // wrote.
+            node_handle_t sourceNode = node;
+            FunctionType *carrying   = declaredType->code() == TypeCode::Function
+                                           ? tt::as_ptr<FunctionType>(declaredType)
+                                           : nullptr;
+            if (carrying != nullptr && actual != nullptr && actual->code() == TypeCode::Function) {
+                const auto declaredResources = carrying->resources();
+                const auto actualResources   = tt::as_ptr<FunctionType>(actual)->resources();
+                auto adopted                 = declaredResources;
+                if (declaredResources.mode == camel::core::sem::ResourceSignature::Mode::Generic) {
+                    if (actualResources.mode ==
+                        camel::core::sem::ResourceSignature::Mode::Concrete) {
+                        adopted = actualResources;
+                    }
+                } else if (
+                    !declaredResources.pure() &&
+                    actualResources.mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+                    adopted = camel::core::sem::both(declaredResources, actualResources);
+                }
+                carrying = carrying->withResources(adopted);
+            }
+            if (carrying != nullptr && actual != nullptr && !carrying->equals(actual)) {
+                node = enterNodeOf(node, carrying, gct);
+            }
+            pendingAnnotationResources_.push_back({gct->origin(), sourceNode, declaredType, true});
         }
         LEAVE("CAST");
         return node;

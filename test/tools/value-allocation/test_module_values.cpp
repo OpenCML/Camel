@@ -61,10 +61,21 @@ void expectSite(const char *label, const rtdata::Object *object, const std::sour
     std::cout << "\n";
 }
 
-void expectNoSite(const char *label, const rtdata::Object *object) {
+void expectCallerSite(const char *label, const rtdata::Object *object) {
     ASSERT_NE(object, nullptr);
+#ifndef NDEBUG
+    const uint32_t id = object->allocationSite();
+    EXPECT_NE(id, 0u);
+    EXPECT_EQ(
+        camel::rt::allocationSiteFile(id),
+        std::string_view(std::source_location::current().file_name()));
+    EXPECT_NE(camel::rt::allocationSiteLine(id), 0u);
+    std::cout << "SITE " << label << ": file=" << camel::rt::allocationSiteFile(id)
+              << " line=" << camel::rt::allocationSiteLine(id) << " id=" << id << "\n";
+#else
     EXPECT_EQ(object->allocationSite(), 0u);
-    std::cout << "SITE " << label << ": none (old entry, empty site)\n";
+    std::cout << "SITE " << label << ": no site field (release)\n";
+#endif
 }
 
 bool countMode() { return mm::collectorMode() == mm::CollectorMode::Count; }
@@ -256,12 +267,12 @@ TEST(ValueAllocationModules, JsonValueCarriesSiteAndReleases) {
     expectBlocksBackTo(blocks);
 }
 
-TEST(ValueAllocationModules, OldEntriesKeepEmptySite) {
+TEST(ValueAllocationModules, DefaultEntriesRecordCallerSite) {
     const uint64_t blocks = mm::blockLiveCount();
     rtdata::Complex *oldComplex =
         rtdata::Complex::create(1.0, 2.0, type::TypeCode::Complex64, mm::autoSpace());
     ASSERT_NE(oldComplex, nullptr);
-    expectNoSite("old complex", oldComplex);
+    expectCallerSite("old complex", oldComplex);
     releaseValue(oldComplex);
 
     alignas(8) std::byte bytes[16] = {};
@@ -271,13 +282,13 @@ TEST(ValueAllocationModules, OldEntriesKeepEmptySite) {
     rtdata::Complex *oldRead = rtdata::fromSlot<rtdata::Complex *>(
         rtdata::readPureComplex(bytes, type::TypeCode::Complex128));
     ASSERT_NE(oldRead, nullptr);
-    expectNoSite("old view read complex", oldRead);
+    expectCallerSite("old view read complex", oldRead);
     releaseValue(oldRead);
 
     rtdata::RefBox *oldRef = rtdata::RefBox::create(
         mm::autoSpace(), type::Type::Int64(), rtdata::toSlot<int64_t>(5));
     ASSERT_NE(oldRef, nullptr);
-    expectNoSite("old RefBox", oldRef);
+    expectCallerSite("old RefBox", oldRef);
     releaseValue(oldRef);
 
     int disposed = 0;
@@ -288,43 +299,44 @@ TEST(ValueAllocationModules, OldEntriesKeepEmptySite) {
     rtdata::ForeignResourceObject *oldForeign =
         rtdata::ForeignResourceObject::create(mm::autoSpace(), descriptor, &resource);
     ASSERT_NE(oldForeign, nullptr);
-    expectNoSite("old Foreign", oldForeign);
+    expectCallerSite("old Foreign", oldForeign);
     releaseValue(oldForeign);
     EXPECT_EQ(disposed, 1);
 
     Stream *oldStream =
         Stream::createFailed(NullSlot, type::Type::Int64(), mm::autoSpace());
     ASSERT_NE(oldStream, nullptr);
-    expectNoSite("old Stream", oldStream);
+    expectCallerSite("old Stream", oldStream);
     releaseValue(oldStream);
 
     graphmod::Handle *oldHandle = graphmod::Handle::create(
         graphmod::HandleKind::Graph, nullptr, camel::runtime::GraphId{1}, 0, nullptr,
         mm::autoSpace());
     ASSERT_NE(oldHandle, nullptr);
-    expectNoSite("old graph Handle", oldHandle);
+    expectCallerSite("old graph Handle", oldHandle);
     releaseValue(oldHandle);
 
     json::JsonValue *oldJson = json::JsonValue::create(
         json::JsonValue::Kind::Int, rtdata::toSlot<int64_t>(3), mm::autoSpace());
     ASSERT_NE(oldJson, nullptr);
-    expectNoSite("old JsonValue", oldJson);
+    expectCallerSite("old JsonValue", oldJson);
     releaseValue(oldJson);
 
     json::JsonValue *parsed = json::JsonValue::fromJson(nlohmann::json(7));
     ASSERT_NE(parsed, nullptr);
 #ifndef NDEBUG
-    // fromJson is a site-aware producer: an Int document is made at the Kind::Int
-    // createAt call inside src/stdlib/json/value.cpp, not by an old empty-site entry.
+    // fromJson is a site-aware producer: an Int document is made at the source_location::current()
+    // passed to the Kind::Int createAt call inside src/stdlib/json/value.cpp, not by an old
+    // empty-site entry.
     const uint32_t jsonSite = parsed->allocationSite();
     EXPECT_NE(jsonSite, 0u);
     EXPECT_EQ(camel::rt::allocationSiteFile(jsonSite),
               std::string_view("../src/stdlib/json/value.cpp"));
-    EXPECT_EQ(camel::rt::allocationSiteLine(jsonSite), 124u);
+    EXPECT_EQ(camel::rt::allocationSiteLine(jsonSite), 125u);
     std::cout << "SITE json fromJson: file=" << camel::rt::allocationSiteFile(jsonSite)
               << " line=" << camel::rt::allocationSiteLine(jsonSite) << " id=" << jsonSite << "\n";
 #else
-    expectNoSite("json fromJson", parsed);
+    expectCallerSite("json fromJson", parsed);
 #endif
     EXPECT_EQ(parsed->kind(), json::JsonValue::Kind::Int);
     releaseValue(parsed);

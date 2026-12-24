@@ -89,8 +89,9 @@ void Array::reportHostAccess(std::string_view op) const {
         device.device_id);
 }
 
-Array *Array::create(camel::core::mm::IAllocator &allocator, size_t initSize) {
-    return createAt(std::source_location{}, allocator, initSize);
+Array *Array::create(
+    camel::core::mm::IAllocator &allocator, size_t initSize, const std::source_location &site) {
+    return createAt(site, allocator, initSize);
 }
 
 Array *Array::createAt(
@@ -100,8 +101,8 @@ Array *Array::createAt(
 
 Array *Array::create(
     camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType,
-    std::span<const int64_t> extents, bool zeroInit) {
-    return createAt(std::source_location{}, allocator, arrayType, extents, zeroInit);
+    std::span<const int64_t> extents, bool zeroInit, const std::source_location &site) {
+    return createAt(site, allocator, arrayType, extents, zeroInit);
 }
 
 Array *Array::createAt(
@@ -124,8 +125,8 @@ Array *Array::createAt(
 
 Array *Array::create(
     camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, size_t size,
-    bool zeroInit) {
-    return createAt(std::source_location{}, allocator, arrayType, size, zeroInit);
+    bool zeroInit, const std::source_location &site) {
+    return createAt(site, allocator, arrayType, size, zeroInit);
 }
 
 Array *Array::createAt(
@@ -136,8 +137,9 @@ Array *Array::createAt(
 }
 
 Array *Array::createRankZero(
-    camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, slot_t value) {
-    return createRankZeroAt(std::source_location{}, allocator, arrayType, value);
+    camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, slot_t value,
+    const std::source_location &site) {
+    return createRankZeroAt(site, allocator, arrayType, value);
 }
 
 Array *Array::createRankZeroAt(
@@ -195,8 +197,9 @@ Array *Array::viewAt(
 
 Array *Array::wrap(
     camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType,
-    std::span<const int64_t> extents, Block *block, size_t byteOffset, bool view) {
-    return wrapAt(std::source_location{}, allocator, arrayType, extents, block, byteOffset, view);
+    std::span<const int64_t> extents, Block *block, size_t byteOffset, bool view,
+    const std::source_location &site) {
+    return wrapAt(site, allocator, arrayType, extents, block, byteOffset, view);
 }
 
 Array *Array::wrapAt(
@@ -243,8 +246,11 @@ slot_t Array::firstDimensionElement(uint64_t index) {
     // copied into an array of the row's shape. The copy is the same value, because an array is
     // immutable.
     const std::span<const int64_t> rowExtents(extents_ + 1, rank_ - 1);
-    Array *elements =
-        createSlotsRank(std::source_location{}, *allocator_, rowExtents, static_cast<size_t>(row));
+    Array *elements = createSlotsRank(
+        std::source_location::current(),
+        *allocator_,
+        rowExtents,
+        static_cast<size_t>(row));
     elements->elemTypeCode_ = elemTypeCode_;
     elements->elemType_     = elemType_;
     // The row's type, for the write barrier of every reference the copy stores: the elements are
@@ -640,9 +646,10 @@ void storeAggregate(std::byte *bytes, const type::Type *type, slot_t value) {
 
 namespace camel::core::rtdata {
 
-rtdata::Object *
-materializeAggregate(const std::byte *bytes, const type::Type *type, camel::core::mm::IAllocator &allocator) {
-    return materializeAggregateAt(std::source_location{}, bytes, type, allocator);
+rtdata::Object *materializeAggregate(
+    const std::byte *bytes, const type::Type *type, camel::core::mm::IAllocator &allocator,
+    const std::source_location &site) {
+    return materializeAggregateAt(site, bytes, type, allocator);
 }
 
 rtdata::Object *materializeAggregateAt(
@@ -1530,7 +1537,7 @@ bool Array::equalsContent(
 
 rtdata::Object *Array::clone(
     camel::core::mm::IAllocator &allocator, const type::Type *typeInfo, bool deep) const {
-    return cloneAt(std::source_location{}, allocator, typeInfo, deep);
+    return cloneAt(std::source_location::current(), allocator, typeInfo, deep);
 }
 
 Array *Array::cloneAt(

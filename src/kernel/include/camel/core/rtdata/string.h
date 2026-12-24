@@ -28,8 +28,10 @@ class String : public rtdata::Object {
         return heldBlock() != nullptr ? allocSize(0) : allocSize(size());
     }
 
-    static String *create(size_t length, camel::core::mm::IAllocator &allocator) {
-        return createAt(std::source_location{}, length, allocator);
+    static String *create(
+        size_t length, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current()) {
+        return createAt(site, length, allocator);
     }
 
     /// The sized factory with the caller's site. The inline/block choice and the finalizer and
@@ -68,15 +70,19 @@ class String : public rtdata::Object {
             allocator);
     }
 
-    static String *from(const char *src, camel::core::mm::IAllocator &allocator) {
+    static String *from(
+        const char *src, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current()) {
         size_t len = std::strlen(src);
-        auto *str  = create(len, allocator);
+        auto *str  = create(len, allocator, site);
         std::memcpy(str->mutableData(), src, len + 1);
         return str;
     }
 
-    static String *from(const std::string &s, camel::core::mm::IAllocator &allocator) {
-        auto *str = create(s.size(), allocator);
+    static String *from(
+        const std::string &s, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current()) {
+        auto *str = create(s.size(), allocator, site);
         std::memcpy(str->mutableData(), s.data(), s.size());
         str->mutableData()[s.size()] = '\0';
         return str;

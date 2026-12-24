@@ -116,7 +116,8 @@ class Handle final : public rtdata::Object {
         mm::IAllocator &allocator);
     static Handle *create(
         HandleKind kind, const camel::runtime::Program *program, camel::runtime::GraphId graph,
-        uint32_t index, type::Type *typeRef, mm::IAllocator &allocator);
+        uint32_t index, type::Type *typeRef, mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     /// A Node handle that names a node of the graph one transaction owns. The owner is named, so
     /// no draft is held that a transaction does not own: this is the only way to be in a draft.
@@ -140,7 +141,8 @@ class Handle final : public rtdata::Object {
         camel::runtime::gc_node_ref_t node, rtdata::Object *draft, mm::IAllocator &allocator);
     static Handle *createInTransaction(
         const camel::runtime::GraphTransaction &transaction, camel::runtime::gc_node_ref_t node,
-        rtdata::Object *draft, mm::IAllocator &allocator);
+        rtdata::Object *draft, mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     /// A Graph handle naming a graph a transaction is editing: the draft, and the graph it is a
     /// draft of. `program` is the Program the transaction was opened on, and `draft` the value
@@ -154,7 +156,8 @@ class Handle final : public rtdata::Object {
     static Handle *createDraft(
         const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft,
         const camel::runtime::Program *program, camel::runtime::GraphId graph,
-        mm::IAllocator &allocator);
+        mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     /// A Region handle for a region of the graph a transaction is editing. The draft keeps the
     /// region table the published graph had and the records its edits add, and `region_of` on a
@@ -166,7 +169,8 @@ class Handle final : public rtdata::Object {
         rtdata::Object *draft, uint32_t region, mm::IAllocator &allocator);
     static Handle *createRegionInTransaction(
         const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft, uint32_t region,
-        mm::IAllocator &allocator);
+        mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     HandleKind kind() const { return kind_; }
     const camel::runtime::Program *program() const { return program_; }

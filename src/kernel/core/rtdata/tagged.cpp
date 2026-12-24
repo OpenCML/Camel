@@ -44,8 +44,9 @@ bool isAbsent(const type::Type *type, slot_t word) {
     return nullable != nullptr && isNullWord(word);
 }
 
-slot_t makeSome(slot_t value, const type::TupleType *nullableType) {
-    return makeSomeAt(std::source_location{}, value, nullableType);
+slot_t
+makeSome(slot_t value, const type::TupleType *nullableType, const std::source_location &site) {
+    return makeSomeAt(site, value, nullableType);
 }
 
 slot_t
@@ -69,8 +70,8 @@ slot_t fallibleError(slot_t fallible) {
     return fromSlot<::Tuple *>(fallible)->get<slot_t>(kErrorSlot);
 }
 
-slot_t makeOk(slot_t value, const type::TupleType *fallibleType) {
-    return makeOkAt(std::source_location{}, value, fallibleType);
+slot_t makeOk(slot_t value, const type::TupleType *fallibleType, const std::source_location &site) {
+    return makeOkAt(site, value, fallibleType);
 }
 
 slot_t
@@ -81,7 +82,9 @@ makeOkAt(const std::source_location &site, slot_t value, const type::TupleType *
     return toSlot(box);
 }
 
-slot_t makeFailed(slot_t error) { return makeFailedAt(std::source_location{}, error); }
+slot_t makeFailed(slot_t error, const std::source_location &site) {
+    return makeFailedAt(site, error);
+}
 
 slot_t makeFailedAt(const std::source_location &site, slot_t error) {
     GUARD(error != NullSlot, "A failed value needs its Error structure, and the slot it was given is the null slot: a failure with no error is not a failure");
@@ -93,9 +96,10 @@ slot_t makeFailedAt(const std::source_location &site, slot_t error) {
     return toSlot(box);
 }
 
-slot_t
-makeErrorInfo(std::string_view kind, std::string_view message, std::string_view location) {
-    return makeErrorInfoAt(std::source_location{}, kind, message, location);
+slot_t makeErrorInfo(
+    std::string_view kind, std::string_view message, std::string_view location,
+    const std::source_location &site) {
+    return makeErrorInfoAt(site, kind, message, location);
 }
 
 slot_t makeErrorInfoAt(
@@ -114,8 +118,10 @@ slot_t makeErrorInfoAt(
     return toSlot(info);
 }
 
-slot_t makeError(std::string_view kind, std::string_view message, std::string_view location) {
-    return makeErrorAt(std::source_location{}, kind, message, location);
+slot_t makeError(
+    std::string_view kind, std::string_view message, std::string_view location,
+    const std::source_location &site) {
+    return makeErrorAt(site, kind, message, location);
 }
 
 slot_t makeErrorAt(
