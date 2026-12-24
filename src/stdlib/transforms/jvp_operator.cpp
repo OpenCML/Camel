@@ -14,6 +14,7 @@
 #include "jvp_operator.h"
 #include "camel/graph/graph_view.h"
 
+#include "closure_table.h"
 #include "jvp.h"
 #include "lift.h"
 #include "readings.h"
@@ -251,14 +252,17 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // has to be one string, and is what the call site relies on, is the lifted half: the type the
     // operator says it returns and the type of the graph it hands back.
     printJvpCallReading(readings(), function->graph()->funcType(), built.graph->funcType());
-    // The lifted value keeps the table of the value it lifts: the names its calls use are the ones
-    // the lifted function resolved them in.
+    // The lifted value keeps the module names of the value it lifts, in the environment-table set
+    // of the program its graph was built in.
     auto *result = ::Function::create(
         built.program,
         built.graph,
         function->tupleType(),
         mm::autoSpace(),
-        function->envTable());
+        closureTableFor(
+            built.program,
+            function,
+            "the lifted jvp value has no module table in the program it was made in"));
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());
@@ -324,12 +328,12 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     camel::runtime::GraphDraftGroup closure(ctx.shared_from_this(), lifted);
     const camel::runtime::Program *closureProgram = closure.program();
-    ::Function *original                          = ::Function::create(
-        closureProgram,
-        code,
-        capturedType,
-        mm::autoSpace(),
-        closureProgram->tableForGraph(code));
+    const camel::runtime::EnvTable *originalTable = closureProgram->tableForGraph(code);
+    GUARD(
+        originalTable != nullptr,
+        "the lifted transpose's source graph has no module table in the program it was made in");
+    ::Function *original =
+        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), originalTable);
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
@@ -351,7 +355,10 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         built.graph,
         lifted->tupleType(),
         mm::autoSpace(),
-        lifted->envTable());
+        closureTableFor(
+            built.program,
+            lifted,
+            "the lifted transpose result has no module table in the program it was made in"));
     for (size_t i = 0; carried != nullptr && i < carried->size(); ++i) {
         result->tuple()->set<slot_t>(i, carried->get<slot_t>(i), lifted->tupleType());
     }

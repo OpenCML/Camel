@@ -12,6 +12,7 @@
 
 #include "vmap_operator.h"
 
+#include "closure_table.h"
 #include "readings.h"
 #include "refusal_text.h"
 #include "reinterp_operator.h"
@@ -161,15 +162,10 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // module names, in the environment-table set of the program its graph was built in: that set
     // holds the table of the source module, and a value that carried a table of another program
     // would make the node VM resolve its calls through a table the graph's program does not hold.
-    const camel::runtime::EnvTable *sourceTable = function->envTable();
-    GUARD(sourceTable != nullptr, "a vmap function value names no module table");
-    const camel::runtime::EnvTable *table = nullptr;
-    if (built.program != nullptr && built.program->envTables() != nullptr) {
-        table = built.program->envTables()->table(sourceTable->moduleKey());
-    }
-    GUARD(
-        table != nullptr,
-        "the program the vmap graph was built in holds no table for the source value's module");
+    const camel::runtime::EnvTable *table = closureTableFor(
+        built.program,
+        function,
+        "the vmap value has no module table in the program it was made in");
     auto *result = ::Function::create(
         built.program,
         built.graph,
