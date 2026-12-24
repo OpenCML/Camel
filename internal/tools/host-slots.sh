@@ -153,8 +153,10 @@ install_lock() {
 #
 # The key is what camel-remote.ps1 already calls the tree: the checkout the run was asked to build, as
 # the checkout's name and the checksum of its path. A newer build of the same key and tag replaces the
-# older copy; the replacing takes the install's exclusive lock (same lock file, same helper), so a
-# reading of the old copy finishes first. A copy whose key has not been built for a while is removed
+# older copy under the install's exclusive lock (same lock file, same helper). A copy a reading holds is
+# left where it is, and the new one goes beside it under `<key>.2`, `<key>.3` and so on: the build that
+# keeps it holds a build slot, and the readers may themselves be waiting for a test slot. A search judges
+# every kept copy by its stamp, so which of those names holds an install does not matter to it. A copy whose key has not been built for a while is removed
 # unless a reading holds it. The copy is a real copy, not links: a slot's rebuild must not reach it.
 retained_root() { echo "$(dirname -- "$slot_dir")/retained"; }
 
@@ -172,26 +174,33 @@ retained_path() {
     echo "$(retained_root)/$(retained_name "$1")/$(retained_name "$2")"
 }
 
-# retain <key> <tag> <install>: keep a copy of <install> as that key's install of that tag, replacing the
-# one kept before. The copy is made beside its place first; only the swap waits for readers.
+# retain <key> <tag> <install>: keep a copy of <install> as that key's install of that tag, and print where
+# it is. It never waits: it takes the first of the key's places that no reading holds. A promotion's
+# install is named by its revision, so one that is held is already the install asked for and stays.
 retain() {
     need_flock
-    local key="$1" tag="$2" src="$3" dest dir new f
+    local key="$1" tag="$2" src="$3" dest dir new f n rc
     [ -d "$src" ] || die "retain: $src is not an install directory"
-    dest=$(retained_path "$key" "$tag")
-    dir=$(dirname -- "$dest")
-    mkdir -p "$dir" "$slot_dir" || die "cannot make $dir"
-    new="$dest.new.$$"
-    rm -rf "$new"
-    cp -a -- "$src" "$new" || { rm -rf "$new"; die "retain: could not copy $src"; }
-    touch "$new"
-    f=$(install_lock_path "$dest")
-    (
-        exec 5>>"$f" || exit 1
-        install_lock exclusive 5 "$dest"
-        rm -rf "$dest"
-        mv -- "$new" "$dest"
-    ) || { rm -rf "$new"; die "retain: could not replace $dest"; }
+    for n in '' .2 .3 .4 .5 .6 .7 .8 .9; do
+        dest=$(retained_path "$key$n" "$tag")
+        dir=$(dirname -- "$dest")
+        mkdir -p "$dir" "$slot_dir" || die "cannot make $dir"
+        new="$dest.new.$$"
+        f=$(install_lock_path "$dest")
+        rc=0
+        (
+            exec 5>>"$f" || exit 1
+            flock -n -x 5 || exit 3
+            rm -rf "$new"
+            cp -a -- "$src" "$new" && touch "$new" && rm -rf "$dest" && mv -- "$new" "$dest"
+        ) || rc=$?
+        if [ "$rc" = 0 ] || { [ "$rc" = 3 ] && [ "$key" = "$PROMOTION_KEY" ]; }; then
+            echo "$dest"
+            return 0
+        fi
+        [ "$rc" = 3 ] || { rm -rf "$new"; die "retain: could not keep $src as $dest"; }
+    done
+    die "retain: every place kept for $key is being read"
 }
 
 # The installs a promotion built are kept by the revision they were built from, under one key of their
@@ -206,7 +215,7 @@ retain_promotion() {
     local revision="${1:-}" src="${2:-}" keep="${3:-2}" root d f n=0
     [ -n "$revision" ] || die "retain-promotion needs the revision the install was built from"
     case "$keep" in ''|*[!0-9]*|0) die "retain-promotion keeps a whole number of installs, at least 1, not '$keep'" ;; esac
-    retain "$PROMOTION_KEY" "$revision" "$src"
+    retain "$PROMOTION_KEY" "$revision" "$src" >/dev/null
     root="$(retained_root)/$PROMOTION_KEY"
     while IFS= read -r d; do
         [ -n "$d" ] || continue
@@ -494,22 +503,22 @@ st_retain_replaces() {
     [ "$(cat "$p/build-info.json")" = two ]
 }
 
-# A reading that holds the retained install keeps its replacement waiting, and the replacement goes on
-# the moment the reading ends.
-st_retain_waits_for_reader() {
-    local src="$st_dir/../src-c" p reader waited=0
+# A reading that holds the retained install neither loses it nor keeps the next build waiting: the new
+# copy goes to the key's next place, and to the first one again once the reading has ended.
+st_retain_beside_reader() {
+    local src="$st_dir/../src-c" p reader second
     mkdir -p "$src"; echo new > "$src/build-info.json"
     mkdir -p "$src/x"
     local old="$st_dir/../src-c-old"; mkdir -p "$old"; echo old > "$old/build-info.json"
     st_retain keyC latest "$old" || return 1
     p=$(st_retained_path keyC latest)
     reader=$(st_reader 4 "$p" "$st_dir/ready-r")
-    ( st_retain keyC latest "$src"; date +%s > "$st_dir/retain-c.done" ) >/dev/null 2>&1 &
-    sleep 1
-    [ ! -e "$st_dir/retain-c.done" ] && [ "$(cat "$p/build-info.json")" = old ] || { kill "$reader" 2>/dev/null; return 1; }
+    second=$(CAMEL_SLOT_DIR="$st_dir" timeout 3 bash "$0" retain keyC latest "$src")
+    [ -n "$second" ] && [ "$second" != "$p" ] && [ "$(cat "$second/build-info.json")" = new ] &&
+        [ "$(cat "$p/build-info.json")" = old ] || { kill "$reader" 2>/dev/null; return 1; }
     kill "$reader" 2>/dev/null
-    while [ ! -e "$st_dir/retain-c.done" ] && [ "$waited" -lt 50 ]; do sleep 0.1; waited=$((waited + 1)); done
-    [ -e "$st_dir/retain-c.done" ] && [ "$(cat "$p/build-info.json")" = new ]
+    timeout 5 flock -x "$(CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock-path "$p")" true || return 1
+    [ "$(st_retain keyC latest "$src")" = "$p" ] && [ "$(cat "$p/build-info.json")" = new ]
 }
 
 # Promotion installs are kept by revision, the newest two of them; a third promotion takes the oldest
@@ -590,7 +599,7 @@ self_test() {
     st_check "a reader that dies gives the install back" st_dead_reader_releases
     st_check "a build's exclusive lock turned shared lets readers in and keeps writers out" st_downgrade_keeps_the_install
     st_check "a retained install of a key is replaced by the next one of that key" st_with_slots st_retain_replaces
-    st_check "replacing a retained install waits for the reading that holds it" st_with_slots st_retain_waits_for_reader
+    st_check "keeping an install neither waits for a reading of the earlier one nor takes it away" st_with_slots st_retain_beside_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
     st_check "promotion installs are kept by revision, the newest two, and the age cleanup leaves them" st_with_slots st_promotion_keeps_two
     st_check "making room lets go of the oldest retained install first, sparing a held one and the promotion installs" st_with_slots st_make_room_oldest_first

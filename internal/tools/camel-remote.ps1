@@ -7630,15 +7630,17 @@ build_started_s=`$(date +%s)
     # so a `-NoBuild` run that follows later would find it gone. A copy of the install is kept for this
     # tree, where no slot writes, and that run looks there first.
     kept_now=''
-    if bash "`$install_lock_tool" retain "`$retain_key" "$verifyTag" "`$build_install_dir"; then
+    if kept_install=`$(bash "`$install_lock_tool" retain "`$retain_key" "$verifyTag" "`$build_install_dir"); then
         kept_now=1
-        echo "[camel-remote] kept a copy of this build's install for this tree: `$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag")"
+        # The script is the measured tree's own, and one that prints no place has only the first.
+        [ -n "`$kept_install" ] || kept_install=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag")
+        echo "[camel-remote] kept a copy of this build's install for this tree: `$kept_install"
     else
+        kept_install=''
         echo "[camel-remote] WARNING: this build's install could not be kept for this tree; a later -NoBuild run reads whatever the slot holds then"
     fi
     # The build-tree products entries read beside the install go with the kept copy, so a -NoBuild run
     # that reads this install reads this build's products too (restored at the install search above).
-    kept_install=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag" 2>/dev/null)
     if [ -n "`$kept_install" ] && [ -d "`$kept_install" ]; then
         rm -rf "`$kept_install.buildtree.new" && mkdir -p "`$kept_install.buildtree.new"
         # The one list of them: what an entry reads out of build/ beside the install. The restore
