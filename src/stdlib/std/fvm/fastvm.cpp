@@ -18,6 +18,7 @@
 #include "camel/execute/observer.h"
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/execute/stream_recipe.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
@@ -28,6 +29,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/stream_constructs.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
 #include "hosted.h"
@@ -237,22 +239,34 @@ inline bool graphHasLoopRegions(const camel::runtime::GCGraph *graph) {
 /// one an entry graph can take (`tier_policy.h`).
 constexpr uint32_t kEntryGraphCalls = 0;
 
-/// Whether a loop of the graph hands its product on as a stream. Such a graph is left to the
-/// interpreter: writing the recipe of a delivering construct is the interpreter's work, and its
-/// rounds are entered in the frame an activity holds (design/release streams, the back ends). A
-/// graph that only consumes a stream is compiled: its loop pulls the activity through the runtime
-/// call the interpreter's loop events make, and the producer's own graph is the one that delivers.
-inline bool graphDeliversStreams(const camel::runtime::GCGraph *graph) {
+/// Whether the graph hands a stream out as its own result. Such a graph is left to the
+/// interpreter: its recipe is what the caller receives, and the rounds the stream names are
+/// entered in the frame an activity holds (design/release streams, the back ends). A graph that
+/// holds a delivering loop and consumes its stream itself is compiled: the compiled LBEG asks the
+/// runtime helper for the recipe and jumps past the loop, so only the recipe's writer is the
+/// runtime's and the rest of the graph is code. A graph that only consumes a stream is compiled
+/// as well: its loop pulls the activity through the runtime call the interpreter's loop events
+/// make.
+inline bool graphHandsOutStream(const camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
     const auto plan = graph->execPlan();
+    bool delivers   = false;
     for (const camel::runtime::ExecLoop &loop : plan->loops) {
         if (loop.delivers) {
-            return true;
+            delivers = true;
+            break;
         }
     }
-    return false;
+    if (!delivers) {
+        return false;
+    }
+    const camel::runtime::GCNode *result = graph->returnNode();
+    if (result == nullptr) {
+        result = graph->outputNode();
+    }
+    return result != nullptr && camel::runtime::holdsStreamValue(result->dataType());
 }
 #endif
 
@@ -292,6 +306,19 @@ inline void writeCallSlot(Frame *frame, data_idx_t index, slot_t value) {
 } // namespace
 
 FastVMSchedPass::~FastVMSchedPass() = default;
+
+void FastVMSchedPass::writeDeliveringLoopRecipe(
+    ctx::Frame &frame, const camel::runtime::ExecLoop &construct) {
+    const camel::runtime::ExecPlan &plan  = camel::execute::planOf(frame);
+    camel::runtime::GCGraph *runtimeGraph = frame.runtimeGraph();
+    camel::execute::writeRegionRecipe(
+        frame,
+        plan,
+        construct,
+        &programs_.of(runtimeGraph),
+        runtimeGraph,
+        fastVmChainHook().fork != nullptr);
+}
 
 namespace {
 
@@ -2423,17 +2450,18 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
         jitRefusals_[graph] = std::move(refusal);
         return;
     }
-    // A graph whose loops deliver streams is not compiled: writing the recipe of a delivering
-    // construct and running its rounds in the frame an activity holds is the interpreter's work
-    // (design/release streams, the back ends). Interpreted, the graph runs the same rounds at the
-    // same positions. A graph that only consumes a stream is compiled; the pull is the runtime call
-    // the interpreter's loop events make.
-    if (graphDeliversStreams(graph)) {
+    // A graph that hands a stream out as its own result is not compiled: the recipe is what the
+    // caller receives, and the rounds it names run in the frame an activity holds (design/release
+    // streams, the back ends). Interpreted, the graph runs the same rounds at the same positions.
+    // A graph that holds a delivering loop and consumes its stream itself compiles: its LBEG asks
+    // the runtime helper for the recipe and jumps past the loop, and a graph that only consumes a
+    // stream pulls the activity through the runtime call the interpreter's loop events make.
+    if (graphHandsOutStream(graph)) {
         if constexpr (camel::profile::kProfile) {
             ++jitStreamRefusals_;
         }
         JitRefusal refusal{.function = graph->name()};
-        refusal.reason = "its loops deliver streams";
+        refusal.reason = "its result is a stream";
         if (!jitFailureReportedOf(graph)) {
             CAMEL_LOG_INFO_S("JIT", "JIT declined graph '{}': {}", graph->name(), refusal.reason);
             setJitFailureReportedOf(graph, true);

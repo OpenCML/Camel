@@ -223,6 +223,7 @@ struct LoopRound {
     size_t beginPc                       = SIZE_MAX; // LBEG
     size_t testPc                        = SIZE_MAX; // LTST
     size_t endPc                         = SIZE_MAX; // LEND
+    size_t afterEndPc = SIZE_MAX; // the instruction after the End, where a delivery leaves the loop
     size_t bodyPc  = SIZE_MAX; // the first instruction of the body (the LTST falls through to it)
     size_t roundPc = SIZE_MAX; // the first instruction of a round (the LEND jumps back to it)
     // The pc this lowering gives the first instruction of the stop path. No bytecode is at it: it
@@ -379,7 +380,8 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
                     round.testPc = pc;
                     break;
                 case OpCode::LEND:
-                    round.endPc = pc;
+                    round.endPc      = pc;
+                    round.afterEndPc = pc + bc.opsize;
                     break;
                 default:
                     break;
@@ -395,6 +397,15 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
         auto why = [&](std::string reason) { round.helperReason = std::move(reason); };
         if (round.beginPc == SIZE_MAX || round.testPc == SIZE_MAX || round.endPc == SIZE_MAX) {
             why("the loop's events are not all in the graph's bytecode");
+            continue;
+        }
+        // A loop that delivers its rounds as a stream does not run them where it stands: the
+        // interpreter writes the recipe of the rounds into the loop's slot and leaves the
+        // construct (`gotovm.cpp`, label_LBEG). A compiled graph asks the same runtime helper for
+        // that recipe and jumps past the loop the same way; its rounds run only in the frame a
+        // consumer's activity pulls them from (openRegion).
+        if (loop.delivers) {
+            why("the loop delivers its rounds as a stream");
             continue;
         }
         if (getJumpTargetPc(&base[round.testPc]) != round.endPc ||
@@ -961,15 +972,16 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         }
         return true;
     };
-    const uint64_t helperIntToFloat = reinterpret_cast<uint64_t>(&jitHelperIntToFloat);
-    const uint64_t helperSqrt       = reinterpret_cast<uint64_t>(&jitHelperSqrt);
-    const uint64_t helperBytecode  = reinterpret_cast<uint64_t>(&jitHelperBytecode);
-    const uint64_t helperBranchArm = reinterpret_cast<uint64_t>(&jitHelperBranchArm);
-    const uint64_t helperLoopBegin  = reinterpret_cast<uint64_t>(&jitHelperLoopBegin);
-    const uint64_t helperLoopTest   = reinterpret_cast<uint64_t>(&jitHelperLoopTest);
-    const uint64_t helperLoopFilter = reinterpret_cast<uint64_t>(&jitHelperLoopFilter);
-    const uint64_t helperLoopEnd    = reinterpret_cast<uint64_t>(&jitHelperLoopEnd);
-    const uint64_t helperChainJoin  = reinterpret_cast<uint64_t>(&jitHelperChainJoin);
+    const uint64_t helperIntToFloat  = reinterpret_cast<uint64_t>(&jitHelperIntToFloat);
+    const uint64_t helperSqrt        = reinterpret_cast<uint64_t>(&jitHelperSqrt);
+    const uint64_t helperBytecode    = reinterpret_cast<uint64_t>(&jitHelperBytecode);
+    const uint64_t helperBranchArm   = reinterpret_cast<uint64_t>(&jitHelperBranchArm);
+    const uint64_t helperLoopBegin   = reinterpret_cast<uint64_t>(&jitHelperLoopBegin);
+    const uint64_t helperDeliverLoop = reinterpret_cast<uint64_t>(&jitHelperDeliverLoop);
+    const uint64_t helperLoopTest    = reinterpret_cast<uint64_t>(&jitHelperLoopTest);
+    const uint64_t helperLoopFilter  = reinterpret_cast<uint64_t>(&jitHelperLoopFilter);
+    const uint64_t helperLoopEnd     = reinterpret_cast<uint64_t>(&jitHelperLoopEnd);
+    const uint64_t helperChainJoin   = reinterpret_cast<uint64_t>(&jitHelperChainJoin);
     // A PICK's chosen arm may have references that only the arm not taken would have used. A
     // fused compare-branch does not materialize the arm index, so it cannot release them; such a
     // branch is lowered through the helper below, which asks the same arm selector as the
@@ -1136,11 +1148,15 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // The loops of this unit whose rounds are lowered to native code (LoopRound): the decisions
     // are made once, before anything is lowered, by the function the statistics read too.
     const std::vector<LoopRound> loopRounds = loopRoundsOf(unit);
-    auto nativeRound = [&](const camel::runtime::ExecLoop *loop) -> const LoopRound * {
+    auto roundOf = [&](const camel::runtime::ExecLoop *loop) -> const LoopRound * {
         for (const LoopRound &round : loopRounds)
-            if (round.loop == loop && round.native())
+            if (round.loop == loop)
                 return &round;
         return nullptr;
+    };
+    auto nativeRound = [&](const camel::runtime::ExecLoop *loop) -> const LoopRound * {
+        const LoopRound *round = roundOf(loop);
+        return round != nullptr && round->native() ? round : nullptr;
     };
     // Gives the k ports at loop.slots[first] the running state. stateComponents keeps the state
     // in the body's own slots (ExecLoop::stateSlots), so a round starts and goes on by copying
@@ -1948,6 +1964,20 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         // every back end leaves there).
         case OpCode::LBEG: {
             const camel::runtime::ExecLoop *loop = bc.extra()->loop;
+            if (loop->delivers) {
+                // A loop that delivers its rounds as a stream leaves its recipe in its slot and
+                // skips the construct, as the interpreter's LBEG does: asking the runtime helper
+                // for the recipe and jumping past the End lets the rest of the graph compile
+                // while the rounds stay the consumer's to run.
+                const LoopRound *delivery = roundOf(loop);
+                GUARD(
+                    delivery != nullptr && delivery->afterEndPc != SIZE_MAX,
+                    "A loop that delivers its rounds as a stream has a place after its End.");
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperDeliverLoop);
+                slotCache.clear();
+                build.emitJmpRel32(static_cast<uint32_t>(delivery->afterEndPc));
+                break;
+            }
             build.emitCallHelper(static_cast<uint32_t>(pc), helperLoopBegin);
             slotCache.clear();
             const LoopRound *round = nativeRound(loop);
