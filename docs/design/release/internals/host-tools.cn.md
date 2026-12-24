@@ -19,7 +19,7 @@
 
 ## 3. 命令行与环境
 
-启动次序必须成立：先查 `CAMEL_HOME`（不指向安装的值报成它自己的错）；`camel::initialize()`（Windows 延迟装载 `libcamel`，先于任何对内核的调用）；`camel::boot()`；在文法解析器之前取出必须早定的词（`--time-phases`、`--no-cache`、`--cache-dir`、`-I`；缓存开关须在第一个模块装载前定下，见 [modules-units.cn.md](modules-units.cn.md)，`--cache-dir` 不可用是启动错误而不是悄悄关缓存）。子命令只能是第一个词；其后第一个是程序文件，再其后是流水线，遍名之后的 `key=value` 是遍的参数，按声明类型读。
+启动次序必须成立：先查 `CAMEL_HOME`（不指向安装的值报成它自己的错）；`camel::initialize()`（Windows 延迟装载 `libcamel`，先于任何对内核的调用）；`camel::boot()`；在文法解析器之前取出必须早定的词（`--time-phases`、`--no-cache`、`--cache-dir`、`--cache-root-only`、`-I`；缓存开关须在第一个模块装载前定下，见 [modules-units.cn.md](modules-units.cn.md)，`--cache-dir` 不可用是启动错误而不是悄悄关缓存，`--cache-root-only` 没有 `--cache-dir` 也是启动错误）。子命令只能是第一个词；其后第一个是程序文件，再其后是流水线，遍名之后的 `key=value` 是遍的参数，按声明类型读。
 
 流水线：命令行写了遍就是写的那些；否则取最近 `.opencmlrc` 的 `passes.default`；跑完图不空交给 `std::run`（目标是 `passes.run`）。`.opencmlrc` 只有这两个键，有错在任何东西执行前被拒绝。所有遍名与参数在任何遍运行之前查完，`<模块>::<遍>` 不认识时先像 `import` 那样导入该模块，仍无才报 `UnrecognizedGraphPass`。驱动不插入步骤，每个遍交出的图都过提交检查。诊断一律写标准错误，标准输出只放程序自己写的。
 
