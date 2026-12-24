@@ -143,11 +143,10 @@ std::unique_ptr<camel::core::exec::StreamActivity> ResidentStreamActivity::hando
     if (count_ != 0) {
         return nullptr;
     }
-    std::unique_ptr<camel::core::exec::StreamActivity> child = upstream_->handover();
-    if (child != nullptr) {
-        child->addPriorRounds(deliveredRounds());
-    }
-    return child;
+    // The composite that hands over has already given the child the rounds it delivered before
+    // the handover (`StreamActivity::addPriorRounds`); adding this wrapper's count again would
+    // count those elements twice.
+    return upstream_->handover();
 }
 
 camel::core::exec::StreamActivity &
