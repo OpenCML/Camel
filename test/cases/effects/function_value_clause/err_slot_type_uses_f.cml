@@ -1,0 +1,19 @@
+/**
+ * A name written `uses f` reaches what the callback passed at the call reaches. `run` calls its
+ * callback parameter and writes nothing itself, `writer` prints through `console`, and the name
+ * writes `uses f`. `main` promises `pure`, so calling the name with `writer` is refused for the
+ * console write the callback slot carries.
+ */
+
+func run(f: () => void) => void {
+    f()
+}
+
+func writer() sync {
+    println('writer')
+}
+
+func main() pure {
+    let h: (f: () => void) => void uses f = run
+    h(writer)
+}

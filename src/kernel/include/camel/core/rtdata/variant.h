@@ -42,9 +42,10 @@ class Variant : public Object {
     /// The bytes this value was allocated with.
     size_t allocatedSize() const noexcept { return allocSize(fieldCount()); }
 
-    static Variant *
-    create(uint32_t tag, size_t fieldCount, camel::core::mm::IAllocator &allocator) {
-        return createAt(std::source_location{}, tag, fieldCount, allocator);
+    static Variant *create(
+        uint32_t tag, size_t fieldCount, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current()) {
+        return createAt(site, tag, fieldCount, allocator);
     }
 
     /// The sized factory with the caller's site; the tag and field count stay here.

@@ -5386,6 +5386,7 @@ class Builder {
         /// builder's one operand lookup (`functionValueAt`).
         struct FunctionValueAt {
             camel::core::FunctionValueClause site;
+            const FunctionType *function = nullptr;
             compile_graph_ptr_t body;
         };
         /// The function value at the operand the binding names, found where the graph stores it:

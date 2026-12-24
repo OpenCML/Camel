@@ -21,8 +21,9 @@ BytesObject::BytesObject(size_t length, mm::Block *block, MemorySource source)
           camel::core::rtdata::ValueKind::Bytes, static_cast<uint32_t>(sizeof(BytesObject)),
           source),
       length_(length), block_(block) {}
-BytesObject *BytesObject::from(std::string_view bytes, mm::IAllocator &allocator) {
-    return fromAt(std::source_location{}, bytes, allocator);
+BytesObject *BytesObject::from(
+    std::string_view bytes, mm::IAllocator &allocator, const std::source_location &site) {
+    return fromAt(site, bytes, allocator);
 }
 BytesObject *BytesObject::fromAt(
     const std::source_location &site, std::string_view bytes, mm::IAllocator &allocator) {
@@ -50,8 +51,9 @@ BytesObject *BytesObject::fromAt(
         std::memcpy(block->data(), copy.data(), copy.size());
     return adoptAt(site, block, copy.size(), allocator);
 }
-BytesObject *BytesObject::adopt(mm::Block *block, size_t length, mm::IAllocator &allocator) {
-    return adoptAt(std::source_location{}, block, length, allocator);
+BytesObject *BytesObject::adopt(
+    mm::Block *block, size_t length, mm::IAllocator &allocator, const std::source_location &site) {
+    return adoptAt(site, block, length, allocator);
 }
 BytesObject *BytesObject::adoptAt(
     const std::source_location &site, mm::Block *block, size_t length, mm::IAllocator &allocator) {

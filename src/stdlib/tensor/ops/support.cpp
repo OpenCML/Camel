@@ -30,7 +30,7 @@ using namespace camel::core::type;
 using camel::core::error::RuntimeDiag;
 using camel::core::error::throwRuntimeFault;
 
-Array *tensorMetadataArg(ArgsView &args, size_t index, bool allowArray) {
+TensorArg tensorMetadataArg(ArgsView &args, size_t index, bool allowArray) {
     Type *argType = args.type(index);
     if (isTensorType(argType)) {
         // A tensor is a numeric array (plan section 5.2): the value the argument holds is the
@@ -47,10 +47,11 @@ Array *tensorMetadataArg(ArgsView &args, size_t index, bool allowArray) {
             throwRuntimeFault(
                 RuntimeDiag::RuntimeError, "Tensor argument holds a value with no dimension");
         }
-        return tensor;
+        return TensorArg(tensor);
     }
     if (allowArray && argType->code() == TypeCode::Array) {
-        return tensorFromArray(args.slot(index), argType, resultAllocator());
+        return TensorArg::own(
+            Tensor(tensorFromArray(args.slot(index), argType, resultAllocator())));
     }
     // Rank zero is the element type itself: the value of a rank-0 tensor is a scalar
     // slot, and the type says so — `f32` is `f32`, not an array. A kernel that reads
@@ -64,23 +65,25 @@ Array *tensorMetadataArg(ArgsView &args, size_t index, bool allowArray) {
             0,
             args.slot(index),
             ArrayType::create(Type::create(argType->code()), std::span<const int64_t>{}));
-        return box;
+        return TensorArg::own(Tensor(box));
     }
     throwRuntimeFault(RuntimeDiag::RuntimeError, "Expected an array argument");
 }
 
-Array *tensorArg(ArgsView &args, size_t index, bool allowArray) {
-    auto *tensor = tensorMetadataArg(args, index, allowArray);
+TensorArg tensorArg(ArgsView &args, size_t index, bool allowArray) {
+    TensorArg tensor = tensorMetadataArg(args, index, allowArray);
     tensor->requireHostElements(args.oper());
     return tensor;
 }
 
-kernels::Operand operandArg(ArgsView &args, size_t index, kernels::ScalarOperand &storage) {
+OperandArg operandArg(ArgsView &args, size_t index, kernels::ScalarOperand &storage) {
     if (args.type(index)->code() == TypeCode::Array) {
-        return kernels::Operand::of(tensorArg(args, index, true));
+        TensorArg tensor         = tensorArg(args, index, true);
+        kernels::Operand operand = kernels::Operand::of(tensor.get());
+        return OperandArg{std::move(tensor), operand};
     }
     storage = kernels::ScalarOperand::fromSlot(args.type(index)->code(), args.slot(index));
-    return storage.view();
+    return OperandArg{TensorArg{}, storage.view()};
 }
 
 int64_t intArg(ArgsView &args, size_t index) {
@@ -141,7 +144,7 @@ std::vector<int64_t> intListArg(ArgsView &args, size_t index, std::string_view o
         }
         return parseIntArray(array, type);
     }
-    const Array *tensor = tensorArg(args, index);
+    const auto tensor = tensorArg(args, index);
     if (tensor->dtype() != TypeCode::Int64 && tensor->dtype() != TypeCode::Int32) {
         reportShapeError(op, "expects integer indices");
     }

@@ -49,7 +49,7 @@ bool isAggregateElementArray(const Type *type) {
 
 slot_t idxKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("idx", [&] {
-        Array *t     = tensorArg(norm, 0);
+        auto t              = tensorArg(norm, 0);
         const int64_t index = intArg(norm, 1);
         if (t->rank() != 1) {
             throw std::invalid_argument("single-index access requires a rank-1 tensor");
@@ -70,7 +70,7 @@ slot_t idxKernel(ArgsView &, ArgsView &norm, context::Context &) {
 
 slot_t idx2dKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("idx2d", [&] {
-        Array *t   = tensorArg(norm, 0);
+        auto t            = tensorArg(norm, 0);
         const int64_t row = intArg(norm, 1), col = intArg(norm, 2);
         if (t->rank() != 2) {
             throw std::invalid_argument("two-index access requires a rank-2 tensor");
@@ -120,7 +120,7 @@ std::optional<Type *> voidResult(const InferContext &) { return Type::Void(); }
 
 slot_t showKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("show", [&] {
-        Array *t = tensorArg(norm, 0, true);
+        auto t = tensorArg(norm, 0, true);
         t->print(std::cout, nullptr);
         std::cout << std::endl;
         return NullSlot;

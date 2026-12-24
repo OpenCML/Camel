@@ -10,7 +10,7 @@ tags = ["feat", "mm", "value-allocation"]
 
 [[tests]]
 name = "allocation.modules"
-desc = "The fixed and module value factories record the caller's site in Debug and none in Release; RefBox keeps its content count and release protocol, Foreign disposes its resource once on release and once on allocation failure, the Stream forms keep their semantics, and the view materialisation of a Complex in a Struct, a Tuple and a nested aggregate gives the child the caller's site and releases it with the parent; the old entries keep an empty site."
+desc = "The fixed and module value factories record the caller's site in Debug and none in Release; RefBox keeps its content count and release protocol, Foreign disposes its resource once on release and once on allocation failure, the Stream forms keep their semantics, and the view materialisation of a Complex in a Struct, a Tuple and a nested aggregate gives the child the caller's site and releases it with the parent; the default-site entries record the line of their call."
 kind = "behavior"
 tool = "camel-value-allocation-modules-test"
 case = "../../../tools/value-allocation/test_module_values.cpp"

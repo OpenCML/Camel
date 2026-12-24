@@ -82,10 +82,23 @@ void expectSite(const char *label, const rtdata::Object *object, const std::sour
     std::cout << "\n";
 }
 
-void expectNoSite(const char *label, const rtdata::Object *object) {
+/// A default-site entry records the line of its call in this test file, not a factory's own
+/// definition line. The call's own line is checked by the test that makes the value.
+void expectCallerSite(const char *label, const rtdata::Object *object) {
     ASSERT_NE(object, nullptr);
+#ifndef NDEBUG
+    const uint32_t id = object->allocationSite();
+    EXPECT_NE(id, 0u);
+    EXPECT_EQ(
+        camel::rt::allocationSiteFile(id),
+        std::string_view(std::source_location::current().file_name()));
+    EXPECT_NE(camel::rt::allocationSiteLine(id), 0u);
+    std::cout << "SITE " << label << ": file=" << camel::rt::allocationSiteFile(id)
+              << " line=" << camel::rt::allocationSiteLine(id) << " id=" << id << "\n";
+#else
     EXPECT_EQ(object->allocationSite(), 0u);
-    std::cout << "SITE " << label << ": none (old entry, empty site)\n";
+    std::cout << "SITE " << label << ": no site field (release)\n";
+#endif
 }
 
 /// The collector the test binary selected. The release checks are immediate in Count mode; the
@@ -492,10 +505,10 @@ TEST(ValueAllocation, TaggedSeamsForwardTheCallerSite) {
     EXPECT_EQ(ok->count(), 1);
     releaseValue(ok);
 
-    // The old entries keep their empty site; they are not rewired here.
+    // A default-site entry records the line of this call rather than a factory's own line.
     Tuple *oldSome = rtdata::fromSlot<Tuple *>(rtdata::makeSome(slot_t{8}, nullable));
     ASSERT_NE(oldSome, nullptr);
-    expectNoSite("old makeSome empty site", oldSome);
+    expectCallerSite("makeSome default site", oldSome);
     releaseValue(oldSome);
 
     // makeErrorInfoAt creates the Error struct and its strings with the caller's site. The

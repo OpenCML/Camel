@@ -1,0 +1,21 @@
+/**
+ * The callback slot of the name is read at the call, so what the callback writes counts there.
+ * `run` calls its callback parameter and writes nothing itself; `writer` writes `fs`; the name
+ * declares `uses console`. Calling the name with `writer` is a call that writes `fs` through the
+ * callback slot, which `main`'s `uses console` does not name: the refusal names `fs`.
+ */
+
+import fs
+
+func run(f: () => void) => void {
+    f()
+}
+
+func writer() sync {
+    let _ = fs::remove('slot-type-clause.tmp')
+}
+
+func main() uses console sync {
+    let h: (f: () => void) => void uses console = run
+    h(writer)
+}

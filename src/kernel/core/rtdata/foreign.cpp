@@ -259,8 +259,9 @@ ForeignResourceObject *ForeignResourceObject::createAt(
 }
 
 ForeignResourceObject *ForeignResourceObject::create(
-    camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor, void *resource) {
-    return createAt(std::source_location{}, allocator, std::move(descriptor), resource);
+    camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor, void *resource,
+    const std::source_location &site) {
+    return createAt(site, allocator, std::move(descriptor), resource);
 }
 
 void ForeignResourceObject::dispose() noexcept { control_.dispose(); }

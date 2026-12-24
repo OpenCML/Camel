@@ -48,7 +48,7 @@ void finishTableAllocation(Table *table, size_t bytes, mm::IAllocator &allocator
 
 Table *Table::create(
     size_t size, size_t slotCount, mm::IAllocator &allocator,
-    const type::CollectionType *collectionType) {
+    const type::CollectionType *collectionType, const std::source_location &site) {
     GUARD(slotCount >= size, "A leaf has one or two slots per entry, and this leaf declares fewer slots than entries: two entries would share a slot and the second write would be read back as the first");
     const size_t bytes = Table::allocSize(slotCount);
     void *memory       = allocator.alloc(bytes, alignof(Table));
@@ -61,12 +61,15 @@ Table *Table::create(
     t->type_ = collectionType;
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
     finishTableAllocation(t, bytes, allocator, region);
+#ifndef NDEBUG
+    camel::rt::recordAllocation(t, site);
+#endif
     return t;
 }
 
 Table *Table::createBranch(
     size_t count, size_t height, size_t size, size_t width, mm::IAllocator &allocator,
-    const type::CollectionType *collectionType) {
+    const type::CollectionType *collectionType, const std::source_location &site) {
     GUARD(height > 0 && count > 0 && count <= width, "Not the shape of a branch: a branch needs a positive height, at least one entry, and no more entries than its width, because the walk uses the count as the number of live arms");
     const size_t slotCount = 2 * width;
     const size_t bytes     = Table::allocSize(slotCount);
@@ -80,6 +83,9 @@ Table *Table::createBranch(
     t->type_ = collectionType;
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
     finishTableAllocation(t, bytes, allocator, region);
+#ifndef NDEBUG
+    camel::rt::recordAllocation(t, site);
+#endif
     return t;
 }
 
