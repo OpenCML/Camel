@@ -5913,8 +5913,9 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 |---|---|---|---|---|---|---|
 | C-1216-542 | 红线 | 引用计数规则第一步：算子结果/流结果无自有 | lane-graph-fuse | 已落 1224-11 `6215a1b506`；4 条计数新红归 C-544（stream.unfold/unfold_sequence）与 C-345（each.nested，each.atomic 待定）；第二步 C-1216-560、状态读取规则 C-1216-559 | 12-24 10:00 | 6215a1b506 |
 | C-1216-560 | 红-tests | 复用计划第二步：循环与流交出语义（`v=f(v)` 引用交被调者、调用者槽调用时清空、返回写回重新持有、prl 各链结束交还、非 var 形参计数如实） | 待派 | todo | 12-24 10:00 | — |
-| C-1216-559 | 红-tests | `storage_reuse.cpp` readLoopState：循环节点读下一状态一律算交回（初值不归循环只在入口复制一次）；成员读只影响所读状态；删 `readsTheLastRoundValue`；先找反例 | lane-moved-witness | 在做 | 12-24 10:00 | — |
-| C-1216-561 | defects | debug-only JIT 6 条 SIGABRT：`retainBorrowedGraphReturn` 对 tail branch 无条件读 `choiceSlot`，JIT frameless 帧未写该槽（`9d7a392686` 引入） | 待派 | todo | 12-24 10:00 | — |
+| C-1216-559 | 红-tests | `storage_reuse.cpp` readLoopState：循环节点读下一状态一律算交回（初值不归循环只在入口复制一次）；成员读只影响所读状态；删 `readsTheLastRoundValue`；先找反例 | lane-moved-witness | 已落 1224-19（`ead41a3a25`；卡已关） | 12-24 10:00 | — |
+| C-1216-578 | C-558 落点后新红 | `mm.graph_space` 两条 count_mode（`pool_capture_cycle_count_mode`、`pool_functions_in_array_count_mode`）20 s 超时挂住；疑 `~GCGraph` release 在 allocator 持锁时自锁（`sweepMarked` 被 `collectGraphSpace`/`safepoint` 持锁调） | lane-fact-layer | 在做（先确认现场） | 12-24 13:05 | — |
+| C-1216-561 | defects | debug-only JIT 6 条 SIGABRT：`retainBorrowedGraphReturn` 对 tail branch 无条件读 `choiceSlot`，JIT frameless 帧未写该槽（`9d7a392686` 引入） | 待派 | 已落 1224-19（`ead41a3a25`；卡已关） | 12-24 10:00 | — |
 | C-1216-544 | refcount-default | 流/循环交出结果的自有与交还（消费端口自加一；stream LOOP 状态另取 state base） | lane-graph-fuse | 在做（枝 `lane/C-1216-544-fold-handback`；与 a27e 同批） | 12-24 10:00 | — |
 | C-1216-545 | refcount-default | `-Changed` 撞 30 分钟 cap（Debug 整套）→ Release 重跑 changed + Debug 34/9 逐条归类；D-1224-65/66 | lane-fact-layer | 在做（Release 重跑中） | 12-24 10:00 | — |
 | C-1216-522 | 缺陷（D-1224-10①） | 关 JIT 构建检查：`scripts/check-nojit-compile.mjs` | lane-exec-unify | 已落 1224-15（`6dfabfd510`）；mac CI 项仍开 | 12-24 10:00 | 6dfabfd510 |
@@ -5935,4 +5936,4 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 | C-1216-345 | refcount-default | 循环交出 range 持有链：`range_nth` 的 `releaseHeldCounts` 在 count=-1 时放 callee base；错轮多 1 个 giveback（worker branch 竞态） | lane-loop-delivery | 在做（ASan 中；each.nested 归此卡） | 12-24 10:00 | — |
 | C-1216-555 | 红-tests | `attempt.macro.marked_call` debug 读未初始化槽（`Frame::get(idx=2)`） | lane-stream-s3-fuse | 已落 `df2e8cdd10`（1224-16；`84436e9b09`；6 条 debug-only JIT 红另开 C-1216-561） | 12-24 10:00 | — |
 | C-1216-527/528/534 | defects | Windows 红类 N2/N10/... 工具修复 | lane-exec-unify | 本地提交（527 `ca5a2ca5b2`、528 `dd0321b764`+`bd6cbdb2a8`、534 `9a36e8d711`），等落点换底验 | 12-24 10:00 | — |
-| C-1216-562 | 前端去重 | 参数类型来历合一：`tagParameterType`、`tagTypeNamed`、`restoredKindOf` 标量表三处逐字解析删为一处（类型随声明走、checker 与 builder 读同一份；按声明模块解析、诊断仍在用点）；`walkOne` 坏缩进只在 C-525 枝尖（合入树无）与格式化一步为何漏过 | lane-fmt | 已立卡、枝已起；先交一页方案（决策者新口径）再动手 | 12-24 10:45 | — |
+| C-1216-562 | 前端去重 | 参数类型来历合一：`tagParameterType`、`tagTypeNamed`、`restoredKindOf` 标量表三处逐字解析删为一处（类型随声明走、checker 与 builder 读同一份；按声明模块解析、诊断仍在用点）；`walkOne` 坏缩进只在 C-525 枝尖（合入树无）与格式化一步为何漏过 | lane-fmt | 已落 1224-19（`ead41a3a25`；卡已关） | 12-24 10:45 | — |

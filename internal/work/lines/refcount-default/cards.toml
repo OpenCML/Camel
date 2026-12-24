@@ -87,12 +87,6 @@ do = "`src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）：可失
 done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔D-1224-43：并入 C-1216-544，随 544 一起验；原定位 `src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）〕"
 
 [[card]]
-id = "C-1216-558"
-do = "多输出区提取出的 Tuple 挂在制作图常量池上，制作图重编码后旧图被丢、池未交还；定旧制作图回收时的交还（graph_values.cpp:87 残留 7 条）"
-done = "旧制作图回收时交还其常量池；该 site 报告归零或转绿；changed new=0；guards/AST/traces"
-after = ["C-1216-545"]
-
-[[card]]
-id = "C-1216-559"
-do = "`storage_reuse.cpp` readLoopState：循环节点读下一状态一律算交回（初值不归循环时只在入口复制一次）；循环值的成员读只影响所读状态，`readsTheLastRoundValue` 删掉；先找反例（流、闭包抓 xs、外部别名、嵌套、提前退出、体内读效果）"
-done = "两探针 1000 轮 copied 0 或只有入口一次、分配不随轮数增长（1000/10000 各读）；图、槽数、字节码条数不变；`--loop-state-why` 不再报 held/rounds；计数模式也读；反例各留一个值正确的用例、前后全后端都读"
+id = "C-1216-578"
+do = "C-558 落 `ead41a3a25` 后 count 模式 2 条新红（`mm.graph_space::pool_capture_cycle_count_mode`、`pool_functions_in_array_count_mode`，20 s 超时、cpu ~60 ms 挂住；343 表无）：疑 `~GCGraph` 的 `object->releaseCount()` 在 count 模式归零走 `Object::release()`→`autoSpace().free()`，而 `sweepMarked()` 在 allocator 持 `mutex_` 时被调（`collectGraphSpace`/`safepoint` 持锁）→ 自锁；确认后在锁外延迟归还，不在 `Frame::get` 兜底"
+done = "两条 count_mode 用例不再挂（给 run）；根因写明（持锁路径、归还点、代码行）；named 不回退；changed 对当时红表 new=0；guards/AST/traces"
