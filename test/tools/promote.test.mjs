@@ -1790,6 +1790,23 @@ if (want('layer')) {
         startedA.out,
     )
     check('a switch the template writes itself is not repeated from the default', (configA.layer.match(/--tier fast/g) || []).length === 1, configA.layer)
+    const workerLog = (s, id) => fs.readFileSync(path.join(s.state, 'promotion', id, 'worker.log'), 'utf8')
+    check(
+        'the default layer passes the promotion width to the layer command',
+        /\[layer\][^\n]*\s-Jobs 8(?=\s|$)/.test(workerLog(a, doneA.job.id)),
+        workerLog(a, doneA.job.id),
+    )
+
+    const w = scenario({ layerMs: 10 })
+    w.args.push('--jobs', '16')
+    const startedW = promote('start', w.args)
+    const doneW = await until(w, ended)
+    const configW = jobConfigOf(w, doneW.job.id)
+    check(
+        '--jobs 16 reaches the layer command as -Jobs 16',
+        startedW.code === 0 && doneW.job.phase === 'done' && configW.jobs === 16 && /\[layer\][^\n]*\s-Jobs 16(?=\s|$)/.test(workerLog(w, doneW.job.id)),
+        `${startedW.code} ${startedW.err} ${doneW.job.phase} ${configW.jobs} ${workerLog(w, doneW.job.id)}`,
+    )
 
     const b = withLayer(scenario({}), '-Build profile')
     const refused = promote('start', b.args)

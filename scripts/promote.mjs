@@ -170,7 +170,7 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 // table is what every lane compares against, and a profile build reports some cases as green that
 // Release does not run the same way.
 const DEFAULT_LAYER =
-    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Reserved -Kind promote -Build release -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -Reserved -Kind promote -Build release -FetchFile summary.json -FromThisRun'
 // The compile with debug information. `-Kind merge`, not `promote`: what a promotion run builds is kept
 // under the measured revision, and that place is the Release install's.
 const DEFAULT_COMPILE =
