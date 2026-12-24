@@ -1538,6 +1538,7 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *j
         raiseJitFault(jitCtx, frame);
     camel::execute::retainBorrowedGraphReturn(frame->runtimeGraph(), frame, result);
     if (framePool_.isActive(frame)) {
+        fastVmFrameReturns(frame);
         frame->releaseHeldCounts(true);
         framePool_.release(frame);
     }
@@ -1647,6 +1648,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                 callBorrowed(graphEntryPc(target, fastVmActiveProgram(target)), callee);
             if (interpreted.tailFn == nullptr) {
                 if (interpreted.rootFrame) {
+                    fastVmFrameReturns(interpreted.rootFrame);
                     interpreted.rootFrame->releaseHeldCounts(true);
                     framePool_.release(interpreted.rootFrame);
                 }
@@ -1685,6 +1687,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             bool activationEnded = false;
             if (exitKind == x64::JitExitKind::Return) {
                 camel::execute::retainBorrowedGraphReturn(cur->runtimeGraph(), cur, result);
+                fastVmFrameReturns(cur);
                 cur->releaseHeldCounts(true);
                 framePool_.release(cur);
                 activationEnded = true;
@@ -2518,6 +2521,7 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
         camel::execute::ActivationScope observedActivation;
         CallResult inspected = callBorrowedInspected(pc, rootFrame, rootActivation);
         if (inspected.rootFrame) {
+            fastVmFrameReturns(inspected.rootFrame);
             inspected.rootFrame->releaseHeldCounts(true);
             framePool_.release(inspected.rootFrame);
         }
@@ -2535,6 +2539,7 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
     }
 #endif
     if (result.rootFrame) {
+        fastVmFrameReturns(result.rootFrame);
         result.rootFrame->releaseHeldCounts(true);
         framePool_.release(result.rootFrame);
     }

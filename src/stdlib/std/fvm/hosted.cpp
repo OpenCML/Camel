@@ -7,7 +7,6 @@
 
 #include "version_state.h"
 
-#include "camel/core/context/frame_return.h"
 #include "camel/core/error/runtime.h"
 #include "camel/profile/build_mode.h"
 
@@ -396,6 +395,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callHosted(
         }
 #endif
         if (result.rootFrame) {
+            fastVmFrameReturns(result.rootFrame);
             result.rootFrame->releaseHeldCounts(true);
             framePool_.release(result.rootFrame);
         }
@@ -510,7 +510,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait(FastVmEachHook eac
         }
 #endif
         if (result.rootFrame) {
-            camel::core::context::waitForFrameChains(result.rootFrame);
+            fastVmFrameReturns(result.rootFrame);
             framePool_.release(result.rootFrame);
         }
         eachHook_ = savedHook;
@@ -533,7 +533,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait(FastVmEachHook eac
         hostedCall_.active      = false;
         hostedCall_.waitAllowed = false;
         if (activeRoot != nullptr && framePool_.isActive(activeRoot)) {
-            camel::core::context::waitForFrameChains(activeRoot);
+            fastVmUnwindChains();
             framePool_.release(activeRoot);
         }
         throw;

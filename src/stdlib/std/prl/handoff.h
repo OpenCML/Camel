@@ -27,10 +27,10 @@
 
 #pragma once
 
-#include "camel/core/context/frame_return.h"
 #include "camel/execute/atomic_locks.h"
 #include "camel/execute/stream_runtime.h"
 #include "camel/execute/work_pool.h"
+#include "camel/utils/assert.h"
 #include "prl_sched.h"
 #include "src/stdlib/std/fvm/hosted.h"
 
@@ -297,10 +297,9 @@ class BytecodeHandoff::ChainScope {
     static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain);
     static bool onEnd(void *host, ctx::Frame *frame, uint32_t chain);
     static void onUnwind(void *host);
-    /// Runs when the thread that opened a frame is about to let its held counts go: every chain
-    /// this scope offered on that frame is joined before the frame's values can go back.
-    static void onFrameReturn(void *host, ctx::Frame *frame) noexcept;
-    void waitForFrame(ctx::Frame *frame);
+    /// Runs on the normal return path, before a frame's held counts go back: asserts that every
+    /// chain this scope offered on that frame has reached its join.
+    static void onFrameReturn(void *host, ctx::Frame *frame);
     static void onAtomicLock(void *host, uint32_t block, ctx::Frame *frame);
     static void onAtomicUnlock(void *host);
 
@@ -343,9 +342,6 @@ class BytecodeHandoff::ChainScope {
     std::size_t forkInlineCount_ = 0;
     std::vector<ChainTask *> forkOverflow_;
 
-    /// First member: the wait is installed before this scope can offer a chain, and stays installed
-    /// until its destructor has drained the chains.
-    ctx::FrameReturnWaitScope frameReturnWait_;
     BytecodeHandoff &owner_;
     GcRegion &region_;
     /// One marker per chain segment this thread runs itself: `entry` for the entry of a taken chain
