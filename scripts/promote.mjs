@@ -90,7 +90,7 @@
  *   --remote <name>         default origin;  --develop <branch> default develop
  *   --reports <dir>         where the promotion records live in the repository (default internal/reports)
  *   --reports-ref <ref>     the tree the previous promotion is read from (default: the measured tip)
- *   --jobs <n>              passed to the layer command as {jobs} (default 8)
+ *   --jobs <n>              passed to the layer command as {jobs} (default 16)
  *   --reread-command <c>    re-reads the cases the last two promotions excused as "not comparable",
  *                           one command over {worktree}, {backends}, {jobs} and {entries} (the names,
  *                           comma-joined); without it a twice-excused case is disclosed, not re-read
@@ -893,7 +893,7 @@ function doStart(flags) {
             treeMaker: flags['tree-maker'] || DEFAULT_TREE_MAKER,
             reports: flags.reports || 'internal/reports',
             reportsRef: flags['reports-ref'] || null,
-            jobs: Number(flags.jobs || 8),
+            jobs: Number(flags.jobs || 16),
             heartbeatLimit: Number(flags['heartbeat-limit'] || 180),
             heartbeatInterval: Number(flags['heartbeat-interval'] || 20),
             fetch: flags['no-fetch'] !== true,
