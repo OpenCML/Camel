@@ -93,6 +93,9 @@ struct NodeAccess {
 struct NodeResources {
     std::vector<NodeAccess> accesses;
     sem::ResultAlias result;
+    /// The resource the node allocates. A class of Unknown names no one resource: the node may
+    /// allocate a resource of any class (a call through a function value whose graph is not in
+    /// hand), and is counted as touching one so two calls are never taken for one value.
     std::optional<sem::Resource> allocates;
     bool external = false;
     /// The accesses come from declarations (and the footprints of graphs built from them); false
@@ -114,7 +117,7 @@ NodeResources resourcesOf(const Program &program, const GCGraph &graph, gc_node_
 /// The summary also carries two facts about the call's result that cannot be written in a
 /// signature or printed in a type: where the result comes from and what it allocates. A caller
 /// of a known graph reads both from here; a call through a function value, which has no graph in
-/// hand, reads neither.
+/// hand, reads its result as unknown and its allocation as possibly one of any class.
 struct GraphFootprint {
     std::vector<sem::ResourceAccess> accesses;
     /// It touches resources it cannot name (an undeclared operator on a value of unknown origin,
@@ -126,7 +129,8 @@ struct GraphFootprint {
     sem::ResultAlias result;
     /// A resource the graph or one of the graphs it calls allocates; a fact the caller counts
     /// when it is the caller's own result or a later access's origin. It is not an access and
-    /// takes no part in ordering or in the accesses a declaration covers.
+    /// takes no part in ordering or in the accesses a declaration covers. A class of Unknown says
+    /// the graph may allocate a resource of any class, not that it allocates none.
     std::optional<sem::Resource> allocates;
     bool external = false;
     bool declared = true;

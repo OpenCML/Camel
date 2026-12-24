@@ -829,10 +829,10 @@ std::optional<sem::ResultAlias> Builder::EffectAnalysis::resultAliasOf(
     DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, draft_node_ref_t id) {
     // How a node's result relates to its operands, read from what the node names: an operator's
     // declaration. A function type's signature says which resources a call promises to touch, not
-    // where the result comes from; that is a fact of the callee's graph summary, which this walk
-    // does not read, and a call through a value has no graph in hand. Both keep the unknown
-    // reading. `nullopt` for a node that runs nothing -- a port, a gate, a constant -- whose value
-    // is simply its own.
+    // where the result comes from or what it allocates; those are facts of the callee's graph
+    // summary, which this walk does not read. A call through a value has no graph in hand: its
+    // result is unknown and it may allocate. `nullopt` for a node that runs nothing -- a port, a
+    // gate, a constant -- whose value is simply its own.
     const auto &draft = transaction.graph();
     const auto kind   = nodeKindOf(draft.ref(id));
     if (kind == runtime::GCNodeKind::Oper) {
@@ -856,12 +856,14 @@ std::optional<sem::ResultAlias> Builder::EffectAnalysis::resultAliasOf(
         if (callee == nullptr || callee->funcType() == nullptr) {
             return std::nullopt;
         }
-        // A function type no longer carries where its result comes from: that fact belongs to
-        // the callee's graph summary, which this walk does not measure. Keep the unknown reading.
+        // A function type no longer carries where its result comes from or what it allocates:
+        // those facts belong to the callee's graph summary, which this walk does not measure.
+        // Keep the unknown reading; an allocation may be one.
         return sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown};
     }
     if (kind == runtime::GCNodeKind::Call) {
-        // A call through a value has no graph in hand, so it has no result fact to read.
+        // A call through a value has no graph in hand, so it has no result fact to read: the
+        // result is unknown and it may allocate.
         const auto at = functionValueAt(
             transaction,
             id,

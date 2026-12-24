@@ -1069,13 +1069,13 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
         // A call through a value: the value's function type is where its effect is written, and it
         // is the one thing a call site can read when the callee's body is not statically known --
         // `declaredClauseAt` reads the same place, through the same reading. A type that writes a
-        // clause is read as written, `pure` included: `pure` is the clause that names nothing, so
-        // the call reaches nothing and is not an effect. A type that promises nothing (a `Generic`
-        // clause: no clause written, `docs/design/effects/README.cn.md` 2.2) is not a reading at
-        // all, so the call keeps the conservative one: recording it as `unknown` is the honest
-        // answer about a value whose reach the program does not state. Reaching that fallback is a
-        // fact about the type, not about the call site; one type that lands there is the one
-        // `autodiff`'s `grad` answers with.
+        // clause is read as written, `pure` included: `pure` is the clause that names no access and
+        // no outside effect, but it does not say what the call allocates. A type that promises
+        // nothing (a `Generic` clause: no clause written, `docs/design/effects/README.cn.md` 2.2)
+        // is not a reading at all, so the call keeps the conservative one: recording it as
+        // `unknown` is the honest answer about a value whose reach the program does not state.
+        // Reaching that fallback is a fact about the type, not about the call site; one type that
+        // lands there is the one `autodiff`'s `grad` answers with.
         if (!with.empty()) {
             const core::FunctionValueClause site = clauseOfCall(graph, ref);
             // The clause is read in one place (`core::functionValueClause`, through the one lookup
@@ -1096,18 +1096,22 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
                     ref,
                     functionTypeOfValue(graph, valueBehindGates(graph, with[0])),
                     site.withArgBase);
-                // A call through a function value has no graph in hand, so the result's origin
-                // and its allocation are not known; only a known graph supplies those facts.
-                r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+                // A call through a function value has no graph in hand, so where its result
+                // comes from is unknown and it may allocate a resource of any class; only a known
+                // graph supplies those facts. An allocation whose class is Unknown is that "may
+                // allocate": a fact the caller must count, never the absence of one.
+                r.result    = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+                r.allocates = sem::Resource{.cls = sem::ResourceClass::Unknown};
                 return r;
             }
         }
-        // No clause to read: anything may happen.
+        // No clause to read: anything may happen, an allocation included.
         NodeResources r;
         r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
-        r.result   = ResultAlias{.kind = ResultAlias::Kind::Unknown};
-        r.external = true;
-        r.declared = false;
+        r.result    = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+        r.allocates = sem::Resource{.cls = sem::ResourceClass::Unknown};
+        r.external  = true;
+        r.declared  = false;
         return r;
     }
     // A callee whose type publishes its resources: the accesses of the call come from the type's

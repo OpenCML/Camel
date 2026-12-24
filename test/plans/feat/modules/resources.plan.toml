@@ -500,3 +500,22 @@ verify_script = """
 }
 """
 timeout_ms = 10000
+
+[[tests]]
+name = "function_value_call_may_allocate"
+desc = "A call through a function value whose graph is not in hand reads its result as unknown and may allocate: the call node of `two` says so, and its two calls of `f` make two boxes, so writing the first and reading the second keeps the second's value under `std::opt` (the resource lines are read before optimization)."
+kind = "behavior"
+case = "../../../cases/modules/resources/function_value_allocation.cml"
+args = ["${case}", "test::resources", "std::opt", "std::nvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const lines = out.split('\n')
+  const call = lines.find((l) => l.startsWith('RESOURCES node two ') && l.includes('CALL:'))
+  assert(call && call.includes('result unknown') && call.includes('allocates unknown'),
+    `the call through the function value says it may allocate: ${call}`)
+  assert(lines.includes('b=0'), `the two calls made two boxes: ${out}`)
+}
+"""
+timeout_ms = 10000
