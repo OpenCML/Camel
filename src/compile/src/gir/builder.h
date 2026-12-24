@@ -3166,16 +3166,6 @@ class Builder {
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
         FoldRequest &request, FoldedCall &result);
     bool foldBuiltinOperator(const FoldRequest &request, FoldedCall &result);
-    /// Runs the kernel of the operator `identity` resolves to over constants, as the runtime call
-    /// would run it, and returns the result as compile-time data. The arguments are static slots
-    /// in the context's runtime space, and objects the kernel may collect are rooted across it.
-    /// No kernel, no purity, no constant value, or a fault is refused through `EvalFailure`.
-    data_ptr_t invokeOperatorKernel(
-        const GCT::TypedTree::ResolvedOperator &identity, const std::vector<data_ptr_t> &arguments);
-    /// The evaluator's channel to the kernel above, for the calls that read a body's expressions.
-    std::function<
-        data_ptr_t(const GCT::TypedTree::ResolvedOperator &, const std::vector<data_ptr_t> &)>
-    operatorKernelInvoker();
     std::optional<FoldTarget> bindFoldTemplate(
         const generic_template_ptr_t &tmpl, const FoldRequest &request, bool checkTypes,
         std::string &why);

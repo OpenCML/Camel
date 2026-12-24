@@ -955,6 +955,7 @@ WhenResult Builder::whenOfPredicateInstance(
     // The predicate's checked body is consumed here: its node reads go through the instance
     // table's record for it.
     InstanceReadScope instanceRead(*this, bodyKey);
+    const ConstEvalRuntime runtime{context_.get()};
     try {
         ConditionContext body(*this, tmpl, nullptr);
         const data_ptr_t folded = ConstantEvaluator::runFunction(
@@ -974,7 +975,7 @@ WhenResult Builder::whenOfPredicateInstance(
             },
             [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
             0,
-            operatorKernelInvoker());
+            &runtime);
         if (folded != nullptr && asBool(folded, value)) {
             return whenFromBool(value);
         }
@@ -1121,25 +1122,6 @@ WhenResult Builder::whenOfParameter(const WhenFrame &frame, const GCT::node_ptr_
 }
 
 namespace {
-
-/// The operands of an operator whose values are static slots of the constants the build holds:
-/// the argument view a kernel reads at run time, with the result layout the resolved signature
-/// gives. The call has no `with` operands here; a signature that has any is refused before a
-/// kernel is asked.
-class StaticKernelArgs final : public ArgsView {
-  public:
-    StaticKernelArgs(std::vector<slot_t> slots, std::vector<Type *> types)
-        : slots_(std::move(slots)), types_(std::move(types)) {}
-    size_t size() const override { return slots_.size(); }
-    slot_t slot(size_t index) const override { return slots_[index]; }
-    void setSlot(size_t index, slot_t value) override { slots_[index] = value; }
-    camel::core::type::TypeCode code(size_t index) const override { return types_[index]->code(); }
-    Type *type(size_t index) const override { return types_[index]; }
-
-  private:
-    std::vector<slot_t> slots_;
-    std::vector<Type *> types_;
-};
 
 /// Whether an expression holds a call or a comprehension that could be a constant. Used to
 /// leave an operator expression whose operands are ordinary values alone without evaluating it:
@@ -1700,7 +1682,8 @@ bool Builder::foldBuiltinOperator(const FoldRequest &request, FoldedCall &result
         return false;
     }
     try {
-        result.data = invokeOperatorKernel(*identity, *request.arguments);
+        result.data =
+            invokeOperatorKernel(*identity, *request.arguments, ConstEvalRuntime{context_.get()});
     } catch (const EvalFailure &failure) {
         refuseFold(result, FoldRefusal::NotEvaluable, failure.why);
         return true;
@@ -1715,147 +1698,6 @@ bool Builder::foldBuiltinOperator(const FoldRequest &request, FoldedCall &result
     }
     result.refusal = FoldRefusal::None;
     return true;
-}
-
-data_ptr_t Builder::invokeOperatorKernel(
-    const GCT::TypedTree::ResolvedOperator &identity, const std::vector<data_ptr_t> &arguments) {
-    const auto refuse = [](std::string why) -> void {
-        throw EvalFailure{EvalProblem::Construct, {}, std::move(why)};
-    };
-    if (!identity.native) {
-        refuse("its operator is not a native operator");
-    }
-    if (identity.uri.empty() || identity.oper == camel::core::kNoOper) {
-        refuse("its operator has no resolved kernel identity");
-    }
-    if (context_ == nullptr) {
-        refuse("the build has no runtime context for its operator kernel");
-    }
-    const FunctionType *signature = identity.funcType;
-    if (signature == nullptr || !signature->hasExitType()) {
-        refuse("its operator has no resolved result type");
-    }
-    if (signature->withTypesCount() != 0) {
-        refuse("its operator takes `with` values, which a constant operator call does not have");
-    }
-    if (signature->normTypesCount() != arguments.size()) {
-        refuse("its operator does not take the arguments the call gives");
-    }
-    Type *resultType = signature->exitType();
-    if (resultType == nullptr) {
-        refuse("its operator has no resolved result type");
-    }
-    if (camel::core::OperatorTable::instance().effectOf(identity.oper) !=
-        camel::core::sem::Effect::Pure) {
-        refuse("its operator is not declared pure, so the build does not compute it");
-    }
-    const auto kernel = context_->execMgr().find(identity.uri);
-    if (!kernel.has_value() || *kernel == nullptr) {
-        refuse("its operator has no runtime kernel");
-    }
-
-    std::vector<slot_t> slots;
-    std::vector<Type *> types;
-    slots.reserve(arguments.size());
-    types.reserve(arguments.size());
-    // The static slots may name objects in the runtime space; root each while the kernel and the
-    // result conversion can collect. The kernel's output follows the same rule before it is read.
-    std::deque<camel::core::mm::RootHandle> rootedArguments;
-    for (const data_ptr_t &argument : arguments) {
-        if (argument == nullptr || argument->type() == nullptr) {
-            refuse("one of its arguments is not a constant value");
-        }
-        Type *argumentType = argument->type();
-        if (!argumentType->isPrimitive() && !argumentType->isGCTraced()) {
-            refuse("one of its arguments is not a value the runtime kernel can read");
-        }
-        const slot_t slot =
-            DraftGraphBuilder::makeStaticSlot(argument, camel::core::mm::autoSpace());
-        slots.push_back(slot);
-        types.push_back(argumentType);
-        if (argumentType->isGCTraced() && slot != NullSlot) {
-            auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(slot);
-            if (object != nullptr) {
-                rootedArguments.emplace_back(
-                    camel::core::mm::autoSpace(),
-                    object,
-                    argumentType,
-                    "const_eval.operator.argument");
-            }
-        }
-    }
-
-    StaticKernelArgs with({}, {});
-    StaticKernelArgs norm(std::move(slots), std::move(types));
-    with.setResultType(resultType);
-    norm.setResultType(resultType);
-    setCallOperator(with, norm, identity.oper);
-
-    slot_t result = NullSlot;
-    try {
-        result = (*kernel)(with, norm, *context_);
-    } catch (const RuntimeFault &fault) {
-        throw EvalFailure{
-            EvalProblem::Construct,
-            {},
-            camel::core::error::runtimeDiagMessage(fault.diag(), fault.formatArgs())};
-    } catch (const std::exception &failure) {
-        throw EvalFailure{
-            EvalProblem::Construct,
-            {},
-            "the operator's runtime kernel raised an error: " + std::string(failure.what())};
-    } catch (...) {
-        throw EvalFailure{
-            EvalProblem::Construct,
-            {},
-            "the operator's runtime kernel raised an error"};
-    }
-
-    std::unique_ptr<camel::core::mm::RootHandle> rootedResult;
-    if (resultType->isGCTraced() && result != NullSlot) {
-        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(result);
-        if (object != nullptr) {
-            rootedResult = std::make_unique<camel::core::mm::RootHandle>(
-                camel::core::mm::autoSpace(),
-                object,
-                resultType,
-                "const_eval.operator.result");
-            result = camel::core::rtdata::toSlot(rootedResult->get());
-        }
-    }
-    data_ptr_t data = dataOfConstantSlot(result, resultType);
-    if (data == nullptr) {
-        throw EvalFailure{
-            EvalProblem::ResultNotConstantKind,
-            {},
-            "the operator's result is not a kind a compile-time constant can hold"};
-    }
-    if (identity.negated) {
-        if (resultType->code() != TypeCode::Bool) {
-            throw EvalFailure{
-                EvalProblem::Construct,
-                {},
-                "a negated operator's result is not a bool"};
-        }
-        bool value = false;
-        if (!asBool(data, value)) {
-            throw EvalFailure{
-                EvalProblem::Construct,
-                {},
-                "a negated operator's result is not a bool"};
-        }
-        data = makeBool(!value);
-    }
-    return data;
-}
-
-std::function<data_ptr_t(const GCT::TypedTree::ResolvedOperator &, const std::vector<data_ptr_t> &)>
-Builder::operatorKernelInvoker() {
-    return [this](
-               const GCT::TypedTree::ResolvedOperator &identity,
-               const std::vector<data_ptr_t> &arguments) {
-        return invokeOperatorKernel(identity, arguments);
-    };
 }
 
 std::optional<Builder::FoldTarget> Builder::bindFoldTemplate(
@@ -2686,6 +2528,7 @@ void Builder::foldRunBody(
         }
     } declaringScope(*this, target, request.lexicalScope);
     const bool mapClosure = isKnownMapClosure(target, request);
+    const ConstEvalRuntime runtime{context_.get()};
     try {
         if (mapClosure) {
             result.data = evaluateMapClosure(target, request);
@@ -2699,7 +2542,7 @@ void Builder::foldRunBody(
                 callResolver,
                 [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
                 request.depth + 1,
-                operatorKernelInvoker());
+                &runtime);
         }
     } catch (const EvalFailure &failure) {
         // How the evaluator's problem is told to the caller of a fold.
@@ -2896,6 +2739,7 @@ data_ptr_t Builder::compileTimeExpression(
     if (expression == nullptr) {
         return nullptr;
     }
+    const ConstEvalRuntime runtime{context_.get()};
     const auto callResolver = [this, allowComposite, &dataResolver](
                                   const GCT::node_ptr_t &call,
                                   const GCT::node_ptr_t &callee,
@@ -2935,7 +2779,7 @@ data_ptr_t Builder::compileTimeExpression(
             callResolver,
             [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
             0,
-            operatorKernelInvoker());
+            &runtime);
     }
     return ConstantEvaluator::runExpression(
         expression,
@@ -2979,6 +2823,7 @@ std::optional<int64_t> Builder::foldExtentCall(
         }
         return std::make_shared<LongData>(at->second);
     };
+    const ConstEvalRuntime runtime{context_.get()};
     try {
         const data_ptr_t result = ConstantEvaluator::runExpression(
             call,
@@ -2987,7 +2832,7 @@ std::optional<int64_t> Builder::foldExtentCall(
             callResolver,
             [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
             0,
-            operatorKernelInvoker());
+            &runtime);
         if (const auto integer = std::dynamic_pointer_cast<LongData>(result)) {
             return integer->data();
         }

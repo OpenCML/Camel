@@ -28,6 +28,7 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/literal.h"
 #include "camel/utils/phase_timer.h"
+#include "const_eval_scope.h"
 #include "gct/const_value.h"
 #include "typecheck/generics.h"
 #include "typecheck/instance_probe.h"
@@ -119,11 +120,13 @@ using EvalCallResolver = std::function<data_ptr_t(
 using EvalSequenceResolver =
     std::function<std::optional<std::vector<int64_t>>(const GCT::node_ptr_t &)>;
 /// The runtime kernel of an operator the evaluator met on a concrete-type value, called with the
-/// constants the call gives. The evaluator holds no runtime context: the builder binds this to the
-/// kernel the operator's resolved identity names, and a call that has no resolved identity does not
-/// use this path. A kernel that cannot run over these constants is refused through `EvalFailure`.
-using EvalKernelInvoker = std::function<data_ptr_t(
-    const GCT::TypedTree::ResolvedOperator &identity, const std::vector<data_ptr_t> &arguments)>;
+/// constants the call gives. The evaluator holds no runtime context of its own: `ConstEvalRuntime`
+/// names the context whose executor holds the kernel, and a call that has no resolved identity
+/// does not use this path. A kernel that cannot run over these constants is refused through
+/// `EvalFailure`.
+data_ptr_t invokeOperatorKernel(
+    const GCT::TypedTree::ResolvedOperator &identity, const std::vector<data_ptr_t> &arguments,
+    const ConstEvalRuntime &runtime);
 
 /// A known function value the evaluator met while walking a body: a `func` literal or a name bound
 /// to one. It is not a constant kind of its own: the names the closure reads are the environment
@@ -136,12 +139,12 @@ class ClosureData : public Data {
         GCT::node_ptr_t func, type_bindings_t vars, std::unordered_map<std::string, data_ptr_t> env,
         std::unordered_map<std::string, Type *> typeEnv, EvalDataResolver dataResolver,
         EvalCallResolver callResolver, EvalSequenceResolver sequenceResolver,
-        EvalKernelInvoker kernelInvoker, size_t depth)
+        ConstEvalRuntime runtime, size_t depth)
         : Data(func != nullptr && func->size() > 0 ? func->at(0)->dataType() : nullptr),
           func(std::move(func)), vars(std::move(vars)), env(std::move(env)),
           typeEnv(std::move(typeEnv)), dataResolver(std::move(dataResolver)),
           callResolver(std::move(callResolver)), sequenceResolver(std::move(sequenceResolver)),
-          kernelInvoker(std::move(kernelInvoker)), depth(depth) {}
+          runtime(std::move(runtime)), depth(depth) {}
 
     bool equals(const data_ptr_t &other) const override { return other.get() == this; }
     data_ptr_t clone(bool) const override {
@@ -153,7 +156,7 @@ class ClosureData : public Data {
             dataResolver,
             callResolver,
             sequenceResolver,
-            kernelInvoker,
+            runtime,
             depth);
     }
     const std::string toString() const override { return "<closure>"; }
@@ -168,7 +171,7 @@ class ClosureData : public Data {
     EvalDataResolver dataResolver;
     EvalCallResolver callResolver;
     EvalSequenceResolver sequenceResolver;
-    EvalKernelInvoker kernelInvoker;
+    ConstEvalRuntime runtime;
     size_t depth = 0;
 };
 
@@ -263,12 +266,13 @@ class ConstantEvaluator {
         const GCT::node_ptr_t &func, const camel::core::type::type_bindings_t &vars,
         const std::vector<data_ptr_t> &args, const std::vector<data_ptr_t> &withArgs,
         EvalDataResolver dataResolver, EvalCallResolver callResolver,
-        EvalSequenceResolver sequenceResolver, size_t depth, EvalKernelInvoker kernelInvoker = {}) {
+        EvalSequenceResolver sequenceResolver, size_t depth,
+        const ConstEvalRuntime *runtime = nullptr) {
         ConstantEvaluator evaluator(func->at(1), vars);
         evaluator.dataResolver_     = std::move(dataResolver);
         evaluator.callResolver_     = std::move(callResolver);
         evaluator.sequenceResolver_ = std::move(sequenceResolver);
-        evaluator.kernelInvoker_    = std::move(kernelInvoker);
+        evaluator.runtime_          = runtime != nullptr ? *runtime : ConstEvalRuntime{};
         evaluator.depth_            = depth;
         FunctionType *type          = asFunctionType(func->at(0)->dataType());
         const size_t withCount      = type->withTypesCount();
@@ -313,7 +317,7 @@ class ConstantEvaluator {
         evaluator.dataResolver_     = closure->dataResolver;
         evaluator.callResolver_     = closure->callResolver;
         evaluator.sequenceResolver_ = closure->sequenceResolver;
-        evaluator.kernelInvoker_    = closure->kernelInvoker;
+        evaluator.runtime_          = closure->runtime;
         evaluator.depth_            = closure->depth + 1;
         FunctionType *type          = asFunctionType(closure->func->at(0)->dataType());
         if (type == nullptr) {
@@ -350,12 +354,13 @@ class ConstantEvaluator {
     static data_ptr_t runExpression(
         const GCT::node_ptr_t &expression, const camel::core::type::type_bindings_t &vars,
         EvalDataResolver dataResolver, EvalCallResolver callResolver,
-        EvalSequenceResolver sequenceResolver, size_t depth, EvalKernelInvoker kernelInvoker = {}) {
+        EvalSequenceResolver sequenceResolver, size_t depth,
+        const ConstEvalRuntime *runtime = nullptr) {
         ConstantEvaluator evaluator(expression, vars);
         evaluator.dataResolver_     = std::move(dataResolver);
         evaluator.callResolver_     = std::move(callResolver);
         evaluator.sequenceResolver_ = std::move(sequenceResolver);
-        evaluator.kernelInvoker_    = std::move(kernelInvoker);
+        evaluator.runtime_          = runtime != nullptr ? *runtime : ConstEvalRuntime{};
         evaluator.depth_            = depth;
         return evaluator.run();
     }
@@ -783,7 +788,7 @@ class ConstantEvaluator {
                 dataResolver_,
                 callResolver_,
                 sequenceResolver_,
-                kernelInvoker_,
+                runtime_,
                 depth_);
         default:
             fail(
@@ -1107,14 +1112,14 @@ class ConstantEvaluator {
         }
         const GCT::TypedTree::ResolvedOperator *identity = resolvedOperatorOf(node);
         if (identity != nullptr && identity->native) {
-            if (kernelInvoker_ == nullptr) {
+            if (runtime_.context == nullptr) {
                 fail(
                     EvalProblem::Construct,
                     name,
                     "it calls an operator whose runtime kernel this build-time evaluation cannot "
                     "reach");
             }
-            return kernelInvoker_(*identity, args);
+            return invokeOperatorKernel(*identity, args, runtime_);
         }
         if (closure != nullptr) {
             std::vector<data_ptr_t> withArgs;
@@ -1469,9 +1474,9 @@ class ConstantEvaluator {
     /// when the caller has no builder to ask, and then a sequence is not a sequence the compiler
     /// knows.
     EvalSequenceResolver sequenceResolver_;
-    /// The builder's kernel channel for a resolved operator identity; null when this evaluation
+    /// The runtime context whose executor holds an operator's kernel; null when this evaluation
     /// has no runtime context, and then an operator call is not read.
-    EvalKernelInvoker kernelInvoker_;
+    ConstEvalRuntime runtime_;
     size_t depth_ = 0;
     /// How many EXECs enclose the expression being evaluated: 1 is the body itself, more is a
     /// block nested in it, whose `return` gives the block's value.
