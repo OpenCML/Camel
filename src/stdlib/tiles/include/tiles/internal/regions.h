@@ -18,6 +18,9 @@
 #include <string>
 #include <vector>
 class Function;
+namespace camel::core::context {
+class Context;
+} // namespace camel::core::context
 namespace camel::runtime {
 class GCGraph;
 } // namespace camel::runtime
@@ -201,6 +204,6 @@ std::vector<RegionSegment> regionSegments(const runtime::GCGraph &graph);
 // calls `regionSegments` found: a scope a pass has already cut reports them as segments of their
 // own, and never as nodes the region analysis excluded.
 std::string inspectRegions(
-    const runtime::Program &program, const runtime::GCGraph &graph, camel::facts::Store &facts,
-    std::span<const RegionSegment> segments = {});
+    const ::Function &function, const std::shared_ptr<camel::core::context::Context> &context,
+    camel::facts::Store &facts, std::span<const RegionSegment> segments = {});
 } // namespace camel::tiles
