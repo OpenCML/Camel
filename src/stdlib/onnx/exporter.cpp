@@ -6339,21 +6339,19 @@ Model exportBound(
     const auto context = ctx.shared_from_this();
     const camel::runtime::Program *prepared = nullptr;
     {
-        // A function value names the program it was made in. The graph may since have been taken
-        // over by a newer program whose tables resolve the names the function calls; the export
-        // reads the function as the newest program that owns this graph, so an export of a value
-        // that outlived a commit resolves the same callees the running program does. A program
-        // that merely inherited the graph -- a satellite a transform built over an earlier
-        // program -- holds the versions the transform read before it staged its result, so its
-        // table would resolve the function's captured function values to those stale versions;
-        // only the program that owns the graph (the load that made it, or the commit that
-        // produced this version) is the program the running value names.
-        const camel::runtime::Program *program = fn->program();
-        if (const camel::runtime::Program *newest = ctx.programOfRuntimeGraph(*graph);
-            newest != nullptr && newest->owns(graph->id()) && newest->graph(graph->id()) == graph) {
-            program = newest;
-        }
-        camel::runtime::RuntimeGraphDraftSession session(context, program, graph);
+        // The base the export reads through is the closure of the function value it exports. A
+        // program that owns this graph -- the load that made it, or the commit that produced this
+        // version -- owns the table that resolves the names the function calls; it is preferred,
+        // because a satellite a transform built over an earlier program holds the versions the
+        // transform read before it staged its result, and its table would resolve the function's
+        // captured function values to those stale versions. A graph no program owns, and the
+        // value's closure otherwise, is read from the value's own graph and table.
+        const camel::runtime::Program *owner = ctx.programOfRuntimeGraph(*graph);
+        const bool ownerHoldsGraph =
+            owner != nullptr && owner->owns(graph->id()) && owner->graph(graph->id()) == graph;
+        camel::runtime::RuntimeGraphDraftSession session =
+            ownerHoldsGraph ? camel::runtime::RuntimeGraphDraftSession(context, owner, graph)
+                            : camel::runtime::RuntimeGraphDraftSession(context, *fn);
         if (!captures.empty()) {
             bindCaptures(session.rootDraft(), captures);
         }
