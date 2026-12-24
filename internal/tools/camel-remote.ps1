@@ -1376,27 +1376,23 @@ if ($FromThisRun) {
 # Whether the process a registry row names is still there, for closing a row whose run is gone. A
 # row carrying no pid (older rows) is kept: not knowing is not the same as knowing it died. The
 # current pid is not a live old row -- this run has not published yet -- and is treated as gone so a
-# pid the operating system reused from a killed run does not keep that row alive. A local helper's
-# row (`remote=local`) is alive while its process exists; a host run's is alive only while the
-# command line still names this script, so a recycled pid is not mistaken for one.
+# pid the operating system reused from a killed run does not keep that row alive.
+#
+# Liveness is decided by the pid alone, not by the command line. A run started through a wrapper
+# script that calls `& camel-remote.ps1` in its own process has the wrapper's command line and is as
+# live as one started with `-File`.
 function Test-CamelRunRowHasProcess {
     param($Row)
     if ($null -eq $Row -or $null -eq $Row.PSObject.Properties['pid'] -or $null -eq $Row.pid -or "$($Row.pid)" -eq '') { return $true }
     $processId = 0
     if (-not [int]::TryParse("$($Row.pid)", [ref]$processId)) { return $true }
     if ($processId -eq $PID) { return $false }
-    if ($null -eq (Get-Process -Id $processId -ErrorAction SilentlyContinue)) { return $false }
-    $local = $null -ne $Row.PSObject.Properties['local'] -and [bool]$Row.local
-    $remote = if ($null -ne $Row.PSObject.Properties['remote']) { "$($Row.remote)" } else { '' }
-    if ($local -or $remote -eq 'local') { return $true }
-    $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $processId" -ErrorAction SilentlyContinue
-    if ($null -eq $proc) { return $true }
-    return ([string]$proc.CommandLine -match 'camel-remote\.ps1')
+    return ($null -ne (Get-Process -Id $processId -ErrorAction SilentlyContinue))
 }
 
 # Whether a row is a host run still alive on the same workstation, which is the kind this script may
-# end. Stricter than the closing reading above: a command line that cannot be read is not evidence
-# enough to end anything.
+# try to end. The same pid reading as above: a local helper row is not a host run, and a row with a
+# live pid is not something to start beside. Whether the old run can be ended is `-Cancel`'s question.
 function Test-CamelRunRowIsLiveLaneRun {
     param($Row)
     if ($null -eq $Row -or $null -eq $Row.PSObject.Properties['pid'] -or $null -eq $Row.pid -or "$($Row.pid)" -eq '') { return $false }
@@ -1406,10 +1402,7 @@ function Test-CamelRunRowIsLiveLaneRun {
     $local = $null -ne $Row.PSObject.Properties['local'] -and [bool]$Row.local
     $remote = if ($null -ne $Row.PSObject.Properties['remote']) { "$($Row.remote)" } else { '' }
     if ($local -or $remote -eq 'local') { return $false }
-    if ($null -eq (Get-Process -Id $processId -ErrorAction SilentlyContinue)) { return $false }
-    $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $processId" -ErrorAction SilentlyContinue
-    if ($null -eq $proc) { return $false }
-    return ([string]$proc.CommandLine -match 'camel-remote\.ps1')
+    return ($null -ne (Get-Process -Id $processId -ErrorAction SilentlyContinue))
 }
 
 # Close the rows in `Rows` whose run is gone. `Rows` is what the caller has already chosen to look at
