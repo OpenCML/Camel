@@ -161,6 +161,21 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "rules.action_answer_literal_in_ruleset"
+desc = "A rule set's module marks its rules `#ruleset`; an action rule's block answers a node there too, so a literal is refused where the rule is written, at the literal it answers, before a rewrite runs it."
+kind = "negative"
+case = "../../../cases/modules/rules/actions/answer_literal_in_ruleset.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleActionAnswerNotNode"
+expect_diagnostic_code = "0x03000253"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 39
+expect_output_contains = ["The action block of the rule 'retype' answers a value of type 'int', where a block of an action rule must answer a node"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "rules.action_answer_is_a_node"
 desc = "What an action rule's block answers is a node of the draft: the matched operand `x` and the `Node?` that `eval(m)` gives are accepted and applied, the first rewriting the root to the operand and the second folding the root to the constant `eval` computes."
 kind = "behavior"
