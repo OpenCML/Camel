@@ -110,7 +110,11 @@ NodeResources resourcesOf(const Program &program, const GCGraph &graph, gc_node_
 
 /// What running `graph` once does to resources it receives (bindings Norm, With and Capture are
 /// its norm ports, with ports and closure ports), to ambient state, and outside the program.
-/// Accesses to resources the graph makes itself are not part of it; regions are whole.
+/// Accesses to resources the graph makes itself are not part of `accesses`; regions are whole.
+/// The summary also carries two facts about the call's result that cannot be written in a
+/// signature or printed in a type: where the result comes from and what it allocates. A caller
+/// of a known graph reads both from here; a call through a function value, which has no graph in
+/// hand, reads neither.
 struct GraphFootprint {
     std::vector<sem::ResourceAccess> accesses;
     /// It touches resources it cannot name (an undeclared operator on a value of unknown origin,
@@ -120,6 +124,10 @@ struct GraphFootprint {
     /// one, Same when it returns one of its norm ports (directly, through a GATE or through a
     /// call that returns the parameter), Unknown otherwise. A `Same` names the norm port.
     sem::ResultAlias result;
+    /// A resource the graph or one of the graphs it calls allocates; a fact the caller counts
+    /// when it is the caller's own result or a later access's origin. It is not an access and
+    /// takes no part in ordering or in the accesses a declaration covers.
+    std::optional<sem::Resource> allocates;
     bool external = false;
     bool declared = true;
 

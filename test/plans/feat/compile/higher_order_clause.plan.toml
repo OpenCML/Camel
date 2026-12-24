@@ -25,7 +25,7 @@ tags = ["feat", "compile", "effects", "hof", "higher_order"]
 #     the instance's own.
 [[tests]]
 name = "map.runtime_footprint"
-desc = "The runtime's resource footprint reads the same clause: the call of `map` over a callback that writes `stdout` carries that write, the one over a callback that writes nothing carries nothing, and neither is read as touching nothing."
+desc = "The runtime's resource footprint reads the same clause: the call of `map` over a callback that writes `stdout` carries that write, the one over a callback that writes nothing carries nothing, and neither is read as touching nothing. The call's result comes from the map graph's footprint, a fresh array, so no result part prints."
 case = "../../../cases/effects/hof_callback_effect_footprint.cml"
 kind = "behavior"
 args = ["${case}", "test::resources"]
@@ -37,7 +37,7 @@ verify_script = """
     const nodes = out.split('\n').filter((l) => l.startsWith('RESOURCES node main ') && l.includes(' FUNC prelude::map<'))
     assert(nodes.length === 1,
         `expected one call of map in main to touch something, got ${nodes.length}: ${nodes.join(' | ')}`)
-    assert(/ uses var console>: rmw ambient console; result unknown; external$/.test(nodes[0]),
+    assert(/ uses var console>: rmw ambient console; external$/.test(nodes[0]),
         `the map over a printing callback does not carry its write: ${nodes[0]}`)
     const pure = out.split('\n').filter((l) => /^RESOURCES footprint prelude::map<.* pure> none$/.test(l))
     assert(pure.length === 1, `the instance made for the callback that writes nothing touches something: ${out}`)

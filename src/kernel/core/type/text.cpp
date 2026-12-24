@@ -311,11 +311,6 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
         for (sem::ResourceClass cls : sig.anyOf) {
             out += "y" + std::to_string(static_cast<int>(cls));
         }
-        out += "r" + std::to_string(static_cast<int>(sig.result.kind)) +
-               std::to_string(sig.result.operand);
-        out += sig.allocates ? "o" + std::to_string(static_cast<int>(sig.allocates->cls)) +
-                                   std::to_string(sig.allocates->name.size()) + sig.allocates->name
-                             : "o-";
         out += sig.external ? "e" : "-";
         out += sig.spelling ? "s" : "-";
         out += sig.onlySet ? "O" : "-";

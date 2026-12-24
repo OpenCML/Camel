@@ -355,6 +355,12 @@ struct ResourceSpec {
  * A parameter use keeps the class and the mode of the declared access (`uses s` will be a
  * Handle; a `var` parameter a Variable), because the runtime maps each use to the call's value
  * and the class decides which values may be the same resource.
+ *
+ * Where a call's result comes from and whether it allocates a resource are measured facts of the
+ * graph, not part of this signature: neither can be written in a clause or printed in a type, and
+ * a written `pure` signature and an inferred one of the same shape are one type. The graph's
+ * summary (`GraphFootprint` at runtime) carries them to the call sites that can see it; a call
+ * through a function value has no graph in hand and keeps the unknown reading.
  */
 struct ResourceSignature {
     enum class Mode : uint8_t { Generic, Concrete };
@@ -401,9 +407,6 @@ struct ResourceSignature {
     std::vector<AmbientUse> ambient;
     /// Classes the call may touch without naming a value (`anyValue`).
     std::vector<ResourceClass> anyOf;
-    ResultAlias result;
-    /// The call's result is a new resource of this class.
-    std::optional<Resource> allocates;
     /// Running the call is visible outside the program. An ambient resource is the state the
     /// program does not own, so a signature that names one carries this too: writing `console` in a
     /// clause promises the effect that comes with it (design principles 3.3).
@@ -431,13 +434,15 @@ struct ResourceSignature {
     /// `effects` of a graph that names a node is the empty summary.
     bool pure() const {
         return mode == Mode::Concrete && !onlySet && params.empty() && captures.empty() &&
-               ambient.empty() && anyOf.empty() && !allocates && !external;
+               ambient.empty() && anyOf.empty() && !external;
     }
     bool operator==(const ResourceSignature &) const = default;
 };
 
 /// The signature a declared spec publishes, in the parameter numbering of a function with
-/// `withCount` with parameters (with parameters first, ordinary ones after them).
+/// `withCount` with parameters (with parameters first, ordinary ones after them). The result's
+/// origin and the resource the operator allocates stay with the operator's declaration; they are
+/// not part of the published signature.
 ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount);
 
 /// What naming a resource in a signature means, beyond the resource itself: an ambient resource is
@@ -474,16 +479,15 @@ bool onlyAllowsAccess(
 /// names resources as well. The call is the position's and the value's at once, so the answer is
 /// the union of the two sets: a parameter use is united by (parameter, class, resource) with the
 /// wider access mode, ambient uses by name, captures and classes by membership. What the two
-/// disagree about is read the wider way a caller can trust -- the result alias becomes `Unknown`,
-/// an allocation only one of them makes is dropped (a caller cannot be told the result is fresh),
-/// and `external` and `spelling` hold if either says so. A `Generic` half means nothing is known of
-/// it, and uniting it with anything is still an open signature.
+/// disagree about is read the wider way a caller can trust: `external` and `spelling` hold if
+/// either says so. A `Generic` half means nothing is known of it, and uniting it with anything is
+/// still an open signature.
 ResourceSignature both(const ResourceSignature &left, const ResourceSignature &right);
 
 /// Whether what a signature describes writes anything at all (design principles 3.3, "效应就是写"):
 /// an access whose mode writes, a capture (recorded where it is written), a cell the call lets
-/// escape, a resource it allocates, and an effect that reaches outside the program without naming a
-/// resource -- the write an undeclared operator is read as.
+/// escape, and an effect that reaches outside the program without naming a resource -- the write an
+/// undeclared operator is read as.
 ///
 /// This is the question a `pure` promise asks, and it is `writesForTheRegion` narrowed from "the
 /// writes a region owes" to "any write": a read of an ambient resource carries `external` with it

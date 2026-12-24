@@ -312,9 +312,6 @@ void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node
     for (const ResourceClass cls : signature.anyOf) {
         r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
     }
-    if (signature.allocates) {
-        r.allocates = signature.allocates;
-    }
     r.external = r.external || signature.external;
 }
 
@@ -406,6 +403,9 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
     }
     into.external |= from.external;
     into.result = from.result;
+    if (!into.allocates && from.allocates) {
+        into.allocates = from.allocates;
+    }
     into.declared &= from.declared;
     return !(into == before);
 }
@@ -560,6 +560,9 @@ GraphFootprint FootprintWalk::of(const GCGraph *graph) {
         const NodeResources r = resolver.node(*graph, ref);
         fp.external |= r.external;
         fp.declared &= r.declared;
+        if (!fp.allocates && r.allocates) {
+            fp.allocates = r.allocates;
+        }
         for (const NodeAccess &access : r.accesses) {
             if (access.anyValue) {
                 addAny(fp, access.resource.cls);
@@ -651,6 +654,7 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
         r.result.operand >= normCount) {
         r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
     }
+    r.allocates = fp.allocates;
     for (const sem::ResourceAccess &access : fp.accesses) {
         NodeAccess a{
             .resource  = access.resource,
@@ -768,6 +772,14 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
                 ref,
                 /*withArgBase=*/0);
             addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/0);
+            const GraphFootprint footprint = footprint_(callee);
+            r.result                       = footprint.result;
+            if ((r.result.kind == ResultAlias::Kind::Same ||
+                 r.result.kind == ResultAlias::Kind::View) &&
+                r.result.operand >= norm.size()) {
+                r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+            }
+            r.allocates = footprint.allocates;
             return r;
         }
         const auto with = graph.withInputsOf(ref);
@@ -1010,8 +1022,6 @@ NodeResources Resolver::fromFunctionSlots(
         r = fromSignature(*site.clause, site.withCount, graph, ref, site.withArgBase);
     } else {
         const sem::ResourceSignature &signature = *site.clause;
-        r.result                                = signature.result;
-        r.allocates                             = signature.allocates;
         r.external                              = signature.external;
         for (const auto &use : signature.params) {
             r.accesses.push_back(
@@ -1086,6 +1096,9 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
                     ref,
                     functionTypeOfValue(graph, valueBehindGates(graph, with[0])),
                     site.withArgBase);
+                // A call through a function value has no graph in hand, so the result's origin
+                // and its allocation are not known; only a known graph supplies those facts.
+                r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
                 return r;
             }
         }
@@ -1097,13 +1110,15 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
         r.declared = false;
         return r;
     }
-    // A callee whose type publishes its resources: the call takes its footprint from the type
-    // (design effects plan 2.3), not by walking the body. A Generic type (a Camel body, until
-    // its signature is inferred) keeps the body walk. So does a signature that names a capture: it
-    // says which value the callee captured, and the walk reads that use back onto the very value
-    // this graph handed over (design principles 3.3, effect masking) -- one resource per value,
-    // where the type alone would have had to settle for the class. A closure that writes a `var`
-    // it captured carries the capture in its type, so this is the common case for one.
+    // A callee whose type publishes its resources: the accesses of the call come from the type's
+    // clause (design effects plan 2.3), not from walking the body; where its result comes from and
+    // what it allocates are facts of the callee's graph, read from its footprint summary. A
+    // Generic type (a Camel body, until its signature is inferred) keeps the body walk. So does a
+    // signature that names a capture: it says which value the callee captured, and the walk reads
+    // that use back onto the very value this graph handed over (design principles 3.3, effect
+    // masking) -- one resource per value, where the type alone would have had to settle for the
+    // class. A closure that writes a `var` it captured carries the capture in its type, so this is
+    // the common case for one.
     if (callee->funcType() != nullptr &&
         callee->funcType()->resources().mode == sem::ResourceSignature::Mode::Concrete &&
         callee->funcType()->resources().captures.empty()) {
@@ -1114,6 +1129,14 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
             ref,
             /*withArgBase=*/1);
         addFunctionArgumentAccessesForCall(r, graph, ref, callee->funcType(), /*withArgBase=*/1);
+        const GraphFootprint footprint = footprint_(callee);
+        r.result                       = footprint.result;
+        if ((r.result.kind == ResultAlias::Kind::Same ||
+             r.result.kind == ResultAlias::Kind::View) &&
+            r.result.operand >= norm.size()) {
+            r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+        }
+        r.allocates = footprint.allocates;
         return r;
     }
     NodeResources r = fromFootprint(
@@ -1142,9 +1165,7 @@ NodeResources Resolver::fromSignature(
     const auto norm = graph.normInputsOf(ref);
     const auto with = graph.withInputsOf(ref);
     NodeResources r;
-    r.result    = signature.result;
-    r.allocates = signature.allocates;
-    r.external  = signature.external;
+    r.external = signature.external;
     // The signature's operand numbering is the callee's: with parameters first, ordinary ones
     // after. It is the same mapping as fromFootprint's bind, with the class the declaration gave
     // the parameter.
@@ -1310,9 +1331,6 @@ NodeResources Resolver::streamConsumer(const GCGraph &graph, gc_node_ref_t ref) 
         }
         for (ResourceClass cls : sig.anyOf) {
             r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
-        }
-        if (sig.allocates) {
-            r.allocates = sig.allocates;
         }
         r.external = r.external || sig.external;
     });
@@ -2000,7 +2018,6 @@ namespace {
 sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, size_t withCount) {
     sem::ResourceSignature signature;
     signature.mode     = sem::ResourceSignature::Mode::Concrete;
-    signature.result   = footprint.result;
     signature.anyOf    = footprint.anyOf;
     signature.external = footprint.external;
     for (const sem::ResourceAccess &access : footprint.accesses) {
@@ -2451,12 +2468,6 @@ widened(const sem::ResourceSignature &declared, const sem::ResourceSignature &bo
         if (std::find(wider.anyOf.begin(), wider.anyOf.end(), cls) == wider.anyOf.end()) {
             wider.anyOf.push_back(cls);
         }
-    }
-    if (!wider.allocates) {
-        wider.allocates = body.allocates;
-    }
-    if (wider.result.kind == sem::ResultAlias::Kind::Unknown) {
-        wider.result = body.result;
     }
     wider.external = wider.external || body.external;
     // A clause that names an ambient resource carries the effect that comes with it, the same way

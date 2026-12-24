@@ -1699,7 +1699,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.right_side_builds_a_closure"
-desc = "A rule's right side builds a closure: `call_with_k` builds one over its `with` parameter k and `call_two_with_x` builds one over a pattern variable x, each by returning a nested named `pure` function from the right side. The written `pure` result type is the one the left side's `f` returns; an inline lambda printed the same type but carried an inferred result alias instead of the written one. Under the first rule `higher` returns a closure adding 7 (17, where the program as written prints 13); under the second `higher_two` returns a closure adding the matched 3 (13, where the program as written prints 17)."
+desc = "A rule's right side builds a closure: `call_with_k` builds one over its `with` parameter k and `call_two_with_x` builds one over a pattern variable x, each written inline as a lambda in the rule's right side. The inferred result type of the closure is the one the left side's `f` returns. Under the first rule `higher` returns a closure adding 7 (17, where the program as written prints 13); under the second `higher_two` returns a closure adding the matched 3 (13, where the program as written prints 17)."
 kind = "behavior"
 case = "../../../cases/modules/rules/rule_rhs_closure.cml"
 args = ["${case}", "rule_rhs_closure::apply", "std::nvm"]

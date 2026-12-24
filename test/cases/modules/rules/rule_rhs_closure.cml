@@ -7,46 +7,37 @@
  * without the rule.
  *
  * `call_two_with_x` matches a two-argument call and writes a closure that adds the matched `x`:
- * the closure captures the pattern variable. Each right side builds its closure through a nested
- * named function that writes `pure`, so its result type is the written one the left side's `f`
- * returns; an inline lambda prints the same type but carries an inferred result alias instead.
- * `higher_two` calls `f(x, y)`, so under the rule the closure it returns adds 3: the program prints
- * 13 where it prints 17 without the rule.
+ * the closure captures the pattern variable. `higher_two` calls `f(x, y)`, so under the rule the
+ * closure it returns adds 3: the program prints 13 where it prints 17 without the rule.
  */
 import { rewrite } from rewrite
 
 with <k: int = 1>
-rule call_with_k(f: (x: int) => ((dx: int) => int pure), x: int) when k > 0 {
-    f(x) => {
-        func add_k(dx: int) => int pure { dx + k }
-        add_k
-    }
+rule call_with_k(f: (x: int) => (dx: int) => int, x: int) when k > 0 {
+    f(x) => func (dx: int) => int { dx + k }
 }
 
-rule call_two_with_x(f: (x: int, y: int) => ((dx: int) => int pure), x: int, y: int) {
-    f(x, y) => {
-        func add_x(dx: int) => int pure { dx + x }
-        add_x
-    }
+rule call_two_with_x(f: (x: int, y: int) => (dx: int) => int, x: int, y: int) {
+    f(x, y) => func (dx: int) => int { dx + x }
 }
 
 export func apply::<F>(p: F) => F! {
     return p->rewrite<[call_with_k<7>, call_two_with_x]>
 }
 
-func make(x: int) => ((dx: int) => int pure) {
+func make(x: int) => (dx: int) => int {
     return func (dx: int) => int { x + dx }
 }
 
-func higher(f: (x: int) => ((dx: int) => int pure), x: int) => ((dx: int) => int pure) {
+func higher(f: (x: int) => (dx: int) => int, x: int) => (dx: int) => int {
     return f(x)
 }
 
-func make_two(x: int, y: int) => ((dx: int) => int pure) {
+func make_two(x: int, y: int) => (dx: int) => int {
     return func (dx: int) => int { x + y + dx }
 }
 
-func higher_two(f: (x: int, y: int) => ((dx: int) => int pure), x: int, y: int) => ((dx: int) => int pure) {
+func higher_two(f: (x: int, y: int) => (dx: int) => int, x: int, y: int) => (dx: int) => int {
     return f(x, y)
 }
 

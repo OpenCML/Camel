@@ -87,12 +87,13 @@ for (const l of [
   // values, so the pair is no pair: what orders the uses of one value is the data between them.
   'true', 'false', '4', '16', '[1, 2, 3]',
 ]) line(l)
-// A call's access comes from the callee's signature, and neither `bump` nor `countdown` wrote a
+// A call's access comes from the callee's signature, and where its result comes from and what it
+// allocates come from the callee graph's footprint summary. Neither `bump` nor `countdown` wrote a
 // resource clause: each type carries the set its body was measured to reach, so each call answers
-// `rmw variable` of the cell it was handed and `result unknown` -- the walk says which resources a
-// body reaches and not what its result aliases, so the conservative answer is the one written
-// down, never the `Fresh` a default would claim. The `CALL` node of `main` records no access of
-// its own.
+// `rmw variable` of the cell it was handed. `bump`'s graph summary says its result is fresh (it
+// hands back the value it computed), so its call prints no result part; `countdown`'s summary
+// leaves the result unknown, so its call says `result unknown`. The `CALL` node of `main` records
+// no access of its own.
 // The node a `var` argument's access is named by is the version the variable's nearest write made,
 // not the cell's first value: a read takes that version as a data edge (design principles 3.5;
 // docs/design/effects/edges.cn.md 5.6), so `bump` is handed node 9, the `:op/assn_l` that wrote the
@@ -173,7 +174,7 @@ assert(sameTwice.length === 2 && sameTwice.every((l) => l.endsWith('resource ord
 assert(!sameTwice.some((l) => / (2 5|3 4|4 5) /.test(l)), `same-twice must keep the two objects apart: ${sameTwice}`)
 assert(order('open-twice').length === 0, `two open() results are different objects: ${order('open-twice')}`)
 assert(order('open-twice-ctrl').length === 0, `two open() results are different objects: ${order('open-twice-ctrl')}`)
-// A typed callee: the call's footprint comes from its type, not from its (empty) body. Two calls
+// A typed callee: the call's accesses come from its type, not from its (empty) body. Two calls
 // with different arguments bind different values...
 const typed = out.split('\n').filter((l) => l.includes('RESOURCES synth node typed-caller') && l.includes('FUNC synth:typed:'))
 assert(typed.length === 2, `typed calls: ${typed}`)
@@ -473,4 +474,29 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["does not keep its resource promise"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "result_alias_summary_through_a_known_call"
+desc = "A call of a known function reads where its result comes from and what it allocates from the callee graph's footprint summary: `same` is written `pure` and returns the handle it was handed, so its calls answer that handle (a `RESOURCES footprint same` naming port 0) and the read and write of `probe` keep their order; `make` allocates a handle, so the call node of `caller` reports that allocation."
+kind = "behavior"
+case = "../../../cases/modules/resources/result_alias_summary.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const line = (l) => {
+    const source = l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d+/g, '\\d+')
+    assert(out.split('\n').some((x) => new RegExp('^' + source + '$').test(x)), `missing: ${l}`)
+  }
+  line('RESOURCES footprint same result same 0')
+  const orders = out.split('\n').filter((l) => l.startsWith('RESOURCES order probe '))
+  assert(orders.length >= 1 && orders.every((l) => / resource ordered by (data|control)$/.test(l)),
+    `the read and the write of the same handle keep their order: ${orders.join(' | ')}`)
+  const make = out.split('\n').find((l) => l.startsWith('RESOURCES node caller ') && l.includes('FUNC') && l.includes('make'))
+  assert(make && make.includes('allocates handle state::Ref'),
+    `the caller's call node carries the callee's allocation: ${make}`)
+}
+"""
 timeout_ms = 10000
