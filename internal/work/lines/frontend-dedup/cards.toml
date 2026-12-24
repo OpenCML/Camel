@@ -27,8 +27,4 @@ do = "编译期求值成为检查器与构图器共用的一件：ConstantEvalua
 done = "resolvePlaceholder 回退与 inferTypeOf 都归零；同一表达式不求两次值；编译时间前后各报一次；ConstOracle/ConditionOracle 答不知道的情形走同一件（最后单独一枝）；诊断归属与文字不变（fold_calls 期望一条不动）；changed 对当时红表 new=0；guards/AST/traces；规则 29/30"
 after = ["C-1216-515"]
 
-[[card]]
-id = "C-1216-562"
-do = "C-1216-525：参数类型来历未共用——`tagParameterType`（type_checker.cpp）与 `Builder::tagTypeNamed`（builder_tags.cpp）逐字解析两遍，另有 `restoredKindOf` 标量名表；标签声明处只解析一次、类型随声明走、两边读同一份，三处解析全删；`walkOne` 缩进掉到行首要格式化，并查格式化一步为何漏过"
-done = "三处逐字解析删净、参数类型随声明走、检查器与建图一致用例绿；walkOne 格式化并说明格式化一步为何漏过；changed 对当时红表 new=0；guards/AST/traces"
 after = ["C-1216-515"]
