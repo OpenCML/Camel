@@ -62,3 +62,9 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - “带 println 生产者先跑计数=0”：未加永久计数；由 `-t16` 带效应生产者逐字节输出、`pull_order`/`while_effects` 读取顺序、只有可自由安排事实才压记号 共同证明；`yield_after_effects` 一类在 changed/流探针中照旧。
 - 排 **1224-22**；卡收。
 ## 2026-12-24T15:58+08:00 关卡 C-1216-582（324a65c651）：交回 2026-12-24：f1f8e0e528（9 源 + 2 计划 +871/−90）；-t16 264/264、-t1 264/264、changed 999/971/7 红全为 344 表已有/newReds=0、定向四后端 4/4；规则 29 新增 5 条、无改旧期望；guards 0、traces 0；排 1224-22。
+
+## 2026-12-24T16:10+08:00 C-1216-461 B2 交回（lane-exec-unify；A1 撤、onFork 不批）
+- B2 枝 `lane/C-1216-461-b2-activity` @ `b8ee583a7a`（父 `c92be`）：`src/kernel/include/camel/core/context/frame.h` +5/−3；只改 `FramePool::acquireImpl`：`activityTable.load(relaxed)`，值变才 `store(release)`；`FramePool::acquire`/`EachFramePool::acquire` 两处冷写不动；进 **1224-22**。
+- 写次数（D-1224-105，用写次数；临时探针已撤净）：fib(30) t1 base 2,692,539 → B2 实际 store 3；map_heavy t1 base 5,368,356 → 6（run `20261224_155353_12908_kupb`，原文 `[prl] activity: try=... store=...`）。
+- 墙钟/CPU（pin 0-15、runs=7、正反序、同机；load 正序 8.67/10.12/6.74、反序 8.14/7.05/6.67，均“不可比”）：t2 起墙钟两序降；t16 CPU fib −50%/−47%、map −51%/−57%；t1 不变慢（fib −1.7%/−2.3%、map +0.1%/+1.0%，CPU 在噪声内）；t2/t1 CPU fib 1.19/1.23、map 1.39/1.33；fvm 对照基本不动；等价 fib=same、map=same。
+- 检查：guards 0/0；AST exit 0；traces 0；规则 29 无改；规则 30 `activityTable` 仍单点发布。TSan/changed 不另跑（落点后晋级整层核）。A1 `41718ea69b` 留档不进批（指令数 fib −17,341 −0.00019%、map +91,318 +0.00051%，无稳定下降）；onFork 不批。
