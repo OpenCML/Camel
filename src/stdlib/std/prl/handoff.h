@@ -28,6 +28,7 @@
 #pragma once
 
 #include "camel/execute/atomic_locks.h"
+#include "camel/execute/stream_runtime.h"
 #include "camel/execute/work_pool.h"
 #include "prl_sched.h"
 #include "src/stdlib/std/fvm/hosted.h"
@@ -84,6 +85,40 @@ class BytecodeHandoff {
         chainPool_ = pool;
         fanOutAll_ = fanOutAll;
     }
+
+    /// Runs one stream work item on the calling worker's interpreter with the pass and region
+    /// opener installed. `faultDepth` is the fault boundary the consumer was in when it asked for
+    /// the work; the worker resumes the producer's rounds in that same domain.
+    using StreamWork = void (*)(void *);
+    void runStreamWork(StreamWork work, void *context, uint32_t faultDepth);
+
+    /// The producer-segment wrapper and prefetcher a worker installs while it runs a chain or a
+    /// repetition range, so a stream such a task opens is a segment of the same run and its pure
+    /// producer can be produced ahead on another idle worker.
+    void setStreamThreadRuntime(
+        camel::execute::ProducerActivityWrapper wrapper,
+        camel::execute::ResidentStreamPrefetcher *prefetcher) {
+        streamWrapper_    = wrapper;
+        streamPrefetcher_ = prefetcher;
+    }
+
+    /// The collector region the current thread is running under, if any. A stream consumer that
+    /// waits for a prefetch batch leaves this region first, as a chain join does, so a collection
+    /// can stop the world while the consumer waits and the tokens it helps run outside it.
+    static GcRegion *currentRegion() noexcept;
+    static void setCurrentRegion(GcRegion *region) noexcept;
+
+    /// Installs this thread's current region for one hosted entry and restores the outer one on
+    /// every exit, including an exception.
+    struct RegionScope {
+        explicit RegionScope(GcRegion &region);
+        ~RegionScope();
+        RegionScope(const RegionScope &)            = delete;
+        RegionScope &operator=(const RegionScope &) = delete;
+
+      private:
+        GcRegion *previous_ = nullptr;
+    };
 
     /// The concurrent frame pool the scheduler lends the rounds of a split repetition: their frames
     /// must outlive the worker that filled them until the repeating thread joins the results. Null
@@ -194,6 +229,8 @@ class BytecodeHandoff {
     void runEachSnatch(EachRun &run, EachRange &range);
 
     camel::execute::WorkPool *chainPool_ = nullptr;
+    camel::execute::ProducerActivityWrapper streamWrapper_      = nullptr;
+    camel::execute::ResidentStreamPrefetcher *streamPrefetcher_ = nullptr;
     camel::core::context::EachFramePool *eachFramePool_ = nullptr;
     bool fanOutAll_                      = false;
     /// Whether any graph in the image holds an `atomic` region. A call into a graph without a
@@ -339,6 +376,7 @@ slot_t BytecodeHandoff::call(
     bool virtualClock) {
     Interpreter &interpreter = interpreterOfThisThread(/*opensRun=*/true);
     region.enter();
+    RegionScope currentRegionScope(region);
     ctx::Frame *frame = interpreter.vm.acquireHostedFrame(graph);
     fill(frame);
     ++interpreter.calls;

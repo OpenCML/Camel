@@ -2445,6 +2445,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 // same loop under another name; a producer's activity and a region's consumption are one object
 // whether either is installed or not, so they are defined once, here.
 #if !defined(CAMEL_FVM_INSPECTED_LOOP) && !defined(CAMEL_FVM_EACH_RANGE_LOOP)
+void FastVMSchedPass::runStreamWork(StreamWork work, void *context) {
+    CurrentPassScope currentPassScope(this);
+    RegionOpenerScope regionOpenerScope(&openRegionOnFastVm);
+    work(context);
+}
+
 FastVMSchedPass::ProducerPull
 FastVMSchedPass::pullProducer(Frame &frame, size_t pc, const camel::runtime::ExecLoop &producing) {
     producerDelivered_ = false;
@@ -2517,6 +2523,14 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
             : owner_(owner), context_(context), frame_(frame), pc_(pc), loop_(loop),
               frames_(std::move(frames)) {}
 
+        /// The producer's rounds run on the interpreter of the thread that pulls them: the
+        /// consumer's own thread for a pull it drives, or the idle worker that took the segment's
+        /// prefetch mark. `owner_` is only the fallback for a call made outside any pass scope.
+        FastVMSchedPass *currentOwner() const {
+            FastVMSchedPass *current = fastVmRunningPass();
+            return current != nullptr ? current : owner_;
+        }
+
         camel::core::exec::StreamAnswer resume() override {
             if (faulted_) {
                 return camel::core::exec::StreamAnswer::End;
@@ -2542,7 +2556,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                     pending_ = {};
                 }
                 for (;;) {
-                    pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
+                    pull_ = currentOwner()->pullProducer(*frame_, pc_, *loop_);
                     if (!pull_.delivered) {
                         // S6: a producer's fault ends its stream at the position it reached.
                         // Inside a boundary the stream answers Fault and the boundary turns it into
@@ -2550,7 +2564,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                         // path rather than being read as a normal end.
                         if (frame_ != nullptr && camel::execute::frameHasFaults(*frame_)) {
                             const auto *faultGraph   = frame_->runtimeGraph();
-                            const auto *faultProgram = owner_->faultProgramFor(faultGraph);
+                            const auto *faultProgram = currentOwner()->faultProgramFor(faultGraph);
                             if (faultGraph != nullptr && faultProgram != nullptr) {
                                 if (const auto *selected =
                                         camel::execute::selectCanonicalFrameFault(
@@ -2653,7 +2667,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                     if (slot == UINT32_MAX) {
                         break;
                     }
-                    pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
+                    pull_ = currentOwner()->pullProducer(*frame_, pc_, *loop_);
                     if (!pull_.delivered) {
                         exhausted_ = true;
                         break;
