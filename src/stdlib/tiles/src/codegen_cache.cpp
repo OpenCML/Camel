@@ -225,10 +225,10 @@ void generate(Program &p, ScheduleOptions options, InputBindings bindings) {
     // Expensive printing does not hold the shared cache lock. Duplicate racing
     // misses are harmless; only one copy will be retained below.
     schedule(p, options, bindings);
-    auto source = kernel::emitCUDA(p);
+    auto emitted = kernel::emitCUDA(p);
     validatePlan(p, bindings);
-    p.generated_ =
-        std::make_shared<const GeneratedCuda>(GeneratedCuda{std::move(key), std::move(source)});
+    p.generated_ = std::make_shared<const GeneratedCuda>(
+        GeneratedCuda{std::move(key), std::move(emitted.source), emitted.writesFault});
     Entry entry{p.generated_, p.launches};
     const auto retained = entry.retainedBytes();
     if (retained > maxRetainedBytes)

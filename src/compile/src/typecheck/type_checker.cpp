@@ -39,6 +39,7 @@
 
 #include "camel/compile/typecheck/type_checker.h"
 
+#include "../const_eval.h"
 #include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
@@ -47,6 +48,7 @@
 #include "camel/compile/template.h"
 #include "camel/core/context/context.h"
 #include "camel/core/data/composite/composite.h"
+#include "camel/core/data/composite/struct.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/data/ref.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
@@ -321,6 +323,151 @@ class ConstasGuardScope {
 struct TypeChecker::Impl {
     using OverlayMap = std::unordered_map<
         const gct::Tree *, std::unordered_map<gct::Tree::NodeId, gct::TypedTree::TypedNode>>;
+    /// The checker's read-only view for a shared evaluation: the constants its bindings and
+    /// `constas` frames hold, and the records in its tree and private overlay. A value the
+    /// checker does not know is absent, never guessed.
+    class CheckerConstView final : public camel::compile::const_eval::ConstEvalView {
+      public:
+        explicit CheckerConstView(const Impl *self) : self_(self) {}
+        camel::core::data::data_ptr_t valueNamed(const std::string &name) const override {
+            const Binding *binding = self_->lookupValueBinding(name);
+            // A name bound to a `constas` parameter of a body the walk is in holds its compile-time
+            // value. In an instance body the signature no longer binds that parameter, so this is
+            // also the only binding the name has there.
+            if (!self_->constasFrames_.empty()) {
+                for (auto frame = self_->constasFrames_.rbegin();
+                     frame != self_->constasFrames_.rend();
+                     ++frame) {
+                    const auto found = frame->values.find(name);
+                    if (found == frame->values.end()) {
+                        if (frame->barrier) {
+                            break;
+                        }
+                        continue;
+                    }
+                    if (self_->localShadowed(name)) {
+                        break;
+                    }
+                    if (binding != nullptr &&
+                        (binding->record.kind != BindingRef::Kind::Parameter ||
+                         binding->record.declaration != frame->function)) {
+                        break;
+                    }
+                    return found->second;
+                }
+            }
+            if (binding == nullptr) {
+                return nullptr;
+            }
+            if (binding->constant.has_value() && binding->constant->known) {
+                return binding->constant->value;
+            }
+            // A `let` bound once to an expression the checker can fold (`let first = (static
+            // for ...).[0]`) holds that value for a key: it cannot be assigned another value,
+            // and a `var` is not read this way.
+            if (binding->record.kind == BindingRef::Kind::Local && scope != nullptr &&
+                binding->record.declaration != nullptr) {
+                const auto *nameNode = static_cast<const gct::Node *>(binding->record.declaration);
+                if (nameNode->type() == gct::NodeKind::NREF && nameNode->size() > 0) {
+                    const camel::compile::const_eval::ConstEvalRuntime runtime{
+                        scope->module != nullptr ? scope->module->context().get() : nullptr};
+                    try {
+                        return camel::compile::const_eval::ConstantEvaluator::runExpression(
+                            nameNode->at(0),
+                            self_->typeBindings_,
+                            *scope,
+                            0,
+                            &runtime);
+                    } catch (const camel::compile::const_eval::EvalFailure &) {
+                        return nullptr;
+                    }
+                }
+            }
+            return nullptr;
+        }
+        camel::core::data::data_ptr_t valueOf(const gct::node_ptr_t &node) const override {
+            if (const auto constant = self_->forwardedConstantOf(node);
+                constant.has_value() && constant->known) {
+                return constant->value;
+            }
+            return nullptr;
+        }
+        const gct::TypedTree::TypedNode *recordOf(const gct::node_ptr_t &node) const override {
+            return self_->findRecord(node);
+        }
+
+        /// The evaluation this view answers while it is in force, for a `let` whose initializer
+        /// the checker folds on demand.
+        const camel::compile::const_eval::ConstEvalScope *scope = nullptr;
+
+      private:
+        const Impl *self_;
+    };
+    /// The checker's read-only view for the shared sequence reader: a sequence's constant
+    /// elements come from the same bindings and the same evaluator the static access key uses.
+    class CheckerSequenceScope final : public camel::compile::const_eval::StaticSequenceScope {
+      public:
+        CheckerSequenceScope(Impl *self, const camel::compile::const_eval::ConstEvalScope *scope)
+            : self_(self), scope_(scope) {}
+
+        std::optional<literal::Value> literalOf(const GCT::node_ptr_t &expr) override {
+            const camel::core::data::data_ptr_t value = constantValueOf(expr).value_or(nullptr);
+            return camel::compile::const_eval::literalOf(value);
+        }
+        std::optional<camel::core::data::data_ptr_t>
+        constantNamed(const std::string &name) override {
+            if (scope_ == nullptr || scope_->view == nullptr) {
+                return std::nullopt;
+            }
+            camel::core::data::data_ptr_t value = scope_->view->valueNamed(name);
+            return value != nullptr ? std::optional<camel::core::data::data_ptr_t>(value)
+                                    : std::nullopt;
+        }
+        std::optional<camel::core::data::data_ptr_t>
+        constantValueOf(const GCT::node_ptr_t &expr) override {
+            if (scope_ == nullptr || expr == nullptr) {
+                return std::nullopt;
+            }
+            const camel::compile::const_eval::ConstEvalRuntime runtime{
+                scope_->module != nullptr ? scope_->module->context().get() : nullptr};
+            try {
+                const camel::core::data::data_ptr_t value =
+                    camel::compile::const_eval::ConstantEvaluator::runExpression(
+                        expr,
+                        self_->typeBindings_,
+                        *scope_,
+                        0,
+                        &runtime);
+                return value != nullptr ? std::optional<camel::core::data::data_ptr_t>(value)
+                                        : std::nullopt;
+            } catch (const camel::compile::const_eval::EvalFailure &) {
+                return std::nullopt;
+            }
+        }
+        Type *boundType(Type *type) override {
+            return camel::core::type::substituteTypeVars(type, self_->typeBindings_);
+        }
+        Type *typeOfNode(const GCT::node_ptr_t &node) override {
+            return self_->recordedTypeOf(node);
+        }
+        bool
+        restTupleNamed(const std::string &, Type *&, std::vector<gir::node_handle_t> &) override {
+            return false;
+        }
+        void onRangeStepZero(std::uint64_t, const GCT::node_ptr_t &) override {
+            // The graph builder speaks this refusal where it builds the sequence. The checker
+            // only reads the sequence for a round name; it leaves the report to that walk.
+            throw camel::compile::const_eval::EvalFailure{
+                camel::compile::const_eval::EvalProblem::Construct,
+                {},
+                "range step zero"};
+        }
+        void onUnknownCall(const GCT::node_ptr_t &) override {}
+
+      private:
+        Impl *self_;
+        const camel::compile::const_eval::ConstEvalScope *scope_;
+    };
     gct::Tree &tree;
     camel::core::error::diagnostics_ptr_t diagnostics;
     /// The module's own checker sink, outside every private body or instance guard: the
@@ -473,16 +620,14 @@ struct TypeChecker::Impl {
     /// walked for a rest/with-rest call) are open: a `typeof` resolved inside one is recorded in
     /// `typeofRoundTypes`, not in the ordinary `typeofTypes`.
     size_t staticTypeWalk_ = 0;
-    /// Static accesses whose key needs a call, an operator or a static sequence to compute its
-    /// value. The checker records no type and reports nothing for them; the graph builder settles
-    /// them. The calls whose checked instance is undecided for that reason are kept separately so
-    /// a `typeof` over the call can name the one fallback that still lets the builder infer.
-    std::unordered_set<const gct::Node *> staticKeyNeedsEvaluation_;
-    std::unordered_set<const gct::Node *> staticKeyCalls_;
-    /// How many `typeof` fallbacks named the static-key case. An instance check compares it
-    /// across the resolution of the declared exit type: a `typeof` written there is not in the
-    /// instance's copied body, and the call it settles still needs the flag the body scan sets.
-    size_t staticKeyFallbacks_ = 0;
+    /// How many static-key refusals this checker has stated. A `typeof` over an operand whose
+    /// resolution reported one of them, and a call whose checked body did, knows the refusal is
+    /// already stated and leaves the graph builder to abort silently.
+    size_t staticKeyRefusals_      = 0;
+    bool staticKeyRefusalReported_ = false;
+    /// How many value `match type` cases the walk is in that the concrete subject did not
+    /// select. A static key refusal there is not reported: the builder never expands that arm.
+    size_t typeMatchUnselected_ = 0;
     /// While a static round asks for the type of a `typeof` operand again, its walk writes the
     /// current round's types over any older record: the operand's nodes can have one type in one
     /// round and another in the next.
@@ -730,14 +875,22 @@ struct TypeChecker::Impl {
     struct CaptureBodyGuard {
         Impl &self;
         bool outerNormal;
+        const gct::Node *outerConditionOwner;
         CaptureBodyGuard(Impl &impl, bool normal, const gct::Node *function)
-            : self(impl), outerNormal(impl.captureNormal_) {
+            : self(impl), outerNormal(impl.captureNormal_),
+              outerConditionOwner(impl.conditionOwner_) {
             self.captureNormal_ = normal;
+            // A function body is its own scope: a call inside it is never a predicate use of a
+            // `when` condition that happens to be walked while this instance is requested. The
+            // body's calls are ordinary calls and leave ordinary resolution records, so an
+            // evaluation that enters the body through the instance table finds them.
+            self.conditionOwner_ = nullptr;
             self.capture_.pushFunction(function, normal);
         }
         ~CaptureBodyGuard() {
             self.capture_.popFunction();
             self.captureNormal_ = outerNormal;
+            self.conditionOwner_ = outerConditionOwner;
         }
     };
 
@@ -903,6 +1056,64 @@ struct TypeChecker::Impl {
         if (record->type == nullptr) {
             record->type = type;
         }
+    }
+
+    /// The key a static access settled, written where the graph builder reads it. A static form's
+    /// body is a private overlay, but the builder reads the access from the tree's records: the
+    /// key (or the fact that the checker refused it and reported once) goes to the owning tree.
+    void publishStaticAccessKey(
+        const gct::node_ptr_t &node, const std::optional<std::string> &key, bool refused) {
+        if (node == nullptr) {
+            return;
+        }
+        gct::Tree *owner = gct::Tree::of(node);
+        if (owner == nullptr) {
+            return;
+        }
+        const gct::Tree::NodeId id = owner->idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return;
+        }
+        gct::TypedTree::TypedNode *record = owner->typed().find(id);
+        if (record == nullptr) {
+            record = &owner->typed().entry(id);
+        }
+        if (!typeOfRounds_.empty()) {
+            record->staticAccessRoundKeys[typeOfRounds_] = refused ? std::nullopt : key;
+            return;
+        }
+        if (key.has_value()) {
+            record->staticAccessKey = *key;
+        }
+        if (refused) {
+            record->staticAccessKeyRefused = true;
+        }
+    }
+
+    /// The fold refusal a static key written as a call met. The checker ran the one evaluation and
+    /// the graph builder reports the call's own `FoldCall*` diagnostic at the access, so the call
+    /// name and reason travel with the refusal.
+    void publishStaticAccessFoldRefusal(
+        const gct::node_ptr_t &node, gct::TypedTree::TypedNode::StaticKeyFoldRefusal refusal,
+        std::string call, std::string reason) {
+        if (node == nullptr) {
+            return;
+        }
+        gct::Tree *owner = gct::Tree::of(node);
+        if (owner == nullptr) {
+            return;
+        }
+        const gct::Tree::NodeId id = owner->idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return;
+        }
+        gct::TypedTree::TypedNode *record = owner->typed().find(id);
+        if (record == nullptr) {
+            record = &owner->typed().entry(id);
+        }
+        record->staticAccessFoldRefusal = refusal;
+        record->staticAccessFoldCall    = std::move(call);
+        record->staticAccessFoldReason  = std::move(reason);
     }
 
     void recordExpected(const gct::node_ptr_t &node, Type *expected) {
@@ -1480,6 +1691,43 @@ struct TypeChecker::Impl {
         return arg;
     }
 
+    /// A call's ordinary arguments as the matcher reads them. A rest spread `...ts` whose
+    /// operand is a known tuple forwards that tuple's elements: the call receives each element as
+    /// an ordinary argument, the same expansion the builder makes when it builds the call. A
+    /// spread the checker cannot lay out stays one left argument for the builder.
+    void appendArgumentViews(
+        std::vector<ArgView> &args, const gct::node_ptr_t &child,
+        const std::optional<std::string> &name) {
+        if (child != nullptr && child->type() == gct::NodeKind::SPRD) {
+            Type *pack = nullptr;
+            if (child->size() > 0) {
+                const gct::node_ptr_t &operand = child->at(0);
+                if (operand != nullptr) {
+                    if (operand->type() == gct::NodeKind::DREF) {
+                        pack = lookupValueType(moduleLevelName(operand->name()));
+                    }
+                    if (pack == nullptr) {
+                        pack = recordedTypeOf(operand);
+                    }
+                    if (pack == nullptr) {
+                        pack = nodeValueType(operand);
+                    }
+                }
+            }
+            if (pack != nullptr && pack->code() == TypeCode::Tuple) {
+                const auto *tuple = tt::as_ptr<camel::core::type::TupleType>(pack);
+                for (size_t i = 0; i < tuple->size(); ++i) {
+                    ArgView element;
+                    element.node = child;
+                    element.type = tuple->typeAt(i);
+                    args.push_back(std::move(element));
+                }
+                return;
+            }
+        }
+        args.push_back(argumentView(child, name));
+    }
+
     Resolution resolveSite(const UseSite &site) {
         TypeOracleAdapter typeOracle(*this);
         LiteralConditionOracle conditionOracle(&Impl::operatorIdentityOf, this);
@@ -1725,6 +1973,12 @@ struct TypeChecker::Impl {
                 facts->selectedNode            = selectedCandidate->node;
                 facts->selectedTemplate        = selectedCandidate->templateDecl;
                 facts->selectedSourceSignature = selectedCandidate->signature;
+                if (selectedCandidate->form == Candidate::Form::CamelFunction) {
+                    facts->checkedBody =
+                        selectedCandidate->declaration != nullptr
+                            ? functionOfDeclaration(*selectedCandidate->declaration)
+                            : selectedCandidate->node;
+                }
             }
             if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
                 record->resolution = std::move(facts);
@@ -2231,10 +2485,12 @@ struct TypeChecker::Impl {
             skip("retry");
             return;
         }
+        gct::node_ptr_t checked;
+        const size_t keyRefusalsBefore = staticKeyRefusals_;
         try {
             InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
             InstanceWalkScope walkScope(key.text, tmpl);
-            const gct::node_ptr_t checked =
+            checked =
                 source
                     ->instanceFunction(tmpl->func, instanceType, fullBindings, key.text, &constas);
             if (checked == nullptr) {
@@ -2242,6 +2498,31 @@ struct TypeChecker::Impl {
             }
         } catch (...) {
             camel::utils::phase::count("typecheck.instance.trigger.failed", 1);
+        }
+        if (site.node != nullptr && staticKeyRefusals_ != keyRefusalsBefore) {
+            if (gct::TypedTree::TypedNode *record = writableRecord(site.node)) {
+                record->staticAccessKeyRefused = true;
+            }
+        }
+        // The selection's facts are the checker's answer for a later stage: the key, its concrete
+        // type, the compile-time values of this instance and of the enclosing bodies, and the
+        // checked body. A shared evaluator that reaches a call reads these from the record
+        // instead of computing a key or asking the builder's tables.
+        if (site.node != nullptr && checked != nullptr) {
+            if (gct::TypedTree::TypedNode *record = writableRecord(site.node);
+                record != nullptr && record->resolution != nullptr) {
+                record->resolution->instanceKey  = key.text;
+                record->resolution->instanceType = instanceType;
+                record->resolution->constas      = constas;
+                record->resolution->checkedBody  = checked;
+                for (const ConstasFrame &frame : constasFrames_) {
+                    for (const auto &[name, value] : frame.values) {
+                        if (value != nullptr) {
+                            record->resolution->enclosingConstas[name] = value;
+                        }
+                    }
+                }
+            }
         }
         // The instance settled the result from its concrete type and its checked copy: record it
         // on the call so the rest of this walk -- a binding's type, a `typeof` of the call or of
@@ -2253,15 +2534,6 @@ struct TypeChecker::Impl {
                 isConcrete(settled->resultType)) {
                 recordType(site.node, settled->resultType);
                 recordPending(site.node, false);
-            } else if (
-                site.node != nullptr && settled != nullptr &&
-                settled->state == InstanceRecord::State::Checked &&
-                settled->staticKeyNeedsEvaluation &&
-                (settled->resultType == nullptr || !isConcrete(settled->resultType))) {
-                // The call's result waits on a static key this stage did not evaluate. The
-                // builder settles the call; a `typeof` over it keeps the one fallback left,
-                // which goes when the checker shares the compile-time evaluator.
-                staticKeyCalls_.insert(site.node);
             }
         }
     }
@@ -2669,8 +2941,7 @@ struct TypeChecker::Impl {
         record->bindings     = bindings;
         record->instanceType = funcType;
         record->state        = InstanceRecord::State::Checking;
-        record->resultType               = nullptr;
-        record->staticKeyNeedsEvaluation = false;
+        record->resultType   = nullptr;
         record->failure.clear();
         camel::utils::phase::count(std::string("typecheck.instance.started.") + side, 1);
         const auto recordCounts = [&]() {
@@ -2683,9 +2954,6 @@ struct TypeChecker::Impl {
         const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
         const auto outerBindings = typeBindings_;
-        // A `typeof` in the declared exit type is not a node of the copied body; the fallback
-        // its resolution records still makes this instance wait on a static key.
-        bool staticKeyOnExit = false;
         try {
             typeBindings_      = bindings;
             // A body checked on demand is checked outside the walk of the body it is written in:
@@ -2752,11 +3020,18 @@ struct TypeChecker::Impl {
                 }
                 if (exitType != nullptr && !isConcrete(exitType)) {
                     ScopeGuard resultScope(*this);
+                    // A `typeof` in the exit type may name a `constas` parameter (`typeof(t.[k])`).
+                    // The instance's values are in force while the signature is settled, as they
+                    // are for the body.
+                    std::optional<ConstasFrameGuard> signatureConstas;
+                    if (constas != nullptr) {
+                        signatureConstas.emplace(
+                            constasFrames_,
+                            ConstasFrame{copy, *constas, true});
+                    }
                     bindParameters(funcType, copy);
                     bindTupleParameters(copy, funcType);
-                    const size_t keyFallbacksBefore = staticKeyFallbacks_;
-                    Type *resolvedExit              = resolveTypeOf(exitType, copy);
-                    staticKeyOnExit                 = staticKeyFallbacks_ != keyFallbacksBefore;
+                    Type *resolvedExit = resolveTypeOf(exitType, copy);
                     if (resolvedExit != nullptr && isConcrete(resolvedExit)) {
                         exitType = resolvedExit;
                     }
@@ -2835,17 +3110,6 @@ struct TypeChecker::Impl {
         record->bodyId    = copyBegin;
         record->bodyBegin = copyBegin;
         record->bodyEnd   = copyEnd;
-        record->staticKeyNeedsEvaluation = staticKeyOnExit;
-        for (const gct::Node *keyed : staticKeyNeedsEvaluation_) {
-            if (keyed == nullptr || gct::Tree::of(keyed) != &tree) {
-                continue;
-            }
-            const gct::Tree::NodeId id = tree.idOf(keyed);
-            if (id >= copyBegin && id < copyEnd) {
-                record->staticKeyNeedsEvaluation = true;
-                break;
-            }
-        }
         record->state     = InstanceRecord::State::Checked;
         return copy;
     }
@@ -3099,6 +3363,7 @@ struct TypeChecker::Impl {
                     return nullptr;
                 }
                 const size_t reportsBefore = operandNoMatchingReports_;
+                const size_t refusalsBefore = staticKeyRefusals_;
                 Type *resolved             = typeOfExpression(operand, true);
                 if (resolved == nullptr) {
                     // The operand has no type. When this walk reported a call or operator with no
@@ -3117,20 +3382,19 @@ struct TypeChecker::Impl {
                             found->second.overloads);
                         ++operandNoMatchingReports_;
                     }
-                    using Fallback              = gct::TypedTree::TypedNode::TypeOfFallback;
-                    const bool reported         = operandNoMatchingReports_ != reportsBefore ||
-                                                  reportedNoMatching_.contains(operand);
-                    const bool waitsOnStaticKey = staticKeyCalls_.contains(operand) ||
-                                                  staticKeyNeedsEvaluation_.contains(operand);
-                    if (reported) {
+                    using Fallback        = gct::TypedTree::TypedNode::TypeOfFallback;
+                    const bool reported   = operandNoMatchingReports_ != reportsBefore ||
+                                            reportedNoMatching_.contains(operand);
+                    bool staticKeyRefused = staticKeyRefusals_ != refusalsBefore;
+                    if (!staticKeyRefused && operand != nullptr) {
+                        const gct::TypedTree::TypedNode *record = findRecord(operand);
+                        staticKeyRefused = record != nullptr && record->staticAccessKeyRefused;
+                    }
+                    if (reported || staticKeyRefused) {
+                        // The refusal is already stated by this checker: no overload reported for
+                        // the operand, or the static key it needs was reported as not constant.
+                        // The graph builder aborts silently; it does not infer a type.
                         recordTypeOfFallback(writtenAt, name, Fallback::ReportedNoMatching);
-                    } else if (waitsOnStaticKey) {
-                        // A static access key that needs a call, an operator or a static sequence
-                        // is not decided by this stage: no type, no report, no guess. The graph
-                        // builder settles the operand; this fallback goes when the evaluator is
-                        // shared with the checker.
-                        ++staticKeyFallbacks_;
-                        recordTypeOfFallback(writtenAt, name, Fallback::StaticKeyNeedsEvaluation);
                     }
                     return nullptr;
                 }
@@ -4351,91 +4615,36 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// The text a compile-time key of a static access names its member by: the digits of an
-    /// integer or the characters of a string.
-    static std::optional<std::string>
-    staticKeyTextOfData(const camel::core::data::data_ptr_t &data) {
-        if (data == nullptr) {
-            return std::nullopt;
-        }
-        if (auto text = std::dynamic_pointer_cast<camel::core::data::StringData>(data)) {
-            return text->data();
-        }
-        if (data->type() == nullptr) {
-            return std::nullopt;
-        }
-        switch (data->type()->code()) {
-        case TypeCode::Int8:
-            return std::to_string(
-                static_cast<int>(
-                    std::dynamic_pointer_cast<camel::core::data::Int8Data>(data)->data()));
-        case TypeCode::Int16:
-            return std::to_string(
-                static_cast<int>(
-                    std::dynamic_pointer_cast<camel::core::data::Int16Data>(data)->data()));
-        case TypeCode::Int32:
-            return std::to_string(
-                std::dynamic_pointer_cast<camel::core::data::IntData>(data)->data());
-        case TypeCode::Int64:
-            return std::to_string(
-                std::dynamic_pointer_cast<camel::core::data::LongData>(data)->data());
-        case TypeCode::UInt8:
-            return std::to_string(
-                static_cast<unsigned>(
-                    std::dynamic_pointer_cast<camel::core::data::UInt8Data>(data)->data()));
-        case TypeCode::UInt16:
-            return std::to_string(
-                static_cast<unsigned>(
-                    std::dynamic_pointer_cast<camel::core::data::UInt16Data>(data)->data()));
-        case TypeCode::UInt32:
-            return std::to_string(
-                std::dynamic_pointer_cast<camel::core::data::UInt32Data>(data)->data());
-        case TypeCode::UInt64:
-            return std::to_string(
-                std::dynamic_pointer_cast<camel::core::data::UInt64Data>(data)->data());
-        default:
-            return std::nullopt;
-        }
-    }
-
-    /// The key a static access reads: a literal, or a name the current round binds to a
-    /// compile-time value.
-    std::optional<std::string> staticAccessKeyText(const gct::node_ptr_t &key) const {
-        if (key == nullptr) {
-            return std::nullopt;
-        }
-        if (key->type() == gct::NodeKind::DATA) {
-            return staticKeyTextOfData(key->data());
-        }
-        if (key->type() == gct::NodeKind::DREF) {
-            const Binding *binding = lookupValueBinding(key->name());
-            if (binding != nullptr && binding->constant.has_value() && binding->constant->known) {
-                return staticKeyTextOfData(binding->constant->value);
-            }
-        }
-        return std::nullopt;
-    }
-
     /// The binding of an `indices` round's name: an int whose value is the position, so a
     /// static access in the round reads the member at that position.
     Binding staticIndexBinding(size_t index) {
-        Binding binding{Type::Int64(), {}};
+        return staticDataBinding(
+            Type::Int64(),
+            std::make_shared<camel::core::data::LongData>(static_cast<int64_t>(index)));
+    }
+
+    /// The binding of a round name whose value the checker knows: a field name, an index, or an
+    /// element of a compile-time sequence. A static access in the round reads it as a key.
+    Binding staticDataBinding(Type *type, camel::core::data::data_ptr_t data) {
+        Binding binding{type, {}};
         ConstValue value;
         value.known = true;
-        value.value = std::make_shared<camel::core::data::LongData>(static_cast<int64_t>(index));
+        value.value      = std::move(data);
         binding.constant = value;
         return binding;
     }
 
     /// A static access `t.[key]`: its target and key are read as ordinary expressions, and its
-    /// type is the member the key names. Nothing is recorded when the target or the key is not
-    /// yet known; the graph builder reads the access in the round it is built in. A key that
-    /// needs a call, an operator or a static sequence is such a case, and is noted so a `typeof`
-    /// over the result lets the builder settle it until the evaluator is shared.
+    /// type is the member the key names. The key is settled here once, with the shared compile-time
+    /// evaluator over the checker's own names and records: a literal, a constant name, a pure call
+    /// or a nested static fold all take the same path. A key with no constant is refused here,
+    /// once, at the key; the graph builder reads the key or the refusal from the record.
     void walkStaticAccess(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
         }
+        const size_t errorsBefore = rootDiagnostics_->count(camel::core::error::Severity::Error) +
+                                    diagnostics->count(camel::core::error::Severity::Error);
         const gct::node_ptr_t target = node->size() > 0 ? node->at(0) : nullptr;
         const gct::node_ptr_t key    = node->size() > 1 ? node->at(1) : nullptr;
         if (target != nullptr) {
@@ -4444,17 +4653,193 @@ struct TypeChecker::Impl {
         if (key != nullptr) {
             walk(key, Place{});
         }
-        Type *targetType = recordedTypeOf(target);
-        if (targetType == nullptr || !isConcrete(targetType)) {
+        Type *targetType       = recordedTypeOf(target);
+        const bool targetKnown = targetType != nullptr && isConcrete(targetType);
+        std::optional<std::string> keyText;
+        std::optional<camel::compile::const_eval::EvalFailure> keyFailure;
+        bool keyArgumentsKnown = true;
+        if (key != nullptr) {
+            camel::compile::const_eval::ConstEvalScope scope;
+            scope.module = &module;
+            scope.tree   = &tree;
+            auto view    = std::make_shared<CheckerConstView>(this);
+            view->scope  = &scope;
+            scope.view   = view;
+            const camel::compile::const_eval::ConstEvalRuntime runtime{module.context().get()};
+            try {
+                const camel::core::data::data_ptr_t keyData =
+                    camel::compile::const_eval::ConstantEvaluator::runExpression(
+                        key,
+                        typeBindings_,
+                        scope,
+                        0,
+                        &runtime);
+                keyText = camel::compile::const_eval::keyTextOfData(keyData);
+            } catch (const camel::compile::const_eval::EvalFailure &failure) {
+                keyText    = std::nullopt;
+                keyFailure = failure;
+                // A key the checker cannot settle in this walk is left to the graph builder's key
+                // path, which reads the loop and static names the checker's value view does not
+                // hold and selects a call the checker has no checked body for, as it did before
+                // the checker took ordinary calls. The access is left without a key or a refusal,
+                // so the builder settles it there and reports its own refusal.
+                bool keyDeferred = false;
+                if (key != nullptr && key->type() == gct::NodeKind::DREF) {
+                    const Binding *binding = lookupValueBinding(key->name());
+                    if (binding == nullptr) {
+                        keyDeferred = true;
+                    } else {
+                        const auto kind = binding->record.kind;
+                        // A name a static for or a match binds is a key of the static form, which
+                        // the builder walks round by round; a plain parameter, local or variable is
+                        // a value the checker refuses here.
+                        if (kind == BindingRef::Kind::None ||
+                            kind == BindingRef::Kind::MatchBinding ||
+                            kind == BindingRef::Kind::LoopState ||
+                            kind == BindingRef::Kind::LoopElement) {
+                            keyDeferred = true;
+                        }
+                    }
+                }
+                if (key != nullptr && key->type() == gct::NodeKind::LINK) {
+                    const gct::TypedTree::TypedNode *keyRecord = findRecord(key);
+                    if (keyRecord == nullptr || keyRecord->resolution == nullptr ||
+                        keyRecord->resolution->selectedNode == nullptr ||
+                        keyRecord->resolution->checkedBody == nullptr) {
+                        keyDeferred = true;
+                    }
+                }
+                if (keyDeferred) {
+                    return;
+                }
+                // A call key is refused by its arguments before its body is entered. The old
+                // fold named the call (not the parameter inside it) for such a failure; the same
+                // answer is recovered here by asking whether the written arguments are constant.
+                if (key->type() == gct::NodeKind::LINK) {
+                    for (size_t i = 1; i < key->size() && keyArgumentsKnown; ++i) {
+                        try {
+                            (void)camel::compile::const_eval::ConstantEvaluator::runExpression(
+                                key->at(i),
+                                typeBindings_,
+                                scope,
+                                0,
+                                &runtime);
+                        } catch (const camel::compile::const_eval::EvalFailure &) {
+                            keyArgumentsKnown = false;
+                        }
+                    }
+                }
+            }
+        }
+        if (!keyText.has_value()) {
+            // A target whose type the checker does not know yet (a generic declaration, or a
+            // static form it reads only in an instance) leaves the refusal to the walk that has
+            // the type: the checker does not report a key it cannot even apply here.
+            if (!targetKnown) {
+                return;
+            }
+            // The arm is not the one a concrete `match type` subject selects: the graph builder
+            // never expands it, so a key it cannot settle is not a refusal the program made.
+            if (typeMatchUnselected_ > 0) {
+                return;
+            }
+            // A key that does not reduce to a constant is refused once. The record carries the
+            // refusal so the graph builder stops silently here; a `typeof` over the access records
+            // the already-reported refusal rather than guessing the operand's type.
+            std::string subject = "expression";
+            if (key != nullptr) {
+                if (key->type() == gct::NodeKind::DREF) {
+                    subject = key->name();
+                } else if (key->type() == gct::NodeKind::LINK) {
+                    gct::node_ptr_t head = key->size() > 0 ? key->at(0) : nullptr;
+                    while (head != nullptr && (head->type() == gct::NodeKind::WITH ||
+                                               head->type() == gct::NodeKind::TAPP)) {
+                        head = head->size() > 0 ? head->at(0) : nullptr;
+                    }
+                    if (head != nullptr && head->type() == gct::NodeKind::DREF) {
+                        subject = head->name();
+                    }
+                }
+            }
+            // A key written as a call that failed in the one evaluation is reported by the
+            // graph builder as that call's own `FoldCall*` diagnostic, at the same access. The
+            // checker records which refusal it met; it does not report `StaticAccessNotConstant`
+            // in its place. A key that is not a call keeps the static-access refusal.
+            using FoldRefusal = gct::TypedTree::TypedNode::StaticKeyFoldRefusal;
+            if (keyFailure.has_value() && key != nullptr && key->type() == gct::NodeKind::LINK) {
+                const size_t errorsNow =
+                    rootDiagnostics_->count(camel::core::error::Severity::Error) +
+                    diagnostics->count(camel::core::error::Severity::Error);
+                if (errorsNow > errorsBefore) {
+                    // A call whose body the checker already reported an error in is not folded
+                    // and adds no second diagnostic: the body's own error is the one the program
+                    // reads. The builder stops silently on this record.
+                    publishStaticAccessKey(node, std::nullopt, true);
+                    return;
+                }
+                FoldRefusal foldRefusal      = FoldRefusal::None;
+                std::string foldCall         = subject;
+                const std::string foldReason = keyFailure->why;
+                if (!keyArgumentsKnown) {
+                    foldRefusal = FoldRefusal::ArgumentNotConstant;
+                } else if (
+                    keyFailure->kind == camel::compile::const_eval::EvalProblem::NameNotConstant) {
+                    // The body reads a name that resolved to nothing: the body's own
+                    // UnresolvedReference is the diagnostic the program reads. The key is
+                    // refused without a second `FoldCall*` diagnostic, as a body that did not
+                    // build was refused before the fold moved into the checker.
+                    publishStaticAccessKey(node, std::nullopt, true);
+                    return;
+                } else {
+                    switch (keyFailure->kind) {
+                    case camel::compile::const_eval::EvalProblem::NameNotConstant:
+                        foldRefusal = FoldRefusal::HasEffects;
+                        break;
+                    case camel::compile::const_eval::EvalProblem::ArgumentNotConstant:
+                        foldRefusal = FoldRefusal::ArgumentNotConstant;
+                        break;
+                    case camel::compile::const_eval::EvalProblem::Effects:
+                        foldRefusal = FoldRefusal::HasEffects;
+                        break;
+                    case camel::compile::const_eval::EvalProblem::TooDeep:
+                        foldRefusal = FoldRefusal::TooDeep;
+                        break;
+                    case camel::compile::const_eval::EvalProblem::ResultNotConstantKind:
+                        foldRefusal = FoldRefusal::ResultNotConstantKind;
+                        break;
+                    case camel::compile::const_eval::EvalProblem::TypeNotConcrete:
+                    case camel::compile::const_eval::EvalProblem::Construct:
+                        foldRefusal = FoldRefusal::NotEvaluable;
+                        break;
+                    }
+                    if (!keyFailure->call.empty()) {
+                        foldCall = keyFailure->call;
+                    }
+                }
+                if (foldRefusal != FoldRefusal::None) {
+                    publishStaticAccessKey(node, std::nullopt, true);
+                    publishStaticAccessFoldRefusal(node, foldRefusal, foldCall, foldReason);
+                    return;
+                }
+            }
+            if (!staticKeyRefusalReported_) {
+                staticKeyRefusalReported_ = true;
+                rootDiagnostics_->of(SemanticDiag::StaticAccessNotConstant)
+                    .atOrigin(key != nullptr ? key->origin() : node->origin())
+                    .commit(subject);
+            }
+            ++staticKeyRefusals_;
+            if (gct::TypedTree::TypedNode *record = writableRecord(node)) {
+                record->staticAccessKeyRefused = true;
+            }
+            publishStaticAccessKey(node, std::nullopt, true);
             return;
         }
-        const std::optional<std::string> keyText = staticAccessKeyText(key);
-        if (!keyText.has_value()) {
-            // The checker does not decide the key's value here: it records no type, reports
-            // nothing and does not guess. The graph builder settles the access and the call whose
-            // result depends on it. This is the one fallback left until the compile-time evaluator
-            // is shared with this stage.
-            staticKeyNeedsEvaluation_.insert(node);
+        if (gct::TypedTree::TypedNode *record = writableRecord(node)) {
+            record->staticAccessKey = *keyText;
+        }
+        publishStaticAccessKey(node, keyText, false);
+        if (!targetKnown) {
             return;
         }
         Type *member = nullptr;
@@ -5615,7 +6000,7 @@ struct TypeChecker::Impl {
             if (names != nullptr && i - 1 < names->size()) {
                 written = (*names)[i - 1];
             }
-            site.normArgs.push_back(argumentView(node->at(i), written));
+            appendArgumentViews(site.normArgs, node->at(i), written);
         }
         Resolution resolution = resolveSite(site);
         // A conversion through a type variable (`T(x)` in a generic body) has no declaration to
@@ -8266,7 +8651,14 @@ struct TypeChecker::Impl {
                     Place{Type::Bool(), place.atFunctionBody, place.declaredExit, false});
             }
             if (caseNode->size() > 0) {
+                const bool unselected = selected != nullptr && caseNode != selected;
+                if (unselected) {
+                    ++typeMatchUnselected_;
+                }
                 walk(caseNode->at(0), place);
+                if (unselected) {
+                    --typeMatchUnselected_;
+                }
             }
         }
         if (selected != nullptr && selected->size() > 0) {
@@ -8324,8 +8716,18 @@ struct TypeChecker::Impl {
         return resolved->type;
     }
 
+    struct ResolvedFieldTag {
+        std::string qualified;
+        field_tags::Tag tag;
+        camel::core::data::data_ptr_t value;
+    };
+    struct FieldTagCollection {
+        bool known = false;
+        std::vector<ResolvedFieldTag> tags;
+    };
+
     void collectFieldTagUse(
-        const gct::TagUse &use, std::vector<std::pair<std::string, field_tags::Tag>> &tags,
+        const gct::TagUse &use, std::vector<ResolvedFieldTag> &tags,
         std::unordered_set<std::string> &names, std::unordered_set<camel::core::tag::TagId> &seen) {
         const std::optional<camel::core::tag::TagId> id = camel::compile::gir::resolveTagUse(
             module,
@@ -8353,6 +8755,8 @@ struct TypeChecker::Impl {
             return; // the builder reports a tag written where it does not apply
         }
         std::vector<field_tags::Argument> arguments;
+        camel::core::data::StructDataFactory argumentRecord;
+        bool argumentsKnown = true;
         for (size_t i = 0; i < use.args.size(); ++i) {
             const std::string name =
                 i < decl->params.size() ? decl->params[i].name : std::to_string(i);
@@ -8368,63 +8772,117 @@ struct TypeChecker::Impl {
                 return; // a function or unresolved argument has no readable value here
             }
             arguments.push_back(field_tags::Argument{name, type});
+            const gct::node_ptr_t argument = i < use.args.size() ? use.args[i] : nullptr;
+            if (argument != nullptr && argument->type() == gct::NodeKind::DATA) {
+                argumentRecord.add(name, argument->data());
+            } else {
+                argumentsKnown = false;
+            }
+        }
+        camel::core::data::data_ptr_t tagValue;
+        if (argumentsKnown) {
+            Type *argumentsType = field_tags::argumentsType(arguments);
+            tagValue            = argumentRecord.buildAs(tt::as_ptr<StructType>(argumentsType));
+            if (tagValue == nullptr) {
+                tagValue = argumentRecord.build();
+            }
         }
         // Two tags of one name would be one field of the record. The builder reports the
         // conflict when it reads the facts; the checker keeps the first for the type it binds.
         if (!names.insert(decl->ident).second) {
             return;
         }
-        tags.emplace_back(
-            decl->name,
-            field_tags::Tag{decl->ident, field_tags::argumentsType(arguments)});
+        tags.push_back(
+            ResolvedFieldTag{
+                decl->name,
+                field_tags::Tag{decl->ident, field_tags::argumentsType(arguments)},
+                std::move(tagValue)});
     }
 
-    /// The struct type of a field's `tags` for the round at `index`, or null when the field's
+    /// The tags of a field's `tags` record for the round at `index`: their types and, when the
+    /// written arguments are compile-time data, their values. `known` is false when the field's
     /// declaration cannot answer here (the subject is still a type variable, or its declaration
     /// is not in this module's tree). A concrete subject with no tags -- including one whose type
-    /// is not a struct, and a type declared in another module -- has the empty record, which is
-    /// what the graph builder gives it.
-    Type *fieldTagsType(Type *subject, size_t index) {
+    /// is not a struct, and a type declared in another module -- has no tags, which is what the
+    /// graph builder gives it.
+    FieldTagCollection collectFieldTags(Type *subject, size_t index) {
+        FieldTagCollection out;
         if (subject == nullptr || !isConcrete(subject)) {
-            return nullptr;
+            return out;
         }
+        out.known = true;
         if (subject->code() != TypeCode::Struct) {
-            return field_tags::tagsType({});
+            return out;
         }
         const camel::core::type::StructDecl *decl = tt::as_ptr<StructType>(subject)->decl();
         if (decl == nullptr || decl->module() != &module) {
-            return field_tags::tagsType({});
+            return out;
         }
         const gct::node_ptr_t declaration = typeDeclarationNode(decl->name());
         if (declaration == nullptr) {
-            return nullptr;
+            out.known = false;
+            return out;
         }
         const auto *fieldTags = tree.fieldTagUsesOf(declaration);
         if (fieldTags == nullptr) {
-            return field_tags::tagsType({});
+            return out;
         }
         const auto found = fieldTags->find(index);
         if (found == fieldTags->end()) {
-            return field_tags::tagsType({});
+            return out;
         }
-        std::vector<std::pair<std::string, field_tags::Tag>> resolved;
         std::unordered_set<std::string> names;
         std::unordered_set<camel::core::tag::TagId> seen;
         for (const gct::TagUse &use : found->second) {
             seen.clear();
-            collectFieldTagUse(use, resolved, names, seen);
+            collectFieldTagUse(use, out.tags, names, seen);
         }
         // The graph builder reads the field's facts in the order their qualified tag names
         // sort; the type of `tags` uses that same order.
-        std::stable_sort(resolved.begin(), resolved.end(), [](const auto &left, const auto &right) {
-            return left.first < right.first;
+        std::stable_sort(out.tags.begin(), out.tags.end(), [](const auto &left, const auto &right) {
+            return left.qualified < right.qualified;
         });
+        return out;
+    }
+
+    /// The struct type of a field's `tags` for the round at `index`, or null when the field's
+    /// declaration cannot answer here.
+    Type *fieldTagsType(Type *subject, size_t index) {
+        FieldTagCollection collected = collectFieldTags(subject, index);
+        if (!collected.known) {
+            return nullptr;
+        }
         std::vector<field_tags::Tag> tags;
-        tags.reserve(resolved.size());
-        for (auto &entry : resolved) {
-            tags.push_back(std::move(entry.second));
+        tags.reserve(collected.tags.size());
+        for (auto &entry : collected.tags) {
+            tags.push_back(std::move(entry.tag));
         }
         return field_tags::tagsType(tags);
+    }
+
+    /// The value of a field's `tags` for the round at `index`, or null when the field's declaration
+    /// cannot answer or a written argument is not compile-time data the checker can read.
+    camel::core::data::data_ptr_t fieldTagsValue(Type *subject, size_t index) {
+        FieldTagCollection collected = collectFieldTags(subject, index);
+        if (!collected.known) {
+            return nullptr;
+        }
+        std::vector<field_tags::Tag> tags;
+        tags.reserve(collected.tags.size());
+        camel::core::data::StructDataFactory record;
+        for (auto &entry : collected.tags) {
+            if (entry.value == nullptr) {
+                return nullptr;
+            }
+            tags.push_back(entry.tag);
+            record.add(entry.tag.name, entry.value);
+        }
+        Type *type = field_tags::tagsType(tags);
+        auto value = record.buildAs(tt::as_ptr<StructType>(type));
+        if (value == nullptr) {
+            value = record.build();
+        }
+        return value;
     }
 
     /// A static fold: its state's initial values, its walked shape and its body in each round.
@@ -8463,10 +8921,13 @@ struct TypeChecker::Impl {
         bool sequenceRoundsKnown = false;
         bool indexRoundsKnown    = false;
         bool rangeRounds         = false;
+        Type *fieldSubject       = nullptr;
+        std::vector<camel::core::data::data_ptr_t> sequenceValues;
         if (byFields) {
             Type *subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
                                 ? resolveTypeOf(operand->dataType(), operand)
                                 : nullptr;
+            fieldSubject  = subject;
             if (subject != nullptr) {
                 if (const auto count = loops::staticMemberCount(subject); count.has_value()) {
                     fieldRoundsKnown = true;
@@ -8506,25 +8967,54 @@ struct TypeChecker::Impl {
                     roundTypes.push_back(Type::Int64());
                 }
             } else {
-                // The round type is read from the type the sequence returns, never from the
-                // operand's spelling. `Range` is not a TypeCode; its shape (start/stop nullable
-                // ints and an int step -- the kernel's `isRangeValueType`) says the rounds are its
-                // integer positions. An array gives its element type, a tuple one round per
-                // component, and anything the stage cannot type leaves the rounds undecided -- a
-                // function called `range` or an interval is not decided by how it is written.
-                if (operandType != nullptr && loops::isRangeType(operandType)) {
-                    roundTypes.push_back(Type::Int64());
-                    rangeRounds = true;
-                } else if (operandType != nullptr && operandType->code() == TypeCode::Array) {
-                    roundTypes.push_back(
-                        static_cast<camel::core::type::ArrayType *>(operandType)->elemType());
-                } else if (operandType != nullptr && operandType->code() == TypeCode::Tuple) {
-                    if (const auto count = camel::core::type::tree::arity(operandType);
-                        count.has_value()) {
-                        sequenceRoundsKnown = true;
-                        for (size_t i = 0; i < *count; ++i) {
-                            roundTypes.push_back(
-                                camel::core::type::tree::childType(operandType, i));
+                // The rounds a sequence written out gives are its compile-time elements: the
+                // shared sequence reader counts them under the checker's own names and values,
+                // and each round's name is that element, so a key in the body reads it.
+                if (operand != nullptr) {
+                    camel::compile::const_eval::ConstEvalScope scope;
+                    scope.module = &module;
+                    scope.tree   = &tree;
+                    auto view    = std::make_shared<CheckerConstView>(this);
+                    view->scope  = &scope;
+                    scope.view   = view;
+                    try {
+                        CheckerSequenceScope adapter(this, &scope);
+                        const std::optional<camel::compile::const_eval::StaticSequence> sequence =
+                            camel::compile::const_eval::staticLoopSequenceOf(operand, adapter);
+                        if (sequence.has_value() && !sequence->byElements()) {
+                            sequenceRoundsKnown = true;
+                            sequenceValues      = sequence->values;
+                            for (const camel::core::data::data_ptr_t &value : sequenceValues) {
+                                Type *type = value != nullptr && value->type() != nullptr
+                                                 ? value->type()
+                                                 : sequence->elementType;
+                                roundTypes.push_back(type);
+                            }
+                        }
+                    } catch (const camel::compile::const_eval::EvalFailure &) {
+                    }
+                }
+                if (!sequenceRoundsKnown) {
+                    // The round type is read from the type the sequence returns, never from the
+                    // operand's spelling. `Range` is not a TypeCode; its shape (start/stop nullable
+                    // ints and an int step -- the kernel's `isRangeValueType`) says the rounds are
+                    // its integer positions. An array gives its element type, a tuple one round per
+                    // component, and anything the stage cannot type leaves the rounds undecided --
+                    // a function called `range` or an interval is not decided by how it is written.
+                    if (operandType != nullptr && loops::isRangeType(operandType)) {
+                        roundTypes.push_back(Type::Int64());
+                        rangeRounds = true;
+                    } else if (operandType != nullptr && operandType->code() == TypeCode::Array) {
+                        roundTypes.push_back(
+                            static_cast<camel::core::type::ArrayType *>(operandType)->elemType());
+                    } else if (operandType != nullptr && operandType->code() == TypeCode::Tuple) {
+                        if (const auto count = camel::core::type::tree::arity(operandType);
+                            count.has_value()) {
+                            sequenceRoundsKnown = true;
+                            for (size_t i = 0; i < *count; ++i) {
+                                roundTypes.push_back(
+                                    camel::core::type::tree::childType(operandType, i));
+                            }
                         }
                     }
                 }
@@ -8541,28 +9031,49 @@ struct TypeChecker::Impl {
                                    Type *fieldType,
                                    uint32_t roundIndex,
                                    Type *tagsType,
-                                   std::optional<size_t> indexValue = std::nullopt) {
+                                   std::optional<size_t> indexValue         = std::nullopt,
+                                   camel::core::data::data_ptr_t roundValue = nullptr) {
             TypeOfRoundScope round(*this, node, roundIndex);
             ScopeGuard roundScope(*this);
             if (!valueName.empty() && valueName != "_") {
-                scopes_.back().values[valueName] = indexValue.has_value()
-                                                       ? staticIndexBinding(*indexValue)
-                                                       : Binding{roundType, {}};
+                if (indexValue.has_value()) {
+                    scopes_.back().values[valueName] = staticIndexBinding(*indexValue);
+                } else if (roundValue != nullptr) {
+                    scopes_.back().values[valueName] =
+                        staticDataBinding(roundType, std::move(roundValue));
+                } else {
+                    scopes_.back().values[valueName] = Binding{roundType, {}};
+                }
             }
             if (!tagsName.empty() && tagsName != "_") {
-                scopes_.back().values[tagsName] = Binding{tagsType, {}};
+                camel::core::data::data_ptr_t tagsValue =
+                    fieldSubject != nullptr && tagsType != nullptr
+                        ? fieldTagsValue(fieldSubject, roundIndex)
+                        : nullptr;
+                if (tagsValue != nullptr) {
+                    scopes_.back().values[tagsName] = staticDataBinding(tagsType, tagsValue);
+                } else {
+                    scopes_.back().values[tagsName] = Binding{tagsType, {}};
+                }
             }
             TypeBindingGuard typeBinding(*this, typeName, fieldType);
             walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
         };
         if (byFields) {
             for (size_t i = 0; i < fieldTypes.size(); ++i) {
+                const std::string memberName = fieldRoundsKnown && fieldSubject != nullptr
+                                                   ? loops::staticMemberName(fieldSubject, i)
+                                                   : std::string();
                 walkRound(
                     Type::String(),
                     fieldTypes[i],
                     fieldRoundsKnown ? static_cast<uint32_t>(i)
                                      : gct::TypedTree::TypeOfRound::kAnyRound,
-                    fieldTagsTypes[i]);
+                    fieldTagsTypes[i],
+                    std::nullopt,
+                    memberName.empty()
+                        ? nullptr
+                        : std::make_shared<camel::core::data::StringData>(memberName));
             }
         } else if (byIndices) {
             if (indexRoundsKnown) {
@@ -8579,7 +9090,9 @@ struct TypeChecker::Impl {
                     nullptr,
                     sequenceRoundsKnown ? static_cast<uint32_t>(i)
                                         : gct::TypedTree::TypeOfRound::kAnyRound,
-                    nullptr);
+                    nullptr,
+                    std::nullopt,
+                    i < sequenceValues.size() ? sequenceValues[i] : nullptr);
             }
         }
         // A static fold's facts: its declared states and its round types, in round order. A
@@ -8682,10 +9195,24 @@ struct TypeChecker::Impl {
                                  : gct::TypedTree::TypeOfRound::kAnyRound);
             ScopeGuard roundScope(*this);
             if (!valueName.empty() && valueName != "_") {
-                scopes_.back().values[valueName] = Binding{Type::String(), {}};
+                if (fieldRoundsKnown && subject != nullptr) {
+                    const std::string memberName     = loops::staticMemberName(subject, i);
+                    scopes_.back().values[valueName] = staticDataBinding(
+                        Type::String(),
+                        std::make_shared<camel::core::data::StringData>(memberName));
+                } else {
+                    scopes_.back().values[valueName] = Binding{Type::String(), {}};
+                }
             }
             if (!tagsName.empty() && tagsName != "_") {
-                scopes_.back().values[tagsName] = Binding{fieldTagsType(subject, i), {}};
+                Type *tagsType = fieldTagsType(subject, i);
+                camel::core::data::data_ptr_t tagsValue =
+                    fieldRoundsKnown && subject != nullptr ? fieldTagsValue(subject, i) : nullptr;
+                if (tagsValue != nullptr) {
+                    scopes_.back().values[tagsName] = staticDataBinding(tagsType, tagsValue);
+                } else {
+                    scopes_.back().values[tagsName] = Binding{tagsType, {}};
+                }
             }
             TypeBindingGuard typeBinding(*this, typeName, fieldTypes[i]);
             walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});

@@ -7,6 +7,8 @@
 
 #include "const_eval_kernel.h"
 
+#include "const_eval.h"
+
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/core/context/context.h"

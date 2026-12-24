@@ -1732,87 +1732,170 @@ node_handle_t Builder::fillStaticValues(
 }
 
 std::optional<std::string> Builder::keyTextOfData(const data_ptr_t &data) {
-    if (auto text = std::dynamic_pointer_cast<StringData>(data)) {
-        return text->data();
-    }
-    if (data->type() != nullptr && camel::core::type::isIntegerScalar(data->type()->code())) {
-        return integerTextOf(data);
-    }
-    return std::nullopt;
+    return camel::compile::const_eval::keyTextOfData(data);
 }
 
 std::optional<data_ptr_t> Builder::compileTimeKeyData(const GCT::node_ptr_t &keyNode) {
-    // The key is a compile-time constant: a literal, the `n` of an enclosing `static for`, a
-    // name bound once to a constant (`let first = ( static for ... ).[0]`), or an expression
-    // whose value is known at build time (`( static for n, F in fields S => n ).[0]` in the
-    // library is such an expression: a comprehension over the field names, indexed at 0).
+    // The key is settled by the one compile-time evaluator the checker's key walk calls:
+    // a literal, the `n` of an enclosing `static for`, a name bound once to a constant
+    // (`let first = ( static for ... ).[0]`), or an expression whose value is known at build
+    // time (`( static for n, F in fields S => n ).[0]` in the library is such an expression: a
+    // comprehension over the field names, indexed at 0). The builder is here only for an access
+    // the checker's walk did not record; its view answers the names its own body holds.
     if (keyNode == nullptr) {
         return std::nullopt;
     }
-    if (keyNode->type() == GCT::NodeKind::DATA) {
-        return keyNode->data();
-    }
-    if (keyNode->type() == GCT::NodeKind::DREF) {
-        const auto bound = nodeAt(keyNode->name());
-        if (!bound.has_value()) {
-            if (const auto value = staticValueNamed(keyNode->name()); value.has_value()) {
-                return std::make_shared<StringData>(*value);
-            }
-            // A declaration's result type is resolved before its body binds the instance's
-            // `constas` values as static names; the value a call gave the parameter is already
-            // on this instance, and it is the key the access selects.
-            if (const auto constant = constasBindings_.find(keyNode->name());
-                constant != constasBindings_.end() && constant->second.data != nullptr) {
-                return constant->second.data;
-            }
-        } else if (!nameIsSsa(keyNode->name())) {
-            // A `let` bound to a value the compiler knows is a constant too: the binding is
-            // immutable, and `first_leaf` in the library names the first field once this way.
-            // A `var` is not: it can be assigned another key before the access, and one built as
-            // a value reads the same way the cell did.
-            if (data_ptr_t data = constantOfNode(*bound)) {
-                return data;
-            }
-        }
-        return std::nullopt;
-    }
-    // A call of a pure function with constant arguments is a constant; a place that needs
-    // one refuses by the call's name when it does not reduce to one.
-    const FoldedCall folded = foldConstantCall(keyNode);
-    if (folded.data != nullptr) {
-        return folded.data;
-    }
-    if (folded.refusal != FoldRefusal::NotAProgramCall) {
-        reportFoldRefusal(folded, keyNode);
-        return std::nullopt;
-    }
-    // A key written as an expression: build it where the access is and take its
-    // constant. A value that is not constant is still refused by the caller.
-    const std::any keyRes = visit(keyNode);
-    if (node_handle_t keyValue = valueNodeOf(keyRes)) {
-        if (data_ptr_t data = constantOfNode(keyValue)) {
+    const camel::compile::const_eval::ConstEvalRuntime runtime{context_.get()};
+    const camel::compile::const_eval::ConstEvalScope scope = scopeFor(EvalNameSource::Key);
+    try {
+        if (const data_ptr_t data = camel::compile::const_eval::ConstantEvaluator::runExpression(
+                keyNode,
+                typeBindings_,
+                scope,
+                0,
+                &runtime);
+            data != nullptr) {
             return data;
         }
+        return std::nullopt;
+    } catch (const camel::compile::const_eval::EvalFailure &failure) {
+        // A call key's own refusal names the call (FoldCall*), as the builder's fold reported
+        // before the key went through the shared evaluator. A name or expression that does not
+        // reduce keeps the access's own StaticAccessNotConstant.
+        if (keyNode->type() == GCT::NodeKind::LINK) {
+            FoldedCall folded;
+            folded.call   = failure.call.empty() ? writtenCallName(keyNode) : failure.call;
+            folded.reason = failure.why;
+            switch (failure.kind) {
+            case camel::compile::const_eval::EvalProblem::ArgumentNotConstant:
+                folded.refusal = FoldRefusal::ArgumentNotConstant;
+                break;
+            case camel::compile::const_eval::EvalProblem::Effects:
+            case camel::compile::const_eval::EvalProblem::NameNotConstant:
+                folded.refusal = FoldRefusal::HasEffects;
+                break;
+            case camel::compile::const_eval::EvalProblem::TooDeep:
+                folded.refusal = FoldRefusal::TooDeep;
+                break;
+            case camel::compile::const_eval::EvalProblem::ResultNotConstantKind:
+                folded.refusal = FoldRefusal::ResultNotConstantKind;
+                break;
+            case camel::compile::const_eval::EvalProblem::TypeNotConcrete:
+            case camel::compile::const_eval::EvalProblem::Construct:
+                folded.refusal = FoldRefusal::NotEvaluable;
+                break;
+            }
+            reportFoldRefusal(folded, keyNode);
+        }
+        return std::nullopt;
     }
-    return std::nullopt;
 }
 
 node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
     ENTER("SACC");
     const GCT::node_ptr_t keyNode = gct->staticAccessKey();
 
+    const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+    bool refused                            = false;
+    if (record != nullptr &&
+        record->staticAccessFoldRefusal != GCT::TypedTree::TypedNode::StaticKeyFoldRefusal::None) {
+        // The key is a call the checker evaluated and refused; the call's own diagnostic is
+        // reported here from the recorded refusal, without evaluating the key again.
+        using RecordRefusal = GCT::TypedTree::TypedNode::StaticKeyFoldRefusal;
+        FoldedCall folded;
+        folded.call   = record->staticAccessFoldCall;
+        folded.reason = record->staticAccessFoldReason;
+        switch (record->staticAccessFoldRefusal) {
+        case RecordRefusal::ArgumentNotConstant:
+            folded.refusal = FoldRefusal::ArgumentNotConstant;
+            break;
+        case RecordRefusal::HasEffects:
+            folded.refusal = FoldRefusal::HasEffects;
+            break;
+        case RecordRefusal::TooDeep:
+            folded.refusal = FoldRefusal::TooDeep;
+            break;
+        case RecordRefusal::ResultNotConstantKind:
+            folded.refusal = FoldRefusal::ResultNotConstantKind;
+            break;
+        case RecordRefusal::NotEvaluable:
+            folded.refusal = FoldRefusal::NotEvaluable;
+            break;
+        case RecordRefusal::None:
+            break;
+        }
+        reportFoldRefusal(folded, gct);
+    }
     std::optional<std::string> key;
-    if (const std::optional<data_ptr_t> keyData = compileTimeKeyData(keyNode);
-        keyData.has_value()) {
-        key = keyTextOfData(*keyData);
+    if (record != nullptr) {
+        // A static expansion round's key is recorded under the round path the checker walked; an
+        // exact path wins over a loop's `kAnyRound` record, which stands for every round of a loop
+        // the checker could not count. Outside every round the ordinary record holds the key.
+        if (!record->staticAccessRoundKeys.empty()) {
+            const auto *byPath = &record->staticAccessRoundKeys;
+            std::optional<std::string> found;
+            bool hit = false;
+            if (const auto exact = byPath->find(typeOfRounds_); exact != byPath->end()) {
+                found = exact->second;
+                hit   = true;
+            } else {
+                for (const auto &[path, value] : *byPath) {
+                    if (path.size() != typeOfRounds_.size()) {
+                        continue;
+                    }
+                    bool matches = true;
+                    for (size_t i = 0; i < path.size(); ++i) {
+                        if (!path[i].matches(typeOfRounds_[i])) {
+                            matches = false;
+                            break;
+                        }
+                    }
+                    if (matches) {
+                        found = value;
+                        hit   = true;
+                        break;
+                    }
+                }
+            }
+            if (hit) {
+                if (found.has_value()) {
+                    key = found;
+                } else {
+                    refused = true;
+                }
+            }
+        }
+        if (!refused && !key.has_value()) {
+            if (record->staticAccessKeyRefused) {
+                refused = true;
+            } else {
+                key = record->staticAccessKey;
+            }
+        }
+    }
+    if (refused) {
+        // The checker settled the key with the shared evaluator and already reported the refusal.
+        throw BuildAbortException();
+    }
+    if (!key.has_value()) {
+        // The checker did not settle this access: it is in a body the checker leaves to the
+        // builder (a lambda body, a guarded generic instance, a static form inside a match arm
+        // the walk does not enter) or its key names a static-for or match name the checker's
+        // value view does not hold. The builder settles the key as it did before the checker took
+        // ordinary calls and reports its own refusal.
+        if (const auto data = compileTimeKeyData(keyNode); data.has_value() && *data != nullptr) {
+            key = keyTextOfData(*data);
+        }
     }
     if (!key.has_value()) {
         diags_->of(SemanticDiag::StaticAccessNotConstant)
-            .atOrigin(keyNode->origin())
+            .atOrigin(keyNode != nullptr ? keyNode->origin() : gct->origin())
             .commit(
-                keyNode->type() == GCT::NodeKind::LINK   ? writtenCallName(keyNode)
-                : keyNode->type() == GCT::NodeKind::DREF ? keyNode->name()
-                                                         : std::string("expression"));
+                keyNode != nullptr && keyNode->type() == GCT::NodeKind::LINK
+                    ? writtenCallName(keyNode)
+                : keyNode != nullptr && keyNode->type() == GCT::NodeKind::DREF
+                    ? keyNode->name()
+                    : std::string("expression"));
         throw BuildAbortException();
     }
 

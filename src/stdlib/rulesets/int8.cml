@@ -25,7 +25,7 @@
  * evaluation refuses it by name -- `matmul_int8<max(abs(W)) / 127.0>` reports
  * `FoldCallArgumentNotConstant`: "The call of `__div__` cannot be evaluated at build time: it calls
  * `abs`, which this build-time evaluation cannot read: no function of that name is declared here"
- * (`src/compile/src/gir/builder_when.cpp#Builder::evaluateCallInsideBody`). Scalar arithmetic over
+ * (`src/compile/src/const_eval_call.cpp#evaluateCall`). Scalar arithmetic over
  * literals *is* folded there (`<0.25 * 2.0>` compiles), so the boundary is the operator call over a
  * value, not the arithmetic. Reading the scale off the matched weight in the right side needs no
  * change to that evaluation and no new operator: the transform builds the graph of the expression,
