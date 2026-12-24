@@ -19,6 +19,7 @@
 namespace camel::runtime {
 class Program;
 class GraphIdAllocator;
+class EnvTable;
 }
 
 namespace camel::compile::gir {
@@ -39,6 +40,7 @@ void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     camel::runtime::GraphIdAllocator *freshIds                                       = nullptr,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys = nullptr,
-    const std::vector<graph_ptr_t> &extraRoots                                       = {});
+    const std::vector<graph_ptr_t> &extraRoots                                       = {},
+    const camel::runtime::EnvTable *functionTable                                    = nullptr);
 
 } // namespace camel::compile::gir

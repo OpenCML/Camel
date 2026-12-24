@@ -452,6 +452,23 @@ EnvTableSet *remapEnvTableGraphs(
                 graph = mapped->second;
             }
             builder.addEntry(entry.key, graph);
+            // A graph a transform rewrote can now call a name its module did not import before
+            // (an inlined body from another module). The caller's table has to reach the table
+            // that owns the name, exactly as the load's import links do for the calls it read.
+            if (graph == nullptr || !graph->hasNodePayload()) {
+                continue;
+            }
+            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+                const camel::core::SymId name = graph->calleeNameOf(it.ref());
+                if (name == camel::core::kEmptySym) {
+                    continue;
+                }
+                const EnvTable *target = tables.tableForEntry(camel::core::symbolText(name));
+                if (target == nullptr || target == table) {
+                    continue;
+                }
+                builder.addImport(table->moduleKey(), target->moduleKey());
+            }
         }
         for (const auto &[target, targetTable] : table->imports()) {
             (void)targetTable;

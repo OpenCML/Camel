@@ -645,6 +645,18 @@ function readEngine() {
         }
         return [...published][0]
     }
+    // A registration may name its URI through an operator-table constant rather than spell it
+    // out, directly, through a struct member or in a loop's list. Those headers are the one place
+    // the URI is written, so read names through them; a name found nowhere stays unset.
+    const namedUris = new Map()
+    for (const header of ['operator_table.h', 'operator_names.h']) {
+        const uriHeader = path.join(ROOT, 'src', 'kernel', 'include', 'camel', 'core', header)
+        for (const match of withoutComments(fs.readFileSync(uriHeader, 'utf8')).matchAll(
+            /inline[ \t]+constexpr[ \t]+std::string_view[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*"([^"]+)"/g
+        )) {
+            namedUris.set(match[1], match[2])
+        }
+    }
     const registrations = []
     let transportsRead = 0
     for (const root of scanDirs(ENGINE_PARTS, ROOT)) {
@@ -657,9 +669,12 @@ function readEngine() {
             for (const struct of text.matchAll(/struct[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\{([^]*?)\n\};/g)) {
                 const members = new Map()
                 for (const member of struct[2].matchAll(
-                    /static[ \t]+constexpr[ \t]+std::string_view[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*"([^"]+)"/g
+                    /static[ \t]+constexpr[ \t]+std::string_view[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/g
                 )) {
-                    members.set(member[1], member[2])
+                    const uri = member[2] ?? namedUris.get(member[3])
+                    if (uri !== undefined) {
+                        members.set(member[1], uri)
+                    }
                 }
                 if (members.size > 0) {
                     constants.set(struct[1], members)
@@ -692,6 +707,11 @@ function readEngine() {
                 if (literal) {
                     return [literal[1]]
                 }
+                const plain = argument.match(/^([A-Za-z_][A-Za-z0-9_]*)$/)
+                if (plain) {
+                    const uri = namedUris.get(plain[1])
+                    return uri === undefined ? [] : [uri]
+                }
                 const member = argument.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*::\s*([A-Za-z_][A-Za-z0-9_]*)$/)
                 if (member === null) {
                     return []
@@ -719,7 +739,15 @@ function readEngine() {
             for (const loop of text.matchAll(
                 /for\s*\([^)]*:\s*\{([^}]*)\}\s*\)\s*\{([^]*?)\n\s*\}/g
             )) {
-                const names = [...loop[1].matchAll(/"([^"]+)"/g)].map((literal) => literal[1])
+                const names = []
+                for (const entry of loop[1].split(',')) {
+                    const token = entry.trim()
+                    const literal = token.match(/^"([^"]+)"$/)
+                    const uri = literal ? literal[1] : namedUris.get(token)
+                    if (uri !== undefined) {
+                        names.push(uri)
+                    }
+                }
                 if (names.length > 0) {
                     loops.push({ start: loop.index, end: loop.index + loop[0].length, names })
                 }

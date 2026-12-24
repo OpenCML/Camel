@@ -205,7 +205,10 @@ class CamelPassApplier final : public GraphIRPass {
                     tool->program,
                     tool->graph,
                     noClosure,
-                    camel::core::mm::autoSpace()));
+                    camel::core::mm::autoSpace(),
+                    tool->program->tableForGraph(tool->graph) != nullptr
+                        ? tool->program->tableForGraph(tool->graph)
+                        : camel::runtime::tableReachedByGraph(*tool->program, tool->graph)));
         }
         // The subject is the function value the pipeline holds, with the captures it was made
         // with; its closure is given to the pass, not an edit the pass made.
@@ -291,7 +294,8 @@ class CamelPassApplier final : public GraphIRPass {
                     program,
                     program->root(),
                     noClosure,
-                    camel::core::mm::autoSpace()));
+                    camel::core::mm::autoSpace(),
+                    program->rootTable()));
         }
         // What the pass body captured is not reached through a function value here: a library
         // function is looked up as a program, and its entry graph computes the values of its module

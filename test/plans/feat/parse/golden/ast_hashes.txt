@@ -2955,6 +2955,7 @@ b739119632ccc4db ok test/cases/compile/transforms/with_grad_case_study.cml
 7ad921d1f58068de ok test/cases/compile/transforms/with_grad_composition_meets_the_split_wall.cml
 029cdadf06aa1b85 ok test/cases/compile/transforms/with_grad_from_the_library.cml
 0d27ef6070b36018 ok test/cases/compile/transforms/with_grad_library_matches_engine.cml
+719332c651b885a4 ok test/cases/compile/transforms/with_grad_through_a_library_map.cml
 dc01cf7379cde4d1 ok test/cases/compile/transforms/with_value_call_is_lifted.cml
 e99398e986355a43 ok test/cases/compile/transforms/with_weights_through_calls.cml
 9649bec449f1a803 ok test/cases/compile/transforms/law_answer_shape/transpose_refuses_a_law_that_answers_the_wrong_shape.cml
