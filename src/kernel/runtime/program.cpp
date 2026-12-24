@@ -274,14 +274,10 @@ namespace {
 
 /// Rebinds the function values `slot` holds, and the ones they capture, to the graphs `program`
 /// holds. `visited` keeps a value read once: a closure can reach itself and a constant can be
-/// shared by two slots. `enclosingTable` is the table the graph holding `slot` resolves its names
-/// in: a function value over a graph that is no module-table entry (a lambda, a graph a transform
-/// built beside its caller) has no table of its own from the graph index, and its names resolve in
-/// the table of the graph it was written in.
+/// shared by two slots.
 void rebindFunctionValuesInSlot(
     Program &program, camel::core::type::Type *type, slot_t slot,
-    std::unordered_set<const camel::core::rtdata::Object *> &visited,
-    const EnvTable *enclosingTable) {
+    std::unordered_set<const camel::core::rtdata::Object *> &visited) {
     using namespace camel::core;
     if (type == nullptr || slot == NullSlot || !shouldTraverseStaticSlotType(type)) {
         return;
@@ -310,16 +306,11 @@ void rebindFunctionValuesInSlot(
                     program.envTables() != nullptr) {
                     table = program.envTables()->table(function->envTable()->moduleKey());
                 }
-                if (table == nullptr) {
-                    table = enclosingTable;
-                }
                 function->rebind(&program, version, table);
             }
         }
         ::Tuple *closure                   = function->tuple();
         const type::TupleType *closureType = function->closureType();
-        const EnvTable *closureTable =
-            function->envTable() != nullptr ? function->envTable() : enclosingTable;
         for (size_t i = 0; closure != nullptr && closureType != nullptr &&
                            i < closureType->size() && i < closure->size();
              ++i) {
@@ -327,8 +318,7 @@ void rebindFunctionValuesInSlot(
                 program,
                 closureType->typeAt(i),
                 closure->get<slot_t>(i),
-                visited,
-                closureTable);
+                visited);
         }
         return;
     }
@@ -343,8 +333,7 @@ void rebindFunctionValuesInSlot(
                 program,
                 tupleType->typeAt(i),
                 tuple->get<slot_t>(i),
-                visited,
-                enclosingTable);
+                visited);
         }
         return;
     }
@@ -359,8 +348,7 @@ void rebindFunctionValuesInSlot(
                 program,
                 arrayType->elemType(),
                 array->get<slot_t>(i),
-                visited,
-                enclosingTable);
+                visited);
         }
         return;
     }
@@ -371,12 +359,7 @@ void rebindFunctionValuesInSlot(
             return;
         }
         for (size_t i = 0; i < structType->size() && i < st->size(); ++i) {
-            rebindFunctionValuesInSlot(
-                program,
-                structType->typeAt(i),
-                st->get<slot_t>(i),
-                visited,
-                enclosingTable);
+            rebindFunctionValuesInSlot(program, structType->typeAt(i), st->get<slot_t>(i), visited);
         }
         return;
     }
@@ -386,7 +369,7 @@ void rebindFunctionValuesInSlot(
                 rtdata::fromSlot<rtdata::Table *>(slot),
                 coll,
                 [&](slot_t inner, type::Type *innerType) {
-                    rebindFunctionValuesInSlot(program, innerType, inner, visited, enclosingTable);
+                    rebindFunctionValuesInSlot(program, innerType, inner, visited);
                 });
         }
         return;
@@ -406,21 +389,9 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
         if (staticType == nullptr) {
             continue;
         }
-        // A value the slot holds whose graph has no table entry of its own resolves its names in
-        // the table of the graph that holds the slot: this is the table a lambda defined in that
-        // graph reads its by-name calls through.
-        const EnvTable *enclosingTable = program.tableForGraph(graph);
-        if (enclosingTable == nullptr) {
-            enclosingTable = program.rootTable();
-        }
         // Slot 0 is the reserved place and is never read.
         for (size_t i = 1; i < slots.size() && i < staticType->size(); ++i) {
-            rebindFunctionValuesInSlot(
-                program,
-                staticType->typeAt(i),
-                slots[i],
-                visited,
-                enclosingTable);
+            rebindFunctionValuesInSlot(program, staticType->typeAt(i), slots[i], visited);
         }
     }
 }
