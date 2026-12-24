@@ -1006,9 +1006,9 @@ class ExecPlan {
     /// reads this, and the sum over the plan is `refGiveBacksTotal()`.
     std::vector<uint32_t> refGiveBackAt;
     /// By topo index: the node's producing reference does not come back inside this graph because
-    /// the program keeps the value -- it is the graph's result, or a module's static hold. The
-    /// graph is still one of the value's holders when the plan ends, and `refHoldsAt` takes one
-    /// hold per reference the plan does give back, so the balance is meant to end here. A value a
+    /// the caller keeps the value -- it is the graph's result. The graph is still one of the
+    /// value's holders when the plan ends, and `refHoldsAt` takes one hold per reference the plan
+    /// does give back, so the balance is meant to end here. A value a
     /// loop holds is not one of these: its row is laid at the LOOP node's position and runs when
     /// the loop leaves (`applyRefEntriesForLoopExit`). A value packed into a container is not one
     /// of these either: the container holds it with its own count when the graph gives its
@@ -1180,9 +1180,9 @@ class ExecPlan {
     /// tail records (`Frame::unreturnedCopiesAt`). Built with the rows.
     std::vector<gc_data_idx_t> refFrameHeldSlots;
     std::span<const gc_data_idx_t> frameHeldSlots() const { return refFrameHeldSlots; }
-    /// By entry of `refFrameHeldSlots`: the value at that slot is kept for the program (the graph's
-    /// result or a module's static hold), so an activation that ends normally leaves the slot for
-    /// the caller instead of giving it back. A fault or an abandoned activation gives it back.
+    /// By entry of `refFrameHeldSlots`: the value at that slot is kept by the caller (the graph's
+    /// result), so an activation that ends normally leaves the slot for the caller instead of
+    /// giving it back. A fault or an abandoned activation gives it back.
     std::vector<uint8_t> refFrameHeldKept;
     std::span<const uint8_t> frameHeldKept() const { return refFrameHeldKept; }
     /// By entry of `refFrameHeldSlots`: 1 when that slot's own reference is the value's producing
@@ -1315,14 +1315,7 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullp
 /// whoever holds it (`facts::GraphAccess::callee`), so it is handed in; a caller that has none
 /// leaves every such part reading as a value the callee made, which is what the plan did before it
 /// could tell them apart.
-///
-/// `isProgramRoot` says whether `graph` is the program's root graph: its top-level values are what
-/// the program's static area holds from initialization to the end (design principles 5.1), so the
-/// plan keeps them instead of giving them back at their last use in the root. The owner answers it
-/// (`facts::GraphAccess::isProgramRoot`); a caller that does not know passes false, and the plan
-/// treats the graph as a function graph, whose values come home at their last use.
-std::unique_ptr<ExecPlan>
-buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {}, bool isProgramRoot = false);
+std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {});
 
 /// Fills the region columns of `plan` (`items`, `regions`, `regionItems`, `regionChains`, the chain
 /// facts `itemHeadPlaces`, `itemAfterPlaces`, `regionChainHeadPlaces` and `regionChainAfterPlaces`,

@@ -578,13 +578,6 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                 }
                 return static_cast<const camel::graph::Graph *>(
                     program->calleeOfName(program->tableForGraph(graph), *found));
-            },
-            // Whether the graph is the program's root: the owner answers, so the execution plan
-            // can recognise the root's top-level values without a mark on the graph.
-            [context = ctx.get()](const camel::graph::Graph &graph) -> bool {
-                const camel::runtime::Program *program = context->programOfRuntimeGraph(graph);
-                return program != nullptr &&
-                       static_cast<const camel::graph::Graph *>(program->root()) == &graph;
             }),
         true);
     ctx->runtimeGraphMgr_->setFactsStore(ctx->factsStore_.get());
