@@ -83,7 +83,7 @@ export const FAST_TARGETS = ['test/plans']
 // in the fast layer and absent from the slow one. What each one holds, and the wall clock it took in
 // one run at `-Jobs 8` on a clean tree (the host's numbers under that width, not the developer
 // loop's): `compile/enum`'s `gc_mark_sweep`, 0.08 s; `consistency/faults`' four `end.sleep_seconds`,
-// 0.20-0.26 s, and `consistency/faults_optimized`'s four, 0.08-0.10 s; `consistency/new_values`' six
+// and its four std::opt ones, 0.20-0.26 s and 0.08-0.10 s; `consistency/new_values`' six
 // collection-stress entries, 0.09-0.13 s; `mm/gc`'s twenty-four, 0.08-0.81 s with the slowest
 // `gc.live_table.generational.prl` (a 56,000-row table swept once); `modules/json_value`'s four,
 // 0.09-0.41 s; `modules/stdlib_values`' `stdlib.math.abs_smallest_int.standalone`, 3.36 s;
@@ -140,7 +140,6 @@ export const SLOW_PLANS = [
     'test/plans/feat/consistency/entering.plan.toml',
     'test/plans/feat/consistency/fail_never.plan.toml',
     'test/plans/feat/consistency/faults.plan.toml',
-    'test/plans/feat/consistency/faults_optimized.plan.toml',
     'test/plans/feat/consistency/generic_values.plan.toml',
     'test/plans/feat/consistency/if_without_else.plan.toml',
     'test/plans/feat/consistency/limits.plan.toml',
@@ -167,7 +166,6 @@ export const SLOW_PLANS = [
     'test/plans/feat/linear/closures_and_state.plan.toml',
     'test/plans/feat/linear/control_flow_and_ops.plan.toml',
     'test/plans/feat/linear/effects_model_edges.plan.toml',
-    'test/plans/feat/linear/faults.plan.toml',
     'test/plans/feat/linear/fvm_config.plan.toml',
     'test/plans/feat/linear/fvm_nvm_diff.plan.toml',
     'test/plans/feat/linear/jit_framed.plan.toml',

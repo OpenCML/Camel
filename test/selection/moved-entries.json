@@ -4195,6 +4195,853 @@
           "added": true,
           "plan": "test/plans/feat/consistency/comprehension.plan.toml",
           "why": "the slow layer keeps the large-round form of the direct-arms control that the fast-layer entry now reads at 120000 rounds: the same program at 1500000 rounds, at eight threads"
+        },
+        {
+          "old": "consistency.faults_optimized/fault.div_zero_top",
+          "new": "consistency.faults/opt.fault.div_zero_top",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.element_assigned_out_of_range",
+          "new": "consistency.faults/opt.fault.element_assigned_out_of_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.mod_zero_in_function",
+          "new": "consistency.faults/opt.fault.mod_zero_in_function",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.div_zero_in_arm",
+          "new": "consistency.faults/opt.fault.div_zero_in_arm",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.top_level",
+          "new": "consistency.faults/opt.fault.top_level",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_closure",
+          "new": "consistency.faults/opt.fault.in_closure",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_tail_round",
+          "new": "consistency.faults/opt.fault.in_tail_round",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_sync_call",
+          "new": "consistency.faults/opt.fault.in_sync_call",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.after_output",
+          "new": "consistency.faults/opt.fault.after_output",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_map",
+          "new": "consistency.faults/opt.fault.in_map",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_filter",
+          "new": "consistency.faults/opt.fault.in_filter",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_fold",
+          "new": "consistency.faults/opt.fault.in_fold",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_foreach",
+          "new": "consistency.faults/opt.fault.in_foreach",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_foreach_closure",
+          "new": "consistency.faults/opt.fault.in_foreach_closure",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_nested_map",
+          "new": "consistency.faults/opt.fault.in_nested_map",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.after_map_output",
+          "new": "consistency.faults/opt.fault.after_map_output",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_map_many",
+          "new": "consistency.faults/opt.fault.in_map_many",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.index_out_of_range",
+          "new": "consistency.faults/opt.fault.index_out_of_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.negative_index",
+          "new": "consistency.faults/opt.fault.negative_index",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.array_index_constant",
+          "new": "consistency.faults/opt.fault.array_index_constant",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.slice_out_of_range",
+          "new": "consistency.faults/opt.fault.slice_out_of_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.slice_negative_bound",
+          "new": "consistency.faults/opt.fault.slice_negative_bound",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.tuple_index_static",
+          "new": "consistency.faults/opt.fault.tuple_index_static",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.struct_field_static",
+          "new": "consistency.faults/opt.fault.struct_field_static",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.int_text_trailing",
+          "new": "consistency.faults/opt.fault.int_text_trailing",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.int_text_blank",
+          "new": "consistency.faults/opt.fault.int_text_blank",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.float_to_int_range",
+          "new": "consistency.faults/opt.fault.float_to_int_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.float_nan_to_int",
+          "new": "consistency.faults/opt.fault.float_nan_to_int",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.i32_out_of_range",
+          "new": "consistency.faults/opt.fault.i32_out_of_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.int_text_out_of_range",
+          "new": "consistency.faults/opt.fault.int_text_out_of_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.float_text_overflow",
+          "new": "consistency.faults/opt.fault.float_text_overflow",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.float_text_underflow",
+          "new": "consistency.faults/opt.fault.float_text_underflow",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.parse_int",
+          "new": "consistency.faults/opt.fault.parse_int",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.as_shape",
+          "new": "consistency.faults/opt.fault.as_shape",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_unused",
+          "new": "consistency.faults/opt.fault.in_unused",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.in_untaken_arm",
+          "new": "consistency.faults/opt.fault.in_untaken_arm",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/end.main_returns_code",
+          "new": "consistency.faults/opt.end.main_returns_code",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/end.exit_code",
+          "new": "consistency.faults/opt.end.exit_code",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/end.sleep_seconds",
+          "new": "consistency.faults/opt.end.sleep_seconds",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/end.error_reaches_main",
+          "new": "consistency.faults/opt.end.error_reaches_main",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.parallel_lowest_index",
+          "new": "consistency.faults/opt.fault.parallel_lowest_index",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/fault.head_empty",
+          "new": "consistency.faults/opt.fault.head_empty",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "consistency.faults_optimized/zip.shortest_ends",
+          "new": "consistency.faults/opt.zip.shortest_ends",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.index",
+          "new": "consistency.faults/stdlib.fault.index",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.index.opt",
+          "new": "consistency.faults/stdlib.fault.index.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.index_negative",
+          "new": "consistency.faults/stdlib.fault.index_negative",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.index_negative.opt",
+          "new": "consistency.faults/stdlib.fault.index_negative.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.index_empty",
+          "new": "consistency.faults/stdlib.fault.index_empty",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.index_empty.opt",
+          "new": "consistency.faults/stdlib.fault.index_empty.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.repeat_huge",
+          "new": "consistency.faults/stdlib.fault.repeat_huge",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.repeat_huge.opt",
+          "new": "consistency.faults/stdlib.fault.repeat_huge.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.index_char",
+          "new": "consistency.faults/stdlib.fault.index_char",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.shl_width",
+          "new": "consistency.faults/stdlib.fault.shl_width",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.shl_width.opt",
+          "new": "consistency.faults/stdlib.fault.shl_width.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.shr_negative",
+          "new": "consistency.faults/stdlib.fault.shr_negative",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.shr_negative.opt",
+          "new": "consistency.faults/stdlib.fault.shr_negative.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.shl_i32",
+          "new": "consistency.faults/stdlib.fault.shl_i32",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.shl_i32.opt",
+          "new": "consistency.faults/stdlib.fault.shl_i32.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.clamp_bounds",
+          "new": "consistency.faults/stdlib.fault.clamp_bounds",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.clamp_bounds.opt",
+          "new": "consistency.faults/stdlib.fault.clamp_bounds.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.clamp_nan",
+          "new": "consistency.faults/stdlib.fault.clamp_nan",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.clamp_nan.opt",
+          "new": "consistency.faults/stdlib.fault.clamp_nan.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.gcd_overflow",
+          "new": "consistency.faults/stdlib.fault.gcd_overflow",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.gcd_overflow.opt",
+          "new": "consistency.faults/stdlib.fault.gcd_overflow.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.lcm_overflow",
+          "new": "consistency.faults/stdlib.fault.lcm_overflow",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.lcm_overflow.opt",
+          "new": "consistency.faults/stdlib.fault.lcm_overflow.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.quantile_range",
+          "new": "consistency.faults/stdlib.fault.quantile_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.quantile_range.opt",
+          "new": "consistency.faults/stdlib.fault.quantile_range.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.variance_short",
+          "new": "consistency.faults/stdlib.fault.variance_short",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.variance_short.opt",
+          "new": "consistency.faults/stdlib.fault.variance_short.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.stdev_short",
+          "new": "consistency.faults/stdlib.fault.stdev_short",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.stdev_short.opt",
+          "new": "consistency.faults/stdlib.fault.stdev_short.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.median_empty",
+          "new": "consistency.faults/stdlib.fault.median_empty",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.median_empty.opt",
+          "new": "consistency.faults/stdlib.fault.median_empty.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.zip_with.shortest_ends",
+          "new": "consistency.faults/stdlib.zip_with.shortest_ends",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.zip_with.shortest_ends.opt",
+          "new": "consistency.faults/stdlib.zip_with.shortest_ends.opt",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.min_empty",
+          "new": "consistency.faults/stdlib.fault.min_empty",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.max_empty",
+          "new": "consistency.faults/stdlib.fault.max_empty",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.min_empty_string",
+          "new": "consistency.faults/stdlib.fault.min_empty_string",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.mean_empty",
+          "new": "consistency.faults/stdlib.fault.mean_empty",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.argmax_empty",
+          "new": "consistency.faults/stdlib.fault.argmax_empty",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.argmin_empty",
+          "new": "consistency.faults/stdlib.fault.argmin_empty",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "modules.stdlib_faults/stdlib.fault.chunks_zero",
+          "new": "consistency.faults/stdlib.fault.chunks_zero",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_by_zero_hot",
+          "new": "consistency.faults/divide_by_zero_hot",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/modulo_by_zero",
+          "new": "consistency.faults/modulo_by_zero",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/array_index_out_of_range",
+          "new": "consistency.faults/array_index_out_of_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/array_index_negative",
+          "new": "consistency.faults/array_index_negative",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_by_zero",
+          "new": "consistency.faults/divide_by_zero",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_by_zero.inline_jit",
+          "new": "consistency.faults/divide_by_zero.inline_jit",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_by_zero_hot.inline_jit",
+          "new": "consistency.faults/divide_by_zero_hot.inline_jit",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/modulo_by_zero.inline_jit",
+          "new": "consistency.faults/modulo_by_zero.inline_jit",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/array_index_out_of_range.inline_jit",
+          "new": "consistency.faults/array_index_out_of_range.inline_jit",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/array_index_negative.inline_jit",
+          "new": "consistency.faults/array_index_negative.inline_jit",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_by_zero.prl",
+          "new": "consistency.faults/divide_by_zero.prl",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/float_divide_by_zero_hot",
+          "new": "consistency.faults/float_divide_by_zero_hot",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/float_divide_by_zero_hot.prl",
+          "new": "consistency.faults/float_divide_by_zero_hot.prl",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/float_divide_by_zero_hot.inline_fvm",
+          "new": "consistency.faults/float_divide_by_zero_hot.inline_fvm",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/float_divide_by_zero_hot.inline_jit",
+          "new": "consistency.faults/float_divide_by_zero_hot.inline_jit",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/float_divide_by_zero_hot.jit_hot",
+          "new": "consistency.faults/float_divide_by_zero_hot.jit_hot",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_min_by_minus_one",
+          "new": "consistency.faults/divide_min_by_minus_one",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_min_by_minus_one.prl",
+          "new": "consistency.faults/divide_min_by_minus_one.prl",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_min_by_minus_one.inline_fvm",
+          "new": "consistency.faults/divide_min_by_minus_one.inline_fvm",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_min_by_minus_one.inline_jit",
+          "new": "consistency.faults/divide_min_by_minus_one.inline_jit",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/recursion_depth_hot.fvm",
+          "new": "consistency.faults/recursion_depth_hot.fvm",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/recursion_depth_hot.inline_fvm",
+          "new": "consistency.faults/recursion_depth_hot.inline_fvm",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/recursion_depth_hot.inline_jit",
+          "new": "consistency.faults/recursion_depth_hot.inline_jit",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_by_zero_hot.inline_jit.compiled",
+          "new": "consistency.faults/divide_by_zero_hot.inline_jit.compiled",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/recursion_depth_hot.inline_jit.compiled",
+          "new": "consistency.faults/recursion_depth_hot.inline_jit.compiled",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "derived": false
+        },
+        {
+          "old": "linear.faults/divide_by_zero.tf",
+          "new": "consistency.faults/divide_by_zero",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "linear.faults/divide_by_zero_hot.tf",
+          "new": "consistency.faults/divide_by_zero_hot",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "linear.faults/modulo_by_zero.tf",
+          "new": "consistency.faults/modulo_by_zero",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "linear.faults/array_index_out_of_range.tf",
+          "new": "consistency.faults/array_index_out_of_range",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "linear.faults/array_index_negative.tf",
+          "new": "consistency.faults/array_index_negative",
+          "plan": "test/plans/feat/consistency/faults.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "probe.refleak/probe.call_box.released",
+          "new": "para.core/call_box_gives_its_boxes_back",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "probe.refleak/probe.loop_outer_ref.released",
+          "new": "para.core/loop_exit_gives_its_box_back",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "probe.refleak/probe.loop_nested_outer_ref.released",
+          "new": "para.core/nested_loop_exit_gives_its_box_back_once",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "probe.refleak/probe.loop_nested_after.released",
+          "new": "para.core/box_read_after_nested_loops_gives_its_box_back",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "probe.refleak/probe.fill_carries.released",
+          "new": "para.core/closure_capture_gives_its_box_back",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "probe.refleak/probe.loop_fault_ref.gives_back",
+          "new": "para.core/loop_fault_gives_its_box_back",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "probe.refleak/probe.call_box_loop_outer.released",
+          "new": "para.core/call_box_before_loop_gives_its_box_back",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "probe.refleak/probe.box_of_a_round.released",
+          "new": "para.core/box_of_a_round_gives_each_box_back",
+          "plan": "test/plans/feat/para/core.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

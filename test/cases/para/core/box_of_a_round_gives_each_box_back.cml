@@ -1,0 +1,24 @@
+import state
+
+// A box a CALL makes inside each round of a loop, with the newest one kept in a cell and read after
+// the loop.
+//
+// Each round makes a new box and the cell holds the newest, which the read after the loop takes.
+// Four boxes exist in all -- one before the loop and one in each of its three rounds -- and every
+// one gives its count back: created=4, released=4, live=0, and the read after the loop prints 2.
+func escaped_box(i: int) => int& {
+    return state::ref(i)
+}
+
+func box_of_the_last_round() => int sync {
+    var last = escaped_box(0)
+    loop for i in 0 .. 3 do sync {
+        last = escaped_box(i)
+        i + 1
+    }
+    return state::get(last)
+}
+
+func main() sync {
+    println(box_of_the_last_round())
+}

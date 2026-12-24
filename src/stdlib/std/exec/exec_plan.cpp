@@ -2754,22 +2754,18 @@ void planValueUses(
 ///
 /// A value a CALL or a construction makes, whose hold has to be taken inside a loop's round, has a
 /// position before the loop that writes a row of it: the position is the loop's own (the paragraph
-/// above), so the shape is closed: `test/probe/refleak/call_box_loop_outer.cml` makes a box by a
-/// call *before* a loop, reads it on every round and by nothing after, and reads `created=1
-/// released=1 live=0` on nvm, fvm, jit and prl (`call_box.cml` covers the call *inside* a round,
+/// above), so the shape is closed:
+/// `test/cases/para/core/call_box_before_loop_gives_its_box_back.cml` makes a box by a call
+/// *before* a loop, reads it on every round and by nothing after, and reads `created=1 released=1
+/// live=0` on nvm, fvm, jit and prl
+/// (`test/cases/para/core/call_box_gives_its_boxes_back.cml` covers the call *inside* a round,
 /// `released=10 live=0`).
 ///
-/// What this function cannot answer, and what it leaves to the representation: a value a *round*
-/// makes and the graph keeps -- `last = escaped_box(i)` inside the round, read after the loop. That
-/// is one node for every round, so the plan has one hold for it and the two uses it can see (the
-/// LOOP's own read of the state, whose row runs when the loop leaves, and the read after), each of
-/// which runs once, while the run makes a box per round: `test/probe/refleak/box_of_a_round.cml`
-/// reads `created=4 released=2 live=2` on all four back ends, and the read after the loop is
-/// `state::get` on a box the count had already released. Keeping the value is not the fix either:
-/// it trades the double release for a leak of every round's box. Both are the same missing fact --
-/// a row naming "the value this node made last round" -- and a row is a node reference, so
-/// answering it is a per-round version of the value in the representation, not a change to this
-/// function. The probe asserts the right numbers and stays red until it is answered there.
+/// A value a *round* makes and the graph keeps -- `last = escaped_box(i)` inside the round, read
+/// after the loop -- is measured by `test/cases/para/core/box_of_a_round_gives_each_box_back.cml`:
+/// the four boxes (one before the loop and one in each of three rounds) each give their count back,
+/// reading `created=4 released=4 live=0` on nvm, fvm, jit and prl, and the read after the loop
+/// prints 2.
 std::optional<uint32_t> loopRepeatingOver(const ExecPlan &plan, size_t produced, size_t at) {
     std::optional<uint32_t> exit;
     for (const ExecLoop &loop : plan.loops) {

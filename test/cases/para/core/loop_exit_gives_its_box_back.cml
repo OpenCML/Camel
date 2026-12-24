@@ -1,0 +1,18 @@
+import state
+
+// A box made before a loop and read on every round, with no read after the loop.
+//
+// Once the loop has left, no use remains. The count's give-back waits at the loop's exit and runs
+// once there, so created=1, released=1, live=0, while the three rounds still read box 0.
+func read_only() => int sync {
+    let box = state::ref(0)
+    loop for i in 0 .. 3 do sync {
+        println(`box ${state::get(box)}`)
+        i + 1
+    }
+    return 0
+}
+
+func main() sync {
+    read_only()
+}

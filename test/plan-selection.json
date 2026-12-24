@@ -60,6 +60,11 @@
     ],
     "rules": [
         {
+            "comment": "The fault suite lives in feat/consistency: its linear and stdlib cases no longer mirror a plan file of their own. The ordinary test/cases directory rule still sends these cases to the plans that read every case (feat/parse/frontend) and to the directory their path mirrors; this rule adds the one merged faults plan that runs them.",
+            "paths": ["test/cases/linear/faults/", "test/cases/linear/runtime/divide_by_zero.cml", "test/cases/modules/stdlib/"],
+            "plans": [{ "plan": "feat/consistency/faults.plan.toml", "ownCases": true }]
+        },
+        {
             "comment": "The progen finding corpus is the seed corpus of the simplify plan and of the capacity plan, not of the progen plan itself.",
             "paths": ["test/cases/opt/progen/findings/"],
             "plans": ["feat/parse/frontend.plan.toml", "feat/opt/progen_simplify.plan.toml", "feat/mm/capacity.plan.toml"]
@@ -181,9 +186,9 @@
         },
 
         {
-            "comment": "The counted-box probes of test/probe/refleak (call_box.cml, fill_carries.cml; ad44fca33) and the mixed-parameter-resource probe beside them (test/probe/mixed_parameter_resources/README.md and repro.cpp). They are named as a file rule for the reason the test/cases/probe rule above gives -- a directory rule cannot reach a plan under test/plans/feat/probe from a case path -- and test/probe/refleak was the one directory in the tree that no rule named at all, which the self-test reported as a tracked file `--changed` can never run. The second probe has the same red: no plan reads those two files, and the plan beside it is the one that reads probes of this shape. The plan is `tier = \"debug\"`, so it is exempt from the reachability check and is never run by `--changed`; what the rule buys is that neither directory is an unowned file.",
-            "paths": ["test/probe/refleak/", "test/probe/mixed_parameter_resources/"],
-            "plans": ["feat/probe/refleak.plan.toml"]
+            "comment": "The mixed-parameter-resource probe under test/probe/mixed_parameter_resources (README.md and repro.cpp): a standalone C++ reproducer that no plan entry runs. The rule keeps the directory owned by naming the resources plan, whose subject is the resource signature and commit check it exercises; it is a file rule for the same reason as the test/cases/probe rule above -- a directory rule cannot reach a plan under test/plans/feat/modules from a case path.",
+            "paths": ["test/probe/mixed_parameter_resources/"],
+            "plans": ["feat/modules/resources.plan.toml"]
         },
         {
             "comment": "The front-end milestone probes of test/probe/gir-milestone: the three crashing programs and two controls that the front-end snapshot names with `--case`, and the README that records their known-crash matrix. Their `.cml` files are already selected by the every-file `.cml` rule (the AST record holds a row per file); this rule gives the README beside them an owner, so the directory is not a tracked class no rule reaches. A plan entry is not their reader: a program that crashes in the graph builder would fail any plan that runs it, and the snapshot separates an unparsed case from a graph without a plan entry.",
@@ -888,11 +893,6 @@
             "comment": "The host-array access probe (`feat/mm/host_array_access`): its case sits directly in test/cases/modules, and that directory is read by the `test/cases/` directory rule, which mirrors feat/ only as far as a directory that exists there -- test/cases/modules has no mirror, so the plan was selected by no case path and the self-test listed it as one `--changed` can never run. A file rule, not a new directory rule: a directory rule for test/cases/modules/ would replace the base rule on that path, and its `also` (feat/parse/frontend) with it. `ownCases` keeps the rule on the case it names.",
             "paths": ["test/cases/modules/host_array_access.cml"],
             "plans": [{ "plan": "feat/mm/host_array_access.plan.toml", "ownCases": true }]
-        },
-        {
-            "comment": "The measured-call probe (`probe/lease-width/lease_width`): its three entries run test/cases/runtime/timed/measured_call.cml, a path the `test/cases/` directory rule mirrors to test/plans/feat/runtime -- a directory under feat/, so a plan under probe/ can never be reached by it. Same shape and same reason as the rule above.",
-            "paths": ["test/cases/runtime/timed/measured_call.cml"],
-            "plans": [{ "plan": "probe/lease-width/lease_width.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The saturating-extract plan's benchmark case (`feat/opt/extract_after_saturate` runs benchmarks/classic/spectral_norm/main.cml from three entries and test/cases/modules/nn/svm.cml from three). benchmarks/classic had no rule at all -- the rest of benchmarks/ is the manual perf layer, as the rule-less allowlist says -- so no case path selected the plan. Its other case (nn/svm.cml) needs no rule: reachability asks for one case path that reaches the plan, and the `test/cases/` directory rule covers that side. `ownCases` keeps this rule from riding every program under benchmarks/classic/ into the plan.",

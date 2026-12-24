@@ -1,0 +1,15 @@
+import state
+
+// Ten boxes a call makes on the rounds of a list comprehension, each read once.
+//
+// The box a call makes is counted while the comprehension holds it; each read gives its count
+// back, so the ten boxes are all released before the program ends: created=10, released=10,
+// live=0.
+func escaped_box(i: int) => int& {
+    return state::ref(i)
+}
+
+func main() sync {
+    let values = [state::get(escaped_box(i)) for i in 0 .. 10]
+    println(len(values))
+}

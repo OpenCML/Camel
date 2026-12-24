@@ -44,8 +44,9 @@ void setShortRecordBytesForTest(size_t bytes) noexcept;
 /// space's floor under it. A block here has to describe itself once it is free -- a length and a
 /// next pointer -- so a block is at least one free block long. Without the floor an empty payload
 /// rounds to a single slot, which is half a free block: the allocation hands it out and the release
-/// cannot link it back. The checked build found that on all eight cases of `feat/probe/refleak`,
-/// each of which boxes a value, 8 of 8 aborting in the insert. The allocation, both releases and
+/// cannot link it back. The checked build found that on all eight counted-box cases under
+/// `test/cases/para/core`, each of which boxes a value, 8 of 8 aborting in the insert. The
+/// allocation, both releases and
 /// both walks go through this one function, so their numbers agree in every build.
 inline constexpr size_t kFreeBlockBytes = 2 * sizeof(slot_t);
 
