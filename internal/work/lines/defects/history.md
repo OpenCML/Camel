@@ -313,3 +313,5 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 
 ## 2026-12-25T03:47+08:00 关卡 C-1216-652（1224-35 批，abafa0cda5）
 - 枝 `lane/C-1216-652-defun-mentions` @`9d68ef11fd`（基 5fecb7d348；1 笔）。读数：`-Changed` 7444/4371/34/3039，`[NEW] 0`（348 表）、34 红全在 348 表、无 signal/timeout；`compile/rulesets`+`benchmarks.smoke` 125/73/0/52；guards/AST/traces/doc-links 0；merge-tree clean@81a9af4c56；两个新用例 `struct_field_entry.refused`/`_anon.refused` PASS；规则 29 零既有期望改动（新增用例+AST 行）；规则 30 三点（`BodyReach::openCallbackReach` 与 own 分离、检查与 origin 共读 `inferredOwnResources_`、旧的全清与 `unknownOnly` 启发式删除）。
+## 2026-12-25T04:05+08:00 D-1225-47 C-685 改派：不做数组重载，走真流切向；两段各自交
+- 不按名字认 last/fold 换到数组重载（用户自写收流函数换不了，等于给两个名字开特例）。**第一段（单独一笔先交，可进 349 之后任一批）**：`rewriteCall` 与反向 `visit` 遇参数是流的调用按常量跳过→改拒绝（原则 9.9 缺规则必须拒绝）：流元素能带梯度且够得到被求导值时，诊断点名该调用。**第二段**：流给切向——`T..` 切向=各位置切向排成的数组（有限长=前向走过的轮数）；`computeTangent` 与 `carriesGradient` 各加这一支；数组转流 `std:op/stream` 回传原样；流版 `last`、`fold` 规则写进规则表、与 `last_arr` 并排；循环体按轮收状态；`loop_residual` 三条在第二段转绿。**不做**：循环体里直接走流参数的函数（用户自写 reader）这次不做，走第一段诊断，另开 **C-696**。涉及文件超出 pullback/切向/规则表这几处再报。
