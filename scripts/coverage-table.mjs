@@ -36,35 +36,23 @@
  * rule deliberately excludes (`except`: the perf layer, the GC-stress plans, progen).
  *
  * The tree it reads
- *   Every tracked file, plus every untracked file git would add, minus the table itself. The table
- *   cannot contain itself, and a table generated before its commit must byte-for-byte match one
- *   generated after it: the file's identity does not change when it becomes tracked, so the same
- *   list of paths comes out either way.
- *
- * The inputs it pins
- *   No HEAD is recorded. A table that names the commit it was generated on can never be regenerated
- *   byte-identically from the commit that carries it -- HEAD moves when the table lands. Instead the
- *   three inputs that decide the rows are digests: the selection file, the tracked-file list, and
- *   every plan file's content. A later reader can tell whether the table still describes their tree
- *   without believing a hash that could not have been right.
- *
- * It never writes a plan. The only file it writes is the table (or the `--out` path).
+ *   Every tracked file, plus every untracked file git would add. The answer is computed from the tree
+ *   on every run and is not kept in the repository: it takes seconds, it changes with every plan and
+ *   every added file, and no program reads it. A file no rule covers is caught by the runner's
+ *   self-test, not by this script.
  *
  * Usage
- *   node scripts/coverage-table.mjs                write test/selection/coverage-table.json
- *   node scripts/coverage-table.mjs --check        rebuild and compare bytes, write nothing
- *   node scripts/coverage-table.mjs --print        the headline numbers and the widest rows
+ *   node scripts/coverage-table.mjs                the headline numbers and the widest rows
  *   node scripts/coverage-table.mjs --explain <path>
  *                                                  one file's selection, with the cases each plan
  *                                                  contributes (why the row is that wide)
  *   node scripts/coverage-table.mjs --tier <name>  the layer the counts are for (default fast)
  *   node scripts/coverage-table.mjs --help         this usage, and the tree it reads
- *   node scripts/coverage-table.mjs --out <path>   write somewhere else (a probe, not the record)
+ *   node scripts/coverage-table.mjs --out <path>   write every row to that file as JSON
  */
 
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 
@@ -79,8 +67,6 @@ import { loadPlans } from '../test/tools/run-tests.mjs'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.dirname(HERE)
 const PLANS_ROOT = path.join(ROOT, 'test', 'plans')
-const SELECTION_PATH = path.join(ROOT, 'test', 'plan-selection.json')
-const DEFAULT_OUT = path.join(ROOT, 'test', 'selection', 'coverage-table.json')
 const VERSION = 1
 const TIERS = ['fast', 'slow', 'milestone', 'all']
 
@@ -90,7 +76,7 @@ function die(why) {
 }
 
 function parseArgv(argv) {
-    const options = { tier: 'fast', out: DEFAULT_OUT, check: false, print: false, explain: null, quiet: false }
+    const options = { tier: 'fast', out: null, explain: null }
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]
         if (arg === '--tier' && i + 1 < argv.length) options.tier = argv[++i]
@@ -99,11 +85,8 @@ function parseArgv(argv) {
         else if (arg.startsWith('--out=')) options.out = path.resolve(arg.slice('--out='.length))
         else if (arg === '--explain' && i + 1 < argv.length) options.explain = argv[++i].replace(/\\/g, '/')
         else if (arg.startsWith('--explain=')) options.explain = arg.slice('--explain='.length).replace(/\\/g, '/')
-        else if (arg === '--check') options.check = true
-        else if (arg === '--print') options.print = true
-        else if (arg === '--quiet') options.quiet = true
         else if (arg === '--help' || arg === '-h') {
-            console.log(`usage: node scripts/coverage-table.mjs [--check | --print | --explain <path>] [--tier <name>] [--out <path>] [--quiet]`)
+            console.log(`usage: node scripts/coverage-table.mjs [--explain <path> | --out <path>] [--tier <name>]`)
             console.log(`coverage-table: ${treeLine()}`)
             process.exit(0)
         }
@@ -118,38 +101,30 @@ function rel(absolute) {
     return path.relative(ROOT, absolute).split(path.sep).join('/')
 }
 
-function sha256(text) {
-    return `sha256:${crypto.createHash('sha256').update(text).digest('hex')}`
-}
-
 function git(args) {
     return spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
 }
 
 /**
  * The tree this tool reads: the one the script file is in, whatever directory it was started from. A
- * table is about a tree, and a check run from another tree's directory would otherwise compare that
- * tree's files with this tree's record without saying so.
+ * run from another tree's directory would otherwise answer for this tree without saying so.
  */
 function treeLine() {
-    return `reads the tree at ${ROOT} (the one this script is in, not the current directory ${process.cwd()}), and its table at ${rel(DEFAULT_OUT)}`
+    return `reads the tree at ${ROOT} (the one this script is in, not the current directory ${process.cwd()})`
 }
 
 /**
  * Whether a file is a page no selection rule looks at: it sits under internal/ and neither a file rule,
- * a directory rule nor the self rule selects a plan for it. Such a file is not a row and not part of the
- * file list the table pins, so adding one (a note, a review, a collaboration page) leaves the table as
- * it was. A page under internal/ that a rule does select (plans, questions, tools, the
- * backlog) stays: a rule reads it, and so does the table.
+ * a directory rule nor the self rule selects a plan for it. Such a file is not a row.
+ * A page there that a rule does select is a row like any other file.
  */
 function isInertPage(file) {
     return file.startsWith('internal/') && plansForChanges([file]) === null
 }
 
 /**
- * The report and work-history pages: a change to one of them selects no test, so neither is in the file
- * list nor a row. The table then answers what a change reads and nothing else, and adding a page leaves
- * the table as it was.
+ * The report and work-history pages: a change to one of them selects no test, so neither is
+ * a row.
  */
 const RECORD_PREFIXES = ['internal/reports/', 'internal/work/']
 
@@ -247,7 +222,6 @@ function directoryOf(file) {
 
 function main() {
     const options = parseArgv(process.argv.slice(2))
-    const outRelative = rel(options.out)
 
     // The rule data the runner loaded, not a second parse of the file: `paths` and `except` are
     // what the runner matches with, so a rule added tomorrow is a row tomorrow.
@@ -255,7 +229,7 @@ function main() {
     const dirRules = loadDirectoryRules()
 
     const files = repositoryFiles()
-        .filter((file) => file !== outRelative && !isInertPage(file) && !isRecord(file))
+        .filter((file) => !isInertPage(file) && !isRecord(file))
         .sort()
     if (files.length === 0) die(`${rel(ROOT)} holds no file git would list`)
     const fileSet = new Set(files)
@@ -392,26 +366,12 @@ function main() {
         }))
         .sort((lhs, rhs) => rhs.files - lhs.files || lhs.group.localeCompare(rhs.group))
 
-    const planInput = fs
-        .readdirSync(PLANS_ROOT, { recursive: true, withFileTypes: true })
-        .filter((entry) => entry.isFile() && entry.name.endsWith('.plan.toml'))
-        .map((entry) => rel(path.join(entry.parentPath || entry.path, entry.name)))
-        .sort()
-        .map((plan) => `${plan}\t${sha256(fs.readFileSync(path.join(ROOT, plan), 'utf8'))}`)
-        .join('\n')
-
     const noneRows = rows.filter((row) => row.kind === 'none')
     const uncoveredRows = noneRows.filter((row) => !row.excluded)
     const table = {
         version: VERSION,
         tool: 'scripts/coverage-table.mjs',
         tier: options.tier,
-        inputs: {
-            selection: sha256(fs.readFileSync(SELECTION_PATH, 'utf8')),
-            files: sha256(files.join('\n')),
-            filesScope: 'every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/',
-            plans: sha256(planInput)
-        },
         totals: {
             files: files.length,
             rows: rows.length,
@@ -421,35 +381,27 @@ function main() {
             uncoveredRows: uncoveredRows.length,
             excludedRows: noneRows.length - uncoveredRows.length,
             uncoveredNotAllowlisted: uncoveredRows.filter((row) => !row.allowlisted).length,
-            planFiles: planInput.length === 0 ? 0 : planInput.split('\n').length,
+            planFiles: files.filter((file) => file.startsWith(`${rel(PLANS_ROOT)}/`) && file.endsWith('.plan.toml')).length,
             casesInLayer: layerCases
         },
         groups,
         rows
     }
 
-    const text = serialize(table)
-
     if (options.explain) return explain(options, rows, casesOf, layerCases, fileSet)
-    if (options.check) return check(text, options)
-    if (options.print) print(table)
-    if (!options.print) {
-        fs.mkdirSync(path.dirname(options.out), { recursive: true })
-        fs.writeFileSync(options.out, text)
-        if (!options.quiet) {
-            console.log(
-                `coverage-table: wrote ${rel(options.out)} -- ${table.totals.rows} row(s) ` +
-                    `(${table.totals.dirRows} dir, ${table.totals.fileRows} file, ${table.totals.noneRows} none), ` +
-                    `${table.totals.files} file(s), ${table.totals.casesInLayer} case(s) at --tier ${table.tier}`
-            )
-        }
-    }
+    if (!options.out) return print(table)
+    fs.mkdirSync(path.dirname(options.out), { recursive: true })
+    fs.writeFileSync(options.out, serialize(table))
+    console.log(
+        `coverage-table: wrote ${options.out} -- ${table.totals.rows} row(s) ` +
+            `(${table.totals.dirRows} dir, ${table.totals.fileRows} file, ${table.totals.noneRows} none), ` +
+            `${table.totals.files} file(s), ${table.totals.casesInLayer} case(s) at --tier ${table.tier}`
+    )
 }
 
 /**
- * The bytes of the table. Rows are one line each: a table read by a person and diffed by a gate
- * should not spend four lines on one row, and a stable key order means a regenerated table differs
- * only where a reading moved.
+ * The bytes of the table. Rows are one line each: a table read by a person
+ * should not spend four lines on one row, and a stable key order lets two trees' tables be compared.
  */
 function serialize(table) {
     const head = { ...table }
@@ -468,31 +420,6 @@ function serialize(table) {
     lines.push(...body)
     lines.push('}')
     return `${lines.join('\n')}\n`
-}
-
-function check(text, options) {
-    let current = null
-    try {
-        current = fs.readFileSync(options.out, 'utf8')
-    } catch (error) {
-        console.error(`coverage-table: cannot read ${rel(options.out)} (${error.code || error.message}): nothing to compare`)
-        process.exit(1)
-    }
-    const digest = sha256(text)
-    if (current === text) {
-        console.log(`coverage-table: identical ${digest} (${rel(options.out)}, --tier ${options.tier})`)
-        return
-    }
-    const before = current.split('\n')
-    const after = text.split('\n')
-    let line = 0
-    while (line < before.length && line < after.length && before[line] === after[line]) line++
-    console.error(`coverage-table: ${rel(options.out)} is not what this tree generates (${treeLine()})`)
-    console.error(`coverage-table: first difference at line ${line + 1}`)
-    console.error(`coverage-table:   recorded: ${(before[line] || '<end of file>').slice(0, 200)}`)
-    console.error(`coverage-table:   now:      ${(after[line] || '<end of file>').slice(0, 200)}`)
-    console.error(`coverage-table: regenerate with \`node scripts/coverage-table.mjs --tier ${options.tier}\``)
-    process.exit(1)
 }
 
 /** The longest common directory of a set of labels, so rows that answer one question read as one. */
@@ -563,7 +490,7 @@ function print(table) {
 }
 
 /**
- * One file's answer, with the cases each plan contributes: the table records the total, and the
+ * One file's answer, with the cases each plan contributes: a row carries the total, and the
  * decomposition is what says whether a rule points at a whole directory or at one plan.
  */
 function explain(options, rows, casesOf, layerCases, fileSet) {
@@ -589,7 +516,7 @@ function explain(options, rows, casesOf, layerCases, fileSet) {
             )
             return
         }
-        console.error(`coverage-table: no row of ${rel(options.out)} answers '${asked}'`)
+        console.error(`coverage-table: no row answers '${asked}'`)
         process.exit(1)
     }
     for (const row of matches) {

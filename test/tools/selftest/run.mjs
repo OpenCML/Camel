@@ -1191,7 +1191,7 @@ const RULELESS_ALLOWED = [
     },
     {
         match: /^test\/selection\//,
-        why: 'records of the selection itself (the coverage table, the map of moved plan entries); no plan reads them',
+        why: 'records of the selection itself (the map of moved plan entries, the ratio and load tables); no plan reads them',
     },
     {
         match: /^test\/cases\/opt\/progen\/(README\.md|findings\.json)$/,

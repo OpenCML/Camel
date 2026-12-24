@@ -363,7 +363,7 @@
             "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "feat/docs_headers.plan.toml", { "plan": "feat/compile/cpp_timed.plan.toml", "ownCases": true }, { "plan": "feat/modules/install_diag.plan.toml", "ownCases": true }, { "plan": "feat/opt/commit_fault_shapes.plan.toml", "ownCases": true }]
         },
         {
-            "comment": "The selection records (`test/selection/moved-entries.json` and the coverage table beside it) are read by the tools that answer which plan reads a moved file, so a change to one of them is read at the plans that run those tools: the self-checks and the smoke plan. Without this rule such a branch changed a file no rule reached, and `--changed` refused the empty selection instead of reading it.",
+            "comment": "The selection records (`test/selection/moved-entries.json` and the tables beside it) are read by the tools that answer which plan reads a moved file, so a change to one of them is read at the plans that run those tools: the self-checks and the smoke plan. Without this rule such a branch changed a file no rule reached, and `--changed` refused the empty selection instead of reading it.",
             "paths": ["test/selection/"],
             "plans": ["feat/tools/selfchecks.plan.toml", "smoke"]
         },        {

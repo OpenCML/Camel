@@ -26,12 +26,6 @@
             "inputs": ["src/parse/src/syntax/**", "src/parse/include/camel/parse/syntax/token_kinds.def", "scripts/context-keywords.mjs"]
         },
         {
-            "file": "test/selection/coverage-table.json",
-            "regenerate": "node scripts/coverage-table.mjs --tier fast",
-            "check": "node scripts/coverage-table.mjs --check",
-            "inputs": ["test/plans/**", "test/plan-selection.json"]
-        },
-        {
             "file": "docs/stdlib-reference.md",
             "regenerate": "node scripts/stdlib-reference.mjs --write",
             "check": "node scripts/stdlib-reference.mjs --verify-doc",
