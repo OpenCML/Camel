@@ -162,3 +162,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-25T03:38+08:00 C-547/C-550 旧枝存档并删（C-544 未覆盖；卡不关）
 - graph-fuse 核：C-544 `7cd4ddea20` 不是两笔修复祖先、origin/integration 也不含；C-547 只在 `lane/C-1216-547-on-544`@004515664ddb / `lane/C-1216-547-wrap-device-contract`@3551a9f70001（tiles `tree_transfer.h`+`module.cpp`，+26 行）；C-550 只在 `lane/C-1216-550-concat-arr-ownership`@d9d9adff4ca5（`struct.cpp` +4 行）。两卡按未覆盖留开；三枝无人做、落后 100+ 笔，暂存本地 tag `archive/lane/C-1216-547-*`、`archive/lane/C-1216-550-concat-arr-ownership` 后删本地枝（不碰远端）；内容在 tag/上列 sha；待 C-548/C-518 链落后派（refcount-default 线）。
+## 2026-12-25T03:42+08:00 旧枝存档并删：C-551、C-623（无人做、落后 100+ 笔）
+- `lane/C-1216-551-rewrite-ok-ownership`@415100b4c100（rewrite `module.cpp:2677` makeOkAt leak 1；卡 C-551 留开）→ tag `archive/lane/C-1216-551-rewrite-ok-ownership`，删本地枝；`lane/C-1216-623-vmap-batch`@e35bc84e9306（C-623 旧尝试；真修在 nvm-residual 的 C-566 重进枝 `lane/C-1216-566-vmap-reentry`@78b1197c85，未落）→ tag `archive/lane/C-1216-623-vmap-batch`，删本地枝；均无工作树占用，不碰远端。

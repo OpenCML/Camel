@@ -68,7 +68,7 @@ done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards
 [[card]]
 id = "C-1216-551"
 do = "`src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）：可失败结果经算子返回调用者；定 rewrite 算子边界上可失败结果的所有权"
-done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔D-1224-43 并入 C-1216-544 作废：C-544 未覆盖（12-25 核）；旧枝 d9d9adff4ca5 已存档 archive/lane/C-1216-550-concat-arr-ownership 并删；原定位 `src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）〕"
+done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔D-1224-43 并入 C-1216-544 作废：C-544 未覆盖（12-25 核）；旧枝 415100b4c100 已存档 archive/lane/C-1216-551-rewrite-ok-ownership 并删；原定位 `src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）〕"
 
 [[card]]
 id = "C-1216-601"
