@@ -61,3 +61,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **C-650 开**（tools）：每日清理工具（C-604 那个）加两条只增不删 git 维护（单线程）：`git commit-graph write --reachable --changed-paths`；packs>50 时 `git multi-pack-index write`；不 gc/repack/prune；记前后 for-each-ref 耗时。
 - C-634 关（--commit b3d41a7dae）。
 ## 2026-12-25T00:13+08:00 关卡 C-1216-660（e3d1af842a）：不用做：决策者已在 fsh-dev 改宽度（只 -Kind promote 到 16；合并位/车道仍 8；GPU 观测段最多 8），随 fsh-dev 快车道；本卡取消
+
+## 2026-12-25T00:57+08:00 关卡 C-1216-662（82ab8f72f1）：快车道落 82ab8f72f1（f1210f2390）：camel-remote 注释与 cdbe861dd9 行为一致；无行为改动；最小运行 host 收尾 exit 0；guards 0 above；自测过
+
+## 2026-12-25T00:57+08:00 关卡 C-1216-663（82ab8f72f1）：快车道落 82ab8f72f1（5f0641838c）：cpu_ms*4<=child_ms（原 *10）；规则 29 旧/新/依据在交回；waiting 例点名 PASS、busy 例为 345 既有环境红；guards/AST 0
