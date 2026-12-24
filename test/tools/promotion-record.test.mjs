@@ -26,9 +26,10 @@
  */
 import './git-env.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs';
+import { tempDir } from '../../scripts/lib/temp-dir.mjs';
+import { tempDirExitProbe } from '../../scripts/lib/temp-dir-probe.mjs';
 import { fileURLToPath } from 'node:url';
 import { copyWithImports } from './fixture-modules.mjs';
 
@@ -91,7 +92,7 @@ function write(dir, rel, text) {
 // with the modules it imports, so that the fixture runs the shipped script rather than dying on a
 // missing import.
 function buildFixture(record, options = {}) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promotion-record-'));
+    const dir = tempDir('promotion-record-');
     copyWithImports(treeRoot, dir, ['scripts/promotion-record.mjs', 'scripts/hooks/pre-push']);
     // A check that reads the sentence a refusal states would fail on a reworded one; a fixture that
     // rewords the sentence therefore says whether the check reads the words or the answer.
@@ -296,6 +297,11 @@ if (shell.reason) {
         refused.out,
     );
 }
+
+// A check that ends in an uncaught error is still a process exit: the temporary directory this
+// file created through `tempDir` must be gone as well.
+const failingChild = tempDirExitProbe({ fail: 'throw' });
+check('a failing child removes its temporary directory', failingChild.status === 1 && failingChild.removed, failingChild.out);
 
 const failed = checks.filter((one) => !one.holds);
 for (const one of failed) {

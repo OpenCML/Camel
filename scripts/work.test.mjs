@@ -14,9 +14,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 
 const tool = path.join(path.dirname(fileURLToPath(import.meta.url)), 'work.mjs')
@@ -60,7 +61,7 @@ function writeItem(root, id, fields, history) {
 }
 
 function fixture() {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'work-test-'))
+    const root = tempDir('work-test-')
     git(root, ['init', '-q', '-b', 'main'])
     const base = commit(root, 'base.txt', 'base\n', hoursBefore(100), 'base')
     // integration: base plus two commits; develop: base plus the first only.
@@ -251,7 +252,7 @@ test('new creates both files, then refuses the same id and malformed ids', () =>
 // submission repository, and carries a sentence with no path in it. One of each kind, so a case that
 // changes one of them cannot be read as a change in another.
 function checkFixture() {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'work-check-'))
+    const root = tempDir('work-check-')
     git(root, ['init', '-q', '-b', 'main'])
     fs.mkdirSync(path.join(root, 'docs', 'dir'), { recursive: true })
     commit(root, 'docs/a.md', 'a\n', hoursBefore(10), 'a doc')
@@ -315,4 +316,10 @@ test('--check refuses a branch that is not a local ref, and one named twice', ()
     assert.match(reading.out, /lane\/ok -- named twice/)
     dropItem('twice')
     assert.equal(run(checkRoot, ['--check']).status, 0)
+})
+
+test('a failing child removes its temporary directory', () => {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    assert.equal(probe.status, 1)
+    assert.equal(probe.removed, true)
 })

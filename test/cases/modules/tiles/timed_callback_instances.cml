@@ -1,0 +1,25 @@
+/**
+ * Two calls to `time::timed` in one program: one passes a pure callback and one passes a
+ * callback that prints. A function type without a clause is generic over resources, and the
+ * program's call fixes the callback's resources, so the two calls are two instances: the
+ * pure callback's label carries no console, the printing callback's label names console.
+ */
+
+import { timed } from time
+
+func pure_callback(x: int) => int {
+    return x + 1
+}
+
+func console_callback(x: int) => int {
+    println(x)
+    return x + 2
+}
+
+func main() => int {
+    let (pure, _) = timed(pure_callback, 1)
+    let (written, _) = timed(console_callback, 2)
+    println(pure)
+    println(written)
+    return 0
+}

@@ -11,9 +11,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { tempDir } from '../../scripts/lib/temp-dir.mjs'
+import { tempDirExitProbe } from '../../scripts/lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts')
@@ -45,7 +46,7 @@ async function runGuards(args) {
 }
 
 function tree(files) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guards-'))
+    const root = tempDir('guards-')
     for (const [name, text] of Object.entries(files)) {
         const full = path.join(root, name)
         fs.mkdirSync(path.dirname(full), { recursive: true })
@@ -284,4 +285,10 @@ test('the internal tree is counted by its files and its lines of text', async ()
     // Three files under the internal tree, two of them text: the binary is a file and no lines, and the
     // page outside that tree is neither.
     assert.deepEqual(measure(root), { files: 3, lines: 4, binary: 1 })
+})
+
+test('a failing child removes its temporary directory', () => {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    assert.equal(probe.status, 1)
+    assert.equal(probe.removed, true)
 })
