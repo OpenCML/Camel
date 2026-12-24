@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -538,14 +539,24 @@ inline camel::runtime::GCGraph *getFuncExtraRuntimeGraph(const BytecodeHeader *b
 // bytecode it already holds. What it must not do is ask the graph's version state, which is a read
 // of the plan from the fact store and a locked table, on every call: a workload that calls once
 // per iteration paid that three times per call.
+//
+// Two threads can share one set of bytecodes (`std::prl` runs one image on many threads), and one
+// of them compiles a graph while the other calls through its bytecode: both words are therefore
+// read and written as atomics. The shape is published before the entry, each with release, and a
+// reader loads the entry with acquire before it reads the shape, so a reader sees either the old
+// bytecode (no entry: the interpreter runs the call) or the new one (entry and shape together:
+// the compiled code runs it).
 inline constexpr uint64_t kFuncExtraFramedBit = 1ull << 63;
 
 inline bool getFuncExtraFramed(const BytecodeHeader *bc) {
-    return (*bc->directCallExtraFlags() & kFuncExtraFramedBit) != 0;
+    return (std::atomic_ref<uint64_t>(const_cast<uint64_t &>(*bc->directCallExtraFlags()))
+                .load(std::memory_order_acquire) &
+            kFuncExtraFramedBit) != 0;
 }
 inline void setFuncExtraFramed(BytecodeHeader *bc, bool framed) {
-    uint64_t &word = *bc->directCallExtraFlags();
-    word           = framed ? (word | kFuncExtraFramedBit) : (word & ~kFuncExtraFramedBit);
+    uint64_t &word     = *bc->directCallExtraFlags();
+    const uint64_t set = framed ? (word | kFuncExtraFramedBit) : (word & ~kFuncExtraFramedBit);
+    std::atomic_ref<uint64_t>(word).store(set, std::memory_order_release);
 }
 #endif
 
@@ -566,9 +577,14 @@ constexpr uint64_t kFuncExtraCountMask     = (1ull << 32) - 1;
 constexpr uint64_t kFuncExtraTargetPcShift = 32;
 constexpr uint64_t kFuncExtraTargetPcMask  = 0xFFFFFFFFull;
 
+// The target and the count share one word. The count is taken with a relaxed atomic add (a bump
+// and its saturated form), because two threads of one program (`std::prl`, with the JIT's direct
+// calls) can count the same call site at once, and a lost or torn count would take the tier rule
+// the wrong way.
 inline size_t getFuncExtraTargetPc(const BytecodeHeader *bc) {
-    return static_cast<size_t>(
-        (*bc->directCallExtra2() >> kFuncExtraTargetPcShift) & kFuncExtraTargetPcMask);
+    const uint64_t word = std::atomic_ref<uint64_t>(const_cast<uint64_t &>(*bc->directCallExtra2()))
+                              .load(std::memory_order_relaxed);
+    return static_cast<size_t>((word >> kFuncExtraTargetPcShift) & kFuncExtraTargetPcMask);
 }
 inline void setFuncExtraTargetPc(BytecodeHeader *bc, size_t targetPc) {
     if (targetPc > kFuncExtraTargetPcMask) {
@@ -579,28 +595,43 @@ inline void setFuncExtraTargetPc(BytecodeHeader *bc, size_t targetPc) {
                 targetPc,
                 kFuncExtraTargetPcMask));
     }
-    const uint64_t count    = *bc->directCallExtra2() & kFuncExtraCountMask;
-    *bc->directCallExtra2() = (static_cast<uint64_t>(targetPc) << kFuncExtraTargetPcShift) | count;
+    auto word            = std::atomic_ref<uint64_t>(*bc->directCallExtra2());
+    const uint64_t count = word.load(std::memory_order_relaxed) & kFuncExtraCountMask;
+    word.store(
+        (static_cast<uint64_t>(targetPc) << kFuncExtraTargetPcShift) | count,
+        std::memory_order_relaxed);
 }
 inline uint32_t incFuncExtraCount(BytecodeHeader *bc) {
-    const uint64_t targetPc = *bc->directCallExtra2() & ~kFuncExtraCountMask;
-    uint64_t count          = *bc->directCallExtra2() & kFuncExtraCountMask;
-    if (count < static_cast<uint64_t>(std::numeric_limits<uint32_t>::max())) {
-        ++count;
+    constexpr uint64_t kMaxCount = std::numeric_limits<uint32_t>::max();
+    auto word                    = std::atomic_ref<uint64_t>(*bc->directCallExtra2());
+    uint64_t raw                 = word.load(std::memory_order_relaxed);
+    for (;;) {
+        const uint64_t count = raw & kFuncExtraCountMask;
+        // The count is the low half: incrementing it never carries into the target while it is
+        // below the maximum, and a saturated count is left where it is.
+        const uint64_t next = count < kMaxCount ? raw + 1 : raw;
+        if (word.compare_exchange_weak(raw, next, std::memory_order_relaxed)) {
+            return static_cast<uint32_t>(next & kFuncExtraCountMask);
+        }
     }
-    *bc->directCallExtra2() = targetPc | count;
-    return static_cast<uint32_t>(count);
 }
 
 #if defined(ENABLE_FASTVM_JIT) && ENABLE_FASTVM_JIT
+// The entry word is published by the compile that made the code and read by the call sites of the
+// bytecode image, on any thread that runs it: the shape is written first (`setFuncExtraFramed`)
+// and the entry second, each with release, and the entry is loaded with acquire.
 inline void *getFuncExtraFn(BytecodeHeader *bc) {
-    return reinterpret_cast<void *>(*bc->directCallExtra3());
+    return reinterpret_cast<void *>(
+        std::atomic_ref<uint64_t>(*bc->directCallExtra3()).load(std::memory_order_acquire));
 }
 inline void *getFuncExtraFn(const BytecodeHeader *bc) {
-    return reinterpret_cast<void *>(*bc->directCallExtra3());
+    return reinterpret_cast<void *>(
+        std::atomic_ref<uint64_t>(const_cast<uint64_t &>(*bc->directCallExtra3()))
+            .load(std::memory_order_acquire));
 }
 inline void setFuncExtraFn(BytecodeHeader *bc, void *fn) {
-    *bc->directCallExtra3() = reinterpret_cast<uint64_t>(fn);
+    std::atomic_ref<uint64_t>(*bc->directCallExtra3())
+        .store(reinterpret_cast<uint64_t>(fn), std::memory_order_release);
 }
 #endif
 

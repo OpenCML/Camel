@@ -42,6 +42,11 @@ struct JitContext {
     // The JIT's inline count rows add to this counter. A profile build points it at the running
     // thread's `jitInlineRc`; a Release build leaves it null and emits no access to it.
     uint64_t *inlineRcCounter = nullptr;
+    // The address of the frame pool's top (`ctx::FramePool::topAddr`) of the thread that runs this
+    // code: the pool the code's frames are taken from. The driver sets it for the run it enters,
+    // and the entry wrapper reads it here, so code compiled once runs on whichever thread enters
+    // it. Kept in rbx while the code runs.
+    void *poolTop = nullptr;
     // The exception a helper caught (faultKind == PendingException), for the driver to throw.
     std::exception_ptr pending;
 };
@@ -53,6 +58,7 @@ static_assert(offsetof(JitContext, stackLimit) == x64::kJitCtxStackLimitOffset);
 static_assert(offsetof(JitContext, depthBudget) == x64::kJitCtxDepthBudgetOffset);
 static_assert(offsetof(JitContext, faultKind) == x64::kJitCtxFaultKindOffset);
 static_assert(offsetof(JitContext, faultPc) == x64::kJitCtxFaultPcOffset);
+static_assert(offsetof(JitContext, poolTop) == x64::kJitCtxPoolTopOffset);
 
 } // namespace camel::jit
 

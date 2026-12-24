@@ -1125,7 +1125,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // the internal JIT convention:
     //   rdi = current frame dynamic area
     //   rsi = JitContext*
-    //   rbx = &FramePool::top_
+    //   rbx = &FramePool::top_, read from the context by the wrapper (the thread that enters)
     // Keeping the body prologue-free is what makes direct JIT-to-JIT calls cheap.
 
     for (size_t pc = entryPc; pc < pcEnd;) {
@@ -2167,7 +2167,6 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     size_t faultExitOffset = 0;
 #if defined(_WIN32) || defined(_WIN64)
     {
-        uint64_t poolAddr  = unit.poolTopAddr ? reinterpret_cast<uint64_t>(unit.poolTopAddr) : 0;
         uint64_t graphAddr = reinterpret_cast<uint64_t>(unit.runtimeGraph);
         // push rdi; push rsi; push rbx; push r12  (4 pushes → RSP 8→0→8→0→8 mod 16)
         // 4 pushes gives correct Win64 alignment: body RSP ≡ 0 (mod 16) after wrapper's call.
@@ -2185,11 +2184,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         code.insert(
             code.end(),
             {0x4C, 0x8B, 0x7E, static_cast<uint8_t>(x64::kJitCtxDepthBudgetOffset)});
-        // mov rbx, imm64(poolTopAddr)  — cached &FramePool::top_
-        code.push_back(0x48);
-        code.push_back(0xBB);
-        for (int b = 0; b < 8; ++b)
-            code.push_back(static_cast<uint8_t>((poolAddr >> (b * 8)) & 0xFF));
+        // mov rbx, [rsi + poolTop]  — the executing thread's &FramePool::top_, from the context
+        code.insert(
+            code.end(),
+            {0x48, 0x8B, 0x5E, static_cast<uint8_t>(x64::kJitCtxPoolTopOffset)});
         // mov r12, imm64(graphAddr)  — cached current Graph* for fast frame acquire
         code.push_back(0x49);
         code.push_back(0xBC);
@@ -2231,7 +2229,6 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // System V AMD64: slot_t * in rdi, void *ctx in rsi (same as JIT body convention).
     // r13 keeps a stable copy of jitCtx because helper calls are free to clobber rsi under SysV.
     {
-        uint64_t poolAddr  = unit.poolTopAddr ? reinterpret_cast<uint64_t>(unit.poolTopAddr) : 0;
         uint64_t graphAddr = reinterpret_cast<uint64_t>(unit.runtimeGraph);
         code.push_back(0x53);                        // push rbx (callee-saved)
         code.insert(code.end(), {0x41, 0x54});       // push r12
@@ -2243,11 +2240,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         code.insert(
             code.end(),
             {0x4C, 0x8B, 0x7E, static_cast<uint8_t>(x64::kJitCtxDepthBudgetOffset)});
-        // mov rbx, imm64(poolTopAddr)
-        code.push_back(0x48);
-        code.push_back(0xBB);
-        for (int b = 0; b < 8; ++b)
-            code.push_back(static_cast<uint8_t>((poolAddr >> (b * 8)) & 0xFF));
+        // mov rbx, [rsi + poolTop]  — the executing thread's &FramePool::top_, from the context
+        code.insert(
+            code.end(),
+            {0x48, 0x8B, 0x5E, static_cast<uint8_t>(x64::kJitCtxPoolTopOffset)});
         // mov r12, imm64(graphAddr)
         code.push_back(0x49);
         code.push_back(0xBC);
