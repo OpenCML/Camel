@@ -28,8 +28,9 @@ after = ["C-1216-582"]
 
 [[card]]
 id = "C-1216-584"
-do = "P4/P5 速度（工作站统一读，不在构建机量）：L426 全表、fib -t16≥6、merge_sort≥2、mc_pi≥2.23、asian_mc≥4.05、map_heavy T_S/T_P≥8、merge_sort 1e8≥5× fvm -t1、map_light -t1≤1.10、各段成本与三类时间；C-444 只单线程、-t16 现 0.59–0.63（C-461 锁修中）。"
-done = "上述各格在工作站读一次报数；不达标定根因（C-461 后复读）；读数落 history。"
+do = "P4/P5 速度（工作站统一读，等 C-461 落地后读一次、不提前读）：L426 全表、fib -t16≥6、merge_sort≥2、mc_pi≥2.23、asian_mc≥4.05、map_heavy T_S/T_P≥8、merge_sort 1e8≥5× fvm -t1、map_light -t1≤1.10、各段成本与三类时间。"
+done = "上述各格在工作站读一次报数；不达标定根因；读数落 history。"
+after = ["C-1216-461"]
 
 [[card]]
 id = "C-1216-585"
@@ -40,6 +41,7 @@ done = "TSan 下 para 组与 std::prl 用例跑完 0 报告（给 run 原文）�
 id = "C-1216-586"
 do = "P4 L430：每线程报做自己的/帮别人的/停着的时间与 CPU 时间（现 `[prl] threads:` 只有 busy_ms/idle_ms），并给 `-t16` merge_sort 的 CPU ≤1.1×(own+help) 读数。"
 done = "三种时间与 CPU 逐线程报出；merge_sort -t16 满足 ≤1.1×(own+help) 或给出根因。"
+after = ["C-1216-461"]
 
 [[card]]
 id = "C-1216-587"
@@ -55,3 +57,8 @@ done = "上述用例加 -t16 条目并全绿；fault-order -t4×20 同最小下�
 id = "C-1216-589"
 do = "P5 L443：可切 LOOP 的执行用例——结果按下标、运行期被拿走次数非零（现只有 `fork_points_loop_bodies` 的 plan_print 断言 can_split=1）。"
 done = "可切 LOOP 运行用例：结果按下标、被拿走计数非零（profile）；读数落 history。"
+
+[[card]]
+id = "C-1216-461"
+do = "工作池交接不经共享锁（D-1223-17 七条）：七条已随 637a783d23 落，后续刀已落（C-465、233cdc2354、ec172abc8ffc）。剩 D-1223-29 的 t2 CPU 1.40/1.42× 后续刀：按 06:19 采样 top2=callBorrowed+faultSkipAtPc、fork 共享元数据/帧池 42–52% 定改法，先报决策者过目。"
+done = "t2 CPU ≤1.2× 或未达根因；-t2 起各档墙钟不退、t1 不变慢；-t1/2/4/8/16 墙钟+CPU 全报；TSan 绿；changed 对当时红表 new=0；guards/AST/traces"
