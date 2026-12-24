@@ -9682,16 +9682,19 @@ An `atomic` block locks the resources it touches, and the compiler reads them fr
 **Example** (`test/cases/effects/err_atomic_unknown_footprint.cml`, run as `camel test/cases/effects/err_atomic_unknown_footprint.cml`)
 
 ```camel
-func run_twice(f: (x: int) => int) => int? {
+type Holder = { f: (x: int) => int }
+
+func run_twice(holder: Holder) => int? {
     (each for round in [0]->stream do atomic {
-        f(1) + f(2)
+        holder.f(1) + holder.f(2)
     })->first
 }
 
 func main() {
-    println(run_twice(func (x: int) => int {
+    let holder: Holder = { f: func (x: int) => int {
         x * 2
-    }))
+    } }
+    println(run_twice(holder))
 }
 ```
 
