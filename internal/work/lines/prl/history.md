@@ -136,3 +136,6 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 2026-12-25T03:44+08:00 关卡 C-1216-580（1224-34 批，ba66c1d068）
 - 枝 `lane/C-1216-580-prl-jit` @`00516d5d085a9071021c65f55442feba3f9b287d`（基 89823fe355；3 笔 0ac06e59f6/ff77407d7f/00516d5d08）。读数：jit 快层 7 份点名计划全后端 `total 46 / pass 44 / fail 0 / skip 2` reds 0（run 20261225_031149_13660_nwwi，基线 C-579 的 37/35/0/2）；新 para jit 四条 4/4 PASS（run …_iglo）；AST 0 stale（run …_muvy）；guards/traces/doc-links 0；规则 29 无既有 expect 改动，只 desc/后端表（+prl_jit）与新增用例；规则 30 不适用；全层未跑（rule 27）速度读数留 C-584。
 ## 2026-12-25T03:38+08:00 关卡 C-1216-580（ba66c1d068）：prl jit=true: 7 jit fast plans 46/44/0/2 reds 0; new para jit 4/4; AST 0 stale; guards/traces 0; rule 29 only desc/backend table + new tests; -Changed not required (no autodiff/transforms); speed readings leave to C-584
+
+## 2026-12-25T03:42+08:00 C-461 结论（D-1225-46 三）：不并 C-518
+- graph-fuse 核：C-518 只动 GC/引用计数（gen.cpp/base.h/release.cpp/program.cpp + ref 测试），与 C-461 的 t2 CPU 工作池无依赖、无补丁要求它；**不并进 C-518**。C-461 旧尖 41718ea69b 已被 lane-prl-each 接手换底重做（现 `lane/C-1216-461-t2-cpu` 在 prl-each 树、新尖待交回），今天内交回；交不回则存档关。
