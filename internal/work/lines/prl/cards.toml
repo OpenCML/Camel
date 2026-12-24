@@ -47,3 +47,9 @@ id = "C-1216-620"
 do = "src/stdlib/std/fvm/version_state.cpp 的 jitCompileMutex() 是进程级静态锁，两个互不相干的 Context 编译会互相等（D-1224-129 一）。锁改归拥有代码页、页表与后端成员的那个对象；同文件 engineStateFillMutex 归版本自己或 Context。"
 done = "fvm 目录不再有进程级可写静态量；若后端代码页确为进程共用，写明哪个成员、为什么；guards/AST/traces；读数。"
 after = ["C-1216-585"]
+
+[[card]]
+id = "C-1216-627"
+do = "D-1224-140 的 ASan 那遍（C-600 合入后单留，不随 C-600 关卡消失）：`autodiff.batch_norm_train_both_legs.prl` 在 prl 上 ASan 构建跑 `-t4`/`-t8` 各 20 次，C-600 枝与集成尖各一遍，报第一条 UAF 的写/释放/分配三段栈。"
+done = "两树各 20×2 跑完、报原文（首条 UAF 三段栈或各 0/40）；真崩按栈单开卡；348 未再现只是偶发、不重跑碰运气。"
+after = ["C-1216-600"]
