@@ -24,6 +24,7 @@ import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { gitBash } from '../../scripts/lib/git-bash.mjs'
 import { crashBacktraceFromStderr, crashSignalOf, withCoresEnabled } from './crash-backtrace.mjs'
 
 const here = path.dirname(url.fileURLToPath(import.meta.url))
@@ -91,7 +92,7 @@ function runSearch(world, options) {
         'echo "VERIFY=$verify_dir"',
         'printf "SEARCHED<<\\n%s>>\\n" "$install_searched"',
     ].join('\n')
-    const done = spawnSync('bash', ['-s'], { input: script, encoding: 'utf8', timeout: 60000 })
+    const done = spawnSync(gitBash(), ['-s'], { input: script, encoding: 'utf8', timeout: 60000 })
     assert.equal(done.status, 0, `the search section failed:\n${done.stderr}`)
     const out = done.stdout
     return {
@@ -187,7 +188,7 @@ assert.match(launch.args[1], /ulimit -S -c unlimited/)
 {
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-nogdb-'))
     const helper = posix(path.join(root, 'scripts', 'host-core-backtrace.sh'))
-    const done = spawnSync('bash', ['-c', 'B=$(command -v bash); PATH="$1" "$B" "$2" /x/camel 0', '_', posix(empty), helper], {
+    const done = spawnSync(gitBash(), ['-c', 'B=$(command -v bash); PATH="$1" "$B" "$2" /x/camel 0', '_', posix(empty), helper], {
         encoding: 'utf8',
         timeout: 30000,
     })

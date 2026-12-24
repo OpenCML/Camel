@@ -24,6 +24,7 @@ import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { gitBash } from '../../scripts/lib/git-bash.mjs'
 
 const here = path.dirname(url.fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..', '..')
@@ -76,10 +77,13 @@ function runUnderStrictShell(section, name) {
         'name=clock-test',
         'verifyTag=latest',
         'code=0',
+        // The locks and the kept copies are the slot tool's own subject; here it answers yes.
+        'install_lock_tool=/dev/null',
+        'retain_key=clock-test',
     ].join('\n')
     // On stdin: a Windows path handed to bash arrives as `D:Temp...`, and the section has no file
     // to be read from anyway -- on the host it is a script bash is given whole.
-    const done = spawnSync('bash', ['-s'], {
+    const done = spawnSync(gitBash(), ['-s'], {
         input: `${preamble}\n${section}\necho "SECTION_DONE"\n`,
         encoding: 'utf8',
         timeout: 120000,
