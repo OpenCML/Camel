@@ -9,11 +9,6 @@ do = "C-617 续：defunctionalize 的 mentionsFamily 与 mentions 近同段、�
 done = "合一处、去深度上限；新用例绿；-Changed new=0；guards/AST/traces；规则 30。"
 
 [[card]]
-id = "C-1216-664"
-do = "onnx 导出：循环动态 trip count/loaded weights 的可变长数组按 ONNX sequence 导出（task-383），使两条 entry 的 worst 行出现。条目：ort_loop_values_dynamic、ort_loop_loaded_weights。"
-done = "上述条目打印 worst 行并转绿、known_fail 摘除即关卡。"
-
-[[card]]
 id = "C-1216-667"
 do = "nested/transforms：补 transpose 函数值规则，6 条转绿。条目：nested.nest_square、nest_cube、nest_quartic、compositions.nested_grad_min、nested_grad_through_a_binding、compositions.hessian_of_a_quadratic"
 done = "上述 6 条转绿并摘除 known_fail 即关卡。"
