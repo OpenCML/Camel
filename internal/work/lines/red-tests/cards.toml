@@ -34,11 +34,6 @@ do = "旧期望行转产品阻断：cc_backward_export.ort 旧 loop 值已正（
 done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-602"
-do = "基红 `9d7153` 慢层：`perf.mm.gc_collections` 6 条 `std::coll/map_put` 对 `Map<string,int[]>` 无匹配；`perf.collections_fuzz` 4 条 `as Map<int,int[]>` 转换失败；fvm 同红；非 C-544；343/344 快层不含。"
-done = "定因（前端对 Map/数组值类型的匹配与转换）并修或归现有卡；该 10 条回绿或按规则 29 说明；changed 对当时红表 new=0；guards/AST。"
-
-[[card]]
 id = "C-1216-638"
 do = "nofallback.loop_is_a_segment：期望 1 region、无 control_edge，实际 regions:[]、excluded 含 node 8 unsupported_loop_form、node 12 unsupported_operator；loop 未成 segment。查是 segment 功能缺口还是期望过期。"
 done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"

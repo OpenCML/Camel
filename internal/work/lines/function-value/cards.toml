@@ -18,13 +18,6 @@ after = ["C-1216-563"]
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-567"
-do = "函数值 S5f：`RunPrograms`/`RunScope`/`NodeWalk`/`Frame`/`FunctionInvoker` 收闭包；fvm/nvm/jit 取 program 的入口改闭包（删 `programs_.of` 回退、jit 判空）；`std/exec` note 记闭包"
-done = "fvm 5 + nvm 6 + jit 2 + exec 1 点落尖；运行入口按 program 取源 0 新命中；changed 对 343 表 new=0"
-after = ["C-1216-564"]
-page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
 id = "C-1216-568"
 do = "函数值 S5 收尾：`func.h` 里没有 Program 指针与图编号；`Function::program()` 消费点 0；`Function::equals` 在 runtime 层"
 done = "全树函数值 `->program()` 0 命中；`func.h` 无 Program 指针/图编号；changed 对 343 表 new=0"
