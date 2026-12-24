@@ -200,3 +200,17 @@ envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 expect_stdout_exact = "TILES_CENSUS ops=4 device=4 gap=0\nTILES_CENSUS_DEVICE tensor:add\nTILES_CENSUS_DEVICE tensor:multiply\nTILES_CENSUS_DEVICE tensor:relu\nTILES_CENSUS_DEVICE tensor:sum\nsubject\n"
 expect_output_not_contains = ["PassInternalError", "internal error"]
+
+# A pass call returns a function value of the same type. The pass here returns a closure of its
+# own, capturing a value it computed while it ran (`add = offset()` = 5) and returning `x + add`;
+# the subject it is applied to has a capture of its own (`k = 100`). A result that names another
+# function graph keeps its own captures: the answer is `x + 5` (so `g(1)` is 6), not a copy of the
+# subject's closure rebound to the lambda's graph (that copy would answer 101).
+[[tests]]
+name = "value.pass_returning_a_captured_closure_keeps_its_own_captures"
+desc = "A pass called as a value returns a closure of its own, capturing a runtime value `add = offset()` (5) it computed while running; the subject it is applied to captures `k = 100`. The result names another function graph and a closure of its own, so the caller's closure is not copied onto it: `g(1)` is 6, not the 101 a rebound caller closure would answer."
+case = "../../../cases/modules/pass_as_value/captured_closure.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "6\n"
+expect_output_not_contains = ["PassInternalError", "internal error"]

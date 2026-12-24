@@ -1,0 +1,11 @@
+import { is_function } from types
+
+// A pass returns another function of the type it was given: the function is a lambda of the same
+// type, not the function value the pipeline handed in. The pipeline runs the returned function, so
+// what it prints is the lambda's line, not the line of the program the pass was applied to.
+export func another::<F>(f: F) => F! when is_function::<F>() sync {
+    return func () => int sync {
+        println(314)
+        314
+    }
+}

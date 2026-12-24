@@ -279,9 +279,9 @@ class CamelPassApplier final : public GraphIRPass {
             failWithErrorValue(result);
             return nullptr;
         }
-        // The function value the pass handed back is the result: the root function it was given,
-        // transformed, carrying the program and the environment table of the result. The pass
-        // layer no longer reaches into it for a program; the value itself is handed on.
+        // The function value the pass handed back is the result: any function of the type it was
+        // given, carrying its own program, graph, environment table and captures. The pass layer
+        // no longer reaches into it for a program; the value itself is handed on.
         auto *function = camel::core::rtdata::fromSlot<::Function *>(
             camel::core::rtdata::falliblePayload(result));
         if (function == nullptr || function->graph() == nullptr) {
@@ -289,8 +289,7 @@ class CamelPassApplier final : public GraphIRPass {
                 camel::core::rtdata::makeErrorAt(
                     std::source_location::current(),
                     "GraphInvalid",
-                    "the function a pass returns must be the root function it was given, "
-                    "transformed",
+                    "the function a pass returns must be a function value with a graph",
                     "<" + module_ + "::" + function_ + ">"));
             return nullptr;
         }
