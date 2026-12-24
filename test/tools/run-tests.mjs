@@ -8376,8 +8376,12 @@ async function main() {
     // The libraries of the install this run measures, compiled once before the first case starts
     // (`preflightLibraries`). A library that does not compile is a red of the run, said here with its
     // first diagnostic and carried into the summary below; the cases it reaches then say `未跑` under
-    // their own lines instead of failing one by one, so one broken library reads as one red.
-    const libraryPreflight = options.selectionEmpty ? { reds: [], files: 0, ms: 0 } : preflightLibraries(options)
+    // their own lines instead of failing one by one, so one broken library reads as one red. A nested
+    // scratch run started by a case (`CAMEL_TEST_SKIP_LIBRARY_PREFLIGHT=1`) has already had the same
+    // install preflighted by the run around it, and imports nothing that the probes would catch.
+    const skipLibraryPreflight = process.env.CAMEL_TEST_SKIP_LIBRARY_PREFLIGHT === '1'
+    const libraryPreflight =
+        options.selectionEmpty || skipLibraryPreflight ? { reds: [], files: 0, ms: 0 } : preflightLibraries(options)
     // The runner's self-test has no broken library to read, so it names the libraries the preflight
     // reads as red. A named library files failures under `not run`, so the names are taken only when
     // every target is one of the self-test's own plans: on any other run they would hide a failure.

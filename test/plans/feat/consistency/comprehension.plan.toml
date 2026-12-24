@@ -642,6 +642,16 @@ timeout_ms = 30000
 # arm is plain on purpose: one that calls a function *value* keeps its `EACH[arrived]`
 # too -- the reach of an arm does not make a repetition give its EACH up -- and the
 # `race_with_a_function_value_arm_*` entries below read that shape.
+#
+# Some race entries below declare one core while asking their program for eight worker threads: the
+# only CPU-bound arm is the one that spins, so the measured CPU is one core. `cores` is the share the
+# entry holds; the `--threads` word is the program's pool size and is not narrowed by it. Three
+# entries keep two cores, not one: `each.race_an_error_value_is_a_value.parallel`,
+# `each.race_with_a_function_value_arm_answers_every_call` and
+# `each.race_with_direct_arms_answers_every_call` need the arm written second to run beside the arm
+# written first. On one core that first arm runs to the end before the second starts, and the
+# entry no longer reads its eight-thread claim; two cores are the least that starts both. The three
+# slow large-round entries below hold two cores for the same reason.
 [[tests]]
 cores = 8
 name = "each.race_fastest_takes_the_fast_arm"
@@ -793,12 +803,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
-cores = 8
+cores = 1
 name = "each.race_with_a_function_value_arm_takes_one_of_the_arms"
-desc = "The same program at `-t 8`: an arrived `each` answers with the round that arrives first, and which round that is is not promised -- the rounds of a repetition have no order -- so each of its five lines is one of the two arms' values (986 or 1124999250000). The entry pins neither round nor sameness, and reads on all four back ends: on an ordered back end one arm arrives first and every line is that arm's, on the parallel one either arm may. The claim is that an arm answers, and not that each back end has one fixed answer, so both values are accepted and the two values are not split into one per back end: pinning one value per back end would check which arm a back end picks, which is a different claim, and this entry would stop reading the one it is here for. The graph shape is read by the nvm entry `each.race_with_a_function_value_arm_stays_an_each`, which is an `EACH[arrived]`."
+desc = "The same program at `-t 8`: an arrived `each` answers with the round that arrives first, and which round that is is not promised -- the rounds of a repetition have no order -- so each of its five lines is one of the two arms' values (986 or 7199940000). The entry pins neither round nor sameness, and reads on all four back ends: on an ordered back end one arm arrives first and every line is that arm's, on the parallel one either arm may. The claim is that an arm answers, and not that each back end has one fixed answer, so both values are accepted and the two values are not split into one per back end: pinning one value per back end would check which arm a back end picks, which is a different claim, and this entry would stop reading the one it is here for. The graph shape is read by the nvm entry `each.race_with_a_function_value_arm_stays_an_each`, which is an `EACH[arrived]`."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
-args = ["--threads", "${cores}", "${case}", "${backend}"]
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each_fast.cml"
+args = ["--threads", "8", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
 expect_exit = 0
@@ -808,7 +818,7 @@ verify_script = """
 // first that answers, so the value says the arms ran rather than which one the scheduler left last.
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
 assert(lines.length === 5, `${lines.length} result(s), expected 5`)
-const allowed = ['986', '1124999250000']
+const allowed = ['986', '7199940000']
 for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
 }
 """
@@ -1388,24 +1398,24 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.race_an_error_value_is_a_value"
-desc = "A round that hands out an error value has answered: the error value is an ordinary value, so it can win when it is the first arrival. The arrived `each` collects its array and `->first` reads the first element; on one thread the rounds hand over in program order. The first line puts the error at round 0 and the slow number at round 1, so the error at round 0 arrives first and is the first element; the second puts the slow number at round 0 and the error at round 1, so the number at round 0 arrives first and is the first element. The two lines are read back as what the round handed out: the error's kind, and the number. The array's `->first` gives a `T?`; `T` is `int!` here and the value is an `int!?`, whose outer form is the null and whose inner one is the error. A run that read an error value as no answer would print the number on the first line. The `.parallel` entry reads the second line at eight threads, where the error at round 1 answers before the slow number at round 0 and wins; this entry pins the error value as an ordinary answered value and the one-thread arrival order."
+desc = "A round that hands out an error value has answered: the error value is an ordinary value, so it can win when it is the first arrival. The arrived `each` collects its array and `->first` reads the first element; on one thread the rounds hand over in program order. The first line puts the error at round 0 and the slow number at round 1, so the error at round 0 arrives first and is the first element; the second puts the slow number at round 0 and the error at round 1, so the number at round 0 arrives first and is the first element. The two lines are read back as what the round handed out: the error's kind, and the number. The array's `->first` gives a `T?`; `T` is `int!` here and the value is an `int!?`, whose outer form is the null and whose inner one is the error. A run that read an error value as no answer would print the number on the first line. The `.parallel` entry reads the second line at eight threads, where the error at round 1 answers before the slow number at round 0 and wins; this entry pins the error value as an ordinary answered value and the one-thread arrival order. The slow number is 300000 rounds (44999850007); the large-round form is the slow-layer entry `each.race_an_error_value_is_a_value.parallel.large_rounds`."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
+case = "../../../cases/consistency/comprehension/race_error_value_is_a_value_fast.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "error Early\nvalue 7999998000007\n"
+expect_stdout_exact = "error Early\nvalue 44999850007\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
-cores = 8
+cores = 2
 name = "each.race_an_error_value_is_a_value.parallel"
-desc = "At eight threads the second line answers differently: the slow number at round 0 and the error at round 1 run in parallel ranges, the error at round 1 arrives first, and the arrived read answers `error Late`; on one thread the entry above answers `value 7999998000007` because round 0's number arrives before round 1 starts. The first line's error at round 0 arrives first at both widths. The error value is an ordinary value; an arrived `each` takes the first round to arrive, so an error at a larger index wins when it arrives before the lower-index number. The entry reads the value; the parallel split is not pinned."
+desc = "At eight threads the second line answers differently: the slow number at round 0 and the error at round 1 run in parallel ranges, the error at round 1 arrives first, and the arrived read answers `error Late`; on one thread the entry above answers `value 44999850007` because round 0's number arrives before round 1 starts. The first line's error at round 0 arrives first at both widths. The error value is an ordinary value; an arrived `each` takes the first round to arrive, so an error at a larger index wins when it arrives before the lower-index number. The entry reads the value; the parallel split is not pinned. The slow number is 300000 rounds; the large-round form is the slow-layer entry `each.race_an_error_value_is_a_value.parallel.large_rounds`."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl"]
+case = "../../../cases/consistency/comprehension/race_error_value_is_a_value_fast.cml"
+args = ["--threads", "8", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "error Early\nerror Late\n"
@@ -1484,12 +1494,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 60000
 
 [[tests]]
-cores = 8
+cores = 2
 name = "each.race_with_a_function_value_arm_answers_every_call"
-desc = "Five calls of a race whose arms are function values, at `-t 8`: the arm runs on a worker and the caller waits for it, so the answer crosses a wait. Every call answers the arm that answers at once (`double(493)` = 986) while the other one spins, so all five lines are `986`; the slow arm's 1124999250000 is the value this thread count cannot produce, and accepting it would pass a run whose hand-out took the wrong round. What makes it red: any line that is not `986`, which is what a handed-out value that came back damaged, or a call that took the spinning arm, would print. Five calls and not one, because the value this reads is the one that has been handed out and joined: a call that answers and the call after it take the same path, and a value damaged on the way back shows on a later call. Five is the count of the shape that first showed the defect and not a rule. The control is `each.race_with_direct_arms_answers_every_call` (same program, `spin(1500000)` written out) and the one-thread shape is `each.race_with_a_function_value_arm_answers_on_one_thread`."
+desc = "Five calls of a race whose arms are function values, at `-t 8`: the arm runs on a worker and the caller waits for it, so the answer crosses a wait. Every call answers the arm that answers at once (`double(493)` = 986) while the other one spins, so all five lines are `986`; the slow arm's 7199940000 is the value this thread count cannot produce, and accepting it would pass a run whose hand-out took the wrong round. What makes it red: any line that is not `986`, which is what a handed-out value that came back damaged, or a call that took the spinning arm, would print. Five calls and not one, because the value this reads is the one that has been handed out and joined: a call that answers and the call after it take the same path, and a value damaged on the way back shows on a later call. Five is the count of the shape that first showed the defect and not a rule. The control is `each.race_with_direct_arms_answers_every_call` (same program, `spin(120000)` written out) and the one-thread shape is `each.race_with_a_function_value_arm_answers_on_one_thread`. The slow arm is 120000 rounds; the large-round form is the slow-layer entry `each.race_with_a_function_value_arm_answers_every_call.large_rounds`."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
-args = ["--threads", "${cores}", "${case}", "${backend}"]
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each_fast.cml"
+args = ["--threads", "8", "${case}", "${backend}"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
@@ -1509,9 +1519,9 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_with_a_function_value_arm_answers_on_one_thread"
-desc = "The entry above on one thread: no arm is handed out, the walk runs both rounds where it stands, and the answer never crosses a wait. With no worker there is no fastest, so the join takes the arm written first -- the spinning `spin(1500000)` -- and all five lines are `1124999250000`; the fast arm's 986 is the value this thread count cannot produce. What makes it red: any line that is not `1124999250000`. It is the shape that says the defect is in the hand-out and not in the value the repetition computes."
+desc = "The entry above on one thread: no arm is handed out, the walk runs both rounds where it stands, and the answer never crosses a wait. With no worker there is no fastest, so the join takes the arm written first -- the spinning `spin(120000)` -- and all five lines are `7199940000`; the fast arm's 986 is the value this thread count cannot produce. What makes it red: any line that is not `7199940000`. It is the shape that says the defect is in the hand-out and not in the value the repetition computes. The slow arm is 120000 rounds; the large-round form is the slow-layer entry `each.race_with_a_function_value_arm_answers_every_call.large_rounds`."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each_fast.cml"
 args = ["--threads", "1", "${case}", "${backend}"]
 backends = ["prl"]
 expect_exit = 0
@@ -1520,8 +1530,8 @@ verify_script = """
 // One thread: the arm written first answers, so the fast arm's 986 cannot appear.
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
 assert(lines.length === 5, `${lines.length} answer(s), expected 5`)
-const allowed = ['1124999250000']
-for (const line of lines) assert(allowed.includes(line), `a call answered ${line}, and on one thread the arm written first answers 1124999250000: ${lines.join(' ')}`)
+const allowed = ['7199940000']
+for (const line of lines) assert(allowed.includes(line), `a call answered ${line}, and on one thread the arm written first answers 7199940000: ${lines.join(' ')}`)
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
@@ -1529,12 +1539,75 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 120000
 
 [[tests]]
-cores = 8
+cores = 2
 name = "each.race_with_direct_arms_answers_every_call"
-desc = "The control of `each.race_with_a_function_value_arm_answers_every_call`: the same program with the arms written as direct calls (`spin(1500000)`, `double(493)`). The wait, the rounds, the join and the five repeated calls are all still here and only the indirect call is gone, so a defect in handing a call out to a worker shows here too and a value damaged on the way back from a function value does not. At eight threads the arm that answers at once answers (986), so all five lines are `986` and the spinning arm's 1124999250000 is the value this thread count cannot produce. What makes it red: any line that is not `986`."
+desc = "The control of `each.race_with_a_function_value_arm_answers_every_call`: the same program with the arms written as direct calls (`spin(120000)`, `double(493)`). The wait, the rounds, the join and the five repeated calls are all still here and only the indirect call is gone, so a defect in handing a call out to a worker shows here too and a value damaged on the way back from a function value does not. At eight threads the arm that answers at once answers (986), so all five lines are `986` and the spinning arm's 7199940000 is the value this thread count cannot produce. What makes it red: any line that is not `986`. The slow arm is 120000 rounds; the large-round form is the slow-layer entry `each.race_with_direct_arms_answers_every_call.large_rounds`."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_direct_arms_answers_every_call_fast.cml"
+args = ["--threads", "8", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// Same answer as the function-value shape at this thread count: the fast arm's 986.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} answer(s), expected 5`)
+const allowed = ['986']
+for (const line of lines) assert(allowed.includes(line), `a call answered ${line}, and at eight threads the fast arm answers 986: ${lines.join(' ')}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+
+[[tests]]
+tier = "slow"
+cores = 2
+name = "each.race_an_error_value_is_a_value.parallel.large_rounds"
+desc = "The large-round form of `each.race_an_error_value_is_a_value.parallel`: the slow number at round 0 is `number(4000000)` and the error at round 1 answers first, so the arrived read answers `error Late`; the first line's error at round 0 answers first, so the two lines are `error Early` and `error Late`. The fast-layer entries read the same program at 300000 rounds; this entry keeps the long spin in the slow layer. The first line's error at round 0 and the second line's error at round 1 are ordinary error values, and the arrived `each` takes the round that arrives first."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
+args = ["--threads", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "error Early\nerror Late\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+tier = "slow"
+cores = 2
+name = "each.race_with_a_function_value_arm_answers_every_call.large_rounds"
+desc = "The large-round form of `each.race_with_a_function_value_arm_answers_every_call`: five calls of a race whose arms are function values, at `-t 8`, with `spin(1500000)` on the arm that does not answer at once. Every call answers the arm that answers at once (`double(493)` = 986) while the other one spins, so all five lines are `986`; the slow arm's 1124999250000 is the value this thread count cannot produce. The fast-layer entries read the same program at 120000 rounds; this entry keeps the long spin in the slow layer. The control is `each.race_with_direct_arms_answers_every_call.large_rounds`, and the one-thread shape is `each.race_with_a_function_value_arm_answers_on_one_thread`."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
+args = ["--threads", "8", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// The round that answers is the one that answers at once: `double(493)` = 986. The spinning arm's
+// value is the one this thread count cannot produce.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} answer(s), expected 5`)
+const allowed = ['986']
+for (const line of lines) assert(allowed.includes(line), `a call answered ${line}, and at eight threads the fast arm answers 986: ${lines.join(' ')}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+tier = "slow"
+cores = 2
+name = "each.race_with_direct_arms_answers_every_call.large_rounds"
+desc = "The large-round form of `each.race_with_direct_arms_answers_every_call`: the same program with the arms written as direct calls (`spin(1500000)`, `double(493)`), at `-t 8`. The wait, the rounds, the join and the five repeated calls are all still here; only the indirect call is gone. At eight threads the arm that answers at once answers (986), so all five lines are `986` and the spinning arm's 1124999250000 is the value this thread count cannot produce. The fast-layer entries read the same program at 120000 rounds; this entry keeps the long spin in the slow layer."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml"
-args = ["--threads", "${cores}", "${case}", "${backend}"]
+args = ["--threads", "8", "${case}", "${backend}"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """

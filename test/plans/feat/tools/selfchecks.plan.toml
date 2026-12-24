@@ -585,14 +585,14 @@ timeout_ms = 300000
 # Fast: the half-day cleanup entry point against recorded scratch directories and a fake clock.
 [[tests]]
 name = "selfchecks.camel_auto_cleanup"
-desc = "`internal/tools/camel-auto-cleanup.test.mjs`: the half-day schedule, one-hour spacing, 40/15 thresholds, only recorded idle dead-creator scratch is deleted while keep, live creator and untracked directories survive, and every pass appends one record line."
+desc = "`internal/tools/camel-auto-cleanup.test.mjs`: the half-day schedule, one-hour spacing, 40/15 thresholds, only recorded idle dead-creator scratch is deleted while keep, live creator and untracked directories survive, every pass appends one record line, and the additive main-repository commit-graph and multi-pack-index maintenance records its timings without gc, repack or prune."
 kind = "behavior"
 tier = "fast"
 tool = "node"
 case = "../../../../internal/tools/camel-auto-cleanup.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = [" checks, 0 failed"]
+expect_stdout_contains = ["cleanup-test: all checks passed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
