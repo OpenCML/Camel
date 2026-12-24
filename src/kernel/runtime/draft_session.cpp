@@ -1467,6 +1467,38 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
 #endif
 }
 
+RuntimeGraphDraftSession::RuntimeGraphDraftSession(
+    const camel::core::context::context_ptr_t &context, const Function &function,
+    std::source_location location)
+    : RuntimeGraphDraftSession(context, function, function.graph(), location) {}
+
+RuntimeGraphDraftSession::RuntimeGraphDraftSession(
+    const camel::core::context::context_ptr_t &context, const Function &function,
+    GCGraph *runtimeRoot, [[maybe_unused]] std::source_location location)
+    : context_(context), runtimeRoot_(runtimeRoot) {
+    ASSERT(context_ != nullptr, "Runtime graph draft session requires a valid context.");
+    ASSERT(runtimeRoot_ != nullptr, "Runtime graph draft session requires a runtime root graph.");
+    program_ = ProgramHold(*context_, context_->reserveProgram());
+    program_->holdClosureOf(function);
+    program_->setContext(context_->handle());
+    work_  = ProgramHold(*context_, context_->reserveProgram());
+    *work_ = *program_;
+    work_->adoptEnvironmentTables(*program_);
+#ifndef NDEBUG
+    debugRoots_                               = std::make_unique<DraftRootsDebug>(std::format(
+        "session #{} opened at {}:{} over program root '{}'",
+        nextDraftRootSessionId(),
+        location.file_name(),
+        location.line(),
+        runtimeRoot_->name()));
+    static const bool draftRootCheckInstalled = [] {
+        mm::setSafepointObserver(&checkDraftRootsAtSafepoint);
+        return true;
+    }();
+    (void)draftRootCheckInstalled;
+#endif
+}
+
 // Missing-only, and that is the rule for a splice rather than an accident of the call: a graph this
 // session's program already holds keeps the version it holds, so the body a splice copies in reads
 // the caller's version of every graph both programs have. This is the only place that rule is
@@ -3296,7 +3328,25 @@ GraphDraftGroup::GraphDraftGroup(
 
 GraphDraftGroup::GraphDraftGroup(
     const camel::core::context::context_ptr_t &context, const Function *base)
-    : GraphDraftGroup(context, base != nullptr ? base->program() : nullptr) {}
+    : context_(context) {
+    ASSERT(context_ != nullptr, "Graph draft group requires a valid context.");
+    ASSERT(base != nullptr, "Graph draft group requires the function value it is made over.");
+    program_ = ProgramHold(*context_, context_->reserveProgram());
+    program_->holdClosureOf(*base);
+    program_->setContext(context_->handle());
+    // A group is made over the function value an earlier transform of the same pass handed on --
+    // the cut of a lifted function, the transpose of a cut -- and the graphs a commit made carry
+    // the record on themselves (`GCGraph::madeByPass`). A value carries no program record of its
+    // own, so the group carries the record when one of the closure's graphs is a graph a commit
+    // made: the graphs stay the pass's own edits one step later, as they did when the group
+    // copied the record off the base program.
+    for (GCGraph *graph : collectReachableGraphs(*base)) {
+        if (graph != nullptr && graph->madeByPass()) {
+            program_->recordMadeCommit();
+            break;
+        }
+    }
+}
 
 GraphDraftGroup::~GraphDraftGroup() = default;
 

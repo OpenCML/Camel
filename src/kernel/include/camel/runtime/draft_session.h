@@ -146,6 +146,17 @@ class RuntimeGraphDraftSession {
     RuntimeGraphDraftSession(
         const camel::core::context::context_ptr_t &context, const Program *program,
         GCGraph *runtimeRoot, std::source_location location = std::source_location::current());
+    /// A session over the closure of a function value: the graphs the value reaches and the
+    /// tables its names resolve in. The session's program is a satellite built from the value's
+    /// graph and table (`Program::holdClosureOf`), with the value's graph as the runtime root.
+    RuntimeGraphDraftSession(
+        const camel::core::context::context_ptr_t &context, const Function &function,
+        std::source_location location = std::source_location::current());
+    /// A session over the graphs the function value reaches from `runtimeRoot`, a graph of the
+    /// value's closure.
+    RuntimeGraphDraftSession(
+        const camel::core::context::context_ptr_t &context, const Function &function,
+        GCGraph *runtimeRoot, std::source_location location = std::source_location::current());
 
     /// The program the session rewrites; after a commit, the program it produced.
     const Program *program() const { return program_.get(); }

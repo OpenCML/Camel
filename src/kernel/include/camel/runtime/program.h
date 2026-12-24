@@ -608,6 +608,15 @@ class Program final : public camel::core::rtdata::Object {
         graphTables_ = other.graphTables_;
     }
 
+    /// Makes this a satellite over the closure of a function value: the value's graph is the
+    /// root, every graph the value reaches through its graph and its table is held, and the tables
+    /// its names resolve in are rebuilt from the value's table as a table set of this program's
+    /// own (`copyEnvTableClosure`) and indexed by graph. A graph the value reaches through a
+    /// by-name call resolves in the table that owns it as an entry, else in the table it was
+    /// reached with. The graphs are the versions held by the value's own program; this program
+    /// holds them and takes none in. The value's program is neither read nor held.
+    void holdClosureOf(const Function &function);
+
     /// The graph to module-table index of this program version. It selects the table a caller
     /// without a holder function value resolves through; the lookup itself is `EnvTable::lookup`.
     const std::unordered_map<GraphId, const EnvTable *> &graphEnvTables() const {
