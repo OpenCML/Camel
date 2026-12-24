@@ -57,9 +57,10 @@
 //   node scripts/check-generated.mjs --list     # the list and the commands, and nothing run
 
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 
 const NAME = 'check-generated'
@@ -248,8 +249,8 @@ function copyInto(shadow, rel) {
     return null
 }
 
-function makeShadow() {
-    const shadow = fs.mkdtempSync(path.join(os.tmpdir(), `${NAME}-`))
+function makeShadow(keep) {
+    const shadow = tempDir(`${NAME}-`, { keep })
     const missing = []
     for (const rel of SHADOW_DIRS.concat(SHADOW_FILES)) {
         const problem = copyInto(shadow, rel)
@@ -399,7 +400,7 @@ function main(argv) {
 
     gateExit(0) // a broken CAMEL_GATES_EXITS stops the run here, before any generator runs
 
-    const { shadow, missing } = makeShadow()
+    const { shadow, missing } = makeShadow(keep)
     // Two endings, because two things went wrong. `finish` prints the detail and closes the copy;
     // what differs is the last line, which is the verdict a reader carries away.
     const finish = (verdicts, lines) => {
@@ -521,6 +522,13 @@ function main(argv) {
     }
     console.log(`[${NAME}] all ${total} artifact(s) were compared and the tree agrees`)
     return 0
+}
+
+if (process.argv.includes('--self-test')) {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    const ok = probe.status === 1 && probe.removed
+    console.log(`check-generated self-test: a failing child removes its temporary directory: ${ok}`)
+    process.exit(ok ? 0 : 1)
 }
 
 process.exitCode = main(process.argv.slice(2))

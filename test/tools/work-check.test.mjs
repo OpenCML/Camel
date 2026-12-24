@@ -11,9 +11,10 @@
 
 import './git-env.mjs';
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { tempDir } from '../../scripts/lib/temp-dir.mjs'
+import { tempDirExitProbe } from '../../scripts/lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -38,7 +39,7 @@ const git = (root, args) => spawnSync('git', ['-C', root, ...args], { encoding: 
 
 /// A throw-away repository holding one item, whose `item.toml` is the text given.
 function repository(itemToml) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'work-check-'))
+    const root = tempDir('work-check-')
     const dir = path.join(root, 'internal', 'work', 'fixture')
     fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(path.join(dir, 'item.toml'), itemToml)
@@ -88,6 +89,13 @@ const runCheck = (root) => spawnSync(process.execPath, [work, '--check', '--no-f
     check('a file inside the subset exits 0', out.status === 0, `exit ${out.status}: ${out.stdout}${out.stderr}`)
     check('an accepted check prints its one line', /^work: 1 item\(s\) read$/m.test(out.stdout), out.stdout)
     fs.rmSync(legal, { recursive: true, force: true })
+}
+
+// A check that ends in an uncaught error is still a process exit: the temporary-directory
+// contract removes the directory of a child that dies that way.
+{
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    check('a failing child removes its temporary directory', probe.status === 1 && probe.removed, probe.out)
 }
 
 console.log(`work-check: ${checks} checks, ${failed} failed`)

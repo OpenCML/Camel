@@ -88,9 +88,17 @@
 import { spawn } from './lib/child-process.mjs'
 import { execFileSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
+
+if (process.argv.includes('--self-test')) {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    const ok = probe.status === 1 && probe.removed
+    console.log(`arrangeable self-test: a failing child removes its temporary directory: ${ok}`)
+    process.exit(ok ? 0 : 1)
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.dirname(HERE)
@@ -111,9 +119,7 @@ const MIN_READ = process.env.ARRANGEABLE_MIN_READ ? Number(process.env.ARRANGEAB
 // The directory the rule leaves out, and the only one: a fixture is another tool's input.
 const FIXTURE_DIRECTORY = 'fixtures'
 
-const RUN_ROOT = process.env.CAMEL_TEST_TMPDIR
-    ? path.join(path.resolve(process.env.CAMEL_TEST_TMPDIR), 'arrangeable')
-    : fs.mkdtempSync(path.join(os.tmpdir(), 'camel-arrangeable-'))
+const RUN_ROOT = tempDir('camel-arrangeable-')
 
 function camelBinary() {
     if (process.env.CAMEL_BIN) return process.env.CAMEL_BIN
