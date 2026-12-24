@@ -312,6 +312,19 @@ expect_output_not_contains = ["the fault before the winner", "Segmentation fault
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
+cores = 16
+name = "each.race_the_lowest_fault_wins.parallel_sixteen_threads"
+desc = "The lowest-index fault wins at sixteen threads, where round order and completion order disagree. An arrived `each` over 840 rounds runs in parallel ranges: round 0 burns and then faults, round 421 faults at once, round 422 would answer 7, and the condition keeps only those three rounds. All three may start; round 421's fault arrives while round 0 is still burning, and round 422 may have answered before round 0's fault is known. Yet the report is round 0's message -- the lowest-index fault -- because `each` reports the lowest-index fault whichever round reached its fault first. The test reads the reported fault and not a scheduler line: the parallel range's split is not pinned, so no start count or range count is asserted."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/race_the_lowest_fault_wins.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 1
+expect_output_contains = ["round 0 started", "the lowest round faults last"]
+expect_output_not_contains = ["the fault before the winner", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
 name = "each.race_the_lowest_fault_wins.serial"
 desc = "The same arrived `each` on a single-threaded back end: the rounds run in index order, round 0 starts and faults, and rounds 421 and 422 never start. The case prints a line when each of the three would start; this entry reads round 0's line and the reported fault, and reads that the two higher rounds have no start line. It does not assert a start count: on this back end the count follows from that start set, while on the parallel back end it is not pinned (design principles 3.6)."
 kind = "negative"
@@ -1057,6 +1070,38 @@ expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 15000
 
+[[tests]]
+cores = 16
+name = "first.arrived_array.parallel_sixteen_threads"
+desc = "On `std::prl` at sixteen threads the four rounds of the counted space run in parallel ranges and print a completion marker; the arrived array is those markers' order, and `->first` is that same first element -- the round that finished first. The marker order is not pinned (the lazy split may interleave differently on each run), so the entry reads the agreement of the marker order, the array and `->first`, not a fixed value such as 600. The array is eagerly computed."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/first_arrived_array_semantic.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 6, `${lines.length} line(s), expected four markers, the arrived array and the first element: ${input.normalized.stdout}`)
+const markers = lines.slice(0, 4).map((line) => {
+  const m = /^done ([0-9]+)$/.exec(line)
+  assert(m !== null, `a completion marker is not 'done <delay>': ${line}`)
+  return Number(m[1])
+})
+const arrived = JSON.parse(lines[4])
+assert(Array.isArray(arrived), `the fifth line is not an arrived array: ${lines[4]}`)
+const expected = [900, 100, 600, 200]
+const sortedArrived = [...arrived].sort((a, b) => a - b)
+const sortedExpected = [...expected].sort((a, b) => a - b)
+assert(JSON.stringify(sortedArrived) === JSON.stringify(sortedExpected), `the arrived array is not the four rounds: ${lines[4]}`)
+assert(JSON.stringify(arrived) === JSON.stringify(markers), `the arrived array ${lines[4]} is not the completion markers ${JSON.stringify(markers)}`)
+assert(lines[5] === String(arrived[0]), `->first is ${lines[5]} but the first arrived element is ${arrived[0]}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000
+
 # prl is left out: a stream EACH whose early round faults fails with PassInternalError there even
 # with ->collect, so the fault is a prl defect outside `first`.
 [[tests]]
@@ -1202,6 +1247,34 @@ timeout_ms = 60000
 cores = 8
 name = "race.early_stop_is_counted"
 desc = "Two arrived `each` readings over the same thirty-two rounds, and the two stops they make: the first condition keeps only round 0, so the stream stops being pulled there; the second keeps no round before round 31, so the whole space is pulled. Both print `answered` twice, so the words alone cannot tell them apart; each condition counts its asks in its own `state::ref`, and the program prints the counts after the words. The first count is 1 -- round 0's condition held and no later round was pulled -- and the second is 32, the space's own size. What makes it red: both reading 32 (no stop happened), both reading fewer (the space was not walked), or the second reading fewer than 32 because a round the condition does not keep was taken for an answer. The stream is pulled one round at a time, so the counts are the same at eight threads as at one."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_early_stop_and_full_walk.cml"
+args = ["--threads", "${cores}", "${case}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "answered\nanswered\n1\n32\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 16
+name = "find.early_stop_is_counted.sixteen_threads"
+desc = "The same two `each`s read by `->first` at sixteen threads: the first holds at round 3 and stops the stream there, and the second holds only at round 31 and walks the whole space. The condition's asks are the program's own count, so the first count is 4 and the second is 32 at sixteen threads as at one."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_early_stop_and_full_walk.cml"
+args = ["--threads", "${cores}", "${case}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "found\nfound\n4\n32\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 16
+name = "race.early_stop_is_counted.sixteen_threads"
+desc = "The same two arrived `each` readings at sixteen threads: the first condition keeps only round 0 and stops the stream there, and the second keeps no round before round 31 and walks the whole space. The condition's asks are the program's own count, so the first count is 1 and the second is 32 at sixteen threads as at one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_early_stop_and_full_walk.cml"
 args = ["--threads", "${cores}", "${case}"]
