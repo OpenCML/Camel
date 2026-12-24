@@ -67,3 +67,8 @@ done = "4 条绿，或按规则 29 逐条补期望并写依据行；changed 对 
 id = "C-1216-592"
 do = "compile.var 4 条新红（345 起，343 绿）：append_collection_allocs（输出 1 16384… vs 1000 4004000…）、.copies、append_in_body_copies_verdict_is_the_state、loop_carry_append_copies_verdict（后二缺 COPIES 行）；基 e19b..ead，二分中。"
 done = "逐条归因到落点笔并修或开卡；4 条回绿或按规则 29 改期望并说明；changed 对当时红表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-602"
+do = "基红 `9d7153` 慢层：`perf.mm.gc_collections` 6 条 `std::coll/map_put` 对 `Map<string,int[]>` 无匹配；`perf.collections_fuzz` 4 条 `as Map<int,int[]>` 转换失败；fvm 同红；非 C-544；343/344 快层不含。"
+done = "定因（前端对 Map/数组值类型的匹配与转换）并修或归现有卡；该 10 条回绿或按规则 29 说明；changed 对当时红表 new=0；guards/AST。"
