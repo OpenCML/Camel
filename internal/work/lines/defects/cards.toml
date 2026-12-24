@@ -25,10 +25,10 @@ done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的�
 
 [[card]]
 id = "C-1216-616"
-do = "346 新红 10 条改期望/用例（D-1224-127 一 + D-1224-128 二）：defun 6 条按实印 pure 改期望；unitcache sha 按 body v9 重录；compile.tagged 改用例仍测隐式可空被拒；tiles×2 改 verify 旧名 time:timed→time::timed<...>（先核 C-509 记录）；规则 29 逐条原/新/依据。"
-done = "10 条全绿；-Changed 末段 [NEW]=0；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"
+do = "346 新红 8 条改期望/用例（D-1224-127 一）：defun 6 条按实印 pure 改期望；unitcache sha 按 body v9 重录；compile.tagged 改用例仍测隐式可空被拒。tiles×2 待裁（标签少第三泛型实参，非拼写）。规则 29 逐条原/新/依据。"
+done = "8 条全绿；-Changed 末段 [NEW]=0；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"
 
 [[card]]
 id = "C-1216-617"
-do = "346 新红 1 条真缺陷（D-1224-128 二）：impl_body_effect.body_within_declaration（JVP 读到 math:sqrt_d 的门没有提升）。先在 C-509 父与 C-509 各跑定源；查谁把 Resolver::call 的 allocates=Unknown 当效应读，读处修。"
+do = "346 新红真缺陷：impl_body_effect.body_within_declaration（JVP 门提升，C-509 第一笔 4ecac6639f 起红）。C-509 父与尖各跑定源；追类型合一/结果脚印。tiles×2 另裁（标签少 (x: T) => R uses var clock）。"
 done = "定源读数；根因与修处；转绿；-Changed [NEW]=0；guards/AST/traces；单笔交回。"
