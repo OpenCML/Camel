@@ -175,6 +175,73 @@ handedBackPlaceOf(const GCGraph &graph, gc_node_ref_t value, const CalleeGraphOf
     return handedBackPlaceIn(graph, value, calleeOf);
 }
 
+/// The one traversal of a function value's resources; each side's sink writes the reading its
+/// representation keeps. The compiler's effect analysis and the runtime's footprint both come
+/// through here, so what a value brings when handed to a call is decided once.
+void readFunctionArgument(
+    const camel::graph::GraphView &graph, gc_node_ref_t operand, FunctionArgumentSink &sink) {
+    const auto *function = core::type::asFunctionType(graph.typeOf(operand));
+    if (function == nullptr) {
+        return;
+    }
+    const sem::ResourceSignature &signature = function->resources();
+    if (signature.mode != sem::ResourceSignature::Mode::Concrete || !signature.captures.empty()) {
+        sink.openArgument();
+        return;
+    }
+    for (const auto &use : signature.ambient) {
+        if (use.modifiers.observed && sem::writes(use.mode)) {
+            continue;
+        }
+        sink.ambientUse(use);
+    }
+    for (const auto &use : signature.params) {
+        // A function slot belongs to the argument value, which its own call adds; an ambient use
+        // was added precisely above. What remains is the callback's use of its own parameter: the
+        // class is known, the resource is not.
+        if (use.kind != sem::ResourceSignature::ParamKind::Value ||
+            use.cls == ResourceClass::Ambient || use.cls == ResourceClass::Unknown) {
+            continue;
+        }
+        sink.parameterUse(use);
+    }
+    for (const ResourceClass cls : signature.anyOf) {
+        sink.anyOf(cls);
+    }
+    sink.external(signature.external);
+    sink.spelling(signature.spelling);
+}
+
+/// The one enumeration of the function-typed operands a call hands its callee. The caller's side
+/// writes the operands it receives; the compiler takes them on every call, the runtime only after
+/// its sink saw `openCallback`.
+void addFunctionCallArguments(
+    const camel::graph::GraphView &graph, gc_node_ref_t call,
+    const core::type::FunctionType *calleeType, size_t withArgBase,
+    FunctionCallArgumentSink &sink) {
+    if (calleeType == nullptr) {
+        return;
+    }
+    if (core::type::functionTypeHasOpenFunctionSlot(calleeType)) {
+        sink.openCallback();
+    }
+    const auto with = graph.inputs(call, camel::graph::PortGroup::Context);
+    const auto norm = graph.inputs(call, camel::graph::PortGroup::Normal);
+    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
+        if (core::type::asFunctionType(calleeType->withTypeAt(i)) == nullptr) {
+            continue;
+        }
+        const size_t at = i + withArgBase;
+        sink.argument(at < with.size() ? with[at] : kInvalidNodeRef);
+    }
+    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+        if (core::type::asFunctionType(calleeType->normTypeAt(i)) == nullptr) {
+            continue;
+        }
+        sink.argument(i < norm.size() ? norm[i] : kInvalidNodeRef);
+    }
+}
+
 namespace {
 
 // ---- Small helpers ----------------------------------------------------------------------------
@@ -222,33 +289,6 @@ const core::type::FunctionType *functionTypeOfValue(const GCGraph &graph, gc_nod
     return static_cast<const core::type::FunctionType *>(node->dataType());
 }
 
-/// Whether a function type has a parameter whose own function type promises nothing (`Generic`).
-/// Such a parameter is a callback the declaration cannot see through; its resources arrive with
-/// the actual argument at each call, the same reading the compiler's effect analysis makes.
-bool hasOpenFunctionParameter(const core::type::FunctionType *type) {
-    if (type == nullptr) {
-        return false;
-    }
-    const auto open = [](core::type::Type *parameter) {
-        if (parameter == nullptr || parameter->code() != core::type::TypeCode::Function) {
-            return false;
-        }
-        const auto *function = static_cast<const core::type::FunctionType *>(parameter);
-        return function->resources().mode == sem::ResourceSignature::Mode::Generic;
-    };
-    for (size_t i = 0; i < type->withTypesCount(); ++i) {
-        if (open(type->withTypeAt(i))) {
-            return true;
-        }
-    }
-    for (size_t i = 0; i < type->normTypesCount(); ++i) {
-        if (open(type->normTypeAt(i))) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void addConservativeFunctionArgument(NodeResources &r) {
     for (const ResourceClass cls :
          {ResourceClass::Object,
@@ -265,54 +305,37 @@ void addConservativeFunctionArgument(NodeResources &r) {
 /// unknown classes are the caller's count even when the callee never calls it. A use of its own
 /// parameter is supplied by the callee at a call this site cannot see: the actual resource is not
 /// named here, so the class the signature wrote is left unknown with the mode the signature wrote.
-/// A read stays a read. This is the runtime counterpart of the compiler's
-/// `addFunctionArgumentReach`, so a published signature and a footprint measured after a pass
-/// agree.
+/// A read stays a read. `readFunctionArgument` is the reading shared with the compiler's effect
+/// analysis, so a published signature and a footprint measured after a pass agree.
 void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node_ref_t operand) {
     if (operand == kInvalidNodeRef) {
         addConservativeFunctionArgument(r);
         return;
     }
-    const GCNode *node = graph.node(operand);
-    if (node == nullptr || node->dataType() == nullptr ||
-        node->dataType()->code() != core::type::TypeCode::Function) {
-        return;
-    }
-    const auto *function = static_cast<const core::type::FunctionType *>(node->dataType());
-    if (function == nullptr) {
-        return;
-    }
-    const sem::ResourceSignature &signature = function->resources();
-    if (signature.mode != sem::ResourceSignature::Mode::Concrete || !signature.captures.empty()) {
-        addConservativeFunctionArgument(r);
-        return;
-    }
-    for (const auto &use : signature.ambient) {
-        if (use.modifiers.observed && sem::writes(use.mode)) {
-            continue;
+    struct Sink final : FunctionArgumentSink {
+        explicit Sink(NodeResources &read) : r(read) {}
+        NodeResources &r;
+        void openArgument() override { addConservativeFunctionArgument(r); }
+        void ambientUse(const sem::ResourceSignature::AmbientUse &use) override {
+            r.accesses.push_back(
+                NodeAccess{
+                    .resource  = {.cls = ResourceClass::Ambient, .name = use.name},
+                    .mode      = use.mode,
+                    .modifiers = use.modifiers,
+                });
         }
-        r.accesses.push_back(
-            NodeAccess{
-                .resource  = {.cls = ResourceClass::Ambient, .name = use.name},
-                .mode      = use.mode,
-                .modifiers = use.modifiers,
-            });
-    }
-    for (const auto &use : signature.params) {
-        // A function slot belongs to the argument value, which `addFunctionArgumentAccesses` adds
-        // on its own recursion; an ambient use was added precisely above. What remains is the
-        // callback's use of its own parameter: the class is known, the resource is not.
-        if (use.kind != sem::ResourceSignature::ParamKind::Value ||
-            use.cls == ResourceClass::Ambient || use.cls == ResourceClass::Unknown) {
-            continue;
+        void parameterUse(const sem::ResourceSignature::ParamUse &use) override {
+            r.accesses.push_back(
+                NodeAccess{.resource = {.cls = use.cls}, .mode = use.mode, .anyValue = true});
         }
-        r.accesses.push_back(
-            NodeAccess{.resource = {.cls = use.cls}, .mode = use.mode, .anyValue = true});
-    }
-    for (const ResourceClass cls : signature.anyOf) {
-        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
-    }
-    r.external = r.external || signature.external;
+        void anyOf(ResourceClass cls) override {
+            r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+        }
+        void external(bool value) override { r.external = r.external || value; }
+        void spelling(bool) override {}
+    };
+    Sink sink{r};
+    readFunctionArgument(graph.view(), operand, sink);
 }
 
 /// A call whose callee has an open callback parameter: the callee's unknown classes are what its
@@ -324,30 +347,26 @@ void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node
 void addFunctionArgumentAccessesForCall(
     NodeResources &r, const GCGraph &graph, gc_node_ref_t ref,
     const core::type::FunctionType *calleeType, size_t withArgBase) {
-    if (!hasOpenFunctionParameter(calleeType)) {
-        return;
-    }
-    std::erase_if(r.accesses, [](const NodeAccess &access) {
-        return access.anyValue && access.resource.name.empty();
-    });
-    r.external      = false;
-    const auto with = graph.withInputsOf(ref);
-    const auto norm = graph.normInputsOf(ref);
-    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
-        const auto *parameter = calleeType->withTypeAt(i);
-        if (parameter == nullptr || parameter->code() != core::type::TypeCode::Function) {
-            continue;
+    struct Sink final : FunctionCallArgumentSink {
+        Sink(NodeResources &read, const GCGraph &source) : r(read), graph(source) {}
+        NodeResources &r;
+        const GCGraph &graph;
+        bool open = false;
+        void openCallback() override {
+            std::erase_if(r.accesses, [](const NodeAccess &access) {
+                return access.anyValue && access.resource.name.empty();
+            });
+            r.external = false;
+            open       = true;
         }
-        const size_t at = i + withArgBase;
-        addFunctionArgumentAccesses(r, graph, at < with.size() ? with[at] : kInvalidNodeRef);
-    }
-    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
-        const auto *parameter = calleeType->normTypeAt(i);
-        if (parameter == nullptr || parameter->code() != core::type::TypeCode::Function) {
-            continue;
+        void argument(gc_node_ref_t operand) override {
+            if (open) {
+                addFunctionArgumentAccesses(r, graph, operand);
+            }
         }
-        addFunctionArgumentAccesses(r, graph, i < norm.size() ? norm[i] : kInvalidNodeRef);
-    }
+    };
+    Sink sink{r, graph};
+    addFunctionCallArguments(graph.view(), ref, calleeType, withArgBase, sink);
 }
 
 // ---- Footprints --------------------------------------------------------------------------------
