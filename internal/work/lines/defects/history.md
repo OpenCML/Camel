@@ -298,3 +298,5 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 2026-12-25T01:16+08:00 关卡 C-1216-597（422dcda0d2）：1224-29 落 422dcda0d2：lane/C-1216-597-stdlib-cache-write @c9ae94c317 缓存只带声明单元、原生类型按注册命名；51 单位逐个给原因（36 bodies signatures / 5 object constant 等）；读数 new=0
 
 ## 2026-12-25T01:17+08:00 关卡 C-1216-648（422dcda0d2）：1224-29 落 422dcda0d2：lane/C-1216-648 @d64f8567dd（基 519c801f0a）type_checker.cpp recordedTypeOf(named) +2/−2；Debug 9/9、Release NEW=0；AST/traces/guards 0
+
+## 2026-12-25T01:41+08:00 关卡 C-1216-665（c1d3c096cf）：perf.modules.onnx 点名绿（e44edb7fc4a 快车道落 c1d3c096cf；perf 条目同步 feat 六例）；对 347 NEW=0。
