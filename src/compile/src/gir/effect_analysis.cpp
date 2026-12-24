@@ -368,9 +368,12 @@ void Builder::EffectAnalysis::addFunctionArgumentReach(
     draft_node_ref_t at) {
     // A function value's signature is the set of resources it reaches as a value, not only as a
     // call target: handing it to a callee makes those resources part of the caller's count even
-    // when the callee never calls it. Its own parameters are values the callee supplies and are
-    // read at the calls the callee makes, so only the ambient part is added here; an open value
-    // contributes the same conservative classes a call through an open parameter does.
+    // when the callee never calls it. Its ambient resources are precise. A use of one of its own
+    // parameters is a resource the callee supplies at a call this site cannot see: the actual
+    // handle is not named here, so its class is left unknown with the mode the signature wrote.
+    // Dropping it would leave the use counted at neither side once the callee's open-callback
+    // unknown is replaced at this call. An open value contributes the same conservative classes a
+    // call through an open parameter does.
     if (operand == 0) {
         return;
     }
@@ -419,6 +422,18 @@ void Builder::EffectAnalysis::addFunctionArgumentReach(
         found->mode      = sem::uniteAccess(found->mode, use.mode);
         found->modifiers = sem::uniteModifiers(found->modifiers, use.modifiers);
     }
+    for (const auto &use : sig.params) {
+        // A function slot is another argument this call reads for its own function value, not a
+        // concrete resource of this one (`uses f`); an ambient use is already counted precisely
+        // above. What remains is a use of the callback's own parameter, which this call cannot
+        // name: keep the class unknown so the actual handle gets its order at the call it is
+        // passed to, and keep the access mode the signature wrote so a read stays a read.
+        if (use.kind != ResourceSignature::ParamKind::Value ||
+            use.cls == sem::ResourceClass::Ambient || use.cls == sem::ResourceClass::Unknown) {
+            continue;
+        }
+        walk.reach.anyOf.push_back(use.cls);
+    }
     for (sem::ResourceClass cls : sig.anyOf) {
         walk.reach.anyOf.push_back(cls);
     }
@@ -427,6 +442,43 @@ void Builder::EffectAnalysis::addFunctionArgumentReach(
     }
     walk.reach.external = walk.reach.external || sig.external;
     walk.reach.spelling = walk.reach.spelling || sig.spelling;
+}
+
+ResourceSignature Builder::EffectAnalysis::openCallbackReach(
+    BodyReach &walk, const runtime::GraphTransaction &transaction, draft_node_ref_t id,
+    const FunctionType *calleeType, const ResourceSignature &signature, size_t withArgBase) {
+    // Every function-typed argument's resources are added for every call: handing the function
+    // over makes those resources part of the caller's count even when the callee never calls it.
+    // An open callback's unknown classes are what the callee's declaration cannot know about the
+    // callback; at this call the arguments are known, so their resources stand for those
+    // unknowns. Keeping the callee's would count every possible resource in addition to the
+    // argument's own. The declaration check drops the same classes for the same reason.
+    if (calleeType == nullptr) {
+        return signature;
+    }
+    ResourceSignature out = signature;
+    if (calleeHasOpenFunctionParameter(calleeType)) {
+        walk.usedOpenCallback = true;
+        out.anyOf.clear();
+        out.external = false;
+    }
+    const auto &graph = transaction.graph();
+    const auto with   = graph.withInputsOf(id);
+    const auto norm   = graph.normInputsOf(id);
+    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
+        const size_t at = i + withArgBase;
+        if (at < with.size() && calleeType->withTypeAt(i) != nullptr &&
+            calleeType->withTypeAt(i)->code() == TypeCode::Function) {
+            addFunctionArgumentReach(walk, transaction, with[at], id);
+        }
+    }
+    for (size_t i = 0; i < calleeType->normTypesCount() && i < norm.size(); ++i) {
+        if (calleeType->normTypeAt(i) != nullptr &&
+            calleeType->normTypeAt(i)->code() == TypeCode::Function) {
+            addFunctionArgumentReach(walk, transaction, norm[i], id);
+        }
+    }
+    return out;
 }
 
 bool Builder::EffectAnalysis::placeCapturedUse(
@@ -1334,39 +1386,9 @@ bool Builder::EffectAnalysis::reachOfFunc(
     // callee's measured reach records an open function parameter as unknown because the
     // declaration cannot know what will be passed; at this call the argument is known, so its
     // resources stand for those unknowns. The callee's own direct accesses are still in its
-    // signature and are read below; the callback's resources are added here, once for every
-    // function-typed argument, called or not.
-    const bool openCallback = calleeHasOpenFunctionParameter(calleeType);
-    if (openCallback) {
-        walk.usedOpenCallback = true;
-    }
-    const auto calleeReach = [&](const ResourceSignature &signature) {
-        // An open callback's unknown classes are replaced by the actual arguments' resources;
-        // keeping them would count every possible resource in addition to the argument's own.
-        // The declaration check drops the same classes for the same reason.
-        ResourceSignature out = signature;
-        if (openCallback) {
-            out.anyOf.clear();
-            out.external = false;
-        }
-        return out;
-    };
-    {
-        const auto with = draft.withInputsOf(id);
-        const auto norm = draft.normInputsOf(id);
-        for (size_t i = 0; i < calleeType->withTypesCount() && i < with.size(); ++i) {
-            if (calleeType->withTypeAt(i) != nullptr &&
-                calleeType->withTypeAt(i)->code() == TypeCode::Function) {
-                addFunctionArgumentReach(walk, transaction, with[i], id);
-            }
-        }
-        for (size_t i = 0; i < calleeType->normTypesCount() && i < norm.size(); ++i) {
-            if (calleeType->normTypeAt(i) != nullptr &&
-                calleeType->normTypeAt(i)->code() == TypeCode::Function) {
-                addFunctionArgumentReach(walk, transaction, norm[i], id);
-            }
-        }
-    }
+    // signature and are read below; the callback's resources are added by `openCallbackReach` in
+    // each return path, once for every function-typed argument, called or not.
+    //
     // A call to a body that is still being written is a call inside the cycle that body closes: the
     // reach it should read is the least fixed point's current value, which starts at the empty set
     // and grows with what the body itself writes, not the unknown a call with no measurement reads
@@ -1381,7 +1403,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
             walk,
             graph,
             transaction,
-            calleeReach(inProgress->second),
+            openCallbackReach(walk, transaction, id, calleeType, inProgress->second, 0),
             calleeType->withTypesCount(),
             false,
             /*withArgBase=*/0,
@@ -1400,7 +1422,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
             walk,
             graph,
             transaction,
-            seeded.first->second,
+            openCallbackReach(walk, transaction, id, calleeType, seeded.first->second, 0),
             calleeType->withTypesCount(),
             false,
             /*withArgBase=*/0,
@@ -1422,7 +1444,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
             walk,
             graph,
             transaction,
-            calleeReach(inferred->second),
+            openCallbackReach(walk, transaction, id, calleeType, inferred->second, 0),
             calleeType->withTypesCount(),
             false,
             /*withArgBase=*/0,
@@ -1434,6 +1456,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
         // spelling: a declaration that writes the capability and nothing else (`f! spelling`) is
         // Generic and carries it, and a caller has to know (design principles 9.5).
         walk.reach.spelling = walk.reach.spelling || calleeType->resources().spelling;
+        openCallbackReach(walk, transaction, id, calleeType, calleeType->resources(), 0);
         readUnknownValue(walk);
         return true;
     }
@@ -1441,7 +1464,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
         walk,
         graph,
         transaction,
-        calleeReach(calleeType->resources()),
+        openCallbackReach(walk, transaction, id, calleeType, calleeType->resources(), 0),
         calleeType->withTypesCount(),
         false,
         /*withArgBase=*/0,
@@ -1484,38 +1507,22 @@ bool Builder::EffectAnalysis::reachOfCall(
         readUnknownValue(walk);
         return true;
     }
-    // A call through a value reads its callee's signature the way a direct call reads one: the
-    // callback parameter's own resources are the argument's at this call, once for every
-    // function-typed argument, called or not. Without this, a value whose type writes a clause
-    // with an open callback slot reads only the clause and drops what the callback reaches.
+    // A call through a value reads its callee's signature the way a direct call reads one:
+    // `openCallbackReach` replaces the open callback's unknown classes with the actual function
+    // arguments and adds the classes of their own parameter uses, once for every function-typed
+    // argument, called or not. Without this, a value whose type writes a clause with an open
+    // callback slot reads only the clause and drops what the callback reaches.
     const FunctionType *calleeType = at->function;
     if (calleeType == nullptr) {
         return false;
     }
-    const bool openCallback = calleeHasOpenFunctionParameter(calleeType);
-    if (openCallback) {
-        walk.usedOpenCallback = true;
-    }
-    ResourceSignature signature = *at->site.clause;
-    if (openCallback) {
-        signature.anyOf.clear();
-        signature.external = false;
-    }
-    const auto with = transaction.graph().withInputsOf(id);
-    const auto norm = transaction.graph().normInputsOf(id);
-    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
-        const size_t atIndex = size_t(i) + at->site.withArgBase;
-        if (atIndex < with.size() && calleeType->withTypeAt(i) != nullptr &&
-            calleeType->withTypeAt(i)->code() == TypeCode::Function) {
-            addFunctionArgumentReach(walk, transaction, with[atIndex], id);
-        }
-    }
-    for (size_t i = 0; i < calleeType->normTypesCount() && i < norm.size(); ++i) {
-        if (calleeType->normTypeAt(i) != nullptr &&
-            calleeType->normTypeAt(i)->code() == TypeCode::Function) {
-            addFunctionArgumentReach(walk, transaction, norm[i], id);
-        }
-    }
+    const ResourceSignature signature = openCallbackReach(
+        walk,
+        transaction,
+        id,
+        calleeType,
+        *at->site.clause,
+        at->site.withArgBase);
     return readCalleeSignature(
         walk,
         graph,

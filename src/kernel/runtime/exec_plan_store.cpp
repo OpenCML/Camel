@@ -380,6 +380,20 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
             }
         }
     }
+    // An activation that ends anywhere but its own end holds nothing the program keeps, and what
+    // is left in its other slots is a reference it never counted: a merge's slot holds the value
+    // an arm answered, handed on by the PICK without a reference of its own, and the rows that
+    // would have carried it on past the cut `!normalEnd` names did not run. The frame is still an
+    // active root while it waits for the walk to end or for the pool to hand it to a callee, so a
+    // slot left standing would keep a value reachable whose reference the release above just put
+    // back -- `--gc-check counts` reported exactly those boxes as premature. The slots the normal
+    // end keeps are the ones the caller takes over, and those stay.
+    if (!normalEnd && dynamicAreaType_->refCount() != 0) {
+        const size_t *traced = dynamicAreaType_->refs();
+        for (size_t i = 0; i < dynamicAreaType_->refCount(); ++i) {
+            dynamicArea_[traced[i]] = ::NullSlot;
+        }
+    }
 }
 
 /// A new value comes to a slot that held an old one. The frame's count for the old value -- the

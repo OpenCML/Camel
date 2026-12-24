@@ -1,0 +1,30 @@
+/**
+ * The callback writes only its first handle parameter. `run` hands it both of its handle
+ * parameters, so a read of the second box is not ordered with the call and stays `10`; the first
+ * box is read `1` before the call and `2` after it.
+ */
+
+import state
+
+func bump_first(a: int&, b: int&) {
+    state::set(a, state::get(a) + 1)
+}
+
+func run(f: (a: int&, b: int&) => void, a: int&, b: int&) {
+    f(a, b)
+}
+
+func work(a: int&, b: int&) {
+    let a_before = state::get(a)
+    let b_before = state::get(b)
+    run(bump_first, a, b)
+    let a_after = state::get(a)
+    let b_after = state::get(b)
+    println(a_before, a_after, b_before, b_after)
+}
+
+func main() sync {
+    let a = state::ref::<int>(1)
+    let b = state::ref::<int>(10)
+    work(a, b)
+}
