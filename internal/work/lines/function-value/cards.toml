@@ -47,5 +47,5 @@ page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
 id = "C-1216-623"
-do = "130c 新红：compile.rulesets 8 个 vmap_* 用例 ×nvm/fvm 共 16 条（nvm SIGABRT rc=134，NodeVMSchedPass::call；fvm 输出对但 backends_agree 失败）；344/345/346 红表与卡表都无。来源疑 1224-24 落点 C-566 枝（3939b8f01d）；先定源再修。"
-done = "16 条转绿或逐条归因；基上对照（回退 C-566 枝同 case）证明；[NEW]=0；guards/AST/traces；规则 29 单列。"
+do = "130c 新红，C-566 枝（1224-24 落点 3939b8f01d）回退：compile.rulesets 8 个 vmap_*（×nvm/fvm/jit/prl 中 16 条）与 vmap_rows/vmap_rows.row_reduction.nvm；nvm 9 条 SIGABRT rc=134、fvm backends_agree 失败。卡 17 行。先定源/基上对照再修。"
+done = "17 条转绿或逐条归因；基上对照（回退 C-566 3 笔同 case）证明；-Changed [NEW]=0；guards/AST/traces；规则 29 单列。"

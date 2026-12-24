@@ -82,3 +82,49 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 - 规则 29：未改任何 test/cases、test/plans、期望/描述。规则 30：checker 生成并挂 ResolutionRecord（`type_checker.cpp:1684-1724`）；builder 读记录（`builder_call.cpp:2105`、`:3075` → `builder_operators.cpp:1243 resolveSelectedOperatorRule`）；旧 `chooseOperatorOverload`/accepts-any 已删，`selectedSignature` 不再被 builder 读；选中 body 缺失走 internal error；unmet 条件两字段记录。C-554 四事实：generic 选择仍旧路（唯一 new 即其 hit）、take-body 仍 `typedInstanceFunction`、record 仍缺 checked-body handle、fold 三阶段未拆。
 - checks：ast-hashes 0；doc-links 0；process-traces 1（report-only，3 条在已发布历史文本，guard-count 1948）；traces 0。证据：`D:\Temp\c482-full2.log`、`c482-full2-compare.txt`、`c482-full2-reds-attribution.tsv`、`c482-range-diff2.txt`。
 - **交回后进 1224-25**；oversight 已解绑（frontend-dedup 名额 2→1 被拒后 force）。
+
+### 2026-12-24T20:20 C-482（第一段）/C-618 交回；C-619 清单；下一张卡 C-1216-624
+- kernel-tidy 交回，枝 `lane/C-1216-482-operator-select-delete` @ `abaab694cb`（合 848→8250；`778a44578a` C-618 在集成上）：
+  - `-Changed` run `20261224_200951_49560_ix2d`（base 8250，表 345，`-NoBuild`）：`[NEW] 0 new red(s) against promotion 345, 1 more owned by a standing card`（owned 1 = `transforms :: jvp_of_a_transpose.fvm` → C-622）；`[SUMMARY] total: 6196, pass: 3435, fail: 20, skip: 2741`；`RUN_EXIT=1` 仅由 20 条既有红；`[TREE] clean`，binary sha `b7257258b20a`。
+  - 点名：`[PASS] view_node_count_builds`；`[PASS] nullable_argument_not_implicit`；`jvp_of_a_transpose.fvm` 红归 C-622。
+  - C-618 改 3 文件：`test/cases/modules/graph_view_node_count.cml` `count()`→`count<func (n: Node) => bool { true }>()`；`test/plans/feat/modules/graph.plan.toml` 条目 desc 改、去 known_fail 5 字段；`test/plans/feat/parse/golden/ast_hashes.txt` `11f6ec77a17e89d2`→`76321188a31c8a32`。依据 D-1224-126 二 / array count 要 with-arg。点名 run `20261224_182912_16728_98h5`（10/1/0/9）。
+  - D-124② 15 条：14 条由 `fb8fbdbc68` 修码（6 NoMatch/fit、3 internal、4 ONNX/ORT、1 规则结果类型），1 条 C-618 改期望；无既有期望被放宽。C-482 原 6 笔对 test/ 改动 0。
+  - checks：ast-hashes pass、doc-links pass、process-traces report-only（预存 6001；guard-count 1940）、guards exit 0（288 文件/80102 行）；trace walk 11 commits 0 traces。
+- 卡关：C-618（--commit 778a44578a）；C-482 不关（选重载删旧仍在，见 C-619）。
+- C-619 只读清单 9 项（全文见下）；下一张卡 C-1216-624（序 1）。
+
+#### C-1216-619 只读清单（原文）
+
+日期：2026-12-24（C-1216-618 补 pred 后）
+代码基准：`lane/C-1216-482-operator-select-delete` 的 C-618 提交 `778a44578a`（C-482 `fb8fbdbc68` 之上），后合入 `origin/integration` 尖（`ce7d630a93`、`848020515d`、`82501000f8`），最终交回枝尖 `abaab694cb`。集成已含 C-554 的 `const_eval_scope/kernel/sequence`、`[NEW]` 工具、C-616 `4a34b2a0d9` 与 C-622 red 卡；C-554 的 `const_eval_call`、C-482 尚未落。行号按该枝文件；已在 `4b689c2d72`、`5a378e765d` 与 `abaab694cb` 复核过下表九个符号的行号（各次合尖均未移动 `src/`），C-482 与 C-554 落点后仍以符号定位为准。
+范围：只列**仍在 gir/ 里做选择/类型推断/绑定或默认补全**、因而可能与检查器答案不一致的函数；普通类型转换、图构建、资源推断不列入。本清单不改代码。
+
+## 清单（按“两边答案不一致”的风险降序）
+
+| 序 | gir 文件:符号（现有行） | 还在推断什么 | 检查器哪条记录应回答 | 风险/已知事实 |
+|---|---|---|---|---|
+| 1 | `builder_generics.cpp:1937 Builder::chooseGenericOverload`，配合 `:1668 Builder::genericCandidateBinds`；调用点 `builder_call.cpp:2417`；旁路 `builder_generics.cpp:2250 Builder::resolveGenericCall`（→ `instantiateForCall`/`:2416 instantiateForCallBinding`，含失败后 `:2289` 重试） | 泛型名字的普通调用仍自己收集模板、按实参推类型变量、选模板；完全不读该调用点的记录。`resolveGenericCall` 再按选中模板推一遍实例绑定/生成实例；重试时还会回 `preludeOperatorOverloadsOf` 重新集候选。 | `TypedNode::resolution`（`ResolutionRecord`）：`status`、`selected`（`SelectedDecl`：`kind=Template`、`selectedNode/selectedTemplate/selectedSourceSignature`、`signature`）、`bindings`/`typeBindings`；另 `SelectedDecl.signature`。 | **最高**。C-482 只把 operator 选路迁入记录，这一路仍是旧实现；C-482 唯一 new `modules.graph::view_node_count_builds` 正是这条路的 hit（`count(Node[])` 缺 `with`），C-618 只改用例。只要检查器与 builder 对同一组实参推的类型变量/模板不同，两边就直接分叉，且没有“记录 Selected、旧路自选”的对账。 |
+| 2 | `builder_operators.cpp:1127 Builder::resolveUnrecordedGroupedCall`；调用点 `builder_call.cpp:3114/3143` | 当记录为 NoMatch/Undecided、或 Selected 的 body 在组里找不到时，builder 仍遍历 `ops->resolvers()`，按自己补的 `with`/默认值/规则条件选一条规则。 | `ResolutionRecord`：`status`、`selected.resolvedOperator`（`group/ruleIndex/uri/ruleEntity`）、`selected.nativeUri`、`candidateCount`/`candidatesAllNative`、`unmetConditions`；`SelectedDecl.signature`。 | **高**。这是 C-482 留下的“编译器自己生成的调用/检查器未覆盖调用”的口子；候选集合取自 builder 的 group，和检查器候选源不是同一构造，规则条件/默认值/`with` 补全也各算一次。误选不会报“记录已选”，只会静默换一条 body。 |
+| 3 | `builder_generics.cpp:4218 Builder::inferTypeOf`；`builder_generics.cpp:4359 Builder::resolveTypeNode` 内的 `resolvePlaceholder`（`:4394`） | `typeof` 占位符/静态键在记录不足时，builder 建 scratch 图重新推类型或回退；`inferTypeOf` 会 `createCompileGraph("__typeof__")`、走建图流程再丢图。 | `TypedNode::typeofTypes`（`:315`）、`typeofRoundTypes`（`:320`）、`typeofFallbacks`（`:328`）；类型推断结论由检查器一次写成。 | **高**。两套推法（检查器类型层 vs builder scratch 图）可能给出不同结果；scratch 图还带诊断沉底/回放语义。C-554 已把删 `inferTypeOf`、把 `resolvePlaceholder` 收到记录正路列进接口页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md` §1.5/2.1），本清单不另开重复卡；若 C-554 落点后仍有残余，再按本行列。 |
+| 4 | `builder_call.cpp:316 Builder::resolveDependentSignature`、`:377 Builder::resolveDependentCallSignature` | 选中之后，builder 按 `with` 值/实参再算一次 dependent 签名（`substituteTypeValues`），供规则/泛型实例绑定与匹配；调用点含 `builder_generics.cpp:2424`、`builder_call.cpp:2621`、`builder_operators.cpp:1151/1322`。 | `SelectedDecl.signature`、`ResolutionRecord.selected.resolvedOperator.funcType`、`bindings`/`typeBindings`。 | **中高**。不是重新选候选，但同一 dependent 签名由检查器选路时算过、builder 又算一次；`with` 值解析（rule set、`Match`）不同会改变最终形参类型。 |
+| 5 | `builder_calls.cpp:1581 Builder::completeWithFor`、`builder_operators.cpp:1438 Builder::withTypesCompletedFor`、`:1409 Builder::completeNormDefaultsForUri` | 选中后补缺的 `with` 实参/普通默认值，再拿补全后的参数去 resolve；记录里没有“补全后的向量”。 | `SelectedDecl.signature`、`ResolutionRecord.unmetConditions`、记录里的 `stage`；默认值仍以声明为准。 | **中**。默认值补全参与“是否匹配”，候选选择在检查器、补全在 builder；“该不该补/补哪条”若不同，最终 body/重载会不一致。C-482 用 `stage`/`unmetConditions` 只解决了报告，未交补全结果。 |
+| 6 | `builder_literals.cpp:137 Builder::adaptLiteralOperands`（调用点 `builder_call.cpp:2936/2946/3134`） | operator 字面量操作数的初始/重试适配仍由 builder 再跑一次；builder 根据记录的 `initialAdapted`/`literalRetryAdapted` 决定是否重复。 | `ResolutionRecord.stage`、`initialAdapted`、`literalRetryAdapted`（operator 初始/重试适配标记）。 | **中**。C-482 此次亲眼踩到：builder 初始适配把 `anyOperatorCall` 置 true 时，`int[...] * 0.5` 的拒绝被吞掉；修后仍靠两侧各算一次适配。记录只存标记不存适配后的实参/选择，晚一步还会分叉。 |
+| 7 | `builder_generics.cpp:3652 Builder::typedInstanceFunction`、`:3622 Builder::instanceKeyOf`、`:3518 Builder::resolveConstasValueApplications` | 选中模板后，builder 仍用 `GenericTemplate` 的 `localDeclaration/localEnclosing` 算实例 key、查 constas 并取检查器 body；记录只有 `selectedTemplate`（`compile::Template*`）。 | 无完整记录：`SelectedDecl` 只有选中身份/签名；取体应走 `TypeChecker::instanceFunction`（`TypedBodySource`）或新增的 `checkedBodyOf(selected)`；键/constas 需记录或检查器给“已检查体 handle”。 | **中**。不是选模板，但 C-554 的“回调移出 Builder”被这个缺口卡住；两侧若一个按 Builder key 查实例表、一个按检查器 key 取体，会取不到或取错实例。C-554 四事实已记此缺口。 |
+| 8 | `builder_operators.cpp:1243 Builder::resolveSelectedOperatorRule` | 规则身份已读记录（`selected.resolvedOperator`/`nativeUri`），但选中后仍由 builder 再 resolve 该规则的签名：dependent 签名、`with` 默认、进入形态的参数都在这里再算一遍。 | `ResolutionRecord.selected.resolvedOperator`（group/ruleIndex/uri/ruleEntity/funcType）、`SelectedDecl.signature`、`unmetConditions`、适配标记。 | **中低**。选择本身已不在这里；残留的是“选中规则的参数读取”，风险集中在 dependent 签名/默认值/进入形态与第 4、5 行同源，可随第 4/5 行一起收，不必单开卡。 |
+| 9 | `builder_static.cpp:1224 Builder::staticLoopSequenceOf`、`:1230 Builder::staticLoopIntSequenceOf` | 名字仍在 gir，但实现已委托 `const_eval::staticLoopSequenceOf/staticLoopIntSequenceOf`（C-554 的 `const_eval_sequence`）；`SequenceReadScope` 只读记录/常量。 | `Binding::constant`/constas、`LoopStateFact`、`ResolutionRecord`（C-554 后 const_eval 的统一读法）。 | **低**。不是第二套推断；C-554 已移实现，gir 只剩薄包装。列出以说明“gir 仍有同名函数≠还在两边各算”。 |
+
+## 排序理由（为什么 1 比 2/3 先）
+
+1. **第 1 行是唯一已有现成 hit 的整条旧选路**：`view_node_count_builds` 的 `count` 选模板/实例绑定由 `chooseGenericOverload` 决定；C-482 删 operator accepts-any 后它暴露，说明这条老路与检查器不是同一答案。C-554 的接口页也把“泛型选路读记录”列为 C-482 交回后的待用事实，正好接下一张。
+2. 第 2 行是“记录不答时 builder 重选”，属于 C-482 有意保留的 fallback；它不会与“记录已选”抢，但候选源不同，是下一类最可能静默分叉的地方。
+3. 第 3 行是高风险的 scratch 推断，但 C-554 已经立项要删 `inferTypeOf`，不宜重复开卡；第 4–6 行是选中后的参数读取，等第 1/2 行的选路收口后再一起收，收益更高。
+4. 第 7 行是取体/实例键的记录缺口（C-554 另一个前提），不是“选重载”；第 8 行身份已读记录，仅余参数读取；第 9 行 C-554 已移实现，只剩包装。
+
+## 建议下一张删旧卡
+
+**建议下一张：泛型调用选路读检查器记录（frontend-dedup 线）**
+- 目标：`builder_call.cpp:2417` 的普通泛型调用不再调 `chooseGenericOverload`/`genericCandidateBinds`；从该调用点的 `ResolutionRecord`（`status`、`selected.kind=Template`、`selectedTemplate/selectedSourceSignature/selectedNode`、`bindings/typeBindings`、`signature`）读模板与绑定，直接进已有的取体/实例路径（`instantiateForCallBinding`/`typedInstanceFunction`），删旧模板候选循环；`resolveGenericCall` 只保留“按记录选中的模板建实例/取体”，不再自己选模板；失败重试若还要留，必须有记录依据，不能回 `preludeOperatorOverloadsOf` 重集候选。
+- 判定：`modules.graph::view_node_count_builds` 仍绿；`compile.fold_calls`/`compile.static_expansion`/`feat.modules` 相关泛型用例与 `C-482` 已绿探针不回归；`git grep chooseGenericOverload/genericCandidateBinds` 在 gir 归零；新增/改变的诊断文字逐条对快照；规则 29 无期望改动（若有，逐条列）。
+- 前置/边界：C-482 落点后换底；不碰 operator 选路与 `ResolutionRecord` 形状（需要新增字段时先报，不自行扩）；取体 handle 缺口继续按 C-554 事实处理，不把 `buildFirst`/图 prep 搬进 const_eval。
+- 下一张（第二优先）：`resolveUnrecordedGroupedCall` 的 fallback 收口（让检查器覆盖编译器生成的调用，或记录给规则身份），之后与 C-554 一起收第 4–6 行的参数读取。
+- 不重复开卡：第 3 行 `inferTypeOf`/`resolvePlaceholder` 与第 7 行取体 handle 已记在 C-554 接口/事实中。

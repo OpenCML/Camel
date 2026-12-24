@@ -151,3 +151,16 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 - 对照 run `20261224_185153_42792_lru9`：纯回调 `time::timed<int, int>`，println 回调 `time::timed<int, int, (x: T) => R uses [var clock, var console]>`；`190617` 那次 `[NEW] 1` 的 `frontend.ast_record_changed` 是未录 AST，落点已补。
 - 卡关：C-1216-616（--commit 848020515d）。
 ## 2026-12-24T20:15+08:00 关卡 C-1216-616（848020515d）：交回：10 条全绿；[NEW]=0（run 20261224_194557_4836_xw40；310/302/7/1，7 红 345 表内）；对照 run 20261224_185153_42792_lru9；规则 29 清单；guards/AST/traces；落点 848020515d。
+
+### 2026-12-24T20:20 C-622 交回；C-617 旧 run 恢复读数仍红；347 离线比对（新红名单）
+- C-622（frontend-typing，`lane/C-1216-622-jvp-transpose-lineage` @ `a29a268492`，基 130c，2 文件 `reachable.cpp`/`jvp_operator.cpp`；无期望/说明改动，规则 29 无）：
+  - 目标绿 run `20261224_194025_32176_geoi`：`[SUMMARY] total: 55, pass: 1, fail: 0, skip: 54`，`transforms/jvp_of_a_transpose.fvm` PASS。
+  - `-Changed` run `20261224_200842_55752_54vl`（表 345）：`total 4609 / pass 2438 / fail 41 / skip 2129`；`[NEW] 0 new red(s) against promotion 345, 1 more owned by a standing card`（owned = `impl_body_effect.body_within_declaration` → C-617）；`-Changed` 计划选择未含 `compile/transforms.plan.toml`，目标绿以点名 run 为准。
+  - 修法：`walkFunctionGraphs` 收 `lineageRefs()` 源；`liftTransposeKernel` 先查 `lifted->program()->graph(from)`。
+  - guards 0 above；AST run `20261224_201649_59508_pc1a` exit 0；traces 0。卡待落点后关。
+- **C-617 旧 run 29568 恢复读数（exec-unify 拷回）**：`[SUMMARY] total: 169, pass: 150, fail: 1, skip: 18`；**唯一 fail 仍 `impl_body_effect.body_within_declaration`**（stdout `forward=1.0`，stderr 仍 `READING_REFUSAL {"transform":"jvp","function":"use","cause":"body"}` + `math:sqrt_d` gate）→ 新 step (1) 未实际排除规则图；exec-unify 做最小诊断（已准起短诊断 run）。C-617 未交回。
+- **347 离线比对**（seat-1 用 `promotion-compare`/`promotion-cards` 对 host 已写完读数 `20261224_194207_56588_xjlb`（9813 行：pass 9585/fail 138/skip 85/xfail 5；red 138；signal 9），非发布依据）：
+  - 口径 A（848 树卡表 204 行）：new reds **21**（`compile.rulesets` vmap 8 案 fvm/nvm/jit/prl 中 20 + `vmap_rows/vmap_rows.row_reduction.nvm`），by-card 2（`transforms/jvp_of_a_transpose.fvm/.nvm`→C-622）；newCrashes **9**（8 条 `compile.rulesets/vmap_*.nvm` + `vmap_rows/vmap_rows.row_reduction.nvm`，全 SIGABRT rc=134）。
+  - 口径 B（+C-623 16 行）：new reds **1** = `vmap_rows/vmap_rows.row_reduction.nvm`；by-card 22（C-623 16 行吸收 20 条）。
+  - → 347 无论 A/B 必被拒（newCrashes 9）；**C-623 范围补 `vmap_rows/vmap_rows.row_reduction.nvm`、卡扩到 17 行**（卡表 16→17 行并改 C-623 卡文，本批）；vanish 10（346 的 10 条新红转绿）。
+  - 依据 D-137：名单显示必被 C-566 回退拒 → 不等 347 第三趟跑完，照 D-136 一（host 稳定 20:08 + 30 分钟 ≈ 20:38；修未读绿即合退枝）。347 第三趟 `20261224-121226-84802051` 仍照 D-136 二在跑（会拒、不发布）。

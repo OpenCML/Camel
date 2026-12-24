@@ -4,3 +4,11 @@
 - 事件：D-115 归档 `D:\Temp` 顶层旧日志时，第一批 `temp-2026-12-001.tar.gz`（6 个顶层文件 1.739 GB，压后 0.345 GB，已校验）被重跑失败批 010 时同名覆盖（脚本 batchNo 从头；原件此前已删；无卷影；不可恢复）；其余 9 批与 010 重跑（5374 文件，排 3 个 § 名）完好。已停删原件。
 - C-604 验收追加四条：① 归档名带时间戳、同名即拒；② 先写临时名，entries/extract/hash 通过后再改名；③ 失败批不复用名、不删原件；④ 删原件前重新打开**最终**归档文件核对清单（不是核对临时写的文件）。用“重跑失败批”的自测钉住。
 - D-1224-123 一至五：报 6 文件名单/大小/最后写入/生成者（从日志与清单取，不全写明）；逐个查副本（DSH 会话目录+C 盘原件、构建机 run 目录、归档仓库、卡 history）；余下归档逐包复核（条目/大小/整包解开）+包外清单，复核前不删原件；archive-push 克隆删前无未推 commit/stash 凭据。
+
+### 2026-12-24T20:20 C-611 交回（moved-witness，`lane/C-1216-611-unitcache-order` @ `f2b038671b`）
+- 只改 `test/tools/unitcache/main.cpp` +3/−2（门求值先于拼消息）；无 .cml/golden/plan 改动；规则 29 无期望改动。
+- 四例点名绿 run `20261224_201020_58864_fw1v`（host tangshan88，-Build release，load 15.36 注记；build 复用）：`tools.facts/facts.self_check`、`tools.unitcache.record_survives_a_write_and_a_read`、`tools.unitcache.body_bytes_survive_a_write_and_a_read`、`modules.op_record/op_record.cpp_registration_states_panic` 全 pass；run 行原文 `[camel-remote] result: run 20261224_201020_58864_fw1v exit 0; host tangshan88; reds: 0`。
+- `-NoBuild -Changed`（表 345）run `20261224_201447_14896_0t8w`：`[SUMMARY] total: 2, pass: 2, fail: 0`；`[NEW] 0 new red(s) against promotion 345, 0 more owned by a standing card`；exit 0。
+- guards 0 above baseline；traces 1 commit/0 traces；AST 0 个 .cml 改动（本机缺 python3 未读，非 stale）。
+- 前两次非读数：run2 12752 被断线截短；run3 绝对路径 `-Plan` 致 PLAN ERROR exit 2。
+- 卡待落点后关。

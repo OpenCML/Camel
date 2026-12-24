@@ -227,3 +227,4 @@ compile.rulesets	vmap_whole_extrema_keep_the_batch_axis_and_agree_with_row_by_ro
 compile.rulesets	vmap_whole_extrema_keep_the_batch_axis_and_agree_with_row_by_row_map.nvm	C-1216-623
 compile.rulesets	vmap_whole_argmax_reads_each_row_as_one_line.fvm	C-1216-623
 compile.rulesets	vmap_whole_argmax_reads_each_row_as_one_line.nvm	C-1216-623
+vmap_rows	vmap_rows.row_reduction.nvm	C-1216-623
