@@ -119,6 +119,10 @@ extern "C" slot_t jitHelperBranchArm(slot_t *slots, void *ctx, size_t pc);
 // safepoint). A loop's rounds stay interruptible at the safepoint FastVM has: LEND polls it, as
 // the interpreter does.
 extern "C" slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc);
+// LBEG of a loop that delivers its rounds as a stream: writes the recipe of the rounds into the
+// loop's slot, as the interpreter's LBEG does, and the compiled code jumps past the loop's End.
+// The rounds themselves run only when a consumer pulls them, in the consumer's activity.
+extern "C" slot_t jitHelperDeliverLoop(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperLoopTest(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperLoopFilter(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc);

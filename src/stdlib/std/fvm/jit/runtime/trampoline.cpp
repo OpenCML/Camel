@@ -528,6 +528,21 @@ slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc) {
     });
 }
 
+slot_t jitHelperDeliverLoop(slot_t *slots, void *ctx, size_t pc) {
+    return runJitHelper(ctx, [&]() -> slot_t {
+        auto *jc     = static_cast<JitContext *>(ctx);
+        Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
+        Frame *frame = reinterpret_cast<Frame *>(slots[0]);
+        GUARD(bc.extra()->loop != nullptr, "A loop bytecode has no ExecLoop.");
+        GUARD(
+            bc.extra()->loop->delivers,
+            "The runtime helper that writes a loop's recipe was asked for a loop that collects its "
+            "rounds.");
+        jc->vm->writeDeliveringLoopRecipe(*frame, *bc.extra()->loop);
+        return NullSlot;
+    });
+}
+
 slot_t jitHelperLoopTest(slot_t *slots, void *ctx, size_t pc) {
     return runJitHelper(ctx, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
