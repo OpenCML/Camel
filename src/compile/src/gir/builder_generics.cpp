@@ -4299,13 +4299,11 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
         };
         const bool pendingGeneric = fallback == Fallback::PendingGeneric;
         const bool noMatching     = fallback == Fallback::NoMatching;
-        const bool staticTags     = fallback == Fallback::StaticTags;
-        if (pendingGeneric || noMatching || staticTags) {
-            // A pending generic call's result, a call or operator the checker found no overload
-            // for, and a static `typeof` whose operand reads field tags are the only places the
-            // old inference still answers. The graph builder reports the
-            // refusal for a no-matching operand; it never reports `TypeOfNotAValue` (the checker
-            // owns that refusal).
+        if (pendingGeneric || noMatching) {
+            // A pending generic call's result and a call or operator the checker found no
+            // overload for are the only places the old inference still answers. The graph
+            // builder reports the refusal for a no-matching operand; it never reports
+            // `TypeOfNotAValue` (the checker owns that refusal).
             Type *valueType = inferTypeOf(expression);
             if (valueType == nullptr || valueType->code() == TypeCode::Void) {
                 reportMissingType();

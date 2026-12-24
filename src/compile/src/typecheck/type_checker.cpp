@@ -75,6 +75,7 @@
 #include "capture_origin.h"
 #include "condition_oracle.h"
 #include "const_oracle.h"
+#include "field_tags.h"
 #include "generics.h"
 #include "instance_probe.h"
 #include "instantiation.h"
@@ -420,10 +421,6 @@ struct TypeChecker::Impl {
     /// walked for a rest/with-rest call) are open: a `typeof` resolved inside one is recorded in
     /// `typeofRoundTypes`, not in the ordinary `typeofTypes`.
     size_t staticTypeWalk_ = 0;
-    /// How many static rounds currently bind a field's `tags` name. A `typeof` the checker cannot
-    /// type in such a round is recorded as `StaticTags` until those facts are registered where the
-    /// checker can read them.
-    size_t tagsBindings_ = 0;
     /// While a static round asks for the type of a `typeof` operand again, its walk writes the
     /// current round's types over any older record: the operand's nodes can have one type in one
     /// round and another in the next.
@@ -438,11 +435,6 @@ struct TypeChecker::Impl {
             self.typeOfRounds_.push_back(gct::TypedTree::TypeOfRound{node, index});
         }
         ~TypeOfRoundScope() { self.typeOfRounds_.pop_back(); }
-        Impl &self;
-    };
-    struct TagsBindingScope {
-        explicit TagsBindingScope(Impl &owner) : self(owner) { ++self.tagsBindings_; }
-        ~TagsBindingScope() { --self.tagsBindings_; }
         Impl &self;
     };
 
@@ -2788,9 +2780,7 @@ struct TypeChecker::Impl {
                 if (resolved == nullptr) {
                     // The operand did not type here. A pending generic call and a call or
                     // operator with no matching overload still go to the graph builder's old
-                    // inference, and a static `typeof` over the field `tags` does too until the tag
-                    // facts are registered where this stage can read them. Nothing else may fall
-                    // through as if it were one of these.
+                    // inference. Nothing else may fall through as if it were one of these.
                     using Fallback  = gct::TypedTree::TypedNode::TypeOfFallback;
                     Fallback reason = Fallback::None;
                     if (const gct::TypedTree::TypedNode *operandRecord = findRecord(operand);
@@ -2801,21 +2791,12 @@ struct TypeChecker::Impl {
                             reason = Fallback::NoMatching;
                         }
                     }
-                    if (reason == Fallback::None && staticTypeWalk_ > 0 && tagsBindings_ > 0) {
-                        reason = Fallback::StaticTags;
-                    }
                     if (reason != Fallback::None) {
                         recordTypeOfFallback(writtenAt, name, reason);
                     }
                     return nullptr;
                 }
                 if (!isConcrete(resolved)) {
-                    if (staticTypeWalk_ > 0 && tagsBindings_ > 0) {
-                        recordTypeOfFallback(
-                            writtenAt,
-                            name,
-                            gct::TypedTree::TypedNode::TypeOfFallback::StaticTags);
-                    }
                     return nullptr;
                 }
                 if (resolved->code() == TypeCode::Void) {
@@ -7721,6 +7702,256 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The declaration node of a type written in this module's construction tree, or null. A
+    /// type a module declares has its field tags recorded beside this node; an imported type's
+    /// declaration lives in the other module's tree, which is not this one's to read.
+    gct::node_ptr_t typeDeclarationNode(const std::string &name) const {
+        const gct::node_ptr_t root = tree.root();
+        if (root == nullptr) {
+            return nullptr;
+        }
+        std::unordered_set<const gct::Node *> seen;
+        std::function<gct::node_ptr_t(const gct::node_ptr_t &)> find =
+            [&](const gct::node_ptr_t &node) -> gct::node_ptr_t {
+            if (node == nullptr || !seen.insert(node).second) {
+                return nullptr;
+            }
+            if (node->type() == gct::NodeKind::DECL && node->name() == name && node->size() > 0 &&
+                node->at(0) != nullptr && node->at(0)->type() == gct::NodeKind::TYPE) {
+                return node;
+            }
+            // Types are not declared inside function bodies; skip those while looking for a
+            // declaration written in a namespace block.
+            if (node->type() == gct::NodeKind::FUNC) {
+                return nullptr;
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                if (gct::node_ptr_t found = find(node->at(i)); found != nullptr) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        return find(root);
+    }
+
+    /// The type a tag parameter's written type names, for the type of `tags`. A function type
+    /// and a type parameter are not read here: a tag carrying a function has no readable value
+    /// in a static head, and the graph builder refuses it when the tags are read.
+    Type *tagParameterType(const std::string &written) {
+        const auto trimmed = [](std::string text) {
+            size_t first = 0;
+            size_t last  = text.size();
+            while (first < last && (text[first] == ' ' || text[first] == '\t' ||
+                                    text[first] == '\n' || text[first] == '\r')) {
+                ++first;
+            }
+            while (last > first && (text[last - 1] == ' ' || text[last - 1] == '\t' ||
+                                    text[last - 1] == '\n' || text[last - 1] == '\r')) {
+                --last;
+            }
+            return text.substr(first, last - first);
+        };
+        std::string text = trimmed(written);
+        if (text.empty()) {
+            return nullptr;
+        }
+        if (text.front() == '(') {
+            size_t depth     = 0;
+            bool closesOuter = false;
+            size_t closeAt   = 0;
+            for (size_t i = 0; i < text.size(); ++i) {
+                if (text[i] == '(') {
+                    ++depth;
+                } else if (text[i] == ')') {
+                    --depth;
+                    if (depth == 0) {
+                        closesOuter = true;
+                        closeAt     = i;
+                        break;
+                    }
+                }
+            }
+            // `(x: int) => int` is a function type, not a tuple.
+            if (closesOuter && closeAt + 1 == text.size()) {
+                const std::string inside = text.substr(1, text.size() - 2);
+                std::vector<std::string> parts;
+                size_t start = 0;
+                depth        = 0;
+                for (size_t i = 0; i <= inside.size(); ++i) {
+                    const char c = i < inside.size() ? inside[i] : ',';
+                    if (c == '(' || c == '[' || c == '{' || c == '<') {
+                        ++depth;
+                    } else if (c == ')' || c == ']' || c == '}' || c == '>') {
+                        --depth;
+                    } else if (c == ',' && depth == 0) {
+                        parts.push_back(std::string(trimmed(inside.substr(start, i - start))));
+                        start = i + 1;
+                    }
+                }
+                if (parts.size() == 1) {
+                    return tagParameterType(parts.front());
+                }
+                std::vector<Type *> elements;
+                elements.reserve(parts.size());
+                for (const std::string &part : parts) {
+                    Type *element = tagParameterType(part);
+                    if (element == nullptr) {
+                        return nullptr;
+                    }
+                    elements.push_back(element);
+                }
+                return camel::core::type::TupleType::create(std::move(elements));
+            }
+        }
+        if (gct::node_ptr_t declaration = typeDeclarationNode(text); declaration != nullptr) {
+            for (size_t i = 0; i < declaration->size(); ++i) {
+                if (declaration->at(i) != nullptr &&
+                    declaration->at(i)->type() == gct::NodeKind::TYPE) {
+                    if (Type *type = declaration->at(i)->dataType(); type != nullptr) {
+                        return type;
+                    }
+                }
+            }
+        }
+        if (auto imported =
+                module.getImportedType(Reference(text), camel::core::module::ImportLayer::All);
+            imported.has_value()) {
+            return *imported;
+        }
+        if (module.context() != nullptr && module.context()->preludeModule() != nullptr) {
+            if (auto fromPrelude =
+                    module.context()->preludeModule()->getExportedType(Reference(text));
+                fromPrelude.has_value()) {
+                return *fromPrelude;
+            }
+        }
+        // The builtin scalar names are not declarations; a tag's parameter may name one.
+        if (text == "int" || text == "int64" || text == "i64" || text == "integer") {
+            return Type::Int64();
+        }
+        if (text == "int32" || text == "i32") {
+            return Type::Int32();
+        }
+        if (text == "float" || text == "float64" || text == "f64" || text == "double" ||
+            text == "real") {
+            return Type::Float64();
+        }
+        if (text == "float32" || text == "f32") {
+            return Type::Float32();
+        }
+        if (text == "bool" || text == "boolean") {
+            return Type::Bool();
+        }
+        if (text == "string" || text == "str" || text == "text") {
+            return Type::String();
+        }
+        return nullptr;
+    }
+
+    void collectFieldTagUse(
+        const gct::TagUse &use, std::vector<std::pair<std::string, field_tags::Tag>> &tags,
+        std::unordered_set<std::string> &names, std::unordered_set<camel::core::tag::TagId> &seen) {
+        const std::optional<camel::core::tag::TagId> id = camel::compile::gir::resolveTagUse(
+            module,
+            module.context()->programExports(),
+            use.name);
+        if (!id.has_value()) {
+            return; // the graph builder reports the undeclared tag when it reads the facts
+        }
+        const camel::core::tag::Decl *decl = camel::core::tag::get(*id);
+        if (decl == nullptr) {
+            return;
+        }
+        if (decl->isGroup()) {
+            if (!seen.insert(*id).second) {
+                return;
+            }
+            for (const Reference &member : decl->aliases) {
+                gct::TagUse memberUse = use;
+                memberUse.name        = member.toString();
+                collectFieldTagUse(memberUse, tags, names, seen);
+            }
+            return;
+        }
+        if ((decl->on & camel::core::tag::Field) == 0) {
+            return; // the builder reports a tag written where it does not apply
+        }
+        std::vector<field_tags::Argument> arguments;
+        for (size_t i = 0; i < use.args.size(); ++i) {
+            const std::string name =
+                i < decl->params.size() ? decl->params[i].name : std::to_string(i);
+            Type *type = nullptr;
+            if (i < decl->params.size()) {
+                type = tagParameterType(decl->params[i].type);
+            } else if (decl->variadic && !decl->params.empty()) {
+                type = tagParameterType(decl->params.back().type);
+            } else if (decl->names) {
+                type = Type::String();
+            }
+            if (type == nullptr) {
+                return; // a function or unresolved argument has no readable value here
+            }
+            arguments.push_back(field_tags::Argument{name, type});
+        }
+        // Two tags of one name would be one field of the record. The builder reports the
+        // conflict when it reads the facts; the checker keeps the first for the type it binds.
+        if (!names.insert(decl->ident).second) {
+            return;
+        }
+        tags.emplace_back(
+            decl->name,
+            field_tags::Tag{decl->ident, field_tags::argumentsType(arguments)});
+    }
+
+    /// The struct type of a field's `tags` for the round at `index`, or null when the field's
+    /// declaration cannot answer here (the subject is still a type variable, or its declaration
+    /// is not in this module's tree). A concrete subject with no tags -- including one whose type
+    /// is not a struct, and a type declared in another module -- has the empty record, which is
+    /// what the graph builder gives it.
+    Type *fieldTagsType(Type *subject, size_t index) {
+        if (subject == nullptr || !isConcrete(subject)) {
+            return nullptr;
+        }
+        if (subject->code() != TypeCode::Struct) {
+            return field_tags::tagsType({});
+        }
+        const camel::core::type::StructDecl *decl = tt::as_ptr<StructType>(subject)->decl();
+        if (decl == nullptr || decl->module() != &module) {
+            return field_tags::tagsType({});
+        }
+        const gct::node_ptr_t declaration = typeDeclarationNode(decl->name());
+        if (declaration == nullptr) {
+            return nullptr;
+        }
+        const auto *fieldTags = tree.fieldTagUsesOf(declaration);
+        if (fieldTags == nullptr) {
+            return field_tags::tagsType({});
+        }
+        const auto found = fieldTags->find(index);
+        if (found == fieldTags->end()) {
+            return field_tags::tagsType({});
+        }
+        std::vector<std::pair<std::string, field_tags::Tag>> resolved;
+        std::unordered_set<std::string> names;
+        std::unordered_set<camel::core::tag::TagId> seen;
+        for (const gct::TagUse &use : found->second) {
+            seen.clear();
+            collectFieldTagUse(use, resolved, names, seen);
+        }
+        // The graph builder reads the field's facts in the order their qualified tag names
+        // sort; the type of `tags` uses that same order.
+        std::stable_sort(resolved.begin(), resolved.end(), [](const auto &left, const auto &right) {
+            return left.first < right.first;
+        });
+        std::vector<field_tags::Tag> tags;
+        tags.reserve(resolved.size());
+        for (auto &entry : resolved) {
+            tags.push_back(std::move(entry.second));
+        }
+        return field_tags::tagsType(tags);
+    }
+
     /// A static fold: its state's initial values, its walked shape and its body in each round.
     /// The body is in a state scope and a round scope of its own, with the round's value and
     /// field type bound under the names the head wrote.
@@ -7751,6 +7982,7 @@ struct TypeChecker::Impl {
         const std::string &typeName   = node->staticLoopTypeName();
         const std::string &tagsName   = node->staticLoopTagsName();
         std::vector<Type *> fieldTypes;
+        std::vector<Type *> fieldTagsTypes;
         std::vector<Type *> roundTypes;
         bool fieldRoundsKnown    = false;
         bool sequenceRoundsKnown = false;
@@ -7771,6 +8003,11 @@ struct TypeChecker::Impl {
                 }
             } else {
                 fieldTypes.push_back(nullptr);
+            }
+            const bool bindsTags = !tagsName.empty() && tagsName != "_";
+            fieldTagsTypes.reserve(fieldTypes.size());
+            for (size_t i = 0; i < fieldTypes.size(); ++i) {
+                fieldTagsTypes.push_back(bindsTags ? fieldTagsType(subject, i) : nullptr);
             }
         } else {
             Type *operandType = nullptr;
@@ -7828,6 +8065,7 @@ struct TypeChecker::Impl {
         const auto walkRound = [&](Type *roundType,
                                    Type *fieldType,
                                    uint32_t roundIndex,
+                                   Type *tagsType,
                                    std::optional<size_t> indexValue = std::nullopt) {
             TypeOfRoundScope round(*this, node, roundIndex);
             ScopeGuard roundScope(*this);
@@ -7836,13 +8074,8 @@ struct TypeChecker::Impl {
                                                        ? staticIndexBinding(*indexValue)
                                                        : Binding{roundType, {}};
             }
-            const bool bindsTags = !tagsName.empty() && tagsName != "_";
-            if (bindsTags) {
-                scopes_.back().values[tagsName] = Binding{nullptr, {}};
-            }
-            std::optional<TagsBindingScope> tagsScope;
-            if (bindsTags) {
-                tagsScope.emplace(*this);
+            if (!tagsName.empty() && tagsName != "_") {
+                scopes_.back().values[tagsName] = Binding{tagsType, {}};
             }
             TypeBindingGuard typeBinding(*this, typeName, fieldType);
             walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
@@ -7853,15 +8086,16 @@ struct TypeChecker::Impl {
                     Type::String(),
                     fieldTypes[i],
                     fieldRoundsKnown ? static_cast<uint32_t>(i)
-                                     : gct::TypedTree::TypeOfRound::kAnyRound);
+                                     : gct::TypedTree::TypeOfRound::kAnyRound,
+                    fieldTagsTypes[i]);
             }
         } else if (byIndices) {
             if (indexRoundsKnown) {
                 for (size_t i = 0; i < roundTypes.size(); ++i) {
-                    walkRound(Type::Int64(), nullptr, static_cast<uint32_t>(i), i);
+                    walkRound(Type::Int64(), nullptr, static_cast<uint32_t>(i), nullptr, i);
                 }
             } else {
-                walkRound(Type::Int64(), nullptr, gct::TypedTree::TypeOfRound::kAnyRound);
+                walkRound(Type::Int64(), nullptr, gct::TypedTree::TypeOfRound::kAnyRound, nullptr);
             }
         } else {
             for (size_t i = 0; i < roundTypes.size(); ++i) {
@@ -7869,7 +8103,8 @@ struct TypeChecker::Impl {
                     roundTypes[i],
                     nullptr,
                     sequenceRoundsKnown ? static_cast<uint32_t>(i)
-                                        : gct::TypedTree::TypeOfRound::kAnyRound);
+                                        : gct::TypedTree::TypeOfRound::kAnyRound,
+                    nullptr);
             }
         }
         // A static fold's facts: its declared states and its round types, in round order. A
@@ -7933,13 +8168,8 @@ struct TypeChecker::Impl {
                                                            ? staticIndexBinding(*indexValue)
                                                            : Binding{Type::Int64(), {}};
                 }
-                const bool bindsTags = !tagsName.empty() && tagsName != "_";
-                if (bindsTags) {
+                if (!tagsName.empty() && tagsName != "_") {
                     scopes_.back().values[tagsName] = Binding{nullptr, {}};
-                }
-                std::optional<TagsBindingScope> tagsScope;
-                if (bindsTags) {
-                    tagsScope.emplace(*this);
                 }
                 walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
             };
@@ -7979,13 +8209,8 @@ struct TypeChecker::Impl {
             if (!valueName.empty() && valueName != "_") {
                 scopes_.back().values[valueName] = Binding{Type::String(), {}};
             }
-            const bool bindsTags = !tagsName.empty() && tagsName != "_";
-            if (bindsTags) {
-                scopes_.back().values[tagsName] = Binding{nullptr, {}};
-            }
-            std::optional<TagsBindingScope> tagsScope;
-            if (bindsTags) {
-                tagsScope.emplace(*this);
+            if (!tagsName.empty() && tagsName != "_") {
+                scopes_.back().values[tagsName] = Binding{fieldTagsType(subject, i), {}};
             }
             TypeBindingGuard typeBinding(*this, typeName, fieldTypes[i]);
             walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
