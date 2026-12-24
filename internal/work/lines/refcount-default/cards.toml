@@ -94,7 +94,7 @@ done = "3 条逐条来源/环；修或按原则记；trackFinalizable 改按指�
 [[card]]
 id = "C-1216-694"
 do = "Count 下 `benchmarks.rq1.b2_nbody`（std::fvm, 1000 步）内存安全红：base Count exit 1（idx_arr 读坏对象）；C-518@2f44 Count SIGSEGV rc=139 栈 `__index_arr__`←callBorrowed；MarkSweep exit 0；既有 Count 红、切默认 Count 后暴露。"
-done = "Count 下 b2_nbody 稳定过（exit 0，两行数值同 MarkSweep）；无 SIGSEGV/坏对象；C-518 default Count 验收不再被挡；-Changed NEW=0；guards/AST/traces。"
+done = "先列 c0 该值全部行（位置/种类/count/returnsBase/releasesSlot）与生成处；行生成处对账（底数归循环不算本帧 count，真底数标 returnsBase）；计数检查下自检不平点名值与行；b2_nbody 稳定过（同 MarkSweep 数值）；C-518 验收不挡；-Changed NEW=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-695"
