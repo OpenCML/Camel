@@ -417,11 +417,15 @@ $seatTree = Join-Path $scratch 'fast-lane'
 $seatSettings = Join-Path $scratch 'seat-settings.json'
 New-Item -ItemType Directory -Force -Path $seatTree | Out-Null
 Set-Content -LiteralPath (Join-Path $seatTree 'package.json') -Value '{}' -Encoding utf8
-Set-Content -LiteralPath $seatSettings -Value (@{ sshHost = '127.0.0.1'; stateDir = $scratch } | ConvertTo-Json -Compress) -Encoding utf8
+Set-Content -LiteralPath $seatSettings -Value (@{ sshHost = '127.0.0.1'; stateDir = $scratch; sshExe = (Join-Path $scratch 'no-ssh.exe'); scpExe = (Join-Path $scratch 'no-scp.exe') } | ConvertTo-Json -Compress) -Encoding utf8
 function Invoke-SeatGit { git -C $seatTree -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false @args | Out-Null }
 Invoke-SeatGit init -q
 Invoke-SeatGit commit -q --allow-empty -m seat
 Invoke-SeatGit update-ref refs/remotes/origin/integration HEAD
+# After the seat guard lets a run through, the fixture must stop before any host is reached. The
+# staging push goes to this host over git's own transport, so a rewrite turns it into a local path
+# that does not exist: the run fails there, quickly, and no transfer leaves this machine.
+Invoke-SeatGit config url.no-such-remote.insteadOf '127.0.0.1:'
 Set-Content -LiteralPath (Join-Path $seatTree '.git/camel-fast-lane.json') -Value (@{ seat = (Resolve-Path $seatTree).Path } | ConvertTo-Json -Compress) -Encoding utf8
 function Invoke-SeatRun {
     param([string[]]$Extra)
@@ -455,6 +459,16 @@ Check 'and so does a -NoBuild plan run that names -Build' ($planReleaseNb.Text -
 $seatPlan = Invoke-SeatRun @('-Plan', 'smoke', '-Build', 'release')
 Check 'a plan run in the fast-lane watcher seat is refused before any host is read' ($seatPlan.Code -eq 2 -and $seatPlan.Text -like '*fast-lane watcher''s checkout*' -and $seatPlan.Text -notlike '*sshHost*') "$($seatPlan.Code) $($seatPlan.Text)"
 Check 'and says the run would be recorded as lane fast-lane' ($seatPlan.Text -like '*recorded as lane ''fast-lane''*') $seatPlan.Text
+Check 'and sends the run to the caller''s own worktree' ($seatPlan.Text -like '*use your own worktree*') $seatPlan.Text
+$seatRunCamel = Invoke-SeatRun @('-RunCamel', 'inspect --facts')
+Check 'a -RunCamel host run in the fast-lane watcher seat is refused before any host is read' ($seatRunCamel.Code -eq 2 -and $seatRunCamel.Text -like '*fast-lane watcher''s checkout*' -and $seatRunCamel.Text -like '*use your own worktree*' -and $seatRunCamel.Text -notlike '*sshHost*') "$($seatRunCamel.Code) $($seatRunCamel.Text)"
+# The watcher's own merge-seat host runs use this checkout: one builds and runs the host program, the
+# other checks the slot script without a build. Both carry -Reserved -Kind merge and must pass the
+# seat guard (they may stop later where this scratch fixture has no host).
+$seatMergeProgram = Invoke-SeatRun @('-Reserved', '-Kind', 'merge', '-Build', 'release', '-RunCamel', 'inspect --facts')
+Check 'a merge-seat build with -RunCamel passes the fast-lane seat guard' ($seatMergeProgram.Text -notlike '*fast-lane watcher''s checkout*') "$($seatMergeProgram.Code) $($seatMergeProgram.Text)"
+$seatMergeSlots = Invoke-SeatRun @('-Reserved', '-Kind', 'merge', '-NoBuild', '-Check', 'host-slots')
+Check 'a merge-seat -NoBuild host-slots check passes the fast-lane seat guard' ($seatMergeSlots.Text -notlike '*fast-lane watcher''s checkout*') "$($seatMergeSlots.Code) $($seatMergeSlots.Text)"
 $runCamelOnly = Invoke-ConfigRun @('-RunCamel', 'inspect --facts')
 Check 'a -RunCamel-only run without -Build is not refused, and keeps the profile default' ($runCamelOnly.Text -notlike '*must name its build*' -and $runCamelOnly.Text -like '*build configuration: RelWithDebInfo (-Build profile)*') "$($runCamelOnly.Code) $($runCamelOnly.Text)"
 

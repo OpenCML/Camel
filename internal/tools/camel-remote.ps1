@@ -1995,10 +1995,11 @@ if ($gpuReadingWanted -and $checkNames -notcontains $citationWalkName) {
 # the checkout the auto-merge watcher merges in, and because the lane name a run records is derived
 # from the checkout's leaf, a borrowed run there would be recorded as the watcher's own lane. Refuse
 # those runs here, before the trace check, transfer or build. The watcher's own merge-seat host runs
-# (`-Kind merge` and its promotion counterpart) are exempt; so are builds without a plan, `-Generate`,
-# `-RunCamel`, `-Clean` and `-Cancel`.
+# (`-Kind merge` and its promotion counterpart), whether they run a build and a program or only check
+# the slot script, are exempt; so are builds without a plan or program, `-Generate`, `-Clean` and
+# `-Cancel`.
 $seatRunExempt = $Reserved -and ($Kind -eq 'merge' -or $Kind -eq 'promote')
-if (-not $Clean -and -not $Cancel -and -not $seatRunExempt -and ($planRunNamed -or "$Tier".Trim() -ne '' -or $Check.Count -gt 0 -or $UpdateGolden -or $UpdateAstHashes)) {
+if (-not $Clean -and -not $Cancel -and -not $seatRunExempt -and ($planRunNamed -or $RunCamel -ne '' -or "$Tier".Trim() -ne '' -or $Check.Count -gt 0 -or $UpdateGolden -or $UpdateAstHashes)) {
     $guardRoot = ''
     $guardName = ''
     $seat = ''
@@ -2019,7 +2020,7 @@ if (-not $Clean -and -not $Cancel -and -not $seatRunExempt -and ($planRunNamed -
     $seat = "$seat".Trim()
     if ($guardRoot -and $seat -and ($seat.TrimEnd('\', '/') -ieq $guardRoot.TrimEnd('\', '/'))) {
         Write-Host "[camel-remote] $guardRoot is the fast-lane watcher's checkout (its seat in camel-fast-lane.json), so no plan run, checker or recording runs here"
-        Write-Host "[camel-remote] run in your own worktree: a run here would take the checkout the auto-merge watcher merges in and would be recorded as lane '$guardName'"
+        Write-Host "[camel-remote] use your own worktree for this run: a run here would take the checkout the auto-merge watcher merges in and would be recorded as lane '$guardName'"
         exit 2
     }
 }
