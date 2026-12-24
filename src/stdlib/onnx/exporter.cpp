@@ -1552,11 +1552,55 @@ bool growsItsExtent(const graph::GraphView &g, graph::NodeRef ref) {
     return false;
 }
 
+/// The shape a Loop can state for a tensor state whose initial value `before` and body output
+/// `next` both state a dtype. The model carries the state as one tensor, so the two must have the
+/// same dtype and rank and no extent they both state may differ. The body's value may state
+/// extents the initial value leaves open: its facts are what the Loop states for the state on
+/// every round, the initial value's open `?` being the same fact written less completely. The
+/// other direction is not accepted: a body that states less than the initial value does has not
+/// shown that it keeps the state's shape, and a different known extent is a state that grows.
+bool keptStateShape(
+    const Value &before, const Value &next, tensor::StaticShape &shape, std::string &why) {
+    const TensorFacts in = factsOf(before), out = factsOf(next);
+    if (!in.dtype || !out.dtype) {
+        why = "it has no element type the model can state";
+        return false;
+    }
+    if (in.dtype != out.dtype) {
+        why = "its element type changes from one call of the recursion to the next";
+        return false;
+    }
+    if (!in.shape || !out.shape) {
+        why = "its length changes from one round of the recursion to the next";
+        return false;
+    }
+    if (in.shape->size() != out.shape->size()) {
+        why = "its rank changes from one call of the recursion to the next";
+        return false;
+    }
+    for (size_t d = 0; d < in.shape->size(); ++d) {
+        const std::optional<int64_t> &was = (*in.shape)[d];
+        const std::optional<int64_t> &now = (*out.shape)[d];
+        if (was && (!now || *was != *now)) {
+            why = "its length changes from one round of the recursion to the next";
+            return false;
+        }
+    }
+    shape = *out.shape;
+    return true;
+}
+
 /// Whether a Loop can keep the value the body gives the recursive call in the place of `before`:
-/// the model carries a state as a tensor, so both must state a dtype and a shape, the same ones.
-/// A value the body grows states none, or a different one, and carrying it would take a sequence,
-/// which this exporter does not build yet.
+/// the model carries a state as a tensor, so its dtype, rank and any extent `before` states must
+/// be the ones `next` states too. An extent `before` leaves open may be stated by the body,
+/// which is what the Loop then puts on the state on every round; a value the body grows states
+/// none, or a different one, and carrying it would take a sequence, which this exporter does not
+/// build yet.
 bool shapeIsKept(const Value &before, const Value &next, std::string &why) {
+    if (!before.isSequence() && !next.isSequence()) {
+        tensor::StaticShape shape;
+        return keptStateShape(before, next, shape, why);
+    }
     const TensorFacts in = factsOf(before), out = factsOf(next);
     if (!in.dtype || !out.dtype) {
         why = "it has no element type the model can state";
@@ -2607,7 +2651,26 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
             for (size_t j = 0; j < inLeaves.size(); ++j) {
                 const TensorFacts in  = factsOf(inLeaves[j]);
                 const TensorFacts out = factsOf(outLeaves[j]);
-                if (!in.dtype || in.dtype != out.dtype || !in.shape || !out.shape ||
+                TensorFacts stated    = in;
+                if (!inLeaves[j].isSequence() && !outLeaves[j].isSequence()) {
+                    tensor::StaticShape kept;
+                    std::string why;
+                    if (!keptStateShape(inLeaves[j], outLeaves[j], kept, why)) {
+                        unsupported(
+                            act,
+                            "the dtype or shape of a value changes from one call of a recursion "
+                            "to the "
+                            "next; this exporter does not yet carry an array whose length changes "
+                            "between rounds as an ONNX sequence");
+                    }
+                    // The body states the state's shape on every round: an open extent on the
+                    // initial value is the same shape written less completely. The body's input,
+                    // its output and the Loop's output all take that one stated shape.
+                    stated.shape           = kept;
+                    inLeaves[j].shape      = kept;
+                    initLeaves[k][j].shape = kept;
+                } else if (
+                    !in.dtype || in.dtype != out.dtype || !in.shape || !out.shape ||
                     *in.shape != *out.shape) {
                     unsupported(
                         act,
@@ -2615,7 +2678,7 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
                         "the next; this exporter does not yet carry an array whose length "
                         "changes between rounds as an ONNX sequence");
                 }
-                inputs.push_back(valueInfoOf(inLeaves[j].name, inLeaves[j]));
+                inputs.push_back(valueInfoOf(inLeaves[j].name, stated));
                 if (inLeaves[j].isSequence()) {
                     // A carried sequence's body output is the next sequence itself: `Identity` has
                     // no sequence-typed schema at opset 11, and the node that grew the sequence
@@ -2629,7 +2692,7 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
                             {emitter_.operand(outLeaves[j], *in.dtype)},
                             {},
                             "state_out"),
-                        in));
+                        stated));
                 }
                 leafArgument.push_back(k);
             }
