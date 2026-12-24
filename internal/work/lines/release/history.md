@@ -96,3 +96,7 @@
 - `lane/C-1216-690-greedy-fusion`@`b6430b66f8`（base eba3e57748；1 文件 +1/−1 仅 `test/cases/opt/writings/greedy_fuse.cml.in:49`，无产品代码）；根因夹具旧 `edit d = p` → parser 只读 `edit d from s`（parser_expr.cpp:87-96、2027-2057）；非 profile 特有（Release 同错），该条 tier=slow 故 Release fast 不跑。修=改夹具为 `edit d from p`。
 - 读数：profile 点名 `042658_656_kxeq` 1/1 PASS（同 binary ffd49b480a5e）；`-Changed`（base eba3）8/8 NEW=0（`043339_13888_kmba`，未选到 modules.graph）；rulesets+smoke `044146_50048_x90z` 125/125；guards 0/traces 0/doc-links 0；规则 29 无期望改动（only `.cml.in` fixture；old_edit_spelling.cml 否定例保留）、规则 30 未动。
 - 排 **1224-43**（C-609 之后，测试小批）；lane-exec-unify 接 C-691。
+## 2026-12-25T05:28+08:00 1224-41 落点（d29874bfcb）：C-548 关；1224-42 C-609 起
+- `d29874bfcb` parents `f2c2c02295`（到达尖）+ `5079920d04`（`Merge the batch built at 5079920d046e: lane/C-1216-548-string-return-ownership`）；`2f44d4b05a` 是尖祖先 yes；基 `409805d7d15d`；6/6 文件进编；build ~4 min；regen 49.9 s；guards 0 above；moved-entries 9027→9027；到达 4 笔 0 build input 重合并后推成。
+- C-548 关（--commit d29874bfcb）：string-return ownership；Count/Release/ASan 27/27；`-Changed` 7438/7307/93/38 **NEW=0**；smoke+rulesets 123/71/0/52；MarkSweep 62/556 PASS；library_gradients 5039→C-700；规则 29 无期望改动；根保留在 `exec_plan.cpp` 一处移除。
+- seat-2：C-609 与现尖 preview 干净（C-698 的 builder_generics/graph 改动不冲突）→ **1224-42 C-609@e02385db96 起**；之后 1224-43 C-690。C-548 落后：lane-graph-fuse 换底 C-694 重验；lane-reds-448 换底 C-700（可删 C-548 枝）。
