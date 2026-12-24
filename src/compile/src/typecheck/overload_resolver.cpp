@@ -50,62 +50,6 @@ const camel::compile::gct::Node *explicitTypeWrittenAt(const UseSite &site, size
                                                        : site.callee;
 }
 
-/// The type states an open shape somewhere: an open rank (`T[...]`), an unknown extent
-/// (`T[?]`), or a composite over one. A native rule whose declared result is open can name a
-/// more precise shape once its own resolver sees the concrete arguments (`tensor:exp` on
-/// `f32[3]` gives `f32[3]`, not `f32[...]`), so its resolver is asked even when the written
-/// form already fits, while a rule whose result is concrete (`>` of two ints) is not.
-bool hasOpenShape(const camel::core::type::Type *type) {
-    if (type == nullptr) {
-        return false;
-    }
-    switch (type->code()) {
-    case camel::core::type::TypeCode::Array: {
-        const auto *array = static_cast<const camel::core::type::ArrayType *>(type);
-        if (array->anyRank()) {
-            return true;
-        }
-        for (const camel::core::type::ExtentForm &extent : array->extents()) {
-            if (!extent.isConstant()) {
-                return true;
-            }
-        }
-        return hasOpenShape(array->elemType());
-    }
-    case camel::core::type::TypeCode::Stream: {
-        const auto *stream = static_cast<const camel::core::type::StreamType *>(type);
-        return hasOpenShape(stream->elemType()) || hasOpenShape(stream->terminalType());
-    }
-    case camel::core::type::TypeCode::Tuple: {
-        const auto *tuple = static_cast<const camel::core::type::TupleType *>(type);
-        return std::any_of(tuple->types().begin(), tuple->types().end(), [](auto *part) {
-            return hasOpenShape(part);
-        });
-    }
-    case camel::core::type::TypeCode::Struct: {
-        const auto *record = static_cast<const camel::core::type::StructType *>(type);
-        const auto parts   = record->named() ? record->typeArgs() : record->types();
-        return std::any_of(parts.begin(), parts.end(), [](auto *part) {
-            return hasOpenShape(part);
-        });
-    }
-    case camel::core::type::TypeCode::Function: {
-        const auto *func = static_cast<const camel::core::type::FunctionType *>(type);
-        return std::any_of(
-                   func->withTypesSpan().begin(),
-                   func->withTypesSpan().end(),
-                   [](auto *part) { return hasOpenShape(part); }) ||
-               std::any_of(
-                   func->normTypesSpan().begin(),
-                   func->normTypesSpan().end(),
-                   [](auto *part) { return hasOpenShape(part); }) ||
-               hasOpenShape(func->exitType());
-    }
-    default:
-        return false;
-    }
-}
-
 // Whether two function types stand for the same call shape: parameter counts, rest/constas
 // flags and parameter types, ignoring parameter names and the written purity (a declaration and
 // the group rule implementing it spell those differently).
@@ -855,6 +799,24 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     if (candidate.decorated || candidate.form == Candidate::Form::OperatorGroup ||
         (candidate.form == Candidate::Form::OperatorRule && site.kind != UseSiteKind::Operator &&
          !site.operatorSite)) {
+        // A group reached by an ordinary call whose written arguments leave a default to the
+        // builder (`debug::print(5)`'s `place`, `error(kind)`'s `message`, `slice`'s `end` and
+        // `step`) is not refused here: the builder completes the call and reads the group. A
+        // group with no default to fill is still not a candidate of an ordinary call.
+        if (candidate.form == Candidate::Form::OperatorRule && candidate.defaults != nullptr) {
+            if (const FunctionType *asked = signatureOf(candidate); asked != nullptr) {
+                const size_t normCount = asked->normTypesCount();
+                const size_t fixedNorm =
+                    asked->hasRest() && normCount > 0 ? normCount - 1 : normCount;
+                const size_t withCount = asked->withTypesCount();
+                const size_t fixedWith =
+                    asked->hasWithRest() && withCount > 0 ? withCount - 1 : withCount;
+                if (site.normArgs.size() < fixedNorm || site.withArgs.size() < fixedWith) {
+                    fit.state = Fit::State::Undecided;
+                    return fit;
+                }
+            }
+        }
         return fit;
     }
     FunctionType *signature = signatureOf(candidate);
@@ -1343,7 +1305,26 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     // comparable parts). Ask the rule itself with the concrete arguments; no answer means the
     // arguments are not concrete enough to ask. `std::nullopt` is "not askable", false "refused".
     const auto askRuleResolver = [&](Fit &target,
-                                     const Fit *written = nullptr) -> std::optional<bool> {
+                                     const Fit *written  = nullptr,
+                                     bool enterArguments = true) -> std::optional<bool> {
+        // A call whose written arguments omit a default is completed by the builder before its
+        // rules see it (`debug::print(5)`'s `place`, `error(kind)`'s `message`, `slice`'s
+        // `end`/`step`): a rule asked with the written arguments alone refuses, and a refusal
+        // recorded here would stop the builder from making the call the default completes. Leave
+        // such a candidate undecided; the builder's own reading answers it.
+        if (candidate.defaults != nullptr) {
+            if (const FunctionType *asked = signatureOf(candidate); asked != nullptr) {
+                const size_t withCount = asked->withTypesCount();
+                const size_t normCount = asked->normTypesCount();
+                const size_t fixedWith =
+                    asked->hasWithRest() && withCount > 0 ? withCount - 1 : withCount;
+                const size_t fixedNorm =
+                    asked->hasRest() && normCount > 0 ? normCount - 1 : normCount;
+                if (site.withArgs.size() < fixedWith || site.normArgs.size() < fixedNorm) {
+                    return std::nullopt;
+                }
+            }
+        }
         for (const ArgView &arg : site.normArgs) {
             if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type) ||
                 (arg.type != nullptr && arg.type->code() == TypeCode::Void)) {
@@ -1365,7 +1346,7 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             writtenResolved = substituteFunctionType(signatureOf(candidate), written->bindings);
         }
         const auto enteredType = [&](const ArgView &arg, Type *parameter) -> Type * {
-            if (parameter == nullptr || arg.type == nullptr ||
+            if (!enterArguments || parameter == nullptr || arg.type == nullptr ||
                 parameter->assignableFrom(arg.type)) {
                 return arg.type;
             }
@@ -1433,41 +1414,8 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     };
     if (signatureOf(candidate) != nullptr) {
         Fit bySignature = fitCall(site, candidate, env);
-        if (candidate.nativeRule != nullptr && bySignature.state == Fit::State::No) {
-            // The written form refused the candidate outright (a cell argument to `T&`'s rule,
-            // a `Draft` argument to a native graph rule, an open shape the written parameter is
-            // wider than). The rule's own resolver reads the concrete arguments the builder
-            // will hand it; ask it before refusing. A candidate the written form left
-            // undecided is not asked here: that answer belongs to the builder's own reading,
-            // and asking every undecided native rule would re-decide calls the rule sets
-            // already answer (`>` over numbers).
-            const std::optional<bool> accepted = askRuleResolver(bySignature, &bySignature);
-            if (accepted.has_value()) {
-                if (!*accepted) {
-                    return Fit{};
-                }
-                const ConditionAnswer answer = checkWhen(
-                    candidate,
-                    env,
-                    knownFor(candidate, bySignature, site, env),
-                    bySignature);
-                if (answer == ConditionAnswer::Fails) {
-                    return Fit{};
-                }
-                if (answer == ConditionAnswer::Unknown) {
-                    bySignature.state = Fit::State::Undecided;
-                    return bySignature;
-                }
-                bySignature.state = Fit::State::Yes;
-                return bySignature;
-            }
-        }
         if (bySignature.state != Fit::State::No) {
-            const bool openNativeResult =
-                candidate.nativeRule != nullptr && candidate.signature != nullptr &&
-                candidate.signature->hasExitType() && hasOpenShape(candidate.signature->exitType());
-            if (bySignature.state == Fit::State::Yes &&
-                (candidate.genericTemplate || openNativeResult)) {
+            if (bySignature.state == Fit::State::Yes && candidate.genericTemplate) {
                 // The written form binds a generic rule's variables; whether the rule itself
                 // takes these concrete arguments is the rule's answer, and a rule that refuses
                 // them is not a candidate even when its written form fits.
