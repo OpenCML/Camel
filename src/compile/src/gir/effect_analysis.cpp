@@ -78,8 +78,6 @@ ResourceSignature emptyReach() {
     return reach;
 }
 
-
-
 // What a body reaches when the walk cannot place one of its nodes. Reaching *something* unknown is
 // the honest reading (a class the clause has no name for, an ambient resource that could be any),
 // and recording it is what lets the clause a declaration wrote still be judged: skipping the body
@@ -343,71 +341,60 @@ void Builder::EffectAnalysis::addFunctionArgumentReach(
     // Dropping it would leave the use counted at neither side once the callee's open-callback
     // unknown is replaced at this call. An open value contributes the same conservative classes a
     // call through an open parameter does.
-    if (operand == 0) {
+    if (operand == 0 || operand == runtime::kInvalidNodeRef) {
         return;
     }
-    Type *type = nodeTypeOf(transaction.graph().ref(operand));
-    if (type == nullptr || type->code() != TypeCode::Function) {
-        return;
-    }
-    const auto *function = tt::as_ptr<FunctionType>(type);
-    if (function == nullptr) {
-        return;
-    }
-    const ResourceSignature &sig = function->resources();
-    if (sig.mode != ResourceSignature::Mode::Concrete || !sig.captures.empty()) {
-        // A capture is a value of the caller, not of the callee, and the value's type names it
-        // only by position. Without the captured value at this call the resource cannot be
-        // named; a concrete promise would leave it out, so the argument stays open instead.
-        walk.unknown.push_back(
-            {.node = at, .what = "a function value argument whose resources are open"});
-        for (sem::ResourceClass cls :
-             {sem::ResourceClass::Object,
-              sem::ResourceClass::Foreign,
-              sem::ResourceClass::Ambient,
-              sem::ResourceClass::Handle}) {
-            walk.openCallbackReach.anyOf.push_back(cls);
+    struct Sink final : runtime::FunctionArgumentSink {
+        Sink(BodyReach &body, draft_node_ref_t node) : walk(body), at(node) {}
+        BodyReach &walk;
+        draft_node_ref_t at;
+        void openArgument() override {
+            // A capture is a value of the caller, not of the callee, and the value's type names it
+            // only by position. Without the captured value at this call the resource cannot be
+            // named; a concrete promise would leave it out, so the argument stays open instead.
+            walk.unknown.push_back(
+                {.node = at, .what = "a function value argument whose resources are open"});
+            for (sem::ResourceClass cls :
+                 {sem::ResourceClass::Object,
+                  sem::ResourceClass::Foreign,
+                  sem::ResourceClass::Ambient,
+                  sem::ResourceClass::Handle}) {
+                walk.openCallbackReach.anyOf.push_back(cls);
+            }
+            walk.openCallbackReach.external = true;
         }
-        walk.openCallbackReach.external = true;
-        return;
-    }
-    for (const auto &use : sig.ambient) {
-        if (use.modifiers.observed && sem::writes(use.mode)) {
-            continue;
+
+        void ambientUse(const ResourceSignature::AmbientUse &use) override {
+            ResourceSignature &out = walk.reach;
+            const auto found =
+                std::find_if(out.ambient.begin(), out.ambient.end(), [&](const auto &existing) {
+                    return existing.name == use.name;
+                });
+            if (found == out.ambient.end()) {
+                out.ambient.push_back(
+                    ResourceSignature::AmbientUse{
+                        .name      = use.name,
+                        .mode      = use.mode,
+                        .modifiers = use.modifiers});
+                return;
+            }
+            found->mode      = sem::uniteAccess(found->mode, use.mode);
+            found->modifiers = sem::uniteModifiers(found->modifiers, use.modifiers);
         }
-        ResourceSignature &out = walk.reach;
-        const auto found =
-            std::find_if(out.ambient.begin(), out.ambient.end(), [&](const auto &existing) {
-                return existing.name == use.name;
-            });
-        if (found == out.ambient.end()) {
-            out.ambient.push_back(
-                ResourceSignature::AmbientUse{
-                    .name      = use.name,
-                    .mode      = use.mode,
-                    .modifiers = use.modifiers});
-            continue;
+        void parameterUse(const ResourceSignature::ParamUse &use) override {
+            // A function slot is another argument this call reads for its own function value, not
+            // a concrete resource of this one (`uses f`); an ambient use is already counted
+            // precisely. What remains is a use of the callback's own parameter, which this call
+            // cannot name: keep the class unknown so the actual handle gets its order at the call
+            // it is passed to.
+            walk.reach.anyOf.push_back(use.cls);
         }
-        found->mode      = sem::uniteAccess(found->mode, use.mode);
-        found->modifiers = sem::uniteModifiers(found->modifiers, use.modifiers);
-    }
-    for (const auto &use : sig.params) {
-        // A function slot is another argument this call reads for its own function value, not a
-        // concrete resource of this one (`uses f`); an ambient use is already counted precisely
-        // above. What remains is a use of the callback's own parameter, which this call cannot
-        // name: keep the class unknown so the actual handle gets its order at the call it is
-        // passed to, and keep the access mode the signature wrote so a read stays a read.
-        if (use.kind != ResourceSignature::ParamKind::Value ||
-            use.cls == sem::ResourceClass::Ambient || use.cls == sem::ResourceClass::Unknown) {
-            continue;
-        }
-        walk.reach.anyOf.push_back(use.cls);
-    }
-    for (sem::ResourceClass cls : sig.anyOf) {
-        walk.reach.anyOf.push_back(cls);
-    }
-    walk.reach.external = walk.reach.external || sig.external;
-    walk.reach.spelling = walk.reach.spelling || sig.spelling;
+        void anyOf(ResourceClass cls) override { walk.reach.anyOf.push_back(cls); }
+        void external(bool value) override { walk.reach.external = walk.reach.external || value; }
+        void spelling(bool value) override { walk.reach.spelling = walk.reach.spelling || value; }
+    };
+    Sink sink{walk, at};
+    runtime::readFunctionArgument(transaction.graph().view(), operand, sink);
 }
 
 ResourceSignature Builder::EffectAnalysis::openCallbackReach(
@@ -419,31 +406,33 @@ ResourceSignature Builder::EffectAnalysis::openCallbackReach(
     // callback; at this call the arguments are known, so their resources stand for those
     // unknowns. Keeping the callee's would count every possible resource in addition to the
     // argument's own. The declaration check drops the same classes for the same reason.
-    if (calleeType == nullptr) {
-        return signature;
-    }
     ResourceSignature out = signature;
-    if (camel::core::type::functionTypeHasOpenFunctionSlot(calleeType)) {
-        walk.usedOpenCallback = true;
-        out.anyOf.clear();
-        out.external = false;
-    }
-    const auto &graph = transaction.graph();
-    const auto with   = graph.withInputsOf(id);
-    const auto norm   = graph.normInputsOf(id);
-    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
-        const size_t at = i + withArgBase;
-        if (at < with.size() && calleeType->withTypeAt(i) != nullptr &&
-            calleeType->withTypeAt(i)->code() == TypeCode::Function) {
-            addFunctionArgumentReach(walk, transaction, with[at], id);
+    struct Sink final : runtime::FunctionCallArgumentSink {
+        Sink(
+            BodyReach &body, const runtime::GraphTransaction &forTransaction, draft_node_ref_t node,
+            ResourceSignature &reach, EffectAnalysis &reader)
+            : walk(body), transaction(forTransaction), id(node), out(reach), self(reader) {}
+        BodyReach &walk;
+        const runtime::GraphTransaction &transaction;
+        draft_node_ref_t id;
+        ResourceSignature &out;
+        EffectAnalysis &self;
+        void openCallback() override {
+            walk.usedOpenCallback = true;
+            out.anyOf.clear();
+            out.external = false;
         }
-    }
-    for (size_t i = 0; i < calleeType->normTypesCount() && i < norm.size(); ++i) {
-        if (calleeType->normTypeAt(i) != nullptr &&
-            calleeType->normTypeAt(i)->code() == TypeCode::Function) {
-            addFunctionArgumentReach(walk, transaction, norm[i], id);
+        void argument(draft_node_ref_t operand) override {
+            self.addFunctionArgumentReach(walk, transaction, operand, id);
         }
-    }
+    };
+    Sink sink{walk, transaction, id, out, *this};
+    runtime::addFunctionCallArguments(
+        transaction.graph().view(),
+        id,
+        calleeType,
+        withArgBase,
+        sink);
     return out;
 }
 

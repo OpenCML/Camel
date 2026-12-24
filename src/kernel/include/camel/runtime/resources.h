@@ -108,6 +108,41 @@ struct NodeResources {
     bool operator==(const NodeResources &) const = default;
 };
 
+/// Where the resources a function value handed to a call brings are written down. The compiler's
+/// effect analysis and the runtime's footprint write different readings, so each side supplies a
+/// sink; `readFunctionArgument` is the one traversal that decides what the value brings. An open
+/// argument (an open signature, or a capture the value names only by position) calls
+/// `openArgument`; otherwise the signature's ambient, parameter, anyOf, external and spelling
+/// parts are handed over in the order it records them.
+class FunctionArgumentSink {
+  public:
+    virtual ~FunctionArgumentSink()                                        = default;
+    virtual void openArgument()                                            = 0;
+    virtual void ambientUse(const sem::ResourceSignature::AmbientUse &use) = 0;
+    virtual void parameterUse(const sem::ResourceSignature::ParamUse &use) = 0;
+    virtual void anyOf(sem::ResourceClass cls)                             = 0;
+    virtual void external(bool value)                                      = 0;
+    virtual void spelling(bool value)                                      = 0;
+};
+void readFunctionArgument(
+    const camel::graph::GraphView &graph, gc_node_ref_t operand, FunctionArgumentSink &sink);
+
+/// Where the function-typed operands of a call are handed to the side that reads them.
+/// `openCallback` is called once, before any operand, when the callee has an open callback
+/// parameter: the side replaces what its signature said about that parameter. Every function-typed
+/// operand follows in the callee's parameter order (`with` arguments first, then ordinary ones),
+/// with kInvalidNodeRef where the call supplies none. The compiler adds the operands for every
+/// call; the runtime only needs them once `openCallback` was called, and both read the same list.
+class FunctionCallArgumentSink {
+  public:
+    virtual ~FunctionCallArgumentSink()          = default;
+    virtual void openCallback()                  = 0;
+    virtual void argument(gc_node_ref_t operand) = 0;
+};
+void addFunctionCallArguments(
+    const camel::graph::GraphView &graph, gc_node_ref_t call,
+    const core::type::FunctionType *calleeType, size_t withArgBase, FunctionCallArgumentSink &sink);
+
 /// The resources of node `node` of `graph` (see the file comment).
 NodeResources resourcesOf(const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
