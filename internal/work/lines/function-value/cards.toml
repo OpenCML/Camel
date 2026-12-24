@@ -30,11 +30,6 @@ do = "130c 新红，C-566 枝（1224-24 落点 3939b8f01d）回退：compile.rul
 done = "17 条转绿或逐条归因；基上对照（回退 C-566 3 笔同 case）证明；-Changed [NEW]=0；guards/AST/traces；规则 29 单列。"
 
 [[card]]
-id = "C-1216-651"
-do = "C-566 续：rebindProgramFunctionValues 无表退 rootTable()→匿名函数图拿主程序表查错模块；用例（库返匿名函数、内层再套、按名调库私有函数且主程序同名、过变换再跑）；修：表沿持有关系下传、走不到报错无默认表；闭包漏直接调用目标在 walkFunctionGraphs 补齐，vmap/jvp 同路，liftTranspose 只留闭包路；C-566 不关。"
-done = "两处修齐；用例绿；program->graph(from) 0 命中；-Changed new=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-671"
 do = "C-557 资源核对：checkInferredResources 遇开放回调把 anyOf 与 external 整个清掉，体内直调无资源子句原生函数时那份 external 或随回调被放过。例：pure、收开放回调、体内直调 external 原生函数；被拒→写清哪处拦的即关卡；未被拒→按来源分开记（回调不算、自己的照算），不按名字特判。"
 done = "最小例被拒则记明哪处拦的并关卡；未被拒则按来源分（回调的不算、自己的照算）修，读数过；规则 29/30。"
