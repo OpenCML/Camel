@@ -256,3 +256,9 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-25T02:51+08:00 关卡 C-1216-645（825288adcb）：async_native_submissions: CUDA illegal address root cause fixed, case green and stable on repeats; -Changed NEW=0; rule 30; guards/AST/traces
 
 ## 2026-12-25T02:59+08:00 关卡 C-1216-678（89823fe355）：5 reds fixed test-only with ->last / model: Mlp (rule 29: principles log 966/968 + language ref 6.8.6); target 12/12 profile; -Changed fast 120 pass/0 fail/NEW=0; AST 4 lines; guards/traces 0; rule 30 n/a
+
+## 2026-12-25T04:20+08:00 D-1225-50 C-639 收窄：按值，不按整图；program.cpp:376 归 C-682
+- 依据 `docs/design/release/targets/gpu/values.cn.md` 第 4 节：搬运“一个值一次”——设备值被主机读只下载一次（不论几个读者），段与段之间的值留在设备上；判断逐值做。因一个捕获让整图拒绝 block flow 会拖累别的值，**方向不对，收窄**（`178651c75a` 整图拒绝撤销）。
+- 改法：**只处理那一个值**——前向已为主机下载过它、且私有回传闭包只在主机上读它 → 闭包直接捕获前向那次下载的结果（host_mirror 要的 1 条 download_block→BIND 边）；闭包也在设备上读它则仍捕获设备块。条件 =“这个闭包的调用全部看得见、只有一次、其间无写”，不是“同图有主机读”。**先查这条共享规则原来写在哪、为什么不再触发，优先修它，不新加规则**。两例都不改期望：host_mirror 1、host_mirror_fork/write 0、returned_loss_pullback 仍由回传图自己下载。
+- `program.cpp:376` 的“函数值所指图无任何表可达”单独算真缺陷，与 C-682 同源：触发图/命令交 C-682，由造出该值的变换给表，不在 rebind 兜底；C-639 收窄后即使不再触发，C-682 也留一条最小用例。C-682 done 已加 ④。
+- 350 只等 C-698；C-674 赶得上一起、赶不上不等。c2_training_cpu_cuda 单独重跑后红绿都回一句；仍红则用 348 二进制对照一次。
