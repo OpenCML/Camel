@@ -45,6 +45,13 @@ inline std::vector<GCGraph *> reachableGraphs(const Program &program, GCGraph *r
 /// graph or its module keeps but does not run, and it is not visited. A live node is a node of
 /// `GCGraph::nodes()` (a Dead node is not one). The `#impl` rule is `Program::traceGraphs`': a
 /// nested role-0 entry is not a node use; a call to the body or a function value naming it is.
+///
+/// A live node that holds a function value holds every graph inside that value, the closure a
+/// transform's value carries included: its body, a function value in a tuple, array or struct it
+/// captured, a closure within a closure, at any depth. The graph's reference table records them
+/// (`kGraphRefStatic`), read by the one recursion that asks a value which function values it holds
+/// (`collectStaticGraphRefs`, the same table `Program::traceGraphs` walks), so this walk follows
+/// that table for the value-held graphs instead of walking closures a second way.
 template <class Visit>
 void forEachRunTarget(const Program &program, const GCGraph &graph, Visit &&visitor) {
     const EnvTable *table = program.tableForGraph(graph);
@@ -55,6 +62,9 @@ void forEachRunTarget(const Program &program, const GCGraph &graph, Visit &&visi
         }
         visitor(const_cast<GCGraph *>(target));
     };
+    for (GCGraph *held : graph.staticGraphRefs()) {
+        note(held);
+    }
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
         note(program.calleeOf(table, graph, ref));
