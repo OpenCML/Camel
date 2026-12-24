@@ -586,6 +586,19 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
         case OpCode::SCHD:
             add(pc, "SCHD", where + " unsupported opcode SCHD");
             break;
+        case OpCode::FORK:
+        case OpCode::JOINCHAIN:
+        case OpCode::ENDCHAIN:
+            // Chain instructions reach the host's chain hook. A fork is offered on the frame
+            // the activation holds and a join can wait, so the graph is framed code; the helper
+            // and the driver read the hook installed by the host (std::prl).
+            add(pc, "CHAIN", fallback + " contains a chain instruction");
+            break;
+        case OpCode::ATOMICLOCK:
+        case OpCode::ATOMICUNLOCK:
+            // The lock instructions of an atomic region call the host's lock hooks on the frame.
+            add(pc, "ATOMIC", fallback + " contains an atomic lock instruction");
+            break;
         case OpCode::LBEG:
         case OpCode::LTST:
         case OpCode::LEND: {
@@ -956,6 +969,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     const uint64_t helperLoopTest   = reinterpret_cast<uint64_t>(&jitHelperLoopTest);
     const uint64_t helperLoopFilter = reinterpret_cast<uint64_t>(&jitHelperLoopFilter);
     const uint64_t helperLoopEnd    = reinterpret_cast<uint64_t>(&jitHelperLoopEnd);
+    const uint64_t helperChainJoin  = reinterpret_cast<uint64_t>(&jitHelperChainJoin);
     // A PICK's chosen arm may have references that only the arm not taken would have used. A
     // fused compare-branch does not materialize the arm index, so it cannot release them; such a
     // branch is lowered through the helper below, which asks the same arm selector as the
@@ -1056,6 +1070,19 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         case OpCode::JUMP:
             blockStarts.insert(getJumpTargetPc(&base[p]));
+            blockStarts.insert(next);
+            break;
+        case OpCode::JOINCHAIN:
+            // The helper's branch goes to the join's target when another thread took the chain;
+            // the cache must start clean there and behind the instruction alike.
+            blockStarts.insert(static_cast<size_t>(static_cast<uint32_t>(base[p].fastop[0])));
+            blockStarts.insert(next);
+            break;
+        case OpCode::FORK:
+        case OpCode::ENDCHAIN:
+        case OpCode::ATOMICLOCK:
+        case OpCode::ATOMICUNLOCK:
+            // The driver runs these and enters the code again behind them.
             blockStarts.insert(next);
             break;
         case OpCode::LTST:
@@ -2084,6 +2111,28 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             build.emitExitToDriver(static_cast<uint32_t>(pc), x64::JitExitKind::Interp);
             slotCache.clear();
             break;
+        case OpCode::FORK:
+        case OpCode::ENDCHAIN:
+        case OpCode::ATOMICLOCK:
+        case OpCode::ATOMICUNLOCK:
+            // These reach the host's chain hook with the activation's frame. The hook can hand a
+            // chain to another thread or take a lock, so the driver runs the instruction and
+            // enters the code again behind it.
+            build.emitExitToDriver(static_cast<uint32_t>(pc), x64::JitExitKind::Chain);
+            slotCache.clear();
+            break;
+        case OpCode::JOINCHAIN: {
+            // The join waits for this fork's chain, or runs the chain here when it is local or
+            // was taken back. The helper answers 0 when the chain was taken, so the code goes to
+            // the join's target; 1 continues behind the instruction.
+            build.emitCallHelper(static_cast<uint32_t>(pc), helperChainJoin);
+            x64::VRegId vJoin = nextVReg++;
+            build.emitVMovFromRax(vJoin);
+            build.emitVTest(vJoin);
+            build.emitJzRel32(static_cast<uint32_t>(bc.fastop[0]));
+            slotCache.clear();
+            break;
+        }
         default:
             return fail("pc=" + std::to_string(pc) + " unsupported opcode " + to_string(bc.opcode));
         }

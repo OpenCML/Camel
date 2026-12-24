@@ -549,8 +549,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     jit::JitConfig jitConfig_{};
     jit::TierPolicy tierPolicy_{jitConfig_};
     bool enableJitTraceMir_ = false;
-    // Shared JIT call context consumed by interpreter-side FUNC/TAIL slow paths.
+    // Shared JIT call context consumed by interpreter-side FUNC/TAIL slow paths. A pass that
+    // runs a program makes it in `apply`; a hosted interpreter has one of its own below.
     void *currentJitCtx_{};
+    // The call context of a hosted interpreter, fixed to its frame pool and image bytecodes.
+    std::optional<jit::JitContext> hostedJitContext_;
     void compileAndCacheGraph(camel::runtime::GCGraph *graph, size_t entryPc);
     /// Records `fn` as the JIT entry of `graph` and has the version's lease clear it when the
     /// version is freed.
@@ -562,6 +565,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         camel::runtime::GCGraph *graph, size_t entryPc,
         const jit::CompilationDebugOptions *debug) const;
     bool jitEnabled() const { return jitConfig_.policy != jit::JitPolicy::Disabled; }
+    /// Makes the code generator when this pass has none. A hosted interpreter does not run
+    /// `apply`, so it asks for it before compiling its own code (`jit=true`) or when an operator
+    /// asks for the machine code of a graph (`jit:exec`).
+    void prepareJitBackend();
 
     Bytecode *materializeCallTarget(size_t pc, Bytecode *bc);
     jit::JitEntryFn jitFnOf(camel::runtime::GCGraph *graph) const;
@@ -719,6 +726,19 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         config_    = config;
         framePool_.setActivities(&ctx->frameActivities());
         framePool_.registerGcTracer();
+#if ENABLE_FASTVM_JIT
+        // A hosted interpreter never runs `apply`, which is where the pass that runs programs
+        // makes the call context its compiled code reads. Give it one of its own, fixed to this
+        // interpreter's frame pool and image bytecodes; the hosted driver updates the depth and
+        // stack fields before every compiled entry.
+        if (hostImage != nullptr) {
+            hostedJitContext_.emplace();
+            hostedJitContext_->vm      = this;
+            hostedJitContext_->base    = bytecodes_.data();
+            hostedJitContext_->poolTop = framePool_.topAddr();
+            currentJitCtx_             = &*hostedJitContext_;
+        }
+#endif
     }
     virtual ~FastVMSchedPass();
 

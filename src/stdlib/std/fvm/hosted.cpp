@@ -264,6 +264,18 @@ FastVMSchedPass::CallResult FastVMSchedPass::callChainEntry(
     nestedCalls_    = openCalls;
     try {
         CallResult result  = callBorrowed(pc, frame);
+#if ENABLE_FASTVM_JIT
+        if (result.tailFn != nullptr) {
+            // The chain activation ended in a tail call of compiled code: run that code here, as
+            // the host's root call does for its own tail call. The result of a chain is not
+            // used, but the code's effects and fault are.
+            const slot_t value = invokeJitEntry(
+                reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                result.rootFrame,
+                currentJitCtx_);
+            result = CallResult{value, nullptr, nullptr, false};
+        }
+#endif
         chainEntryStop_    = savedStop;
         borrowedRootFrame_ = savedBorrowed;
         eachHook_          = savedHook;
@@ -310,6 +322,16 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
         eachRangeLoop_     = savedRangeLoop;
         borrowedRootFrame_ = savedBorrowed;
         eachHook_          = savedHook;
+#if ENABLE_FASTVM_JIT
+        if (result.tailFn != nullptr) {
+            // A round's final tail call reached compiled code: run it before the range returns.
+            const slot_t value = invokeJitEntry(
+                reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                result.rootFrame,
+                currentJitCtx_);
+            return CallResult{value, nullptr, nullptr, false};
+        }
+#endif
         return result;
     } catch (...) {
         nestedCalls_       = savedNested;
@@ -386,7 +408,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callHosted(
         if (result.tailFn != nullptr) {
             // The interpreted activation the host entered ended in a tail call of compiled code;
             // run that code here, as call() does for the interpreter's own entry.
-            const slot_t value = invokeOwnedJitFrame(
+            const slot_t value = invokeJitEntry(
                 reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
                 result.rootFrame,
                 currentJitCtx_);
@@ -501,7 +523,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait(FastVmEachHook eac
         activeWait_.reset();
 #if ENABLE_FASTVM_JIT
         if (result.tailFn != nullptr) {
-            const slot_t value = invokeOwnedJitFrame(
+            const slot_t value = invokeJitEntry(
                 reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
                 result.rootFrame,
                 currentJitCtx_);
