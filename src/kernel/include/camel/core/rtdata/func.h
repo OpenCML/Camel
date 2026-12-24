@@ -166,6 +166,10 @@ class Function : public rtdata::Object {
 
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
+    /// The captures are values the function holds; its Program, graph and environment table are
+    /// graph-space objects, not counted references, so a handed-over walk stops before them and
+    /// never writes a table another thread reads.
+    void visitRefs(const RefVisitor &visit, const type::Type *type) override;
     virtual void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
   private:

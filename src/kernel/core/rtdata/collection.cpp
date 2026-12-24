@@ -217,7 +217,7 @@ void Table::updateRefs(const RefRelocator &relocate, const type::Type *type) {
             Object **refs = reinterpret_cast<Object **>(slots);
             for (size_t i = 0; i < count; ++i) {
                 if (Object *&ref = refs[i]) {
-                    ref = relocate(
+                    Object *moved = relocate(
                         ref,
                         slotType,
                         RefTraceInfo{
@@ -228,6 +228,9 @@ void Table::updateRefs(const RefRelocator &relocate, const type::Type *type) {
                             .slotName  = name,
                             .slotIndex = i,
                         });
+                    if (moved != ref) {
+                        ref = moved;
+                    }
                 }
             }
         };

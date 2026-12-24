@@ -27,13 +27,7 @@ inline camel::core::rtdata::Object *markHandedOver(
     if (object == nullptr || object->countIsZero() || object->countIsShared()) {
         return object;
     }
-    object->markSharedCount();
-    if (camel::core::mm::Block *block = object->heldBlock()) {
-        // The hand-out changes which state the block's holders count in, so that the drops of two
-        // tasks at once are counted; the holders themselves stay as they were.
-        block->markSharedAcrossTasks();
-    }
-    object->updateRefs(markHandedOver, type);
+    camel::core::rtdata::markSharedTree(object, type);
     return object;
 }
 

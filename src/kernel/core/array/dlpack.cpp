@@ -280,14 +280,14 @@ ExportContext *exportContext(Array *tensor) {
     ASSERT(
         camel::core::type::scalarDataLayout(tensor->dtype()) != nullptr,
         "Only an array of numeric scalars can be exported through DLPack");
-    tensor->ensureBlock();
-    Block *block = tensor->block();
-    ASSERT(block != nullptr, "A block-backed array has a block");
-    if (block->device().device_type != kDLCPU)
+    Block *block = tensor->blockForRead();
+    ASSERT(block != nullptr, "A read-only export has a block");
+    if (block->device().device_type != kDLCPU) {
+        block->release();
         throw std::invalid_argument("Only CPU arrays can be exported through DLPack");
+    }
     auto *context  = new ExportContext();
     context->block = block;
-    block->retain();
     const size_t rank = tensor->rank();
     context->shape    = rank > 0 ? new int64_t[rank] : nullptr;
     for (size_t i = 0; i < rank; ++i) {

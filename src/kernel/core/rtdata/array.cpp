@@ -175,19 +175,44 @@ Array *Array::viewAt(
     if (elementOffset > source->numel_ || elements > source->numel_ - elementOffset) {
         throw std::invalid_argument("Array view must stay within its source");
     }
-    source->ensureBlock();
-    Block *block = source->block_;
+    // An inline source another arm may read must not be written by this view: a shared source is
+    // snapshotted into the view's own block. A private inline source is promoted and shared with
+    // the view as before; a block-backed source keeps sharing its block.
+    size_t sourceOffset = 0;
+    Block *block        = nullptr;
+    const bool snapshot = source->block_ == nullptr && source->countIsShared();
+    if (source->block_ != nullptr) {
+        sourceOffset = source->offset_;
+        block        = source->block_;
+    } else if (snapshot) {
+        block = source->blockForRead();
+    } else {
+        source->ensureBlock();
+        sourceOffset = source->offset_;
+        block        = source->block_;
+    }
     const size_t byteOffset =
-        source->offset_ + static_cast<size_t>(elementOffset) * source->elementSize_;
-    Array *view = createCompact(
-        site,
-        *source->allocator_,
-        source->elemType_,
-        extents,
-        block,
-        byteOffset,
-        false,
-        true);
+        sourceOffset + static_cast<size_t>(elementOffset) * source->elementSize_;
+    Array *view = nullptr;
+    try {
+        view = createCompact(
+            site,
+            *source->allocator_,
+            source->elemType_,
+            extents,
+            block,
+            byteOffset,
+            false,
+            true);
+    } catch (...) {
+        if (snapshot) {
+            block->release();
+        }
+        throw;
+    }
+    if (snapshot) {
+        block->release();
+    }
     // The block counts its views: a view only reads what was there when it was made, so an
     // append to the array it views -- which writes past that array's end -- may still happen in
     // place over a block views hold (mm/block.h, `appendOnlyShared`).
@@ -816,7 +841,7 @@ void Array::setSlotSlow(uint64_t flatIndex, slot_t value, const type::ArrayType 
         rtdata::Object *newRef = rtdata::fromSlot<rtdata::Object *>(value);
         if (oldRef != newRef && elementType != nullptr && type::isGCTraced(elementType->code())) {
             if (newRef != nullptr) {
-                this->retainChild(newRef);
+                this->retainChild(newRef, elementType);
             }
             if (oldRef != nullptr) {
                 oldRef->releaseCount();
@@ -1332,6 +1357,19 @@ bool Array::writeAnswer(bool appending) const {
     return alone;
 }
 
+Array::Block *Array::blockForRead() const {
+    if (block_ != nullptr) {
+        block_->retain();
+        return block_;
+    }
+    const size_t bytes  = byteSize();
+    Array::Block *block = camel::core::mm::Block::create(bytes);
+    if (bytes > 0) {
+        std::memcpy(block->data(), dataPtr_, bytes);
+    }
+    return block;
+}
+
 void Array::ensureBlock() {
     if (!isCompact() || block_ != nullptr) {
         return;
@@ -1609,7 +1647,7 @@ Array *Array::cloneAt(
                 stored = deep ? oriRef->clone(allocator, arrayType->elemType(), true)
                               : const_cast<rtdata::Object *>(oriRef);
                 if (!deep) {
-                    copy->retainChild(stored);
+                    copy->retainChild(stored, arrayType->elemType());
                 }
             } else {
                 stored = rtdata::NullRef;
@@ -1742,8 +1780,10 @@ void Array::updateRefs(
                 .slotName  = "fixedArray",
                 .slotIndex = rtdata::RefTraceInfo::npos,
             });
-        fixedArray_ = static_cast<FixedArray *>(newPtr);
-        dataPtr_    = reinterpret_cast<std::byte *>(fixedArray_->data());
+        if (newPtr != fixedArray_) {
+            fixedArray_ = static_cast<FixedArray *>(newPtr);
+            dataPtr_    = reinterpret_cast<std::byte *>(fixedArray_->data());
+        }
         return;
     }
     if (!type::isGCTraced(elemCode)) {
@@ -1752,7 +1792,7 @@ void Array::updateRefs(
     rtdata::Object **refArr = reinterpret_cast<rtdata::Object **>(inlineData_);
     for (size_t i = 0; i < size_; ++i) {
         if (rtdata::Object *&ref = refArr[i]) {
-            ref = relocate(
+            rtdata::Object *moved = relocate(
                 ref,
                 elemType,
                 rtdata::RefTraceInfo{
@@ -1763,6 +1803,9 @@ void Array::updateRefs(
                     .slotName  = {},
                     .slotIndex = i,
                 });
+            if (moved != ref) {
+                ref = moved;
+            }
         }
     }
 }

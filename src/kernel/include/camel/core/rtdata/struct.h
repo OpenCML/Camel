@@ -168,7 +168,7 @@ class Struct : public rtdata::Object {
             rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
             if (old != now) {
                 if (now != nullptr) {
-                    retainChild(now);
+                    retainChild(now, type_->typeAt(index));
                 }
                 if (old != nullptr) {
                     old->releaseCount();
@@ -212,7 +212,7 @@ class Struct : public rtdata::Object {
             rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
             if (old != now) {
                 if (now != nullptr) {
-                    retainChild(now);
+                    retainChild(now, fieldType);
                 }
                 if (old != nullptr) {
                     old->releaseCount();
@@ -360,7 +360,7 @@ class Struct : public rtdata::Object {
                     } else {
                         // Shallow copy: the new struct holds one more count of the same value.
                         newRef = const_cast<rtdata::Object *>(oriRef);
-                        newStruct->retainChild(newRef);
+                        newStruct->retainChild(newRef, structType->typeAt(i));
                     }
                 }
 
@@ -418,7 +418,7 @@ class Struct : public rtdata::Object {
             if (type::isGCTraced(codes[i])) {
                 if (rtdata::Object *&ref = refArr[i]) {
                     const type::Type *slotType = structType->typeAt(i);
-                    ref                        = relocate(
+                    rtdata::Object *moved      = relocate(
                         ref,
                         slotType,
                         rtdata::RefTraceInfo{
@@ -429,6 +429,9 @@ class Struct : public rtdata::Object {
                             .slotName  = structType->fieldName(i),
                             .slotIndex = i,
                         });
+                    if (moved != ref) {
+                        ref = moved;
+                    }
                 }
             }
         }
