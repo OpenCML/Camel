@@ -290,13 +290,14 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     const camel::runtime::GraphId from = lifted->graph()->lineage();
     camel::runtime::GCGraph *code      = nullptr;
+    const camel::runtime::EnvTable *codeTable = nullptr;
     if (camel::runtime::isValid(from)) {
         // The lifted value reaches the source graph through its own closure of graphs and tables;
         // the program a value names is not read here.
         for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
-            (void)home;
             if (graph != nullptr && graph->id() == from) {
-                code = graph;
+                code      = graph;
+                codeTable = home;
                 break;
             }
         }
@@ -330,10 +331,20 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     camel::runtime::GraphDraftGroup closure(ctx.shared_from_this(), lifted);
     const camel::runtime::Program *closureProgram = closure.program();
-    const camel::runtime::EnvTable *originalTable = closureProgram->tableForGraph(code);
-    GUARD(
-        originalTable != nullptr,
-        "the lifted transpose's source graph has no module table in the program it was made in");
+    // The source graph a transform made has no module entry of its own: its table is the one the
+    // value's closure reaches for it (the graph that holds it, else the value's own module),
+    // remapped into this closure's table set. A source that names no module keeps no table.
+    const camel::runtime::EnvTable *originalTable =
+        camel::runtime::enclosingTableOf(*closureProgram, code);
+    if (originalTable == nullptr) {
+        originalTable = codeTable;
+    }
+    if (originalTable == nullptr) {
+        originalTable = camel::runtime::closureRootTable(*lifted);
+    }
+    if (originalTable != nullptr && closureProgram->envTables() != nullptr) {
+        originalTable = closureProgram->envTables()->table(originalTable->moduleKey());
+    }
     ::Function *original =
         ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), originalTable);
     for (size_t i = 0; i < captures; ++i) {
