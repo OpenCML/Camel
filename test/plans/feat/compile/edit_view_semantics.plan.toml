@@ -368,12 +368,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.argument_control_mismatch"
-desc = "The control for the argument position: a plain argument that does not match its parameter is still refused with the same report, so the block's mark alone is what lets a block state its type in a parameter position."
+desc = "The control for the argument position: a plain argument that does not match its parameter is still refused, as an argument mismatch of the call whose open callback makes it a resource-generic template, so the block's mark alone is what lets a block state its type in a parameter position."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/argument_control_mismatch.cml"
 args = ["check", "${case}"]
 expect_exit = 1
-expect_stderr_contains = ["No matching function found"]
+expect_stderr_contains = ["SemanticDiag::GenericArgumentsMismatch"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

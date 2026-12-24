@@ -24,19 +24,19 @@ FUNC: make_adder, N0F
     [N10] BIND: captures=[N0F]
 RETN: N10
 
-FUNC: __g_60__, N11, N12
+FUNC: __g_59__, N11, N12
     [N11] NODE: kind=1 slot=1
     [N12] NODE: kind=1 slot=2
     [N13] CALL: <std:op/add_l> slot=3, nargs=[N11, N12]
 RETN: N13
 
-FUNC: __g_61__, N14
+FUNC: __g_60__, N14
     [N14] NODE: kind=1 slot=1
     [N15] NODE: kind=0 slot=-1
     [N16] CALL: <std:op/mul_l> slot=2, nargs=[N14, N15]
 RETN: N16
 
-FUNC: __g_59__, N17, N18
+FUNC: __g_58__, N17, N18
     [N17] NODE: kind=1 slot=1
     [N18] NODE: kind=1 slot=2
     [N19] CALL: <std:op/add_l> slot=3, nargs=[N17, N18]

@@ -1164,7 +1164,7 @@ a6c82cd5a35f8c66 ok test/cases/compile/diag_streams/fault_after_output.cml
 47fa058323acda33 ok test/cases/compile/diag_streams/terminal_through_annotation.cml
 418c913215c1535b ok test/cases/compile/diag_streams/terminal_through_function.cml
 0a1c64bd844a37b7 ok test/cases/compile/diag_streams/two_errors_each_once.cml
-6a6a11290293497a ok test/cases/compile/edit_view/argument_control_mismatch.cml
+f93eddc3dccf9747 ok test/cases/compile/edit_view/argument_control_mismatch.cml
 7b88b7251348f115 ok test/cases/compile/edit_view/block_body_when_reads_the_head_module.cml
 792503bcac7e4d6d ok test/cases/compile/edit_view/block_bound_only.cml
 dd8b3f4903da4073 ok test/cases/compile/edit_view/block_footprint_exceeds.cml
@@ -2701,7 +2701,7 @@ c5bf67ae3955092d ok test/cases/compile/transforms/jvp_closure_capture_moves.cml
 380b772b76bb0356 ok test/cases/compile/transforms/jvp_idx_take.cml
 7dade7c5bb61521b ok test/cases/compile/transforms/jvp_laws_a_gradient_reaches.cml
 30d214ac66a801e2 ok test/cases/compile/transforms/jvp_lifted.cml
-15a61ba824d544a9 ok test/cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml
+fd3f5df0b49ba502 ok test/cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml
 8b264b25c6cb5542 ok test/cases/compile/transforms/jvp_loop.cml
 d9a3095a1901ea8e ok test/cases/compile/transforms/jvp_loop_array_state.cml
 7e02705c01e97c4c ok test/cases/compile/transforms/jvp_loop_init_from_input.cml
@@ -2815,7 +2815,7 @@ a7ea253531d9e56d ok test/cases/compile/transforms/softmax_gradient_through_the_e
 4b719d1f26adcf1d ok test/cases/compile/transforms/softmax_without_its_axis.cml
 bd17239ce93f6030 ok test/cases/compile/transforms/split_identity_pipeline.cml
 61416f92aea711ae ok test/cases/compile/transforms/split_node_reads_tangent_then_computed_value.cml
-b9d00ed8b7896b4f ok test/cases/compile/transforms/split_of_a_call_through_a_value.cml
+3764b8bc7dd4b733 ok test/cases/compile/transforms/split_of_a_call_through_a_value.cml
 e68ad88d0995a780 ok test/cases/compile/transforms/split_residuals_destructured.cml
 9ad05c412be58990 ok test/cases/compile/transforms/sqrt_gradient_both_legs.cml
 ca3922caf7e2f301 ok test/cases/compile/transforms/staged_pullback_captures.cml
@@ -2901,7 +2901,7 @@ ab2af4738e9a7ddb ok test/cases/compile/transforms/transpose_refuses_a_parameter_
 688a6b73f0f42f0e ok test/cases/compile/transforms/transpose_still_turns_linear_operators.cml
 9b54950518e351c0 ok test/cases/compile/transforms/transpose_still_turns_subtract.cml
 b6ee4291a154ee32 ok test/cases/compile/transforms/transpose_straight_line.cml
-038128b8cc5ad29d ok test/cases/compile/transforms/transpose_takes_a_function_parameter.cml
+7ccfb1966695c247 ok test/cases/compile/transforms/transpose_takes_a_function_parameter.cml
 105898d6be354ff1 ok test/cases/compile/transforms/transpose_tuple_both_slots.cml
 50a0a481527374fe ok test/cases/compile/transforms/transpose_tuple_component_first.cml
 b292b36fdcd11128 ok test/cases/compile/transforms/transpose_tuple_component_second.cml
@@ -3561,7 +3561,7 @@ d18f4e95304d35a4 ok test/cases/effects/callback_resource_checks_pass.cml
 7a4d1d20e05ff3da ok test/cases/effects/err_atomic_nested.cml
 5fc67fcb55ada1a0 ok test/cases/effects/err_atomic_nested_call.cml
 fe9e01c38dfba616 ok test/cases/effects/err_atomic_nested_transitive_call.cml
-3fd5c9b3a0a83cc1 ok test/cases/effects/err_atomic_unknown_footprint.cml
+7e6868f781eae4ce ok test/cases/effects/err_atomic_unknown_footprint.cml
 6ff5d6348cf5ed22 ok test/cases/effects/err_callee_clause_reaches.cml
 9443abb49edbfc69 ok test/cases/effects/err_capture_escapes.cml
 b3332428e68234f2 ok test/cases/effects/err_closure_capture_pure.cml

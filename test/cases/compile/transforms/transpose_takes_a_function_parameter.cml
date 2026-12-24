@@ -10,9 +10,12 @@
 // walk reads a value this graph *receives* as a callee it can turn around without seeing the graph
 // behind it (`transpose(v)` at run time), so nothing here has to know which function was passed:
 //
-//     TRANSPOSE function=apply type=((y: float) => float, float) => (float,) nodes=5 arms=0 rhs=add_t
+//     TRANSPOSE function=apply type=((y: float) => float pure, float) => (float,) nodes=5 arms=0 rhs=add_t
 //     TRANSPOSE function=twice ... rhs=mul_t
 //     TRANSPOSE function=f type=(float) => (float,) nodes=3 arms=0 rhs=-
+//
+// `apply` takes an open callback, so it is instantiated per concrete callback: this call builds the
+// instance for `twice`'s pure callback, and its signature names the callback's `pure` clause.
 //
 // The parameter of function type is part of the transposed signature and is handed through as a value;
 // it is not in the answer, because a function value has no cotangent space (the same reading

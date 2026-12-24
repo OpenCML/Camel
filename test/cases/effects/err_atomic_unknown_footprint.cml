@@ -1,16 +1,21 @@
 /**
  * A round locks what it touches, and a call through a function value that names no clause touches
- * anything: the round's footprint is not known, and it is refused instead of guessed.
+ * anything: the round's footprint is not known, and it is refused instead of guessed. The value
+ * comes from a struct field; a direct function-typed parameter is instantiated per concrete
+ * callback, while a field stays open until the later stage that reads its stored value.
  */
 
-func run_twice(f: (x: int) => int) => int? {
+type Holder = { f: (x: int) => int }
+
+func run_twice(holder: Holder) => int? {
     (each for round in [0]->stream do atomic {
-        f(1) + f(2)
+        holder.f(1) + holder.f(2)
     })->first
 }
 
 func main() {
-    println(run_twice(func (x: int) => int {
+    let holder: Holder = { f: func (x: int) => int {
         x * 2
-    }))
+    } }
+    println(run_twice(holder))
 }

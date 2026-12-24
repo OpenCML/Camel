@@ -1484,7 +1484,24 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // callee takes anything (`println(println)`), in an internal error about a live DREF.
     {
         FunctionType *knownCalleeType = nullptr;
-        if (!genericDrefs_.contains(targetNode)) {
+        // A resource-generic template has no type variables of its own: its declared signature is
+        // the concrete function it expects at each position, so it can settle an overloaded or
+        // generic argument by that signature exactly as an ordinary callee does. The per-resource
+        // instance is still built at the call; only the argument positions are read here.
+        bool resourceCallee = false;
+        if (const auto genericCallee = genericDrefs_.find(targetNode);
+            genericCallee != genericDrefs_.end()) {
+            const auto &group = genericCallee->second;
+            if (group.group() != nullptr && group.group()->size() == 1) {
+                const generic_template_ptr_t &tmpl = group.one();
+                if (tmpl != nullptr && tmpl->decl != nullptr &&
+                    camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+                    knownCalleeType = tmpl->funcType;
+                    resourceCallee  = true;
+                }
+            }
+        }
+        if (knownCalleeType == nullptr && !genericDrefs_.contains(targetNode)) {
             if (isDrefNode(targetNode)) {
                 const auto &drefTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
                 if (std::holds_alternative<graph_vec_ptr_t>(drefTarget)) {
@@ -1547,7 +1564,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     // callee solves for it with its other arguments (resolveGenericCall);
                     // an operator tries the instances its other arguments suggest
                     // (settleGenericOperatorArguments). Any other callee says nothing.
-                    const bool later = genericDrefs_.contains(targetNode) ||
+                    const bool later = (genericDrefs_.contains(targetNode) && !resourceCallee) ||
                                        (isDrefNode(targetNode) &&
                                         std::holds_alternative<oper_group_ptr_t>(
                                             nodeGraphOf(targetNode)->drefTarget(targetNode)));

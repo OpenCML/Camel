@@ -1341,14 +1341,14 @@ timeout_ms = 20000
 # `with` side, where a FUNC node stands for a call's *value* -- is still marked.
 [[tests]]
 name = "transpose.function_parameter_is_handed_through"
-desc = "A function value in an ordinary argument position -- `f(x) = apply(twice, x)` with `apply(fn, x) = fn(x) + fn(x)` -- is differentiated correctly: 4 at x = 3 (`4x`) and 4 at cotangent 1. This is the shape people mean by `a function as an argument`, and it is answered because the callee inside `apply` is a **Port**, a value the graph receives: the walk turns it around without seeing the graph behind it (`transpose(v)` at run time), so nothing has to know which function was passed. The transposed signature keeps the function parameter -- `type=((y: float) => float, float) => (float,)` -- and the answer has no slot for it, because a function value has no cotangent space. It is the control for the two refusal cases below: the same function value reaches the walk as an *argument* here and is never read as a callee, because the callee arrives in a `with` input as a Port and the walk asks that first."
+desc = "A function value in an ordinary argument position -- `f(x) = apply(twice, x)` with `apply(fn, x) = fn(x) + fn(x)` -- is differentiated correctly: 4 at x = 3 (`4x`) and 4 at cotangent 1. This is the shape people mean by `a function as an argument`, and it is answered because the callee inside `apply` is a **Port**, a value the graph receives: the walk turns it around without seeing the graph behind it (`transpose(v)` at run time), so nothing has to know which function was passed. `apply` takes an open callback, so it is instantiated per concrete callback: this call builds the instance for `twice`'s pure callback, and the transposed signature keeps the function parameter with the callback's `pure` clause -- `type=((y: float) => float pure, float) => (float,)`. The answer has no slot for it, because a function value has no cotangent space. It is the control for the two refusal cases below: the same function value reaches the walk as an *argument* here and is never read as a callee, because the callee arrives in a `with` input as a Port and the walk asks that first."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_takes_a_function_parameter.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["type=((y: float) => float, float) => (float,)", "rhs=mul_t", "12.0", "(4.0)"]
+expect_output_contains = ["type=((y: float) => float pure, float) => (float,)", "rhs=mul_t", "12.0", "(4.0)"]
 expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

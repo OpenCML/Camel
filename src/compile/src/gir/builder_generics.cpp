@@ -3014,6 +3014,18 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                     continue;
                 }
                 Type *wanted = substituteTypeVars(patternAt(i), bindings);
+                if (wanted->code() == TypeCode::TypeVar && waiting[i]->decl != nullptr &&
+                    camel::compile::isResourceGenericTemplate(*waiting[i]->decl)) {
+                    // A resource-generic function value handed to a position whose type is still
+                    // open (a type variable): the open callback resources stay open, and the
+                    // position takes the declared function type as the value's type. This is the
+                    // ordinary function-value reading (a transform such as `jvp(use)` receives
+                    // the function itself); a concrete function type specializes it instead.
+                    Type *openType = waiting[i]->funcType;
+                    if (bindEntering(patternAt(i), openType)) {
+                        wanted = openType;
+                    }
+                }
                 if (wanted->code() != TypeCode::Function) {
                     reasons[i] = wanted->code() == TypeCode::TypeVar
                                      ? "its parameter has no type of its own for it to take"
