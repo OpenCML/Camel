@@ -27,6 +27,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
 #include "camel/runtime/writings.h"
+#include "camel/utils/assert.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -156,14 +157,25 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
               << " found=" << built.found << '\n';
     // The batched graph captures nothing: every capture of the source is a constant of it, so the
     // value made of it carries an empty closure -- a tuple of a layout the graph does not read
-    // would be a capture the value claims and nothing binds. It keeps the source value's table: the
-    // names its calls use are the ones the source resolved them in.
+    // would be a capture the value claims and nothing binds. The value keeps the source value's
+    // module names, in the environment-table set of the program its graph was built in: that set
+    // holds the table of the source module, and a value that carried a table of another program
+    // would make the node VM resolve its calls through a table the graph's program does not hold.
+    const camel::runtime::EnvTable *sourceTable = function->envTable();
+    GUARD(sourceTable != nullptr, "a vmap function value names no module table");
+    const camel::runtime::EnvTable *table = nullptr;
+    if (built.program != nullptr && built.program->envTables() != nullptr) {
+        table = built.program->envTables()->table(sourceTable->moduleKey());
+    }
+    GUARD(
+        table != nullptr,
+        "the program the vmap graph was built in holds no table for the source value's module");
     auto *result = ::Function::create(
         built.program,
         built.graph,
         camel::core::type::TupleType::create(std::vector<Type *>{}),
         mm::autoSpace(),
-        function->envTable());
+        table);
     return toSlot<::Function *>(result);
 }
 
