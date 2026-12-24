@@ -1,0 +1,18 @@
+/**
+ * A resource-generic function value stored in a name whose function type leaves its callback's
+ * resources open. The position fixes nothing, so the callback slot stays open: the value is not
+ * specialized to a callback resource, and the call through the name stays conservative.
+ */
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func keep(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func main() sync {
+    let open_keep: (f: (x: int) => int, x: int) => int = keep
+    println(open_keep(inc, 4))
+}

@@ -2079,6 +2079,50 @@ class Builder {
     // The `constas` values of the instance being built, by parameter name; empty outside one.
     ConstasValues constasBindings_;
     size_t instantiationDepth_ = 0;
+    // A declaration check builds the body of a resource-generic function once, in a graph of its
+    // own, to report what its direct accesses reach beyond its clause and to infer an unwritten
+    // one. `declarationCheckDepth_` is nonzero while such a graph is being built; the root is the
+    // template whose body the check was asked for, and its graph is detached from the program.
+    // Helper instances a checked body calls are detached too and kept in
+    // `declarationCheckInstances_` only, never in the template's ordinary instance memo.
+    size_t declarationCheckDepth_                        = 0;
+    const GenericTemplate *declarationCheckRootTemplate_ = nullptr;
+    compile_graph_ptr_t declarationCheckRootGraph_;
+    bool declarationCheckRootFailed_ = false;
+    // Set while a module's top-level templates are being registered: their checks run after the
+    // module body, when every top-level declaration has a template.
+    bool declaringTopLevelTemplates_ = false;
+    std::unordered_map<const GenericTemplate *, std::vector<GenericInstance>>
+        declarationCheckInstances_;
+    std::unordered_map<const DraftGraphBuilder *, const GenericTemplate *>
+        declarationCheckRootGraphTemplates_;
+    std::unordered_map<const DraftGraphBuilder *, const GenericTemplate *>
+        declarationCheckGraphTemplates_;
+    std::vector<compile_graph_ptr_t> declarationCheckGraphs_;
+    std::unordered_set<const DraftGraphBuilder *> declarationCheckGraphsSet_;
+    std::unordered_set<const GenericTemplate *> declarationCheckAttempted_;
+    std::vector<generic_template_ptr_t> pendingDeclarationChecks_;
+    // The real instance built to export a resource-generic template to the host: its callback
+    // values reach every resource and its direct accesses are still the function's own.
+    std::unordered_set<const DraftGraphBuilder *> hostGlobalInstanceGraphs_;
+    std::unordered_map<const GenericTemplate *, compile_graph_ptr_t> hostGlobalInstanceOfTemplate_;
+    bool isDeclarationCheckGraph(const DraftGraphBuilder *graph) const {
+        return graph != nullptr && declarationCheckGraphsSet_.contains(graph);
+    }
+    bool isDeclarationCheckGraph(const compile_graph_ptr_t &graph) const {
+        return graph != nullptr && isDeclarationCheckGraph(graph.get());
+    }
+    // Builds the check graph of `tmpl` and reports its accesses; the declaration is checked once.
+    void buildDeclarationCheck(const generic_template_ptr_t &tmpl);
+    void drainPendingDeclarationChecks();
+    // Checks the resource-generic templates a module's top level declared, after its body.
+    void buildModuleDeclarationChecks(ModuleUnit &unit);
+    // Whether the module declares a resource-generic template at its top level (a template inside
+    // a function body is registered when its enclosing body is built).
+    bool unitHasResourceTemplate(const ModuleUnit &unit) const;
+    // One real instance of a resource-generic template with every open callback filled as the
+    // host reads it: the callback may reach any resource. Returned from the export map afterwards.
+    compile_graph_ptr_t ensureGlobalResourceTemplateInstance(const generic_template_ptr_t &tmpl);
     // Set while the callee of a call is visited: the one place the name of a generic function
     // may stand. The DREF nodes that name one, and the template each names.
     bool genericCalleeAllowed_ = false;
@@ -2147,6 +2191,40 @@ class Builder {
                (camel::core::type::containsTypeVar(type) &&
                 camel::core::type::containsTypeVar(boundType(type)));
     }
+    // Whether `node` is a rule's generated side function (or its declaration): a use of such a
+    // function is the rule machinery's, not a resource-generic template. A DECL does not carry
+    // the rule mark itself; it is the declaration of the FUNC with the same name and signature.
+    bool isRuleSideNode(const GCT::node_ptr_t &node) const {
+        if (node == nullptr) {
+            return false;
+        }
+        if (node->type() == GCT::NodeKind::FUNC) {
+            return node->ruleSide() != GCT::RuleSide::None || node->ruleBinding();
+        }
+        if (node->type() != GCT::NodeKind::DECL) {
+            return false;
+        }
+        const GCT::Tree *tree = GCT::Tree::of(node);
+        if (tree == nullptr || tree->root() == nullptr || node->size() == 0 ||
+            node->at(0) == nullptr) {
+            return false;
+        }
+        const camel::core::type::Type *declared = node->at(0)->dataType();
+        for (size_t i = 0; i < tree->root()->size(); ++i) {
+            const GCT::node_ptr_t &child = tree->root()->at(i);
+            if (child == nullptr || child->type() != GCT::NodeKind::FUNC ||
+                child->name() != node->name() || child->size() == 0 || child->at(0) == nullptr ||
+                (child->ruleSide() == GCT::RuleSide::None && !child->ruleBinding())) {
+                continue;
+            }
+            const camel::core::type::Type *signature = child->at(0)->dataType();
+            if (declared == nullptr || signature == nullptr ||
+                declared->toString() == signature->toString()) {
+                return true;
+            }
+        }
+        return false;
+    }
     // Whether the declaration `node` is a template: its head may declare type parameters that
     // its signature never writes (a predicate such as `is_plain::<T>()` matched in its body),
     // and those are bound by an explicit `::<...>` at the call all the same.
@@ -2180,6 +2258,21 @@ class Builder {
             type != nullptr && type->code() == camel::core::type::TypeCode::Function &&
             static_cast<FunctionType *>(type)->hasWithRest()) {
             return true;
+        }
+        // A resource-generic function: a named function with a body, no type variable, no rest,
+        // `constas` or `with`-pack parameter, and an open callback in a direct parameter. The
+        // type-only reading below stays the ordinary one; the node is what tells a declaration
+        // with a body from a native declaration or a rule's binding function.
+        if (node != nullptr &&
+            (node->type() == GCT::NodeKind::DECL || node->type() == GCT::NodeKind::FUNC) &&
+            !node->nativeDeclaration() && !node->name().empty() && !isRuleSideNode(node) &&
+            type != nullptr && !camel::core::type::containsTypeVar(type)) {
+            FunctionType *function = camel::core::type::asFunctionType(type);
+            if (function != nullptr && !function->hasRest() && !function->hasConstas() &&
+                !function->hasWithRest() &&
+                camel::core::type::functionTypeHasOpenFunctionSlot(function)) {
+                return true;
+            }
         }
         return isGenericHere(type);
     }
@@ -3759,6 +3852,10 @@ class Builder {
     // The first node of `graph` whose own reach the clause does not cover: the use where the body
     // stopped matching it, which is what the report points at. 0 when no such node is found.
     camel::source::origin_id_t firstUnpromisedEffectOrigin(
+        const compile_graph_ptr_t &graph,
+        const camel::core::sem::ResourceSignature &promised) const;
+    // Every node of `graph` whose own reach the clause does not cover, in graph order.
+    std::vector<camel::source::origin_id_t> unpromisedEffectOrigins(
         const compile_graph_ptr_t &graph,
         const camel::core::sem::ResourceSignature &promised) const;
     // The report of one declaration whose body reaches past the clause it wrote, at the use
@@ -5636,6 +5733,16 @@ class Builder {
         // question "is this graph an instance's body?" for the checks that must treat one as the
         // template's body and not as a body its caller wrote.
         std::unordered_set<DraftGraphBuilder *> genericInstanceBodies_;
+        // Every graph built as an instance of a generic function, normal and nested, by the
+        // template it is an instance of. The check graphs of declaration checks are not here: they
+        // are kept by their builder and reported through its root map.
+        std::unordered_map<const DraftGraphBuilder *, const GenericTemplate *>
+            genericInstanceTemplates_;
+        // The origins of resource violations a check graph reported for a template. A concrete
+        // instance of the same template reports an origin the declaration check already reported
+        // only once; an origin only a concrete callback reaches is still reported here.
+        std::unordered_map<const GenericTemplate *, std::unordered_set<camel::source::origin_id_t>>
+            resourceViolationOrigins_;
         // ---- How a unit's graphs become the program's ----
         // The units in the order a graph id was first handed out for them (`noteUnitBuilt`), which
         // is the order the numbering of the whole program takes: a unit's ids are `base + local`,

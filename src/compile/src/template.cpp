@@ -4,6 +4,7 @@
 #include "camel/compile/template.h"
 
 #include "camel/core/module/module.h"
+#include "camel/core/type/composite/func.h"
 #include "core/module/entity_internal.h"
 
 #include <utility>
@@ -37,6 +38,24 @@ std::vector<TemplatePtr> templatesOfEntity(const camel::core::module::Entity &en
         }
     }
     return templates;
+}
+
+bool isResourceGenericTemplate(const Template &tmpl) {
+    if (!tmpl.headParams.empty() || tmpl.name.empty() || tmpl.func == nullptr ||
+        tmpl.funcType == nullptr || tmpl.func->type() != gct::NodeKind::FUNC ||
+        tmpl.func->nativeDeclaration() || tmpl.func->ruleBinding() ||
+        tmpl.func->ruleSide() != gct::RuleSide::None) {
+        return false;
+    }
+    if (camel::core::type::containsTypeVar(tmpl.funcType)) {
+        return false;
+    }
+    camel::core::type::FunctionType *function = camel::core::type::asFunctionType(tmpl.funcType);
+    if (function == nullptr || function->hasRest() || function->hasConstas() ||
+        function->hasWithRest()) {
+        return false;
+    }
+    return camel::core::type::functionTypeHasOpenFunctionSlot(function);
 }
 
 void TemplateStore::add(TemplatePtr tmpl) {

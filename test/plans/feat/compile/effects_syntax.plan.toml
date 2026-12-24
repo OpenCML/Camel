@@ -1287,7 +1287,7 @@ expect_output_contains = ["does not keep its resource promise: console"]
 
 [[tests]]
 name = "uses.unnamed_function_param_graph"
-desc = "The graph reading of the same unnamed function parameter: `run` keeps the call through its parameter as an open port, and the call site `main` counts what `writer` writes through it -- the `console` -- even though the declaration never names the parameter in a clause."
+desc = "The graph reading of the same unnamed function parameter: `run` is a resource-generic template, so the call `run(writer)` instantiates it with the callback's console; the instance's call node reaches the console write itself rather than keeping an unknown port, and `main` reaches the same console write."
 kind = "behavior"
 case = "../../../cases/effects/unnamed_function_param_resources.cml"
 args = ["${case}", "test::resources"]
@@ -1297,8 +1297,11 @@ verify_script = """
   const out = input.normalized.stdout
   const main = out.split('\n').find((l) => l.startsWith('RESOURCES footprint main '))
   assert(main && main.includes('write ambient console'), `main footprint is ${main}`)
-  const port = out.split('\n').find((l) => l.startsWith('RESOURCES node run 1 CALL:'))
-  assert(port && port.includes('rmw unknown (any)'), `run's open call port is ${port}`)
+  const call = out.split('\n').find((l) => l.startsWith('RESOURCES node run<') && l.includes(' CALL:'))
+  assert(call && call.includes('write ambient console'), `run's call is ${call}`)
+  assert(call && !call.includes('rmw unknown (any)'), `run still has an unknown call port: ${call}`)
+  assert(out.split('\n').some((l) => l.includes("run<() => void uses var console>")),
+    `the run instance is not named by its callback's console: ${out.split('\n').filter((l) => l.includes(' run')).join(' | ')}`)
 }
 """
 

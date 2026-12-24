@@ -3,6 +3,10 @@
  * callback and writes nothing itself; the name writes `uses f`, and the callback writes the handle
  * it is passed. Each handle is read before and after its call; both calls must make their read
  * before see `1` and their read after see `2`, and the earlier call must run before the later one.
+ * The name's function type writes its callback resources in the type, not in a direct parameter
+ * slot; a name and its annotation are the later stage for annotated values, so the effect pass
+ * still reads this call's handle access conservatively, as an unknown write that can conflict with
+ * any handle. The ordering it imposes is therefore real, though coarser than the callback's own.
  */
 
 import state

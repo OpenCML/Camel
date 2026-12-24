@@ -788,4 +788,64 @@ FunctionType *asFunctionType(Type *type) {
     return const_cast<FunctionType *>(asFunctionType(static_cast<const Type *>(type)));
 }
 
+bool isOpenFunctionValueType(const Type *type) {
+    const FunctionType *function = asFunctionType(type);
+    return function != nullptr &&
+           function->resources().mode == sem::ResourceSignature::Mode::Generic;
+}
+
+bool functionTypeHasOpenFunctionSlot(const FunctionType *function) {
+    if (function == nullptr) {
+        return false;
+    }
+    for (size_t i = 0; i < function->withTypesCount(); ++i) {
+        if (isOpenFunctionValueType(function->withTypeAt(i))) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < function->normTypesCount(); ++i) {
+        if (isOpenFunctionValueType(function->normTypeAt(i))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+FunctionType *fillOpenFunctionParameters(FunctionType *pattern, const FunctionType *expected) {
+    if (pattern == nullptr || expected == nullptr ||
+        pattern->withTypesCount() != expected->withTypesCount() ||
+        pattern->normTypesCount() != expected->normTypesCount()) {
+        return pattern;
+    }
+    FunctionType *filled = pattern;
+    for (size_t i = 0; i < pattern->withTypesCount(); ++i) {
+        if (i >= filled->argNamesCount() || filled->argNameAt(i).empty() ||
+            !isOpenFunctionValueType(filled->withTypeAt(i))) {
+            continue;
+        }
+        const FunctionType *expectedFn = asFunctionType(expected->withTypeAt(i));
+        if (expectedFn == nullptr ||
+            expectedFn->resources().mode != sem::ResourceSignature::Mode::Concrete) {
+            continue;
+        }
+        FunctionType *slot = asFunctionType(filled->withTypeAt(i));
+        filled = filled->withWithTypeAt(i, slot->withResources(expectedFn->resources()));
+    }
+    for (size_t i = 0; i < pattern->normTypesCount(); ++i) {
+        const size_t nameIndex = filled->withTypesCount() + i;
+        if (nameIndex >= filled->argNamesCount() || filled->argNameAt(nameIndex).empty() ||
+            !isOpenFunctionValueType(filled->normTypeAt(i))) {
+            continue;
+        }
+        const FunctionType *expectedFn = asFunctionType(expected->normTypeAt(i));
+        if (expectedFn == nullptr ||
+            expectedFn->resources().mode != sem::ResourceSignature::Mode::Concrete) {
+            continue;
+        }
+        FunctionType *slot = asFunctionType(filled->normTypeAt(i));
+        filled = filled->withNormTypeAt(i, slot->withResources(expectedFn->resources()));
+    }
+    return filled;
+}
+
 } // namespace camel::core::type

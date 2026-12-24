@@ -547,6 +547,9 @@ void Builder::checkRefContents() {
     };
 
     for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        if (isDeclarationCheckGraph(graph)) {
+            continue;
+        }
         DraftGraphBuilder *body = graph.get();
         if (body->funcType() == nullptr) {
             continue; // the body did not build (an error was reported)
@@ -626,6 +629,9 @@ void Builder::checkRefContents() {
     // are its norm inputs, so the same walk reads the closure or the container the caller passed.
     unordered_set<DraftGraphBuilder *> called;
     for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        if (isDeclarationCheckGraph(graph)) {
+            continue;
+        }
         DraftGraphBuilder *body = graph.get();
         if (body->funcType() == nullptr) {
             continue;

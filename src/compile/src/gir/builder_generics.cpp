@@ -533,6 +533,176 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
     for (const generic_template_ptr_t &tmpl : declared) {
         resolveGenericTemplateNames(tmpl);
     }
+    for (const generic_template_ptr_t &tmpl : declared) {
+        if (tmpl == nullptr || tmpl->decl == nullptr ||
+            !camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+            continue;
+        }
+        if (declaringTopLevelTemplates_) {
+            // A module's top-level templates are checked together after its body, when every
+            // declaration of the module has a template.
+            continue;
+        }
+        if (declarationCheckDepth_ > 0) {
+            pendingDeclarationChecks_.push_back(tmpl);
+            continue;
+        }
+        try {
+            buildDeclarationCheck(tmpl);
+        } catch (const BuildAbortException &) {
+            if (currentUnit() != nullptr) {
+                currentUnit()->failed = true;
+            }
+        } catch (Diagnostic &diagnostic) {
+            diags_->add(std::move(diagnostic));
+            if (currentUnit() != nullptr) {
+                currentUnit()->failed = true;
+            }
+        }
+        drainPendingDeclarationChecks();
+    }
+}
+
+void Builder::buildDeclarationCheck(const generic_template_ptr_t &tmpl) {
+    if (tmpl == nullptr || tmpl->decl == nullptr || tmpl->func == nullptr ||
+        !camel::compile::isResourceGenericTemplate(*tmpl->decl) ||
+        declarationCheckAttempted_.contains(tmpl.get())) {
+        return;
+    }
+    declarationCheckAttempted_.insert(tmpl.get());
+    // The check graph is built in the declaration's module and name scope, but detached from the
+    // program's graph tree: no owner, no subgraph link, no manifest row. Its graph and helper
+    // instances are remembered only by the check tables and are never the template's instances.
+    const GenericTemplate *savedRootTemplate = declarationCheckRootTemplate_;
+    compile_graph_ptr_t savedRootGraph       = declarationCheckRootGraph_;
+    bool savedRootFailed                     = declarationCheckRootFailed_;
+    struct Restore {
+        Builder &builder;
+        const GenericTemplate *rootTemplate;
+        compile_graph_ptr_t rootGraph;
+        bool rootFailed;
+        ~Restore() {
+            --builder.declarationCheckDepth_;
+            builder.declarationCheckRootTemplate_ = rootTemplate;
+            builder.declarationCheckRootGraph_    = std::move(rootGraph);
+            builder.declarationCheckRootFailed_   = rootFailed;
+        }
+    } restore{*this, savedRootTemplate, std::move(savedRootGraph), savedRootFailed};
+    ++declarationCheckDepth_;
+    declarationCheckRootTemplate_ = tmpl.get();
+    declarationCheckRootGraph_    = nullptr;
+    declarationCheckRootFailed_   = false;
+    instantiateGeneric(tmpl, {}, {}, {}, tmpl->func);
+}
+
+void Builder::drainPendingDeclarationChecks() {
+    if (declarationCheckDepth_ > 0) {
+        return;
+    }
+    while (!pendingDeclarationChecks_.empty()) {
+        generic_template_ptr_t tmpl = pendingDeclarationChecks_.front();
+        pendingDeclarationChecks_.erase(pendingDeclarationChecks_.begin());
+        try {
+            buildDeclarationCheck(tmpl);
+        } catch (const BuildAbortException &) {
+            if (currentUnit() != nullptr) {
+                currentUnit()->failed = true;
+            }
+        } catch (Diagnostic &diagnostic) {
+            diags_->add(std::move(diagnostic));
+            if (currentUnit() != nullptr) {
+                currentUnit()->failed = true;
+            }
+        }
+    }
+}
+
+void Builder::buildModuleDeclarationChecks(ModuleUnit &unit) {
+    if (declarationCheckDepth_ > 0 || unit.module == nullptr) {
+        return;
+    }
+    std::vector<generic_template_ptr_t> roots;
+    for (const auto &[declarationTemplate, tmpl] : program_->girTemplates_) {
+        if (tmpl == nullptr || tmpl->decl == nullptr || declarationTemplate == nullptr ||
+            tmpl->module.get() != unit.module.get() || !tmpl->localDeclaration.empty() ||
+            !camel::compile::isResourceGenericTemplate(*tmpl->decl) ||
+            declarationCheckAttempted_.contains(tmpl.get())) {
+            continue;
+        }
+        roots.push_back(tmpl);
+    }
+    for (const generic_template_ptr_t &tmpl : roots) {
+        try {
+            buildDeclarationCheck(tmpl);
+        } catch (const BuildAbortException &) {
+            unit.failed = true;
+        } catch (Diagnostic &diagnostic) {
+            diags_->add(std::move(diagnostic));
+            unit.failed = true;
+        }
+    }
+    drainPendingDeclarationChecks();
+}
+
+bool Builder::unitHasResourceTemplate(const ModuleUnit &unit) const {
+    if (unit.module == nullptr) {
+        return false;
+    }
+    for (const auto &[declarationTemplate, tmpl] : program_->girTemplates_) {
+        if (tmpl == nullptr || tmpl->decl == nullptr || declarationTemplate == nullptr ||
+            tmpl->module.get() != unit.module.get() || !tmpl->localDeclaration.empty()) {
+            continue;
+        }
+        if (camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+compile_graph_ptr_t
+Builder::ensureGlobalResourceTemplateInstance(const generic_template_ptr_t &tmpl) {
+    if (tmpl == nullptr || tmpl->decl == nullptr || tmpl->funcType == nullptr ||
+        !camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+        return nullptr;
+    }
+    if (const auto found = hostGlobalInstanceOfTemplate_.find(tmpl.get());
+        found != hostGlobalInstanceOfTemplate_.end()) {
+        return found->second;
+    }
+    // The host holds a callback it cannot inspect: the function value reaches every class of
+    // resource the host can hand over. The direct accesses of the function are still its own and
+    // are reported by the declaration check, not widened by this instance.
+    camel::core::sem::ResourceSignature global;
+    global.mode  = camel::core::sem::ResourceSignature::Mode::Concrete;
+    global.anyOf = {
+        camel::core::sem::ResourceClass::Object,
+        camel::core::sem::ResourceClass::Foreign,
+        camel::core::sem::ResourceClass::Ambient,
+        camel::core::sem::ResourceClass::Handle};
+    global.external = true;
+    type_bindings_t bindings;
+    const size_t withCount = tmpl->funcType->withTypesCount();
+    for (size_t i = 0; i < withCount + tmpl->funcType->normTypesCount(); ++i) {
+        Type *parameter = i < withCount ? tmpl->funcType->withTypeAt(i)
+                                        : tmpl->funcType->normTypeAt(i - withCount);
+        if (!camel::core::type::isOpenFunctionValueType(parameter)) {
+            continue;
+        }
+        const std::string name(tmpl->funcType->argNameAt(i));
+        if (name.empty()) {
+            continue;
+        }
+        auto *slot = camel::core::type::asFunctionType(parameter);
+        bindings.emplace_back(std::string("$resources:") + name, slot->withResources(global));
+    }
+    compile_graph_ptr_t graph = instantiateGeneric(tmpl, bindings, {}, {}, tmpl->func);
+    if (graph != nullptr) {
+        hostGlobalInstanceOfTemplate_[tmpl.get()] = graph;
+        hostGlobalInstanceGraphs_.insert(graph.get());
+        program_->genericInstanceTemplates_[graph.get()] = tmpl.get();
+    }
+    return graph;
 }
 
 std::vector<std::string> Builder::typeParameterNames(const generic_template_ptr_t &tmpl) const {
@@ -662,6 +832,33 @@ bool Builder::bindGenericAs(
     }
     if (signature->hasExitType() && expected->hasExitType()) {
         unifyTypeVars(signature->exitType(), expected->exitType(), bindings);
+    }
+    if (tmpl->decl != nullptr && camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+        // A resource-generic function value enters the position with the callback resources that
+        // position names. The filled slot is also the hidden clause binding a direct call uses, so
+        // a stored or passed value and a direct call reach the same instance.
+        FunctionType *filled = fillOpenFunctionParameters(signature, expected);
+        if (filled != signature) {
+            for (size_t i = 0; i < withCount + normCount; ++i) {
+                Type *before = patternAt(i);
+                Type *after =
+                    i < withCount ? filled->withTypeAt(i) : filled->normTypeAt(i - withCount);
+                if (before == after) {
+                    continue;
+                }
+                const std::string name(signature->argNameAt(i));
+                if (name.empty()) {
+                    why = std::format(
+                        "its parameter {} is an open callback and the function expected here, "
+                        "'{}', fixes its resources, but the parameter has no name to bind them",
+                        i + 1,
+                        expected->toString());
+                    return false;
+                }
+                bindings.emplace_back(std::string("$resources:") + name, after);
+            }
+            signature = filled;
+        }
     }
     std::vector<std::string> names, open;
     GCT::collectTypeVarsWithoutPlaceholders(signature, names);
@@ -3691,6 +3888,28 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     const generic_template_ptr_t &tmpl, const type_bindings_t &callBindings,
     const ExtentValues &extents, const ConstasValues &constas, const GCT::node_ptr_t &call) {
     ExpectedValueScope instanceScope(expectedValueType_, nullptr);
+    const bool checkOnly = declarationCheckDepth_ > 0;
+    const bool checkRoot =
+        checkOnly && declarationCheckRootTemplate_ == tmpl.get() && callBindings.empty();
+    if (checkRoot && declarationCheckRootGraph_ != nullptr) {
+        // A recursive call of the declaration's own check graph. The root graph is not in the
+        // template's ordinary instance memo, so it is answered here; an open result type cannot
+        // be handed back until the body knows it.
+        if (declarationCheckRootFailed_) {
+            if (speculative() != nullptr) {
+                return nullptr;
+            }
+            throw BuildAbortException();
+        }
+        if (bodyStates_[declarationCheckRootGraph_.get()] == BodyState::Open &&
+            !declarationCheckRootGraph_->funcType()->hasExitType()) {
+            diags_->of(SemanticDiag::GenericInstantiationCycle)
+                .atOrigin(call->origin())
+                .commit(tmpl->name, typeBindingsToString(callBindings));
+            throw BuildAbortException();
+        }
+        return declarationCheckRootGraph_;
+    }
     // The key of an instance is the template's own type parameters and what they are bound to,
     // whatever else the caller passed: a call from the body gives just those, a predicate
     // evaluated for a `when` gives the template's outer bindings first (they are the template's
@@ -3764,21 +3983,21 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // values of the top level, of the module that declares it. An instance whose body is
     // still being built is found here too: that is a recursive call.
     const bool foreign = tmpl->module != module_;
-    for (const GenericInstance &instance : tmpl->instances) {
-        if (sameBindings(instance.bindings) && instance.extents == extents &&
-            sameConstas(instance.constas)) {
+    if (checkOnly && !checkRoot) {
+        // A helper instance of a declaration check is detached and remembered only among the
+        // check's own graphs; it never becomes an ordinary instance of the template.
+        auto &known = declarationCheckInstances_[tmpl.get()];
+        for (const GenericInstance &instance : known) {
+            if (!sameBindings(instance.bindings) || instance.extents != extents ||
+                !sameConstas(instance.constas)) {
+                continue;
+            }
             if (instance.failed) {
-                // Built once and it did not compile for these types. Outside a scope that is the
-                // program's error as much as it was the first time; inside one the answer is "no
-                // instance", and nothing is reported that was not reported before.
                 if (speculative() != nullptr) {
                     return nullptr;
                 }
                 throw BuildAbortException();
             }
-            // A recursive call of the instance being built can share its graph, but only once
-            // its return type is known. A function with no declared return type has none yet:
-            // returning the open graph would hand the caller half a type.
             if (bodyStates_[instance.graph.get()] == BodyState::Open &&
                 !instance.graph->funcType()->hasExitType()) {
                 diags_->of(SemanticDiag::GenericInstantiationCycle)
@@ -3786,25 +4005,54 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                     .commit(tmpl->name, typeBindingsToString(bindings));
                 throw BuildAbortException();
             }
-            // An instance is one graph whichever unit asked for it. The unit that asked first
-            // owns it; every later requester is recorded on the same record so the merged table
-            // names all of them.
-            if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
-                const std::string requester = context_ != nullptr
-                                                  ? context_->moduleIdentity(*currentUnit()->module)
-                                                  : currentUnit()->module->name();
-                for (auto &record : program_->genericInstances_) {
-                    if (record.graph.get() != instance.graph.get()) {
-                        continue;
-                    }
-                    if (std::find(record.requesters.begin(), record.requesters.end(), requester) ==
-                        record.requesters.end()) {
-                        record.requesters.push_back(requester);
-                    }
-                    break;
-                }
-            }
             return instance.graph;
+        }
+    }
+    if (!checkOnly) {
+        for (const GenericInstance &instance : tmpl->instances) {
+            if (sameBindings(instance.bindings) && instance.extents == extents &&
+                sameConstas(instance.constas)) {
+                if (instance.failed) {
+                    // Built once and it did not compile for these types. Outside a scope that is
+                    // the program's error as much as it was the first time; inside one the answer
+                    // is "no instance", and nothing is reported that was not reported before.
+                    if (speculative() != nullptr) {
+                        return nullptr;
+                    }
+                    throw BuildAbortException();
+                }
+                // A recursive call of the instance being built can share its graph, but only once
+                // its return type is known. A function with no declared return type has none yet:
+                // returning the open graph would hand the caller half a type.
+                if (bodyStates_[instance.graph.get()] == BodyState::Open &&
+                    !instance.graph->funcType()->hasExitType()) {
+                    diags_->of(SemanticDiag::GenericInstantiationCycle)
+                        .atOrigin(call->origin())
+                        .commit(tmpl->name, typeBindingsToString(bindings));
+                    throw BuildAbortException();
+                }
+                // An instance is one graph whichever unit asked for it. The unit that asked first
+                // owns it; every later requester is recorded on the same record so the merged table
+                // names all of them.
+                if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
+                    const std::string requester =
+                        context_ != nullptr ? context_->moduleIdentity(*currentUnit()->module)
+                                            : currentUnit()->module->name();
+                    for (auto &record : program_->genericInstances_) {
+                        if (record.graph.get() != instance.graph.get()) {
+                            continue;
+                        }
+                        if (std::find(
+                                record.requesters.begin(),
+                                record.requesters.end(),
+                                requester) == record.requesters.end()) {
+                            record.requesters.push_back(requester);
+                        }
+                        break;
+                    }
+                }
+                return instance.graph;
+            }
         }
     }
     const auto isDependentValueBinding = [](const std::string &name) {
@@ -3875,37 +4123,40 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // 5.5 for the recursion whose type arguments are many but do not contain one another.
     // Design principles 5.4: a named dimension is not such a growth -- it is not part of the
     // instance key at all -- so only the types the key is made of are compared.
-    for (const GenericInstance &open : tmpl->instances) {
-        const auto state = bodyStates_.find(open.graph.get());
-        if (state == bodyStates_.end() || state->second != BodyState::Open) {
-            continue;
-        }
-        for (const auto &[name, type] : bindings) {
-            Type *earlier = findTypeBinding(open.bindings, name);
-            if (earlier == nullptr || earlier->equals(type) || !typeHasProperPart(type, earlier)) {
+    if (!checkOnly) {
+        for (const GenericInstance &open : tmpl->instances) {
+            const auto state = bodyStates_.find(open.graph.get());
+            if (state == bodyStates_.end() || state->second != BodyState::Open) {
                 continue;
             }
-            diags_->of(SemanticDiag::GenericTypeArgumentGrows)
+            for (const auto &[name, type] : bindings) {
+                Type *earlier = findTypeBinding(open.bindings, name);
+                if (earlier == nullptr || earlier->equals(type) ||
+                    !typeHasProperPart(type, earlier)) {
+                    continue;
+                }
+                diags_->of(SemanticDiag::GenericTypeArgumentGrows)
+                    .atOrigin(call->origin())
+                    .commit(name, tmpl->name, earlier->toString(), type->toString());
+                throw BuildAbortException();
+            }
+        }
+        if (tmpl->openInstances >= kMaxOpenInstancesOfOne ||
+            instantiationDepth_ >= kMaxInstantiationDepth) {
+            diags_->of(SemanticDiag::GenericInstantiationTooDeep)
                 .atOrigin(call->origin())
-                .commit(name, tmpl->name, earlier->toString(), type->toString());
+                .commit(
+                    tmpl->name,
+                    typeBindingsToString(bindings),
+                    tmpl->openInstances >= kMaxOpenInstancesOfOne
+                        ? std::format(
+                              "{} instances of it are already being built inside one another",
+                              tmpl->openInstances)
+                        : std::format(
+                              "{} instantiations are already nested inside one another",
+                              instantiationDepth_));
             throw BuildAbortException();
         }
-    }
-    if (tmpl->openInstances >= kMaxOpenInstancesOfOne ||
-        instantiationDepth_ >= kMaxInstantiationDepth) {
-        diags_->of(SemanticDiag::GenericInstantiationTooDeep)
-            .atOrigin(call->origin())
-            .commit(
-                tmpl->name,
-                typeBindingsToString(bindings),
-                tmpl->openInstances >= kMaxOpenInstancesOfOne
-                    ? std::format(
-                          "{} instances of it are already being built inside one another",
-                          tmpl->openInstances)
-                    : std::format(
-                          "{} instantiations are already nested inside one another",
-                          instantiationDepth_));
-        throw BuildAbortException();
     }
 
     // Where an error in the body is reported it also says which call asked for the instance:
@@ -3980,7 +4231,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // and it is the one thing a search is allowed to hold back (`SpeculativeInstantiation`). With
     // no scope open this changes nothing.
     BodyDiagnostics bodyDiags(*this);
-    const size_t instanceIndex = tmpl->instances.size();
+    const size_t instanceIndex =
+        checkOnly ? (checkRoot ? 0 : declarationCheckInstances_[tmpl.get()].size())
+                  : tmpl->instances.size();
     const size_t diagsBefore   = diags_->count();
     const size_t errorsBefore  = diags_->count(Severity::Error);
     compile_graph_ptr_t graph;
@@ -3992,6 +4245,25 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // a graph nothing calls -- encoded with the rest, walked by any pass that walks the closure,
     // and compiled by a backend that compiles what the closure holds.
     const auto markFailed = [&] {
+        if (checkOnly) {
+            // Check graphs are detached and their failure belongs to the check's own memo; the
+            // template's ordinary instances and its outer graph are not touched.
+            if (checkRoot) {
+                declarationCheckRootFailed_ = true;
+            } else {
+                auto &known = declarationCheckInstances_[tmpl.get()];
+                if (instanceIndex < known.size()) {
+                    known[instanceIndex].failed = true;
+                } else {
+                    known.push_back({bindings, constas, extents, graph, true});
+                }
+            }
+            if (foreign) {
+                diags_->locateByOriginFrom(diagsBefore);
+            }
+            diags_->addRelatedToErrorsFrom(diagsBefore, instanceLabel, 3);
+            return;
+        }
         if (instanceIndex < tmpl->instances.size()) {
             tmpl->instances[instanceIndex].failed = true;
         }
@@ -4058,9 +4330,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 camel::core::sem::both(funcType->resources(), adopted));
         }
         const auto graphId          = context_->graphIds().allocate();
-        const bool topLevelInstance = atTopLevel();
+        const bool topLevelInstance = !checkOnly && atTopLevel();
         const compile_graph_ptr_t instanceOuter =
-            topLevelInstance ? program_->rootGraph_ : currGraph_;
+            checkOnly ? nullptr : (topLevelInstance ? program_->rootGraph_ : currGraph_);
         graph = tmpl->name.empty() ? createCompileGraph(
                                          draftOwners(),
                                          *context_->sourceContext(),
@@ -4074,10 +4346,27 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                                          funcType,
                                          instanceOuter,
                                          instanceName);
-        if (const auto declaring = program_->units_.find(tmpl->module.get());
-            declaring != program_->units_.end() && !tmpl->name.empty()) {
-            // Shown with the module that declares it (design principles 10.2).
-            graph->setName(qualifiedName(*declaring->second, instanceName));
+        if (checkOnly) {
+            // A check graph is detached from the program: no subgraph link, no owner and no
+            // manifest row. Its graph is kept for the effect pass and reported through the
+            // declaration's root map.
+            if (checkRoot) {
+                declarationCheckRootGraph_                       = graph;
+                declarationCheckRootGraphTemplates_[graph.get()] = tmpl.get();
+                camel::utils::phase::count("gir.declaration_check.graphs", 1);
+            } else {
+                camel::utils::phase::count("gir.declaration_check.helper_graphs", 1);
+            }
+            declarationCheckGraphTemplates_[graph.get()] = tmpl.get();
+            declarationCheckGraphs_.push_back(graph);
+            declarationCheckGraphsSet_.insert(graph.get());
+        }
+        if (!checkOnly) {
+            if (const auto declaring = program_->units_.find(tmpl->module.get());
+                declaring != program_->units_.end() && !tmpl->name.empty()) {
+                // Shown with the module that declares it (design principles 10.2).
+                graph->setName(qualifiedName(*declaring->second, instanceName));
+            }
         }
         if (topLevelInstance) {
             // The instance of a top-level generic function belongs to the unit that asked for it:
@@ -4117,17 +4406,25 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 program_->genericInstances_.push_back(std::move(record));
             }
         }
-        tmpl->instances.push_back({bindings, constas, extents, graph, false});
-        program_->genericInstanceBodies_.insert(graph.get());
-        // A generic `#impl` function's executor is chosen here, at instantiation, because this
-        // is where the instance's types are known (rule impl-kernel-site). An instance
-        // whose type has no executor keeps the body and runs it: the body is the semantics, so
-        // the result is the same, and `std::profile` tells the two paths apart.
-        adoptImplKernel(tmpl, graph, funcType, bindings);
-        // The instance takes the declaration's parameter defaults as they are: they are
-        // constants, the same for every instance, and a call of the instance fills them.
-        if (const auto found = defaults_.find(tmpl.get()); found != defaults_.end()) {
-            defaults_[graph.get()] = found->second;
+        if (checkOnly) {
+            if (!checkRoot) {
+                declarationCheckInstances_[tmpl.get()].push_back(
+                    {bindings, constas, extents, graph, false});
+            }
+        } else {
+            tmpl->instances.push_back({bindings, constas, extents, graph, false});
+            program_->genericInstanceBodies_.insert(graph.get());
+            program_->genericInstanceTemplates_[graph.get()] = tmpl.get();
+            // A generic `#impl` function's executor is chosen here, at instantiation, because this
+            // is where the instance's types are known (rule impl-kernel-site). An instance
+            // whose type has no executor keeps the body and runs it: the body is the semantics, so
+            // the result is the same, and `std::profile` tells the two paths apart.
+            adoptImplKernel(tmpl, graph, funcType, bindings);
+            // The instance takes the declaration's parameter defaults as they are: they are
+            // constants, the same for every instance, and a call of the instance fills them.
+            if (const auto found = defaults_.find(tmpl.get()); found != defaults_.end()) {
+                defaults_[graph.get()] = found->second;
+            }
         }
         // Scopes are kept by name under the scope they were entered from, here the scope the
         // function was declared in: two functions written in place, which have no name to
@@ -4163,11 +4460,14 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         }
         GuardValueScope bodyGuardScope(*this, std::move(bodyGuardValues));
         const std::string bodyKey = instanceKeyOf(tmpl, bindings, &constas);
-        const GCT::node_ptr_t bodyFunction =
-            typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey, &constas);
-        // The instance whose checked body this build consumes: the body's node reads go through
-        // the instance table's record for it.
-        InstanceReadScope instanceRead(*this, bodyKey);
+        // The declaration's own check graph is built from the declaration's body node; a helper
+        // instance uses the checked copy the checker made for its key and reads through its record.
+        GCT::node_ptr_t bodyFunction = tmpl->func;
+        std::optional<InstanceReadScope> instanceRead;
+        if (!checkRoot) {
+            bodyFunction = typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey, &constas);
+            instanceRead.emplace(*this, bodyKey);
+        }
         if (funcType->hasExitType() && GCT::hasTypeOfPlaceholder(funcType->exitType())) {
             // A result type may be computed from the parameters (`AdamState<typeof(params)>`).
             // The checker has resolved it on the checked copy; read its answer there before the

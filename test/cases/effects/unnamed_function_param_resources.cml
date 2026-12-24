@@ -1,7 +1,8 @@
 /**
- * A function parameter is a port of its function's footprint whether or not the clause names it:
- * `run` calls its callback, so what `run` reaches through that callback is the argument's. The
- * graph reading (`test::resources`) keeps the port and the call site fills it with `writer`.
+ * A function parameter's resources are the callback's whether or not the clause names it, and
+ * `run` is a resource-generic template because its direct parameter is an open callback. The call
+ * `run(writer)` builds the instance for `writer`'s console, so the graph reading
+ * (`test::resources`) shows a call that reaches the console write itself and `main` reaches it too.
  */
 
 func run(f: () => void) => void {
