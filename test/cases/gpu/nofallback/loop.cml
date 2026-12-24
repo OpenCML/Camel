@@ -1,28 +1,36 @@
 /// (g) A loop written in a `#on(tiles::gpu(0))` scope is a segment too (GPU design 2.5): the LOOP node keeps
 /// its condition and its body, so the rounds run where the loop runs instead of falling to the
 /// host because the loop is a statement. `repeat_host` is the same program without the tag.
+///
+/// A loop's value is the sequence of the states after its rounds
+/// (`docs/design/release/reference/repetition.cn.md` 36), so a loop that writes its value from one
+/// state collects the rounds' states: that is a collecting loop, and Tiles compiles no collecting
+/// loop (`src/kernel/core/node_attrs.cpp` says so of the marks it carries). The recurrence here is
+/// written in the counted form Tiles lowers whole: a value state and a round counter, its condition
+/// comparing the counter with a bound the function takes, and its value the tuple of the last
+/// states. A loop Tiles cannot lower whole has no body-or-arm segment fallback yet; the fallback is
+/// the open gap, not a property of this case.
 
 import tiles
 import { reshape, sum } from tensor
 import { regions } from tiles
 
 #on(tiles::gpu(0))
-func repeat(x: f32[3]) => f32[3] sync {
-// A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
-    // The space is `[1, 2]` and cannot be empty, so `->last` meets no empty sequence.
-    let states = loop a = x for k in [1, 2] do a * 2.0
-    return states->last
+func repeat(x: f32[3], rounds: int) => f32[3] sync {
+    let end = loop value = x, round = 0 while round < rounds do (value * 2.0, round + 1)
+    let last = end->last
+    return last.0
 }
 
-func repeat_host(x: f32[3]) => f32[3] sync {
-    let states = loop a = x for k in [1, 2] do a * 2.0
-    return states->last
+func repeat_host(x: f32[3], rounds: int) => f32[3] sync {
+    let end = loop value = x, round = 0 while round < rounds do (value * 2.0, round + 1)
+    let last = end->last
+    return last.0
 }
 
 func main() sync {
     println(regions<repeat>())
     let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
-    println(sum(repeat(x)))
-    println(sum(repeat_host(x)))
+    println(sum(repeat(x, 2)))
+    println(sum(repeat_host(x, 2)))
 }
