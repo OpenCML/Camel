@@ -13,8 +13,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import { buildTouch, generatorPaths, generatorTouch, scriptClosure } from './build-scope.mjs'
+import { spawnSync } from './child-process.mjs'
+import { NOT_LOADED_BY_BUILD, buildTouch, generatorPaths, generatorTouch, scriptClosure } from './build-scope.mjs'
 
 let checks = 0
 let failed = 0
@@ -154,6 +156,25 @@ const SCRIPT = "import { one } from './lib/used.mjs'\nexport const two = one\n"
     check('a path under a directory glob is a hit on that entry only', plan.inputHits.length === 1 && plan.inputHits[0].entry === 'table.json', JSON.stringify(plan))
     const page = generatorTouch(['docs/guide/intro.md', 'test/plans.txt'], root)
     check('a page and a path outside every glob are not hits', page.files.length === 0 && page.inputHits.length === 0, JSON.stringify(page))
+}
+
+// The imports taken out of the build's closure: the command the build runs must not load them, or a
+// change to one would skip a compile it can be seen in.
+{
+    const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+    const hook =
+        "import { registerHooks } from 'node:module';" +
+        "registerHooks({ load(url, context, next) { process.stderr.write('LOADED ' + url + '\\n'); return next(url, context) } })"
+    for (const [script, kept] of Object.entries(NOT_LOADED_BY_BUILD)) {
+        const run = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(hook)}`, script, '--check'], { cwd: repo, encoding: 'utf8' })
+        const loaded = run.stderr.split('\n').filter((line) => line.startsWith('LOADED '))
+        check(
+            `${script} --check, which the build runs, loads none of ${kept.join(', ')}`,
+            loaded.some((line) => line.endsWith(script)) && !loaded.some((line) => kept.some((one) => line.endsWith(one))),
+            loaded.join(' ') || run.stderr.slice(0, 400),
+        )
+        check(`and a change to ${kept[0]} is no build script`, buildTouch(kept, repo).hits.length === 0, JSON.stringify(buildTouch(kept, repo)))
+    }
 }
 
 for (const root of made) fs.rmSync(root, { recursive: true, force: true })
