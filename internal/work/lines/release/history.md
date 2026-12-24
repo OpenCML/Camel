@@ -40,3 +40,5 @@
 - `Merge the batch built at f5b51c0362f5: lane/C-1216-652-defun-mentions`；基 `05cf12ff3a`；C-652 关。C-671/C-674 随后 1224-36。
 ## 2026-12-25T03:57+08:00 1224-36 落点（e4267c048b，seat-2，C-671 单独批）
 - `Merge the batch built at 5486fb78c81e: lane/C-1216-671-open-callback-external`；基 `efca69be05`；C-671 关（目标 29/26/0/3；rulesets 95/49/0/46；smoke 30/24/0/6；-Changed 5380/3409/18/1953 NEW=0 对 348；AST 0 stale；规则 29 零既有期望改动、+1 新用例与 AST 行；规则 30 三点）。1224-37 = C-674@22c264f71e。
+## 2026-12-25T03:58+08:00 fsh-dev 落点（ef7e24e404，快车道）
+- `Merge the batch built at 1af0eb92022d: fsh-dev`：camel-oversight `lines.js`/`measure.js` + 两份测试 + `internal/work/lines/frontend-dedup/cards.toml`（C-657 after C-624）；即第 45 条派工里的前件（C-657 等 C-624、按分支认车道、评分读交回枝分类按 import 找文件）。`-Cancel -CancelRun` 工具尚未在此落点，合入后再通知各车道。
