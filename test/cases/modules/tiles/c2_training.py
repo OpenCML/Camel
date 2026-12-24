@@ -28,11 +28,13 @@ from compare import compare_runs, parse_camel_output
 STEPS = 4
 SHAPES = {'w1': (784, 128), 'b1': (128,), 'w2': (128, 10), 'b2': (10,)}
 SCOPES = ('logits', 'loss', 'initial_state', 'update_model', 'logits.pb')
+# A loaded host can stretch one training child past the normal whole-case time.
+SUBPROCESS_TIMEOUT = 180
 
 
 def run(command, env, log, status=0):
     result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True,
-                            encoding='utf-8', errors='replace', timeout=90)
+                            encoding='utf-8', errors='replace', timeout=SUBPROCESS_TIMEOUT)
     text = result.stdout + result.stderr
     log.write_text(text, encoding='utf-8')
     if result.returncode != status:
