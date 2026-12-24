@@ -159,3 +159,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ### 2026-12-25T01:06 D-1225-13 三：C-542 不是“交回等合”，是待换底
 - C-542 step1 枝 `lane/C-1216-542-step1-fix` @ `30cf9bfdaa`（3 笔 2026d1c1c7/ba12e37768/30cf9bfdaa，基 851715a713）**在等 C-518 落点后换底重跑**，不是交回等合；为让 merge-stalled 报警不再按它算“交回已等 12h”，已把该枝**存档为本地 tag `archive/C-1216-542-step1-fix` @ 30cf9bfdaa 并删本地枝**（内容都在 tag 里，未 orphan）。C-518 一落，graph-fuse 从新尖重切同名枝、把这三笔按新基底收（只取需要的 hunk，不整笔 cherry），再补四样；C-670 仍排其后。
+
+## 2026-12-25T03:38+08:00 C-547/C-550 旧枝存档并删（C-544 未覆盖；卡不关）
+- graph-fuse 核：C-544 `7cd4ddea20` 不是两笔修复祖先、origin/integration 也不含；C-547 只在 `lane/C-1216-547-on-544`@004515664ddb / `lane/C-1216-547-wrap-device-contract`@3551a9f70001（tiles `tree_transfer.h`+`module.cpp`，+26 行）；C-550 只在 `lane/C-1216-550-concat-arr-ownership`@d9d9adff4ca5（`struct.cpp` +4 行）。两卡按未覆盖留开；三枝无人做、落后 100+ 笔，暂存本地 tag `archive/lane/C-1216-547-*`、`archive/lane/C-1216-550-concat-arr-ownership` 后删本地枝（不碰远端）；内容在 tag/上列 sha；待 C-548/C-518 链落后派（refcount-default 线）。
