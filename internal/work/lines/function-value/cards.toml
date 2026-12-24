@@ -53,3 +53,8 @@ done = "① 无表函数值来源逐条列全（348 红表）且每处产出时�
 id = "C-1216-692"
 do = "C-673 真缺陷（DM 点）：applyPassesDetailed 的 nextFunction/carried 裸指针跨建程序或跨一遍，只留根、用时从 carriedRoot 取、建完程序再读；FastVM entryFunction_ 同理；入口函数捕获写根帧收成一处，写明 prl/jit 入口走哪条、没走到补上。判据：函数值带堆数组捕获、两遍间强制回收一次（现有开关），四后端输出一致。"
 done = "四后端一致；裸指针只剩根的用法；入口捕获一处；用现有强制回收开关；-Changed NEW=0；compile/rulesets+benchmarks.smoke；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-698"
+do = "349 新红 modules.graph node_kinds_match_the_graph：kind 名里闭包实参 (item: T) => U 丢、只剩 pure；疑因 C-672 fc231e12586（Function 并进资源绑定、kind 只拼 clause）；对 base 确认后定改码或按规则 29 改期望（写依据）。"
+done = "根因写明；新红转绿或按规则 29 改期望带规范行；-Changed NEW=0；guards/AST/traces；350 前交。"
