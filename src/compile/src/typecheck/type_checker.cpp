@@ -5626,9 +5626,9 @@ struct TypeChecker::Impl {
             std::any_of(typeBindings_.begin(), typeBindings_.end(), [&](const auto &binding) {
                 return binding.first == name;
             });
+        const Type *calleeType = recordedTypeOf(named);
         const bool throughTypeVariable =
-            boundTypeVariable ||
-            (named->dataType() != nullptr && named->dataType()->code() == TypeCode::TypeVar);
+            boundTypeVariable || (calleeType != nullptr && calleeType->code() == TypeCode::TypeVar);
         if (throughTypeVariable && resolution.status == Resolution::Status::NoMatch &&
             resolution.candidates.empty()) {
             resolution.status = Resolution::Status::Undecided;
