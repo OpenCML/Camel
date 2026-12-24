@@ -22,6 +22,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from './lib/child-process.mjs';
+import { tempDir } from './lib/temp-dir.mjs';
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs';
 import { fileURLToPath } from 'node:url';
 // The scratch repositories below are made with `cwd` and the caller's environment, so a `GIT_DIR`
 // inherited from a hook would point every `git config user.*` at the real checkout's config instead
@@ -195,7 +197,7 @@ const clean = [
 ];
 
 function tree(files) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'traces-'));
+    const root = tempDir('traces-');
     for (const [dir, name, text] of files) {
         const file = path.join(root, dir, name);
         fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -261,7 +263,7 @@ test('the adjective form of a branch code is let through, and a branch code is s
 test('a run that read nothing is red, and says so', () => {
     // 0 traces and 0 files read print the same otherwise, so a checker whose patterns stopped
     // matching anything would report green forever.
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'traces-empty-'));
+    const root = tempDir('traces-empty-');
     const { status, stdout } = run(root);
     assert.equal(status, 1, 'an empty tree proves nothing and must not pass');
     assert.ok(stdout.includes('not read'), `the report should say nothing was read: ${stdout}`);
@@ -298,7 +300,7 @@ test('--list names the same lines and judges nothing, and the same tree without 
 test('--list of a tree that read nothing is still red', () => {
     // The flag lifts the verdict on traces, not the rule that a run which read nothing checked
     // nothing: an empty listing is exactly what a broken pattern prints.
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'traces-empty-list-'));
+    const root = tempDir('traces-empty-list-');
     const { status, stdout } = run(root, ['--list']);
     assert.equal(status, 1, '--list on a tree that could not be read proves nothing and must not pass');
     assert.ok(stdout.includes('not read'), `the report should say nothing was read: ${stdout}`);
@@ -323,7 +325,7 @@ test('a clean tree stays clean with --list', () => {
 // sentence: it is read without the lane spellings, and the next line after it is not.
 
 function repo(steps) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'traces-repo-'));
+    const root = tempDir('traces-repo-');
     const git = (...args) =>
         execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     git('init', '-q');
@@ -649,4 +651,10 @@ test('a date or a dispatch number in the channel directory is still refused', ()
     const third = run(dispatch);
     assert.equal(third.status, 1, `a dispatch number there must be refused: ${third.stdout}`);
     fs.rmSync(dispatch, { recursive: true, force: true });
+});
+
+test('a failing child removes its temporary directory', () => {
+    const probe = tempDirExitProbe({ fail: 'throw' });
+    assert.equal(probe.status, 1);
+    assert.equal(probe.removed, true);
 });

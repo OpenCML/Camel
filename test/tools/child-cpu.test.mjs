@@ -26,6 +26,8 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { tempDir } from '../../scripts/lib/temp-dir.mjs'
+import { tempDirExitProbe } from '../../scripts/lib/temp-dir-probe.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -51,9 +53,9 @@ test('the tool is built where the runner looks for it', { skip: noTool }, () => 
     )
 })
 
-/** A fresh report path under the system temporary directory. */
+/** A fresh report path under a temporary directory this process owns. */
 function reportPath() {
-    return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-')), 'report.json')
+    return path.join(tempDir('child-cpu-'), 'report.json')
 }
 
 /** Runs the tool and returns its outcome and the report it wrote (null when it wrote none). */
@@ -250,7 +252,7 @@ test('the tool and a node reader read the same figure', { skip: process.platform
 
 test('a camel case reports the same figure on fd 3 and in a file', { skip: process.platform !== 'linux' || noTool }, () => {
     const camel = path.join(process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest'), 'bin', 'camel')
-    const program = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-case-')), 'burn.cml')
+    const program = path.join(tempDir('child-cpu-case-'), 'burn.cml')
     fs.writeFileSync(
         program,
         'func burn(n: int) => int {\n    return if n <= 0 then 0 else 1 + burn(n - 1)\n}\n\nfunc main() => int {\n    return burn(900)\n}\n'
@@ -286,7 +288,7 @@ test('a camel case reports the same figure on fd 3 and in a file', { skip: proce
 })
 
 test('a reading that cannot be made is said in the tool\'s own words, never a zero', { skip: noTool }, () => {
-    const fixture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-refuse-')), 'refuse.mjs')
+    const fixture = path.join(tempDir('child-cpu-refuse-'), 'refuse.mjs')
     // A program that exists and refuses: node itself, handed the flags the tool takes, prints why
     // it read nothing. The wrapper must carry that sentence and no figure at all.
     const wrapper = path.join(HERE, 'child-cpu.mjs')
@@ -306,7 +308,7 @@ test('a reading that cannot be made is said in the tool\'s own words, never a ze
 
 test('the plan precondition answers from the same program', { skip: noTool }, () => {
     const precondition = path.join(HERE, 'have-child-cpu.mjs')
-    const missing = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-noinstall-')), 'empty')
+    const missing = path.join(tempDir('child-cpu-noinstall-'), 'empty')
     const refused = spawnSync(process.execPath, [precondition], {
         encoding: 'utf8',
         env: { ...process.env, CAMEL_HOME: missing },
@@ -376,4 +378,10 @@ test('more than a mebibyte of stderr comes back byte for byte with its exit code
     const report = JSON.parse(String(proc.output[3]).trim())
     assert.equal(report.exit_code, 7)
     console.log(`[child-cpu] stderr ${proc.stderr.length} bytes, exit ${proc.status}`)
+})
+
+test('a failing child removes its temporary directory', () => {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    assert.equal(probe.status, 1)
+    assert.equal(probe.removed, true)
 })
