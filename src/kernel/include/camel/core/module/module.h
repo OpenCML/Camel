@@ -22,6 +22,7 @@
 #include "camel/core/operator.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/core/tag_param_type.h"
 
 namespace camel::core::module {
 
@@ -244,6 +245,11 @@ class Module : public std::enable_shared_from_this<Module> {
     // Tags (design principles 6.2): the declarations this module makes, and the facts written
     // on its declarations and on the fields of its type declarations.
     std::map<std::string, uint32_t> declaredTags_;
+    /// The resolved parameter types of each tag this module declares, by the tag's id. The
+    /// compiler writes a declaration's result here once, after the module's types are declared;
+    /// a reader of the tag reads it from the declaring module and never resolves the written
+    /// type again.
+    std::map<uint32_t, std::vector<camel::core::tag::ParamType>> tagParameterTypes_;
     // ---- Resources (design effects plan 3.2) -----------------------------------------------
     std::map<std::string, ResourceDecl> resources_;
     // The declaration's name, then the signature of one overload (empty when the name cannot be
@@ -479,6 +485,16 @@ class Module : public std::enable_shared_from_this<Module> {
     /// the module is compiled.
     std::optional<uint32_t> declaredTag(const std::string &ident) const;
     void addDeclaredTag(const std::string &ident, uint32_t tag);
+
+    /// The resolved parameter types of tag `tag`, when this module declares it and the result
+    /// was stored; null otherwise.
+    const std::vector<camel::core::tag::ParamType> *tagParameterTypes(uint32_t tag) const;
+    /// Stores the resolved parameter types of a tag this module declares.
+    void setTagParameterTypes(uint32_t tag, std::vector<camel::core::tag::ParamType> types);
+    /// The module in this context that declares tag `tagId`, reached along the module's own
+    /// declaration, the ambient prelude, or a direct import; null for a core tag and when no
+    /// reachable module declares it. The module list of the context is never searched.
+    const Module *declaringModuleOfTag(uint32_t tagId) const;
 
     /// The facts written on the declaration `name` of this module (`on func`, `on type`), over
     /// every overload of that name.

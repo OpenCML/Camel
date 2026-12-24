@@ -1,0 +1,43 @@
+/**
+ * A loop carrying a counter with no gradient beside a floating state, and a collection, its
+ * sequence read at the last entry: the loop's value is the tuple `(int state, float state,
+ * collected array)`. The engine's tape differentiates it: the rows are `(1, w)`, `(2, 3w)`,
+ * `(3, 6w)`, so at `w = 2` the value is `3 + 12 = 15` and the gradient 6 (the counter is
+ * discrete).
+ *
+ * The library does not reach a reversed loop for this shape: `split`'s forward half refuses
+ * (`cause=forward`, `construct=a loop`: "this loop is on the chain the exit reads and neither
+ * half has a value for it"). No program therefore gives the reversed loop a loop value with a
+ * state member the walk keeps no cotangent port for beside collected arrays; the library's
+ * refusal is locked by `loop_collect_whole_int_and_float_library`.
+ */
+import { with_grad } from autodiff
+
+with <w: float>
+func int_and_float_collect() => float {
+    let rows = loop j = 0 as int, acc = 0.0 for x in [1.0, 2.0, 3.0] do (j + 1, acc + w * x)
+    let t = rows->last_or<(0, 0.0)>
+    return float(t.0) + t.1
+}
+
+func int_and_float_collect_plain(w: float) => float {
+    let rows = loop j = 0 as int, acc = 0.0 for x in [1.0, 2.0, 3.0] do (j + 1, acc + w * x)
+    let t = rows->last_or<(0, 0.0)>
+    return float(t.0) + t.1
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let expected = 6.0
+    let v = int_and_float_collect_plain(2.0)
+    let (_, e) = with_grad(int_and_float_collect)<2.0>()
+    let fd = (int_and_float_collect_plain(2.0 + h) - int_and_float_collect_plain(2.0 - h)) / (2.0 * h)
+    'loop_collect_int_float value={} fd={} fd_agrees={}'->format<v, fd, close(fd, expected)>->println
+    'loop_collect_int_float engine={} engine_agrees={}'->format<e, close(e, expected)>->println
+}

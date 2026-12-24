@@ -486,7 +486,8 @@ Value Builder::visitTagDecl(cst::TagDecl context) {
                 param.name = name->text();
             }
             if (const auto type = pair->type()) {
-                param.type = std::string(type->sourceText());
+                param.type     = std::string(type->sourceText());
+                param.typeNode = any2node(visitType(type));
             }
             decl->addParam(std::move(param));
         }

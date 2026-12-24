@@ -1004,15 +1004,17 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         data_idx_t resultSlot = 0; // comparison's result slot (= PICK's condSlot)
     } fusedCmp;
 
-    // A fused cmp-PICK does not compute the branch index its JOIN selects by. Two ways to do
-    // without it:
+    // A fused cmp-PICK does not let its JOIN select by the branch index. Two ways to do without
+    // that selection:
     // - Arm 0 is empty (its jump-table entry is the JUMP to the JOIN): that JUMP is lowered as
     //   "take w0 and leave", so whatever else reaches the JOIN comes from arm 1 and the JOIN
     //   takes w1 directly. Keyed by the index slot, because a nested fused branch in arm 1 is
     //   lowered between this PICK and its JOIN.
     // - Otherwise an arm with code of its own reaches the JOIN, by a jump or by falling into
-    //   it, depending on how the arms were laid out. The index is then written where each arm
-    //   starts: at the two jump-table entries after the PICK.
+    //   it, depending on how the arms were laid out.
+    // Either way the index is written where each arm starts: at the two jump-table entries after
+    // the PICK. The plan's choice slot is read after the graph returns for a tail branch
+    // (retainBorrowedGraphReturn), so leaving it unwritten would break that read.
     std::unordered_set<data_idx_t> joinsTakingArm1;
     struct ArmIndexWrite {
         data_idx_t idxSlot;
@@ -1558,7 +1560,8 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                                        getJumpTargetPc(&base[t0]) == joinPc;
                 if (arm0Empty && !joinHasRows(base[joinPc])) {
                     joinsTakingArm1.insert(bc.result);
-                } else if (bc.result > 0) {
+                }
+                if (bc.result > 0) {
                     armIndexWrites[t0] = {bc.result, 0};
                     armIndexWrites[t1] = {bc.result, 1};
                 }
@@ -2104,7 +2107,18 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // Run MIR cleanup before allocation. These passes still operate on virtual
     // registers, so they can rewrite loads/stores without worrying about
     // physical register side effects.
-    x64::runMirOptimizationPasses(mirBuf, keepValuesInRegisters);
+    // A branch's choice slot is read from the resting frame after a return (the graph's
+    // return rule follows a tail branch through it), so no bytecode inside the function may
+    // read it; keep its store from being eliminated as dead at VRet.
+    std::vector<int32_t> exitLiveSlots;
+    if (unit.runtimeGraph != nullptr) {
+        if (const auto heldPlan = unit.runtimeGraph->execPlan()) {
+            exitLiveSlots.reserve(heldPlan->branches.size());
+            for (const camel::runtime::ExecBranch &branch : heldPlan->branches)
+                exitLiveSlots.push_back(slotDisp(branch.choiceSlot));
+        }
+    }
+    x64::runMirOptimizationPasses(mirBuf, keepValuesInRegisters, exitLiveSlots);
 
     // mir: optimized vreg MIR; print and return (do not allocate or encode).
     if (debug && debug->mirOut) {

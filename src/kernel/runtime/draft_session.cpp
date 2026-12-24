@@ -800,6 +800,9 @@ GCGraph *encodeDraftGraph(
         draft.baseGraph());
 
     std::vector<slot_t> staticSlots(draft.staticSlots().begin(), draft.staticSlots().end());
+    // Slots whose copy the object cache already held: the copy was made for another slot, and
+    // the pool of the graph being built takes its own count for it below.
+    std::vector<size_t> cachedStaticSlots;
     // A constant no live node reads is freed: it would keep alive the graphs it refers to.
     {
         const std::vector<bool> live = liveStaticSlots(draft);
@@ -822,6 +825,12 @@ GCGraph *encodeDraftGraph(
             if (!shouldTraverseStaticSlotType(tupleType->typeAt(i)) || valueHeldSlots.contains(i)) {
                 continue;
             }
+            // The cache already answers for this value: the copy is the one another slot made,
+            // and it brought no count of its own for this slot's pool (see the hand-over below).
+            bool cached = false;
+            if (Object *object = fromSlot<Object *>(staticSlots[i])) {
+                cached = objectCache.find(object) != objectCache.end();
+            }
             staticSlots[i] = cloneStaticSlot(
                 context,
                 staticSlots[i],
@@ -829,6 +838,9 @@ GCGraph *encodeDraftGraph(
                 program,
                 objectCache,
                 fresh);
+            if (cached) {
+                cachedStaticSlots.push_back(i);
+            }
         }
     }
 
@@ -849,6 +861,10 @@ GCGraph *encodeDraftGraph(
     // The node chunks are blocks of their own: the graph space can run out while they are made.
     GCGraph *encoded = nullptr;
     try {
+        // The derivation leaves the pool's ownership of the slot counts off: the hand-over below
+        // turns it on once it has moved the draft's counts to the pool and taken the pool's own
+        // for the rest. The checks between can refuse the encode, and a refused encode leaves the
+        // counts with the draft.
         encoded = GCGraphBuildAccess::constructInPlace(
             target,
             bytes,
@@ -911,12 +927,23 @@ GCGraph *encodeDraftGraph(
         throw std::runtime_error(message);
     }
     // The static area of the graph holds the slots the encoder prepared: a value it carried as
-    // the draft had it is the graph's pool's from here on, and the draft hands that count over.
-    // A slot the encoder replaced with a copy (a function value, a tuple of them), cleared as
-    // dead, or made compile-only keeps its count with the draft: the commit that delivers gives
-    // it back when it settles (`resetAfterCommit`), and a commit that is refused leaves it to
-    // the draft to give back when it goes.
+    // the draft had it is the graph's pool's from here on, and the draft hands that count over;
+    // a value the draft only borrows is retained for the pool by the same call. A slot the
+    // encoder replaced with a copy (a function value, a tuple of them), cleared as dead, or made
+    // compile-only keeps its count with the draft: the commit that delivers gives it back when it
+    // settles (`resetAfterCommit`), and a commit that is refused leaves it to the draft to give
+    // back when it goes.
     transaction.edit().handOverCarriedStaticSlots(staticSlots);
+    if (draft.holdsStaticSlotCounts()) {
+        // A copied slot whose value the object cache already held shares the copy made for
+        // another slot: that copy's one count is the first slot's, so this pool takes a count of
+        // its own for the copy it holds, as it does for a value it carries from a borrowed slot.
+        // The pool owns the counts of the slots it holds from here on (`~GCGraph` returns them).
+        for (const size_t i : cachedStaticSlots) {
+            retainStaticSlotValue(staticSlots[i], staticDataType->typeAt(i));
+        }
+        GCGraphBuildAccess::poolOwnsStaticCounts(encoded);
+    }
     return encoded;
 }
 
@@ -2047,11 +2074,6 @@ const Program *RuntimeGraphDraftSession::runCommit(
     if constexpr (camel::profile::kProfile) {
         commitPhase.emplace("commit");
     }
-    if (!staged) {
-        // The staged program is what `prepared` handed its caller; this run makes its own.
-        staged_.reset();
-    }
-
     // A port written at a node the draft does not have cannot be encoded: the writer of the graph
     // version reads the node at that reference and there is none, which is a crash and not a
     // diagnostic. The check every pass ends with promises to refuse exactly this shape, and this is
@@ -2091,6 +2113,14 @@ const Program *RuntimeGraphDraftSession::runCommit(
 
     encodeChangedGraphs(committed, base, closure, encoding);
     inheritDeliveredRevisions(encoding);
+
+    if (!staged) {
+        // The staged program is what `prepared` handed its caller; this run made its own, and
+        // lets the staged one go only after the encode: the counts its pool holds of the values
+        // `prepared` took from the drafts are what keeps those values alive for this encode,
+        // which takes the new pools' counts before the staged pools give theirs back.
+        staged_.reset();
+    }
 
     if (staged) {
         // The encode and nothing after it: the program these drafts would deliver, before the

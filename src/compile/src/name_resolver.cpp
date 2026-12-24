@@ -55,6 +55,9 @@ Type *Builder::lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast
     // type is declared, when the declaration is in the sources (not for a built-in name or a
     // type variable). The language server reads this instead of resolving type names itself.
     const auto report = [&](Type *type, origin_id_t decl) -> Type * {
+        if (resolvingTagParamType_) {
+            return type;
+        }
         if (auto *recorder = static_cast<camel::compile::SemanticRecorder *>(
                 context_ ? context_->semanticRecorder() : nullptr)) {
             recorder->typeReferenced(ast->load()->origin(), ref.ident(), decl, type);

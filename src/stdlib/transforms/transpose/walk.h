@@ -308,6 +308,12 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
 /// otherwise.
 gc_node_ref_t zeroOfValue(WalkContext &ctx, gc_node_ref_t valueRef);
 
+/// The type a cotangent of a value lives in: its tangent space when it has one, and its own
+/// gradient type when it has none as a whole but a member with one (`hasPartialTangent`). The one
+/// answer to which type a cotangent of a member of an aggregate has: the walk's join of a member
+/// read and the loop's cotangent layout both read it.
+Type *aggregateCotangentTypeOf(const Type *primal);
+
 /// The sum of two cotangents in one space: what the place holds already (`into`, `kInvalidNodeRef`
 /// when it holds nothing yet) and what arrives, answered as the value that place holds afterwards.
 ///

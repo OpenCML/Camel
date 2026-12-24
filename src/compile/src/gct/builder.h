@@ -133,6 +133,10 @@ class Builder {
     camel::core::context::context_ptr_t context_;
     camel::core::module::module_ptr_t module_;
     camel::core::error::diagnostics_ptr_t diags_;
+    /// True while a tag parameter's type is resolved for its declaration rather than for a type
+    /// expression the program wrote: the ordinary resolver's diagnostics and semantic records are
+    /// not the declaration's to report (the tag's readers report an unusable parameter).
+    bool resolvingTagParamType_ = false;
     /// How many Data expressions are being read on the way to the one at hand: the count
     /// `visitData` refuses at `camel::compile::kMaxExpressionNestingDepth`.
     size_t expressionDepth_ = 0;
@@ -304,6 +308,19 @@ class Builder {
     /// A `tag` declaration (design principles 6.2): the tag is registered here, before the types
     /// are declared, and lowers to no node.
     void visitTagDecl(const AST::node_ptr_t &ast);
+    /// Resolves the parameter types of one tag declaration once, with the ordinary type resolver,
+    /// and stores the results on the module that declares the tag. Runs when the declaration is
+    /// lowered, after the module's types and imports exist; an unresolved type is recorded as
+    /// Unresolved, not reported at the declaration.
+    void resolveTagParamTypes(const AST::node_ptr_t &ast);
+    /// Resolves the parameter types of the core tags once, while this build is building the
+    /// prelude, and stores them on the context. A context without a prelude stores none.
+    void resolveCoreTagParamTypes();
+    /// One parameter type of a tag: resolved silently by the ordinary type resolver in the scope
+    /// of the tag's type parameters. Never reports at the declaration.
+    camel::core::tag::ParamType resolveTagParamType(
+        const AST::node_ptr_t &typeNode, const std::vector<std::string> &typeParams,
+        const std::vector<std::string> &functionTypeParams);
     /// A `resource` declaration (design effects plan 3.2): the resource is registered in the
     /// module before any declaration is lowered, and lowers to no node.
     node_ptr_t visitResourceDecl(const AST::node_ptr_t &ast);

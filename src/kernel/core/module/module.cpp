@@ -833,6 +833,43 @@ std::optional<uint32_t> Module::declaredTag(const std::string &ident) const {
 
 void Module::addDeclaredTag(const std::string &ident, uint32_t tag) { declaredTags_[ident] = tag; }
 
+const std::vector<camel::core::tag::ParamType> *Module::tagParameterTypes(uint32_t tag) const {
+    const auto it = tagParameterTypes_.find(tag);
+    return it == tagParameterTypes_.end() ? nullptr : &it->second;
+}
+
+void Module::setTagParameterTypes(uint32_t tag, std::vector<camel::core::tag::ParamType> types) {
+    tagParameterTypes_[tag] = std::move(types);
+}
+
+const Module *Module::declaringModuleOfTag(uint32_t tagId) const {
+    const auto declares = [tagId](const Module *candidate) {
+        if (candidate == nullptr) {
+            return false;
+        }
+        for (const auto &[ident, id] : candidate->declaredTags()) {
+            if (id == tagId) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (declares(this)) {
+        return this;
+    }
+    // The prelude is every program's ambient layer, not one of its imports.
+    const module_ptr_t prelude = context_ != nullptr ? context_->preludeModule() : nullptr;
+    if (prelude != nullptr && declares(prelude.get())) {
+        return prelude.get();
+    }
+    for (const ImportSite &site : importSites_) {
+        if (declares(site.mod.get())) {
+            return site.mod.get();
+        }
+    }
+    return nullptr;
+}
+
 camel::core::attr::AttrSetId Module::declarationTags(const Reference &name) const {
     const auto it = declarationTags_.find(name.toString());
     if (it == declarationTags_.end()) {

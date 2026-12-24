@@ -297,6 +297,20 @@ std::optional<TagId> find(std::string_view module, std::string_view ident) {
     return find(qualified(module, ident));
 }
 
+std::vector<TagId> coreParameterTagIds() {
+    declareStandardTags();
+    Registry &r = registry();
+    std::shared_lock lock(r.mutex);
+    std::vector<TagId> ids;
+    for (size_t i = 1; i < r.decls.size(); ++i) {
+        const Decl &decl = r.decls[i];
+        if (decl.module.empty() && !decl.params.empty()) {
+            ids.push_back(static_cast<TagId>(i));
+        }
+    }
+    return ids;
+}
+
 sem::PermissionMask permissionOfName(std::string_view name) {
     const auto id = find(std::string_view{}, name);
     if (!id.has_value()) {

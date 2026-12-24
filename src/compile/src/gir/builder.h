@@ -2627,12 +2627,14 @@ class Builder {
     std::optional<camel::core::tag::TagId> tagNamed(const std::string &written);
     /// The attribute value of the arguments of one use of `decl`; reports an argument that is
     /// not a compile-time value or that the tag cannot carry.
-    camel::core::attr::AttrValueId
-    tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use);
-    /// Resolves a tag parameter's written type name in the module that declares the tag: a
-    /// top-level struct or tuple type of this module, an imported one, or one the prelude
-    /// provides. Null for the scalar and function forms the caller handles itself.
-    Type *tagTypeNamed(const std::string &written);
+    camel::core::attr::AttrValueId tagValueOf(
+        const camel::core::tag::Decl &decl, camel::core::tag::TagId tagId, const GCT::TagUse &use);
+    /// The resolved parameter type of tag `tagId` at `index`, stored on the module that declares
+    /// the tag and read along this module's declaration, the prelude, or its imports. The written
+    /// type is never resolved here. A missing record is a compiler defect and is reported at `at`.
+    const camel::core::tag::ParamType *tagParamType(
+        const camel::core::tag::Decl &decl, camel::core::tag::TagId tagId, size_t index,
+        camel::source::origin_id_t at);
     /// The value of a top-level constant named by a tag argument: this module's own, one its
     /// imports bring, or one the prelude provides. Null when the name is not a constant value.
     data_ptr_t tagTopLevelConstant(const std::string &written);
@@ -3372,8 +3374,9 @@ class Builder {
     /// empty record; several arguments were kept as a tuple and are separated here. `qualified` is
     /// the tag's qualified name, for a report that has no declaration to read.
     data_ptr_t tagArgumentsRecord(
-        const camel::core::tag::Decl *decl, const std::string &qualified,
-        camel::core::attr::AttrValueId id, const GCT::node_ptr_t &head);
+        const camel::core::tag::Decl *decl, camel::core::tag::TagId tagId,
+        const std::string &qualified, camel::core::attr::AttrValueId id,
+        const GCT::node_ptr_t &head);
     /// One argument of a tag as the compile-time value the program reads it as: the type the tag's
     /// declaration gives that parameter decides the kind, never the kind the fact is stored as
     /// (`#width(true)` under `w: bool` reads back as a `bool`, not as the 1 the fact holds, and a
@@ -3381,8 +3384,9 @@ class Builder {
     /// give here yet: its fact is a graph reference, an internal number, so the reading is refused
     /// at `head` instead of giving that number as a string.
     data_ptr_t tagArgumentValue(
-        const camel::core::tag::Decl *decl, const std::string &qualified, size_t index,
-        camel::core::attr::AttrValueId id, const GCT::node_ptr_t &head);
+        const camel::core::tag::Decl *decl, camel::core::tag::TagId tagId,
+        const std::string &qualified, size_t index, camel::core::attr::AttrValueId id,
+        const GCT::node_ptr_t &head);
     // functionValueOf, and FunctionNameAsValue when `name` has no single function value.
     node_handle_t
     namedValueOf(node_handle_t node, const std::string &name, const GCT::node_ptr_t &origin);

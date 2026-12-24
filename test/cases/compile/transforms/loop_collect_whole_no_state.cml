@@ -1,0 +1,40 @@
+/**
+ * A loop with no state at all, its body's value collected: the loop's value is the tuple with
+ * the one collected array `float[]`. The plain value is right and the central difference
+ * agrees: the collected values are `w`, `2w`, `3w`, so at `w = 2` the value is 6 and the slope 3.
+ *
+ * No gradient reaches a reversed loop for it. The first step that blocks is the engine's
+ * pullback: the loop's value `(float[],)` has no gradient channel, and the tape refuses a loop
+ * that depends on a differentiated parameter with such a value. The library's lift blocks the
+ * same way (a loop with no state has nothing to carry a tangent, so its value is not lifted and
+ * a read of it has no lifted form; locked by `loop_collect_whole_no_state_library`). A reversed
+ * loop with no carried state beside a collected array is therefore never reached.
+ */
+import { with_grad } from autodiff
+
+with <w: float>
+func collect_only() => float {
+    let ys = loop for x in [1.0, 2.0, 3.0] do w * x
+    return ys->last_or<0.0>
+}
+
+func collect_only_plain(w: float) => float {
+    let ys = loop for x in [1.0, 2.0, 3.0] do w * x
+    return ys->last_or<0.0>
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let expected = 3.0
+    let v = collect_only_plain(2.0)
+    let fd = (collect_only_plain(2.0 + h) - collect_only_plain(2.0 - h)) / (2.0 * h)
+    'loop_collect_only value={} fd={} fd_agrees={}'->format<v, fd, close(fd, expected)>->println
+    let (_, e) = with_grad(collect_only)<2.0>()
+    'loop_collect_only engine={} engine_agrees={}'->format<e, close(e, expected)>->println
+}

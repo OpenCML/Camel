@@ -761,10 +761,14 @@ class GraphDraft : public camel::graph::Graph {
     /// Hands the graph about to hold the slot values `carried` (in slot order, as the encoder
     /// wrote them) the counts of the slots those values are the draft's own: a slot the graph
     /// took as it stood is the graph's from here on, and the draft no longer gives its count
-    /// back. A slot the graph replaced with a copy, cleared, or left out keeps its count with
-    /// the draft, to be given back when the commit delivers (`releaseStaticSlotCounts`) or the
-    /// draft goes.
-    void handOverCarriedStaticSlots(std::span<const slot_t> carried);
+    /// back. A carried value the draft only borrows (a slot it was decoded with, a value it did
+    /// not make) is retained for the graph's pool instead: the pool holds one count of each
+    /// value it carries, so the holder the draft borrowed it from gives its count back when its
+    /// own graph goes. A slot the graph replaced with a copy, cleared, or left out keeps its
+    /// count with the draft, to be given back when the commit delivers
+    /// (`releaseStaticSlotCounts`) or the draft goes. Only a draft that holds counts
+    /// (`holdsStaticSlotCounts`) hands anything over or takes anything for the pool.
+    void handOverCarriedStaticSlots(std::span<const slot_t> carried) const;
     /// Gives back the count of every static slot value the draft still holds, clearing the
     /// held set: what a draft does with what it has when it ends, and with what a commit it
     /// delivered did not take.

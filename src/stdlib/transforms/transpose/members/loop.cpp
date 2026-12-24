@@ -303,6 +303,121 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     draft.setRegionPorts(newRegion, std::span<const gc_node_ref_t>(newPorts));
     escapes.clear();
     allowEscapes = true;
+    // The cotangent of the loop's value, read as the loop's value is laid out: one member per
+    // state, in state order (`builder_control.cpp`; a loop value is the states and then one array
+    // per collected value, for the direct loop and for the reversed one alike), and then one per
+    // collected array. A state with no cotangent space is not a cotangent member (the loop carries
+    // it unchanged, as the forward law does), and a collected array whose value has no cotangent
+    // type holds nothing a cotangent could be added to; both keep their place in the layout but
+    // take no slot. A member's place is its index in the loop's value, which is also its index in
+    // the reverse loop's cotangent slots (`memberCotangents`). The cotangent type of a member is
+    // read once, here, and every place that touches the loop's cotangent reads this list: the
+    // split of a cotangent that arrives at the loop whole, the element seeds of the collected
+    // values, and the states' seeds.
+    struct LoopCotangentMember {
+        size_t place;        // index in the loop's value: states first, then collections
+        Type *cotangentType; // the type a cotangent of the value at that place lives in
+        bool state;          // a state's cotangent; otherwise a collected array's
+    };
+    const Type *const loopValueType =
+        function->node(ref) != nullptr ? function->node(ref)->dataType() : nullptr;
+    std::vector<LoopCotangentMember> loopCotangent;
+    bool loopValueCounted = true;
+    if (collections > 0) {
+        // A loop that collects hands its reader the states and then one array per collected value
+        // (`builder_control.cpp`, `loopValueType`): the shape the reverse loop's slots stand for.
+        const std::optional<size_t> members = loopValueType != nullptr
+                                                  ? camel::core::type::tree::arity(loopValueType)
+                                                  : std::optional<size_t>{};
+        if (!members.has_value() || *members != stateCount + collections) {
+            loopValueCounted = false;
+        }
+    }
+    for (size_t i = 0; i < stateCount; ++i) {
+        if (stateCotangentTypes[i] != nullptr) {
+            loopCotangent.push_back(LoopCotangentMember{i, stateCotangentTypes[i], true});
+        }
+    }
+    if (loopValueCounted) {
+        for (size_t c = 0; c < collections; ++c) {
+            const Type *const collected =
+                camel::core::type::tree::childType(loopValueType, stateCount + c);
+            Type *const space =
+                collected != nullptr ? aggregateCotangentTypeOf(collected) : nullptr;
+            if (space != nullptr) {
+                loopCotangent.push_back(LoopCotangentMember{stateCount + c, space, false});
+            }
+        }
+    }
+    // A cotangent that arrives at the loop whole is the cotangent of the loop's value: its member
+    // at a place belongs to that place's member. When the loop's value is that member itself --
+    // one state, nothing collected -- the whole is the member's cotangent. The whole's members are
+    // added to the slots the reads of the loop's value already filed, in each member's own
+    // cotangent space, so a value read both whole and by member has the uses summed. The reads
+    // are built in the loop's own region: they are norm inputs of the reverse loop.
+    if (ctLoop != rt::kInvalidNodeRef) {
+        const bool singleMemberValue = stateCount == 1 && collections == 0;
+        // The whole cotangent is a node of the **draft**, so its type is read where the draft keeps
+        // it (`header`), not off the old graph at the same number: the two graphs number their
+        // nodes independently, and the old node with this ref is usually some other value (for a
+        // reversed loop, the fill of the answer this whole was taken from).
+        const camel::runtime::DraftNodeHeader *const wholeHeader = draft.header(ctLoop);
+        const Type *const wholeType = wholeHeader != nullptr ? wholeHeader->dataType : nullptr;
+        if (!loopValueCounted) {
+            refuse(TransposeRefusalCause::State);
+            os << " node=" << ref << " origin=" << regionOrigin
+               << " why=the-whole-cotangent-at-the-loop-cannot-be-split-because-the-loops-value-"
+                  "does-not-answer-its-states-and-its-collected-values\n";
+            return false;
+        }
+        draft.setInsertRegion(parentRegion);
+        std::vector<gc_node_ref_t> fromWhole(stateCount + collections, rt::kInvalidNodeRef);
+        if (singleMemberValue) {
+            for (const LoopCotangentMember &member : loopCotangent) {
+                fromWhole[member.place] = ctLoop;
+            }
+        } else if (!loopCotangent.empty()) {
+            // The whole is the tuple of the loop value's cotangents, one place per state and per
+            // collected array. A whole of another shape is not this loop's cotangent tuple: the
+            // walk refuses it by name rather than splitting the places it happens to recognize
+            // and dropping the rest.
+            const std::optional<size_t> wholeMembers =
+                wholeType != nullptr ? camel::core::type::tree::arity(wholeType)
+                                     : std::optional<size_t>{};
+            if (!wholeMembers.has_value() || *wholeMembers != stateCount + collections) {
+                refuse(TransposeRefusalCause::State);
+                os << " node=" << ref << " origin=" << regionOrigin
+                   << " why=the-whole-cotangent-at-the-loop-is-not-the-loop-values-cotangent-"
+                      "tuple\n";
+                return false;
+            }
+            for (const LoopCotangentMember &member : loopCotangent) {
+                Type *const readType = camel::core::type::tree::childType(wholeType, member.place);
+                if (readType == nullptr) {
+                    refuse(TransposeRefusalCause::State);
+                    os << " node=" << ref << " origin=" << regionOrigin << " place=" << member.place
+                       << " why=the-loops-cotangent-has-no-member-at-this-place\n";
+                    return false;
+                }
+                const gc_node_ref_t read = draft.addMemberReadNode(readType, member.place);
+                const std::array<gc_node_ref_t, 1> source{ctLoop};
+                draft.setNormInputs(read, std::span<const gc_node_ref_t>(source.data(), 1));
+                fromWhole[member.place] = read;
+            }
+        }
+        draft.setInsertRegion(newRegion);
+        std::vector<gc_node_ref_t> &slots = memberCotangents[ref];
+        if (slots.size() < stateCount + collections) {
+            slots.resize(stateCount + collections, rt::kInvalidNodeRef);
+        }
+        for (const LoopCotangentMember &member : loopCotangent) {
+            gc_node_ref_t &slot = slots[member.place];
+            slot =
+                slot == rt::kInvalidNodeRef
+                    ? fromWhole[member.place]
+                    : sumOfCotangents(walkCtx, member.cotangentType, slot, fromWhole[member.place]);
+        }
+    }
     // One seed per state: the cotangent of that state's next value. For one state that
     // is the body's whole result; for several it is the component of the result that
     // the state is, which is why the components are read out here rather than the
@@ -328,21 +443,26 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             seeds.push_back(ArmSeed{resultFill->values[i], ctPorts[stateComponent[i]]});
         }
         const auto collectedSlots = memberCotangents.find(ref);
-        for (size_t c = 0; c < collections; ++c) {
-            const gc_node_ref_t member = resultFill->values[stateCount + c];
-            const gc_node_ref_t array  = collectedSlots != memberCotangents.end() &&
-                                                 stateCount + c < collectedSlots->second.size()
-                                             ? collectedSlots->second[stateCount + c]
-                                             : rt::kInvalidNodeRef;
-            if (array == rt::kInvalidNodeRef || isConstant(member) ||
-                cotangentTypeOf(member) == nullptr) {
+        for (const LoopCotangentMember &member : loopCotangent) {
+            if (member.state) {
+                continue;
+            }
+            // The collected value's seed is the element of the collected array's cotangent at
+            // this round; the array's slot is the one the layout names for this collection.
+            const gc_node_ref_t collected = resultFill->values[member.place];
+            const gc_node_ref_t array     = collectedSlots != memberCotangents.end() &&
+                                                    member.place < collectedSlots->second.size()
+                                                ? collectedSlots->second[member.place]
+                                                : rt::kInvalidNodeRef;
+            if (array == rt::kInvalidNodeRef || isConstant(collected) ||
+                cotangentTypeOf(collected) == nullptr) {
                 continue;
             }
             const gc_node_ref_t element =
-                draft.addOperNode(cotangentTypeOf(member), nullptr, camel::core::uri::IndexArr);
+                draft.addOperNode(cotangentTypeOf(collected), nullptr, camel::core::uri::IndexArr);
             const std::array<gc_node_ref_t, 2> at{array, roundPort};
             draft.setNormInputs(element, std::span<const gc_node_ref_t>(at.data(), at.size()));
-            seeds.push_back(ArmSeed{member, element});
+            seeds.push_back(ArmSeed{collected, element});
         }
     } else if (stateCount == 1 && carriedCount == 1) {
         // The round answers one value, and for an array state that value is a FILL of
@@ -829,105 +949,31 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // again by the loop above (`rounds - 1`, said once in `reverseFirstRound`).
         loopNorm.push_back(firstRound);
     }
-    // A cotangent can arrive at the loop whole when the loop is the exit of the linear
-    // function itself: the backward half of a loop answers the loop's value, and the
-    // transposition then hands the loop the cotangent of that answer. Its members are
-    // the state cotangents in carried-state order, followed by one array cotangent per
-    // collected value. A loop value read both whole and by member has the two uses
-    // summed: the whole's members are added to the slots already filed, with the
-    // cotangent space's own addition. The reads are built in the loop's own region: they
-    // are norm inputs of the reverse loop.
-    if (ctLoop != rt::kInvalidNodeRef && carriedCount > 0) {
-        std::vector<gc_node_ref_t> fromWhole(carriedCount, rt::kInvalidNodeRef);
-        if (carriedCount == 1) {
-            fromWhole[0] = ctLoop;
-        } else {
-            for (size_t c = 0; c < carriedCount; ++c) {
-                const gc_node_ref_t read = draft.addMemberReadNode(stateCotangentTypes[c], c);
-                const std::array<gc_node_ref_t, 1> source{ctLoop};
-                draft.setNormInputs(read, std::span<const gc_node_ref_t>(source.data(), 1));
-                fromWhole[c] = read;
-            }
-        }
-        std::vector<gc_node_ref_t> fromCollection(collections, rt::kInvalidNodeRef);
-        std::vector<Type *> collectionSpaces(collections, nullptr);
-        const Type *const loopValueType =
-            function->node(ref) != nullptr ? function->node(ref)->dataType() : nullptr;
-        for (size_t c = 0; c < collections && loopValueType != nullptr; ++c) {
-            Type *const space = camel::core::type::tree::childType(
-                const_cast<Type *>(loopValueType),
-                carriedCount + c);
-            if (space == nullptr) {
-                break;
-            }
-            const size_t member      = carriedCount + c;
-            const gc_node_ref_t read = draft.addMemberReadNode(space, member);
-            const std::array<gc_node_ref_t, 1> source{ctLoop};
-            draft.setNormInputs(read, std::span<const gc_node_ref_t>(source.data(), 1));
-            fromCollection[c]   = read;
-            collectionSpaces[c] = space;
-        }
-        if (std::all_of(fromWhole.begin(), fromWhole.end(), [](gc_node_ref_t seed) {
-                return seed != rt::kInvalidNodeRef;
-            })) {
-            std::vector<gc_node_ref_t> &slots = memberCotangents[ref];
-            if (slots.size() < stateCount + collections) {
-                slots.resize(stateCount + collections, rt::kInvalidNodeRef);
-            }
-            for (size_t c = 0; c < carriedCount; ++c) {
-                gc_node_ref_t &slot = slots[carriedStates[c]];
-                slot = slot == rt::kInvalidNodeRef
-                           ? fromWhole[c]
-                           : sumOfCotangents(walkCtx, stateCotangentTypes[c], slot, fromWhole[c]);
-            }
-            for (size_t c = 0; c < collections; ++c) {
-                if (fromCollection[c] == rt::kInvalidNodeRef || collectionSpaces[c] == nullptr) {
-                    continue;
-                }
-                gc_node_ref_t &slot = slots[stateCount + c];
-                slot = slot == rt::kInvalidNodeRef
-                           ? fromCollection[c]
-                           : sumOfCotangents(walkCtx, collectionSpaces[c], slot, fromCollection[c]);
-            }
-        }
-    }
-    // One seed per state: the cotangent the loop's value carried for that state. With
-    // one state that is the whole cotangent of the loop's value; with several it is the
-    // slot of the tuple that the component reads filled in.
-    for (size_t i = 0; i < stateCount; ++i) {
-        // A state carried by the loop unchanged asks nothing back, so the reverse loop
-        // has no component for it and takes no seed.
-        if (stateComponent[i] == kNoComponent) {
+    // One seed per state: the cotangent the loop's value carried for that state, read from the
+    // slot the loop's cotangent layout names for it (the split of a whole cotangent and the
+    // member reads of the loop's value both file into that slot). A slot nobody read is zero:
+    // that state's value pulls nothing back into it. The zero is the zero of the state's own
+    // cotangent space, which is the type the port above was made at -- an `f32` state's seed is
+    // an `f32` zero, built by that space's own zero and not by a `float` constant. A space whose
+    // zero is built from a value's shape has no shape here (there is no carrier to supply one),
+    // so the type writes the zero the declaration itself states.
+    for (const LoopCotangentMember &member : loopCotangent) {
+        if (!member.state) {
             continue;
         }
-        if (stateCount == 1 && collections == 0) {
-            const auto slots   = memberCotangents.find(ref);
-            const bool hasSlot = slots != memberCotangents.end() && i < slots->second.size() &&
-                                 slots->second[i] != rt::kInvalidNodeRef;
-            if (!hasSlot) {
-                loopNorm.push_back(enterStateType(ctLoop, stateCotangentTypes[i]));
-                continue;
-            }
-        }
+        const size_t i           = member.place;
         const auto slots         = memberCotangents.find(ref);
         const gc_node_ref_t slot = slots != memberCotangents.end() && i < slots->second.size()
                                        ? slots->second[i]
                                        : rt::kInvalidNodeRef;
-        // A slot nobody read is zero: that state's value pulls nothing back into it.
-        // The zero is the zero of the state's own cotangent space, which is the type
-        // the port above was made at -- an `f32` state's seed is an `f32` zero, built
-        // by that space's own zero and not by a `float` constant. A space whose zero is
-        // built from a value's shape has no shape here (there is no carrier to supply
-        // one), so the type writes the zero the declaration itself
-        // states.
         gc_node_ref_t seed = slot == rt::kInvalidNodeRef
-                                 ? zeroOfSpaceOf(draft, stateCotangentTypes[i], rt::kInvalidNodeRef)
+                                 ? zeroOfSpaceOf(draft, member.cotangentType, rt::kInvalidNodeRef)
                                  : slot;
         if (slot == rt::kInvalidNodeRef && seed == rt::kInvalidNodeRef &&
-            stateCotangentTypes[i] != nullptr) {
-            seed = zeroOfType(stateCotangentTypes[i], stateCotangentTypes[i]);
+            member.cotangentType != nullptr) {
+            seed = zeroOfType(member.cotangentType, member.cotangentType);
             if (seed == rt::kInvalidNodeRef) {
-                seed = zeroOfOpenRankSum(draft, stateCotangentTypes[i]);
+                seed = zeroOfOpenRankSum(draft, member.cotangentType);
             }
         }
         // A seed the walk cannot build is a refusal and not a hole in the list: pushing
@@ -938,12 +984,12 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         if (seed == rt::kInvalidNodeRef) {
             refuse(TransposeRefusalCause::State);
             os << " node=" << ref << " at=" << loopNorm.size() << " loop-state=" << i << " type="
-               << (stateCotangentTypes[i] != nullptr ? stateCotangentTypes[i]->toString()
-                                                     : std::string("none"))
+               << (member.cotangentType != nullptr ? member.cotangentType->toString()
+                                                   : std::string("none"))
                << " why=the-walk-has-no-zero-for-this-states-cotangent\n";
             return false;
         }
-        loopNorm.push_back(enterStateType(seed, stateCotangentTypes[i]));
+        loopNorm.push_back(enterStateType(seed, member.cotangentType));
     }
     for (size_t i = 0; i < caught.size(); ++i) {
         // Every sum starts at zero: a value a round never reaches adds nothing. The sum
