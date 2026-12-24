@@ -26,7 +26,7 @@ done = "该例 profile 下 PASS；greedy 库在 profile 下编译通过（或按
 [[card]]
 id = "C-1216-686"
 do = "profile 读数（run 20261225_025838_51808_2tqa，尖 89823fe355）：compile.stream stream.consumer_compiled.jit verification 退 1：declined graphs [\"main\",\"count\"]，期望只 decline count。先查 JIT 流消费路径。"
-done = "该例 profile 下 PASS（main 不再被 decline，或按规则 29 写明期望依据）；-Changed NEW=0；guards/AST/traces。"
+done = "该例 profile 下 PASS：按现状拒编 main 与 count、编成的是 collect；描述同步写明消费者是 collect 且其循环走“取序列下一元素”运行时辅助；main 能编成另立 C-699。-Changed NEW=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-691"

@@ -51,3 +51,9 @@
 - 唯一新红 `modules.graph node_kinds_match_the_graph`（assert，`verification exited 1`）：kind 名闭包实参 `(item: T) => U` 丢、只剩 `pure`；疑因 C-672 `fc231e12586`（isResourceBinding 并 Function、`builder_generics.cpp` typeText 对 Function 绑定只拼 clause）→ **C-698**（function-value，lane-nvm-residual 先做）。vanished 2：`gpu.block_residency adam_three_rounds_cuda`、`modules.tiles gpu_scope.macro_of_a_function_the_run_chooses`（后者为 C-672 的 gpu_scope 转绿）。
 - GPU 段（不决定判词）：7 red、记录 1、新 1（`c2_training_cpu_cuda`）、`adam_three_rounds_cuda` 转不红、5 条未跑（GpuScopeUnsupported）；待 GPU 空闲单独重跑 c2，红则开卡。三数：`[SPLIT] 30.2/318.5/348.7 s`、`[CPU] 9771/9860 (1779.5 s)`、`waited 576 s`；load 30.67→51.82；`[SUMMARY] total 9860, pass 9642, fail 129`；9860 例（348 的 9830+30）。
 - 350：待 C-674（22c264f71e）与 C-698 修复都入 integration 后在最新尖起，基线 349 表。
+## 2026-12-25T04:24+08:00 D-1225-51（tools）：死登记不清；C-461/C-698/C-687 收；C-686 按现状+R 另开 C-699
+- 一、15 条死登记**不用清、也不影响排队**：`run-registry.jsonl` 只是读数（never a gate），槽由构建机锁管、进程没了锁就放；面板把 20 分钟没更新的行按“已弃”算；排队长是真有这么多趟。**更正**：`-CancelRun` 只处理进程还活着的那一趟（pid 不在就跳过），别拿它清死行、也别手改；`782d49d43a` 已在 integration（已核 rc=0）。
+- 二、**C-461 收**：写实测 1.17、1.19 并注明当时机器有别的负载、不可比；17 个受影响计划与 TSan 过了再关。
+- 三、**C-698 收**：实例键仍用整个绑定类型，只改显示名，不会混掉实例；期望只改 kind 名这三处。
+- 四、**C-687 收为旧期望**：806dc649f3 后 main 里 loop 本身交出流、再由 collect 消费 → 开 2 个区域；**拉取 5 次 = 内层 2 次 + 外层 3 次（末次得知结束）**；用计数核对这个拆法，对得上就改，对不上回他。
+- 五、**C-686 期望可改但不能只改数**（该用例守“消费流的循环能编成机器码”；现只剩 collect 被编、main 因造流整幅拒编、里面普通计算也回解释执行）：1) 本例按现状写——拒编 main 与 count、编成的是 collect，描述同步改（编成的消费者是 collect，其循环确实走“取序列下一元素”运行时辅助）；2) **另开 C-699（prl 线，排 C-548、C-633 之后）**：图里造流的节点交运行时辅助，图的其余部分照常编，不因一个流节点拒整幅图；判据：本例 main 能编成、拒编只剩交出流的图自身。
