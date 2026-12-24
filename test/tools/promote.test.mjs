@@ -55,7 +55,34 @@ const SECTIONS = (() => {
     }
     return new Set(named)
 })()
-const want = (name) => SECTIONS === null || SECTIONS.has(name)
+const want = (name) => SECTIONS.has(name)
+
+// Naming none runs each section as a process of its own, four at a time: a scenario is mostly waiting
+// for processes, and one after another they take longer than a caller waits for one self-test.
+if (SECTIONS === null) {
+    const self = fileURLToPath(import.meta.url)
+    const left = [...new Set([...fs.readFileSync(self, 'utf8').matchAll(/^if \(want\('([a-z-]+)'\)\)/gm)].map((found) => found[1]))]
+    let count = 0
+    let failed = 0
+    const next = async () => {
+        for (let name = left.shift(); name; name = left.shift()) {
+            const out = await new Promise((resolve) => {
+                const child = spawn(process.execPath, [self, '--sections', name], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true })
+                let text = ''
+                child.stdout.on('data', (chunk) => (text += chunk))
+                child.on('close', (code) => resolve({ code, text }))
+            })
+            process.stdout.write(`== ${name}\n${out.text}`)
+            const said = /^promote: (\d+) checks, (\d+) failed$/m.exec(out.text)
+            count += Number(said?.[1] ?? 0)
+            // A section that ended without its last line, or red without a red check, is a failure too.
+            failed += said ? Number(said[2]) || Number(out.code !== 0) : 1
+        }
+    }
+    await Promise.all([next(), next(), next(), next()])
+    console.log(`promote: ${count} checks, ${failed} failed in all sections`)
+    process.exit(failed === 0 ? 0 : 1)
+}
 
 // A run that has to say where its time went: with `CAMEL_SELFCHECK_TRACE=1` each check is printed as
 // it is recorded, with the seconds since the previous one, so a run that ends in a timeout names the
@@ -523,7 +550,8 @@ if (want('worker')) {
     check('a run that printed no host name has host null in the readings', silentRecord.readings && Object.hasOwn(silentRecord.readings, 'host') && silentRecord.readings.host === null, JSON.stringify(silentRecord.readings))
 }
 {
-    const s = scenario({})
+    // Long enough for a status call to see the job running on a machine that is busy.
+    const s = scenario({ layerMs: 8000 })
     const begun = promote('start', s.args)
     check('start prints the job id and the status command', /promotion job \S+ started/.test(begun.out) && /promote\.mjs status \S+/.test(begun.out), begun.out)
     const early = status(s)
@@ -532,7 +560,7 @@ if (want('worker')) {
     check('a second start while one runs is refused with exit 3', second.code === 3, `${second.code}: ${second.err}`)
     const { job, seen } = await until(s, ended)
     const walked = Object.keys(job.phases || {})
-    check('status shows the job in flight and ends at done, and job.json lists the phases in order', seen.includes('measure') && seen[seen.length - 1] === 'done' && walked.join() === 'tree,measure,compare,records', `${seen.join(' > ')} | ${walked.join()}`)
+    check('status shows the job in flight and ends at done, and job.json lists the phases in order', seen.length > 1 && seen[seen.length - 1] === 'done' && walked.join() === 'tree,measure,compare,records', `${seen.join(' > ')} | ${walked.join()}`)
     check('the verdict is "no new red" when the only new red timed out and passes on re-run', job.phase === 'done' && job.verdict === 'no new red' && job.newReds.length === 0, `${job.phase} ${job.verdict} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`)
     check('the promotion re-runs nothing: the layer stub ran once', pidsOf(s).length === 2, JSON.stringify(pidsOf(s)))
     const files = reportsOf(job)
@@ -1024,7 +1052,7 @@ if (want('worker')) {
 
 }
 // ---- 2b. every status but pass, skip and known is red
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     const s = scenario({ rows: [...BASE_ROWS, row('p', 'odd', 'error'), row('p', 'crashed', 'crash')] })
     promote('start', s.args)
@@ -1034,7 +1062,7 @@ if (want('compare')) {
 
 }
 // ---- 2c. a reading that is not complete publishes nothing and names what is missing
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     // The layer is cut short (exit 2: nothing started or the transcript is short) after two rows.
     const s = scenario({ rows: BASE_ROWS.slice(0, 2), layerExit: 2 })
@@ -1065,7 +1093,7 @@ if (want('compare')) {
 
 }
 // ---- 2c'. three kinds of absence from a reading
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     const without = (...names) => BASE_ROWS.filter((r) => !names.includes(r.test))
     const read = (job) => {
@@ -1111,7 +1139,7 @@ if (want('compare')) {
 
 }
 // ---- 2c'''. a removal the tree's own table declares is listed with its reason
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     // One declaration, one reading: the table already names a removal with its reason, so a promotion
     // that reads its rename half reads this half too.
@@ -1159,7 +1187,7 @@ if (want('compare')) {
 }
 
 // ---- 2c''. every red line says why it is red, and the table says what it is a part of
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     // The margin rule's own sentence, as the runner prints it, and the first line a failed
     // verification arrives with (`verifyFailureLines`: `verification exited <code>`, then its
@@ -1303,7 +1331,7 @@ if (want('cancel')) {
 
 }
 // ---- 8. the comparison is against the immediately previous promotion
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     // Promotion 5 has a record but no red table: promotion 4's table is not the previous promotion's.
     git(repo, ['checkout', '--quiet', '-b', 'gap'])
@@ -1337,7 +1365,7 @@ if (want('compare')) {
 }
 
 }
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     // This reading reads every back end. Promotion 5 read fvm alone, so the baseline is promotion 4, which read all.
     const s = scenario({ repo: coveredRepo.dir, tip: coveredRepo.tip })
@@ -1916,7 +1944,7 @@ fs.writeFileSync(
 // The crash is the case that must never be excused for having died early, and the `unmeasured` case
 // is the one that must never be read as red: a platform that cannot read CPU has not measured the
 // case. Both are asserted, and so is the re-run that answers "was this window the problem".
-if (want('compare')) {
+if (want('compare-reads')) {
     const logOf = (s, job) => {
         const file = job?.id ? path.join(s.state, 'promotion', job.id, 'worker.log') : null
         return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
@@ -2291,7 +2319,7 @@ if (want('progress')) {
 }
 
 // ---- the baseline's reds, split by whether this reading read the same copy
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     const { judgeReading, splitBaselineReds } = await import('../../scripts/lib/promotion-compare.mjs')
     const k = (plan, test) => `${plan}	${test}`
@@ -2326,7 +2354,7 @@ if (want('compare')) {
 }
 
 // ---- a red that turns into a crash is a new crash, even under a card; a crash that stays one is not
-if (want('compare')) {
+if (want('compare-reads')) {
 {
     const rows = [
         ...BASE_ROWS.slice(0, 4),

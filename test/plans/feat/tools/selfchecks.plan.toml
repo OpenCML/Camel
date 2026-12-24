@@ -779,7 +779,7 @@ kind = "behavior"
 tier = "slow"
 tool = "node"
 case = "../../../../test/tools/promote.test.mjs"
-args = ["${case}", "--sections", "compare"]
+args = ["${case}", "--sections", "compare,compare-reads"]
 envs = ["CAMEL_SELFCHECK_TRACE=1"]
 expect_exit = 0
 expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
@@ -796,7 +796,7 @@ kind = "behavior"
 tier = "slow"
 tool = "node"
 case = "../../../../test/tools/promote.test.mjs"
-args = ["${case}", "--sections", "publish"]
+args = ["${case}", "--sections", "publish,compile"]
 envs = ["CAMEL_SELFCHECK_TRACE=1"]
 expect_exit = 0
 expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]

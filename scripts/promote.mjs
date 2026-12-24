@@ -29,8 +29,8 @@
  * Beside the reading the promotion compiles the same commit once more, with debug information
  * (`RelWithDebInfo`), in a tree of its own: the lanes, the merge batches and the layer all build
  * Release, which compiles the diagnostic counts out, so nothing before this point has compiled them.
- * It starts when the layer has built and begins its plans, so the two compiles do not wait for one
- * slot. `develop` moves only when it exits 0; a commit that does not compile, and a compile that gave
+ * A promotion started with --publish compiles it when the layer has built and begins its plans, so the
+ * two compiles do not wait for one slot; one started without leaves it to `publish --job`. `develop` moves only when it exits 0; a commit that does not compile, and a compile that gave
  * no answer (the host went away), are both not published, and `publish --job` compiles again.
  *
  * The caller never holds a foreground wait. `start` takes the one promotion lock, writes a job
@@ -1642,7 +1642,7 @@ async function runWorker(flags) {
     const readingPlan = (line) => {
         const found = /\[PLAN\]\s+(\S+?):/.exec(line)
         if (!found || found[1] === planNow) return
-        startCompile()
+        if (config.publish) startCompile()
         planNow = found[1]
         updateJob(dir, { plan: planNow, plan_started_at: new Date().toISOString() })
         appendLog(dir, `[plan] ${planNow}`)
@@ -2380,9 +2380,9 @@ async function runWorker(flags) {
         // trade -- publish with the reds recorded -- is made by reading them first: a card in the table
         // says which case a work item owns, and that is what lets the red through.
         const unanswered = newReds
-        const compile = await startCompile()
-        const notCompiled = compileRefusal(config, compile)
         const wouldPublish = config.publish && newReds.length === 0 && newCrashes.length === 0
+        const compile = await (wouldPublish ? startCompile() : compiling)
+        const notCompiled = wouldPublish ? compileRefusal(config, compile) : null
         const willPublish = wouldPublish && !notCompiled
         for (const key of newCrashes) appendLog(dir, `[new-crash] ${display(key)}`)
         for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
