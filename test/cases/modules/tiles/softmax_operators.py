@@ -29,7 +29,7 @@ def run(camel, env, devices, *passes):
         [str(camel), '--devices', devices, str(CASE), 'tiles::compile', *passes],
         env=env, capture_output=True, text=True, timeout=45,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 0, result.stderr + result.stdout
     assert 'no device for a #on(tiles::gpu(0)) scope' not in result.stderr, result.stderr
     return result.stdout
 
@@ -79,7 +79,7 @@ def main():
     camel = parser.parse_args().camel.resolve()
     env = dict(os.environ, CAMEL_HOME=str(camel.parent.parent))
     gir = run(camel, env, '0', 'std::gir', 'std::nop')
-    assert 'tiles:run_preferred_resident' in gir, gir
+    assert 'tiles:exec_block' in gir, gir
     cpu = tensors(run(camel, env, 'cpu', 'std::nvm'))
     gpu = tensors(run(camel, env, '0', 'std::nvm'))
 
