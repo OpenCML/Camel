@@ -44,16 +44,6 @@ do = "private_pullback_host_observation：host_mirror.py:28 captures=[] 期望 1
 done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
 
 [[card]]
-id = "C-1216-640"
-do = "adam_three_rounds_cuda：verify 期望只 1 个 Model、无 (Model,Model)；实际 N08 (Model,Model)、N5B/N5E/N61 每轮一个 Model、N64 int[1]——每轮 model 下载/residency。核对“仅最终一次 model 下载”并修/改。"
-done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
-
-[[card]]
-id = "C-1216-645"
-do = "优先 async_native_submissions：tiles-async-check 输出池检查过，stderr load PTX: CUDA_ERROR_ILLEGAL_ADDRESS、exit 1；原生 async 内存错。查写坏/越界并修；单独卡。"
-done = "根因+修；该例绿且 300 次稳定；-Changed new=0；规则 30。"
-
-[[card]]
 id = "C-1216-637"
 do = "loop_boundaries.cml:34:21 conditional 仍 f32(n) 报 StreamInValuePosition；同文件 effect/crosslane 已用 ->last。把 conditional 迁到 ->last/last_or，或按 loop 新值语义改期望。"
 done = "该例绿；同 plan 复核；-Changed new=0；规则 29/30。"

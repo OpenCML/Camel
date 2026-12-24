@@ -26,6 +26,7 @@
   3. 改 `camel-remote`、`host-*` 的，仍先跑一次**不带计划的最小运行**；这一步不省。
   4. 混着源码或用例的枝不算，照常走编译批。
   5. `fsh-dev` 按此快车道合（它只含文档、`internal/` 与工具）。
+  6. **带 `Fast-Lane: yes` 尾注的枝只推到 origin 等常驻 `fast-lane.mjs --watch` 合（D-1225-34）**：合并位**不手工合这类枝、不占 `fast-lane` 检出**（手工合会抢它的检出与锁——C-678/C-605 两趟把它的 pass 锁停 14 分钟，state `at` 停走，oversight 才报“停”）。合并位只把该枝 ref 推到 origin 后等 watcher 的落点；watcher 自己判 `no compile`/`needs-build`（带尾注但进编译的枝它会退回编批）。推 ref 被钩子拒就停下报协调者，不绕。
 - **零待合内容不合**：`git merge-tree` 出的树与尖逐字节相同，或 `git merge-base --is-ancestor <车> <基>` 退出 0，就是内容已在尖上。`尖 vs 枝` 的差量若是"合进来会删文件"，是同一内容已由别的提交合入，同样作废，并记一行是谁带进去的（`git log --oneline <尖> -- <路径>`）。这种枝存档后删：`git tag archive/<日期>-<车道> <tip>`（本地）→ 树干净、无锁、无活会话后 `git worktree remove`（不带 `--force`）→ `pwsh -NoProfile -File internal/tools/camel-remote-cleanup.ps1 -Branch <枝>`，先看清单再加 `-Apply`。
 
 ### 收件条件

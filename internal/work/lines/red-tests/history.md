@@ -250,3 +250,7 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-25T01:08+08:00 关卡 C-1216-661（bcd9bc5b7d）：快车道落 bcd9bc5b7d（01:07，test-only 1 文件）：gpu_scope.host_effect_synchronises 补 build=[profile]+desc；Release 点名读数为 [SKIP] build 理由 build=[profile]、RUN_EXIT=0；规则 29 两条依据（profile.cpp:538-560、test-plans.md 415-451/457-498）；gates 3/4/11 绿、AST 0 .cml
 
 ## 2026-12-25T01:16+08:00 关卡 C-1216-602（422dcda0d2）：1224-29 落 422dcda0d2：lane/C-1216-602-map-matching @17c87b6725（数组字面量位置与集合转换归类；fuzz 计数随 gc 矩阵）；perf.mm.gc_collections 6 + perf.collections_fuzz 4 目标正绿；交回读数 new=0
+
+## 2026-12-25T02:51+08:00 关卡 C-1216-640（825288adcb）：adam_three_rounds_cuda: model fetched once at the end, no per-round Model/int[1] residency; -Changed NEW=0; rule 29/30; guards/AST/traces
+
+## 2026-12-25T02:51+08:00 关卡 C-1216-645（825288adcb）：async_native_submissions: CUDA illegal address root cause fixed, case green and stable on repeats; -Changed NEW=0; rule 30; guards/AST/traces
