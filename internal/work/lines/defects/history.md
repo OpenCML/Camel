@@ -115,3 +115,9 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 ## 2026-12-24T18:13+08:00 不做 C-1216-614：按 D-1224-127 重新分两枝：8 条期望/用例→C-1216-616，3 条缺陷→C-1216-617；卡未进集成。
 
 ## 2026-12-24T18:13+08:00 不做 C-1216-615：按 D-1224-127 重新分两枝：本磁盘 compile.tagged 归 8 条枝 C-1216-616。
+
+## 2026-12-24T18:32+08:00 D-1224-128 二/三 改派
+- tiles resident_opaque_capture×2 **不是缺陷**：C-509 记录写明是 verify_script 旧名 `time:timed` 对不上 `time::timed<...>`；并进 C-1216-616 改用例（该枝现 10 条：compile.tagged 1、defun 6、unitcache 1、tiles 2）。
+- C-1216-617 只查 `impl_body_effect.body_within_declaration` 一条（JVP 读到 math:sqrt_d 的门没有提升）；一小时内定不了源就先让 C-616 进 1224-25，C-617 登记卡表、不押 develop。
+- C-1216-596 不占缺陷线名额、排队；lane-fact-layer 转 refcount-default 的 C-1216-551。
+- D-1224-128 一：-Changed 读数末尾逐条印 [NEW]（与晋级同一份代码；基线读绿过的旧行算用掉）；车道不再自判「有卡」，[NEW] 不为 0 不算交回（fsh-dev `b7673fcdf5`，在飞枝合一次尖就有）。
