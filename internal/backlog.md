@@ -5934,3 +5934,4 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 | C-1216-345 | refcount-default | 循环交出 range 持有链：`range_nth` 的 `releaseHeldCounts` 在 count=-1 时放 callee base；错轮多 1 个 giveback（worker branch 竞态） | lane-loop-delivery | 在做（ASan 中；each.nested 归此卡） | 12-24 10:00 | — |
 | C-1216-555 | 红-tests | `attempt.macro.marked_call` debug 读未初始化槽（`Frame::get(idx=2)`） | lane-stream-s3-fuse | 在做（修 `1fb29e09d5`；changed/AST 中；6 条 debug-only JIT 红另开 C-1216-561） | 12-24 10:00 | — |
 | C-1216-527/528/534 | defects | Windows 红类 N2/N10/... 工具修复 | lane-exec-unify | 本地提交（527 `ca5a2ca5b2`、528 `dd0321b764`+`bd6cbdb2a8`、534 `9a36e8d711`），等落点换底验 | 12-24 10:00 | — |
+| C-1216-562 | 前端去重 | 参数类型来历合一：`tagParameterType`、`tagTypeNamed`、`restoredKindOf` 标量表三处逐字解析删为一处（类型随声明走、checker 与 builder 读同一份；按声明模块解析、诊断仍在用点）；`walkOne` 坏缩进只在 C-525 枝尖（合入树无）与格式化一步为何漏过 | lane-fmt | 已立卡；等 C-515 落点起枝 | 12-24 10:30 | — |
