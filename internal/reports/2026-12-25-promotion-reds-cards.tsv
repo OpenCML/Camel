@@ -1,0 +1,5 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
+# (a C-... card), never a decision number.
+modules.tiles`tgpu_scope.macro_of_a_function_the_run_chooses`tC-1216-672
