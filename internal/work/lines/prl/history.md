@@ -17,3 +17,9 @@
 - **C-1216-589**：P5 L443 可切 LOOP 运行用例（结果按下标、被拿走计数非零；现只有 plan_print `can_split=1`）。
 - **挂现有卡**：P4 L429c `fanout_all=true` 全绿 → C-1216-345；**C-1204-258** 关账（机制已删，P6）→ backlog 已记；P6 L454 “删后重读不回退”依 584/585/586/587/588 补。
 - P8a 起枝：lane-p6-audit 正在自 `e11ba27b0f` 起 `lane/C-1216-581-stream-segments`（树 `small-ints`，detached `851715a713` clean）。
+## 2026-12-24T13:30+08:00 C-1216-461 归位（D-1224-93）
+- **C-1216-461 已开进 prl 线**（`lines.mjs add`）：工作池交接不经共享锁（D-1223-17 七条）；剩 t2 CPU 1.40/1.42× 后续刀。**C-584 改 after C-461（等落地后工作站读一次、不提前读）并删去过期数字；C-586 排 461 后紧接**。
+- **归属与尖（已落）**：首刀 `lane/C-1216-461-workpool-handoff` @ `637a783d23`（`3f9480438b`+`637a783d23`，105p 落，merge `c295f618b9`）；`lane/C-1216-461-plan-tables` @ `233cdc2354`（落 `b1270e227d`）；`lane/C-1216-461-position-list` @ `ec172abc8ffc`（落 `6a27dee9e1`）；C-465 落 105q（merge `998189e5d7`）。当前无在研枝。
+- **七条改法 7/7 已做并随 637a783d23 落**：① 删 `wakeMutex_`/`wakeCv_`/`epoch_` 与 500 µs 轮询、原子停车位+parked 位图/searching；② 压记号；③ `JoinGroup` 单原子字；④ 空队列 `overflowCount`；⑤ per-worker 计数；⑥ 起 P−1 线程；⑦ `ChainTask`/fork 复用。落点读数：fib T1 .478/T16 .237、map_heavy .902/.409（CPU 2.797/5.500、忙 73.8%/84.0%），t1 不变慢；D-1223-29：bench 7 ns 放行、t2 CPU 1.40/1.42× 未达留后续刀。
+- **更正**：P4–P6 审计引的「-t16 0.59–0.63」是 C-444 落前读数，不是现在；C-461 落点 -t16 已快于 -t1（2.0×/2.2×）。
+- **派回 lane-exec-unify**（原车道，等 C-544 pin 期间空闲）：先按 C-444 同法重读当前尖 `-t1/2/4/8/16`（fib/map 墙钟+CPU），再按 06:19 采样（top2=callBorrowed+faultSkipAtPc；fork 共享元数据/帧池 42–52%；WorkPool pushToken+popIf 1–4%）报改法+前两名给决策者过目（D-1223-38），改法定了再动码；之后接 C-586（own/help/idle + CPU ≤1.1×(own+help)）。P8a 不停；P7a 继续（lane-reds-448）。

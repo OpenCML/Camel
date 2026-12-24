@@ -27,3 +27,8 @@ done = "644cbba5c7 前后各读一次确认引入；直调与两次调用四后�
 id = "C-1216-573"
 do = "Range 的 map/filter/reduce 在非 prelude 模块不可用（backlog C-1124-191）：它们只是 prelude 导出、不是同名 operator 组的规则，`(0 .. 3)->map<f>` 报 NoMatchingFunction；定位规则表/导出机制，最小修法让 Range 方法在非 prelude 可用。"
 done = "`(0..3)->map<f>` 在非 prelude 模块可用；旧三条用例（perf reduce、shuffle、`[i for i in 0..N]`）能跑到期望；不改无关语言行为；changed 对当时红表 new=0；guards/AST/traces；规则 29 单列。"
+
+[[card]]
+id = "C-1216-590"
+do = "`modules.graph node_kinds_match_the_graph` 在 5f745 起红（C-570 changed 发现）：归 C-556 `72852f69b3` 的 effect 变化（4075 同测试 pass；C-570 不触 effect/type）。定位并修或按规则 29 改期望并说明。"
+done = "该用例绿（或按规则 29 改期望并说明）；changed 对当时红表 new=0；guards/AST/traces"
