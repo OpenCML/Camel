@@ -6,6 +6,8 @@
 #include "camel/core/mm/deferred.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/ref.h"
+#include "camel/core/rtdata/slot_contract.h"
+#include "camel/core/rtdata/view.h"
 
 #include "camel/core/mm.h"
 
@@ -365,6 +367,36 @@ bool giveBackTracedCount(Object *value) noexcept {
         value->release();
     }
     return true;
+}
+
+namespace {
+thread_local bool returnedValueFrameHoldsCounts = false;
+}
+
+ReturnedValueFrameScope::ReturnedValueFrameScope(bool holdsCounts) noexcept
+    : previous_(returnedValueFrameHoldsCounts) {
+    returnedValueFrameHoldsCounts = holdsCounts;
+}
+
+ReturnedValueFrameScope::~ReturnedValueFrameScope() { returnedValueFrameHoldsCounts = previous_; }
+
+bool retainReturnedValue(slot_t slot) noexcept {
+    if (slot == NullSlot || slot == DeadSlot) {
+        return false;
+    }
+    const SlotContent content = contentOfSlot(slot);
+    if (content.form != SlotContent::Form::Object ||
+        isViewPointer(reinterpret_cast<void *>(static_cast<uintptr_t>(slot)))) {
+        return false;
+    }
+    auto *object = fromSlot<Object *>(slot);
+    if (object == nullptr) {
+        return false;
+    }
+    if (releaseValuesAtZero() || returnedValueFrameHoldsCounts) {
+        return retainTracedCount(object);
+    }
+    return retainCountNow(object);
 }
 
 namespace {

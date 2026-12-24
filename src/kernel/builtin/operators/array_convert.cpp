@@ -8,6 +8,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/resolver.h"
 #include "camel/utils/type.h"
@@ -61,7 +62,9 @@ slot_t __array_to_int__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const Array *input = norm.get<Array *>(0);
     const auto *result = dynamic_cast<const ArrayType *>(norm.resultType());
     if (result == nullptr || result->elemType() == nullptr) {
-        return norm.slot(0);
+        const slot_t value = norm.slot(0);
+        retainReturnedValue(value);
+        return value;
     }
     return toSlot(
         camel::core::convertArrayElements(

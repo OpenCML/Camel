@@ -819,6 +819,16 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     currFrame->set(bc->result, result);
                 }
 
+                // The rows the plan has at this CAST position: a conversion's answer is a value of
+                // its own, and the operand's last use is here when this is the node that reads it.
+                (void)camel::execute::runNode(
+                    camel::execute::siteOfSlot(
+                        *currFrame,
+                        bc->result,
+                        camel::execute::planOf(*currFrame)),
+                    [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); },
+                    parallelChains);
+
                 NEXT();
             }
 
@@ -831,6 +841,16 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 
                 currFrame->set(bc->result, camel::fvm::copyOf(*currFrame, *bc));
 
+                // The rows the plan has at this COPY position: the copy is a value of its own,
+                // and its operand's last use is here when nothing later reads it.
+                (void)camel::execute::runNode(
+                    camel::execute::siteOfSlot(
+                        *currFrame,
+                        bc->result,
+                        camel::execute::planOf(*currFrame)),
+                    [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); },
+                    parallelChains);
+
                 NEXT();
             }
 
@@ -842,6 +862,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 opperf::ScopeTimer _timer(bc->opcode);
 
                 fastFrameSet(currFrame, bc->result, camel::fvm::lenOf(*currFrame, *bc, "FastVM"));
+
+                // The rows the plan has at this LEN position: the operand's last use may be here.
+                (void)camel::execute::runNode(
+                    camel::execute::siteOfSlot(
+                        *currFrame,
+                        bc->result,
+                        camel::execute::planOf(*currFrame)),
+                    [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); },
+                    parallelChains);
 
                 NEXT();
                 NEXT();
@@ -971,10 +1000,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 currFrame->set(bc->result, camel::fvm::accsOf(*currFrame, *bc, "FastVM"));
 
                 // The rows the plan has at this ACCS position, in the place the node ran
-                // (camel/execute/operator_call.h, `runNode`): a member read is a further holder of
-                // what it read, and the plan holds it here (`takesTheReferenceForItsValue`). The
-                // CONSTRUCT instruction has the same hook below; without it here the hold never ran
-                // and the give-back at the reader released a box a later read still named.
+                // (camel/execute/operator_call.h, `runNode`): the read answers a value of its own
+                // and the operator retained the member it read, so the plan's rows run here as they
+                // do for every operator's answer. The CONSTRUCT instruction has the same hook
+                // below.
                 (void)camel::execute::runNode(
                     camel::execute::siteOfSlot(
                         *currFrame,

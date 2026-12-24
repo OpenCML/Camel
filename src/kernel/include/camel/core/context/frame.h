@@ -430,8 +430,8 @@ class Frame : public rtdata::Object {
     /// The references the plan prefetched for uses whose give-back row has not run, one count per
     /// dynamic slot, in a tail after the slots. The slot's own reference is not in the table: a
     /// produced value's table starts at zero and the give-back that returns its producing reference
-    /// does not subtract; a value whose reference the plan took at a further holder has that
-    /// reference among its `copies`, so every give-back to it subtracts. Frames that do not hold
+    /// does not subtract; a value whose base reference another owner holds has that reference among
+    /// its `copies`, so every give-back to it subtracts. Frames that do not hold
     /// counts never read the tail; a frame that is adopted into a store that holds counts starts at
     /// zero unless its source held counts too.
     void clearUnreturnedCopies() noexcept {

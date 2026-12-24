@@ -228,18 +228,6 @@ struct InPlaceForm {
 };
 
 /**
- * The operator's result is a value one of its operands already holds instead of a value it makes:
- * the element read answers the slot the array holds, the field read answers the slot the variant
- * holds. Such an operator carries the operand's value (as a merge, a GATE and a port carry
- * theirs) and makes no reference of its own.
- */
-struct HandsOnValue {
-    /// The statement holds only for results that are not arrays: a row of a higher-rank value is
-    /// a value of its own.
-    bool onlyOutsideArrays = false;
-};
-
-/**
  * The types a conversion of the language reads and writes: `std:op/itod` is an i32 going into a
  * float. Both are stated where the operator is registered, which is the one place that knows
  * what the operator is; a reader asks the record instead of reading the letters of the URI.
@@ -398,9 +386,6 @@ struct Record {
     /// The operator may return one of its operands, changed in place, when the compiler hands it
     /// a value no one else holds.
     bool reusesOperand = false;
-
-    /// The operator's result is a value an operand already holds.
-    std::optional<HandsOnValue> handsOn;
 
     /// The types the operator converts between, when it is a conversion of the language.
     std::optional<ConversionTypes> conversion;
@@ -789,7 +774,6 @@ class CppRegistration {
     CppRegistration &folder(TypeFolder folder);
     CppRegistration &inPlaceForm(std::string_view form);
     CppRegistration &reusesOperand(bool reuses = true);
-    CppRegistration &handsOnOperandValue(bool onlyOutsideArrays = false);
     CppRegistration &conversion(ConversionTypes types);
     CppRegistration &callSpec(CallSpec spec);
     CppRegistration &callForm(CallForm form);

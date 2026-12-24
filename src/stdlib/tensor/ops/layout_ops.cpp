@@ -14,6 +14,7 @@
 #include "../kernels/layout.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/rtdata/axis.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/type/composite/array.h"
 #include "catalog.h"
 #include "cost.h"
@@ -96,7 +97,9 @@ slot_t reshapeKernel(ArgsView &, ArgsView &norm, context::Context &) {
             // `resolveReshape` refuses a value that is not one element.
             (void)k::resolveReshape(t->shapeSpan(), target);
             t->requireHostElements(norm.oper());
-            return t->getSlot(0);
+            const slot_t element = t->getSlot(0);
+            camel::core::rtdata::retainReturnedValue(element);
+            return element;
         }
         return wrap(norm.resultType(), k::reshape(t, target, resultAllocator()));
     });
@@ -735,7 +738,9 @@ slot_t elementAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
     }
     // The element is the array's own slot: the type the read declares is the element type the
     // tensor states (`elementAtInfer`), so nothing is converted and no kernel is needed.
-    return t->getSlot(static_cast<size_t>(index));
+    const slot_t element = t->getSlot(static_cast<size_t>(index));
+    camel::core::rtdata::retainReturnedValue(element);
+    return element;
 }
 
 /// The read's result type: one element of the tensor's own element type.

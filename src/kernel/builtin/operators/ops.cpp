@@ -8,6 +8,7 @@
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/complex.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
@@ -50,6 +51,14 @@ Tuple *variableOf(ArgsView &norm) {
     Tuple *cell = norm.get<Tuple *>(0);
     ASSERT(cell != nullptr && cell->size() == 1, "Operand is not a variable.");
     return cell;
+}
+
+// A write's answer is the variable's own cell, which an operand already holds, so the answer
+// takes a reference to it of its own.
+slot_t ownCell(Tuple *cell) {
+    const slot_t answer = toSlot(cell);
+    retainReturnedValue(answer);
+    return answer;
 }
 
 // `String::concat` has no site parameter; the two texts are collected before allocating, so
@@ -131,19 +140,19 @@ template <typename T> slot_t integerInv(ArgsView &norm) {
 template <typename T> slot_t assignIntegerAdd(ArgsView &norm) {
     Tuple *cell = variableOf(norm);
     cell->set(0, camel::utils::wrapAdd(cell->get<T>(0), norm.get<T>(1)));
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 template <typename T> slot_t assignIntegerSub(ArgsView &norm) {
     Tuple *cell = variableOf(norm);
     cell->set(0, camel::utils::wrapSub(cell->get<T>(0), norm.get<T>(1)));
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 template <typename T> slot_t assignIntegerMul(ArgsView &norm) {
     Tuple *cell = variableOf(norm);
     cell->set(0, camel::utils::wrapMul(cell->get<T>(0), norm.get<T>(1)));
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 template <typename T> slot_t assignIntegerDiv(ArgsView &norm) {
@@ -153,7 +162,7 @@ template <typename T> slot_t assignIntegerDiv(ArgsView &norm) {
         throwRuntimeFault(RuntimeDiag::DivisionByZero);
     }
     cell->set(0, camel::utils::quotient(cell->get<T>(0), rhs));
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 template <typename T> slot_t assignIntegerMod(ArgsView &norm) {
@@ -163,7 +172,7 @@ template <typename T> slot_t assignIntegerMod(ArgsView &norm) {
         throwRuntimeFault(RuntimeDiag::DivisionByZero);
     }
     cell->set(0, camel::utils::remainder(cell->get<T>(0), rhs));
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 template <typename T> slot_t assignIntegerPow(ArgsView &norm) {
@@ -173,7 +182,7 @@ template <typename T> slot_t assignIntegerPow(ArgsView &norm) {
         throwRuntimeFault(RuntimeDiag::DivisionByZero);
     }
     cell->set(0, *result);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 #define CAMEL_SMALL_INTEGER_DISPATCH(FN)                                                           \
@@ -295,7 +304,7 @@ template <typename T> slot_t complexPowBinary(ArgsView &norm, TypeCode code, boo
     if (assign) {
         cell->set<slot_t>(0, slot, static_cast<TupleType *>(norm.type(0)));
         // The write gives the version of the variable: the cell itself.
-        return toSlot(cell);
+        return ownCell(cell);
     }
     return slot;
 }
@@ -314,7 +323,7 @@ template <typename T> slot_t complexAssign(ArgsView &norm, TypeCode code, Comple
             camel::rt::detail::valueAllocator()));
     cell->set<slot_t>(0, slot, static_cast<TupleType *>(norm.type(0)));
     // The write gives the version of the variable: the cell itself.
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 } // namespace
@@ -330,7 +339,7 @@ slot_t __builtin__assn__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // holding what was written. The value written is the write's second
     // operand, and the builder takes it from there where an assignment
     // stands where a value is wanted.
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_add_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -339,7 +348,7 @@ slot_t __builtin__assn_add_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int32 rhs   = norm.get<Int32>(1);
     lhs         = camel::utils::wrapAdd(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_add_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -348,7 +357,7 @@ slot_t __builtin__assn_add_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int64 rhs   = norm.get<Int64>(1);
     lhs         = camel::utils::wrapAdd(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_add_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -357,7 +366,7 @@ slot_t __builtin__assn_add_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float32 rhs = norm.get<Float32>(1);
     lhs += rhs;
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_add_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -366,7 +375,7 @@ slot_t __builtin__assn_add_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float64 rhs = norm.get<Float64>(1);
     lhs += rhs;
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_add_s__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -376,7 +385,7 @@ slot_t __builtin__assn_add_s__(ArgsView &with, ArgsView &norm, Context &ctx) {
         norm.get<String *>(1),
         std::source_location::current());
     cell->set<slot_t>(0, toSlot(result), static_cast<TupleType *>(norm.type(0)));
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_sub_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -385,7 +394,7 @@ slot_t __builtin__assn_sub_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int32 rhs   = norm.get<Int32>(1);
     lhs         = camel::utils::wrapSub(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_sub_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -394,7 +403,7 @@ slot_t __builtin__assn_sub_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int64 rhs   = norm.get<Int64>(1);
     lhs         = camel::utils::wrapSub(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_sub_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -403,7 +412,7 @@ slot_t __builtin__assn_sub_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float32 rhs = norm.get<Float32>(1);
     lhs -= rhs;
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_sub_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -412,7 +421,7 @@ slot_t __builtin__assn_sub_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float64 rhs = norm.get<Float64>(1);
     lhs -= rhs;
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_mul_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -421,7 +430,7 @@ slot_t __builtin__assn_mul_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int32 rhs   = norm.get<Int32>(1);
     lhs         = camel::utils::wrapMul(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_mul_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -430,7 +439,7 @@ slot_t __builtin__assn_mul_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int64 rhs   = norm.get<Int64>(1);
     lhs         = camel::utils::wrapMul(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_mul_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -439,7 +448,7 @@ slot_t __builtin__assn_mul_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float32 rhs = norm.get<Float32>(1);
     lhs *= rhs;
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_mul_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -448,7 +457,7 @@ slot_t __builtin__assn_mul_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float64 rhs = norm.get<Float64>(1);
     lhs *= rhs;
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_div_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -462,7 +471,7 @@ slot_t __builtin__assn_div_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
     lhs = camel::utils::quotient(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_div_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -476,7 +485,7 @@ slot_t __builtin__assn_div_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
     lhs = camel::utils::quotient(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_div_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -486,7 +495,7 @@ slot_t __builtin__assn_div_f__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
     lhs = camel::utils::quotient(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_div_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -509,7 +518,7 @@ template <typename T> static slot_t assignMod(ArgsView &norm) {
     }
     lhs = camel::utils::remainder(lhs, rhs);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_mod_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -555,7 +564,7 @@ template <typename T> static slot_t assignPow(ArgsView &norm) {
         lhs = static_cast<T>(std::pow(cell->get<T>(0), norm.get<T>(1)));
     }
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_pow_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -581,14 +590,14 @@ slot_t __builtin__assn_and__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Bool lhs    = cell->get<Bool>(0) && norm.get<Bool>(1);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__assn_or__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Bool lhs    = cell->get<Bool>(0) || norm.get<Bool>(1);
     cell->set(0, lhs);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 slot_t __builtin__or__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -861,7 +870,9 @@ slot_t __builtin__idx__(ArgsView &with, ArgsView &norm, Context &ctx) {
             if (raw < 0 || idx >= tpl->size()) {
                 throwRuntimeFault(RuntimeDiag::IndexOutOfRange, raw, "a tuple", tpl->size());
             }
-            return tpl->get<slot_t>(idx);
+            const slot_t element = tpl->get<slot_t>(idx);
+            camel::core::rtdata::retainReturnedValue(element);
+            return element;
         }
         case TypeCode::Array: {
             // The array's own position (design principles 5.4): the i-th element along the axis
@@ -898,7 +909,9 @@ slot_t __builtin__idx__(ArgsView &with, ArgsView &norm, Context &ctx) {
             if (raw < 0 || idx >= st->size()) {
                 throwRuntimeFault(RuntimeDiag::IndexOutOfRange, raw, "a struct", st->size());
             }
-            return st->get<slot_t>(idx);
+            const slot_t element = st->get<slot_t>(idx);
+            camel::core::rtdata::retainReturnedValue(element);
+            return element;
         }
         default: {
             throwRuntimeFault(

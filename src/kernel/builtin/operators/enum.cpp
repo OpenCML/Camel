@@ -6,6 +6,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/variant.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/resolver.h"
@@ -170,7 +171,9 @@ slot_t __enum_field__(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (value->tag() != tag || index >= value->fieldCount()) {
         return NullSlot;
     }
-    return value->get(index);
+    const slot_t field = value->get(index);
+    retainReturnedValue(field);
+    return field;
 }
 
 std::vector<oper_group_ptr_t> getEnumOperatorGroups() {

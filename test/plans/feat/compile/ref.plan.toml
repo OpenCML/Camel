@@ -1178,7 +1178,7 @@ verify_script = '''
 [[tests]]
 name = "ref.array_element.count"
 tier = "slow"
-desc = "The same array-held references under `--gc kind=count` on nvm, fvm and jit: every box an array holds is counted; the element reads and the give-backs at their last uses return the plan's holds while the array's own count keeps the four boxes until the exit disposes it (`created=4 counted=4 released=0 live=4 disposed=4`, `found=4 missing=0`)."
+desc = "The same array-held references under `--gc kind=count` on nvm, fvm and jit: every box an array holds is counted; each element read takes its own reference and gives it back at the last use, the array's count ends with the array, and the count releases the four boxes at the exit (`created=4 counted=4 released=4 live=0 disposed=0 finalized=4`, `found=4 missing=0`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_array_element.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1200,8 +1200,9 @@ verify_script = '''
     line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
   assert(counts.created === 4 && counts.counted === 4,
     'the four boxes the program made were counted: ' + line)
-  assert(counts.released === 0 && counts.live === 4 && counts.disposed === 4,
-    'an array owns its boxes: the plan holds are not their producing reference, so the count keeps them until the exit disposes the array: ' + line)
+  assert(counts.released === 4 && counts.live === 0 && counts.disposed === 0 &&
+    counts.finalized === 4,
+    'every element read holds its box for itself, and the count releases it when the array\'s last hold goes: ' + line)
   assert(counts.found === 4 && counts.missing === 0,
     'the count anchor found every box and missed none: ' + line)
 }

@@ -11,6 +11,7 @@
 #include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/fill.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/slice.h"
 #include "camel/core/type/composite/array.h"
@@ -800,7 +801,9 @@ slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (arr->rank() <= 1 || (at == 0 && elementRead)) {
         // A rank-1 array's position is the element itself, which is the slot the array holds.
         arr->requireHostElements(norm.oper());
-        return arr->getSlot(static_cast<uint64_t>(raw));
+        const slot_t element = arr->getSlot(static_cast<uint64_t>(raw));
+        rtdata::retainReturnedValue(element);
+        return element;
     }
     if (at == 0) {
         // The first dimension's position is the row the core hands a loop's round
@@ -897,7 +900,9 @@ slot_t __last_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
         // the position that does not exist (design principles 5.4).
         throwRuntimeFault(RuntimeDiag::IndexOutOfRange, Int64{-1}, "an array", size_t{0});
     }
-    return arr->get<slot_t>(n - 1);
+    const slot_t element = arr->get<slot_t>(n - 1);
+    rtdata::retainReturnedValue(element);
+    return element;
 }
 
 // Whether the array has no element at all. It is `len`'s neighbour and its answer reads no element
@@ -994,7 +999,8 @@ slot_t __copy_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // references, a view, a block another value may write - it copies exactly like `append`, so the
 // result is the same either way. A block shared only with views of this array is still this
 // array's own for an append: the write lands past the end every view was made over
-// (`Array::appendableInPlace`).
+// (`Array::appendableInPlace`). The argument is transferred: the in-place answer is the array's
+// own reference, and the copy answers a value of its own.
 slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Array *arr        = norm.get<Array *>(0);
     const slot_t elem = with.get<slot_t>(0);
@@ -1684,7 +1690,9 @@ slot_t __tangent_last_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
             RuntimeDiag::RuntimeError,
             "autodiff: the gradient of an appended array has no last element");
     }
-    return dy->get<slot_t>(dy->size() - 1);
+    const slot_t element = dy->get<slot_t>(dy->size() - 1);
+    rtdata::retainReturnedValue(element);
+    return element;
 }
 
 // A construction is told what it makes by the type it makes: a tuple, an array or a struct. A fill
@@ -1807,7 +1815,9 @@ slot_t __access_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
         if (!object->has(key->view(), structType)) {
             throwRuntimeFault(RuntimeDiag::FieldNotFound, std::string(key->view()));
         }
-        return object->get<slot_t>(std::string(key->view()), structType);
+        const slot_t member = object->get<slot_t>(std::string(key->view()), structType);
+        rtdata::retainReturnedValue(member);
+        return member;
     }
     const Int64 at = with.get<Int64>(0);
     auto *tuple    = norm.get<Tuple *>(0);
@@ -1815,5 +1825,7 @@ slot_t __access_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (at < 0 || static_cast<uint64_t>(at) >= tuple->size()) {
         throwRuntimeFault(RuntimeDiag::IndexOutOfRange, at, "a tuple", tuple->size());
     }
-    return tuple->get<slot_t>(static_cast<size_t>(at));
+    const slot_t member = tuple->get<slot_t>(static_cast<size_t>(at));
+    rtdata::retainReturnedValue(member);
+    return member;
 }

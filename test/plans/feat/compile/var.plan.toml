@@ -974,12 +974,12 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_collection_two_states"
-desc = "The same array beside a second outer `var`: the two states allocate the same copying append and run four bytecodes a round, and the loop's value is the pair of states."
+desc = "The same array beside a second outer `var`: the two states are left to their arrays' counts, so the append is in place; the loop runs four bytecodes a round, and the loop's value is the pair of states."
 kind = "behavior"
 case = "../../../cases/compile/var/append_collection_two_states.cml"
 args = ["${case}", "--arg", "rounds=1000", "std::fvm", "stats=${test_tmp}/stats.json"]
 expect_exit = 0
-expect_stdout_exact = "1000 4004000 1000 499500 999\n"
+expect_stdout_exact = "1 16384 1000 499500 999\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {

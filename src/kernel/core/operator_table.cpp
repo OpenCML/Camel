@@ -893,50 +893,20 @@ std::vector<std::string_view> OperatorTable::tagReadingOperators() const {
     return readers;
 }
 
-void OperatorTable::declareHandsOnOperandValue(std::string_view uri, bool onlyOutsideArrays) {
-    // One field on the operator's entry, the way `declareReusesOperand` above is one: the fact is
-    // about the operator's operands and result, not a release of its semantics, and publishing it
-    // as part of a semantics record would give a builtin a declared record before the library
-    // declares its signature -- which the loader reads as a different operator (measured: writing
-    // it into the record turned `ref.array_element` red on all five back ends).
+void OperatorTable::declareAnswersOwned(std::string_view uri, bool owned) {
+    // One field on the operator's entry: the fact is about the operator's operands and result,
+    // not a release of its semantics, and it is read by the plan from here.
     std::unique_lock lock(mutex_);
-    Entry &entry                   = entries_[internLocked(uri)];
-    entry.handsOnOperandValue      = true;
-    entry.handsOnOnlyOutsideArrays = onlyOutsideArrays;
+    entries_[internLocked(uri)].answersOwned = owned;
 }
 
-bool OperatorTable::handsOnOperandValue(std::string_view uri) const {
+bool OperatorTable::answersOwned(std::string_view uri) const {
     const auto id = lookup(uri);
     if (!id) {
         return false;
     }
     std::shared_lock lock(mutex_);
-    return entries_[*id].handsOnOperandValue;
-}
-
-bool OperatorTable::handsOnOnlyOutsideArrays(std::string_view uri) const {
-    const auto id = lookup(uri);
-    if (!id) {
-        return false;
-    }
-    std::shared_lock lock(mutex_);
-    return entries_[*id].handsOnOnlyOutsideArrays;
-}
-
-void OperatorTable::declareMakesItsValue(std::string_view uri) {
-    // The other answer to the same question, on the same field of the operator's entry: the
-    // operator's result is a value it makes, not one an operand holds.
-    std::unique_lock lock(mutex_);
-    entries_[internLocked(uri)].makesItsValue = true;
-}
-
-bool OperatorTable::makesItsValue(std::string_view uri) const {
-    const auto id = lookup(uri);
-    if (!id) {
-        return false;
-    }
-    std::shared_lock lock(mutex_);
-    return entries_[*id].makesItsValue;
+    return entries_[*id].answersOwned;
 }
 
 void OperatorTable::declareConversion(std::string_view uri, ConversionTypes types) {

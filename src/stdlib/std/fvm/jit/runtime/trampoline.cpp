@@ -37,6 +37,7 @@ using namespace camel::core::context;
 #include "camel/core/operator.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/fill.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
@@ -299,9 +300,11 @@ static slot_t jitHelperIndexReadImpl(slot_t *slots, void *ctx, size_t pc, bool r
             const slot_t value = array->getSlot(static_cast<uint64_t>(raw));
             const auto &plan   = camel::execute::planOf(*frame);
             const auto site    = camel::execute::siteOfSlot(*frame, bc.result, plan);
+            // The element an array holds is read for this answer: a counted element is retained for
+            // the value the read makes its own, as the operator does, and the give-back belongs
+            // where the answer is last read.
+            camel::core::rtdata::retainReturnedValue(value);
             frame->set(bc.result, value);
-            // An element read of a counted value is a further holder: the plan's rows at this
-            // position take its reference, and the give-back belongs where the value is last read.
             if (runRows)
                 (void)camel::execute::runNode(site, [&] { return value; }, false);
             else
@@ -487,9 +490,8 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
         // The rows the plan has at this instruction's position, in the place the node ran
         // (camel/execute/operator_call.h, `runNode`). The interpreter applies them at CONSTRUCT
         // and ACCS (`gotovm.cpp`); the JIT runs the same instructions through this helper, so it
-        // asks the same question here -- a member read's hold lives at its own position
-        // (`takesTheReferenceForItsValue`), and a hold no back end applies releases a box a later
-        // read still names.
+        // asks the same question here -- every operator's answer is owned and the plan's rows live
+        // at the position that made it.
         (void)camel::execute::runNode(
             camel::execute::siteOfSlot(*frame, bc.result, camel::execute::planOf(*frame)),
             [&] { return result; },

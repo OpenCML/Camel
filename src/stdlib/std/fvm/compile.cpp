@@ -909,8 +909,8 @@ static bytecode_vec_t compileRuntimeGraph(
                 // and the frame's end gave them to the value the slot held then. The checks that
                 // read the counts need the rows as well (`--gc-check counts`, `--gc-check
                 // foreign`). In the marking collector a count does not own the value's lifetime,
-                // and the inline operators (scalar arithmetic and the array length) take no
-                // further holder, so the rows at their positions only give back counts the
+                // and the inline operators (scalar arithmetic and the array length) answer an
+                // uncounted value, so the rows at their positions only give back counts the
                 // collector does not read; there the operator can stay inline.
                 const bool countRowsMustRun =
                     camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count ||

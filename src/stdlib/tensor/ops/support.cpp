@@ -13,6 +13,7 @@
 #include "../tensor.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/array.h"
@@ -197,10 +198,12 @@ slot_t wrap(type::Type *declared, Tensor tensor) {
     if (element && tensor.get() != nullptr && tensor.get()->rank() == 0 &&
         tensor.get()->numel() == 1) {
         tensor.get()->requireHostElements("tensor scalar result");
-        return tensor.get()->getSlot(0);
+        const slot_t element = tensor.get()->getSlot(0);
+        camel::core::rtdata::retainReturnedValue(element);
+        return element;
     }
-    // The array path hands this owner's count to the executor; the element path lets the owner
-    // release its count, since only the element crossed the boundary.
+    // The array path hands this owner's count to the executor; an element that is itself counted
+    // was retained above for the answer, so the owner may release its own count.
     return camel::core::rtdata::toSlot(static_cast<camel::core::rtdata::Object *>(tensor.take()));
 }
 

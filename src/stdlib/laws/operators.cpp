@@ -11,6 +11,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
 #include "camel/core/operator_traits.h"
+#include "camel/core/rtdata/foreign.h"
 
 namespace camel::laws {
 
@@ -23,7 +24,9 @@ using camel::core::context::Context;
 slot_t stopGradientKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
-    return norm.get<slot_t>(0);
+    const slot_t value = norm.get<slot_t>(0);
+    camel::core::rtdata::retainReturnedValue(value);
+    return value;
 }
 
 } // namespace
