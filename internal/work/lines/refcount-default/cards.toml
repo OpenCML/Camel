@@ -82,6 +82,6 @@ done = "定因（疑 anchor 在 PRL handoff image 下 pc→node/entryPc 未对�
 
 [[card]]
 id = "C-1216-621"
-do = "程序根 kept 规则的第二半（D-1224-131? 先记）：即使收窄为 static-hold，真顶层绑定（let top = format(...)）的 kept 引用在退出 GC 时没有持有者/根，仍 leak（kind=1/9）。"
+do = "程序根 kept 规则的第二半（自 C-548 分解）：即使收窄为 static-hold，真顶层绑定（let top = format(...)）的 kept 引用在退出 GC 时没有持有者/根，仍 leak（kind=1/9）。"
 done = "定源与修处（模块静态区在退出 GC 时作根，或退出前释放）；该 leak 归零；读数落 history。"
 after = ["C-1216-548"]
