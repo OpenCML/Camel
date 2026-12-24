@@ -652,11 +652,11 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     }
     if (atTopLevel() && !ident.empty() &&
         !std::isdigit(static_cast<unsigned char>(ident.front())) && ident.front() != '$') {
-        // A value of the top level of the module: what the functions that use it capture. The
-        // program's static area holds it from here to the program's end, which is the ownership
-        // fact the plan reads instead of working the hold out from the tail-call chain
-        // (`exec_plan.cpp`, `keptByProgram`): the value outlives every read of it in this graph, so
-        // a give-back at its last use here would release a box the binding's slot still names.
+        // A value of the top level of the module: what the functions that use it capture. A
+        // function that uses the value captures it and counts it; the plan gives the producing
+        // reference back at the value's last use in its graph like any other value.
+        // `topLevelValues_` is the table of the module's top-level values, by the node that binds
+        // each name; the compiler's record.
         program_->topLevelValues_[bound] = {module_.get(), ident};
     }
     if (recorder_ && !isDrefNode(bound)) {

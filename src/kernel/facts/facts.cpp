@@ -620,8 +620,7 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget,
     std::function<FunctionBinding(const graph::Graph &)> functionBinding,
     std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references,
-    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name,
-    std::function<bool(const graph::Graph &)> isProgramRoot) {
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name) {
     return GraphAccess{
         // The owner's view, and the owner's refusal of a block that is bound but not built: the
         // view is a virtual call through the graph, so a block reaches the owner's check here
@@ -643,8 +642,6 @@ GraphAccess frozenGraphs(
         // The owner's answer, when it gave one: a graph does not know its program, so the walk
         // across a call asks whoever holds the graphs (facts.h, GraphAccess::callee).
         .callee = std::move(callee),
-        // Whether this graph is the program's root: the owner's answer, for the same reason.
-        .isProgramRoot = std::move(isProgramRoot),
         // Which graph a function value denotes: the owner's answer for the same reason, because a
         // graph does not know its program (facts.h, GraphAccess::functionTarget).
         .functionTarget = std::move(functionTarget),

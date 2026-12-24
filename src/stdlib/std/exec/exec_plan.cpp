@@ -1507,12 +1507,9 @@ struct ValueUses {
         bool staticValue    = false;
     };
     std::vector<ExternalUse> externalUses;
-    /// Whether the graph is the program's root, so all its values stay kept by the program.
-    bool programRootValuesKept = false;
 };
 void planValueUses(
-    const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf,
-    bool isProgramRoot);
+    const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf);
 void planRefRows(
     const GCGraph &graph, ExecPlan &plan, const ValueUses &uses,
     const std::vector<uint32_t> &forkReturnAt);
@@ -1782,14 +1779,13 @@ bool varFormalThatMayBeHandedOn(const GCGraph &graph, gc_node_ref_t value) {
     return false;
 }
 
-void planStorageReuse(
-    const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf, bool isProgramRoot) {
+void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf) {
     const size_t count = plan.topo.size();
     plan.storageReuseAt.assign(count, StorageReuse::None);
     // The uses of every value first: this walk and the references that come back read one answer
     // ( the last use is computed here, not written twice).
     ValueUses valueUses;
-    planValueUses(graph, plan, valueUses, calleeOf, isProgramRoot);
+    planValueUses(graph, plan, valueUses, calleeOf);
     const auto &table      = camel::core::OperatorTable::instance();
     const size_t nodeCount = graph.nodeCount();
     // Who reads each value, along the data edges (the two data roles, `normal` and `with`, are
@@ -2310,11 +2306,9 @@ void markTailKeptValues(
 /// (executionPredecessorsOf, the one shared answer to "whose value runs first"), so they are one
 /// walk with two tables rather than two walks that must agree.
 void planValueUses(
-    const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf,
-    bool isProgramRoot) {
+    const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf) {
     const size_t count     = plan.topo.size();
     const size_t nodeCount = graph.nodeCount();
-    uses.programRootValuesKept = isProgramRoot;
     auto &carried          = uses.carried;
     auto &further          = uses.further;
     auto &usesAt           = uses.usesAt;
@@ -2479,21 +2473,12 @@ void planValueUses(
         }
     }
 
-    // The program keeps every value of its root graph until the program ends: the root's nodes are
-    // the modules' top-level values (design principles 5.1), and the program holds their boxes
-    // from initialization to the end. That the graph is the root is the owner's fact, not a mark
-    // on a node; the plan asks for it when it is built. Only a value the plan counts is marked:
-    // another value's rows are inert (`valueIsCounted`), so marking one kept would only move rows
-    // that cannot do anything. A value in any other graph is given back at its last use in that
-    // graph: a closure's box has to come home while the program runs (`para/core`,
-    // `closure_capture_gives_its_box_back`).
-    if (isProgramRoot) {
-        for (size_t ref = 0; ref < nodeCount; ++ref) {
-            if (valueIsCounted(graph.view(), ref)) {
-                keptByProgram[ref] = 1;
-            }
-        }
-    }
+    // The root graph keeps its values by the same rule as every other graph: a reference comes
+    // back at the value's last use and is handed to its caller where the graph returns it. The
+    // modules' top-level values are ordinary nodes of the root graph: a function that uses one
+    // captures it and counts it, and an edit that inlines a function into the root changes no
+    // value's owner. No value is marked kept for being in the root graph; the values kept above
+    // (`markTailKeptValues`, `tailCalls`) are the graph's result, which its caller takes over.
 
     // A value's uses, by position: every node that reads it (through forwarding) is one use. A read
     // a gate takes to order a write is not one of these (`dataPredecessorsReadAsValues`). A
@@ -3352,9 +3337,6 @@ void planRefRows(
                 incomingCarried,
                 tailKept);
         }
-        const auto isStaticHold = [&](gc_node_ref_t value) {
-            return uses.programRootValuesKept && valueIsCounted(graph.view(), value);
-        };
         const auto isTailCall = [&](gc_node_ref_t value) {
             return std::find(plan.tailCalls.begin(), plan.tailCalls.end(), value) !=
                    plan.tailCalls.end();
@@ -3417,9 +3399,8 @@ void planRefRows(
                 // has is there, so the whole list comes back at the head and the slot is cleared.
                 for (const auto &[value, rowInfos] : referencesByValue) {
                     const auto heldIt = heldAtStart.find(value);
-                    if (value >= nodeCount || keptByProgram[value] != 0 || isStaticHold(value) ||
-                        isTailCall(value) || externalValue[value] != 0 ||
-                        !valueIsCounted(graph.view(), value) ||
+                    if (value >= nodeCount || keptByProgram[value] != 0 || isTailCall(value) ||
+                        externalValue[value] != 0 || !valueIsCounted(graph.view(), value) ||
                         !rowsOfValueAreExecuted(plan, value) || heldIt == heldAtStart.end()) {
                         continue;
                     }
@@ -3491,8 +3472,7 @@ void planRefRows(
                         }
                         const gc_node_ref_t result = armResults[arm];
                         if (result >= nodeCount ||
-                            graph.view().kindOf(result) != camel::graph::NodeKind::Port ||
-                            isStaticHold(result)) {
+                            graph.view().kindOf(result) != camel::graph::NodeKind::Port) {
                             continue;
                         }
                         if (chosenAnswers(result)) {
@@ -3572,7 +3552,7 @@ void planRefRows(
                 if (!tailKept.empty() && chosen < armResults.size()) {
                     const auto considerTailKept = [&](gc_node_ref_t value) {
                         if (value >= nodeCount || tailKept[value] == 0 ||
-                            keptByProgram[value] == 0 || isStaticHold(value) || isTailCall(value) ||
+                            keptByProgram[value] == 0 || isTailCall(value) ||
                             externalValue[value] != 0 || !valueIsCounted(graph.view(), value) ||
                             !rowsOfValueAreExecuted(plan, value)) {
                             return;
@@ -4498,8 +4478,7 @@ namespace {
 /// the order it is given, so a caller that names an order reads positions, tables and rows that are
 /// all the ones that order makes -- there is no second writer of any of them.
 std::unique_ptr<ExecPlan> buildPlanInOrder(
-    const GCGraph &graph, const CalleeGraphOf &calleeOf, const std::vector<gc_node_ref_t> &order,
-    bool isProgramRoot) {
+    const GCGraph &graph, const CalleeGraphOf &calleeOf, const std::vector<gc_node_ref_t> &order) {
     // The helpers of graph_runtime_support read the graph through its const interface only.
     auto *mutableGraph = const_cast<GCGraph *>(&graph);
     auto plan          = std::make_unique<ExecPlan>();
@@ -4747,7 +4726,7 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
     // The storage plan and the references that come back are one walk
     // (the last use is computed by the storage walk, not written twice), so the second
     // table is filled from inside the first and has no call of its own here.
-    planStorageReuse(graph, *plan, calleeOf, isProgramRoot);
+    planStorageReuse(graph, *plan, calleeOf);
     // The graph's LOOP nodes, as one fact of the plan: the bytecode hand-off asks the plan instead
     // of walking the nodes (handoff.cpp). `loops` is not that fact -- it holds the repetitions the
     // region model covers, and a guard record is a LOOP node it leaves out -- so this asks the
@@ -4771,10 +4750,9 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
 
 } // namespace
 
-std::unique_ptr<ExecPlan>
-buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf, bool isProgramRoot) {
+std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf) {
     (void)recordPlanBuilt(graph);
-    std::unique_ptr<ExecPlan> plan = buildPlanInOrder(graph, calleeOf, {}, isProgramRoot);
+    std::unique_ptr<ExecPlan> plan = buildPlanInOrder(graph, calleeOf, {});
     // The linear order the cut names: one run per chain (`prl-single-path-spec.cn.md`, P1). A back
     // end that emits the plan as one run reads a chain as a run of positions, so the plan is built
     // again in that order rather than rearranged afterwards: every column a position indexes -- the
@@ -4786,7 +4764,7 @@ buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf, bool isProgra
     // for. A graph whose order already is that one is built once: the reading says so.
     std::vector<gc_node_ref_t> order;
     while (chainContiguousOrder(graph, *plan, order)) {
-        plan = buildPlanInOrder(graph, calleeOf, order, isProgramRoot);
+        plan = buildPlanInOrder(graph, calleeOf, order);
     }
     return plan;
 }
@@ -4874,10 +4852,7 @@ CAMEL_FACT_KIND(
                         log.name(*frozen, text, holds);
                     }
                 }
-                std::unique_ptr<ExecPlan> built = buildExecPlan(
-                    *frozen,
-                    calleeOf,
-                    access.isProgramRoot ? access.isProgramRoot(*frozen) : false);
+                std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen, calleeOf);
                 return std::shared_ptr<const void>(std::move(built));
             },
             .merge = {},
