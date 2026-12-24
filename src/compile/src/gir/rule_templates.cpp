@@ -32,6 +32,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/native.h"
 #include "camel/core/type/typevar.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
@@ -39,6 +40,7 @@
 
 #include <algorithm>
 #include <format>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -122,6 +124,38 @@ std::string withArgumentsText(
     return text;
 }
 
+/// Gives a published instance program the module table its values resolve names in. An instance
+/// registered while its module compiled has no table set yet; the entry program's table set is
+/// where the module's table is attached once it exists. The pinned program holds that set, so the
+/// set stays alive as long as the instance can be read; the graph index names every graph of the
+/// instance, including the lambdas and helpers a transform built beside the rule's sides.
+void bindInstanceTable(
+    camel::core::context::Context &context, const std::string &moduleKey,
+    GenericRuleInstance &instance) {
+    camel::runtime::Program *program = const_cast<camel::runtime::Program *>(instance.program);
+    if (program == nullptr || moduleKey.empty() || program->envTables() != nullptr ||
+        !program->graphEnvTables().empty()) {
+        return;
+    }
+    const camel::runtime::Program *source = context.entryProgramIfLoaded();
+    if (source == nullptr || source->envTables() == nullptr) {
+        return;
+    }
+    const camel::runtime::EnvTable *table = source->envTables()->table(moduleKey);
+    if (table == nullptr) {
+        return;
+    }
+    std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *> graphTables;
+    for (camel::runtime::GCGraph *graph : program->graphs()) {
+        if (graph != nullptr) {
+            graphTables.emplace(graph->id(), table);
+        }
+    }
+    program->setEnvTables(source->envTables());
+    program->setGraphEnvTables(std::move(graphTables));
+    rebindProgramFunctionValues(*program);
+}
+
 /// Publishes one instance: its two sides and its condition are encoded into a program of the
 /// context that is never released, which is the route an operator's definition graphs take
 /// (`reserveProgram` then `pinRuntimeProgram`, src/kernel/runtime/definitions.cpp). A pinned
@@ -129,13 +163,19 @@ std::string withArgumentsText(
 /// context lives.
 void publish(
     camel::core::context::Context &context, const compile_graph_ptr_t &lhs,
-    const compile_graph_ptr_t &rhs, const compile_graph_ptr_t &when, GenericRuleInstance &instance) {
+    const compile_graph_ptr_t &rhs, const compile_graph_ptr_t &when, GenericRuleInstance &instance,
+    const std::string &moduleKey) {
     camel::runtime::Program *program = context.reserveProgram();
     GUARD(program != nullptr, "The context reserves the program an instance is published in.");
     program->setContext(context.handle());
-    encodeToRuntimeProgram(lhs, *program, &context.graphIds());
     instance.program = program;
-    instance.lhs     = program->root();
+    const camel::runtime::Program *source = context.entryProgramIfLoaded();
+    const camel::runtime::EnvTable *table =
+        source != nullptr && source->envTables() != nullptr && !moduleKey.empty()
+            ? source->envTables()->table(moduleKey)
+            : nullptr;
+    encodeToRuntimeProgram(lhs, *program, &context.graphIds(), nullptr, {}, table);
+    instance.lhs = program->root();
     // A rule whose right side reads matched values has a matching shell whose right side is its
     // left side as a placeholder: the engine replaces it by the bound instance's right side before
     // it applies anything, so the placeholder is never applied and is not encoded a second time.
@@ -143,7 +183,7 @@ void publish(
         instance.rhs        = instance.lhs;
         instance.rhsBuilder = rhs;
     } else {
-        encodeToRuntimeProgram(rhs, *program, &context.graphIds());
+        encodeToRuntimeProgram(rhs, *program, &context.graphIds(), nullptr, {}, table);
         instance.rhs = program->root();
         // The builder of the graph just encoded, kept on the instance: a function value that names
         // the graph is made from the builder (`StaticFunction::create`,
@@ -153,13 +193,14 @@ void publish(
         instance.rhsBuilder = rhs;
     }
     if (when != nullptr) {
-        encodeToRuntimeProgram(when, *program, &context.graphIds());
+        encodeToRuntimeProgram(when, *program, &context.graphIds(), nullptr, {}, table);
         instance.when      = program->root();
         instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
     }
     // The graphs an instance is made of are the context's from here on, like the definition
     // graphs of an operator: nothing of the pass that asked for them is left in them.
     context.pinRuntimeProgram(program);
+    bindInstanceTable(context, moduleKey, instance);
 }
 
 } // namespace
@@ -181,10 +222,12 @@ uint64_t registerGenericRule(
     camel::core::context::Context &context, void *owner, std::string name,
     std::vector<std::string> typeParams, std::vector<std::string> withParams,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
-    const std::shared_ptr<void> &when, bool lhsTemplate, bool rhsTemplate, bool whenTemplate) {
+    const std::shared_ptr<void> &when, bool lhsTemplate, bool rhsTemplate, bool whenTemplate,
+    std::string moduleKey) {
     Table &table        = rulesOf(context);
     auto entry          = std::make_shared<GenericRuleEntry>();
     entry->name         = std::move(name);
+    entry->moduleKey    = std::move(moduleKey);
     entry->typeParams   = std::move(typeParams);
     entry->withParams   = std::move(withParams);
     entry->owner        = owner;
@@ -224,10 +267,11 @@ uint64_t registerGenericRule(
 uint64_t registerMonomorphicRule(
     camel::core::context::Context &context, void *owner, std::string name,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
-    const std::shared_ptr<void> &when) {
+    const std::shared_ptr<void> &when, std::string moduleKey) {
     Table &table           = rulesOf(context);
     auto entry             = std::make_shared<GenericRuleEntry>();
     entry->name            = std::move(name);
+    entry->moduleKey       = std::move(moduleKey);
     entry->owner           = owner;
     entry->lhs             = lhs;
     entry->rhs             = rhs;
@@ -242,9 +286,12 @@ uint64_t registerMonomorphicRule(
     GenericRuleInstance instance;
     instance.typeText = tupleText({});
     publish(
-        context, std::static_pointer_cast<DraftGraphBuilder>(lhs),
+        context,
+        std::static_pointer_cast<DraftGraphBuilder>(lhs),
         std::static_pointer_cast<DraftGraphBuilder>(rhs),
-        std::static_pointer_cast<DraftGraphBuilder>(when), instance);
+        std::static_pointer_cast<DraftGraphBuilder>(when),
+        instance,
+        entry->moduleKey);
     instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
     if (!instance.made) {
         instance.why = "its graphs could not be published in the program it runs in";
@@ -660,6 +707,7 @@ size_t instanceAt(
             // One instance per type tuple, set of `with` values and set of bound values: the second
             // ask for a combination is the first instance, and the combination is remembered even
             // when it did not come about, so it is tried once.
+            bindInstanceTable(context, entry.moduleKey, entry.instances[i]);
             return i;
         }
     }
@@ -716,7 +764,7 @@ size_t instanceAt(
         // for these types has its own reason, and that reason is the one the attempt is kept by.
         instance.why = std::format("its condition does not hold at {}", tupleText(types));
     } else {
-        publish(context, lhs, rhs, when, instance);
+        publish(context, lhs, rhs, when, instance, entry.moduleKey);
         instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
         if (!instance.made) {
             instance.why = "its graphs could not be published in the program it runs in";
@@ -774,6 +822,9 @@ size_t genericRuleInstance(
         // was registered is that law: there is no tuple to instantiate and no `with` value to bind,
         // so every ask answers the same instance. (`registerMonomorphicRule`; the entry has exactly
         // one instance from the moment it exists.)
+        if (!entry.instances.empty()) {
+            bindInstanceTable(context, entry.moduleKey, entry.instances[0]);
+        }
         return 0;
     }
     return instanceAt(context, ruleId, entry, types, with, {}, false);

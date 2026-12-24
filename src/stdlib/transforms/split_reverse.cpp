@@ -17,6 +17,7 @@
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/reachable.h"
 #include "camel/utils/type.h"
 
 #include <optional>
@@ -148,7 +149,13 @@ Ref stagePullback(
             camel::core::type::TupleType::create();
         const camel::runtime::EnvTable *table = source->tableForGraph(linear);
         if (table == nullptr) {
-            table = source->rootTable();
+            table = camel::runtime::tableReachedByGraph(*source, linear);
+        }
+        if (table == nullptr) {
+            table = transposed.program->tableForGraph(transposed.graph);
+        }
+        if (table == nullptr) {
+            table = camel::runtime::tableReachedByGraph(*transposed.program, transposed.graph);
         }
         ::Function *base = ::Function::create(
             transposed.program.get(),
@@ -253,7 +260,15 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
                 camel::core::type::TupleType::create();
             const camel::runtime::EnvTable *table = built.program->tableForGraph(built.forward);
             if (table == nullptr) {
-                table = built.program->rootTable();
+                table = camel::runtime::tableReachedByGraph(*built.program, built.forward);
+            }
+            if (table == nullptr) {
+                table = linearGroup->program()->tableForGraph(linearGroup->encoded(linear));
+            }
+            if (table == nullptr) {
+                table = camel::runtime::tableReachedByGraph(
+                    *linearGroup->program(),
+                    linearGroup->encoded(linear));
             }
             ::Function *base = ::Function::create(
                 linearGroup->program(),

@@ -1034,6 +1034,13 @@ void Builder::settleGenericRuleMaker(
     if (name.empty()) {
         return;
     }
+    // The module the rule is declared in: the home table of the values its instances make.
+    std::string moduleKey;
+    if (module_ != nullptr) {
+        moduleKey = context_->moduleIdentity(*module_);
+    } else if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
+        moduleKey = context_->moduleIdentity(*currentUnit()->module);
+    }
     const uint64_t ruleId = allTemplates ? registerGenericRule(
                                                *context_,
                                                static_cast<void *>(this),
@@ -1042,7 +1049,11 @@ void Builder::settleGenericRuleMaker(
                                                std::move(withParams),
                                                sides[0],
                                                sides[1],
-                                               sides.size() == 3 ? sides[2] : nullptr)
+                                               sides.size() == 3 ? sides[2] : nullptr,
+                                               true,
+                                               true,
+                                               true,
+                                               moduleKey)
                                          : registerGenericRule(
                                                *context_,
                                                static_cast<void *>(this),
@@ -1054,7 +1065,8 @@ void Builder::settleGenericRuleMaker(
                                                sides.size() == 3 ? graphs[2] : nullptr,
                                                false,
                                                true,
-                                               false);
+                                               false,
+                                               moduleKey);
     if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
         // Where the rule is written: a report about its condition points here from wherever the
         // instance that revealed the effect is made.
@@ -1130,13 +1142,20 @@ void Builder::settleRuleMaker(
     if (name.empty()) {
         return;
     }
+    std::string moduleKey;
+    if (module_ != nullptr) {
+        moduleKey = context_->moduleIdentity(*module_);
+    } else if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
+        moduleKey = context_->moduleIdentity(*currentUnit()->module);
+    }
     const uint64_t ruleId = registerMonomorphicRule(
         *context_,
         static_cast<void *>(this),
         std::move(name),
         sides[0],
         sides[1],
-        sides.size() == 3 ? sides[2] : nullptr);
+        sides.size() == 3 ? sides[2] : nullptr,
+        moduleKey);
     if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
         entry->where   = call->origin();
         entry->ruleSet = currentUnit()->declaresRuleSet;

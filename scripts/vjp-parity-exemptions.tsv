@@ -140,6 +140,15 @@
 
 
 
+# ---- 乙: a conversion to a discrete type -------------------------------------------------------
+#
+# `arrayConvertVjp` answers the array conversions to an integer element type. An integer has no
+# tangent space, so the forward half has no `jvp_*` to file and the reverse rule is the engine's
+# alone; the two array-to-integer conversions reduce to an `i32` and an `int` key.
+
+i32	lane-autodiff	`std:op/atoi` converts an array to an `i32` element type, which has no tangent space; only the engine's `arrayConvertVjp` answers it
+int	lane-autodiff	`std:op/atol` converts an array to an `int` element type, which has no tangent space; only the engine's `arrayConvertVjp` answers it
+
 # ---- 甲, settled elsewhere: the rows another lane owns ----------------------------------------
 
 log_d	lane-missinglaws	the law is filed for the backward half only (`rulesets/transpose.cml#log_d_t`); the engine's derivative table has no `log_d` row, and no reading asks it for one

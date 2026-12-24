@@ -25,6 +25,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_hash.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
@@ -34,6 +35,7 @@
 
 #include <format>
 #include <functional>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -44,6 +46,34 @@ namespace sem  = camel::core::sem;
 using camel::core::module::UserDefinedModule;
 
 namespace {
+
+/// Gives a pinned definition program the table of the module it was encoded from: the entry
+/// program's table set is where that module's table lives once it exists. A definition built
+/// while the entry module is still compiling has no table yet and takes it when it is first read.
+void attachProgramTable(
+    camel::core::context::Context &context, camel::runtime::Program &program,
+    const std::string &moduleKey) {
+    if (moduleKey.empty() || program.envTables() != nullptr || !program.graphEnvTables().empty()) {
+        return;
+    }
+    const camel::runtime::Program *source = context.entryProgramIfLoaded();
+    if (source == nullptr || source->envTables() == nullptr) {
+        return;
+    }
+    const camel::runtime::EnvTable *table = source->envTables()->table(moduleKey);
+    if (table == nullptr) {
+        return;
+    }
+    std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *> graphTables;
+    for (camel::runtime::GCGraph *graph : program.graphs()) {
+        if (graph != nullptr) {
+            graphTables.emplace(graph->id(), table);
+        }
+    }
+    program.setEnvTables(source->envTables());
+    program.setGraphEnvTables(std::move(graphTables));
+    rebindProgramFunctionValues(program);
+}
 
 /// The first line of a module diagnostic.
 std::string firstLine(const std::string &message) {
@@ -396,6 +426,7 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
         return remember(std::nullopt, false, std::nullopt, what);
     }
     service->loader->encodeProgram(rootGraph, *module, *program, true);
+    attachProgramTable(context_, *program, context_.moduleIdentity(*module));
     context_.pinRuntimeProgram(program);
     if (program->root() == nullptr) {
         problem = std::format("'{}::{}' could not be encoded", moduleName, functionName);
@@ -480,6 +511,7 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     Program *program = context_.reserveProgram();
     program->setContext(context_.handle());
     definitionLoader->encodeProgram(function, *module, *program, true);
+    attachProgramTable(context_, *program, context_.moduleIdentity(*module));
     context_.pinRuntimeProgram(program);
     auto *graph = program->root();
     if (graph == nullptr) {

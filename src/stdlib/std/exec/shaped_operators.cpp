@@ -14,6 +14,7 @@
 
 #include "camel/execute/shaped_operators.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/reachable.h"
 
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/array.h"
@@ -197,11 +198,19 @@ slot_t runBind(
     const camel::runtime::ExecNode &node, Frame &frame) {
     GCGraph *target = program.graph(graph.calleeIdOf(node.ref));
     GUARD(target != nullptr, "a bind names a graph that is not in the program.");
+    const camel::runtime::EnvTable *table = program.tableForGraph(target);
+    if (table == nullptr) {
+        table = camel::runtime::tableReachedByGraph(program, target);
+    }
+    if (table == nullptr && target == program.root()) {
+        table = program.rootTable();
+    }
     auto *function = ::Function::create(
         &program,
         target,
         target->closureTupleType(),
-        camel::core::mm::autoSpace());
+        camel::core::mm::autoSpace(),
+        table);
     GUARD(function != nullptr, "a bind's function value is null.");
     const auto captures = node.withInputs();
     Tuple *closure                                = nullptr;

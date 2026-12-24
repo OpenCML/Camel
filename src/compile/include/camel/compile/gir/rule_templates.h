@@ -228,6 +228,9 @@ struct GenericRuleHead {
 struct GenericRuleEntry {
     /// The rule's name, as the declaration writes it.
     std::string name;
+    /// The module that declares the rule, as the program's table set keys it: the home table of
+    /// the function values an instance of the rule makes.
+    std::string moduleKey;
     /// The head the declaration wrote and the program resolved, or the empty head when the program
     /// that builds the module did not record one. A generic rule's engine instance is filed at the
     /// match site by this head, so a reader that needs a root bucket or a call root needs it known.
@@ -433,7 +436,7 @@ uint64_t registerGenericRule(
     std::vector<std::string> typeParams, std::vector<std::string> withParams,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
     const std::shared_ptr<void> &when, bool lhsTemplate = true, bool rhsTemplate = true,
-    bool whenTemplate = true);
+    bool whenTemplate = true, std::string moduleKey = {});
 
 /// Register a rule whose head declares **no** type parameters: one law, one instance, made from the
 /// two graphs the declaration already built. `lhs`/`rhs`/`when` are the sides' builders
@@ -447,7 +450,7 @@ uint64_t registerGenericRule(
 uint64_t registerMonomorphicRule(
     camel::core::context::Context &context, void *owner, std::string name,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
-    const std::shared_ptr<void> &when);
+    const std::shared_ptr<void> &when, std::string moduleKey = {});
 
 /// The place, in its rule's `instances`, of the instance of `ruleId` at `types` with the `with`
 /// values `with`: the pair is instantiated once and kept, and asking twice answers the same place.

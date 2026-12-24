@@ -1371,11 +1371,16 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
         subject->graph() != nullptr ? subject->graph()->id() : camel::runtime::kInvalidGraphId;
     mm::NoCollectionScope noCollection;
     auto *target   = committed->graph(id);
-    auto *function = ::Function::create(
-        committed,
-        target != nullptr ? target : committed->root(),
-        TupleType::create(),
-        mm::autoSpace());
+    auto *named                           = target != nullptr ? target : committed->root();
+    const camel::runtime::EnvTable *table = committed->tableForGraph(named);
+    if (table == nullptr) {
+        table = camel::runtime::tableReachedByGraph(*committed, named);
+    }
+    if (table == nullptr && named == committed->root()) {
+        table = committed->rootTable();
+    }
+    auto *function =
+        ::Function::create(committed, named, TupleType::create(), mm::autoSpace(), table);
     return function;
 }
 
@@ -1644,8 +1649,15 @@ MetricMatchArg matchValueOf(
         if (graph == nullptr) {
             return nodeOf(node);
         }
+        const camel::runtime::EnvTable *table = base->tableForGraph(graph);
+        if (table == nullptr) {
+            table = camel::runtime::tableReachedByGraph(*base, graph);
+        }
+        if (table == nullptr && graph == base->root()) {
+            table = base->rootTable();
+        }
         ::Function *function =
-            ::Function::create(base, graph, graph->closureTupleType(), mm::autoSpace());
+            ::Function::create(base, graph, graph->closureTupleType(), mm::autoSpace(), table);
         out.roots.push_back(
             std::make_unique<mm::RootHandle>(
                 mm::autoSpace(),
