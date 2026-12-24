@@ -118,3 +118,5 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 结论：348 未再现 ＋ 两树 ASan 40×2 皆 0 → D-140 的 ASan 那遍完结、无真崩不开卡；C-627 关（记录提交 6c21… 后的 docs 落点）。C-629（ChainScope 计数+drain 分路，2d44b08766）继续。
 
 ## 2026-12-24T21:34+08:00 关卡 C-1216-627（f423102416）：D-140 ASan 那遍完结：36d8（C-600 枝）与 707b（C-600 落点前尖）两树 ASan -t4/-t8 各 20+20 全 0/40，无 UAF/断言/fastbin；ASan 静态链接 --version 两戳齐；读数落 history f423102416。无真崩不开卡。
+
+### 2026-12-24T21:50 C-627 关（f423102416）；C-631 开（D-149 四）；C-627 结论改记

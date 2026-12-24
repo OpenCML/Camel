@@ -41,3 +41,6 @@
 - C-608 枝 lane/C-1216-608-semantic-assertions @310e136615（基 34192a3a46；9 计划 +159/−322）：fast 952/901/50/1（50 红全在 346、not-in-346=0、旧 22 红转绿）、slow r2 showcase_s2 10/10、AST 6277/0 stale、plan-fields 0、guards 0、traces 1/0；133 trace（93 changed/40 unchanged）+42 literal 表收下 → **快车道**（seat-2 排 C-533 后）。C-567（S5f 闭包入口）派 s3-fuse 就地切枝（s3-4-capture 树）。C-624 换底 a9359fccdf 单笔 on 1cef094868（kernel-tidy 读数中）。
 
 ## 2026-12-24T21:36+08:00 关卡 C-1216-608（520f2949ea）：快车道落 520f2949eaef（21:36：merge 枝 310e136615→93195c49f9a9；9 计划文件 +159/−322，0 编译 0 计划读）；fast 952/901/50/1 全在 346、slow r2 10/10、AST 6277/0；卡关 --commit 520f2949eaef
+
+### 2026-12-24T21:50 C-608 关（520f2949eaef，快车道）；C-630 开；C-609 派 s3-fuse（630 后）
+- C-608 已落 520f2949eaef（merge 93195c49f9a9；0 编译 0 计划读）。C-630（快层瘦身 + cores 声明按实测，D-149 一/二）s3-fuse 先做；C-609 随后。

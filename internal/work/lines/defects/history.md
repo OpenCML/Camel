@@ -277,3 +277,6 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 3. **不改**：camel 单次启动 ~2 ms（29 条合计 0.06 s）、runner 每例 pre_spawn+verify+probe ≈1 s、transforms 三条合计 1.5 s——这些不是慢层的原因；`transforms` 在 343 的 5–8 s child 是排队等（CPU 0.5 s，run A wait ≤0.1 s），不要当成 intrinsic。
 
 ## 2026-12-24T21:32+08:00 关卡 C-1216-596（9a80550b77）：只读归因交回：40 条 child 291.9s/CPU 278.5s/wait 13.1s；执行 67%、编译优化 19%、起进程工具 13%；发现 runner tokens=min(jobs,cores) 池宽=jobs → jobs=8 且 cores=8 条目独占池（run A 44% 墙钟）；读数落 history 9a80550b77；下一步 -Jobs≥2×最大cores（run 配置，待定）/改用例（待用例主）
+
+### 2026-12-24T21:50 C-596、C-627 关；C-624 读数中；C-544 重跑中
+- C-596 关（9a80550b77，读数落 history；D-149 三定：-Jobs 16 起 350）；C-627 关（f423102416）；C-544 05e4310909 重跑 modules/onnx 段（~21:51）；C-624 a9359fccdf 等测试槽。

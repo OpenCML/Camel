@@ -5,3 +5,8 @@
 - **C-1216-479** 不关（还差）：done「逐项写全、部分或没有，依据是文件行号或用例名；缺的各有卡」；已合部分只到 68 项重核的表，缺收尾小笔 + 「缺的各有卡」对账。**谁做**：lane-moved-witness（12-23 10:05 已派；C-523 之后补交，或另派只读车道）。
 
 ## 2026-12-24T13:20+08:00 关卡 C-1216-479（7274e84408）：落文档枝（7274e84408 并 e28d01f702 等）：68 项表 48/15/4/1/0；无卡缺口 10 项已列（#11/#23/#34/#35/#45/#49/#53/#54/#60/#68），按 D-1223-65/76 无卡缺口列出先不开卡（卡面旧句“缺的各有卡”按 D-1223-65/76 解释）；guards 0、doc-links 1251/1251、traces 0
+
+### 2026-12-24T21:50 349 → promotion 347 发布；350 用 --jobs 16（D-149 三）
+- 349（run 20261224-132007-177ab30b，21:20→21:48，28m15s，pin 177ab30b5a2e）：9813 cases、115 red、0 new、0 new crash、0/0 re-run timeouts green；develop=177ab30b5a2e、tag promotion/347、记录落 integration 1434c9364685；新表 2026-12-24-promotion-347-reds.tsv 115 red 与 346 逐行相同（例名变 2 对：删 compile.ssa_lowering/ip.ssa_arm_hands_out_the_value_it_carries、compile.var/var.append_in_body_copies_verdict_is_the_state；增 tools.selfchecks/selfchecks.camel_auto_cleanup、…camel_log_archive；modules.graph/view_node_count_builds xfail→pass）。三数：SPLIT build 45.4 s / test 1058.0 s / total 1103.4 s；CPU 9724/9813 (1963.8 s)；waited 1474 s（load 69.57）；gpu-plans NOT RECORDED（load 96.93/32）。
+- 350：等 1224-27 落点后起，--jobs 16、--publish、pin 新尖、基线 347；报三数与 349 并列；好则定默认（决策者改）。车道读数仍 8。
+- D-148：s3-fuse 未动 C-567 → 改接 C-609；C-603 给下一条交回车道（graph-fuse after C-544）；开发槽满额 14；D-149：C-630 快层瘦身先于 C-609、C-631 C-627 补（300 次 MALLOC_CHECK）、C-627 结论=没有复现、C-554 26 条逐条归属。
