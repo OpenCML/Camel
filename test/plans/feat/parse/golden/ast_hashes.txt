@@ -4249,6 +4249,7 @@ dd0719dc8b2ecaa0 ok test/cases/modules/autodiff/second_order_refused_vjp.cml
 bb227055a8a2e03c ok test/cases/modules/autodiff/slice_grad.cml
 16b1027f3bda1e90 ok test/cases/modules/autodiff/slice_grad_negative_step.cml
 b6175dc3be3ac67d ok test/cases/modules/autodiff/slice_open_end.cml
+c186875b094fc32e ok test/cases/modules/autodiff/stream_param_call_refused.cml
 4ef501b4419fba9b ok test/cases/modules/autodiff/struct_member_read_grad.cml
 354a6f2a4e5fd997 ok test/cases/modules/autodiff/tensor_grad_check.cml
 8113c790a800a726 ok test/cases/modules/autodiff/top_level_uses_the_rule.cml
