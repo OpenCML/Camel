@@ -386,6 +386,12 @@ with <
     /// the rounds' body cuts into and whether the rounds may be arranged freely. Off: nothing is
     /// written, so every other run's output stays as it was.
     plan_print: bool = false,
+    /// Run the hot paths of the graphs as machine code: the same on-demand native code that
+    /// `std::jit` produces, for the bytecode this scheduler's image holds. A graph with a chain
+    /// instruction is compiled as framed code only; at more than one thread a fork leaves the
+    /// compiled activation to the driver, which hands the chain to the pool. Off: every graph
+    /// stays on the interpreter.
+    jit: bool = false,
     /// A blocking operator leaves its GC region for the wait, so that a worker inside a sleep or
     /// a device synchronise does not stop the world while it waits. Off: the wait holds the
     /// region, a collection that finds it gives up after 500 ms, and the gate reports the

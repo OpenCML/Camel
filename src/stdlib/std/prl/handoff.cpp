@@ -145,7 +145,8 @@ struct EachInheritedRound {
 // BytecodeHandoff
 // ---------------------------------------------------------------------------------------------
 
-BytecodeHandoff::BytecodeHandoff(ctx::context_ptr_t context) : context_(std::move(context)) {}
+BytecodeHandoff::BytecodeHandoff(ctx::context_ptr_t context, bool jit)
+    : jit_(jit), context_(std::move(context)) {}
 
 // The interpreters go before the image they run (members are destroyed in reverse order).
 BytecodeHandoff::~BytecodeHandoff() = default;
@@ -189,7 +190,13 @@ BytecodeHandoff::Interpreter &BytecodeHandoff::interpreterOfThisThread(bool open
     // The thread's first hosted call of this run. Constructing the interpreter registers its
     // frame pool with the allocator (under the allocator's own lock); the pool is empty until
     // the caller takes a frame from it.
-    auto owned = std::make_unique<Interpreter>(context_, image_, opensRun);
+    FastVMConfig config{};
+    if (jit_) {
+        config.jitMode         = FastVMConfig::JitMode::OnDemand;
+        config.jitHotThreshold = 1;
+        config.passName        = "std::prl";
+    }
+    auto owned = std::make_unique<Interpreter>(context_, image_, opensRun, config);
     slot       = {runId_, owned.get()};
     std::lock_guard lock(interpretersMutex_);
     interpreters_.push_back(std::move(owned));
@@ -1349,7 +1356,7 @@ void PrlSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     // the same image by its interpreter.
     const std::vector<GCGraph *> reachable =
         camel::runtime::collectReachableGraphs(programs_.of(root), root);
-    auto handoff = std::make_unique<BytecodeHandoff>(context_);
+    auto handoff = std::make_unique<BytecodeHandoff>(context_, options_.jit);
     handoff->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true, /*emitWaits=*/true);
     handoff->setEachFramePool(&framePool_);
     handoff_ = std::move(handoff);
