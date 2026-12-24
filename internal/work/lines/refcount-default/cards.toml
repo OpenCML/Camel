@@ -88,5 +88,5 @@ done = "计划直接写明谁拿走底数（handedOverBase/transferredProduced �
 
 [[card]]
 id = "C-1216-680"
-do = "库预检 LSan 环泄漏：C-594 窄豁免后 analysis/hot/opt 库预检仍有 3 条（宽模块/图归属环，与 C-594 的 76 无关）；先只读列出各条来源与归属环，再定修法。"
-done = "3 条逐条来源/环；修或按原则记；C-594 例默认 LSan 仍绿。"
+do = "库预检 LSan 环泄漏：C-594 窄豁免后 analysis/hot/opt 库预检仍有 3 条（宽模块/图归属环，与 C-594 的 76 无关）；先只读列出各条来源与归属环，再定修法。另 arena.h trackFinalizable 每登记值从头扫名单（平方）→改按指针查的集合（D-1225-46 五）。"
+done = "3 条逐条来源/环；修或按原则记；trackFinalizable 改按指针查集合；C-594 例默认 LSan 仍绿。"
