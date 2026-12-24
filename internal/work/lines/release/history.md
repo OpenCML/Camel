@@ -15,3 +15,10 @@
 - 删了 74 条已合 origin/develop 的本地 docs-*/lane-* 枝（fsh-dev 保留、在用树上的枝保留）；lane/C-1216-482-operator-select-delete 已删，release-0-3-0 item.toml branches 不再列名（内容在 develop 177ab30b5a）。C-533/C-608 已合 integration 但未入 develop（349 钉在 177ab30b5a），下趟发布后再删。
 
 ## 2026-12-25T00:44+08:00 关卡 C-1216-658（1949e243cd）：快车道落 1949e243cd（C-650/630/658 同批）：DEFAULT_LAYER 加 -Jobs {jobs}；--jobs 16 随层命令；doc 一致；自测过
+
+## 2026-12-25T01:55+08:00 348 起跑（pin 186c7246de76）；C-651 拆发布与 revert-restore
+- 落点：53fa0df1134（01:36:45；批 = revert 567 @3fba7bcad3 + C-651 @c4719cd2a4；build 77.6s）—— revert 被 C-651 枝带的 C-567 副本 823523a59a 盖掉（src holdClosure( 7 处）；186c7246de（01:49:57；restore 枝 @2aeca1ae58：12 文件从 30b4d995dd 取回，非 3fba——后者丢 C-544 的 CAST/COPY/LEN 三段；落尖 holdClosure(=0、gotovm diff 0、build 75.5s）；c1d3c096cf（01:40:12 快车道 C-665）。
+- 348：01:50:28 起 job 20261224-175028-186c7246（--publish --jobs 16，无 --layer；config.jobs=16、HOST_JOBS=16、16 of 16；第一组 16 vs 8 可比数）。预期被拒：落尖 31 条新 SIGABRT（C-651 rebind 无表 guard；nvm-residual 四后端 91 红/对 347 NEW=40），D-1225-26：b7f 落尖即停 348、留红表、从新尖起下一趟；1224-31 可编不可先落。
+- b7f：nvm-residual 把 program.cpp 的 rebindFunctionValuesInSlot/rebindProgramFunctionValues 取回 3fba 样子（在 restore 已落之上）；进批前必须同组四后端读数 SIGABRT=0（D-1225-26）。
+- C-651：c4719cd2a4 随 53fa0df 落尖，rebind 余项回卡；C-675 从新尖起（N vs 10N 计数）。C-665 已关（c1d3c096cf）。开 C-675/C-676/C-677/C-678/C-679/C-680；卡表 7 行 = C-672 1 + C-674 6。
+- 清理：C-600 探针枝存档标签后删；C-461 保留（还做）。
