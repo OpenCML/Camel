@@ -146,3 +146,5 @@ lane-prl-each 交回 `lane/C-1216-543-stop-order-cleanup` @ **`b612937a3d`**（�
 
 ## 2026-12-24T11:36+08:00 1224-17 落点 `b4f58db449e4`（5 条；base..tip 63 文件 +2903/−1382）
 `b0b20e86a1` →（到达 1224-16d C-527/528/534：`45624b6dd4`→`3694b08c73`→`859aef535a`）→ `a6b8a24d02`（p1=`859aef535a`、p2=`aa3ea1caf090`；5 条 lane：515 `dbaa9ddfb2`、198 `8dbe803e03`、545 `641f06eab1`、543 收拾 `b612937a3d`、537 `9ae04036dc`；C-512 与 515 同段注释冲突被摘出、判被覆盖）→ `b4f58db449e4`（regen，p2=`ab5fd708ec`）。total 1821.9 s；**builds 1 次 1181.4 s**（槽里旧 build 属别树 `4a0a6071` 被清→从零编）；**regen 未补编**（`-NoBuild` 66.9 s；到达重并后 54.8 s）；**到达自己并上推**（push 被拒→重并到 `859aef535a`，仅 `coverage-table.json` 冲突→重生成）；format 7.5 s（0/56 改写）；guards 全 0 超限；moved 9126→9134（+8）；traces 25 commits/17 read/8 merge not read/0 with traces。
+## 2026-12-24T12:40+08:00 C-1216-524 关（12:16 读数已绿，漏关补关）
+协调者 12:16 读数：四例（`compile.ref/ref.one_box_two_names_order`、`compile.ref/ref.unrelated_order`、`linear.order_edges_regions.interp`/`.nvm`）在 `6b94e3dfa7` 上全绿、无代码改动；12:40 删卡关（`internal/work/lines/red-tests/cards.toml`）。此前本轮 D-1224-83 把 C-524 又派给 lane-moved-witness 是协调者漏关（D-1224-84 指出），该派工撤回，lane-moved-witness 改派 C-506（defects）。C-493 归类交回见 02:30 节。
