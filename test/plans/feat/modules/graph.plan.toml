@@ -1066,14 +1066,9 @@ timeout_ms = 120000
 
 [[tests]]
 name = "view_node_count_builds"
-desc = "Counting a view's nodes must build: `probe` is never called, yet every function the program declares is built, and a body that takes `nodes(d)->count()` leaves a runtime graph the edge-invariant check refuses (`src/kernel/runtime/graph_edges.cpp`). The same nodes taken through `join` build, so the missing edge is the count's."
+desc = "Counting a view's nodes with its predicate must build: `probe` is never called, yet every function the program declares is built, and a body that takes `nodes(d)->count<func (n: Node) => bool { true }>()` must produce a runtime graph the edge-invariant check accepts. The array count takes its predicate as a with-argument; without it the call does not fit the prelude's range count."
 kind = "behavior"
 case = "../../../cases/modules/graph_view_node_count.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["view_count_ok"]
-known_fail = true
-known_fail_owner = "the work on the edge a view's count() needs at graph build"
-known_fail_reason = "`src/kernel/runtime/graph_edges.cpp` refuses the runtime graph a `view` builds when its node list is taken through `count()`: the graph breaks its edge invariants with one violation, because the missing edge is registered while the body is built and the function is never called."
-known_fail_msg = "breaks its edge invariants"
-known_fail_ends_when = { prints = "view_count_ok" }
