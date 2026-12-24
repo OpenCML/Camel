@@ -37,6 +37,10 @@
  * callee table resolved under two numberings of the same program, where the units are named in
  * another order and so get other program numbers; and a container written with the body and read
  * back, which answers `Hit` while a container carrying a version 1 body answers `Unreadable`.
+ * A type a C++ module registered under a (module, name) pair is stated by that pair, not by a
+ * declaration in a source module: its description reads back as the very type the module
+ * registered, writes the same bytes again, and a pair no module registered is refused with the
+ * pair named.
  * The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
  * container's answer is `Hit`. The same check then compiles a
  * small unit in process, builds its interface from the program's export surface, freezes two of its
@@ -62,6 +66,8 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
+#include "camel/core/type/enum.h"
+#include "camel/core/type/native.h"
 #include "camel/core/type/stable.h"
 #include "camel/graph/graph_view.h"
 #include "camel/init.h"
@@ -1146,6 +1152,64 @@ void checkExportSurface(const std::filesystem::path &root) {
         "the overloaded interface round-trips through its bytes");
 }
 
+/// A type a C++ module registered has a stable description even when its declaration is outside a
+/// module: the pair the module registered it under is the identity the description writes, and a
+/// reader resolves the pair in its own process. An enum prototype registered that way round-trips
+/// to the very type the module registered, and a pair no module registered is refused with the pair
+/// named.
+void checkStableNativeTypes() {
+    using namespace camel::core::type;
+    EnumDecl *decl = EnumDecl::create("Kind", {});
+    decl->define({EnumVariant{.name = "First"}, EnumVariant{.name = "Second"}});
+    EnumType *kind = decl->prototype();
+    check(
+        kind != nullptr && kind->decl() != nullptr && kind->decl()->module() == nullptr,
+        "the check's enum is a prototype declared outside a module");
+    registerNativeType("unitcache_probe", "Kind", kind);
+    std::string bytes;
+    std::string detail;
+    check(
+        encodeStableType(kind, bytes, detail),
+        "a type a module registered has a stable description: " + detail);
+    Type *read = nullptr;
+    std::string readDetail;
+    check(
+        decodeStableType(bytes, read, readDetail),
+        "the native type's description reads back: " + readDetail);
+    check(read == kind, "the description names the very type the module registered");
+    std::string again;
+    std::string againDetail;
+    check(
+        read != nullptr && encodeStableType(read, again, againDetail) && again == bytes,
+        "the native type's description is canonical: read and written again it is the same bytes");
+    // The same bytes with the name moved to a pair no module registered: the read refuses and says
+    // which type of which module it would have needed.
+    std::string missing = bytes;
+    const std::size_t named = missing.rfind("Kind");
+    if (named != std::string::npos) {
+        missing[named + 3] = 'e';
+    }
+    Type *unregistered = nullptr;
+    std::string missingDetail;
+    check(
+        named != std::string::npos &&
+            !decodeStableType(missing, unregistered, missingDetail) &&
+            missingDetail.find("unitcache_probe::Kine") != std::string::npos,
+        "a native type no module registered is refused, naming the pair: " + missingDetail);
+    // A type declared outside a module that no module registered has no stable description: the
+    // writer refuses it, which is the answer a unit whose graph names one gets, and the unit stays
+    // uncached.
+    EnumDecl *looseDecl = EnumDecl::create("Unregistered", {});
+    looseDecl->define({EnumVariant{.name = "First"}, EnumVariant{.name = "Second"}});
+    EnumType *loose = looseDecl->prototype();
+    std::string looseBytes;
+    std::string looseDetail;
+    check(
+        loose != nullptr && !encodeStableType(loose, looseBytes, looseDetail) &&
+            looseDetail.find("no declaration in a module") != std::string::npos,
+        "a type no module registered has no stable description: " + looseDetail);
+}
+
 /// One unit body, twice through the format, then twice through a program's numbering, then once
 /// through a container.
 ///
@@ -1471,6 +1535,7 @@ int checkBody() {
 
     checkLoadedGraphs(root);
     checkExportSurface(root);
+    checkStableNativeTypes();
 
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);

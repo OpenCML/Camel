@@ -13,6 +13,7 @@
 
 #include "camel/core/type/base.h"
 
+#include <string>
 #include <string_view>
 
 namespace camel::core::type {
@@ -23,5 +24,11 @@ void registerNativeType(std::string_view module, std::string_view name, Type *ty
 
 /// The type registered under the pair, or nullptr when no module registered one.
 Type *findNativeType(std::string_view module, std::string_view name);
+
+/// The pair `type` was registered under, when a module registered it; answers false (leaving
+/// `module` and `name` empty) otherwise. A type whose declaration is outside a module has no other
+/// identity to name it by, so this pair is what a stable description writes for it. A type
+/// registered under more than one pair is named by the first one it was registered under.
+bool findNativeTypeName(const Type *type, std::string &module, std::string &name);
 
 } // namespace camel::core::type
