@@ -3582,6 +3582,7 @@ c3e45caab17f3300 ok test/cases/effects/err_pure_and_uses.cml
 ee5e9da09babefeb ok test/cases/effects/err_pure_body.cml
 71e6a4b0a946e657 ok test/cases/effects/err_pure_body2.cml
 577c41f2160b3947 ok test/cases/effects/err_pure_callback_writes_console.cml
+4c87c0e3ae9fce6f ok test/cases/effects/err_pure_open_callback_direct_external.cml
 e3bdd0faaabb42da ok test/cases/effects/err_pure_parameter_write.cml
 66e3b843522d385e ok test/cases/effects/err_pure_recursive.cml
 0208dc22c9668bbb ok test/cases/effects/err_read_entry_writes.cml
