@@ -62,13 +62,49 @@ function writeReport(report) {
     }
 }
 
+/** The last bytes a file holds, enough to quote the tool's final sentence in a reason. */
+function tailOf(file, limit = 8192) {
+    let fd
+    try {
+        fd = fs.openSync(file, 'r')
+        const size = fs.fstatSync(fd).size
+        const start = Math.max(0, size - limit)
+        const buffer = Buffer.alloc(size - start)
+        if (buffer.length > 0) fs.readSync(fd, buffer, 0, buffer.length, start)
+        return buffer.toString('utf8')
+    } catch {
+        return ''
+    } finally {
+        if (fd !== undefined) fs.closeSync(fd)
+    }
+}
+
+/** Copies a file's bytes to standard error without holding them in memory. */
+function forwardFile(file) {
+    let fd
+    try {
+        fd = fs.openSync(file, 'r')
+        const buffer = Buffer.alloc(64 * 1024)
+        let position = 0
+        for (;;) {
+            const read = fs.readSync(fd, buffer, 0, buffer.length, position)
+            if (read === 0) break
+            position += read
+            let written = 0
+            while (written < read) written += fs.writeSync(2, buffer, written, read - written)
+        }
+    } finally {
+        if (fd !== undefined) fs.closeSync(fd)
+    }
+}
+
 /** The JSON line the tool wrote, or the reason there is none. */
-function readToolReport(file, outcome) {
+function readToolReport(file, stderrTail) {
     let text
     try {
         text = fs.readFileSync(file, 'utf8')
     } catch (error) {
-        const said = String(outcome.stderr || '')
+        const said = String(stderrTail || '')
             .trim()
             .split('\n')
             .filter(Boolean)
@@ -109,18 +145,22 @@ const argv = process.argv.slice(separator + 1)
 const tool = toolPath()
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-'))
 const reportFile = path.join(directory, 'report.json')
-// Standard streams are inherited: the command's output goes to the runner's own pipes unchanged.
+const stderrFile = path.join(directory, 'stderr')
+// Standard output is inherited: the command's output goes to the runner's own pipes unchanged.
+// Standard error goes to a file and is copied back below: `spawnSync`'s pipe stops at Node's 1 MiB
+// buffer with ENOBUFS, while a test's log may be longer than that (a program's stderr is its log).
 // File descriptor 3 is not inherited but pointed at /dev/null, so nothing the command starts can
 // write into the report pipe or keep its read end open after this wrapper exits.
-const proc = spawnSync(tool, ['--report', reportFile, '--', ...argv], {
-    stdio: ['inherit', 'inherit', 'pipe', 'ignore'],
-})
-const reading = readToolReport(reportFile, proc)
+const stderrFd = fs.openSync(stderrFile, 'w')
+let proc
 try {
-    fs.rmSync(directory, { recursive: true, force: true })
-} catch {
-    /* the report is read; a temporary directory left behind is not a reading */
+    proc = spawnSync(tool, ['--report', reportFile, '--', ...argv], {
+        stdio: ['inherit', 'inherit', stderrFd, 'ignore'],
+    })
+} finally {
+    fs.closeSync(stderrFd)
 }
+const reading = readToolReport(reportFile, tailOf(stderrFile))
 
 writeReport({
     cpu_ms: reading.cpuMs,
@@ -136,8 +176,13 @@ if (proc.error) {
     // The tool never existed: the runner's log keeps the reason, and the exit status below is this
     // wrapper's own (127: nothing ran).
     console.error(`child-cpu: cannot run ${tool}: ${proc.error.message}`)
-} else if (proc.stderr) {
-    process.stderr.write(proc.stderr)
+} else if (fs.existsSync(stderrFile)) {
+    forwardFile(stderrFile)
+}
+try {
+    fs.rmSync(directory, { recursive: true, force: true })
+} catch {
+    /* the report is read and the log copied; a temporary directory left behind is not a reading */
 }
 if (proc.signal) {
     // Die of the same signal as the tool, which died of the same signal as the command: the runner's

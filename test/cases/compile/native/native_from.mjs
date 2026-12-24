@@ -129,11 +129,17 @@ function graphOf(name) {
 /// span is where the declaration's text stands in its own file -- and the two spellings are
 /// different texts. What is compared is the operator the line names: its label, its kind and its
 /// value type.
-function comparable(line, name) {
+///
+/// A DOT string escapes a Windows directory's backslashes by doubling them; the directory is removed
+/// in both its raw and its DOT-escaped spelling. The URI is not touched: it is compared as written.
+function comparable(line, name, directory = path.join(SCRATCH, name)) {
+    const escaped = directory.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
     return line
         .replace(/origin=\d+/g, 'origin=<id>')
         .replace(/span="[^"]*"/g, 'span="<at>"')
-        .split(path.join(SCRATCH, name))
+        .split(directory)
+        .join('<dir>')
+        .split(escaped)
         .join('<dir>')
 }
 
@@ -141,6 +147,24 @@ const graphs = {}
 for (const name of Object.keys(VARIANTS)) {
     const graph = graphOf(name)
     graphs[name] = { ...graph, comparableLines: graph.lines.map((line) => comparable(line, name)) }
+}
+
+// A Windows-shaped line, independent of the host: DOT doubles each backslash of the directory.
+{
+    const directory = 'C:\\camel\\native-from-scratch\\plain'
+    const line = `srcfile="${directory.replace(/\\/g, '\\\\')}\\\\main.cml" label="sqrt_kernel" uri="math:sqrt"`
+    const normalized = comparable(line, 'plain', directory)
+    check(
+        'a DOT-escaped Windows directory is removed and the URI stays as written',
+        normalized === 'srcfile="<dir>\\\\main.cml" label="sqrt_kernel" uri="math:sqrt"',
+        normalized
+    )
+    const other = comparable(line.replace('uri="math:sqrt"', 'uri="math:pow"'), 'plain', directory)
+    check(
+        'a different URI is not normalized away',
+        normalized !== other && other.includes('uri="math:pow"'),
+        other
+    )
 }
 
 function checkBuilt(name) {
