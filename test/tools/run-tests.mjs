@@ -44,6 +44,7 @@ import {
     rewriteGcArgs,
 } from './gc-mode.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
+import { cardsByCase, cardTableOn, knownByCardOf, standingCards } from '../../scripts/lib/promotion-cards.mjs'
 import { buildReadRecord, measuredAtOf, writeReadRecord } from '../../scripts/lib/read-record.mjs'
 import { defaultBackend } from '../../scripts/lib/plan-scope.mjs'
 import { cardsTable, environmentWindowsAt, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable, verdictOf } from '../../scripts/lib/known-reds.mjs'
@@ -3119,6 +3120,62 @@ export function mergeReadingKnownCounts(options, outcome) {
         slow: table.name ?? null,
         slowMissing: table.missing ?? null,
     }
+}
+
+/**
+ * The reds of a narrowed reading (`--changed`) that a promotion would call new, one line each: no
+ * published table lists them and no card statement still answers for them. The judgement is the
+ * promotion's own (`knownByCardOf`, `standingCards`), because a branch that reads its reds by another
+ * rule lands them as known and the promotion then refuses the tree. A statement the baseline has used
+ * up is named beside its red: the row is still in the table, and a reader who finds it there would
+ * take the red for owned.
+ *
+ * Only the layer a promotion reads is judged, so a slow red is left out. `runGit` reads the card table
+ * as it stood at the baseline; a checkout that does not hold that commit cannot tell a used-up
+ * statement from a standing one, and the closing line says so.
+ */
+export function newRedLines(reds, { root = REPO_ROOT, runGit = null, isBackEnd = isBackEndName } = {}) {
+    const git = runGit ?? ((args) => {
+        const done = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+        return done.status === 0 ? done.stdout : null
+    })
+    const promotion = newestPromotionTable(root)
+    if (!promotion) return ['[NEW] not judged: this tree holds no published promotion table']
+    const names = parseRedTable(promotion.text)
+    const unlisted = reds
+        .filter((row) => row.tier !== 'slow')
+        .map((row) => `${row.plan}\t${row.test}`)
+        .filter((key) => !names.has(key))
+        .sort()
+    const reports = 'internal/reports'
+    const now = cardTableOn(git, 'HEAD', reports)
+    const rows = now.status === 'ok' ? now.rows : []
+    let tip = null
+    try {
+        tip = JSON.parse(fs.readFileSync(path.join(root, reports, promotion.record), 'utf8')).tip ?? null
+    } catch {
+        tip = null
+    }
+    const before = tip ? cardTableOn(git, tip, reports) : null
+    const { standing, spent } = standingCards(rows, {
+        baselineReds: names,
+        rowsAtBaseline: before?.status === 'ok' ? before.rows : null,
+        isBackEnd,
+    })
+    const { newReds, knownByCard } = knownByCardOf(unlisted, cardsByCase(standing, isBackEnd), isBackEnd)
+    const usedUp = new Map(knownByCardOf(newReds, cardsByCase(spent, isBackEnd), isBackEnd).knownByCard.map((row) => [row.case, row.card]))
+    const lines = newReds.map((key) => {
+        const name = key.replace('\t', ' ')
+        const card = usedUp.get(name)
+        return `[NEW] ${name}${card ? ` (the statement of ${card} is used up: the baseline read this case green)` : ''}`
+    })
+    lines.push(
+        `[NEW] ${newReds.length} new red(s) against promotion ${promotion.n}, ${knownByCard.length} more owned by a standing card: ` +
+            'a promotion refuses each new one until the code or the expectation is fixed, or the card table names it' +
+            (now.status === 'ok' && before?.status !== 'ok' ? '; the card table at the baseline could not be read, so used-up statements were taken as standing' : '') +
+            (now.status === 'ok' ? '' : `; no card table was read (${now.status})`),
+    )
+    return lines
 }
 
 function printRunSummary(summary, transcript, knownCounts = null) {
@@ -8555,6 +8612,9 @@ async function main() {
     // (test/cases/tools/provenance.mjs pins it), and this is the one line that says whether the
     // tree that line named is still the tree that ran.
     printTreeVerdict(treeVerdict)
+    if (options.selectionCases !== null) {
+        for (const line of newRedLines(outcome.timings.filter((row) => row.red !== false))) console.log(line)
+    }
     printKnownRoster(outcome.summary)
     printNotComparableRoster(outcome.summary)
     printMarginOverLineRoster(outcome.summary)
