@@ -309,14 +309,15 @@ primitiveOf(WalkContext &ctx, Type *type, const char *uri, std::vector<gc_node_r
 /// whose type is `aggregateType`. A struct's place is named (an `Accs` of `MemberKind::StructKey`),
 /// a tuple's is numbered (`TupleIndex`) -- the two forms the builder writes for `q.0` and `qq.a`,
 /// so a member read here is read exactly as a program reads it.
-gc_node_ref_t memberOf(WalkContext &ctx, gc_node_ref_t value, Type *aggregateType, size_t place) {
+gc_node_ref_t
+memberOf(WalkContext &ctx, gc_node_ref_t value, const Type *aggregateType, size_t place) {
     Type *const memberType = camel::core::type::tree::childType(aggregateType, place);
     if (value == rt::kInvalidNodeRef || memberType == nullptr) {
         return rt::kInvalidNodeRef;
     }
     gc_node_ref_t member = rt::kInvalidNodeRef;
     if (aggregateType->code() == camel::core::type::TypeCode::Struct) {
-        const auto *structure = tt::as_ptr<camel::core::type::StructType>(aggregateType);
+        const auto *structure = tt::as_ptr<const camel::core::type::StructType>(aggregateType);
         if (structure == nullptr || place >= structure->size()) {
             return rt::kInvalidNodeRef;
         }
@@ -990,6 +991,34 @@ Type *aggregateCotangentTypeOf(const Type *primal) {
     return nullptr;
 }
 
+gc_node_ref_t
+addMemberCotangentToSlot(WalkContext &ctx, Type *space, gc_node_ref_t member, gc_node_ref_t slot) {
+    if (member == rt::kInvalidNodeRef) {
+        return slot;
+    }
+    if (slot == rt::kInvalidNodeRef) {
+        return member;
+    }
+    return sumOfCotangents(ctx, space, member, slot);
+}
+
+gc_node_ref_t splitWholeMemberIntoSlot(
+    WalkContext &ctx, gc_node_ref_t whole, const Type *wholeType, size_t place, Type *memberSpace,
+    gc_node_ref_t slot, uint32_t readRegion) {
+    if (whole == rt::kInvalidNodeRef) {
+        return slot;
+    }
+    const uint32_t sumRegion = ctx.draft->insertRegion();
+    if (readRegion != sumRegion) {
+        ctx.draft->setInsertRegion(readRegion);
+    }
+    const gc_node_ref_t held = memberOf(ctx, whole, wholeType, place);
+    if (readRegion != sumRegion) {
+        ctx.draft->setInsertRegion(sumRegion);
+    }
+    return addMemberCotangentToSlot(ctx, memberSpace, held, slot);
+}
+
 gc_node_ref_t memberJoinOf(
     WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots,
     gc_node_ref_t whole) {
@@ -1087,10 +1116,14 @@ gc_node_ref_t memberJoinOf(
             // the member is its projection, plus what reading it by place sent back. A zero built
             // here would need the member's shape, which an array of open rank does not state, and
             // the whole has it.
-            const gc_node_ref_t held = memberOf(ctx, whole, joinSpaceType, i);
-            part                     = part == rt::kInvalidNodeRef
-                                           ? held
-                                           : sumOfCotangents(ctx, memberSpace.space, held, part);
+            part = splitWholeMemberIntoSlot(
+                ctx,
+                whole,
+                joinSpaceType,
+                i,
+                memberSpace.space,
+                part,
+                ctx.draft->insertRegion());
             if (part == rt::kInvalidNodeRef) {
                 refuseMember(ctx, TransposeRefusalCause::Component);
                 ctx.os << " node=" << ref << " member=" << i

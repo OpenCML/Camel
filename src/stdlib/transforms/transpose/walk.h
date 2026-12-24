@@ -440,6 +440,21 @@ gc_node_ref_t ruleCotangentOf(
 /// that is not a struct or of a field the struct does not have.
 std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const MemberRead &read);
 
+/// The one whole-to-member rule: the member at `place` of the cotangent `whole` (of aggregate type
+/// `wholeType`) added to what that member's slot already holds, in `memberSpace`. `readRegion` is
+/// where the member read is built -- the loop's own region, so the read stays a norm input outside
+/// its body -- while the addition is built in the walk's insertion region. An empty slot takes the
+/// read, and a whole that does not answer leaves the slot alone.
+gc_node_ref_t splitWholeMemberIntoSlot(
+    WalkContext &ctx, gc_node_ref_t whole, const Type *wholeType, size_t place, Type *memberSpace,
+    gc_node_ref_t slot, uint32_t readRegion);
+
+/// A member cotangent that already is the member's own (a loop whose value is that member), added
+/// to the member's slot by the same addition `splitWholeMemberIntoSlot` ends with; no whole is read
+/// and no zero is built.
+gc_node_ref_t addMemberCotangentToSlot(
+    WalkContext &ctx, Type *memberSpace, gc_node_ref_t member, gc_node_ref_t slot);
+
 /// The aggregate cotangent of the value `ref` that has `slots` filled and every other member
 /// zero, in the value's own tangent space: what reading one member at a time sends back to the
 /// whole. Refuses by name (and answers nothing) when a member has no space or no zero.
