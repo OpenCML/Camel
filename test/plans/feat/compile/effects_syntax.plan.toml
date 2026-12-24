@@ -1076,6 +1076,19 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout = "5\n5\n"
+# A `var` on a handle says the call writes the box, not that it reads nothing before that write:
+# the body with the clause writes the box and still counts as a read-modify-write at the call, so
+# a write that faults before the call reaches both calls through the read.
+[[tests]]
+name = "handle.uses_var_keeps_the_read"
+desc = "The body without a clause reads the box, adds one and writes it back; the body with `uses var c` only writes it. A write whose value faults comes before either call; both calls count a read after that write, so the fault reaches both calls and neither box is bumped. The boxes keep `10` and `20` on the four back ends."
+kind = "behavior"
+case = "../../../cases/effects/uses_var_handle_keeps_the_read.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "inferred 10\ndeclared 20\n"
 # A wait the program cannot use (design principles 3.3, and the timing section of the execution
 # model): a wait is used by the moment it gives -- a value reads it -- or by standing in a `sync`
 # block, whose statements run after it. A wait that is neither is not executed, and the compiler
