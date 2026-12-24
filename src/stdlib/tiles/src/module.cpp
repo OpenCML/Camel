@@ -273,8 +273,8 @@ slot_t regionsKernel(ArgsView &with, ArgsView &, Context &ctx) {
     return checked(Ask{"tiles:regions", std::string(fn->graph()->name())}, [&] {
         core::mm::NoCollectionScope noCollection;
         auto text = inspectRegions(
-            *fn->program(),
-            *fn->graph(),
+            *fn,
+            ctx.shared_from_this(),
             ctx.factsStore(),
             regionSegments(*fn->graph()));
         return td::toSlot(
