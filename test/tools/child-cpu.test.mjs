@@ -14,7 +14,9 @@
 //     beside its target and renamed, and a directory that does not exist is a report nobody got,
 //     never a zero;
 //   * `--self-check` answers the host question in one JSON line, which is the line the runner and
-//     `test/tools/have-child-cpu.mjs` both read.
+//     `test/tools/have-child-cpu.mjs` both read;
+//   * a command whose standard error is longer than the 1 MiB `spawnSync` pipe buffer comes back
+//     byte for byte, with its exit code, instead of ending as ENOBUFS.
 //
 // The figures are CPU milliseconds, so an assertion on them carries a tolerance: both mechanisms
 // report whole ticks, and a process's own start costs a few of them. The tolerances are stated where
@@ -344,4 +346,30 @@ test('a figure over the margin line is recorded, not judged, on a busy host and 
     assert.equal(quiet.notComparable, null)
     assert.equal(quiet.overLine, undefined)
     assert.equal(quiet.load.load1, 3)
+})
+
+test('more than a mebibyte of stderr comes back byte for byte with its exit code', () => {
+    // `spawnSync`'s pipe stops at 1 MiB with ENOBUFS; a long test log is legitimate stderr. The
+    // command writes synchronously so a Windows pipe cannot truncate it on exit.
+    const size = 2 * 1024 * 1024 + 17
+    const write = `const b = Buffer.alloc(${size}, 0x78); const fs = require('node:fs'); let o = 0; while (o < b.length) o += fs.writeSync(2, b, o, b.length - o); process.exit(7)`
+    const proc = spawnSync(
+        process.execPath,
+        [path.join(HERE, 'child-cpu.mjs'), '--', process.execPath, '-e', write],
+        {
+            encoding: 'buffer',
+            maxBuffer: 16 * 1024 * 1024,
+            stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+            timeout: 120_000,
+        }
+    )
+    const expected = Buffer.alloc(size, 0x78)
+    assert.equal(proc.error, undefined, proc.error && proc.error.message)
+    assert.equal(proc.status, 7)
+    assert.ok(proc.stderr, `the wrapper wrote no stderr (status ${proc.status})`)
+    assert.equal(proc.stderr.length, expected.length)
+    assert.ok(proc.stderr.equals(expected), 'the stderr bytes were changed or cut short')
+    const report = JSON.parse(String(proc.output[3]).trim())
+    assert.equal(report.exit_code, 7)
+    console.log(`[child-cpu] stderr ${proc.stderr.length} bytes, exit ${proc.status}`)
 })
