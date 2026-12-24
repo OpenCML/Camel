@@ -27,3 +27,8 @@ done = "四类第二层表（个数/大小/最老/最新）；旧编译产物/�
 id = "C-1216-659"
 do = "test/cases 的 native-check 源（如 test/cases/modules/tiles/*.cpp）被编进 install 却不在 BUILD_INFO_ROOTS：test-only 提交指纹不动、复用旧 install（C-645 读数旧红）。把被编进 install 的 test/cases 源纳入指纹；其余 test 仍不纳；自测；改全局指纹先报 DM。"
 done = "被编进 install 的 test/cases 源入指纹；test-only 改动触发重建；其余 test 不纳；自测。"
+
+[[card]]
+id = "C-1216-660"
+do = "camel-remote.ps1 L6471 PLAN_JOBS=8 硬上限：-Jobs 只能收不能超 8（含 reserved；GPU 段再减半 4），与 L2390-2394 reserved 不压、L6468 注释不符。改成 caller 的 -Jobs 是宽（reserved 不压）；自测+改 camel-remote 后的最小运行。"
+done = "reserved 按 caller -Jobs 到层（16 真 16）；预算只压 non-reserved；GPU 段宽度随之；注释一致；最小运行。"
