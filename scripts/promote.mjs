@@ -84,8 +84,7 @@
  *   --cleanup <command>     drops the remote run of {worktree}; used when a job ends abnormally
  *   --publish-command <c>   publishes {sha} to develop from {worktree}
  *   --publish-worktree <p>  the tree the publish runs in (default: mergeWorktree of the local settings)
- *   --tree-maker <command>  makes a missing tree ({repo}, {tree}, {sha}, {hooks}: '-NoHusky' for the
- *                           measuring tree, empty for the publish tree); the default is
+ *   --tree-maker <command>  makes a missing tree ({repo}, {tree}, {sha}); the default is
  *                           internal/tools/new-worktree.ps1, which copies the machine-local settings
  *                           file and installs the push hooks. A failure ends the job in phase 'tree'
  *   --remote <name>         default origin;  --develop <branch> default develop
@@ -180,7 +179,7 @@ const DEFAULT_COMPILE =
 const COMPILE_LOG = 'compile.log'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
-    'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
+    'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch'
 // What the record's `scope` says of a reading of the whole plan tree.
 const WHOLE_SCOPE = 'test/plans (the whole plan tree)'
 const DEFAULT_PUBLISH = 'git -C "{worktree}" push {remote} {sha}:refs/heads/{develop}'
@@ -559,7 +558,7 @@ async function multiBackendEntries(tree) {
  * second rule. Their other copies are named as not read, so a green reading cannot be mistaken for one
  * that read every copy.
  */
-async function layerBackends({ repo, tree, dir, tip, remote, develop }) {
+export async function layerBackends({ repo, tree, dir, tip, remote, develop }) {
     const selection = backendsToRead({ repo, tree, dir, tip, remote, develop })
     const multi = await multiBackendEntries(tree)
     const why = selection.why ?? (selection.list ? `default (${selection.text})` : 'all (the selection file names no limit)')
@@ -581,11 +580,12 @@ function fill(template, values) {
 /**
  * Makes a tree at `sha` through the tree-maker command and throws, naming what it said, when it did
  * not. A tree made by a bare `git worktree add` has no machine-local settings file and no push hooks;
- * the command exists so that "made" and "usable" are one step.
+ * the command exists so that "made" and "usable" are one step. Every tree gets the hooks: the layer and
+ * the compile push the measured commit to the build host from theirs, and that push is refused without them.
  */
-async function makeTree({ config, children, dir, repo, tree, sha, hooks, what }) {
+async function makeTree({ config, children, dir, repo, tree, sha, what }) {
     fs.mkdirSync(path.dirname(tree), { recursive: true })
-    const run = await children.run(fill(config.treeMaker, { repo, tree, sha, hooks: hooks ? '' : '-NoHusky' }), {
+    const run = await children.run(fill(config.treeMaker, { repo, tree, sha }), {
         label: 'tree',
         cwd: repo,
         limitSeconds: config.shortTimeout,
@@ -615,7 +615,7 @@ async function compileWithDebugInfo({ config, children, dir, repo, tree, tip }) 
     let answer
     try {
         if (!fs.existsSync(path.join(tree, '.git'))) {
-            await makeTree({ config, children, dir, repo, tree, sha: tip, hooks: false, what: 'compile' })
+            await makeTree({ config, children, dir, repo, tree, sha: tip, what: 'compile' })
         }
         git(tree, ['checkout', '--quiet', '--detach', '--force', tip])
         git(tree, ['clean', '-fdq'])
@@ -1089,7 +1089,7 @@ function listPlanTree(config, tree, values) {
  * list the same still changes the hash: a job that says "the same 456 plans" about a tree whose plans
  * were edited would otherwise be right about the names and wrong about the reading.
  */
-async function layerPlans(tree) {
+export async function layerPlans(tree) {
     const root = path.join(tree, 'test', 'plans')
     const list = []
     // A tree this script can measure without a plan tree is the fixture kind (the self-test's stub
@@ -1554,6 +1554,824 @@ function readLog(dir) {
     }
 }
 
+/**
+ * What a finished measurement says: checks that the reading is complete, compares it with the promotion
+ * before it, and writes the red table, the times and the record into the job's directory. It starts no
+ * layer and publishes nothing; `compiled(needed)` answers the compile with debug information, starting it
+ * when a publish needs one. Throws when the reading cannot be judged.
+ */
+export async function judgeAndRecord({ config, repo, tree, dir, tip, children, values, setPhase, reading, backendsRead, layerPlanList, layer, summaryFile, hostName, compiled }) {
+    // ---- the reading has to be complete
+    // A run that finished exits 0 (every case green or known) or 1 (some case red, or the
+    // checkout left a path behind): that is the plan runner's own exit code, and
+    // `camel-remote.ps1` passes it through. 11 is also a finished run: the plan run was green (or
+    // red on its own) and a check that decides came back red -- the reading is complete, and the
+    // check's row in `checks` says which one. Every other code means no complete reading:
+    // 2 nothing started, or the transcript is short of the count, or the transfer failed;
+    // 3 the host is short of disk; 4 the guard refused before anything ran; 5 the gpu watch
+    // read a news red; 6 the tree changed under the run; 7 the readings are there but the exit
+    // code was never obtained; a signal or a kill leaves no code at all.
+    const finished = layer.code === 0 || layer.code === 1 || layer.code === 11
+    const problems = []
+    if (!finished) {
+        problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0, 1 or 11, so this run was cut short or never ran`)
+    }
+    let rows = null
+    let readTier = null
+    let readBuild = null
+    try {
+        const read = readSummary(summaryFile)
+        rows = read.rows
+        readTier = read.tier
+        readBuild = read.build
+    } catch (error) {
+        problems.push(error.message)
+    }
+    // Which tier and which build: one pure list, so the question can be answered by a test with
+    // a hand-written document (scripts/promote.test.mjs) instead of by a layer run.
+    problems.push(...readingProblems({ file: summaryFile, rows, tier: readTier, build: readBuild }))
+    const reportsRef = config.reportsRef || tip
+    let previous = null
+    let previousError = null
+    try {
+        previous = previousPromotion(repo, reportsRef, config.reports, {
+            remote: config.remote,
+            log: (line) => appendLog(dir, line),
+            reading: reading.list ?? null,
+        })
+    } catch (error) {
+        previousError = error
+    }
+    // The comparison is made over the layers both readings hold. A reading may hold a layer the
+    // promotion before it did not (a layer run of `fast,slow` after one of `fast`): the cases of that
+    // layer were never measured, so calling their reds new would be comparing against a table that
+    // has no row for them -- they are a first reading of that layer. A reading that drops a layer is
+    // refused, because every case of the dropped layer would read as fixed without being measured.
+    const layers = rows && readTier && previous && previous.n > 0 ? layerChange(previous, readTier) : { refusal: null, kept: [], added: [] }
+    if (layers.refusal) problems.push(layers.refusal)
+    if (layers.added.length > 0) {
+        appendLog(
+            dir,
+            `[layer] promotion ${previous.n} read ${previous.tier} and this reading reads ${readTier}: ` +
+                `compared over ${layers.kept.join(', ')}; a red of the ${layers.added.join(', ')} layer is a first reading of it, not new`,
+        )
+    }
+    // Cases of the previous reading that this one does not hold but the plan tree still does
+    // (they left the layer), and cases found again under a new name.
+    const leftLayer = []
+    const renamedCases = []
+    // Cases the tree's own table declares removed, with the reason it gives: they are not absent
+    // from the reading, they are gone from the tree on purpose, and the reading is complete without
+    // them. Kept as `{ case, why }` so the record can say who left and why.
+    const declaredRemoved = []
+    // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
+    // reading adds (a first reading of it) from a red of a layer both readings held (new).
+    let inTree = new Map()
+    // The cases of the previous reading that this one lacks and nothing explains: a report, listed by name.
+    const absentCases = []
+    if (rows && previous?.cases) {
+        const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
+        // A case of one back end that this reading did not read is not missing from it: the list
+        // chose among the copies of an entry, and the copy it left out was read by the promotion that
+        // read every back end.
+        // The runner says which names are back end copies and which of them the list leaves out.
+        const runner = await import('../test/tools/run-tests.mjs')
+        runner.limitBackends(reading.list)
+        const unread = (key) => runner.backendCopyLeftOut(key.slice(key.lastIndexOf('.') + 1))
+        const absent = [...previous.cases]
+            .filter((key) => !present.has(key) && !unread(key))
+            .map((key) => key.replace('\t', '/'))
+            .sort()
+        // Three kinds of absence. A case the tree's moved-entries table maps to a name this
+        // reading holds was renamed or moved, not lost. A case (or its new name) that the plan tree
+        // still holds under another tier or kind left this layer: it is listed, not judged. Only a
+        // case the tree no longer has and nothing maps is gone.
+        //
+        // The table holds `<plan id>/<entry name>`, and a measured case of an entry that runs over
+        // back ends is `<plan id>/<entry name>.<back end>`: asking for the whole name asks with the
+        // back end still attached and always misses. The split is made on the runner's own back end
+        // vocabulary (`run_<name>` of test/vars.toml, the names it appends), never on the last dot:
+        // an entry name carries dots of its own (`editview.block_type_not_a_function`). A hit on the
+        // two-part name gets its back end put back, because the entry moved and its copies did not.
+        const moved = movedEntries(tree)
+        const removed = removedEntries(tree)
+        const movedTo = (name) => movedTarget(moved, name, runner.isBackEndName)
+        // The declaration is read before anything else: a name the tree says it removed is gone on
+        // purpose, whatever else the reading could call it.
+        const declaredRemovedNames = absent.filter((name) => removed.has(name))
+        for (const name of declaredRemovedNames) declaredRemoved.push({ case: name, why: removed.get(name) })
+        const undeclared = absent.filter((name) => !removed.has(name))
+        const lost = undeclared.filter((name) => {
+            const to = movedTo(name)
+            if (to && present.has(to.replace('/', '\t'))) {
+                renamedCases.push(`${name} -> ${to}`)
+                return false
+            }
+            return true
+        })
+        let gone = lost
+        let listingFailed = null
+        if (lost.length) {
+            try {
+                inTree = listPlanTree(config, tree, values)
+            } catch (error) {
+                // Without the listing nothing can be called "left the layer": the cases stay absent.
+                listingFailed = error.message
+            }
+            gone = lost.filter((name) => {
+                const where = [name, movedTo(name)].find((candidate) => candidate && inTree.has(candidate))
+                if (!where) return true
+                leftLayer.push({ case: name, now: where, tier: inTree.get(where) })
+                return false
+            })
+        }
+        if (leftLayer.length || renamedCases.length || declaredRemoved.length) {
+            appendLog(
+                dir,
+                `[absent] ${renamedCases.length} found under a new name, ${leftLayer.length} left this layer (still in the plan tree), ${declaredRemoved.length} removed by the tree's own declaration, ${gone.length} gone`,
+            )
+            for (const entry of leftLayer) appendLog(dir, `[absent] left the layer: ${entry.case}${entry.now === entry.case ? '' : ` (now ${entry.now})`}, tier ${entry.tier || '?'}`)
+            for (const entry of declaredRemoved) appendLog(dir, `[absent] removed by declaration: ${entry.case} -- ${entry.why || 'the table gives no reason'}`)
+        }
+        absent.length = 0
+        absent.push(...gone)
+        absentCases.push(...absent)
+        if (absent.length) {
+            appendLog(
+                dir,
+                `[absent] ${absent.length} case(s) of promotion ${previous.n}'s reading are absent from this one${listingFailed ? ` (${listingFailed}, so no case could be told to have left the layer)` : ''}`,
+            )
+            for (const name of absent) appendLog(dir, `[absent] missing: ${name}`)
+            // A reading already refused for being cut short names what it lacks, so the refusal says how much was lost.
+            if (problems.length) problems.push(`${absent.length} case(s) of promotion ${previous.n}'s reading are not in this one: ${absent.slice(0, 40).join(', ')}${absent.length > 40 ? `, and ${absent.length - 40} more` : ''}`)
+        }
+    }
+    if (problems.length) throw new Error(`no complete reading, nothing was recorded or published: ${problems.join('; ')}`)
+    if (previousError) throw previousError
+    fs.copyFileSync(summaryFile, path.join(dir, 'layer-summary.json'))
+
+    // ---- compare
+    setPhase('compare')
+    // The runner has already re-run every case that timed out (once, alone, at twice its
+    // limit) and its row carries the final verdict; a case that timed out twice is a fail row.
+    // The layer a case belongs to, from the reading's own rows: the runner writes the plan tier on
+    // every row it measured, so a red of a layer this reading adds is placed without a second
+    // reading of the tree. A row that does not say (an old summary) places nothing, and a red that
+    // cannot be placed is judged as new: a defect is named, not excused.
+    const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
+    const tierOfCase = (key) => tierOfRow.get(key) ?? null
+    // Only the layer's own rows are judged. The gpu observation is a second plan run, and its reds
+    // are compared by the run's own gate with `internal/tools/gpu-plans.exceptions.txt`; a red it
+    // names is known or news there, and it is neither here. Reading them here as well is what made
+    // one red arrive as two -- a case the layer measured counted once as a layer red and once as an
+    // observation -- and made the observation's list follow this host's cards rather than the code.
+    // A red of the previous table that the tree's moved-entries table renames is the same red under
+    // its new name: known, not new. Without this a rename turns an owned red into a new one, and the
+    // card that owns it has to be written again under the new name to let the promotion through.
+    const knownNames = new Set(previous.names)
+    // The previous table's reds under the names this tree gives them: a renamed red is looked for
+    // under its new name, so a rename that is read green is gone and one that is not read is the
+    // only kind left unread -- the old name is never read again, and kept as it was it would be
+    // carried as unread for good.
+    const baselineNames = new Set()
+    {
+        const renameRunner = await import('../test/tools/run-tests.mjs')
+        const movedAll = movedEntries(tree)
+        for (const key of previous.names) {
+            const to = movedTarget(movedAll, key.replace('\t', '/'), renameRunner.isBackEndName)
+            if (to) knownNames.add(to.replace('/', '\t'))
+            baselineNames.add(to ? to.replace('/', '\t') : key)
+        }
+    }
+    const judged = judgeReading(rows, {
+        known: knownNames,
+        added: layers.added,
+        tierOfCase,
+    })
+    const red = judged.red
+    const green = []
+    const stillRed = []
+    for (const row of rows.filter((one) => one.rerun)) {
+        const name = `${row.plan}/${row.test}`
+        if (row.red === false) green.push(name)
+        else {
+            stillRed.push({
+                case: name,
+                reason: row.timed_out === true ? 'timed out again at the doubled limit' : `the re-run ended ${row.status}`,
+            })
+        }
+    }
+// ---- a red the host ended: crashed, hung, or a bound that took a case mid-work ----------
+    // The layer's rows answer three questions, in the order they can be answered.
+    //
+    //   `crashed`      a signal ended the case. The child was taken away, which is a different
+    //                  answer from a case that ran and said something wrong: it is neither a
+    //                  timeout nor the host's width. The record names the case and the signal,
+    //                  and the red stands -- a crash is what this promotion is for.
+    //   `hung`         the bound ended it while it was doing nothing: the row carries the case's
+    //                  own CPU beside the wall it ran, and a case waiting on a lock, a peer or a
+    //                  poll spends almost none of its wall on CPU.
+    //   `load-induced` it spent most of its wall on CPU and the host took the rest -- the case
+    //                  was working and the window was slow. Not judged, not dispatched.
+    //   `unmeasured`   the host read no CPU for it: a null is not a zero, and a platform that
+    //                  cannot read CPU is not evidence about a case, so the record says it was
+    //                  unmeasured instead of choosing a side (`cpu_reason` says why).
+    //
+    // A timeout is answered twice over: by running the case again by itself at `--jobs 1` (when
+    // the caller named a command for it), and by the share its CPU is of the wall it ran. The
+    // re-run answers "was this window the problem"; the share answers "was it working at all". A
+    // case that passes alone is the window's whatever the share says.
+    const crashedRows = rows.filter((row) => row.status === 'fail' && deathOf(row))
+    const timeoutRows = rows.filter((row) => row.status === 'fail' && row.timed_out === true)
+    const crashed = []
+    const hung = []
+    const loadInducedList = []
+    const unmeasured = []
+    const rerunCases = []
+    const loadInduced = new Set()
+    const unmeasuredKeys = new Set()
+    // The share is the case's own CPU against the wall it ran: `child_ms` is that wall on the
+    // row (the child's, not the runner's wait), and `cpu_reason` says why there is no figure
+    // where there is none.
+    const shareOf = (row) => {
+        const cpu = typeof row.cpu_ms === 'number' ? row.cpu_ms : null
+        const wall = typeof row.child_ms === 'number' && row.child_ms > 0 ? row.child_ms : null
+        return cpu === null || wall === null ? null : { cpu_ms: cpu, wall_ms: wall, share: cpu / wall }
+    }
+    for (const row of crashedRows) {
+        const name = `${row.plan}/${row.test}`
+        crashed.push({ case: name, signal: deathOf(row) })
+        appendLog(
+            dir,
+            `[crashed] ${name}: a signal ended it (signal=${deathOf(row)}) -- a red of its own, not a timeout`,
+        )
+    }
+    const judgeTimeout = (row, how) => {
+        const key = KEY(row.plan, row.test)
+        const name = `${row.plan}/${row.test}`
+        const share = shareOf(row)
+        if (!share) {
+            unmeasured.push({
+                case: name,
+                reason: row.cpu_reason || 'the row carries no CPU figure and no wall to divide it by',
+                ...(how ? { after: how } : {}),
+            })
+            unmeasuredKeys.add(key)
+            appendLog(dir, `[timeout] ${name}: unmeasured (${row.cpu_reason || 'no CPU reading'}) -- neither red nor green`)
+            return
+        }
+        const pc = Math.round(share.share * 100)
+        if (share.share < HUNG_CPU_SHARE) {
+            hung.push({ case: name, cpu_ms: share.cpu_ms, wall_ms: share.wall_ms, share: Number(share.share.toFixed(4)) })
+            appendLog(
+                dir,
+                `[timeout] ${name}: hung -- ${Math.round(share.cpu_ms)} ms of CPU in ${Math.round(share.wall_ms)} ms ` +
+                    `(${pc}%), under the ${Math.round(HUNG_CPU_SHARE * 100)}% line`,
+            )
+            return
+        }
+        loadInduced.add(key)
+        loadInducedList.push({
+            case: name,
+            cpu_ms: share.cpu_ms,
+            wall_ms: share.wall_ms,
+            share: Number(share.share.toFixed(4)),
+            ...(how ? { after: how } : {}),
+        })
+        appendLog(
+            dir,
+            `[timeout] ${name}: load-induced -- ${Math.round(share.cpu_ms)} ms of CPU in ${Math.round(share.wall_ms)} ms ` +
+                `(${pc}%), over the ${Math.round(HUNG_CPU_SHARE * 100)}% line`,
+        )
+    }
+    for (const row of timeoutRows) {
+        const name = `${row.plan}/${row.test}`
+        if (!config.rerunAlone) {
+            judgeTimeout(row, null)
+            continue
+        }
+        // One case, alone, in the promotion's own tree: the answer to "is this window the
+        // problem" is the case itself, and it is taken before the share is read because a pass
+        // is the stronger reading.
+        const key = KEY(row.plan, row.test)
+        const startedAt = Date.now()
+        appendLog(dir, `[timeout] re-running ${name} alone at --jobs 1 (the bound ended it in the layer)`)
+        const ran = await children.run(fill(config.rerunAlone, { ...values, jobs: 1, entries: name }), {
+            label: 'rerun-alone',
+            cwd: tree,
+            limitSeconds: config.shortTimeout,
+        })
+        const file = ran.error ? null : fetchedSince(tree, 'summary.json', startedAt)
+        let got = null
+        let read = null
+        if (file) {
+            try {
+                read = readSummary(file)
+                got = read.rows.find((one) => KEY(one.plan, one.test) === key) || null
+            } catch {
+                got = null
+            }
+        }
+        const caseRecord = {
+            case: name,
+            rerun: got ? got.status : 'not run',
+            total: read ? read.total : null,
+            load: read && read.load ? read.load.sentence || null : null,
+            ...(read && read.load && read.load.comparable === false ? { load_comparable: false } : {}),
+        }
+        if (got && got.status === 'pass') {
+            loadInduced.add(key)
+            loadInducedList.push({ case: name, passed_alone: true, ...caseRecord })
+            rerunCases.push({ ...caseRecord, verdict: 'passed alone' })
+            appendLog(dir, `[timeout] ${name}: passed alone at --jobs 1 -- the window's, not a red`)
+            continue
+        }
+        // Still red alone: the share decides between a case that hung and a host that was slow.
+        const again = got ? `still red alone (${row.timed_out === true || (got.timed_out === true) ? 'the bound again' : got.status})` : 'no reading came back'
+        rerunCases.push({ ...caseRecord, verdict: again })
+        judgeTimeout(got || row, again)
+    }
+    let hostFate = null
+    if (crashed.length > 0 || hung.length > 0 || loadInducedList.length > 0 || unmeasured.length > 0) {
+        hostFate = {
+            judged_by: "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+            rule:
+                `crashed: a signal ended it. hung: timed out with cpu/wall < ${HUNG_CPU_SHARE}. ` +
+                `load-induced: timed out with cpu/wall >= ${HUNG_CPU_SHARE}, or passed once alone. ` +
+                `unmeasured: no CPU reading on this host -- neither red nor green.`,
+            hung_cpu_share: HUNG_CPU_SHARE,
+            // A crash in this shape is often the host's memory killing the child, and telling that
+            // from a crash in the code needs the memory the host had at that moment. The runner
+            // reports no such figure and this flow does not carry a new instrument for it (rule
+            // 17), so the absence is written where the figure would be, the way `cpu_reason`
+            // does it, instead of a number nobody measured.
+            memory_reason: 'absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow',
+            crashed,
+            hung,
+            load_induced: loadInducedList,
+            unmeasured,
+            ...(rerunCases.length > 0
+                ? { rerun: { rerun_by: 'the promotion: each timed-out case once, alone, at --jobs 1', jobs: 1, cases: rerunCases } }
+                : {}),
+        }
+        if (loadInducedList.length > 0) {
+            appendLog(
+                dir,
+                `[host-fate] ${loadInducedList.length} case(s) the window took, not reds of this reading: ` +
+                    loadInducedList.map((one) => one.case).join(', '),
+            )
+        }
+        if (unmeasured.length > 0) {
+            const sentence =
+                `[host-fate] ${unmeasured.length} case(s) the bound ended with no CPU reading on this host, so this ` +
+                `promotion does not judge them: ${unmeasured.map((one) => one.case).join(', ')} -- neither red nor green.`
+            appendLog(dir, sentence)
+            say(sentence)
+        }
+    }
+    // A card is what says a red is known, and a card is written in one place: the table in the
+    // reports directory, read from the tip this reading measures. Nothing else is asked -- not a
+    // list passed to the run, not a record an earlier run left behind -- so a red judged here is
+    // judged against the same rows every reader of the record can see.
+    // A red is known by the case it belongs to and the card that owns it, not by the back end the
+    // runner happened to read it with. An entry that declares back ends is one case per back end
+    // (`attempt.library.inline_opt.fvm`, `.jit`, `.nvm`, `.prl`), and one defect makes all of them
+    // red: a promotion that recorded it per back end would count one card as four new reds, and the
+    // three copies the previous reading did not hold would refuse the promotion. So the card of a
+    // named red is held for its whole case, and a red of any copy of that case is known by it. The
+    // widening stops at the case: a copy of a case no card names is still new, and a plan is never
+    // exempt as a plan -- the card has to exist and has to name this case.
+    //
+    // A red known only because the previous table lists it, with no card behind it, keeps comparing
+    // by its exact name: that table says a red, not who owns it. A card is the statement of who
+    // owns one, and the card table is where that statement is written.
+    //
+    // A back end is what the runner's own vocabulary says (`run_<name>` in test/vars.toml): the
+    // verdict tools are byte-identical at the tip by the check above, so this tool's runner is the
+    // one the layer ran with.
+    const caseRunner = await import('../test/tools/run-tests.mjs')
+    const cardRows = promotionCardRows(repo, tip, dir, config.reports)
+    const cardOfCase = cardsByCase(
+        cardsStanding(repo, cardRows, previous, config.reports, dir, caseRunner.isBackEndName),
+        caseRunner.isBackEndName,
+    )
+    // The reading's reds are the ones the code answers for. A case a signal ended and that
+    // passed once it was alone is not a red of this reading at all (the window was the answer):
+    // it goes neither to the card table nor to the red table the next promotion compares
+    // against, and the record has it by name, which is where a reader who wants to argue with
+    // that decision goes. A killed case that stayed red keeps its place in the table.
+    for (const key of [...loadInduced, ...unmeasuredKeys]) red.delete(key)
+    const found = judged.newReds.filter((key) => !loadInduced.has(key) && !unmeasuredKeys.has(key)).sort()
+    const { newReds, knownByCard } = knownByCardOf(found, cardOfCase, caseRunner.isBackEndName)
+    // A case a signal ended in this reading that the previous table did not hold under the class
+    // `signal` is a new crash: a red that changed from a failed assertion or exit code to a
+    // crash is a worse red under the same name, and a card that owns the name does not answer for
+    // the crash. A case the previous table already held as a signal stays a known crash.
+    const rowOfKey = new Map(rows.map((row) => [KEY(row.plan, row.test), row]))
+    const newCrashes = [...red]
+        .filter((key) => redClass(rowOfKey.get(key)).cls === 'signal' && !previous.signals.has(key))
+        .sort()
+    for (const row of knownByCard) appendLog(dir, `[card] ${row.case}: known by the card ${row.card} -- a copy of this case is registered with it, and one defect makes every back end of the case red`)
+    const firstRead = judged.firstRead.slice().sort()
+    // A red of the previous table this reading did not find gone: measured against every red it
+    // did. The gpu observation's rows are not in that table any more (they are its own gate's), and
+    // a table written before this rule held them without `parseRedTable` reading them as reds.
+    // Only a copy this reading read again and found green is vanished; a copy it did not read (a back
+    // end it was not asked for) is unread, listed by name and left out of the comparison; and a copy
+    // it read as not comparable is unjudgeable -- neither gone nor unread, because a third state is
+    // not a case that got fixed.
+    const { vanished, unread: unreadReds, unjudgeable } = splitBaselineReds(baselineNames, judged.red, rows)
+    const unreadSentence =
+        unreadReds.length === 0
+            ? null
+            : `baseline read ${previous.record?.backends?.read ?? 'unknown'}, this reading read ${reading.text}; ` +
+              `${unreadReds.length} red copies of the baseline were not read here and are not in the comparison`
+    if (unreadSentence) {
+        appendLog(dir, `[unread] ${unreadSentence}`)
+        for (const key of unreadReds) appendLog(dir, `[unread] ${key.split('\t').join('/')}`)
+    }
+    const count = (status) => rows.filter((row) => row.status === status).length
+    // A case excused as "not comparable" by this promotion and by the one before it is a red
+    // nobody judged, twice. It is re-read here by name, and when no comparable window can be
+    // found it is written into the record and said out loud: a publish that says nothing about
+    // it can no longer happen. It does not block the publish -- a window we could not find is
+    // not a red -- but it can no longer be silent, which is how one case stayed hidden for
+    // two promotions behind two "not comparable" labels.
+    let twice = { names: [], excusedIn: [], missing: false }
+    if (previous && previous.n > 0) {
+        try {
+            twice = twiceExcused(repo, reportsRef, config.reports, previous.n, config.remote, (line) => appendLog(dir, line))
+        } catch (error) {
+            appendLog(dir, `[not-judgeable] the excused names of the last two promotions could not be read: ${error.message}`)
+            twice = { names: [], excusedIn: [], missing: true }
+        }
+    }
+    const excusedHere = new Set(rows.filter((row) => row.status === 'notcomparable').map((row) => KEY(row.plan, row.test)))
+    const backlog = (twice.names || []).filter((row) => excusedHere.has(row.key))
+    let reread = null
+    if (backlog.length > 0) {
+        reread = { reread_by: config.reread ? 'a named re-read of these cases' : 'nothing: no --reread-command was given' }
+        if (config.reread) {
+            const entries = backlog.map((row) => `${row.plan}/${row.test}`).join(',')
+            const startedAt = Date.now()
+            appendLog(dir, `[not-judgeable] re-reading ${backlog.length} case(s) by name: ${backlog.map((row) => `${row.plan}/${row.test}`).join(', ')}`)
+            const ran = await children.run(fill(config.reread, { ...values, entries }), { label: 'reread', cwd: tree, limitSeconds: config.layerTimeout })
+            const file = ran.error ? null : fetchedSince(tree, 'summary.json', startedAt)
+            let readRows = []
+            if (file) {
+                try {
+                    readRows = readSummary(file).rows
+                } catch {
+                    readRows = []
+                }
+            }
+            const byKey = new Map(readRows.map((row) => [KEY(row.plan, row.test), row]))
+            const statuses = backlog.map((row) => {
+                const got = byKey.get(row.key)
+                const status = got ? got.status : 'not run'
+                return { plan: row.plan, test: row.test, status, comparable: status !== 'notcomparable' }
+            })
+            reread = {
+                reread_by: 'a named re-read of these cases',
+                exit: typeof ran.code === 'number' ? ran.code : null,
+                run: file ? path.basename(path.dirname(file)) : null,
+                comparable: statuses.some((row) => row.comparable),
+                statuses,
+            }
+            appendLog(
+                dir,
+                `[not-judgeable] re-read: ` +
+                    statuses.map((row) => `${row.plan}/${row.test} ${row.status}`).join(', ') +
+                    `${reread.run ? ` (run ${reread.run})` : ' (no summary came back)'}`,
+            )
+        }
+    }
+    const rereadJudged = new Set(
+        (reread && reread.statuses ? reread.statuses : []).filter((row) => row.comparable).map((row) => KEY(row.plan, row.test)),
+    )
+    const notJudged = backlog.filter((row) => !rereadJudged.has(row.key))
+    const notJudgedSentence =
+        notJudged.length === 0
+            ? null
+            : `[not-judgeable-twice] ${notJudged.length} case(s) excused as not comparable in promotions ` +
+              `${(twice.excusedIn || []).join(' and ')}, and no comparable window could read them here: ` +
+              `${notJudged.map((row) => `${row.plan}/${row.test}`).join(', ')} -- listed in the record, and not exempt a third time.`
+    if (notJudgedSentence) {
+        appendLog(dir, notJudgedSentence)
+        say(notJudgedSentence)
+    }
+    const readings = {
+        total: rows.length,
+        pass: count('pass'),
+        // The runner's own `fail:` of the [SUMMARY] line: the cases whose final verdict is
+        // `fail`. `red` is the rows of the red table, which also holds the verdicts the runner
+        // prints under their own names and leaves out the cases the host ended that passed alone,
+        // so the two numbers differ by those cases and neither stands in for the other. The
+        // `not_run` cases are not red: the red of their library is the run's own.
+        fail: count('fail'),
+        red: red.size,
+        not_run: count('notrun'),
+        skip: count('skip'),
+        known: count('xfail'),
+        // The cases the count above took in, named like the red table names them (plan, then case) and
+        // sorted: a red taken in as known is easy to forget, and a count alone cannot be asked who.
+        host: hostName,
+        known_names: rows.filter((row) => row.status === 'xfail').map((row) => `${row.plan} ${row.test}`).sort(),
+        // Apart from the semantic reds, by name: the cases a signal ended, which the layer
+        // counted as red and this promotion re-ran alone. `fail` stays the count of the reds the
+        // code answers for, so a reader of this record sees the same table the next promotion
+        // will compare against, and the difference is here rather than missing.
+        ...(hostFate
+            ? {
+                  crashed: crashed.length,
+                  hung: hung.length,
+                  load_induced: loadInducedList.length,
+                  unmeasured: unmeasured.length,
+              }
+            : {}),
+    }
+    const merges = previous.tip
+        ? (git(repo, ['log', '--merges', '--first-parent', '--format=%h %s', `${previous.tip}..${tip}`], { allowFailure: true }) || '')
+              .split('\n').filter(Boolean)
+        : []
+    const display = (key) => key.replace('\t', ' ')
+    const verdict =
+        newCrashes.length === 0
+            ? newReds.length === 0
+                ? 'no new red'
+                : 'new red'
+            : newReds.length === 0
+              ? 'new crash'
+              : 'new red and new crash'
+    // The number is develop's, not the reports directory's: the records of a promotion land above
+    // the tip they name and reach `integration` after it, so two promotions of one tip read the
+    // same table and took the same number. develop moves only when a promotion publishes, so its
+    // history -- the `promotion/<n>` tag every publish writes -- is where the last number is.
+    // scripts/lib/promotion-number.mjs reads it there, and the reports directory of the measured
+    // tip is the last resort for a checkout that carries no tag.
+    const numbering = nextPromotionNumber({
+        read: (args) => git(repo, args, { allowFailure: true }) ?? '',
+        remote: config.remote,
+        develop: config.develop,
+        tables: previous.numbered ?? previous.latest ?? previous.n,
+    })
+    const promotion = numbering.number
+    appendLog(
+        dir,
+        `[number] promotion ${promotion}: develop's tags ${numbering.from.tags}, ` +
+            `reports of the measured tip ${numbering.from.tables} (taken from ${numbering.source})`,
+    )
+    updateJob(dir, {
+        verdict,
+        promotion,
+        promotionNumber: numbering.from,
+        comparedWith: previous.table || 'nothing (no earlier promotion)',
+        baselineNote: previous.baselineNote ?? null,
+        newReds: newReds.map(display),
+        newCrashes: newCrashes.map(display),
+        turnedRedWithCard: knownByCard,
+        mergesInRange: merges,
+        // Travels to `publish`: a publish that would say nothing about cases excused twice is
+        // what this field exists to make impossible, on both publish paths.
+        notJudgeableTwice: notJudged.length
+            ? { count: notJudged.length, names: notJudged.map((row) => display(row.key)), sentence: notJudgedSentence }
+            : null,
+    })
+
+    // ---- records
+    setPhase('records')
+    const prefix = `${localDate()}-promotion-${promotion}`
+    const out = path.join(dir, 'reports')
+    fs.mkdirSync(out, { recursive: true })
+    const redsName = `${prefix}-reds.tsv`
+    const durationsName = `${prefix}-durations.tsv`
+    const recordName = `${prefix}.record.json`
+    fs.writeFileSync(
+        path.join(out, redsName),
+        redTableText(
+            rows,
+            red,
+            {
+                passed: loadInducedList.filter((one) => one.passed_alone).map((one) => one.case),
+                load_induced: loadInducedList.filter((one) => !one.passed_alone).map((one) => one.case),
+                unmeasured: unmeasured.map((one) => one.case),
+            },
+            unjudgeable,
+            unreadReds,
+        ),
+    )
+    const numeric = (value) => (typeof value === 'number' ? value : '')
+    fs.writeFileSync(
+        path.join(out, durationsName),
+        '# plan_id\tcase\tstatus\tchild_ms\tslot_ms\n' +
+            rows
+                .map((row) => [row.plan, row.test, row.status, numeric(row.child_ms), numeric(row.slot_ms)].join('\t'))
+                .sort()
+                .join('\n') + '\n',
+    )
+    // A red the newest promotion does not list keeps a publish from happening on its own. The owner's
+    // trade -- publish with the reds recorded -- is made by reading them first: a card in the table
+    // says which case a work item owns, and that is what lets the red through.
+    const unanswered = newReds
+    const wouldPublish = config.publish && newReds.length === 0 && newCrashes.length === 0
+    const compile = await compiled(wouldPublish)
+    const notCompiled = wouldPublish ? compileRefusal(config, compile) : null
+    const willPublish = wouldPublish && !notCompiled
+    for (const key of newCrashes) appendLog(dir, `[new-crash] ${display(key)}`)
+    for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
+    const developBefore = willPublish ? remoteDevelop(config, repo) : null
+    const unreadNote = typeof config.unread === 'string' && config.unread.trim() ? config.unread.trim() : null
+    const record = unreadNote
+        ? {
+              // The reading was measured and nobody read it: the owner asked for the tip to be
+              // published before the reading of the layer was read. The record then states what it
+              // can -- which promotion, which tip, which layer was run, and what it would have been
+              // compared with -- and carries the sentence verbatim. It states no counts: an unread
+              // reading has none, and four zeros would be a claim nobody made.
+              kind: 'promotion',
+              promotion,
+              tip,
+              tier: readTier,
+              reading_source: 'layer run',
+              scope: WHOLE_SCOPE,
+              measured_at: new Date().toISOString(),
+              unread: true,
+              unread_note: unreadNote,
+              comparison: { against: previous.table || 'nothing (no earlier promotion)', baseline_note: previous.baselineNote ?? null },
+          }
+        : {
+        kind: 'promotion',
+        promotion,
+        tip,
+        tier: readTier,
+        reading_source: 'layer run',
+        scope: WHOLE_SCOPE,
+          // Which back ends this reading read, and why: ll when the layer holds entries that
+          // declare more than one (every copy of them is read), else the selection's answer. A row
+          // that said only the totals would let a reading on fvm alone and a reading on every back
+          // end look the same to the next person comparing the two.
+          backends: backendsRead,
+          // The same list, count and digest the job records, so the record on the records branch and
+          // the job's own account of the reading cannot say different things about what was read.
+          plans: layerPlanList,            jobs: config.jobs,
+        measured_at: new Date().toISOString(),
+        readings,
+        comparison: {
+            against: previous.table || 'nothing (no earlier promotion)',
+            baseline_note: previous.baselineNote ?? null,
+            new_reds: newReds.length,
+            // Apart from `new_reds`, because a card does not answer for it: the cases a signal ended
+            // that the baseline did not hold as a signal.
+            new_crashes: newCrashes.length,
+            new_crash_names: newCrashes.map(display),
+            // The cases nobody judged twice: not reds (a window that cannot be found is not a
+            // red), but not silent either. A third exemption has to be said, and this count is
+            // what the next promotion reads first.
+            not_judged_twice: notJudged.length,
+            // The same rule the push applies to a merge: a new red is a red a lane owns and has
+            // named, not automatically a refusal. The names travel with the count so the record
+            // checker refuses exactly the reds nobody answered for, and can say which and where.
+            attributed_reds: newReds.length - unanswered.length,
+            unattributed_reds: unanswered.map(display),
+            vanished_reds: vanished.length,
+            // The baseline's reds whose copy this reading did not read: counted and named here, and in
+            // neither `vanished_reds` nor `new_reds`.
+            unread_reds: unreadReds.length,
+            // Always present, so a reader that asks for the key finds an empty list and no note, not a
+            // missing field.
+            unread_red_names: unreadReds.map(display),
+            unread_note: unreadSentence || null,
+            // The baseline's reds whose copy this reading read as not comparable: named here and in
+            // neither `vanished_reds` nor `unread_reds` -- a third state is not a case that got
+            // fixed -- and not in `new_reds` either, since nothing this promotion did made them.
+            // The red table keeps their row, marked with the runner's own word for that verdict.
+            unjudgeable_reds: unjudgeable.length,
+            unjudgeable_red_names: unjudgeable.map(display),
+            // The reds this reading found whose case a card already owns, with that card: neither
+            // known by this table (it did not hold that exact name) nor new (the defect is
+            // answered for).
+            known_by_card: knownByCard,
+            // The same rows seen from the other side: a red this reading found that the previous red table did
+            // not hold, under a card that owns its case. Not counted in `new_reds` (the card answers for
+            // it), but a case that was green in between and red again is a regression on the record, so it
+            // is named here. Always present; empty when there is none.
+            turned_red_with_card: knownByCard,
+            red_names_file: `${config.reports}/${redsName}`,
+            // What this reading measured that the one before it did not. A layer added is a first
+            // reading of it: its reds are named, and they are neither known (nothing measured them
+            // before) nor new (nothing made them so in this promotion).
+            ...(layers.added.length > 0
+                ? {
+                      tier_previous: previous.tier,
+                      tier_this_reading: readTier,
+                      layers_compared: layers.kept,
+                      layers_added: layers.added,
+                  }
+                : {}),
+            // The first readings themselves are written whenever there are any: a red of a layer
+            // this reading adds appears in neither count, and a red the record silently dropped is
+            // what the next comparison would read as known.
+            ...(firstRead.length > 0 ? { first_read_reds: firstRead.length, first_read_names: firstRead.map(display) } : {}),
+        },
+        // Read from the plan runner's rows. The promotion re-ran no plan: the timeout cases it
+        // re-ran alone, one at a time, are in `host_fate` below.
+        timeouts_rerun: {
+            rerun_by: 'the plan runner: each timed-out case once, alone, at twice its limit',
+            promotion_reran_plans: false,
+            count: green.length + stillRed.length,
+            run_alone: true,
+            limit_factor: 2,
+            green,
+            still_red_not_timeout: stillRed,
+        },
+        // What the host answered for: the cases a signal ended (crashes, which stand), the ones
+        // the bound ended while they were working (the window's, not judged) and the ones with
+        // no CPU reading at all (neither). Absent when the layer had none of the three, so a
+        // record that says nothing about it means exactly that.
+        ...(hostFate ? { host_fate: hostFate } : {}),
+        ...(absentCases.length ? { missing_cases: absentCases } : {}),
+        // The cases excused twice and still not judged here, with what was tried: a re-read that
+        // found a comparable window (and what it said), or the fact that no window was found.
+        // Absent when nothing was excused twice, so a record that says nothing about it means
+        // exactly that: nothing to say.
+        ...(notJudged.length
+            ? {
+                  not_judgeable_twice: {
+                      count: notJudged.length,
+                      names: notJudged.map((row) => display(row.key)),
+                      excused_in: twice.excusedIn || [],
+                      reread: reread || { reread_by: 'nothing: no comparable window was sought' },
+                      sentence: notJudgedSentence,
+                  },
+              }
+            : {}),
+        ...(renamedCases.length ? { renamed_cases: renamedCases } : {}),
+        ...(leftLayer.length ? { left_this_layer_cases: leftLayer } : {}),
+        ...(declaredRemoved.length ? { declared_removed_cases: declaredRemoved } : {}),
+        ...(compile ? { compile } : {}),
+        red_table: `${config.reports}/${redsName}`,
+        red_table_rows: red.size,
+        // The path inside the record branch, and the branch that carries it: the times are not in
+        // the tree, so a path alone would point at nothing after the publish. `durations_file`
+        // names a path that is inside the record branch, not a file of the measured tree.
+        durations_file: `${config.reports}/${durationsName}`,
+        durations_on: `record/promotion-${promotion}-${tip.slice(0, 12)}`,
+        next_promotion_compares_against: `${config.reports}/${redsName}`,
+        ...(newReds.length ? { new_red_names: newReds.map(display), merges_in_range: merges } : {}),
+        ...(willPublish
+            ? publishRecordFields({
+                  config,
+                  tip,
+                  developBefore,
+                  cardsReadAt: tip,
+                  cardJudgement: { read_at: tip, known_by_card: knownByCard, unowned: newReds.map(display) },
+                  publishedBy: 'promote.mjs start --publish, after the measurement',
+              })
+            : {}),
+    }
+    fs.writeFileSync(path.join(out, recordName), JSON.stringify(record, null, 2) + '\n')
+    updateJob(dir, { files: [redsName, durationsName, recordName].map((name) => path.join(out, name)) })
+    recordStep(dir, 'records', {
+        plans: layerPlanList,
+        promotion,
+        red_table_rows: red.size,
+        files: [redsName, durationsName, recordName],
+    })
+    appendLog(
+        dir,
+        unreadNote
+            ? `[records] ${prefix}: unread (${unreadNote}); ${red.size} red, ${newReds.length} new -- no counts written`
+            : `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${newCrashes.length} new crash` +
+                  `${
+                      firstRead.length > 0
+                          ? `, ${firstRead.length} first read of ${layers.added.join(', ')} layer`
+                          : ''
+                  }` +
+                  `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
+    )
+    if (absentCases.length > 0) {
+        // The line the release page quotes: the cases the previous reading had and this one lacks,
+        // by name, so the next reader sees them without opening the record.
+        appendLog(dir, `[records] missing from this reading, by name: ${absentCases.join(', ')}`)
+    }
+    if (readings.known_names.length > 0) appendLog(dir, knownNamesLine(readings.known_names))
+    if (knownByCard.length > 0) {
+        appendLog(dir, `[records] ${knownByCard.length} red(s) turned red this reading under an existing card: ${knownByCard.map((row) => `${row.case} (${row.card})`).join(", ")}`)
+    }
+    for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (nothing before promotion ${previous.n} measured it by name)`)
+    return {
+        verdict,
+        wouldPublish,
+        willPublish,
+        notCompiled,
+        developBefore,
+        promotion,
+        out,
+        files: [redsName, durationsName, recordName],
+        blocked: unanswered.length > 0 || newCrashes.length > 0,
+    }
+}
+
 async function runWorker(flags) {
     const root = path.join(path.resolve(flags['state-dir']), 'promotion')
     const id = flags.job
@@ -1658,7 +2476,7 @@ async function runWorker(flags) {
         // ---- tree
         if (!fs.existsSync(path.join(tree, '.git'))) {
             setPhase('tree')
-            await makeTree({ config, children, dir, repo, tree, sha: tip, hooks: false, what: 'measuring' })
+            await makeTree({ config, children, dir, repo, tree, sha: tip, what: 'measuring' })
         }
 
         // ---- measure
@@ -1768,804 +2586,8 @@ async function runWorker(flags) {
             `[plans] ${layerPlanList.count} plan file(s) in the whole fast layer${layerPlanCount === null ? ', not compared with a run this job started' : countMatchesRun ? `, the run printed ${layerPlanCount}` : `, but the run printed ${layerPlanCount}`}`,
         )
 
-        // ---- the reading has to be complete
-        // A run that finished exits 0 (every case green or known) or 1 (some case red, or the
-        // checkout left a path behind): that is the plan runner's own exit code, and
-        // `camel-remote.ps1` passes it through. 11 is also a finished run: the plan run was green (or
-        // red on its own) and a check that decides came back red -- the reading is complete, and the
-        // check's row in `checks` says which one. Every other code means no complete reading:
-        // 2 nothing started, or the transcript is short of the count, or the transfer failed;
-        // 3 the host is short of disk; 4 the guard refused before anything ran; 5 the gpu watch
-        // read a news red; 6 the tree changed under the run; 7 the readings are there but the exit
-        // code was never obtained; a signal or a kill leaves no code at all.
-        const finished = layer.code === 0 || layer.code === 1 || layer.code === 11
-        const problems = []
-        if (!finished) {
-            problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0, 1 or 11, so this run was cut short or never ran`)
-        }
-        let rows = null
-        let readTier = null
-        let readBuild = null
-        try {
-            const read = readSummary(summaryFile)
-            rows = read.rows
-            readTier = read.tier
-            readBuild = read.build
-        } catch (error) {
-            problems.push(error.message)
-        }
-        // Which tier and which build: one pure list, so the question can be answered by a test with
-        // a hand-written document (scripts/promote.test.mjs) instead of by a layer run.
-        problems.push(...readingProblems({ file: summaryFile, rows, tier: readTier, build: readBuild }))
-        const reportsRef = config.reportsRef || tip
-        let previous = null
-        let previousError = null
-        try {
-            previous = previousPromotion(repo, reportsRef, config.reports, {
-                remote: config.remote,
-                log: (line) => appendLog(dir, line),
-                reading: reading.list ?? null,
-            })
-        } catch (error) {
-            previousError = error
-        }
-        // The comparison is made over the layers both readings hold. A reading may hold a layer the
-        // promotion before it did not (a layer run of `fast,slow` after one of `fast`): the cases of that
-        // layer were never measured, so calling their reds new would be comparing against a table that
-        // has no row for them -- they are a first reading of that layer. A reading that drops a layer is
-        // refused, because every case of the dropped layer would read as fixed without being measured.
-        const layers = rows && readTier && previous && previous.n > 0 ? layerChange(previous, readTier) : { refusal: null, kept: [], added: [] }
-        if (layers.refusal) problems.push(layers.refusal)
-        if (layers.added.length > 0) {
-            appendLog(
-                dir,
-                `[layer] promotion ${previous.n} read ${previous.tier} and this reading reads ${readTier}: ` +
-                    `compared over ${layers.kept.join(', ')}; a red of the ${layers.added.join(', ')} layer is a first reading of it, not new`,
-            )
-        }
-        // Cases of the previous reading that this one does not hold but the plan tree still does
-        // (they left the layer), and cases found again under a new name.
-        const leftLayer = []
-        const renamedCases = []
-        // Cases the tree's own table declares removed, with the reason it gives: they are not absent
-        // from the reading, they are gone from the tree on purpose, and the reading is complete without
-        // them. Kept as `{ case, why }` so the record can say who left and why.
-        const declaredRemoved = []
-        // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
-        // reading adds (a first reading of it) from a red of a layer both readings held (new).
-        let inTree = new Map()
-        // The cases of the previous reading that this one lacks and nothing explains: a report, listed by name.
-        const absentCases = []
-        if (rows && previous?.cases) {
-            const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
-            // A case of one back end that this reading did not read is not missing from it: the list
-            // chose among the copies of an entry, and the copy it left out was read by the promotion that
-            // read every back end.
-            // The runner says which names are back end copies and which of them the list leaves out.
-            const runner = await import('../test/tools/run-tests.mjs')
-            runner.limitBackends(reading.list)
-            const unread = (key) => runner.backendCopyLeftOut(key.slice(key.lastIndexOf('.') + 1))
-            const absent = [...previous.cases]
-                .filter((key) => !present.has(key) && !unread(key))
-                .map((key) => key.replace('\t', '/'))
-                .sort()
-            // Three kinds of absence. A case the tree's moved-entries table maps to a name this
-            // reading holds was renamed or moved, not lost. A case (or its new name) that the plan tree
-            // still holds under another tier or kind left this layer: it is listed, not judged. Only a
-            // case the tree no longer has and nothing maps is gone.
-            //
-            // The table holds `<plan id>/<entry name>`, and a measured case of an entry that runs over
-            // back ends is `<plan id>/<entry name>.<back end>`: asking for the whole name asks with the
-            // back end still attached and always misses. The split is made on the runner's own back end
-            // vocabulary (`run_<name>` of test/vars.toml, the names it appends), never on the last dot:
-            // an entry name carries dots of its own (`editview.block_type_not_a_function`). A hit on the
-            // two-part name gets its back end put back, because the entry moved and its copies did not.
-            const moved = movedEntries(tree)
-            const removed = removedEntries(tree)
-            const movedTo = (name) => movedTarget(moved, name, runner.isBackEndName)
-            // The declaration is read before anything else: a name the tree says it removed is gone on
-            // purpose, whatever else the reading could call it.
-            const declaredRemovedNames = absent.filter((name) => removed.has(name))
-            for (const name of declaredRemovedNames) declaredRemoved.push({ case: name, why: removed.get(name) })
-            const undeclared = absent.filter((name) => !removed.has(name))
-            const lost = undeclared.filter((name) => {
-                const to = movedTo(name)
-                if (to && present.has(to.replace('/', '\t'))) {
-                    renamedCases.push(`${name} -> ${to}`)
-                    return false
-                }
-                return true
-            })
-            let gone = lost
-            let listingFailed = null
-            if (lost.length) {
-                try {
-                    inTree = listPlanTree(config, tree, values)
-                } catch (error) {
-                    // Without the listing nothing can be called "left the layer": the cases stay absent.
-                    listingFailed = error.message
-                }
-                gone = lost.filter((name) => {
-                    const where = [name, movedTo(name)].find((candidate) => candidate && inTree.has(candidate))
-                    if (!where) return true
-                    leftLayer.push({ case: name, now: where, tier: inTree.get(where) })
-                    return false
-                })
-            }
-            if (leftLayer.length || renamedCases.length || declaredRemoved.length) {
-                appendLog(
-                    dir,
-                    `[absent] ${renamedCases.length} found under a new name, ${leftLayer.length} left this layer (still in the plan tree), ${declaredRemoved.length} removed by the tree's own declaration, ${gone.length} gone`,
-                )
-                for (const entry of leftLayer) appendLog(dir, `[absent] left the layer: ${entry.case}${entry.now === entry.case ? '' : ` (now ${entry.now})`}, tier ${entry.tier || '?'}`)
-                for (const entry of declaredRemoved) appendLog(dir, `[absent] removed by declaration: ${entry.case} -- ${entry.why || 'the table gives no reason'}`)
-            }
-            absent.length = 0
-            absent.push(...gone)
-            absentCases.push(...absent)
-            if (absent.length) {
-                appendLog(
-                    dir,
-                    `[absent] ${absent.length} case(s) of promotion ${previous.n}'s reading are absent from this one${listingFailed ? ` (${listingFailed}, so no case could be told to have left the layer)` : ''}`,
-                )
-                for (const name of absent) appendLog(dir, `[absent] missing: ${name}`)
-                // A reading already refused for being cut short names what it lacks, so the refusal says how much was lost.
-                if (problems.length) problems.push(`${absent.length} case(s) of promotion ${previous.n}'s reading are not in this one: ${absent.slice(0, 40).join(', ')}${absent.length > 40 ? `, and ${absent.length - 40} more` : ''}`)
-            }
-        }
-        if (problems.length) throw new Error(`no complete reading, nothing was recorded or published: ${problems.join('; ')}`)
-        if (previousError) throw previousError
-        fs.copyFileSync(summaryFile, path.join(dir, 'layer-summary.json'))
-
-        // ---- compare
-        setPhase('compare')
-        // The runner has already re-run every case that timed out (once, alone, at twice its
-        // limit) and its row carries the final verdict; a case that timed out twice is a fail row.
-        // The layer a case belongs to, from the reading's own rows: the runner writes the plan tier on
-        // every row it measured, so a red of a layer this reading adds is placed without a second
-        // reading of the tree. A row that does not say (an old summary) places nothing, and a red that
-        // cannot be placed is judged as new: a defect is named, not excused.
-        const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
-        const tierOfCase = (key) => tierOfRow.get(key) ?? null
-        // Only the layer's own rows are judged. The gpu observation is a second plan run, and its reds
-        // are compared by the run's own gate with `internal/tools/gpu-plans.exceptions.txt`; a red it
-        // names is known or news there, and it is neither here. Reading them here as well is what made
-        // one red arrive as two -- a case the layer measured counted once as a layer red and once as an
-        // observation -- and made the observation's list follow this host's cards rather than the code.
-        // A red of the previous table that the tree's moved-entries table renames is the same red under
-        // its new name: known, not new. Without this a rename turns an owned red into a new one, and the
-        // card that owns it has to be written again under the new name to let the promotion through.
-        const knownNames = new Set(previous.names)
-        // The previous table's reds under the names this tree gives them: a renamed red is looked for
-        // under its new name, so a rename that is read green is gone and one that is not read is the
-        // only kind left unread -- the old name is never read again, and kept as it was it would be
-        // carried as unread for good.
-        const baselineNames = new Set()
-        {
-            const renameRunner = await import('../test/tools/run-tests.mjs')
-            const movedAll = movedEntries(tree)
-            for (const key of previous.names) {
-                const to = movedTarget(movedAll, key.replace('\t', '/'), renameRunner.isBackEndName)
-                if (to) knownNames.add(to.replace('/', '\t'))
-                baselineNames.add(to ? to.replace('/', '\t') : key)
-            }
-        }
-        const judged = judgeReading(rows, {
-            known: knownNames,
-            added: layers.added,
-            tierOfCase,
-        })
-        const red = judged.red
-        const green = []
-        const stillRed = []
-        for (const row of rows.filter((one) => one.rerun)) {
-            const name = `${row.plan}/${row.test}`
-            if (row.red === false) green.push(name)
-            else {
-                stillRed.push({
-                    case: name,
-                    reason: row.timed_out === true ? 'timed out again at the doubled limit' : `the re-run ended ${row.status}`,
-                })
-            }
-        }
-// ---- a red the host ended: crashed, hung, or a bound that took a case mid-work ----------
-        // The layer's rows answer three questions, in the order they can be answered.
-        //
-        //   `crashed`      a signal ended the case. The child was taken away, which is a different
-        //                  answer from a case that ran and said something wrong: it is neither a
-        //                  timeout nor the host's width. The record names the case and the signal,
-        //                  and the red stands -- a crash is what this promotion is for.
-        //   `hung`         the bound ended it while it was doing nothing: the row carries the case's
-        //                  own CPU beside the wall it ran, and a case waiting on a lock, a peer or a
-        //                  poll spends almost none of its wall on CPU.
-        //   `load-induced` it spent most of its wall on CPU and the host took the rest -- the case
-        //                  was working and the window was slow. Not judged, not dispatched.
-        //   `unmeasured`   the host read no CPU for it: a null is not a zero, and a platform that
-        //                  cannot read CPU is not evidence about a case, so the record says it was
-        //                  unmeasured instead of choosing a side (`cpu_reason` says why).
-        //
-        // A timeout is answered twice over: by running the case again by itself at `--jobs 1` (when
-        // the caller named a command for it), and by the share its CPU is of the wall it ran. The
-        // re-run answers "was this window the problem"; the share answers "was it working at all". A
-        // case that passes alone is the window's whatever the share says.
-        const crashedRows = rows.filter((row) => row.status === 'fail' && deathOf(row))
-        const timeoutRows = rows.filter((row) => row.status === 'fail' && row.timed_out === true)
-        const crashed = []
-        const hung = []
-        const loadInducedList = []
-        const unmeasured = []
-        const rerunCases = []
-        const loadInduced = new Set()
-        const unmeasuredKeys = new Set()
-        // The share is the case's own CPU against the wall it ran: `child_ms` is that wall on the
-        // row (the child's, not the runner's wait), and `cpu_reason` says why there is no figure
-        // where there is none.
-        const shareOf = (row) => {
-            const cpu = typeof row.cpu_ms === 'number' ? row.cpu_ms : null
-            const wall = typeof row.child_ms === 'number' && row.child_ms > 0 ? row.child_ms : null
-            return cpu === null || wall === null ? null : { cpu_ms: cpu, wall_ms: wall, share: cpu / wall }
-        }
-        for (const row of crashedRows) {
-            const name = `${row.plan}/${row.test}`
-            crashed.push({ case: name, signal: deathOf(row) })
-            appendLog(
-                dir,
-                `[crashed] ${name}: a signal ended it (signal=${deathOf(row)}) -- a red of its own, not a timeout`,
-            )
-        }
-        const judgeTimeout = (row, how) => {
-            const key = KEY(row.plan, row.test)
-            const name = `${row.plan}/${row.test}`
-            const share = shareOf(row)
-            if (!share) {
-                unmeasured.push({
-                    case: name,
-                    reason: row.cpu_reason || 'the row carries no CPU figure and no wall to divide it by',
-                    ...(how ? { after: how } : {}),
-                })
-                unmeasuredKeys.add(key)
-                appendLog(dir, `[timeout] ${name}: unmeasured (${row.cpu_reason || 'no CPU reading'}) -- neither red nor green`)
-                return
-            }
-            const pc = Math.round(share.share * 100)
-            if (share.share < HUNG_CPU_SHARE) {
-                hung.push({ case: name, cpu_ms: share.cpu_ms, wall_ms: share.wall_ms, share: Number(share.share.toFixed(4)) })
-                appendLog(
-                    dir,
-                    `[timeout] ${name}: hung -- ${Math.round(share.cpu_ms)} ms of CPU in ${Math.round(share.wall_ms)} ms ` +
-                        `(${pc}%), under the ${Math.round(HUNG_CPU_SHARE * 100)}% line`,
-                )
-                return
-            }
-            loadInduced.add(key)
-            loadInducedList.push({
-                case: name,
-                cpu_ms: share.cpu_ms,
-                wall_ms: share.wall_ms,
-                share: Number(share.share.toFixed(4)),
-                ...(how ? { after: how } : {}),
-            })
-            appendLog(
-                dir,
-                `[timeout] ${name}: load-induced -- ${Math.round(share.cpu_ms)} ms of CPU in ${Math.round(share.wall_ms)} ms ` +
-                    `(${pc}%), over the ${Math.round(HUNG_CPU_SHARE * 100)}% line`,
-            )
-        }
-        for (const row of timeoutRows) {
-            const name = `${row.plan}/${row.test}`
-            if (!config.rerunAlone) {
-                judgeTimeout(row, null)
-                continue
-            }
-            // One case, alone, in the promotion's own tree: the answer to "is this window the
-            // problem" is the case itself, and it is taken before the share is read because a pass
-            // is the stronger reading.
-            const key = KEY(row.plan, row.test)
-            const startedAt = Date.now()
-            appendLog(dir, `[timeout] re-running ${name} alone at --jobs 1 (the bound ended it in the layer)`)
-            const ran = await children.run(fill(config.rerunAlone, { ...values, jobs: 1, entries: name }), {
-                label: 'rerun-alone',
-                cwd: tree,
-                limitSeconds: config.shortTimeout,
-            })
-            const file = ran.error ? null : fetchedSince(tree, 'summary.json', startedAt)
-            let got = null
-            let read = null
-            if (file) {
-                try {
-                    read = readSummary(file)
-                    got = read.rows.find((one) => KEY(one.plan, one.test) === key) || null
-                } catch {
-                    got = null
-                }
-            }
-            const caseRecord = {
-                case: name,
-                rerun: got ? got.status : 'not run',
-                total: read ? read.total : null,
-                load: read && read.load ? read.load.sentence || null : null,
-                ...(read && read.load && read.load.comparable === false ? { load_comparable: false } : {}),
-            }
-            if (got && got.status === 'pass') {
-                loadInduced.add(key)
-                loadInducedList.push({ case: name, passed_alone: true, ...caseRecord })
-                rerunCases.push({ ...caseRecord, verdict: 'passed alone' })
-                appendLog(dir, `[timeout] ${name}: passed alone at --jobs 1 -- the window's, not a red`)
-                continue
-            }
-            // Still red alone: the share decides between a case that hung and a host that was slow.
-            const again = got ? `still red alone (${row.timed_out === true || (got.timed_out === true) ? 'the bound again' : got.status})` : 'no reading came back'
-            rerunCases.push({ ...caseRecord, verdict: again })
-            judgeTimeout(got || row, again)
-        }
-        let hostFate = null
-        if (crashed.length > 0 || hung.length > 0 || loadInducedList.length > 0 || unmeasured.length > 0) {
-            hostFate = {
-                judged_by: "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-                rule:
-                    `crashed: a signal ended it. hung: timed out with cpu/wall < ${HUNG_CPU_SHARE}. ` +
-                    `load-induced: timed out with cpu/wall >= ${HUNG_CPU_SHARE}, or passed once alone. ` +
-                    `unmeasured: no CPU reading on this host -- neither red nor green.`,
-                hung_cpu_share: HUNG_CPU_SHARE,
-                // A crash in this shape is often the host's memory killing the child, and telling that
-                // from a crash in the code needs the memory the host had at that moment. The runner
-                // reports no such figure and this flow does not carry a new instrument for it (rule
-                // 17), so the absence is written where the figure would be, the way `cpu_reason`
-                // does it, instead of a number nobody measured.
-                memory_reason: 'absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow',
-                crashed,
-                hung,
-                load_induced: loadInducedList,
-                unmeasured,
-                ...(rerunCases.length > 0
-                    ? { rerun: { rerun_by: 'the promotion: each timed-out case once, alone, at --jobs 1', jobs: 1, cases: rerunCases } }
-                    : {}),
-            }
-            if (loadInducedList.length > 0) {
-                appendLog(
-                    dir,
-                    `[host-fate] ${loadInducedList.length} case(s) the window took, not reds of this reading: ` +
-                        loadInducedList.map((one) => one.case).join(', '),
-                )
-            }
-            if (unmeasured.length > 0) {
-                const sentence =
-                    `[host-fate] ${unmeasured.length} case(s) the bound ended with no CPU reading on this host, so this ` +
-                    `promotion does not judge them: ${unmeasured.map((one) => one.case).join(', ')} -- neither red nor green.`
-                appendLog(dir, sentence)
-                say(sentence)
-            }
-        }
-        // A card is what says a red is known, and a card is written in one place: the table in the
-        // reports directory, read from the tip this reading measures. Nothing else is asked -- not a
-        // list passed to the run, not a record an earlier run left behind -- so a red judged here is
-        // judged against the same rows every reader of the record can see.
-        // A red is known by the case it belongs to and the card that owns it, not by the back end the
-        // runner happened to read it with. An entry that declares back ends is one case per back end
-        // (`attempt.library.inline_opt.fvm`, `.jit`, `.nvm`, `.prl`), and one defect makes all of them
-        // red: a promotion that recorded it per back end would count one card as four new reds, and the
-        // three copies the previous reading did not hold would refuse the promotion. So the card of a
-        // named red is held for its whole case, and a red of any copy of that case is known by it. The
-        // widening stops at the case: a copy of a case no card names is still new, and a plan is never
-        // exempt as a plan -- the card has to exist and has to name this case.
-        //
-        // A red known only because the previous table lists it, with no card behind it, keeps comparing
-        // by its exact name: that table says a red, not who owns it. A card is the statement of who
-        // owns one, and the card table is where that statement is written.
-        //
-        // A back end is what the runner's own vocabulary says (`run_<name>` in test/vars.toml): the
-        // verdict tools are byte-identical at the tip by the check above, so this tool's runner is the
-        // one the layer ran with.
-        const caseRunner = await import('../test/tools/run-tests.mjs')
-        const cardRows = promotionCardRows(repo, tip, dir, config.reports)
-        const cardOfCase = cardsByCase(
-            cardsStanding(repo, cardRows, previous, config.reports, dir, caseRunner.isBackEndName),
-            caseRunner.isBackEndName,
-        )
-        // The reading's reds are the ones the code answers for. A case a signal ended and that
-        // passed once it was alone is not a red of this reading at all (the window was the answer):
-        // it goes neither to the card table nor to the red table the next promotion compares
-        // against, and the record has it by name, which is where a reader who wants to argue with
-        // that decision goes. A killed case that stayed red keeps its place in the table.
-        for (const key of [...loadInduced, ...unmeasuredKeys]) red.delete(key)
-        const found = judged.newReds.filter((key) => !loadInduced.has(key) && !unmeasuredKeys.has(key)).sort()
-        const { newReds, knownByCard } = knownByCardOf(found, cardOfCase, caseRunner.isBackEndName)
-        // A case a signal ended in this reading that the previous table did not hold under the class
-        // `signal` is a new crash: a red that changed from a failed assertion or exit code to a
-        // crash is a worse red under the same name, and a card that owns the name does not answer for
-        // the crash. A case the previous table already held as a signal stays a known crash.
-        const rowOfKey = new Map(rows.map((row) => [KEY(row.plan, row.test), row]))
-        const newCrashes = [...red]
-            .filter((key) => redClass(rowOfKey.get(key)).cls === 'signal' && !previous.signals.has(key))
-            .sort()
-        for (const row of knownByCard) appendLog(dir, `[card] ${row.case}: known by the card ${row.card} -- a copy of this case is registered with it, and one defect makes every back end of the case red`)
-        const firstRead = judged.firstRead.slice().sort()
-        // A red of the previous table this reading did not find gone: measured against every red it
-        // did. The gpu observation's rows are not in that table any more (they are its own gate's), and
-        // a table written before this rule held them without `parseRedTable` reading them as reds.
-        // Only a copy this reading read again and found green is vanished; a copy it did not read (a back
-        // end it was not asked for) is unread, listed by name and left out of the comparison; and a copy
-        // it read as not comparable is unjudgeable -- neither gone nor unread, because a third state is
-        // not a case that got fixed.
-        const { vanished, unread: unreadReds, unjudgeable } = splitBaselineReds(baselineNames, judged.red, rows)
-        const unreadSentence =
-            unreadReds.length === 0
-                ? null
-                : `baseline read ${previous.record?.backends?.read ?? 'unknown'}, this reading read ${reading.text}; ` +
-                  `${unreadReds.length} red copies of the baseline were not read here and are not in the comparison`
-        if (unreadSentence) {
-            appendLog(dir, `[unread] ${unreadSentence}`)
-            for (const key of unreadReds) appendLog(dir, `[unread] ${key.split('\t').join('/')}`)
-        }
-        const count = (status) => rows.filter((row) => row.status === status).length
-        // A case excused as "not comparable" by this promotion and by the one before it is a red
-        // nobody judged, twice. It is re-read here by name, and when no comparable window can be
-        // found it is written into the record and said out loud: a publish that says nothing about
-        // it can no longer happen. It does not block the publish -- a window we could not find is
-        // not a red -- but it can no longer be silent, which is how one case stayed hidden for
-        // two promotions behind two "not comparable" labels.
-        let twice = { names: [], excusedIn: [], missing: false }
-        if (previous && previous.n > 0) {
-            try {
-                twice = twiceExcused(repo, reportsRef, config.reports, previous.n, config.remote, (line) => appendLog(dir, line))
-            } catch (error) {
-                appendLog(dir, `[not-judgeable] the excused names of the last two promotions could not be read: ${error.message}`)
-                twice = { names: [], excusedIn: [], missing: true }
-            }
-        }
-        const excusedHere = new Set(rows.filter((row) => row.status === 'notcomparable').map((row) => KEY(row.plan, row.test)))
-        const backlog = (twice.names || []).filter((row) => excusedHere.has(row.key))
-        let reread = null
-        if (backlog.length > 0) {
-            reread = { reread_by: config.reread ? 'a named re-read of these cases' : 'nothing: no --reread-command was given' }
-            if (config.reread) {
-                const entries = backlog.map((row) => `${row.plan}/${row.test}`).join(',')
-                const startedAt = Date.now()
-                appendLog(dir, `[not-judgeable] re-reading ${backlog.length} case(s) by name: ${backlog.map((row) => `${row.plan}/${row.test}`).join(', ')}`)
-                const ran = await children.run(fill(config.reread, { ...values, entries }), { label: 'reread', cwd: tree, limitSeconds: config.layerTimeout })
-                const file = ran.error ? null : fetchedSince(tree, 'summary.json', startedAt)
-                let readRows = []
-                if (file) {
-                    try {
-                        readRows = readSummary(file).rows
-                    } catch {
-                        readRows = []
-                    }
-                }
-                const byKey = new Map(readRows.map((row) => [KEY(row.plan, row.test), row]))
-                const statuses = backlog.map((row) => {
-                    const got = byKey.get(row.key)
-                    const status = got ? got.status : 'not run'
-                    return { plan: row.plan, test: row.test, status, comparable: status !== 'notcomparable' }
-                })
-                reread = {
-                    reread_by: 'a named re-read of these cases',
-                    exit: typeof ran.code === 'number' ? ran.code : null,
-                    run: file ? path.basename(path.dirname(file)) : null,
-                    comparable: statuses.some((row) => row.comparable),
-                    statuses,
-                }
-                appendLog(
-                    dir,
-                    `[not-judgeable] re-read: ` +
-                        statuses.map((row) => `${row.plan}/${row.test} ${row.status}`).join(', ') +
-                        `${reread.run ? ` (run ${reread.run})` : ' (no summary came back)'}`,
-                )
-            }
-        }
-        const rereadJudged = new Set(
-            (reread && reread.statuses ? reread.statuses : []).filter((row) => row.comparable).map((row) => KEY(row.plan, row.test)),
-        )
-        const notJudged = backlog.filter((row) => !rereadJudged.has(row.key))
-        const notJudgedSentence =
-            notJudged.length === 0
-                ? null
-                : `[not-judgeable-twice] ${notJudged.length} case(s) excused as not comparable in promotions ` +
-                  `${(twice.excusedIn || []).join(' and ')}, and no comparable window could read them here: ` +
-                  `${notJudged.map((row) => `${row.plan}/${row.test}`).join(', ')} -- listed in the record, and not exempt a third time.`
-        if (notJudgedSentence) {
-            appendLog(dir, notJudgedSentence)
-            say(notJudgedSentence)
-        }
-        const readings = {
-            total: rows.length,
-            pass: count('pass'),
-            // The runner's own `fail:` of the [SUMMARY] line: the cases whose final verdict is
-            // `fail`. `red` is the rows of the red table, which also holds the verdicts the runner
-            // prints under their own names and leaves out the cases the host ended that passed alone,
-            // so the two numbers differ by those cases and neither stands in for the other. The
-            // `not_run` cases are not red: the red of their library is the run's own.
-            fail: count('fail'),
-            red: red.size,
-            not_run: count('notrun'),
-            skip: count('skip'),
-            known: count('xfail'),
-            // The cases the count above took in, named like the red table names them (plan, then case) and
-            // sorted: a red taken in as known is easy to forget, and a count alone cannot be asked who.
-            host: hostName,
-            known_names: rows.filter((row) => row.status === 'xfail').map((row) => `${row.plan} ${row.test}`).sort(),
-            // Apart from the semantic reds, by name: the cases a signal ended, which the layer
-            // counted as red and this promotion re-ran alone. `fail` stays the count of the reds the
-            // code answers for, so a reader of this record sees the same table the next promotion
-            // will compare against, and the difference is here rather than missing.
-            ...(hostFate
-                ? {
-                      crashed: crashed.length,
-                      hung: hung.length,
-                      load_induced: loadInducedList.length,
-                      unmeasured: unmeasured.length,
-                  }
-                : {}),
-        }
-        const merges = previous.tip
-            ? (git(repo, ['log', '--merges', '--first-parent', '--format=%h %s', `${previous.tip}..${tip}`], { allowFailure: true }) || '')
-                  .split('\n').filter(Boolean)
-            : []
-        const display = (key) => key.replace('\t', ' ')
-        const verdict =
-            newCrashes.length === 0
-                ? newReds.length === 0
-                    ? 'no new red'
-                    : 'new red'
-                : newReds.length === 0
-                  ? 'new crash'
-                  : 'new red and new crash'
-        // The number is develop's, not the reports directory's: the records of a promotion land above
-        // the tip they name and reach `integration` after it, so two promotions of one tip read the
-        // same table and took the same number. develop moves only when a promotion publishes, so its
-        // history -- the `promotion/<n>` tag every publish writes -- is where the last number is.
-        // scripts/lib/promotion-number.mjs reads it there, and the reports directory of the measured
-        // tip is the last resort for a checkout that carries no tag.
-        const numbering = nextPromotionNumber({
-            read: (args) => git(repo, args, { allowFailure: true }) ?? '',
-            remote: config.remote,
-            develop: config.develop,
-            tables: previous.numbered ?? previous.latest ?? previous.n,
-        })
-        const promotion = numbering.number
-        appendLog(
-            dir,
-            `[number] promotion ${promotion}: develop's tags ${numbering.from.tags}, ` +
-                `reports of the measured tip ${numbering.from.tables} (taken from ${numbering.source})`,
-        )
-        updateJob(dir, {
-            verdict,
-            promotion,
-            promotionNumber: numbering.from,
-            comparedWith: previous.table || 'nothing (no earlier promotion)',
-            baselineNote: previous.baselineNote ?? null,
-            newReds: newReds.map(display),
-            newCrashes: newCrashes.map(display),
-            turnedRedWithCard: knownByCard,
-            mergesInRange: merges,
-            // Travels to `publish`: a publish that would say nothing about cases excused twice is
-            // what this field exists to make impossible, on both publish paths.
-            notJudgeableTwice: notJudged.length
-                ? { count: notJudged.length, names: notJudged.map((row) => display(row.key)), sentence: notJudgedSentence }
-                : null,
-        })
-
-        // ---- records
-        setPhase('records')
-        const prefix = `${localDate()}-promotion-${promotion}`
-        const out = path.join(dir, 'reports')
-        fs.mkdirSync(out, { recursive: true })
-        const redsName = `${prefix}-reds.tsv`
-        const durationsName = `${prefix}-durations.tsv`
-        const recordName = `${prefix}.record.json`
-        fs.writeFileSync(
-            path.join(out, redsName),
-            redTableText(
-                rows,
-                red,
-                {
-                    passed: loadInducedList.filter((one) => one.passed_alone).map((one) => one.case),
-                    load_induced: loadInducedList.filter((one) => !one.passed_alone).map((one) => one.case),
-                    unmeasured: unmeasured.map((one) => one.case),
-                },
-                unjudgeable,
-                unreadReds,
-            ),
-        )
-        const numeric = (value) => (typeof value === 'number' ? value : '')
-        fs.writeFileSync(
-            path.join(out, durationsName),
-            '# plan_id\tcase\tstatus\tchild_ms\tslot_ms\n' +
-                rows
-                    .map((row) => [row.plan, row.test, row.status, numeric(row.child_ms), numeric(row.slot_ms)].join('\t'))
-                    .sort()
-                    .join('\n') + '\n',
-        )
-        // A red the newest promotion does not list keeps a publish from happening on its own. The owner's
-        // trade -- publish with the reds recorded -- is made by reading them first: a card in the table
-        // says which case a work item owns, and that is what lets the red through.
-        const unanswered = newReds
-        const wouldPublish = config.publish && newReds.length === 0 && newCrashes.length === 0
-        const compile = await (wouldPublish ? startCompile() : compiling)
-        const notCompiled = wouldPublish ? compileRefusal(config, compile) : null
-        const willPublish = wouldPublish && !notCompiled
-        for (const key of newCrashes) appendLog(dir, `[new-crash] ${display(key)}`)
-        for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
-        const developBefore = willPublish ? remoteDevelop(config, repo) : null
-        const unreadNote = typeof config.unread === 'string' && config.unread.trim() ? config.unread.trim() : null
-        const record = unreadNote
-            ? {
-                  // The reading was measured and nobody read it: the owner asked for the tip to be
-                  // published before the reading of the layer was read. The record then states what it
-                  // can -- which promotion, which tip, which layer was run, and what it would have been
-                  // compared with -- and carries the sentence verbatim. It states no counts: an unread
-                  // reading has none, and four zeros would be a claim nobody made.
-                  kind: 'promotion',
-                  promotion,
-                  tip,
-                  tier: readTier,
-                  reading_source: 'layer run',
-                  scope: WHOLE_SCOPE,
-                  measured_at: new Date().toISOString(),
-                  unread: true,
-                  unread_note: unreadNote,
-                  comparison: { against: previous.table || 'nothing (no earlier promotion)', baseline_note: previous.baselineNote ?? null },
-              }
-            : {
-            kind: 'promotion',
-            promotion,
-            tip,
-            tier: readTier,
-            reading_source: 'layer run',
-            scope: WHOLE_SCOPE,
-              // Which back ends this reading read, and why: ll when the layer holds entries that
-              // declare more than one (every copy of them is read), else the selection's answer. A row
-              // that said only the totals would let a reading on fvm alone and a reading on every back
-              // end look the same to the next person comparing the two.
-              backends: backendsRead,
-              // The same list, count and digest the job records, so the record on the records branch and
-              // the job's own account of the reading cannot say different things about what was read.
-              plans: layerPlanList,            jobs: config.jobs,
-            measured_at: new Date().toISOString(),
-            readings,
-            comparison: {
-                against: previous.table || 'nothing (no earlier promotion)',
-                baseline_note: previous.baselineNote ?? null,
-                new_reds: newReds.length,
-                // Apart from `new_reds`, because a card does not answer for it: the cases a signal ended
-                // that the baseline did not hold as a signal.
-                new_crashes: newCrashes.length,
-                new_crash_names: newCrashes.map(display),
-                // The cases nobody judged twice: not reds (a window that cannot be found is not a
-                // red), but not silent either. A third exemption has to be said, and this count is
-                // what the next promotion reads first.
-                not_judged_twice: notJudged.length,
-                // The same rule the push applies to a merge: a new red is a red a lane owns and has
-                // named, not automatically a refusal. The names travel with the count so the record
-                // checker refuses exactly the reds nobody answered for, and can say which and where.
-                attributed_reds: newReds.length - unanswered.length,
-                unattributed_reds: unanswered.map(display),
-                vanished_reds: vanished.length,
-                // The baseline's reds whose copy this reading did not read: counted and named here, and in
-                // neither `vanished_reds` nor `new_reds`.
-                unread_reds: unreadReds.length,
-                // Always present, so a reader that asks for the key finds an empty list and no note, not a
-                // missing field.
-                unread_red_names: unreadReds.map(display),
-                unread_note: unreadSentence || null,
-                // The baseline's reds whose copy this reading read as not comparable: named here and in
-                // neither `vanished_reds` nor `unread_reds` -- a third state is not a case that got
-                // fixed -- and not in `new_reds` either, since nothing this promotion did made them.
-                // The red table keeps their row, marked with the runner's own word for that verdict.
-                unjudgeable_reds: unjudgeable.length,
-                unjudgeable_red_names: unjudgeable.map(display),
-                // The reds this reading found whose case a card already owns, with that card: neither
-                // known by this table (it did not hold that exact name) nor new (the defect is
-                // answered for).
-                known_by_card: knownByCard,
-                // The same rows seen from the other side: a red this reading found that the previous red table did
-                // not hold, under a card that owns its case. Not counted in `new_reds` (the card answers for
-                // it), but a case that was green in between and red again is a regression on the record, so it
-                // is named here. Always present; empty when there is none.
-                turned_red_with_card: knownByCard,
-                red_names_file: `${config.reports}/${redsName}`,
-                // What this reading measured that the one before it did not. A layer added is a first
-                // reading of it: its reds are named, and they are neither known (nothing measured them
-                // before) nor new (nothing made them so in this promotion).
-                ...(layers.added.length > 0
-                    ? {
-                          tier_previous: previous.tier,
-                          tier_this_reading: readTier,
-                          layers_compared: layers.kept,
-                          layers_added: layers.added,
-                      }
-                    : {}),
-                // The first readings themselves are written whenever there are any: a red of a layer
-                // this reading adds appears in neither count, and a red the record silently dropped is
-                // what the next comparison would read as known.
-                ...(firstRead.length > 0 ? { first_read_reds: firstRead.length, first_read_names: firstRead.map(display) } : {}),
-            },
-            // Read from the plan runner's rows. The promotion re-ran no plan: the timeout cases it
-            // re-ran alone, one at a time, are in `host_fate` below.
-            timeouts_rerun: {
-                rerun_by: 'the plan runner: each timed-out case once, alone, at twice its limit',
-                promotion_reran_plans: false,
-                count: green.length + stillRed.length,
-                run_alone: true,
-                limit_factor: 2,
-                green,
-                still_red_not_timeout: stillRed,
-            },
-            // What the host answered for: the cases a signal ended (crashes, which stand), the ones
-            // the bound ended while they were working (the window's, not judged) and the ones with
-            // no CPU reading at all (neither). Absent when the layer had none of the three, so a
-            // record that says nothing about it means exactly that.
-            ...(hostFate ? { host_fate: hostFate } : {}),
-            ...(absentCases.length ? { missing_cases: absentCases } : {}),
-            // The cases excused twice and still not judged here, with what was tried: a re-read that
-            // found a comparable window (and what it said), or the fact that no window was found.
-            // Absent when nothing was excused twice, so a record that says nothing about it means
-            // exactly that: nothing to say.
-            ...(notJudged.length
-                ? {
-                      not_judgeable_twice: {
-                          count: notJudged.length,
-                          names: notJudged.map((row) => display(row.key)),
-                          excused_in: twice.excusedIn || [],
-                          reread: reread || { reread_by: 'nothing: no comparable window was sought' },
-                          sentence: notJudgedSentence,
-                      },
-                  }
-                : {}),
-            ...(renamedCases.length ? { renamed_cases: renamedCases } : {}),
-            ...(leftLayer.length ? { left_this_layer_cases: leftLayer } : {}),
-            ...(declaredRemoved.length ? { declared_removed_cases: declaredRemoved } : {}),
-            ...(compile ? { compile } : {}),
-            red_table: `${config.reports}/${redsName}`,
-            red_table_rows: red.size,
-            // The path inside the record branch, and the branch that carries it: the times are not in
-            // the tree, so a path alone would point at nothing after the publish. `durations_file`
-            // names a path that is inside the record branch, not a file of the measured tree.
-            durations_file: `${config.reports}/${durationsName}`,
-            durations_on: `record/promotion-${promotion}-${tip.slice(0, 12)}`,
-            next_promotion_compares_against: `${config.reports}/${redsName}`,
-            ...(newReds.length ? { new_red_names: newReds.map(display), merges_in_range: merges } : {}),
-            ...(willPublish
-                ? publishRecordFields({
-                      config,
-                      tip,
-                      developBefore,
-                      cardsReadAt: tip,
-                      cardJudgement: { read_at: tip, known_by_card: knownByCard, unowned: newReds.map(display) },
-                      publishedBy: 'promote.mjs start --publish, after the measurement',
-                  })
-                : {}),
-        }
-        fs.writeFileSync(path.join(out, recordName), JSON.stringify(record, null, 2) + '\n')
-        updateJob(dir, { files: [redsName, durationsName, recordName].map((name) => path.join(out, name)) })
-        recordStep(dir, 'records', {
-            plans: layerPlanList,
-            promotion,
-            red_table_rows: red.size,
-            files: [redsName, durationsName, recordName],
-        })
-        appendLog(
-            dir,
-            unreadNote
-                ? `[records] ${prefix}: unread (${unreadNote}); ${red.size} red, ${newReds.length} new -- no counts written`
-                : `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new, ${newCrashes.length} new crash` +
-                      `${
-                          firstRead.length > 0
-                              ? `, ${firstRead.length} first read of ${layers.added.join(', ')} layer`
-                              : ''
-                      }` +
-                      `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
-        )
-        if (absentCases.length > 0) {
-            // The line the release page quotes: the cases the previous reading had and this one lacks,
-            // by name, so the next reader sees them without opening the record.
-            appendLog(dir, `[records] missing from this reading, by name: ${absentCases.join(', ')}`)
-        }
-        if (readings.known_names.length > 0) appendLog(dir, knownNamesLine(readings.known_names))
-        if (knownByCard.length > 0) {
-            appendLog(dir, `[records] ${knownByCard.length} red(s) turned red this reading under an existing card: ${knownByCard.map((row) => `${row.case} (${row.card})`).join(", ")}`)
-        }
-        for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (nothing before promotion ${previous.n} measured it by name)`)
+        const judged = await judgeAndRecord({ config, repo, tree, dir, tip, children, values, setPhase, reading, backendsRead, layerPlanList, layer, summaryFile, hostName, compiled: (needed) => (needed ? startCompile() : compiling) })
+        const { verdict, wouldPublish, willPublish, notCompiled, developBefore, promotion, out, files, blocked } = judged
 
         // ---- publish
         // Ends like a publish that failed: the reading stands, and `publish --job` takes it from here.
@@ -2573,7 +2595,7 @@ async function runWorker(flags) {
         if (willPublish) {
             setPhase('publish')
             try {
-                await publish({ config, repo, tip, dir, out, names: [redsName, durationsName, recordName], promotion, recordBranch: `record/promotion-${promotion}-${tip.slice(0, 12)}`, children, values, setPhase, developBefore })
+                await publish({ config, repo, tip, dir, out, names: files, promotion, recordBranch: `record/promotion-${promotion}-${tip.slice(0, 12)}`, children, values, setPhase, developBefore })
             } catch (error) {
                 // The measurement and the verdict are complete; only the publish did not happen. The job
                 // ends `done` and carries the publish's failure beside them, so `publish --job` can push
@@ -2596,7 +2618,7 @@ async function runWorker(flags) {
         ended = true
         releaseLock(lockDir, id)
         appendLog(dir, `[done] ${verdict}`)
-        process.exit(publishFailure ? 2 : unanswered.length || newCrashes.length ? 1 : 0)
+        process.exit(publishFailure ? 2 : blocked ? 1 : 0)
     } catch (error) {
         clearInterval(beat)
         appendLog(dir, `[error] ${error.message}`)
@@ -2633,7 +2655,7 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
     const tree = publishTreeOf(config, repo, dir)
     if (!fs.existsSync(path.join(tree, '.git'))) {
         setPhase('publish-tree')
-        await makeTree({ config, children, dir, repo, tree, sha: tip, hooks: true, what: 'publish' })
+        await makeTree({ config, children, dir, repo, tree, sha: tip, what: 'publish' })
         setPhase('publish')
     }
     // The publish checks out the tip in its tree. A main checkout -- a `.git` directory rather than
@@ -3345,18 +3367,20 @@ function doTag(flags) {
 
 // ---------------------------------------------------------------- dispatch
 
-const [command, ...rest] = process.argv.slice(2)
-// A command whose output a program reads (`status`, `cancel`) and the detached worker (started by a run that
-// passed this check) do not print the version line; `start`, `publish` and `tag` do, on standard output.
-if (command === 'run') {
-    // started by a checked `start`: the worker does not decide again
-} else {
-    guardToolVersion({ tool: 'promote', scriptPath: SCRIPT, argv: rest, refuseCode: 2, stream: process.stdout, quiet: command === 'status' || command === 'cancel' })
+if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT) {
+    const [command, ...rest] = process.argv.slice(2)
+    // A command whose output a program reads (`status`, `cancel`) and the detached worker (started by a run that
+    // passed this check) do not print the version line; `start`, `publish` and `tag` do, on standard output.
+    if (command === 'run') {
+        // started by a checked `start`: the worker does not decide again
+    } else {
+        guardToolVersion({ tool: 'promote', scriptPath: SCRIPT, argv: rest, refuseCode: 2, stream: process.stdout, quiet: command === 'status' || command === 'cancel' })
+    }
+    const { positional, flags } = parseArgs(rest)
+    if (command === 'start') doStart(flags)
+    else if (command === 'status') doStatus(flags, positional)
+    else if (command === 'cancel') doCancel(flags, positional)
+    else if (command === 'publish') await publishLater(flags)
+    else if (command === 'tag') doTag(flags)
+    else if (command === 'run') await runWorker(flags)
 }
-const { positional, flags } = parseArgs(rest)
-if (command === 'start') doStart(flags)
-else if (command === 'status') doStatus(flags, positional)
-else if (command === 'cancel') doCancel(flags, positional)
-else if (command === 'publish') await publishLater(flags)
-else if (command === 'tag') doTag(flags)
-else if (command === 'run') await runWorker(flags)
