@@ -2409,6 +2409,26 @@ function signalNumberOf(name) {
     return Object.prototype.hasOwnProperty.call(signals, name) ? signals[name] : undefined
 }
 
+// On Windows an abort can end the process with an exit status instead of a signal: the CRT's
+// `abort()` exits 3, and a fast-fail stack-buffer-overrun abort exits 0xC0000409. A plan expecting
+// SIGABRT therefore has to read these two statuses as the signal they stand for; an ordinary
+// process exit 3 is still an exit on a POSIX host, where `windows` is false by default.
+const WINDOWS_ABORT_EXIT_STATUSES = new Map([
+    [3, 'SIGABRT'],
+    [0xC0000409, 'SIGABRT'],
+])
+
+/**
+ * The signal a result ended by, for the `expect_signal` assertion. A signal the host reported is
+ * returned unchanged; when there is none and `windows` is true, the two abort exit statuses are
+ * read as SIGABRT. A timeout or a process that never started has no signal to report.
+ */
+export function signalForExpectation(result, windows = IS_WINDOWS) {
+    if (result.signal) return result.signal
+    if (!windows || result.timedOut || result.errorMessage) return null
+    return WINDOWS_ABORT_EXIT_STATUSES.get(result.exitCode) ?? null
+}
+
 /**
  * The signal a plan expects, as the number this platform numbers it by: `expect_signal = "ABRT"`,
  * `"SIGABRT"` and `6` are one expectation written three ways on POSIX. A number is this platform's
@@ -4167,7 +4187,10 @@ async function validateTest(test, result, context) {
     // wrong today, which reads as "the crash is the defect" and turns the entry green again the day
     // the process stops crashing.
     if (test.expect_signal !== undefined) {
-        if (signalNumberOf(result.signal) !== expectedSignalNumber(test.expect_signal)) {
+        if (
+            signalNumberOf(signalForExpectation(result)) !==
+            expectedSignalNumber(test.expect_signal)
+        ) {
             failures.push(`expected signal ${String(test.expect_signal)}, got ${describeExit(result)}`)
             kind = 'exit'
         }

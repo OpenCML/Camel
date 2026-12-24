@@ -40,6 +40,19 @@ desc = "The tooling's own tests: every self-check under test/tools, internal/too
 # file printed its summary line and that nothing failed.
 
 [[tests]]
+name = "selfchecks.abort_signal"
+tier = "fast"
+desc = "`test/tools/abort-signal.test.mjs`: the signal read by `expect_signal` keeps a reported signal, reads the two Windows abort exit statuses (3 from the CRT's abort, 0xC0000409 from a fast-fail stack-buffer-overrun abort) as SIGABRT on Windows, leaves an ordinary exit and a timeout or failed start without a signal, and does not read either status as an abort on a POSIX host."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/abort-signal.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["abort-signal: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
 name = "selfchecks.load_comparable"
 tier = "slow"
 desc = "The one judgement three callers share (`loadClassOf`): `load1 < nproc` is comparable and the line itself is not, the same load on a host with more cores is comparable, a host below its core count is comparable whatever the absolute figure, a missing load or core count is not a busy host, and the invoice-time available cores are recorded without deciding it."
