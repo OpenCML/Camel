@@ -1047,3 +1047,51 @@ expect_exit = 0
 expect_stdout_exact = "map rounds = 4\n[2, 4, 6, 8]\nfilter rounds = 8\n[2, 4]\nrange map rounds = 12\n[10, 11, 12, 13]\nrange filter rounds = 18\n[1, 3, 5]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
+
+[[tests]]
+name = "each_body_two_chains.prl_jit_one_thread"
+desc = "An EACH whose body is two independent calls, run by the bytecode image's JIT at one thread: the graph carries chain instructions, the compiled activation leaves to its driver at each one, and the value is the one the interpreters give (87)."
+kind = "behavior"
+case = "../../../cases/para/core/each_body_two_chains.cml"
+args = ["-t", "1", "${case}", "${run_prl_jit}"]
+cores = 1
+expect_exit = 0
+expect_stdout_exact = "87\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each_body_two_chains.prl_jit_four_threads"
+desc = "The same chain-carrying graph at four threads: the compiled chains leave to the driver at the fork instruction, the workers run the chain, and the value is still 87."
+kind = "behavior"
+case = "../../../cases/para/core/each_body_two_chains.cml"
+args = ["-t", "4", "${case}", "${run_prl_jit}"]
+cores = 4
+expect_exit = 0
+expect_stdout_exact = "87\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "independent_pair_fork.prl_jit_four_threads"
+desc = "Two independent calls of fib in one expression, run by the parallel host's JIT at four threads: the fork instruction of the compiled graph leaves to the driver, the second call is offered as a chain, and the value is the linear back ends' 17711."
+kind = "behavior"
+case = "../../../cases/para/core/independent_pair_fork.cml"
+args = ["-t", "4", "${case}", "${run_prl_jit}"]
+cores = 4
+expect_exit = 0
+expect_stdout_exact = "17711\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each_body_two_chains.prl_jit_compiled_framed"
+desc = "The same EACH graph with the JIT's own log on: the compiled graph that carries the fork is compiled as framed code, not as frameless code that would have no frame to hand a chain."
+kind = "behavior"
+case = "../../../cases/para/core/each_body_two_chains.cml"
+args = ["-t", "4", "--log-level", "info", "--log-include", "JIT", "--log-preset", "none", "${case}", "${run_prl_jit}"]
+cores = 4
+expect_exit = 0
+expect_output_contains = ["compiled & cached graph 'main' as framed code", "87"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

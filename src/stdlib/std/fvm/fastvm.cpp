@@ -1842,6 +1842,56 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     // code goes on behind the exit.
                     fastVmCallBoundarySafepoint();
                     break;
+                case x64::JitExitKind::Chain: {
+                    // A chain or atomic instruction of the activation: its hook is the host's
+                    // (std::prl), the same one the interpreter reaches at these bytecodes. The
+                    // activation's frame is the current frame; the code goes on behind the
+                    // instruction.
+                    const FastVmChainHook &hook = fastVmChainHook();
+                    switch (bc->opcode) {
+                    case OpCode::FORK:
+                        if (hook.fork != nullptr) {
+                            std::optional<uint32_t> offeredChain;
+                            if (bc->result > 0) {
+                                offeredChain = static_cast<uint32_t>(bc->result - 1);
+                            }
+                            hook.fork(
+                                hook.host,
+                                static_cast<size_t>(static_cast<uint32_t>(bc->fastop[0])),
+                                cur,
+                                chainOpenCalls(),
+                                camel::core::error::faultIsolationDepth(),
+                                offeredChain,
+                                bc->flags);
+                        }
+                        break;
+                    case OpCode::ENDCHAIN:
+                        if (hook.end != nullptr) {
+                            const uint32_t endedChain =
+                                bc->result > 0 ? static_cast<uint32_t>(bc->result - 1) : UINT32_MAX;
+                            // A compiled activation is never the borrowed root a chain entry
+                            // starts (that entry runs in the interpreter), so an ENDCHAIN here
+                            // ends only a segment the activation owns; the driver goes on behind
+                            // it as the interpreter does when its root is not the entry's.
+                            (void)hook.end(hook.host, cur, endedChain);
+                        }
+                        break;
+                    case OpCode::ATOMICLOCK:
+                        if (hook.atomicLock != nullptr) {
+                            hook.atomicLock(hook.host, static_cast<uint32_t>(bc->fastop[0]), cur);
+                        }
+                        break;
+                    case OpCode::ATOMICUNLOCK:
+                        if (hook.atomicUnlock != nullptr) {
+                            hook.atomicUnlock(hook.host);
+                        }
+                        break;
+                    default:
+                        GUARD(false, "Unexpected bytecode at a chain JIT exit.");
+                        break;
+                    }
+                    break;
+                }
                 case x64::JitExitKind::Interp: {
                     const data_arr_t nargs = bc->nargs();
                     const data_arr_t wargs = bc->wargs();
@@ -2023,6 +2073,9 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
         // still-active callee. The pool is a stack, so take every active frame in the driver's
         // range and release it highest first. The pool's own ordering assertion stays in force.
         Frame *siteFrame = cur;
+        // A fault ends the activation while a chain it offered may still be running: wait for
+        // it while this activation's frames still exist, as the interpreter's unwind path does.
+        fastVmUnwindChains();
         std::vector<Frame *> mine;
         framePool_.foreach ([&](Frame *active) {
             if (reinterpret_cast<uintptr_t>(active) >= reinterpret_cast<uintptr_t>(frame))
@@ -2130,6 +2183,14 @@ bool FastVMSchedPass::hasJitCodeFor(const camel::runtime::GCGraph *graph) const 
     return jitFnOf(version) != nullptr && !jitCompileFailedOf(version);
 }
 
+void FastVMSchedPass::prepareJitBackend() {
+#if ENABLE_FASTVM_JIT
+    if (jitBackend_ == nullptr) {
+        jitBackend_ = createBackend();
+    }
+#endif
+}
+
 bool FastVMSchedPass::ensureJitCodeFor(
     camel::runtime::GCGraph *graph, FastVMSchedPass::JitRefusal *why) {
     if (graph == nullptr) {
@@ -2137,10 +2198,12 @@ bool FastVMSchedPass::ensureJitCodeFor(
     }
     // The code generator is the pass's (`jitBackend_`, made by `apply` whenever the build has one),
     // and a build without one answers no here: the caller states that as its refusal, which is the
-    // promise a `#jit` function makes. The policy is deliberately not consulted: what `jit:exec`
-    // asks is whether machine code for this graph exists, and `std::fvm` -- the arm a `#jit`
-    // program is measured on -- has the same code generator as `std::jit`, it only compiles no
-    // call sites of its own.
+    // promise a `#jit` function makes. A hosted interpreter does not run `apply`, so it makes the
+    // code generator here when an operator asks for a graph's machine code. The policy is
+    // deliberately not consulted: what `jit:exec` asks is whether machine code for this graph
+    // exists, and `std::fvm` -- the arm a `#jit` program is measured on -- has the same code
+    // generator as `std::jit`, it only compiles no call sites of its own.
+    prepareJitBackend();
     if (jitBackend_ == nullptr) {
         return false;
     }

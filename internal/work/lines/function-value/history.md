@@ -56,3 +56,9 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ## 2026-12-25T03:10+08:00 关卡 C-1216-672（5d1dfa82fe）：resource instance name = the clause, not the whole function type; defun 3 + gpu_scope 4 back to green; -Changed 5538/26 fail/NEW=0; target 2/2; rule 29 3 entries; 30 one place; guards/AST/traces 0
 
 ## 2026-12-25T03:10+08:00 关卡 C-1216-673（5d1dfa82fe）：the pipeline hands the function value with its captures to the executing pass, not constants; 3 examples pass; -Changed NEW=0; compile/rulesets+benchmarks.smoke named; rule 29/30; guards/AST/traces 0
+
+## 2026-12-25T03:42+08:00 旧枝存档并删：C-551、C-623（无人做、落后 100+ 笔）
+- `lane/C-1216-551-rewrite-ok-ownership`@415100b4c100（rewrite `module.cpp:2677` makeOkAt leak 1；卡 C-551 留开）→ tag `archive/lane/C-1216-551-rewrite-ok-ownership`，删本地枝；`lane/C-1216-623-vmap-batch`@e35bc84e9306（C-623 旧尝试；真修在 nvm-residual 的 C-566 重进枝 `lane/C-1216-566-vmap-reentry`@78b1197c85，未落）→ tag `archive/lane/C-1216-623-vmap-batch`，删本地枝；均无工作树占用，不碰远端。
+## 2026-12-25T03:57+08:00 关卡 C-1216-671（1224-36 批，e4267c048b）
+- 枝 `lane/C-1216-671-open-callback-external` @`a4be1639fa24`（基 cda2d7a8af；1 笔，6 文件 +159/−38）。修法：`BodyReach::openCallbackReach` 把开放回调占位与 own reach 分开；`footprintOf` 先存 own 到 `inferredOwnResources_` 再合 callback；声明检查与 origin 搜索共读 own；host 实例只排 host 解析回调类；fixpoint own 取并。最小例修后 `err_pure_open_callback_direct_external` 被 `Builder::checkInferredResources` 的 `sem::covers` 拒（`UsesPromiseViolated 0x030001F1`，声明 8:1，来源 at 10:13 直调）。读数：目标 29/26/0/3 reds 0（`20261225_031439_56136_mbpu`）；rulesets 95/49/0/46；smoke 30/24/0/6；-Changed 5380/3409/18/1953，18 红全在 348 表；AST 6295 0 stale；guards/traces/doc-links 0；规则 29 0 既有期望改动（+1 新用例/1 AST 行）；规则 30 三点。
+## 2026-12-25T03:58+08:00 关卡 C-1216-671（e4267c048b）：target 29/26/0/3 reds 0; rulesets 95/49/0/46; smoke 30/24/0/6; -Changed 5380/3409/18/1953 NEW=0 vs 348; AST 0 stale; guards/traces/doc-links 0; rule 29 no existing expectation changes (+1 case, +1 AST row); rule 30 three places

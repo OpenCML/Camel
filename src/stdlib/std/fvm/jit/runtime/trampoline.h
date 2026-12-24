@@ -122,6 +122,11 @@ extern "C" slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperLoopTest(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperLoopFilter(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc);
+// JOINCHAIN: waits for the chain its FORK offered on this activation's frame. 1 when the
+// thread runs the chain itself (or no host installed a chain hook), so the code continues
+// behind the instruction; 0 when another thread took the chain, so the code goes to the
+// instruction's target. A fault raised while waiting is caught and left for the driver.
+extern "C" slot_t jitHelperChainJoin(slot_t *slots, void *ctx, size_t pc);
 
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
 /** Win64 asm trampoline: call fn(slots,ctx), store result, jmp to return_addr (avoids Release

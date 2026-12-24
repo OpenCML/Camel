@@ -172,6 +172,57 @@ assert(warnings[0].endsWith('(name=RuntimeDiag::DefunctionalizationIncomplete, c
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
+
+# C-652: a function type under a named struct's field is an entry argument. A Holder value cannot be
+# built for this pass (its function field is filled by a node that is not a call), so the family is
+# refused whole by the existing entry rule. Snapshot: the report summary and the refusal record are
+# a diagnostic snapshot of the pass report, not a semantic requirement. The semantic claims are
+# that the mention sees a function type inside a struct field, the family is not lowered, the
+# closure is kept, and the warning names the type and the reason. Before the mention walked struct
+# fields through the same substitution the replacement uses, this family was lowered
+# (`types=1 values=1 calls=1 refused=0`) and the entry signature changed only in part.
+[[tests]]
+name = "defun.struct_field_entry.refused"
+build = ["release"]
+desc = "A function type inside the field of a named struct is an argument of the entry function: the mention reaches the field, the family is refused whole with the entry-argument reason and stays as written, and the warning names the type and the reason."
+kind = "behavior"
+case = "../../../cases/opt/defun/struct_field_entry.cml"
+args = ["${case}", "std::defunctionalize", "std::nop"]
+expect_exit = 0
+verify_script = """
+const lines = input.normalized.stdout.trim().split('\n')
+assert(lines.length === 2, 'the report and refusal record only: ' + input.normalized.stdout)
+assert(lines[0] === 'DEFUNCTIONALIZE types=0 values=0 calls=0 refused=1', lines[0])
+assert(lines[1] === "DEFUNCTIONALIZE refused='(x: int) => int pure' reason='the type is an argument of the entry function'", lines[1])
+const warnings = input.normalized.stderr.split('\n').filter((line) => line.includes('DefunctionalizationIncomplete'))
+assert(warnings.length === 1, 'one warning: ' + input.normalized.stderr)
+assert(warnings[0].includes("Defunctionalization left '(x: int) => int pure' (the type is an argument of the entry function) as written."), warnings[0])
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 8000
+
+# The same shape written anonymously: the function type is a field of the entry parameter's own
+# struct type; the same mention must see it and the same entry rule must refuse the family.
+[[tests]]
+name = "defun.struct_field_entry_anon.refused"
+build = ["release"]
+desc = "A function type inside a field of an anonymous struct is an argument of the entry function: the mention reaches the field, the family is refused whole with the entry-argument reason and stays as written, and the warning names the type and the reason."
+kind = "behavior"
+case = "../../../cases/opt/defun/struct_field_entry_anon.cml"
+args = ["${case}", "std::defunctionalize", "std::nop"]
+expect_exit = 0
+verify_script = """
+const lines = input.normalized.stdout.trim().split('\n')
+assert(lines.length === 2, 'the report and refusal record only: ' + input.normalized.stdout)
+assert(lines[0] === 'DEFUNCTIONALIZE types=0 values=0 calls=0 refused=1', lines[0])
+assert(lines[1] === "DEFUNCTIONALIZE refused='(x: int) => int pure' reason='the type is an argument of the entry function'", lines[1])
+const warnings = input.normalized.stderr.split('\n').filter((line) => line.includes('DefunctionalizationIncomplete'))
+assert(warnings.length === 1, 'one warning: ' + input.normalized.stderr)
+assert(warnings[0].includes("Defunctionalization left '(x: int) => int pure' (the type is an argument of the entry function) as written."), warnings[0])
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 8000
+
 [[tests]]
 name = "defun.value_tag.plain"
 desc = "Without the pass the program is what it is: two direct calls and the one call through the function value, no closure, one line."

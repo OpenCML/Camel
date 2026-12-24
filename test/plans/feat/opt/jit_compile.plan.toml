@@ -77,6 +77,26 @@ expect_output_contains = ["<JIT>"]
 timeout_ms = 60000
 
 [[tests]]
+name = "run.exec.under.prl"
+desc = "`jit:exec` runs on the parallel host too: `std::prl` compiles no call sites of its own (jit is off in this entry), and the operator still reaches the code generator and runs the callee's machine code, printing 49."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::prl"]
+expect_exit = 0
+expect_stdout_exact = "49\n"
+
+[[tests]]
+name = "run.exec.under.prl.jit"
+desc = "The same on `std::prl jit=true`: the value is 49 and the run carries the code generator's own dump under `<JIT>` for the callee the operator compiled."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["-vv", "${case}", "jit::compile", "std::prl jit=true"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+expect_output_contains = ["<JIT>", "compiled & cached graph 'square'"]
+timeout_ms = 60000
+
+[[tests]]
 name = "run.interpreter.falls.back"
 desc = "`jit:exec` means: call the original graph. On `std::fvm`, which has no code generator, the call of the `#jit` function runs the graph as it is and prints 49, the value the program printed before the rewrite. The machine code is that graph made faster and never a different meaning, so a program that went through `jit::compile` gives the same answer where there is no machine code."
 kind = "behavior"

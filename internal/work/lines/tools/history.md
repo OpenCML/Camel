@@ -85,3 +85,12 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-25T03:22+08:00 C-684 完成（已合 develop 的本地枝清理；lane-nvm-residual）
 - **删 34 / 留 1**（名单 `D:\Temp\C-684-delete-list.txt` 每条 sha、证据 `D:\Temp\C-684-evidence.md`、`worktrees-before/after.txt`）：34 条均 `^(lane|b)/` 且 `--merged=origin/develop`（7c0e306920；内容在远端 develop，lane 枝按规矩不推 origin）；`git branch -D` 全成功、不碰远端、不建 archive 标签、不切树；留 `lane/C-1216-633-exit-heap-corruption`（6556c96ae8f5，outline-id-free 占用、树脏 8、C-633 活车道）。本地枝数 844→811（期间他枝新增 1）；工作树集合前后一致（28 棵）。
 ## 2026-12-25T03:21+08:00 关卡 C-1216-684（a525953e8a）：34 of 35 merged branches deleted after checks (content on origin/develop, no worktree using them); 1 kept in outline-id-free (C-633 active, dirty); list D:\Temp\C-684-delete-list.txt; no remote or archive touched
+
+## 2026-12-25T03:58+08:00 关卡 C-1216-654（清理：host /tmp 与 D:\Temp；lane-fmt）
+- 枝 `lane/C-1216-654-cleanup` @`4ac14c937f`（原 55cd7a06d5 已 amend 去掉说明里的卡号）（空提交记四组/名单/容量）；C-607 工作先落 `lane/C-1216-607-fault-bounds` @`327421c423`（未推，暂缓待回）。
+- **第 5 组**：删 `/tmp/vr-before/vr-before2/vr-after/vr-after2` 四目录 3,128MB + 同组 `vr-*` 小文件 10 项；顶层读数/探针先归档 `D:\Temp\archive\2026-12\c654-host\c654-host-readings.tar.gz`（130 文件）与 `c654-vr-extra.tar.gz`；owner=zjwei、age≥348h、无活进程、revision 均在 Camel.git。
+- **第 7 组**：删 `camel3bd-2` 782MB、`c516` 632MB、`c1216_539` 671MB（满 24h 后核无进程删）；留 `aa2ff-out` 632MB（20h，下一轮 06:24 后）；顶层 58 读数先归档。
+- **第 8 组** `D:\Temp` 旧 `c[0-9]*` 115 项（名单 `C-654-g8-items.txt`，1,995.6MB）：删 113（65 项读数日志先归档 `D:\Temp\archive\2026-12\c654-g8` 65 tar/196MB；47 项无读数；2 旧 install `c461-pos-a/b` 857MB）；留 `c366-base-size`（git 无 HEAD、1912 staged A，脏则留）、`c470`（9 文件 11.4MB，`ast.err.log` 被进程占用，已归档）；C-603 后新增 4 项另列 `C-654-g8-after-c603.txt` 未并。
+- **第 9 组**：删 `c456-base-install`/`c461-clean`/`c514`（313/313/316MB）；留 `6ed4-out` 316MB（20h，06:53 后）；`/tmp/pointcore-nonconform-venv-RHfk4H`（hyzhen 361MB）留/只列；精确 `/tmp/pointcore` 不存在；`camel-remote-fn-values`/`small-ints` 现 **MISSING**（当时活跃 run 338MB each，本轮未删）。
+- 容量：host `/` free 91,113,381,888 → 83,956,101,120（03:45，并发构建）；本卡 9 大项 du 合计 6,155MB；D: free 79.73GB→81.87GB（净增约 2.04GB）；证据 `D:\Temp\C-654-*.txt`、`C-654-handback.md`、`C-654-host-final-state.txt`；归档后无唯一读数丢失。
+## 2026-12-25T03:46+08:00 关卡 C-1216-654（14fdf215fb）：groups 5/7/8/9 cleaned after owner/age/process/archive checks: g5 3128MB, g7 2085MB, g9 942MB, g8 113 of 115 items (65 reading logs archived first); kept aa2ff-out, 6ed4-out, c470, c366-base-size, pointcore (other owner); c603-after 4 listed; no unique readings lost

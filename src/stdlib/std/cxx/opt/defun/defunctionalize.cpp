@@ -199,44 +199,25 @@ struct Wrapper {
     return function != nullptr && function->graph() != nullptr ? function : nullptr;
 }
 
-/// Whether `type` holds `target` in its signature: as itself, or inside a function type or an
-/// aggregate it names. A value handed to an aggregate is taken apart by a node that is not a call
-/// -- which is what the reader check refuses -- and a family whose signature holds a function type
-/// this pass leaves as written cannot be lowered on its own (see (5b)).
-bool mentions(const ty::Type *type, const ty::Type *target, int depth) {
-    if (type == nullptr || target == nullptr || depth > 8) {
+/// Whether replacing the function types in `targets` would change `type`, by the same traversal
+/// the type-replacement step uses (`GraphTypeSubstitution::apply`): the targets are mapped to
+/// `void` in a table, and the answer is whether the type that table gives is another object. The
+/// traversal reaches a component wherever the replacement reaches it -- tuples, arrays, streams,
+/// function signatures, anonymous struct fields and the arguments of struct and enum instances --
+/// and does not stop at a depth. A type the replacement would leave as written is not mentioned:
+/// this is the question a signature that is about to be retyped has to answer, not whether some
+/// declaration names the function type somewhere.
+bool mentions(const ty::Type *type, const std::vector<const ty::Type *> &targets) {
+    if (type == nullptr || targets.empty()) {
         return false;
     }
-    if (type == target || type->typeId() == target->typeId() ||
-        type->equals(const_cast<ty::Type *>(target))) {
-        return true;
-    }
-    if (type->code() == TypeCode::Tuple) {
-        for (const ty::Type *member : static_cast<const ty::TupleType *>(type)->types()) {
-            if (mentions(member, target, depth + 1)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    if (type->code() == TypeCode::Array) {
-        return mentions(static_cast<const ty::ArrayType *>(type)->elemType(), target, depth + 1);
-    }
-    if (type->code() != TypeCode::Function) {
-        return false;
-    }
-    const auto *function = static_cast<const ty::FunctionType *>(type);
-    for (const ty::Type *param : function->withTypesSpan()) {
-        if (mentions(param, target, depth + 1)) {
-            return true;
+    GraphTypeSubstitution probe;
+    for (const ty::Type *target : targets) {
+        if (target != nullptr) {
+            probe.replaceFamily(const_cast<ty::Type *>(target), ty::Type::Void());
         }
     }
-    for (const ty::Type *param : function->normTypesSpan()) {
-        if (mentions(param, target, depth + 1)) {
-            return true;
-        }
-    }
-    return mentions(function->exitType(), target, depth + 1);
+    return !probe.empty() && probe.apply(const_cast<ty::Type *>(type)) != type;
 }
 
 std::string identifierOf(std::string_view name, std::string_view fallback) {
@@ -301,50 +282,6 @@ Variant &variantOf(TypePlan &plan, const GCGraph &target) {
     return plan.variants.emplace(target.id(), std::move(variant)).first->second;
 }
 
-/// Whether `type` is a function type of `family`'s shape, or holds one inside a tuple, an array
-/// or another function's signature. The signature's own function type is not its business: a
-/// graph's signature keeps its shape (`leaveSignatures`), so only what that signature *mentions*
-/// is substituted.
-bool mentionsFamily(const ty::Type *type, const ty::Type *family, int depth = 0) {
-    if (type == nullptr || family == nullptr || depth > 8) {
-        return false;
-    }
-    if (type == family || type->typeId() == family->typeId() ||
-        type->equals(const_cast<ty::Type *>(family)) ||
-        sameFamily(const_cast<ty::Type *>(type), const_cast<ty::Type *>(family))) {
-        return true;
-    }
-    if (type->code() == TypeCode::Tuple) {
-        for (const ty::Type *member : static_cast<const ty::TupleType *>(type)->types()) {
-            if (mentionsFamily(member, family, depth + 1)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    if (type->code() == TypeCode::Array) {
-        return mentionsFamily(
-            static_cast<const ty::ArrayType *>(type)->elemType(),
-            family,
-            depth + 1);
-    }
-    if (type->code() != TypeCode::Function) {
-        return false;
-    }
-    const auto *function = static_cast<const ty::FunctionType *>(type);
-    for (ty::Type *param : function->withTypesSpan()) {
-        if (mentionsFamily(param, family, depth + 1)) {
-            return true;
-        }
-    }
-    for (ty::Type *param : function->normTypesSpan()) {
-        if (mentionsFamily(param, family, depth + 1)) {
-            return true;
-        }
-    }
-    return function->hasExitType() && mentionsFamily(function->exitType(), family, depth + 1);
-}
-
 /// Whether the pass rewrites the signature of `graph`: a variant with captures gains them as
 /// trailing parameters, and a signature with a parameter or result that mentions a family's
 /// function type is retyped by the substitution. A signature that is itself a family member is
@@ -357,28 +294,29 @@ bool signatureMentionsPlanned(const GCGraph &graph, const std::map<TypeId, TypeP
     if (signature == nullptr) {
         return false;
     }
+    std::vector<const ty::Type *> targets;
     for (const auto &[id, plan] : plans) {
         (void)id;
         // A type with no value the program builds is no family: its argument positions keep their
         // function type, so a function taking it is not one whose signature the lowering changes.
-        if (plan.variants.empty()) {
-            continue;
+        if (!plan.variants.empty()) {
+            targets.push_back(plan.type);
         }
-        for (ty::Type *param : signature->withTypesSpan()) {
-            if (mentionsFamily(param, plan.type)) {
-                return true;
-            }
-        }
-        for (ty::Type *param : signature->normTypesSpan()) {
-            if (mentionsFamily(param, plan.type)) {
-                return true;
-            }
-        }
-        if (signature->hasExitType() && mentionsFamily(signature->exitType(), plan.type)) {
+    }
+    if (targets.empty()) {
+        return false;
+    }
+    for (ty::Type *param : signature->withTypesSpan()) {
+        if (mentions(param, targets)) {
             return true;
         }
     }
-    return false;
+    for (ty::Type *param : signature->normTypesSpan()) {
+        if (mentions(param, targets)) {
+            return true;
+        }
+    }
+    return signature->hasExitType() && mentions(signature->exitType(), targets);
 }
 
 /// Whether `graph` directly names a function whose signature the pass rewrites: a call or a
@@ -1365,10 +1303,16 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
         entrySignature = const_cast<ty::Type *>(static_cast<const ty::Type *>(rootFunction));
         for (const ty::Type *param : rootFunction->normTypesSpan()) {
             for (Family &family : families) {
-                for (TypePlan *member : family.members) {
-                    if (family.refuse.empty() && mentions(param, member->type, 0)) {
-                        family.refuse = "the type is an argument of the entry function";
-                    }
+                if (!family.refuse.empty()) {
+                    continue;
+                }
+                std::vector<const ty::Type *> targets;
+                targets.reserve(family.members.size());
+                for (const TypePlan *member : family.members) {
+                    targets.push_back(member->type);
+                }
+                if (mentions(param, targets)) {
+                    family.refuse = "the type is an argument of the entry function";
                 }
             }
         }
@@ -1410,8 +1354,18 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             const ty::Type *own = family.members.front()->type;
             for (const Family &other : families) {
                 const ty::Type *theirs = other.members.front()->type;
-                if (other.refuse.empty() || &other == &family ||
-                    !(mentions(own, theirs, 0) || mentions(theirs, own, 0))) {
+                if (other.refuse.empty() || &other == &family) {
+                    continue;
+                }
+                std::vector<const ty::Type *> ownTargets;
+                std::vector<const ty::Type *> otherTargets;
+                for (const TypePlan *member : family.members) {
+                    ownTargets.push_back(member->type);
+                }
+                for (const TypePlan *member : other.members) {
+                    otherTargets.push_back(member->type);
+                }
+                if (!(mentions(own, otherTargets) || mentions(theirs, ownTargets))) {
                     continue;
                 }
                 family.refuse = std::format(
@@ -1683,6 +1637,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             }
 
             types.replace(member->type, enumType);
+            types.replaceFamily(member->type, enumType);
         }
         familyOfEnum.emplace(enumType->typeId(), family);
         enumOfFamily.emplace(family, enumType);

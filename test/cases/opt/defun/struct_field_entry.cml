@@ -1,0 +1,10 @@
+// A function type under a named struct's field is still a function type the entry parameter
+// mentions. A Holder value cannot be built for this pass -- its function field is filling a slot
+// with a value a node that is not a call reads -- so the family is refused whole as an entry
+// argument; reading the field is what the mention must see.
+type Holder = { f: (x: int) => int }
+
+func main(h: Holder) sync {
+    let g = func (x: int) => int { return x + 1 }
+    println('g', g(1))
+}

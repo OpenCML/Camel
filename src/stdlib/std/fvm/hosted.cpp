@@ -80,6 +80,31 @@ void FastVMHostImage::build(
     // value names it at run time.
     programEntries_[&program] = entries_;
     programLoopPcs_[&program] = loopPcs_;
+    // The image's bytecodes are a code image of their own, not the pass's own vector: publish
+    // the ranges in the version state a JIT compile reads (`entryPc`, `graphLength`), the same
+    // words `apply` publishes for an own image. The compiler table the compile also writes
+    // (countedEntryPc, anchors) was made by compileAndLinkGraphs; without these two words the
+    // JIT sees a graph of length zero and refuses it.
+    {
+        const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
+        for (const BytecodeIndex &range : graphs_) {
+            if (range.runtimeGraph == nullptr) {
+                continue;
+            }
+            camel::runtime::FastVmVersionState &state =
+                camel::runtime::fastVmStateOf(*range.runtimeGraph);
+            camel::runtime::FastVmCodeEntry &entry =
+                state.ensureEntryForCompile(&program, program.envTables(), epoch);
+            state.selectEntry(entry);
+            // A new image is new bytecode: machine code made for an earlier image of the same
+            // version and program names bytecodes this image has replaced.
+            std::atomic_ref<uintptr_t>(entry.jitEntry).store(0, std::memory_order_release);
+            std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
+            entry.codeLease.reset();
+            entry.entryPc     = static_cast<uintptr_t>(range.offset) + 1;
+            entry.graphLength = static_cast<uintptr_t>(range.length) + 1;
+        }
+    }
     if (appendAllowed_) {
         // Reserve before any interpreter runs: appending only inserts at the end, and the vector's
         // storage must stay where it is while frames hold pcs into it.
@@ -206,6 +231,24 @@ size_t FastVMHostImage::appendGraph(
     const size_t entry = graphEntry->second;
     codes_.insert(codes_.end(), linked.codes.begin(), linked.codes.end());
     {
+        const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
+        for (const BytecodeIndex &range : linked.graphs) {
+            if (range.runtimeGraph == nullptr) {
+                continue;
+            }
+            camel::runtime::FastVmVersionState &state =
+                camel::runtime::fastVmStateOf(*range.runtimeGraph);
+            camel::runtime::FastVmCodeEntry &entry =
+                state.ensureEntryForCompile(&program, program.envTables(), epoch);
+            state.selectEntry(entry);
+            std::atomic_ref<uintptr_t>(entry.jitEntry).store(0, std::memory_order_release);
+            std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
+            entry.codeLease.reset();
+            entry.entryPc     = static_cast<uintptr_t>(range.offset) + 1;
+            entry.graphLength = static_cast<uintptr_t>(range.length) + 1;
+        }
+    }
+    {
         std::unique_lock lock(tableMutex_);
         for (const BytecodeIndex &range : linked.graphs) {
             graphs_.push_back(range);
@@ -264,6 +307,18 @@ FastVMSchedPass::CallResult FastVMSchedPass::callChainEntry(
     nestedCalls_    = openCalls;
     try {
         CallResult result  = callBorrowed(pc, frame);
+#if ENABLE_FASTVM_JIT
+        if (result.tailFn != nullptr) {
+            // The chain activation ended in a tail call of compiled code: run that code here, as
+            // the host's root call does for its own tail call. The result of a chain is not
+            // used, but the code's effects and fault are.
+            const slot_t value = invokeJitEntry(
+                reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                result.rootFrame,
+                currentJitCtx_);
+            result = CallResult{value, nullptr, nullptr, false};
+        }
+#endif
         chainEntryStop_    = savedStop;
         borrowedRootFrame_ = savedBorrowed;
         eachHook_          = savedHook;
@@ -310,6 +365,16 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
         eachRangeLoop_     = savedRangeLoop;
         borrowedRootFrame_ = savedBorrowed;
         eachHook_          = savedHook;
+#if ENABLE_FASTVM_JIT
+        if (result.tailFn != nullptr) {
+            // A round's final tail call reached compiled code: run it before the range returns.
+            const slot_t value = invokeJitEntry(
+                reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                result.rootFrame,
+                currentJitCtx_);
+            return CallResult{value, nullptr, nullptr, false};
+        }
+#endif
         return result;
     } catch (...) {
         nestedCalls_       = savedNested;
@@ -386,7 +451,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callHosted(
         if (result.tailFn != nullptr) {
             // The interpreted activation the host entered ended in a tail call of compiled code;
             // run that code here, as call() does for the interpreter's own entry.
-            const slot_t value = invokeOwnedJitFrame(
+            const slot_t value = invokeJitEntry(
                 reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
                 result.rootFrame,
                 currentJitCtx_);
@@ -501,7 +566,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait(FastVmEachHook eac
         activeWait_.reset();
 #if ENABLE_FASTVM_JIT
         if (result.tailFn != nullptr) {
-            const slot_t value = invokeOwnedJitFrame(
+            const slot_t value = invokeJitEntry(
                 reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
                 result.rootFrame,
                 currentJitCtx_);

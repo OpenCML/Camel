@@ -282,6 +282,17 @@ expect_stdout_exact = ""
 expect_output_not_contains = ["UsesPromiseViolated", "UsesOnlyViolated"]
 
 [[tests]]
+name = "function_value_clause.err_pure_open_callback_direct_external"
+desc = "A `pure` declaration takes an open callback and also directly calls a native function with no resource clause. The callback's resources are the caller's, but the direct call is the body's own write outside the program: the declaration check refuses it and points at the direct call, not at the callback."
+case = "../../../cases/effects/err_pure_open_callback_direct_external.cml"
+args = ["${case}"]
+kind = "negative"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["err_pure_open_callback_direct_external.cml:8:1", "does not keep its resource promise: an effect outside the program", "at 10:13"]
+
+[[tests]]
 name = "function_value_clause.uncalled_hof_type_error_once"
 desc = "A type error in the body of a resource-generic function is reported once at its declaration even when the function is never called: the checker checks the declaration body once, and the detached declaration-check graph does not repeat the error."
 kind = "negative"

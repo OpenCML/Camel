@@ -366,9 +366,9 @@ void Builder::EffectAnalysis::addFunctionArgumentReach(
               sem::ResourceClass::Foreign,
               sem::ResourceClass::Ambient,
               sem::ResourceClass::Handle}) {
-            walk.reach.anyOf.push_back(cls);
+            walk.openCallbackReach.anyOf.push_back(cls);
         }
-        walk.reach.external = true;
+        walk.openCallbackReach.external = true;
         return;
     }
     for (const auto &use : sig.ambient) {
@@ -707,7 +707,12 @@ Builder::EffectAnalysis::OperandReach Builder::EffectAnalysis::readFunctionOpera
             std::vector<std::string> bodyKeys;
             if (const auto measured = footprintOf(at->body.get(), std::nullopt, &bodyKeys);
                 measured.has_value()) {
-                mergeKnownClosureReach(walk, *measured, bodyKeys);
+                const auto own = inferredOwnResources_.find(at->body.get());
+                mergeKnownClosureReach(
+                    walk,
+                    *measured,
+                    bodyKeys,
+                    own == inferredOwnResources_.end() ? nullptr : &own->second);
                 return OperandReach::Placed;
             }
         }
@@ -744,7 +749,7 @@ Builder::EffectAnalysis::OperandReach Builder::EffectAnalysis::readFunctionOpera
 
 void Builder::EffectAnalysis::mergeKnownClosureReach(
     BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
-    const std::vector<std::string> &handleKeys) {
+    const std::vector<std::string> &handleKeys, const camel::core::sem::ResourceSignature *own) {
     // The closure's own body was measured, so these are the resources it reaches: merged, not
     // placed. Its parameters and captures stay out -- a closure with parameters is not read here
     // (its footprint is said by the arguments at its call site), and a capture is a slot of the
@@ -766,14 +771,26 @@ void Builder::EffectAnalysis::mergeKnownClosureReach(
     for (const auto &use : measured.ambient) {
         addAmbientUse(walk, use.name, use.mode, use.modifiers);
     }
+    // The closure's own reach may still carry the placeholder classes of an open callback it
+    // captured from the body around it. `own` is the same measurement without those placeholders,
+    // so the part that differs stays a callback contribution of this body rather than becoming a
+    // direct access of it.
     for (sem::ResourceClass cls : measured.anyOf) {
+        if (own != nullptr && std::ranges::find(own->anyOf, cls) == own->anyOf.end()) {
+            walk.openCallbackReach.anyOf.push_back(cls);
+            continue;
+        }
         walk.reach.anyOf.push_back(cls);
     }
-    walk.reach.external = walk.reach.external || measured.external;
+    if (measured.external && own != nullptr && !own->external) {
+        walk.openCallbackReach.external = true;
+    } else {
+        walk.reach.external = walk.reach.external || measured.external;
+    }
     walk.reach.spelling = walk.reach.spelling || measured.spelling;
 }
 
-void Builder::EffectAnalysis::readUnknownValue(BodyReach &walk) {
+void Builder::EffectAnalysis::readUnknownValue(BodyReach &walk, bool fromOpenCallback) {
     // A signature that says nothing promises nothing, and what a call through it reaches is the
     // instantiation's: any instantiation may write a cell or print. Read conservatively
     // (resource_semantics.h, `Generic`) rather than as touching nothing -- a body is never measured
@@ -781,16 +798,19 @@ void Builder::EffectAnalysis::readUnknownValue(BodyReach &walk) {
     // parameter of function type that writes no clause of its own (resource-generic, design
     // principles 3.3): a function that wrote a clause carries the clause, and a function that wrote
     // none carries the set its own body was measured to reach, so those two are read above.
+    // `fromOpenCallback` says the unknown stands for a value its caller supplies: it is kept out
+    // of the declaration's own promise and joined to the measured reach for the callers.
     walk.unknown.push_back(
         {.node = walk.current, .what = "a call through a value that names no clause"});
+    ResourceSignature &out = fromOpenCallback ? walk.openCallbackReach : walk.reach;
     for (sem::ResourceClass cls :
          {sem::ResourceClass::Object,
           sem::ResourceClass::Foreign,
           sem::ResourceClass::Ambient,
           sem::ResourceClass::Handle}) {
-        walk.reach.anyOf.push_back(cls);
+        out.anyOf.push_back(cls);
     }
-    walk.reach.external = true;
+    out.external = true;
     // The spelling is *not* read conservatively here, unlike the resources above. What a signature
     // nobody wrote may reach is unbounded, so a body has to be measured as reaching everything;
     // the spelling is not like that: the guarantee 9.5 makes is about the body's own text, and
@@ -1106,9 +1126,14 @@ bool Builder::EffectAnalysis::reachOfOper(
         switch (readFunctionOperandReach(walk, graph, transaction, id, slot)) {
         case OperandReach::Placed:
             break;
-        case OperandReach::Unreadable:
-            readUnknownValue(walk);
+        case OperandReach::Unreadable: {
+            // A function value with no body and no clause is the open callback parameter its
+            // caller fills; a known closure's unreadable operand is the body's own unknown.
+            const auto at   = functionValueAt(transaction, id, slot);
+            const bool open = at.has_value() && at->body == nullptr;
+            readUnknownValue(walk, open);
             break;
+        }
         case OperandReach::CannotPlace:
             // A use this walk cannot place is not a use that is not there: the runtime records the
             // operand it cannot read as "some resource" (`Resolver::fromFunctionSlots` does the
@@ -1451,11 +1476,18 @@ bool Builder::EffectAnalysis::reachOfCall(
             std::vector<std::string> bodyKeys;
             if (const auto measured = footprintOf(at->body.get(), std::nullopt, &bodyKeys);
                 measured.has_value()) {
-                mergeKnownClosureReach(walk, *measured, bodyKeys);
+                const auto own = inferredOwnResources_.find(at->body.get());
+                mergeKnownClosureReach(
+                    walk,
+                    *measured,
+                    bodyKeys,
+                    own == inferredOwnResources_.end() ? nullptr : &own->second);
                 return true;
             }
         }
-        readUnknownValue(walk);
+        // A value with no body is a parameter of function type, the open callback its caller fills;
+        // a known closure with parameters has said its own reach conservatively.
+        readUnknownValue(walk, at->body == nullptr);
         return true;
     }
     // A call through a value reads its callee's signature the way a direct call reads one:
@@ -1542,7 +1574,7 @@ bool Builder::EffectAnalysis::reachOfIterable(
 std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
-    std::optional<draft_node_ref_t> regionOwner) {
+    std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback) {
     // A body whose reach is being measured already: the call that asked for it again stands inside
     // the very measurement it would start, so measuring it would measure the same statements until
     // the stack ends -- a recursion, direct (`func f() { f() }`) or through a function value
@@ -1665,7 +1697,24 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
     walk.reach.captures.erase(
         std::unique(walk.reach.captures.begin(), walk.reach.captures.end()),
         walk.reach.captures.end());
-    if (walk.usedOpenCallback && !only.has_value() && !regionOwner.has_value()) {
+    const bool fullBody = !only.has_value() && !regionOwner.has_value();
+    if (fullBody) {
+        // The own part is taken before the callback's placeholder classes join it; the
+        // declaration check reads it for a body with an open callback slot.
+        inferredOwnResources_[graph] = walk.reach;
+    }
+    if (!withoutOpenCallback &&
+        (!walk.openCallbackReach.anyOf.empty() || walk.openCallbackReach.external)) {
+        for (sem::ResourceClass cls : walk.openCallbackReach.anyOf) {
+            walk.reach.anyOf.push_back(cls);
+        }
+        walk.reach.external = walk.reach.external || walk.openCallbackReach.external;
+        std::sort(walk.reach.anyOf.begin(), walk.reach.anyOf.end());
+        walk.reach.anyOf.erase(
+            std::unique(walk.reach.anyOf.begin(), walk.reach.anyOf.end()),
+            walk.reach.anyOf.end());
+    }
+    if (walk.usedOpenCallback && fullBody) {
         callbackDependentBodies_.insert(graph);
     }
     return walk.reach;
@@ -1980,6 +2029,7 @@ void Builder::EffectAnalysis::settleInferredResources(ModuleUnit &unit) {
     for (const compile_graph_ptr_t &graph : unit.builtBodies) {
         bodies_.push_back(graph.get());
         inferredResources_[graph.get()] = emptyReach();
+        inferredOwnResources_[graph.get()] = emptyReach();
     }
     buildCallGraph();
     const size_t count = bodies_.size();
@@ -2025,6 +2075,7 @@ void Builder::EffectAnalysis::settleInferredResources(ModuleUnit &unit) {
         }
     }
     const auto walk = [&](DraftGraphBuilder *body) {
+        const auto previousOwn = inferredOwnResources_[body];
         const auto measured = footprintOf(body);
         // A body the walk cannot place reaches something unknown rather than nothing, so a clause
         // it wrote is still judged against it instead of passing unchecked.
@@ -2032,6 +2083,13 @@ void Builder::EffectAnalysis::settleInferredResources(ModuleUnit &unit) {
                                                   : unplaceableReach();
         const bool grew    = !(settled == inferredResources_[body]);
         inferredResources_[body] = settled;
+        if (!measured.has_value()) {
+            inferredOwnResources_[body] = unplaceableReach();
+        } else {
+            // The own part is a reach of the same fixed point; a round that measured only its
+            // share must not drop what an earlier round contributed.
+            inferredOwnResources_[body] = uniteReach(previousOwn, inferredOwnResources_[body]);
+        }
         return grew;
     };
     std::vector<uint8_t> queued(count, 0);
@@ -2952,9 +3010,9 @@ bool Builder::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) co
 std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
-    std::optional<draft_node_ref_t> regionOwner) const {
+    std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback) const {
     return program_->effects_.withHost(*this)
-        .footprintOf(graph, only, valueKeys, valueModes, regionOwner);
+        .footprintOf(graph, only, valueKeys, valueModes, regionOwner, withoutOpenCallback);
 }
 
 void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {

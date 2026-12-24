@@ -18,13 +18,17 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/text.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 
+#include <algorithm>
 #include <format>
 #include <stdexcept>
 #include <string>
@@ -96,64 +100,6 @@ FunctionType *rebuildFunctionType(FunctionType *func, const GraphTypeSubstitutio
     return factory.build();
 }
 
-/// The type the table names for `type`, one level at a time: a composite whose components are all
-/// unchanged is the object it was, so a substitution that names nothing leaves every type as it
-/// found it (which is what makes a rebuild of nothing the same graph).
-Type *applyTo(Type *type, const GraphTypeSubstitution &types) {
-    switch (type->code()) {
-    case TypeCode::Tuple: {
-        auto *tuple = static_cast<TupleType *>(type);
-        std::vector<Type *> members(tuple->types().begin(), tuple->types().end());
-        bool changed = false;
-        for (Type *&member : members) {
-            Type *mapped = types.apply(member);
-            changed      = changed || mapped != member;
-            member       = mapped;
-        }
-        if (!changed) {
-            return type;
-        }
-        if (tuple->isCell()) {
-            return TupleType::cell(members.front());
-        }
-        if (tuple->isNullable()) {
-            return TupleType::nullable(members.front());
-        }
-        if (tuple->isFallible()) {
-            return TupleType::fallible(members.front());
-        }
-        return TupleType::create(members);
-    }
-    case TypeCode::Array: {
-        auto *array  = static_cast<ArrayType *>(type);
-        Type *mapped = types.apply(array->elemType());
-        if (mapped == array->elemType()) {
-            return type;
-        }
-        if (array->openRank()) {
-            return ArrayType::openRank(mapped, array->extents());
-        }
-        return ArrayType::create(mapped, array->extents(), array->packName());
-    }
-    case TypeCode::Stream: {
-        auto *stream = static_cast<StreamType *>(type);
-        Type *mapped = types.apply(stream->elemType());
-        Type *terminal =
-            stream->terminalType() != nullptr ? types.apply(stream->terminalType()) : nullptr;
-        return mapped == stream->elemType() && terminal == stream->terminalType()
-                   ? type
-                   : StreamType::create(mapped, stream->resources(), terminal);
-    }
-    case TypeCode::Function:
-        return rebuildFunctionType(static_cast<FunctionType *>(type), types);
-    default:
-        // A primitive has no components; a named type (a declared struct, an enum instance, a
-        // module type) has its identity in its declaration, so its components are not reachable
-        // from here and the table has to name the type itself (retype.h).
-        return type;
-    }
-}
-
 size_t inputCountOf(const GraphTransaction &transaction, gc_node_ref_t ref) {
     const auto &draft = transaction.graph();
     return draft.dataPortsOf(ref).size() +
@@ -199,11 +145,23 @@ void GraphTypeSubstitution::replace(Type *from, Type *to) {
     sameObject_.emplace_back(from, to);
 }
 
+void GraphTypeSubstitution::replaceFamily(Type *from, Type *to) {
+    ASSERT(from != nullptr && to != nullptr, "A type substitution needs two types.");
+    ASSERT(from->code() == TypeCode::Function, "A family replacement starts from a function type.");
+    for (SameObjectPair &pair : family_) {
+        if (pair.first == from) {
+            pair.second = to;
+            return;
+        }
+    }
+    family_.emplace_back(from, to);
+}
+
 Type *GraphTypeSubstitution::apply(Type *type) const {
     if (type == nullptr) {
         return type;
     }
-    if (pairs_.empty() && sameObject_.empty()) {
+    if (pairs_.empty() && sameObject_.empty() && family_.empty()) {
         return type;
     }
     // The object's own entry first: a type the table does not hold is told apart from its equals by
@@ -220,7 +178,182 @@ Type *GraphTypeSubstitution::apply(Type *type) const {
             return target;
         }
     }
-    return applyTo(type, *this);
+    if (type->code() == TypeCode::Function) {
+        for (const SameObjectPair &pair : family_) {
+            if (pair.first->code() == TypeCode::Function &&
+                typeEqualsIgnoringResources(type, pair.first)) {
+                return pair.second;
+            }
+        }
+    }
+    return applyComponents(type);
+}
+
+/// The type the table names for `type`, one level at a time: a composite whose components are all
+/// unchanged is the object it was, so a substitution that names nothing leaves every type as it
+/// found it (which is what makes a rebuild of nothing the same graph).
+Type *GraphTypeSubstitution::applyComponents(Type *type) const {
+    if (type->code() == EnumType::typeCode()) {
+        auto *record = static_cast<EnumType *>(type);
+        for (const SameObjectPair &pair : rebuilt_) {
+            if (pair.first == type) {
+                return pair.second;
+            }
+        }
+        if (std::find(rebuilding_.begin(), rebuilding_.end(), type) != rebuilding_.end()) {
+            return type;
+        }
+        std::vector<Type *> args(record->paramsSpan().begin(), record->paramsSpan().end());
+        bool argsChanged = false;
+        for (Type *&arg : args) {
+            Type *mapped = apply(arg);
+            argsChanged  = argsChanged || mapped != arg;
+            arg          = mapped;
+        }
+        // The fields of an enum instance are its declaration's variants with the arguments put
+        // in. A function type in one of them changes with the table exactly as one in a struct
+        // field does; the rebuilt declaration keeps the name, parameters and module.
+        bool fieldsChanged = false;
+        std::vector<EnumVariant> variants;
+        if (record->complete() && !record->pending()) {
+            variants = record->variants();
+            rebuilding_.push_back(type);
+            for (EnumVariant &variant : variants) {
+                for (Type *&field : variant.fieldTypes) {
+                    Type *mapped  = apply(field);
+                    fieldsChanged = fieldsChanged || mapped != field;
+                    field         = mapped;
+                }
+            }
+            rebuilding_.pop_back();
+        }
+        if (!argsChanged && !fieldsChanged) {
+            return type;
+        }
+        if (fieldsChanged) {
+            EnumDecl *decl = EnumDecl::create(
+                record->decl()->name(),
+                record->decl()->params(),
+                record->decl()->module());
+            decl->define(std::move(variants));
+            Type *built = EnumType::get(decl, args);
+            rebuilt_.emplace_back(type, built);
+            return built;
+        }
+        return EnumType::get(record->decl(), args);
+    }
+
+    switch (type->code()) {
+    case TypeCode::Tuple: {
+        auto *tuple = static_cast<TupleType *>(type);
+        std::vector<Type *> members(tuple->types().begin(), tuple->types().end());
+        bool changed = false;
+        for (Type *&member : members) {
+            Type *mapped = apply(member);
+            changed      = changed || mapped != member;
+            member       = mapped;
+        }
+        if (!changed) {
+            return type;
+        }
+        if (tuple->isCell()) {
+            return TupleType::cell(members.front());
+        }
+        if (tuple->isNullable()) {
+            return TupleType::nullable(members.front());
+        }
+        if (tuple->isFallible()) {
+            return TupleType::fallible(members.front());
+        }
+        return TupleType::create(members);
+    }
+    case TypeCode::Array: {
+        auto *array  = static_cast<ArrayType *>(type);
+        Type *mapped = apply(array->elemType());
+        if (mapped == array->elemType()) {
+            return type;
+        }
+        if (array->openRank()) {
+            return ArrayType::openRank(mapped, array->extents());
+        }
+        return ArrayType::create(mapped, array->extents(), array->packName());
+    }
+    case TypeCode::Stream: {
+        auto *stream = static_cast<StreamType *>(type);
+        Type *mapped = apply(stream->elemType());
+        Type *terminal =
+            stream->terminalType() != nullptr ? apply(stream->terminalType()) : nullptr;
+        return mapped == stream->elemType() && terminal == stream->terminalType()
+                   ? type
+                   : StreamType::create(mapped, stream->resources(), terminal);
+    }
+    case TypeCode::Function:
+        return rebuildFunctionType(static_cast<FunctionType *>(type), *this);
+    case TypeCode::Struct: {
+        auto *record = static_cast<StructType *>(type);
+        if (record->named()) {
+            for (const SameObjectPair &pair : rebuilt_) {
+                if (pair.first == type) {
+                    return pair.second;
+                }
+            }
+            if (std::find(rebuilding_.begin(), rebuilding_.end(), type) != rebuilding_.end()) {
+                return type;
+            }
+            std::vector<Type *> args(record->typeArgs().begin(), record->typeArgs().end());
+            bool argsChanged = false;
+            for (Type *&arg : args) {
+                Type *mapped = apply(arg);
+                argsChanged  = argsChanged || mapped != arg;
+                arg          = mapped;
+            }
+            // The fields belong to the declaration, but the instance's field types are those
+            // declarations with the arguments put in; mapping them covers both a field written
+            // as a function type and one that is a parameter's function type.
+            std::vector<std::pair<std::string, Type *>> fields;
+            fields.reserve(record->size());
+            bool fieldsChanged = false;
+            rebuilding_.push_back(type);
+            for (size_t i = 0; i < record->size(); ++i) {
+                Type *field   = record->typeAt(i);
+                Type *mapped  = apply(field);
+                fieldsChanged = fieldsChanged || mapped != field;
+                fields.emplace_back(std::string(record->fieldName(i)), mapped);
+            }
+            rebuilding_.pop_back();
+            if (!argsChanged && !fieldsChanged) {
+                return type;
+            }
+            if (fieldsChanged) {
+                StructDecl *decl = StructDecl::create(
+                    record->decl()->name(),
+                    record->decl()->params(),
+                    record->decl()->module());
+                decl->define(std::move(fields));
+                Type *built = StructType::get(decl, args);
+                rebuilt_.emplace_back(type, built);
+                return built;
+            }
+            return StructType::get(record->decl(), args);
+        }
+        // An anonymous struct's fields are its components, in the same way a tuple's members
+        // are: a table that changes one of them builds the same fields with the new type.
+        StructTypeFactory fields;
+        bool changed = false;
+        for (size_t i = 0; i < record->size(); ++i) {
+            Type *field  = record->typeAt(i);
+            Type *mapped = apply(field);
+            changed      = changed || mapped != field;
+            fields.add(std::string(record->fieldName(i)), mapped);
+        }
+        return changed ? fields.build() : type;
+    }
+    default:
+        // A primitive has no components; a named type that is not a struct or an enum (a module
+        // type) has its identity in its declaration, so its components are not reachable from here
+        // and the table has to name the type itself (retype.h).
+        return type;
+    }
 }
 
 GraphRetypeReport retypeDraft(

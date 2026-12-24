@@ -48,7 +48,7 @@ done = "静态槽 retain 规则定并落地；该点 leak 归零或转绿；chan
 [[card]]
 id = "C-1216-547"
 do = "`src/stdlib/tiles/src/tree_transfer.cpp:104` wrapDevice（Foreign，leak 225）：构造 wrapper、release owner、返 toSlot；泄漏在调用者/返回协议，定返回契约再改"
-done = "返回协议写明并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces〔D-1224-43：并入 C-1216-544（算子返回值归属合成一件），随 544 一起验；原定位 `src/stdlib/tiles/src/tree_transfer.cpp:104` wrapDevice（Foreign，leak 225）〕"
+done = "返回协议写明并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces〔并入 C-544 作废（未覆盖）；旧枝已存档 archive/lane/C-1216-547-*（sha 见 history）〕"
 
 [[card]]
 id = "C-1216-548"
@@ -63,12 +63,12 @@ done = "premature 归因写明并修；计数模式该点不再 premature；chan
 [[card]]
 id = "C-1216-550"
 do = "`src/kernel/builtin/operators/struct.cpp:920` __concat_arr__（ArraySlots/SlotStore，leak 1 each）：返回新 Array 当算子结果；定 concat 结果所有权"
-done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔D-1224-43：并入 C-1216-544，随 544 一起验；原定位 `src/kernel/builtin/operators/struct.cpp:920` `__concat_arr__`（ArraySlots/SlotStore，leak 1 each）〕"
+done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔并入 C-544 作废（未覆盖）；旧枝已存档 archive/lane/C-1216-550-concat-arr-ownership〕"
 
 [[card]]
 id = "C-1216-551"
 do = "`src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）：可失败结果经算子返回调用者；定 rewrite 算子边界上可失败结果的所有权"
-done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔D-1224-43：并入 C-1216-544，随 544 一起验；原定位 `src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）〕"
+done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔并入 C-544 作废（未覆盖）；旧枝已存档 archive/lane/C-1216-551-rewrite-ok-ownership〕"
 
 [[card]]
 id = "C-1216-601"
@@ -88,5 +88,15 @@ done = "计划直接写明谁拿走底数（handedOverBase/transferredProduced �
 
 [[card]]
 id = "C-1216-680"
-do = "库预检 LSan 环泄漏：C-594 窄豁免后 analysis/hot/opt 库预检仍有 3 条（宽模块/图归属环，与 C-594 的 76 无关）；先只读列出各条来源与归属环，再定修法。"
-done = "3 条逐条来源/环；修或按原则记；C-594 例默认 LSan 仍绿。"
+do = "库预检 LSan 环泄漏：C-594 窄豁免后 analysis/hot/opt 库预检仍有 3 条（宽模块/图归属环，与 C-594 的 76 无关）；先只读列出各条来源与归属环，再定修法。另 arena.h trackFinalizable 每登记值从头扫名单（平方）→改按指针查的集合（D-1225-46 五）。"
+done = "3 条逐条来源/环；修或按原则记；trackFinalizable 改按指针查集合；C-594 例默认 LSan 仍绿。"
+
+[[card]]
+id = "C-1216-694"
+do = "Count 下 `benchmarks.rq1.b2_nbody`（std::fvm, 1000 步）内存安全红：base Count exit 1（idx_arr 读坏对象）；C-518@2f44 Count SIGSEGV rc=139 栈 `__index_arr__`←callBorrowed；MarkSweep exit 0；既有 Count 红、切默认 Count 后暴露。"
+done = "Count 下 b2_nbody 稳定过（exit 0，两行数值同 MarkSweep）；无 SIGSEGV/坏对象；C-518 default Count 验收不再被挡；-Changed NEW=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-695"
+do = "Count 下 benchmarks.smoke 7 红（suite A，std::fvm）：b3_spectral_norm 超时 240s；c0_markov_chain、fannkuch_redux、rnn_varlen、rnn_residual(.fvm/_one_round.fvm) SIGSEGV；adaptive_ode SIGABRT；未对 base；挡 C-518 验收。"
+done = "逐条对 base 后修或按原则归因；Count 下 benchmarks.smoke 不再因这些崩/超时；C-518 default Count 验收不被挡；-Changed NEW=0；guards/AST/traces。"

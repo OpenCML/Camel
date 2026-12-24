@@ -755,7 +755,7 @@ b2e928b15bc1a229 ok src/stdlib/rules.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
 bbe6cc3360b13376 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-e1f12f655bdaecd6 ok src/stdlib/std.cml
+ccca7e87a2c8a617 ok src/stdlib/std.cml
 6faf0319129bd1c9 ok src/stdlib/str.cml
 70558b566aa49a5f ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -3582,6 +3582,7 @@ c3e45caab17f3300 ok test/cases/effects/err_pure_and_uses.cml
 ee5e9da09babefeb ok test/cases/effects/err_pure_body.cml
 71e6a4b0a946e657 ok test/cases/effects/err_pure_body2.cml
 577c41f2160b3947 ok test/cases/effects/err_pure_callback_writes_console.cml
+4c87c0e3ae9fce6f ok test/cases/effects/err_pure_open_callback_direct_external.cml
 e3bdd0faaabb42da ok test/cases/effects/err_pure_parameter_write.cml
 66e3b843522d385e ok test/cases/effects/err_pure_recursive.cml
 0208dc22c9668bbb ok test/cases/effects/err_read_entry_writes.cml
@@ -5596,6 +5597,8 @@ ec55f101023f9e5c ok test/cases/opt/defun/effect_place_after_inline_plain.cml
 a8576aebb5fe9952 ok test/cases/opt/defun/native_map.cml
 6b0662e3f239d41b ok test/cases/opt/defun/nested_signature.cml
 6a8399d3166389d3 ok test/cases/opt/defun/stream_pull.cml
+a282d99e9886461e ok test/cases/opt/defun/struct_field_entry.cml
+e2c29afdbe982f80 ok test/cases/opt/defun/struct_field_entry_anon.cml
 e11cd9e95ec30dfc ok test/cases/opt/defun/value_tag.cml
 881c4a01d0ea1a8c ok test/cases/opt/defun/widened_own_values.cml
 2bb0f87a45434044 ok test/cases/opt/defun/widened_void_body_effect.cml
