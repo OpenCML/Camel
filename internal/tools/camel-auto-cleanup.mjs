@@ -17,6 +17,11 @@
  * A pass is a dry run unless `--apply` is given or the policy sets `apply` to true; the report-only
  * first day is therefore the default.
  *
+ * The main repository's git maintenance is additive and runs in every pass, report-only included:
+ * it writes a reachable commit-graph with changed paths, writes a multi-pack-index when there are
+ * more than fifty packs, and records the `for-each-ref` time before and after. It is one process at
+ * a time and never runs `gc`, `repack -d` or `prune`.
+ *
  * Free space is read from the machine that holds the root: the local root through `statfs`, the
  * build host through one `df` over ssh. The same policy supplies both roots and both thresholds.
  * An apply pass also runs the build host's existing sweep and reclaim through
@@ -153,6 +158,86 @@ function gitState(dir) {
         dirty: String(status.stdout ?? '').trim() !== '',
         unpushed: String(log.stdout ?? '').trim() !== '',
         archived: refs.status === 0 && String(refs.stdout ?? '').trim() !== '',
+    }
+}
+
+const GIT_MAINTENANCE_TIMEOUT = 30 * 60_000
+const PACK_THRESHOLD = 50
+
+function defaultGit(repo, args, timeout = GIT_MAINTENANCE_TIMEOUT) {
+    return spawnSync('git', ['-C', repo, ...args], {
+        encoding: 'utf8',
+        timeout,
+        maxBuffer: 16 << 20,
+    })
+}
+
+function forEachRef(repo, runGit) {
+    const started = Date.now()
+    const result = runGit(repo, ['for-each-ref', '--format=%(refname)'], 300_000)
+    const ok = result.status === 0
+    const refs = ok ? String(result.stdout ?? '').trim().split(/\r?\n/).filter(Boolean).length : null
+    return { ms: Date.now() - started, ok, refs }
+}
+
+function packCount(repo, runGit) {
+    const result = runGit(repo, ['rev-parse', '--git-path', 'objects/pack'], 60_000)
+    if (result.status !== 0) return null
+    const raw = String(result.stdout ?? '').trim()
+    if (!raw) return null
+    const dir = path.isAbsolute(raw) ? raw : path.resolve(repo, raw)
+    try {
+        return fs.readdirSync(dir).filter((name) => name.endsWith('.pack')).length
+    } catch {
+        return null
+    }
+}
+
+/**
+ * The additive maintenance of the main repository, one git command at a time: a reachable
+ * commit-graph with changed paths, then a multi-pack-index when the repository has more than
+ * fifty packs. `for-each-ref` is timed before and after. `gc`, `repack -d` and `prune` are never
+ * invoked here. Failures are recorded in the returned reading and do not stop the cleanup pass.
+ */
+export function gitMaintenance(repo, options = {}) {
+    const runGit = options.runGit ?? defaultGit
+    const packThreshold = options.packThreshold ?? PACK_THRESHOLD
+    const countPacks = options.packCount ?? ((where) => packCount(where, runGit))
+    if (!repo) return { skipped: 'no-repo' }
+    const before = forEachRef(repo, runGit)
+
+    const graphStarted = Date.now()
+    const graph = runGit(repo, ['commit-graph', 'write', '--reachable', '--changed-paths'], GIT_MAINTENANCE_TIMEOUT)
+    const commitGraph = {
+        ok: graph.status === 0,
+        exit: graph.status,
+        ms: Date.now() - graphStarted,
+    }
+    if (!commitGraph.ok) commitGraph.error = String(graph.stderr ?? '').trim().slice(0, 400)
+
+    const packs = countPacks(repo)
+    let multiPackIndex = { skipped: packs === null ? 'packs unknown' : `packs ${packs} <= ${packThreshold}` }
+    if (packs !== null && packs > packThreshold) {
+        const midxStarted = Date.now()
+        const midx = runGit(repo, ['multi-pack-index', 'write'], GIT_MAINTENANCE_TIMEOUT)
+        multiPackIndex = { ok: midx.status === 0, exit: midx.status, ms: Date.now() - midxStarted }
+        if (!multiPackIndex.ok) multiPackIndex.error = String(midx.stderr ?? '').trim().slice(0, 400)
+    }
+
+    const after = forEachRef(repo, runGit)
+    return {
+        commitGraph,
+        packs,
+        packThreshold,
+        multiPackIndex,
+        forEachRef: {
+            beforeMs: before.ms,
+            beforeOk: before.ok,
+            beforeRefs: before.refs,
+            afterMs: after.ms,
+            afterOk: after.ok,
+            afterRefs: after.refs,
+        },
     }
 }
 
@@ -325,6 +410,7 @@ export function run({ policyFile, stateFile, logFile, trigger = 'manual', host, 
         }
     }
     const hostCleanup = runHostCleanup({ host: host ?? policy.host, repo, deleteEnabled, noHost })
+    const git = gitMaintenance(repo)
     let freeAfter = null
     let hostAfter = null
     try {
@@ -355,6 +441,7 @@ export function run({ policyFile, stateFile, logFile, trigger = 'manual', host, 
         },
         skipped: { count: skipped.length, reasons: skipped.slice(0, 20) },
         hostCleanup,
+        git,
         durationMs: Date.now() - started,
     }
     recordLine(line, logFile)
@@ -364,7 +451,7 @@ export function run({ policyFile, stateFile, logFile, trigger = 'manual', host, 
     state.lastReading = { localFreeGb: line.localFreeAfterGb, hostFreeGb: line.hostFreeAfterGb }
     delete state.runningPid
     writeJson(stateFile, state)
-    return { line, candidates: candidates.length, deleted, skipped, archive: archiveResult, retention: retentionResult, hostCleanup }
+    return { line, candidates: candidates.length, deleted, skipped, archive: archiveResult, retention: retentionResult, hostCleanup, git }
 }
 
 export function gate({ policyFile, root, localRoot, noHost = false, host, now = Date.now() }) {
