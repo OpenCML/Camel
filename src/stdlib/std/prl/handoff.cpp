@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <exception>
 #include <format>
 #include <iostream>
 #include <limits>
@@ -262,46 +263,37 @@ void BytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain)
 BytecodeHandoff::ChainScope::ChainScope(
     BytecodeHandoff &owner, GcRegion &region, bool workerEntry, ctx::Frame *entryFrame,
     uint32_t entryChain)
-    : frameReturnWait_(&onFrameReturn, this), owner_(owner), region_(region) {
+    : owner_(owner), region_(region) {
     if (workerEntry) {
         segments_.push_back(Segment{entryFrame, entryChain, true}); // the chain this entry runs
     }
 }
 
 BytecodeHandoff::ChainScope::~ChainScope() {
-    drain();
+    if (std::uncaught_exceptions() > 0) {
+        // An activation that leaves by an exception is unwinding: wait for every chain it offered
+        // while the frames are still there. A normal return is expected to have joined each chain
+        // at the join that owns it; a pending one is a scheduling fault and is asserted below.
+        drain();
+    } else {
+        GUARD(
+            forkCount() == 0,
+            std::format(
+                "an activation returned normally with {} offered chain(s) still unjoined",
+                forkCount()));
+    }
     atomic_.reset();
 }
 
-void BytecodeHandoff::ChainScope::onFrameReturn(void *host, ctx::Frame *frame) noexcept {
+void BytecodeHandoff::ChainScope::onFrameReturn(void *host, ctx::Frame *frame) {
     auto &scope = *static_cast<ChainScope *>(host);
-    try {
-        scope.waitForFrame(frame);
-    } catch (...) {
-        // A chain's fault is reported at the join that owns it. This is the frame's return, which
-        // cannot throw; the chains have finished, and their error is not this frame's to rethrow.
-    }
-}
-
-void BytecodeHandoff::ChainScope::waitForFrame(ctx::Frame *frame) {
-    if (frame == nullptr || forkCount() == 0) {
-        return;
-    }
-    for (;;) {
-        ChainTask *pending = nullptr;
-        for (std::size_t index = forkCount(); index-- > 0;) {
-            ChainTask *candidate = forkAt(index);
-            if (candidate->frame == frame) {
-                pending = candidate;
-                break;
-            }
-        }
-        if (pending == nullptr) {
-            return;
-        }
-        // Join the chain on this frame before the frame gives its counts back. A chain that was
-        // taken by a worker is waited for; one still in the pool is run here.
-        (void)onJoin(this, frame, UINT32_MAX);
+    for (std::size_t index = scope.forkCount(); index-- > 0;) {
+        const ChainTask *pending = scope.forkAt(index);
+        GUARD(
+            pending->frame != frame,
+            std::format(
+                "a frame returned normally with its offered chain {} still unjoined",
+                pending->chain));
     }
 }
 
@@ -363,6 +355,7 @@ FastVmChainHook BytecodeHandoff::ChainScope::hook() {
     result.join         = &onJoin;
     result.end          = &onEnd;
     result.unwind       = &onUnwind;
+    result.frameReturn  = &onFrameReturn;
     result.atomicLock   = &onAtomicLock;
     result.atomicUnlock = &onAtomicUnlock;
     result.host         = this;
