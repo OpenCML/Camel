@@ -1341,6 +1341,21 @@ void registerBuiltinOperatorTraits() {
     registry.declareHandsOnOperandValue("std:op/tag_unwrap");
     registry.declareHandsOnOperandValue("std:op/tag_error_value");
     registry.declareHandsOnOperandValue("std:op/tag_error_info");
+    // And the operators that answer a value they make out of the values they read, where an
+    // operand is of the type the result has: a string joined onto a string, the string a format
+    // or a join builds, the array two arrays are concatenated into, the variant an enum's fields
+    // are put into. None of these answers the operand it was given, so the plan must not read its
+    // same-type operand as a second holder of a value that is new -- the reference it took for one
+    // would never come back. (An operator that answers its operand in one case and a new value in
+    // another is not one of these: `std:coll/set_add` of an element it already holds gives the
+    // table it was handed back, and the plan's same-type reading is what counts that result.)
+    // The plan reads this beside `handsOnOperandValue` (src/stdlib/std/exec/exec_plan.cpp,
+    // `takesTheReferenceForItsValue`).
+    registry.declareMakesItsValue("std:op/add_s");
+    registry.declareMakesItsValue("std:str/format");
+    registry.declareMakesItsValue("std:str/join");
+    registry.declareMakesItsValue("std:struct/concat_arr");
+    registry.declareMakesItsValue("std:enum/make");
 }
 
 BasicBuiltinExecutor::BasicBuiltinExecutor(context_ptr_t ctx) : Executor(ctx, getOpsImplMap()) {}

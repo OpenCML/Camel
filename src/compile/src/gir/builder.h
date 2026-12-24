@@ -5354,12 +5354,24 @@ class Builder {
             BodyReach &walk, const std::string &name, camel::core::sem::AccessMode mode,
             const camel::core::sem::ResourceModifiers &modifiers = {});
         // A function value handed to a call brings the resources its type names, even when the
-        // callee does not call it: what the value reaches is part of the caller's count. The
-        // callback's own parameters are values the callee supplies and are read at the calls the
-        // callee makes; this adds what the value's signature says about its ambient resources.
+        // callee does not call it: what the value reaches is part of the caller's count. Its
+        // ambient resources are precise. An access the value's signature writes to one of its own
+        // parameters names a value the callee supplies at a call this site cannot see, so the
+        // resource is left unknown by class, with the access the signature wrote: it is not a
+        // resource the caller can name, and dropping it would lose the order to the actual handle
+        // once the callee's open-callback unknown is replaced.
         void addFunctionArgumentReach(
             BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
             draft_node_ref_t operand, draft_node_ref_t at);
+        // The reach of a call whose callee has an open callback parameter: the callee's unknown
+        // classes are replaced by the resources of the actual function arguments, once for every
+        // function-typed argument, called or not. A direct call and a call through a value read it
+        // here, so the arguments' resources -- including the classes of their own parameter
+        // accesses -- are added at one place.
+        camel::core::sem::ResourceSignature openCallbackReach(
+            BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
+            draft_node_ref_t id, const FunctionType *calleeType,
+            const camel::core::sem::ResourceSignature &signature, size_t withArgBase);
         // A use of a value this body captured, read onto the body itself (design principles 3.3,
         // effect masking): the resource may be a variable of a module's top level, a capture of an
         // enclosing function, or a cell this body made, which no caller can reach. False when the

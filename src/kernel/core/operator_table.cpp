@@ -923,6 +923,22 @@ bool OperatorTable::handsOnOnlyOutsideArrays(std::string_view uri) const {
     return entries_[*id].handsOnOnlyOutsideArrays;
 }
 
+void OperatorTable::declareMakesItsValue(std::string_view uri) {
+    // The other answer to the same question, on the same field of the operator's entry: the
+    // operator's result is a value it makes, not one an operand holds.
+    std::unique_lock lock(mutex_);
+    entries_[internLocked(uri)].makesItsValue = true;
+}
+
+bool OperatorTable::makesItsValue(std::string_view uri) const {
+    const auto id = lookup(uri);
+    if (!id) {
+        return false;
+    }
+    std::shared_lock lock(mutex_);
+    return entries_[*id].makesItsValue;
+}
+
 void OperatorTable::declareConversion(std::string_view uri, ConversionTypes types) {
     std::unique_lock lock(mutex_);
     entries_[internLocked(uri)].conversion = types;
