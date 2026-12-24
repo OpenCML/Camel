@@ -78,20 +78,22 @@ uintptr_t stackHere() {
 // construction and unwinding of the diagnostic. Windows SEH needs a larger reserve than Unix.
 size_t stackReserve(const StackBounds &bounds) {
     constexpr size_t kReserveFloor = 128 * 1024;
-    constexpr size_t kUsableFloor  = 2 * 1024 * 1024;
+    constexpr size_t kUsableCap    = 2 * 1024 * 1024;
     const size_t stack             = bounds.high > bounds.low ? bounds.high - bounds.low : 0;
 #if defined(_WIN32)
-    // Recursive Windows SEH rethrows keep handler frames live until an outer catch handles
-    // the fault, so a stack that can be driven to its guard keeps fifteen sixteenths back.
-    // A small host-created stack (the main thread of a host process that loads the library)
-    // is not driven to its guard: keep its usable part at 2 MiB where the stack has room
-    // for it, the same part a 32 MiB tool stack keeps after the fifteen-sixteenths reserve,
-    // so ordinary modules can still be compiled there. A 1 MiB stack keeps the reserve floor
-    // and leaves the rest usable.
-    const size_t sehReserve = stack / 16 * 15;
-    const size_t usableFloor =
-        std::min(stack > kReserveFloor ? stack - kReserveFloor : size_t{0}, kUsableFloor);
-    return std::max<size_t>(std::min(sehReserve, stack - usableFloor), kReserveFloor);
+    // Windows unwinds a fault on the stack below the frame that raised it: the SEH dispatch and
+    // the handler of every frame it crosses need several times the stack those frames used.
+    // Measured on a Release build with feat.bindings.python_stack: a 1984 KiB host thread whose
+    // guard tripped with 382 KiB left ended the process (0xC00000FD), one with 1280 KiB left
+    // did too, and one with 1472 KiB left unwound to the diagnostic -- about 8-10 KiB per open
+    // call against the 4.2 KiB an fvm open call itself took. So the reserve follows the stack:
+    // below 32 MiB it keeps at least four fifths of it back and leaves min(stack / 5, 2 MiB)
+    // usable -- the 2 MiB a 32 MiB tool stack keeps after the fifteen-sixteenths reserve, and
+    // still room to compile an ordinary module on a small host thread. Above 32 MiB the
+    // fifteen sixteenths reserve is the larger of the two and applies unchanged.
+    const size_t sehReserve    = stack / 16 * 15;
+    const size_t unwindReserve = stack - std::min(stack / 5, kUsableCap);
+    return std::max<size_t>(std::min(sehReserve, unwindReserve), kReserveFloor);
 #else
     return std::max<size_t>(stack / 16, kReserveFloor);
 #endif
