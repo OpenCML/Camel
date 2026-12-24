@@ -32,3 +32,8 @@ done = "被编进 install 的 test/cases 源入指纹；test-only 改动触发�
 id = "C-1216-662"
 do = "camel-remote.ps1 注释与新宽度口径对齐：cdbe861dd9 后只 -Kind promote 可到 16、合并位/车道 8、GPU 观测段 min(Jobs,8)；L2390-2394/L2400-2403 等仍写 reserved 不压（宽度由调用方决定）。只改注释/说明不改行为；改后最小运行。"
 done = "注释与 cdbe861dd9 行为一致；无行为改动；最小运行；guards。"
+
+[[card]]
+id = "C-1216-663"
+do = "cpu_report_termination 等待例阈值 cpu_ms*10<=child_ms 高负载下无余量（350b 2017.48>2015.1 差 1.2%）：改四分之一（cpu_ms*4<=child_ms），规则 29 写依据（等只付起进程开销、忙占近 100%）；快车道赶晋级前。"
+done = "阈值改 1/4 + 规则 29 依据（原文/新文/理由）；该例点名读数绿；快车道在晋级前上尖。"
