@@ -156,3 +156,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **钩子拒推**：`git push origin lane/C-1216-542-step1-fix:refs/heads/lane/C-1216-542-step1-fix` → `pre-push: refusing to push refs/heads/lane/C-1216-542-step1-fix to the project's remote: working branches and archive tags stay in the local repository.` / `pre-push: the merge tools read lane branches locally; nothing needs them on the remote.` → 已按规则 19 报决策者；D-145 的“枝推 origin 留住”在钩子改前做不到，枝留本地仓库（发包树释放只 detach、不删枝），树可还池。
 
 ## 2026-12-25T00:22+08:00 关卡 C-1216-544（6556c96ae8）：1224-28b 落 6556c96ae8：blocks.count_releases_on_zero fast path 修（shaped runAccess 无 retain + conversion operand-return retain 镜像）；var.append_collection_two_states 归 C-542；读数 new=0
+
+### 2026-12-25T01:06 D-1225-13 三：C-542 不是“交回等合”，是待换底
+- C-542 step1 枝 `lane/C-1216-542-step1-fix` @ `30cf9bfdaa`（3 笔 2026d1c1c7/ba12e37768/30cf9bfdaa，基 851715a713）**在等 C-518 落点后换底重跑**，不是交回等合；为让 merge-stalled 报警不再按它算“交回已等 12h”，已把该枝**存档为本地 tag `archive/C-1216-542-step1-fix` @ 30cf9bfdaa 并删本地枝**（内容都在 tag 里，未 orphan）。C-518 一落，graph-fuse 从新尖重切同名枝、把这三笔按新基底收（只取需要的 hunk，不整笔 cherry），再补四样；C-670 仍排其后。
