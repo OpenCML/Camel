@@ -40,3 +40,4 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ### 2026-12-24T23:40 D-1224-162 一/二：C-566 续卡 C-651 开（不关 C-566）
 - ① rebindProgramFunctionValues 无表退 rootTable()→匿名函数图拿主程序表查错模块；先写用例（库返匿名函数、内层再套、按名调库私有函数且主程序同名、过变换再跑）；修：表沿持有关系下传、走不到报错无默认表（closureTableFor“不回退”同规则）。② 闭包漏直接调用目标应在 walkFunctionGraphs 补齐；vmap/jvp 同路；liftTranspose 只留闭包路；完成条件 program->graph(from) 0 命中未满足。派 nvm-residual（C-567 后）。
+## 2026-12-25T00:22+08:00 关卡 C-1216-628（6556c96ae8）：1224-28b 落 6556c96ae8：when_overloads 未选转换修；Debug 断言回归归 C-648 另卡；读数 new=0
