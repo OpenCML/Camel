@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 18, 2026
- * Updated: Dec. 04, 2026
+ * Updated: Dec. 24, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -867,6 +867,9 @@ void testTakeFaultCompletion() {
     p.contracts.push_back({.uri = uri, .key = declaration.key, .declaration = table.semantics(id)});
     auto &take = p.nodes.back();
     take.semantic = 0;
+    // The declaration's IndexOutOfRange fault is the node's may-fault fact; the runtime
+    // allocates the fault record the kernel reports through from it.
+    take.mayFault = true;
     auto &map = take.indexing.emplace();
     const auto row = map.exprs.dim(0), column = map.exprs.dim(1);
     map.domain.params = {{.name = "source_rows", .operand = 0, .axis = 0, .value = 3}};
