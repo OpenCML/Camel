@@ -52,3 +52,8 @@ done = "先量后定：给出 prelude/entry 缓存方案与失效键，或写明
 id = "C-1216-597"
 do = "标准库 53 单位只有 std、hash 写得出读得回：36 个写拒「bodies' signatures and effects cannot be recorded」、5 个写拒「object constant in the static area…」、graph 的 enum 无稳定描述、7 个 rules 单位读侧拒、1 个 import 错；逐类定格式缺口还是设计边界。"
 done = "51 单位逐个写原因与归类（格式缺口/设计边界/坏例）；能补的补、属于边界的写明；changed new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-598"
+do = "346 新红（无归属）：`opt.camel_optimize camel_optimize.default_inlines`（cse_after_inline.cml）exit 1：`graph.cml:765` UnhandledError `unordered_map::at`（0x04000051）。1224-20 后首见；二分定因（候选 198-s5c/570/576）。"
+done = "定因到笔并修（或归同因卡）；该例转绿；改期望逐条（如无写无）；changed 对当时红表 new=0；guards/AST/traces。"
