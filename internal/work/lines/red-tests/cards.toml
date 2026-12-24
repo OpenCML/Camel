@@ -90,5 +90,5 @@ done = "两条断言按上述口径补回并绿；prl 上无启动轮数断言�
 
 [[card]]
 id = "C-1216-570"
-do = "1224-17 后新红 4 条（runtime.held_function_values：escaped_constant_keeps_program±count_mode、pool_constant_keeps_foreign_program count_mode/mark_sweep.nvm，缺 KEEPCONST alive=1 freed=0）：定是 C-198-s5b 语义该补期望还是缺陷；真缺陷修到绿。"
+do = "1224-17 后 runtime.held_function_values 新红 4 条（escaped_constant_keeps_program±count_mode、pool_constant_keeps_foreign_program count_mode/mark_sweep.nvm）：定是 C-198-s5b 语义该补期望还是缺陷；真缺陷修到绿。"
 done = "4 条绿，或按规则 29 逐条补期望并写依据行；changed 对 343 表 new=0；guards/AST/traces；来源归属写进交回。"
