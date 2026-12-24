@@ -47,7 +47,7 @@ done = "两处修齐；用例绿；program->graph(from) 0 命中；-Changed new=
 [[card]]
 id = "C-1216-682"
 do = "C-651 余项三样：① 重绑时不给默认表——先列全没有表的函数值从哪里来（348 红表是现成清单），每处产出时带上表，最后才去掉默认表，顺序不能反；② 卡表 vjp_api.the_two_tables_are_compared 与 benchmark_gradients_vs_torch 两慢红归此卡。"
-done = "① 无表函数值来源逐条列全（348 红表）且每处产出时已带表；② 默认表去掉；③ 两慢红归因或转绿。[NEW]=0；guards/AST/traces；规则 29/30。"
+done = "① 无表函数值来源逐条列全（348 红表）且每处产出时已带表；② 默认表去掉；③ 两慢红归因或转绿；④ C-639 收窄后仍留 program.cpp:376（图无表可达）最小用例，触发图/命令由 fact-layer 交。[NEW]=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
 id = "C-1216-692"
