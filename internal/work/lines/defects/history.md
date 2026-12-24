@@ -191,3 +191,87 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 
 ### 2026-12-24T21:34 C-624 换底；C-533 快车道；C-544 重跑
 - C-624 @a9359fccdf 单笔 on 1cef094868（8 笔→1 笔；C-482/C-618 自然丢弃）。C-533 已令 seat-2 走快车道（test-only）。C-544 新头 05e4310909 在 09e8 基重跑整份 -Changed（前趟 34dd 81 红全在 346、6 悬案全绿）。池：prl-each free、refcount-rule 放给 frontend-typing（C-602）、frontend-typing 树交 prl-each（C-569 @824824fb30）；主检出 ff develop 2e7bc2560a。
+
+### 2026-12-24T21:42 C-596 交回：快层 7017 s 花在哪（只读归因，0 commit；枝 lane/C-1216-596-fast-layer-time @0ad760be7a）
+
+交回全文 D:\Temp\c596\c596-handback.md（40 行读数表 + 归因 + 下一步；证据 evidence.tgz、全列 c596-readings.tsv）。摘要如下：
+
+**A. 点名跑（run A）**：`camel-remote.ps1` 尖上脚本，`-Plan <20 plan 文件> -Entry <40 个限定名> -Backends all -Jobs 8 -Tier fast -Build release -QueueOnTreeLock -SlotWaitSeconds 1800`。
+run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`；build release、build_seconds=0（读 `/home/zjwei/retained/merge-seat-2-2708786034/latest`，`build-info.json` revision `2e7bc2560ae2ac802b2a62fa2e5353aab27d8291`，dirty false；源树 `0ad760be7a` 与该 rev 只差 `internal/tools/camel-remote*.ps1` 与 `test/selection/coverage-table.json`，无 src/test 差异）；wall 160.2 s，load 31.3/32（comparable=true）。
+- 41 = 40 个点名 + `opt.stream_fuse::stream_diff.arms_consume_once.base`（选中 `.opt` 时按 `compare_to` 自动带出的 differential 对照）。
+- 2 红都是 345 已知红，就在本次 40 条里（#31 inline_order、#40 timeout busy）：`opt.camel_inline_order_edge::camel_inline.fs_copies_order`、`feat.tools.cpu_report_termination::runner.timeout_records_the_cpu_of_a_busy_case`。
+- 40 条合计：child **291.9 s**、CPU **278.5 s**、wait **13.1 s**（4.5%）；同 40 条的 CPU 在 345 为 284.4 s、346 为 293.4 s（±3%，CPU 与负载无关）；343 的 child 为 **882.9 s**（≈ 同 CPU 下 wait ≈ 598 s，68%）。
+
+**B. 逐条探针**（faithful 宿主 env：`CC/CXX=clang/clang++`、`clang++`→`~/camel-work/bin/clang++` clang 23、`CAMEL_HOME`=`retained/merge-seat-2/latest` 的拷贝、`PATH` 同 run.sh；只读，camel 每次重放都带 `--time-phases=<file>` 并套 `strace -f -s 4096 -e trace=execve`；工具副本 strace node/python + 对每个不同 camel argv 用 `--time-phases` 重放并按次数加权）。
+- 29 个 camel 副本：tp CPU 合计 **210.5 s**，对 run A 的 205.2 s（+2.6%）。
+- 11 个工具副本：clean CPU 合计 **80.6 s**，对 run A 的 73.3 s。
+- 进程计数：29 个 camel 副本共 **29 个进程**（每个 1 个 camel，无 cc1）；11 个工具副本共 **454 个进程**（camel 271、nm 70、ld 34、git 26、node 11、clang++ 8、clang-23 7、x86_64-…-ld 7、c++filt 5、程序 5、ar 2、python3 2、bash 2、camel-child-cpu 2、timed_standalone 1、debug 程序 1）。
+- 表里 `child`/`CPU`/`wait` 来自 run A（秒）；`执行`/`编译·优化`/`起进程·工具` 为探针 CPU 分类（秒）。camel 副本：执行 = `std::nvm/fvm/jit/prl/run` 调度遍，编译·优化 = parse/compile/encode + 其余遍（`std::opt/macro/jgir/...`），起进程·工具 = startup+teardown。工具副本：执行 = 重放的 camel argv 里调度遍部分，编译·优化 = 非调度遍 + C++ 编译估计（axis 5 次 ≈20.7 s、timed 1 次 ≈3.9 s、debug 2 次 ≈4.9 s，由 clean CPU 扣 camel 得到），起进程·工具 = clean CPU 其余（node/python、nm/ld/ar、git、内层 runner），含少量重放不了的 camel 调用（reader 52/77、table 28/28、timeout 47/50 的 /tmp 程序已随探针临时目录被删，见说明列）。
+
+| # | 副本 | 工具 | 状态 | child | CPU | wait | 执行 | 编译/优化 | 起进程/工具 | 进程 | 说明 |
+|--:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | `modules.tensor.axis_negative::axis_position_by_backend` | node | pass | 24.2 | 23.1 | 1.2 | 3.0 | 21.5 | 0.4 | 66 | node=1,camel=45,clang++=5,clang-23=5,x86_64-conda-linux-gnu-ld=5,program=5；5 次 clang++ 编译生成 C++ 约 20.7 s |
+| 2 | `modules.static_link::staticmethods.link_readings_have_no_compiler_or_std_objects` | node | pass | 17.5 | 16.7 | 0.8 | 0.0 | 0.0 | 19.8 | 112 | node=1,ld=34,nm=70,ar=2,c++filt=5 |
+| 3 | `modules.stdlib_values::stdlib.array_basic.inline_opt` | camel | pass | 3.6 | 3.5 | 0.1 | 0.0 | 3.4 | 0.0 | 1 | cxx::inline 178 + opt 3106 |
+| 4 | `modules.tiles::f32_gemm_dispatch_plans` | python | pass | 1.6 | 1.5 | 0.1 | 1.5 | 0.0 | 0.2 | 10 | python3=1,camel=9 |
+| 5 | `modules.autodiff_library_reverse::autodiff.grad_after_inline.nvm` | camel | pass | 2.4 | 2.4 | 0.0 | 0.0 | 2.3 | 0.0 | 1 | macro 68 + opt 1840 |
+| 6 | `modules.autodiff_library_reverse::autodiff.grad_after_inline.fvm` | camel | pass | 2.4 | 2.4 | 0.1 | 0.0 | 2.2 | 0.0 | 1 | macro 62 + opt 1772 |
+| 7 | `modules.autodiff_library_reverse::autodiff.grad_after_inline.jit` | camel | pass | 2.7 | 2.6 | 0.1 | 0.0 | 2.3 | 0.0 | 1 | macro 65 + opt 1853 |
+| 8 | `modules.stdlib_registry::registry.pass_records_with_empty_and_warm_cache` | node | pass | 2.3 | 2.3 | 0.0 | 0.0 | 1.9 | 0.7 | 6 | node=1,camel=5 |
+| 9 | `modules.autodiff_library_reverse::autodiff.grad_after_inline_bytecode.nvm` | camel | pass | 1.4 | 1.4 | 0.0 | 0.0 | 1.3 | 0.0 | 1 | opt 881 |
+| 10 | `modules.autodiff_library_reverse::autodiff.grad_after_inline_bytecode.fvm` | camel | pass | 1.5 | 1.4 | 0.0 | 0.0 | 1.3 | 0.0 | 1 | opt 865 |
+| 11 | `modules.autodiff_library_reverse::autodiff.grad_after_inline_bytecode.jit` | camel | pass | 1.5 | 1.5 | 0.0 | 0.0 | 1.3 | 0.0 | 1 | opt 873 |
+| 12 | `modules.debug_observation::debug.format_failure_cpp_agrees` | python | pass | 4.5 | 4.4 | 0.1 | 0.1 | 5.0 | 0.2 | 8 | python3=1,clang++=2,camel=2,clang-23=1,x86_64-conda-linux-gnu-ld=1,test_cases_modules_debug_format_failure_cml_aa3f667402=1；2 次 clang++ 编译约 4.9 s |
+| 13 | `compile.module_cache_readback::reader.container_readback` | node | pass | 6.0 | 5.3 | 0.6 | 0.5 | 1.7 | 3.3 | 78 | node=1,camel=77；52/77 次 camel 不可重放（/tmp 程序已删），其 CPU 计入右栏 |
+| 14 | `compile.ssa_lowering::ssa_lowering.fannkuch` | camel | pass | 2.3 | 2.3 | 0.0 | 2.2 | 0.0 | 0.0 | 1 | nvm 2189 |
+| 15 | `compile.rulesets::ruleset_index_agrees_with_the_transform` | node | pass | 1.8 | 1.7 | 0.1 | 0.5 | 1.0 | 0.1 | 4 | node=1,camel=3 |
+| 16 | `compile.cpp_timed::timed` | node | pass | 3.6 | 3.5 | 0.1 | 0.1 | 4.1 | 0.2 | 7 | node=1,camel=2,clang++=1,clang-23=1,x86_64-conda-linux-gnu-ld=1,timed_standalone=1；1 次 clang++ 编译约 3.9 s |
+| 17 | `compile.single_writing_entry::single_writing_entry.with_grad_refuses.nvm` | camel | pass | 0.6 | 0.6 | 0.0 | 0.0 | 0.4 | 0.0 | 1 |  |
+| 18 | `compile.module_cache_invalidation::table.readback_invalidation` | node | pass | 2.1 | 2.0 | 0.1 | 0.3 | 0.0 | 1.6 | 29 | node=1,camel=28；28/28 次 camel 不可重放（/tmp 程序已删），其 CPU 计入右栏 |
+| 19 | `consistency.comprehension::each.race_an_error_value_is_a_value.nvm` | camel | pass | 9.4 | 9.2 | 0.3 | 9.1 | 0.0 | 0.0 | 1 | nvm 9120 |
+| 20 | `consistency.comprehension::each.race_an_error_value_is_a_value.fvm` | camel | pass | 11.7 | 10.5 | 1.2 | 10.6 | 0.0 | 0.0 | 1 | fvm 10571 |
+| 21 | `consistency.comprehension::each.race_an_error_value_is_a_value.prl` | camel | pass | 11.9 | 10.5 | 1.4 | 10.7 | 0.0 | 0.0 | 1 | prl 10742 |
+| 22 | `consistency.comprehension::each.race_an_error_value_is_a_value.parallel.prl` | camel | pass | 10.9 | 10.6 | 0.3 | 10.5 | 0.0 | 0.0 | 1 | prl 10520 (tokens=8) |
+| 23 | `consistency.comprehension::each.race_with_a_function_value_arm_answers_on_one_thread.prl` | camel | pass | 10.4 | 10.0 | 0.4 | 10.0 | 0.0 | 0.0 | 1 | prl 10011 |
+| 24 | `consistency.comprehension::each.race_with_a_function_value_arm_takes_one_of_the_arms.nvm` | camel | pass | 8.5 | 8.4 | 0.0 | 8.6 | 0.0 | 0.0 | 1 | nvm 8643 (tokens=8) |
+| 25 | `consistency.comprehension::each.race_with_a_function_value_arm_takes_one_of_the_arms.fvm` | camel | pass | 10.7 | 9.7 | 1.0 | 10.1 | 0.0 | 0.0 | 1 | fvm 10146 (tokens=8) |
+| 26 | `consistency.comprehension::each.race_with_a_function_value_arm_takes_one_of_the_arms.jit` | camel | pass | 10.0 | 9.8 | 0.2 | 10.1 | 0.0 | 0.0 | 1 | jit 10087 (tokens=8) |
+| 27 | `consistency.comprehension::each.race_with_a_function_value_arm_takes_one_of_the_arms.prl` | camel | pass | 9.9 | 9.8 | 0.0 | 10.1 | 0.0 | 0.0 | 1 | prl 10119 (tokens=8) |
+| 28 | `consistency.comprehension::each.race_with_direct_arms_answers_every_call.prl` | camel | pass | 10.1 | 10.0 | 0.1 | 10.3 | 0.0 | 0.0 | 1 | prl 10280 (tokens=8) |
+| 29 | `consistency.comprehension::each.race_with_a_function_value_arm_answers_every_call.prl` | camel | pass | 10.7 | 10.0 | 0.7 | 10.1 | 0.0 | 0.0 | 1 | prl 10118 (tokens=8) |
+| 30 | `opt.budget_bound::budget_bound.2048` | camel | pass | 4.3 | 4.3 | 0.0 | 3.9 | 0.7 | 0.0 | 1 | opt growth_budget=2048 650 + fvm 3913 |
+| 31 | `opt.camel_inline_order_edge::camel_inline.fs_copies_order` | camel | fail | 0.9 | 0.8 | 0.1 | 0.0 | 0.7 | 0.1 | 1 | opt 74 |
+| 32 | `opt.budget_bound::budget_bound.4096` | camel | pass | 4.3 | 4.3 | 0.0 | 3.8 | 0.7 | 0.0 | 1 | opt growth_budget=4096 666 + fvm 3815 |
+| 33 | `opt.stream_fuse::stream_diff.arms_consume_once.opt` | camel | pass | 0.4 | 0.4 | 0.0 | 0.0 | 0.4 | 0.0 | 1 | opt 377 |
+| 34 | `transforms::grad_array_two_elements_first.nvm` | camel | pass | 0.6 | 0.5 | 0.0 | 0.0 | 0.4 | 0.1 | 1 |  |
+| 35 | `transforms::vjp_const_function_answers_zero.nvm` | camel | pass | 0.5 | 0.5 | 0.0 | 0.0 | 0.5 | 0.0 | 1 |  |
+| 36 | `transforms::pow_gradient_through_the_library.nvm` | camel | pass | 0.6 | 0.5 | 0.1 | 0.0 | 0.4 | 0.1 | 1 |  |
+| 37 | `benchmarks.smoke::benchmarks.rq1.b1_mandelbrot` | camel | pass | 34.4 | 33.8 | 0.6 | 34.6 | 0.1 | 0.0 | 1 | fvm 34551 |
+| 38 | `benchmarks.smoke::benchmarks.rq1.c2_mandelbrot_rows` | camel | pass | 34.1 | 33.5 | 0.6 | 35.0 | 0.2 | 0.1 | 1 | fvm 34959 |
+| 39 | `feat.tools.cpu_report_termination::runner.timeout_records_the_cpu_of_a_waiting_case` | node | pass | 8.9 | 6.5 | 2.3 | 0.0 | 0.6 | 6.0 | 67 | node=2,camel-child-cpu=1,bash=1,git=13,camel=50；47/50 次 camel 不可重放（/tmp 程序已删），其 CPU 计入右栏；含内层 runner：每次启动 47 个 stdlib import precheck camel、13 次 git |
+| 40 | `feat.tools.cpu_report_termination::runner.timeout_records_the_cpu_of_a_busy_case` | node | fail | 6.7 | 6.3 | 0.4 | 0.0 | 0.6 | 5.9 | 67 | node=2,camel-child-cpu=1,bash=1,git=13,camel=50；47/50 次 camel 不可重放（/tmp 程序已删），其 CPU 计入右栏；含内层 runner：每次启动 47 个 stdlib import precheck camel、13 次 git |
+
+## 2. 归因（40 条 CPU 278.5 s；探针 291.1 s 分类口径）
+
+| 类别 | CPU | 占比 | 依据 |
+|---:|---:|---:|---|
+| **执行**（调度遍，真正跑程序） | ≈196 s | 67% | camel 侧 189.9 s + 工具里 271 次 camel 的调度遍 ≈6 s；其中 consistency.comprehension 11 条 race **108.5 s**（每条 ~10 s，99% 在调度遍，编译仅 0.03 s）、benchmarks 2 条 mandelbrot **67.3 s**（每条 34 s，`std::fvm`）、fannkuch 2.2、budget_bound 的 fvm 7.7、axis 3.0、f32 1.5、其余 ~1.5 |
+| **编译·优化** | ≈55 s | 19% | camel 侧 19.2 s（`std::opt` 13.5 + compile 5.4 + encode 0.3：array_basic 3.1、autodiff 6 条 ~11、budget_bound 1.3）；工具侧 C++ 编译 ≈29 s（axis 5 次 clang++ 生成 C++、timed 1 次、debug 2 次）+ 工具的 camel 分析遍 ≈7 s |
+| **起进程·工具** | ≈39 s | 13% | staticmethods 19.8 s / 112 进程（nm 70、ld 34、ar 2、c++filt 5）；timeout 两例 11.9 s（各启一次内层 runner：47 个 stdlib import 预检 camel + 13 次 git + node 启动 + bash 守卫）；其余 node/python 启动与少量不可重放 camel ≈7 |
+| runner 每例开销 | ≈1 s | <1% | 40 条 pre_spawn 0.44 + verify 0.49 + probe 0.08 s（不在 child CPU 里） |
+
+**等 CPU（不在 CPU 里）**：run A load 31.3/32 → wait 13.1 s（4.5%）；345 load 51.4 → 同 40 条 child 349.4 − CPU 284.4 = **65 s（19%）**；343 → child 882.9，若 CPU ≈285 则 **≈598 s（68%）**。整层 345：CPU 1748.8 s / child 2691.1 s / wall 554.7 s；346：CPU 1801.9 s / wall 711.6 s；343：9732 tests child 7016.9 s（343 的逐条表无 CPU 列，CPU 取 345/346 作参照 ⇒ 整层约 25% CPU、75% 在等）。
+
+**一个独立的调度发现（token 池）**：runner 给条目的 token 数 = `min(jobs, 声明 cores)`；`--jobs 8` 时声明 cores=8 的条目要拿满 8 个 token 才能起，于是独自占满整池。run A 里 7 条（全是 race 副本）tokens=8，child 合计 70.8 s，占 160.2 s 墙钟的 **44%**，期间 34 条 tokens=1（CPU 210.3 s）不能用池。整层 345：tokens=8 共 41 条（CPU 98.8、child 119.2 s）、tokens=4 共 232 条（child 40.9）、tokens=1 9472 条（child 2528.8 s）；41 条 8-token 独自串行 ≈119 s，占 554.7 s 墙钟的 **21%**。
+
+**归因一句话**：40 条慢例的 CPU 里 2/3 是**真的在跑程序**（race 10 s×11 + mandelbrot 34 s×2 就占 176 s = 63%）；编译·优化 55 s 里 29 s 是工具内 `clang++` 编生成的 C++；起进程·工具 39 s 里 staticmethods 的 112 个 nm/ld 与 timeout 两例的内层 runner 占 32 s；343 的 7017 s 里约 3/4 不是 CPU 是**排队等 CPU**（同时负载 30–50/32），40 条只占整层 child 的 12.6%、CPU 的 16%。
+
+## 3. 下一步（按性价比，都是'改跑法/改用例'，不是改编译器）
+
+1. **跑法：让 cores=8 的条目不独占 token 池**（不改代码）：层跑把 `-Jobs` 提到 ≥2× 最大声明 cores（宿主预算允许时），8-token 条目就能两两重叠并和 1-token 条目并行。run A 里 7 条 8-token 串行占 70.8 s / 160.2 s，整层 345 是 119 s / 554.7 s（21%）；这是不改任何用例就能拿回墙钟的唯一大项。
+2. **用例 CPU（要作者/用例主拍板，不是车道改）**：
+   - 11 条 race 副本 108.5 s：CPU 线性随迭代次数；看每条的循环轮数能否在 fast 层减半而仍能触发竞争（语法/语义不变）。
+   - 2 条 mandelbrot 67.3 s：fast 层是 smoke 用途，size 500→350 可省约一半（要看 343 的 budget 怎么定）。
+   - 工具内 C++ 编译 29 s：axis_position 5 次 -O2 编生成 C++（每次 ~4 s），该条只看诊断/行为不看速度，`-O0` 或给 camel 头做 PCH 可省大半；`timed` 的 1 次保留 -O2。
+   - staticmethods 19 s（nm 70 次）、timeout 两例 12 s（各内层 runner 重启 47 个 import 预检 + 13 git）：可合批/缓存；量级小，排后面的。
+3. **不改**：camel 单次启动 ~2 ms（29 条合计 0.06 s）、runner 每例 pre_spawn+verify+probe ≈1 s、transforms 三条合计 1.5 s——这些不是慢层的原因；`transforms` 在 343 的 5–8 s child 是排队等（CPU 0.5 s，run A wait ≤0.1 s），不要当成 intrinsic。
