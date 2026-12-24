@@ -112,14 +112,13 @@ std::string nameOf(Type *type) { return type == nullptr ? std::string("none") : 
 
 } // namespace
 
-const camel::runtime::Program *
-ResolverOwnerTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ResolverOwnerTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The context the running program is of: the rules a rewrite types its nodes through are this
     // context's, and the program carries the context it belongs to.
     const context_ptr_t running = program->context();
     if (running == nullptr) {
         os << "RESOLVER-PROBE no_context\n";
-        return program;
+        return passResultFunction(program);
     }
 
     const auto aRule  = ruleOf(running);
@@ -184,7 +183,7 @@ ResolverOwnerTestPass::apply(const camel::runtime::Program *program, std::ostrea
        << " a_unchanged=" << (aStillSame && aExitSame ? 1 : 0)
        << " a_exit_stable=" << (aStable ? 1 : 0) << " a_alive=" << (alive ? 1 : 0)
        << " b_prelude=" << bPreludeWhat << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

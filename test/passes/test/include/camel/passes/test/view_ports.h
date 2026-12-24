@@ -10,6 +10,5 @@ inline constexpr const char *kViewPortsTestPass = "test:view_ports";
 class ViewPortsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

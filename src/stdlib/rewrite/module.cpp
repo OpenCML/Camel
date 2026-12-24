@@ -303,7 +303,8 @@ Handle *matchNodeHandleOf(
     if (graphHandle != nullptr && graphHandle->transaction() == nullptr) {
         return Handle::create(
             HandleKind::Node,
-            graphHandle->program(),
+            graphHandle->function(),
+            graphHandle->closure(),
             graphHandle->graph(),
             ref,
             nullptr,
@@ -1797,6 +1798,7 @@ MetricMatchArg matchValueOf(
                 if (camel::runtime::isValid(callee)) {
                     Handle *handle = Handle::create(
                         HandleKind::Graph,
+                        graphHandle != nullptr ? graphHandle->function() : nullptr,
                         base,
                         callee,
                         0,
@@ -2537,7 +2539,9 @@ std::optional<std::vector<AtPick>> atPicksOf(
             throw camel::runtime::RuleCompileError(
                 "rewrite: `at:` holds a match that no longer names its graph.");
         }
-        bool inFunction = graph->program() == base && graph->graph() == subjectGraph;
+        const auto *owner =
+            graph->function() != nullptr ? graph->function()->program() : graph->closure();
+        bool inFunction = owner == base && graph->graph() == subjectGraph;
         if (!inFunction) {
             for (const camel::runtime::GCGraph *candidate : reached) {
                 if (candidate->id() == graph->graph()) {
@@ -2561,13 +2565,14 @@ std::optional<std::vector<AtPick>> atPicksOf(
 /// draft changes.
 slot_t matchesKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *handle = norm.get<Handle *>(0);
-    if (handle == nullptr || handle->program() == nullptr) {
+    if (handle == nullptr || handle->closure() == nullptr) {
         camel::core::error::throwRuntimeFault(
             camel::core::error::RuntimeDiag::InvalidArgument,
             "<rewrite::matches>",
             "the graph is not a graph of a view or edit block");
     }
-    const auto *base = handle->program();
+    const auto *base =
+        handle->function() != nullptr ? handle->function()->program() : handle->closure();
     auto *graph      = base->graph(handle->graph());
     if (graph == nullptr) {
         camel::core::error::throwRuntimeFault(
@@ -2606,6 +2611,7 @@ slot_t matchesKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             graphHandles.push_back(
                 Handle::create(
                     HandleKind::Graph,
+                    handle->function(),
                     base,
                     reachedGraph->id(),
                     0,
@@ -2651,7 +2657,6 @@ slot_t applyKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "<rewrite::apply>",
             "the node is not in the draft of an edit block");
     }
-    const auto *base                                  = node->program();
     const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
     auto &transaction = *node->mutableTransaction();
     camel::runtime::RuntimeGraphDraftSession &session =
@@ -2849,7 +2854,12 @@ std::optional<camel::runtime::gc_node_ref_t> draftNodeOf(
     if (found == record.nodeRefsByGraph.end()) {
         return std::nullopt;
     }
-    if (handle->program() == result) {
+    // A handle of a function value reads a closure built for it; the run records the function's
+    // own program, so the identity compared here is that program (the closure's owner), not the
+    // per-query satellite.
+    const auto *owner =
+        handle->function() != nullptr ? handle->function()->program() : handle->closure();
+    if (owner == result) {
         for (size_t draft = 0; draft < found->second.size(); ++draft) {
             if (found->second[draft] == handle->index()) {
                 return static_cast<camel::runtime::gc_node_ref_t>(draft);
@@ -2857,7 +2867,7 @@ std::optional<camel::runtime::gc_node_ref_t> draftNodeOf(
         }
         return std::nullopt;
     }
-    if (handle->program() == input && handle->index() < found->second.size()) {
+    if (owner == input && handle->index() < found->second.size()) {
         return static_cast<camel::runtime::gc_node_ref_t>(handle->index());
     }
     return std::nullopt;
@@ -3059,7 +3069,8 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
     const camel::runtime::Program *program = fromSlot<::Function *>(run->slotAt(0))->program();
     const camel::runtime::Program *input   = full->input();
     const auto known                       = [&](const camel::graphmod::Handle *h) {
-        return h->program() == program || (input != nullptr && h->program() == input);
+        const auto *owner = h->function() != nullptr ? h->function()->program() : h->closure();
+        return owner == program || (input != nullptr && owner == input);
     };
     if (!known(a) || !known(b)) {
         return makeErrorAt(
@@ -3113,7 +3124,8 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "why_not reads a node of the function the run produced",
             "<rewrite::why_not>");
     }
-    if (value->program() != fromSlot<::Function *>(run->slotAt(0))->program()) {
+    if ((value->function() != nullptr ? value->function()->program() : value->closure()) !=
+        fromSlot<::Function *>(run->slotAt(0))->program()) {
         return makeErrorAt(
             std::source_location::current(),
             "InvalidArgument",
@@ -3609,10 +3621,9 @@ class ExtractPass final : public RuntimeGraphRewritePass {
   public:
     ExtractPass(const camel::core::context::context_ptr_t &ctx, const PassFunction &cost)
         : RuntimeGraphRewritePass(ctx), cost_(cost) {}
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &) override {
         CamelCostModel model(*context_, fromSlot<::Function *>(cost_.value), cost_.type);
-        return camel::runtime::extractWritings(context_, program, model);
+        return passResultFunction(camel::runtime::extractWritings(context_, program, model));
     }
     bool acceptsWritings() const override { return true; }
 

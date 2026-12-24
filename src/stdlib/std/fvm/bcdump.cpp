@@ -16,8 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
-const camel::runtime::Program *
-BytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *BytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     std::vector<camel::runtime::GCGraph *> allGraphs =
         camel::runtime::collectReachableGraphs(*program, graph);
@@ -40,10 +39,10 @@ BytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostream &os
         os << std::format("  [used: {}, allocated: {}]\n", bytecodes.size(), bytecodes.capacity());
     }
 
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
+const Function *
 LinkedBytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     auto linked = compileAndLink(context_, *program, graph, kCompileStrategy);
@@ -62,7 +61,7 @@ LinkedBytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostre
         }
     }
 
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {
@@ -305,8 +304,7 @@ void printForkFacts(
 
 } // namespace
 
-const camel::runtime::Program *
-ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *root = program->root();
     std::vector<camel::runtime::GCGraph *> reachable =
         camel::runtime::collectReachableGraphs(*program, root);
@@ -448,7 +446,7 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         lockTotal,
         unlockTotal,
         allOk ? "yes" : "no");
-    return program;
+    return passResultFunction(program);
 }
 
 using camel::execute::makePass;

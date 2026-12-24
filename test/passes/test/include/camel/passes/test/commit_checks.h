@@ -47,24 +47,21 @@ inline constexpr const char *kCommitOrderTestPass = "test:commit_order";
 class CommitOrderTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 inline constexpr const char *kCommitEffectTestPass = "test:commit_effect";
 class CommitEffectTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 inline constexpr const char *kCommitLegalSpliceTestPass = "test:commit_legal_splice";
 class CommitLegalSpliceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// Leaves a graph whose body writes under a type that declares nothing in a program no commit
@@ -76,8 +73,7 @@ inline constexpr const char *kCommitUneditedTestPass = "test:commit_unedited";
 class CommitUneditedTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// Gives a function graph that prints the type of one that does not, the same body staying where it
@@ -86,8 +82,7 @@ inline constexpr const char *kFoldFunctionTypeTestPass = "test:fold_function_typ
 class FoldFunctionTypeTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// Retypes one call site twice, through `materializeStaticValue`, and reports the type the encoded
@@ -97,8 +92,7 @@ inline constexpr const char *kValueRetypeTwiceTestPass = "test:value_retype_twic
 class ValueRetypeTwiceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -134,32 +128,28 @@ inline constexpr const char *kCommitExitRegionTestPass = "test:commit_exit_regio
 class CommitExitRegionTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 inline constexpr const char *kCommitCycleTestPass = "test:commit_cycle";
 class CommitCycleTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 inline constexpr const char *kCommitAncestorTestPass = "test:commit_ancestor";
 class CommitAncestorTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 inline constexpr const char *kCommitTierTestPass = "test:commit_tier";
 class CommitTierTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -194,8 +184,7 @@ inline constexpr const char *kCommitInPlaceTestPass = "test:commit_inplace";
 class CommitInPlaceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -218,8 +207,7 @@ inline constexpr const char *kCommitSiblingArmTestPass = "test:commit_sibling_ar
 class CommitSiblingArmTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -243,8 +231,7 @@ inline constexpr const char *kCommitLoopBodyReadTestPass = "test:commit_loop_bod
 class CommitLoopBodyReadTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -277,8 +264,7 @@ inline constexpr const char *kCommitPortTypeTestPass = "test:commit_port_type";
 class CommitPortTypeTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -313,8 +299,7 @@ inline constexpr const char *kCommitMadeGraphPortsTestPass = "test:commit_made_g
 class CommitMadeGraphPortsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -327,8 +312,7 @@ inline constexpr const char *kCommitDanglingInputTestPass = "test:commit_danglin
 class CommitDanglingInputTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -341,8 +325,7 @@ inline constexpr const char *kCommitMadeGraphOrderTestPass = "test:commit_made_o
 class CommitMadeGraphOrderTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -376,8 +359,7 @@ inline constexpr const char *kCamelCommitChecksTestPass = "test:camel_commit_che
 class CamelCommitChecksTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**
@@ -412,8 +394,7 @@ inline constexpr const char *kAddParamTestPass = "test:add_param";
 class AddParamTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 /// The one reading of `GraphDraft::setOperRecord`: a node's operator record must be one the group
 /// it was selected from would select again for the arguments the node is given. The case builds the
@@ -427,6 +408,5 @@ inline constexpr const char *kOperSelectionTestPass = "test:oper_selection";
 class OperSelectionTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

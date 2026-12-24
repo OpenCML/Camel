@@ -81,8 +81,7 @@ const void *addressOf(node_handle_t node) { return static_cast<const void *>(nod
 
 } // namespace
 
-const camel::runtime::Program *
-DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The test builds drafts of its own, so it keeps the registry they register in and points this
     // thread's lookups at it, as a context's builder would.
     DraftOwners owners;
@@ -95,7 +94,7 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
     const node_handle_t nodeB = draftB->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
     if (!nodeA || !nodeB) {
         say(os, "MISSING: a draft handed out no node.");
-        return program;
+        return passResultFunction(program);
     }
     bindOrigin(nodeA, kAlpha);
     bindOrigin(nodeB, kBeta);
@@ -132,7 +131,7 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
     }
     if (!landed) {
         say(os, "MISSING: no later draft landed on the address the first one had.");
-        return program;
+        return passResultFunction(program);
     }
     const node_handle_t nodeLanded =
         landed->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
@@ -188,10 +187,10 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
 
     if (!twoDraftsKeptApart || !addressReuseKeptApart || !nothingHandedOn) {
         say(os, "MISSING: a node read an origin that is not its own draft's, or a draft read one written before it.");
-        return program;
+        return passResultFunction(program);
     }
     say(os, "ok");
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

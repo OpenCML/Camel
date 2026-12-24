@@ -5,11 +5,12 @@ tags = ["feat", "compile", "functions", "overloads"]
 desc = "User functions overloaded on their parameter types."
 
 [[tests]]
-name = "overloads.nvm"
+name = "overloads"
 desc = "Functions of one name with different parameter types are overloads, chosen by the argument types; the second used to be built into the graph of the first (nvm)"
 kind = "behavior"
 case = "../../../cases/compile/overloads/overloads.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -30,39 +31,15 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "overloads.fvm"
-desc = "Functions of one name with different parameter types are overloads, chosen by the argument types; the second used to be built into the graph of the first (fvm)"
-kind = "behavior"
-case = "../../../cases/compile/overloads/overloads.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "int",
-  "string a",
-  "two ints",
-  "float",
-  "42 abab",
-  "3 5",
-  "[2, 4]",
-  "local int local bool",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
-name = "overloads.jit"
+name = "overloads"
 tier = "slow"
 desc = "Functions of one name with different parameter types are overloads, chosen by the argument types; the second used to be built into the graph of the first (jit)"
 kind = "behavior"
 case = "../../../cases/compile/overloads/overloads.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -83,32 +60,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "overloads.prl"
-tier = "slow"
-desc = "Functions of one name with different parameter types are overloads, chosen by the argument types; the second used to be built into the graph of the first (prl)"
-kind = "behavior"
-case = "../../../cases/compile/overloads/overloads.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "int",
-  "string a",
-  "two ints",
-  "float",
-  "42 abab",
-  "3 5",
-  "[2, 4]",
-  "local int local bool",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
 name = "generic_overloads.nvm"

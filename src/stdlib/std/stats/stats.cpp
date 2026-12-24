@@ -155,10 +155,9 @@ GraphStats collectGraphStats(const camel::runtime::Program &program, GCGraph *ro
     return stats;
 }
 
-const camel::runtime::Program *
-GraphStatsPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *GraphStatsPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     os << "GRAPH_STATS " << collectGraphStats(*program, program->root()).toJson() << std::endl;
-    return program;
+    return passResultFunction(program);
 }
 
 using camel::execute::makePass;

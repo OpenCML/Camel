@@ -8,7 +8,7 @@
 #include "camel/execute/pass/registration.h"
 #include "src/stdlib/std/cxx/opt/budget.h"
 
-const camel::runtime::Program *
+const Function *
 DevirtualizeRewritePass::apply(const camel::runtime::Program *program, std::ostream &) {
     OptimizeRewriteConfig config{};
     config.growthBudget           = growthBudget_;
@@ -22,7 +22,7 @@ DevirtualizeRewritePass::apply(const camel::runtime::Program *program, std::ostr
     // so the count a run spends is one the pass keeps, cleared here where the run starts.
     growthSpent_            = 0;
     config.growthSpentNodes = &growthSpent_;
-    return applyOptimizeRewritePass(context_, program, config);
+    return passResultFunction(applyOptimizeRewritePass(context_, program, config));
 }
 
 using camel::execute::growthBudgetOf;

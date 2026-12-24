@@ -94,11 +94,10 @@ static const camel::runtime::Program *applyMirDump(
 }
 #endif
 
-const camel::runtime::Program *
-JitRmirDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *JitRmirDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
 #if ENABLE_FASTVM_JIT
-    return applyMirDump(context_, *program, graph, os, true);
+    return passResultFunction(applyMirDump(context_, *program, graph, os, true));
 #else
     (void)graph;
     os << "[JIT] JIT not enabled (ENABLE_FASTVM_JIT=0), cannot dump rmir.\n";
@@ -106,11 +105,10 @@ JitRmirDumpPass::apply(const camel::runtime::Program *program, std::ostream &os)
 #endif
 }
 
-const camel::runtime::Program *
-JitMirDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *JitMirDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
 #if ENABLE_FASTVM_JIT
-    return applyMirDump(context_, *program, graph, os, false);
+    return passResultFunction(applyMirDump(context_, *program, graph, os, false));
 #else
     (void)graph;
     os << "[JIT] JIT not enabled (ENABLE_FASTVM_JIT=0), cannot dump MIR.\n";

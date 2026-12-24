@@ -1340,8 +1340,7 @@ void queries(std::ostream &os) {
 
 } // namespace
 
-const camel::runtime::Program *
-IndexEvalTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *IndexEvalTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     queries(os);
     struct Entry {
         std::string_view uri;
@@ -1395,7 +1394,7 @@ IndexEvalTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         "undeclared={}\n",
         entries.size(), total.cases, total.agree, total.faults, total.points, total.unsound,
         total.mismatches, total.missing);
-    return program;
+    return passResultFunction(program);
 }
 
 void registerTensorIndexEvalTestPass() {

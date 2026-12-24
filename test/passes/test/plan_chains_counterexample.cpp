@@ -55,8 +55,7 @@ ExecPlan counterexamplePlan(GCGraph &graph, gc_node_ref_t first, gc_node_ref_t s
 
 } // namespace
 
-const camel::runtime::Program *
-PlanChainsCounterexampleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PlanChainsCounterexampleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
 
     // The graph: two steps, the second waiting for the first on an order edge.
@@ -80,7 +79,7 @@ PlanChainsCounterexampleTestPass::apply(const camel::runtime::Program *program, 
     const bool cut = chainContiguousOrder(*graph, plan, order, &why, &moved);
     os << std::format(
         "PLANCHAINS counterexample ok={} why={}\n", cut ? "yes" : "no", why.empty() ? "-" : why);
-    return program;
+    return passResultFunction(program);
 }
 
 using camel::execute::makePass;

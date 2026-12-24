@@ -91,11 +91,12 @@ timeout_ms = 10000
 
 
 [[tests]]
-name = "float_compare_branch.nvm"
+name = "float_compare_branch"
 desc = "Branches on every float comparison and compares 64-bit integers for equality."
 kind = "behavior"
 case = "../../../cases/linear/runtime/float_compare_branch.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -106,21 +107,6 @@ verify_script = """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-[[tests]]
-name = "float_compare_branch.fvm"
-desc = "Branches on every float comparison and compares 64-bit integers for equality."
-kind = "behavior"
-case = "../../../cases/linear/runtime/float_compare_branch.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout
-    assert(out.includes('float_compare_branch a=110001 b=1101 c=10110 wide=0'), `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "float_compare_branch.jit"

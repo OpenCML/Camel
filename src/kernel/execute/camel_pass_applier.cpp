@@ -65,7 +65,7 @@ class CamelPassApplier final : public GraphIRPass {
         : GraphIRPass(ctx), module_(std::move(module)), function_(std::move(function)),
           params_(std::move(params)), args_(args) {}
 
-    const Program *apply(const Program *program, std::ostream &os) override {
+    const Function *apply(const Program *program, std::ostream &os) override {
         (void)os;
         // The graphs this pass builds run on the reference executor, and the standard library's
         // install entry is what registers it. A process without it has nowhere to run them, so the
@@ -279,8 +279,9 @@ class CamelPassApplier final : public GraphIRPass {
             failWithErrorValue(result);
             return nullptr;
         }
-        // The function the pass handed back is the root of a program of its own (a commit makes
-        // one); that program is what the pipeline goes on with.
+        // The function value the pass handed back is the result: the root function it was given,
+        // transformed, carrying the program and the environment table of the result. The pass
+        // layer no longer reaches into it for a program; the value itself is handed on.
         auto *function = camel::core::rtdata::fromSlot<::Function *>(
             camel::core::rtdata::falliblePayload(result));
         if (function == nullptr || function->graph() == nullptr) {
@@ -294,23 +295,10 @@ class CamelPassApplier final : public GraphIRPass {
             return nullptr;
         }
         // Held for as long as this pass lives: the function value that carries the program and
-        // the table is a slot in a C++ local, which is no root, and the caller reads the program
-        // after the call. The root traces the whole value, not only the program it names.
+        // the table is a slot in a C++ local, which is no root. The root traces the whole value,
+        // not only the program it names.
         producedHold_.emplace(camel::core::mm::autoSpace(), function, nullptr, "camel.pass.result");
-        const Program *produced = function->program();
-        const camel::runtime::GraphId subjectId = function->graph()->id();
-        if (produced == nullptr || produced->root() == nullptr ||
-            produced->root()->id() != subjectId) {
-            failWithErrorValue(
-                camel::core::rtdata::makeErrorAt(
-                    std::source_location::current(),
-                    "GraphInvalid",
-                    "the function a pass returns must be the root function it was given, "
-                    "transformed",
-                    "<" + module_ + "::" + function_ + ">"));
-            return nullptr;
-        }
-        return produced;
+        return function;
     }
 
     /// A pass written in Camel rewrites a graph only through the graph module's API (`open`,
@@ -341,8 +329,8 @@ class CamelPassApplier final : public GraphIRPass {
 } // namespace
 
 /// The pass `<module>::<function>`, as the pipeline applies it: the pass's `with` parameters are
-/// bound as the call's arguments, and applying it hands back the program it produced (or null, with
-/// the error value recorded on the context).
+/// bound as the call's arguments, and applying it hands back the function value it produced (or
+/// null, with the error value recorded on the context).
 std::unique_ptr<GraphIRPass> makeCamelPassApplier(
     const context_ptr_t &ctx, std::string module, std::string function,
     std::vector<CamelParam> params, const PassArgs &args) {

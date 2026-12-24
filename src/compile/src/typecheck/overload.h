@@ -19,6 +19,7 @@
 
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/typed_tree.h"
+#include "camel/core/oper_id.h"
 #include "camel/core/type/typevar.h"
 
 #include <cstddef>
@@ -115,7 +116,10 @@ struct RowView {
     bool builtin  = false;
     bool imported = false;
     bool own      = false;
-    bool opened   = false;
+    /// The row is the module's own table of body-less native declarations, which the builder
+    /// reads as the module's operator groups.
+    bool ownNative = false;
+    bool opened    = false;
     std::string openedName;
     std::vector<const name::Declaration *> declarations;
 };
@@ -138,6 +142,10 @@ struct UseSite {
     const gct::Node *expectedAt       = nullptr;
     // Operator / compound-write / subscript sites.
     bool operatorSite             = false;
+    /// The operator identity a compiler-emitted DREF carries (a `view` block lowers to
+    /// `graph_of::<F>`, whose name no row holds): the group's rules are read from this identity,
+    /// as the graph builder reads the group of an `operRef` DREF.
+    std::optional<camel::core::OperId> operatorRef;
     bool compoundWrite            = false;
     const gct::Node *assignTarget = nullptr;
     bool subscriptRead            = false;
@@ -215,8 +223,10 @@ struct Resolution {
         Undecided,      // candidates need a stage this one does not have (S3, generics, guards)
     };
     Status status = Status::NoMatch;
-    std::vector<Candidate> candidates;        // collection order
-    std::vector<std::string> unmetConditions; // conditions that held and failed (S4 wording)
+    std::vector<Candidate> candidates; // collection order
+    /// Conditions that held and failed (S4 wording): the candidate the report names and the
+    /// condition it wrote, as two fields so no consumer parses display text.
+    std::vector<std::pair<std::string, std::string>> unmetConditions;
     std::vector<std::string> ambiguity;       // applicable candidates (S4 wording)
     std::vector<std::size_t> undecided;       // candidate indices waiting on a later stage
     int selected = -1;                        // index into candidates; -1 when nothing is selected
@@ -237,6 +247,13 @@ struct Resolution {
     /// The operator's initial literal adaptation changed the operand types this resolution was
     /// made with.
     bool initialAdapted = false;
+    /// The operator's failed-call literal retry changed the operand types this resolution was
+    /// made with.
+    bool literalRetryAdapted = false;
+    /// The operator report belongs to the builder's program-overload path: a program candidate
+    /// (a function or template in `operatorOverloads_`) took part in the ambiguity, or a program
+    /// `when` condition is among the unmet ones.
+    bool operatorProgram = false;
     /// The selected operator rule's identity and resolved signature (empty for non-operators).
     gct::TypedTree::ResolvedOperator resolvedOperator{};
     /// The selected candidate's signature as this resolution used it, a generic candidate's type

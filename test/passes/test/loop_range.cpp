@@ -45,8 +45,7 @@ void moveRange(ExecPlan &plan, uint32_t first, uint32_t last, uint32_t at) {
 
 } // namespace
 
-const camel::runtime::Program *
-InterleaveLoopRangeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *InterleaveLoopRangeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     for (auto *graph : program->graphs()) {
         std::shared_ptr<const ExecPlan> heldPlan;
         if (!takePlan(graph, heldPlan) || heldPlan->loops.size() < 2) {
@@ -73,10 +72,10 @@ InterleaveLoopRangeTestPass::apply(const camel::runtime::Program *program, std::
               "are one range any more\n";
         moveRange(*plan, member, member + 1, at);
         rebuildLoopTablesForTests(*graph, *plan);
-        return program;
+        return passResultFunction(program);
     }
     os << "test::interleave_loop_range: no graph with two loops was found\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

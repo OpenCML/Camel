@@ -16,6 +16,6 @@ class JitAsmDumpPass : public RuntimeGraphTranslatePass {
     JitAsmDumpPass(const ctx::context_ptr_t &ctx) : RuntimeGraphTranslatePass(ctx) {}
     virtual ~JitAsmDumpPass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

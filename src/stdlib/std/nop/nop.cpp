@@ -12,8 +12,7 @@
 
 #include <ostream>
 
-const camel::runtime::Program *
-NopPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *NopPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     (void)os;
     return nullptr;
 }

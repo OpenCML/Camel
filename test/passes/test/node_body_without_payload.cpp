@@ -22,8 +22,7 @@
 
 #include <ostream>
 
-const camel::runtime::Program *
-NodeBodyWithoutPayloadTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *NodeBodyWithoutPayloadTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     for (auto *graph : program->graphs()) {
         for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
@@ -36,11 +35,11 @@ NodeBodyWithoutPayloadTestPass::apply(const camel::runtime::Program *program, st
                << " kind=" << static_cast<int>(n->kind)
                << " payload_offset=" << static_cast<long long>(n->payload)
                << " oper=" << static_cast<unsigned long long>(body->oper) << "\n";
-            return program;
+            return passResultFunction(program);
         }
     }
     os << "NODE_BODY_WITHOUT_PAYLOAD none\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

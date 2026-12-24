@@ -364,23 +364,20 @@ const camel::runtime::Program *runActionWait(
 
 } // namespace
 
-const camel::runtime::Program *
-RulesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *RulesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     for (const auto *graph : program->graphs()) {
         if (graph != nullptr && graph->name() == "action_wait_subject") {
-            return runActionWait(context_, program, os);
+            return passResultFunction(runActionWait(context_, program, os));
         }
     }
-    return run(context_, program, os, false);
+    return passResultFunction(run(context_, program, os, false));
 }
 
-const camel::runtime::Program *
-RulesGreedyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return run(context_, program, os, true);
+const Function *RulesGreedyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(run(context_, program, os, true));
 }
 
-const camel::runtime::Program *
-SavepointTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *SavepointTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     const std::string target       = "integer_chain";
     const std::vector<Rule> oneWay = compiledRules(context_, program, true, os);
     const std::vector<Rule> both   = compiledRules(context_, program, false, os);
@@ -486,7 +483,7 @@ SavepointTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     os << "SAVEPOINT budget_cut cut=" << cut << " applied=" << cutApplied
        << " rounds=" << cutRounds << " nodes=" << (clean ? clean->front() : 0) << "\n";
     check("budget_cut_lands_nothing", cut && cutApplied >= 1 && resumed && never && *resumed == *never, os);
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

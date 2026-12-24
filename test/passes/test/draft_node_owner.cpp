@@ -50,8 +50,7 @@ void say(std::ostream &os, std::string_view line) { os << "[DRAFT_NODE_OWNER] " 
 
 } // namespace
 
-const camel::runtime::Program *
-DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // A registry of its own, with this thread's lookups pointed at it, as a context's builder
     // would point them at the context's: the test builds graphs by hand and has no Context to
     // take one from, but every builder it makes registers in this same table.
@@ -104,7 +103,7 @@ DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostre
         // Not a silent pass: the case this pass exists for did not happen, and a witness that
         // cannot set up its case must say so instead of reporting nothing wrong.
         say(os, "MISSING the allocator never handed the address to a later draft");
-        return program;
+        return passResultFunction(program);
     }
 
     // The control: a node of the graph that holds the address resolves to that graph.
@@ -140,7 +139,7 @@ DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostre
             staleHasOwner ? "live" : "none"));
     if (!liveOwned || staleIsNamed || staleHasOwner || !sameAddress || !kindChanged) {
         say(os, "MISSING the stale handle resolved to the draft that holds its address");
-        return program;
+        return passResultFunction(program);
     }
     // The refusal, in the words the guard would use: a handle names the draft it was made in, by
     // the epoch, and the address it was made at now holds a draft of another epoch.
@@ -152,7 +151,7 @@ DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostre
             staleDraft,
             builderB->view().epoch()));
     say(os, "ok");
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

@@ -28,10 +28,8 @@
  * numbers below are this export's own), source origins and spans, parameter names, display
  * labels and mangled names.
  *
- * It does not normalise the entry: it marks the graph the root's entry call names and keeps
- * the root's entry chain, which is what the comparison of two dumps of one program needs. The
- * hoisting of an inlined entry  belongs with the printer that makes it
- * necessary.
+ * The root is the graph the document is about, named by `root`; its exit chain is kept as the
+ * graph holds it.
  */
 
 #include "camel/core/node_attrs.h"
@@ -172,7 +170,6 @@ class CanonicalDocument {
             {"version", 2},
             {"canonical", true},
             {"root", graphIds_.at(root_)},
-            {"entry", entryGraphJson()},
             {"decls", std::move(decls)},
             {"tags", std::move(tags)},
             {"types", typeEntries_},
@@ -1513,70 +1510,6 @@ class CanonicalDocument {
     }
 
     // ---- graphs ---------------------------------------------------------------------------
-
-    /// The graph the root's entry call names: a best-effort read of the exit chain (it keeps the
-    /// entry chain instead of hoisting it; see the file comment).
-    json entryGraphJson() {
-        if (root_ == nullptr)
-            return nullptr;
-        const auto nodeId = root_->exitNodeRef();
-        if (nodeId == kInvalidNodeRef)
-            return nullptr;
-        std::vector<gc_node_ref_t> work{nodeId};
-        std::unordered_map<gc_node_ref_t, bool> seen;
-        while (!work.empty()) {
-            const gc_node_ref_t ref = work.back();
-            work.pop_back();
-            if (!seen.emplace(ref, true).second)
-                continue;
-            const GCNode *node = root_->node(ref);
-            if (node == nullptr || !root_->view().contains(ref))
-                continue;
-            if (root_->view().kindOf(ref) == camel::graph::NodeKind::Call) {
-                std::vector<gc_node_ref_t> callInputs;
-                for (gc_node_ref_t input : root_->normInputsOf(ref))
-                    callInputs.push_back(input);
-                // A function value reaches a call as a context input when it is the callee of a
-                // plain call (`main()` reads no capture, so it arrives as a with input).
-                for (gc_node_ref_t input : root_->withInputsOf(ref))
-                    callInputs.push_back(input);
-                for (gc_node_ref_t input : callInputs) {
-                    const GCNode *source = root_->node(input);
-                    if (source == nullptr)
-                        continue;
-                    if (root_->view().contains(input) &&
-                        root_->view().kindOf(input) == camel::graph::NodeKind::Data &&
-                        source->dataIndex < 0) {
-                        // Only a slot typed as a function names a graph. The walk from the exit
-                        // crosses every node that carries the entry chain, and the static area
-                        // holds the ordinary constants as well (a call's literal argument is a
-                        // Data node with a negative index), so the type has to be asked for the
-                        // way version 1 asks: a slot that is not a function is not a callee.
-                        const auto *slotType =
-                            camel::passes::gir::nodeStaticSlotType(root_, *source);
-                        if (slotType == nullptr || slotType->code() != type::TypeCode::Function)
-                            continue;
-                        const auto slots   = root_->staticSlots();
-                        const size_t index = static_cast<size_t>(-source->dataIndex);
-                        if (index >= slots.size())
-                            continue;
-                        const auto *function =
-                            camel::core::rtdata::fromSlot<const ::Function *>(slots[index]);
-                        if (function == nullptr)
-                            continue;
-                        auto found = graphIds_.find(function->graph());
-                        if (found != graphIds_.end())
-                            return found->second;
-                    }
-                }
-            }
-            for (gc_node_ref_t input : root_->normInputsOf(ref))
-                work.push_back(input);
-            for (gc_node_ref_t input : root_->withInputsOf(ref))
-                work.push_back(input);
-        }
-        return nullptr;
-    }
 
     json graphJson(GCGraph *graph) {
         buildCanonicalRegions(graph);

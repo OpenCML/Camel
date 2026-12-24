@@ -31,8 +31,7 @@ inline constexpr const char *kBlockBodyTestPass = "test:block_body";
 class BlockBodyTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     /// Compiles `text` as the block's own module and answers the program of its `function`, pinned

@@ -68,8 +68,7 @@ class GraphVizDumpPass : public RuntimeGraphTranslatePass {
     /// camel-db; pass instances are normally used via apply() instead.
     std::string dumpDot(camel::runtime::GCGraph *graph);
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
     /// A graph with values that have several writings is drawn as it is: every class is a dashed
     /// cluster of its writings, and the writing extraction would choose is marked, rather

@@ -12,14 +12,13 @@
 
 #include "camel/core/type/composite/tuple.h"
 
-const camel::runtime::Program *
-ExhaustPermSpaceTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+const Function *ExhaustPermSpaceTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
     using camel::core::type::TupleType;
     using camel::core::type::Type;
     for (size_t members = 1; members <= 4096; ++members) {
         (void)TupleType::create(std::vector<Type *>(members, Type::Int64()));
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

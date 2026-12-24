@@ -448,40 +448,35 @@ void runGraphCycle(
 
 } // namespace
 
-const camel::runtime::Program *
-PoolCaptureCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PoolCaptureCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     runCapture(context_, program, false, "POOL_CAPTURE_CYCLE", os);
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-PoolCaptureExternalTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PoolCaptureExternalTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     runCapture(context_, program, true, "POOL_CAPTURE_EXTERNAL", os);
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-PoolFunctionsInArrayTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PoolFunctionsInArrayTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     runFunctionsInArray(context_, program, "POOL_FUNCTIONS_IN_ARRAY", os);
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *ExternalArrayHoldsFunctionsTestPass::apply(
+const Function *ExternalArrayHoldsFunctionsTestPass::apply(
     const camel::runtime::Program *program, std::ostream &os) {
     runExternalArray(context_, program, "EXTERNAL_ARRAY_HOLDS_FUNCTIONS", os);
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-PoolCaptureReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PoolCaptureReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     runCaptureRelease(context_, program, "POOL_CAPTURE_RELEASE", os);
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-GraphCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *GraphCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     runGraphCycle(context_, program, os);
-    return program;
+    return passResultFunction(program);
 }
 
 // The kernels this file implements, registered by the table the module's load entry walks.

@@ -130,12 +130,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "consecutive_sync_calls.inline.nvm"
+name = "consecutive_sync_calls.inline"
 tier = "slow"
-desc = "Reusing inlined completion gates preserves all four effects and their order on nvm."
+desc = "Reusing inlined completion gates preserves all four effects and their order on nvm. / Reusing inlined completion gates preserves all four effects and their order on fvm. / Reusing inlined completion gates preserves all four effects and their order on jit."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::cxx::inline", "std::nvm"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -146,39 +147,7 @@ verify_script = """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-[[tests]]
-name = "consecutive_sync_calls.inline.fvm"
-tier = "slow"
-desc = "Reusing inlined completion gates preserves all four effects and their order on fvm."
-kind = "behavior"
-case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' ')
-    assert(out === '1 11 203 4', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
-[[tests]]
-name = "consecutive_sync_calls.inline.jit"
-tier = "slow"
-desc = "Reusing inlined completion gates preserves all four effects and their order on jit."
-kind = "behavior"
-case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' ')
-    assert(out === '1 11 203 4', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.inline.tf"
@@ -471,12 +440,13 @@ assert(out === '0.512 1.0 3.0 12.0 -3.0', `unexpected output: ${out}`)
 timeout_ms = 10000
 
 [[tests]]
-name = "arm_entry_after_inline.inline.fvm"
+name = "arm_entry_after_inline.inline"
 tier = "slow"
-desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on FastVM."
+desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on FastVM. / Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on the JIT."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -487,22 +457,6 @@ assert(out === '0.512 1.0 3.0 12.0 -3.0', `unexpected output: ${out}`)
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "arm_entry_after_inline.inline.jit"
-tier = "slow"
-desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on the JIT."
-kind = "behavior"
-case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
-args = ["${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' ')
-assert(out === '0.512 1.0 3.0 12.0 -3.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "arm_entry_after_inline.opt.nvm"
@@ -705,12 +659,13 @@ assert(out === '1 11 203 4', `unexpected output: ${out}`)
 timeout_ms = 10000
 
 [[tests]]
-name = "consecutive_sync_calls.opt.nvm"
+name = "consecutive_sync_calls.opt"
 tier = "slow"
-desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt (printed only the last line)."
+desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt (printed only the last line). / Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt on FastVM."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::opt", "std::nvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -721,22 +676,6 @@ assert(out === '1 11 203 4', `unexpected output: ${out}`)
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "consecutive_sync_calls.opt.fvm"
-tier = "slow"
-desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt on FastVM."
-kind = "behavior"
-case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' ')
-assert(out === '1 11 203 4', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.simplify.jit"
@@ -805,12 +744,13 @@ assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected outpu
 timeout_ms = 10000
 
 [[tests]]
-name = "arm_call_then_effect.inline.nvm"
+name = "arm_call_then_effect.inline"
 tier = "slow"
-desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on NodeVM (the println after the call was skipped)."
+desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on NodeVM (the println after the call was skipped). / A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on FastVM (skipped). / A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on the JIT (skipped)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
-args = ["${case}", "std::cxx::inline", "std::nvm"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -821,39 +761,7 @@ assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected outpu
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "arm_call_then_effect.inline.fvm"
-tier = "slow"
-desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on FastVM (skipped)."
-kind = "behavior"
-case = "../../../cases/opt/inline/arm_call_then_effect.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
-[[tests]]
-name = "arm_call_then_effect.inline.jit"
-tier = "slow"
-desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on the JIT (skipped)."
-kind = "behavior"
-case = "../../../cases/opt/inline/arm_call_then_effect.cml"
-args = ["${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.inline_arm.nvm"
@@ -872,22 +780,6 @@ assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected outpu
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "arm_call_then_effect.simplify.nvm"
-tier = "slow"
-desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::opt."
-kind = "behavior"
-case = "../../../cases/opt/inline/arm_call_then_effect.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.simplify.fvm"

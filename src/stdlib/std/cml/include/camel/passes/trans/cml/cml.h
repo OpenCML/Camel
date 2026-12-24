@@ -26,7 +26,7 @@ class CmlDumpPass : public RuntimeGraphTranslatePass {
     explicit CmlDumpPass(
         const camel::core::context::context_ptr_t &ctx, CmlOptions options = {})
         : RuntimeGraphTranslatePass(ctx), options_(options) {}
-    const camel::runtime::Program *apply(const camel::runtime::Program *, std::ostream &) override;
+    const Function *apply(const camel::runtime::Program *, std::ostream &) override;
     /// The printer reads graphs as they are and writes no writings.
     bool acceptsWritings() const override { return false; }
 

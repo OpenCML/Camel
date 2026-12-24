@@ -2168,10 +2168,9 @@ bool foldFromTypes(
 
 } // namespace camel::passes::generic
 
-const camel::runtime::Program *
-ConstantFoldPass::apply(const camel::runtime::Program *program, std::ostream &) {
+const Function *ConstantFoldPass::apply(const camel::runtime::Program *program, std::ostream &) {
     std::deque<camel::core::mm::RootHandle> roots;
-    return rewriteReachableGraphs(
+    return passResultFunction(rewriteReachableGraphs(
         context_,
         program,
         "std::cxx::fold",
@@ -2180,7 +2179,7 @@ ConstantFoldPass::apply(const camel::runtime::Program *program, std::ostream &) 
         },
         nullptr,
         nullptr,
-        mayFold);
+        mayFold));
 }
 
 const camel::runtime::Program *foldTypedOperators(
@@ -2226,21 +2225,20 @@ const camel::runtime::Program *foldTypedOperators(
         mayFold);
 }
 
-const camel::runtime::Program *
+const Function *
 CommonSubexpressionPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return rewriteReachableGraphs(
+    return passResultFunction(rewriteReachableGraphs(
         context_,
         program,
         "std::cxx::cse",
         cseDraft,
         nullptr,
         nullptr,
-        mayMerge);
+        mayMerge));
 }
 
-const camel::runtime::Program *
-DeadCodePass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return rewriteReachableGraphs(
+const Function *DeadCodePass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(rewriteReachableGraphs(
         context_,
         program,
         "std::cxx::dce",
@@ -2249,12 +2247,11 @@ DeadCodePass::apply(const camel::runtime::Program *program, std::ostream &) {
         },
         nullptr,
         nullptr,
-        mayRemoveDead);
+        mayRemoveDead));
 }
 
-const camel::runtime::Program *
-OrderReductionPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return rewriteReachableGraphs(
+const Function *OrderReductionPass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(rewriteReachableGraphs(
         context_,
         program,
         "std::cxx::order",
@@ -2263,7 +2260,7 @@ OrderReductionPass::apply(const camel::runtime::Program *program, std::ostream &
         },
         nullptr,
         nullptr,
-        mayReduceOrder);
+        mayReduceOrder));
 }
 
 const camel::runtime::Program *simplifyGraph(

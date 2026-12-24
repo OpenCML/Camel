@@ -279,37 +279,18 @@ verify_script = """
 timeout_ms = 60000
 
 [[tests]]
-name = "matmul_rounding.nvm"
+name = "matmul_rounding"
 kind = "behavior"
 case = "../../cases/modules/tiles/matmul_rounding.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => { assert(input.stdout.trim().split(/\s+/).join(",") === "-1.4210854715202004e-14,1.0", "matmul must follow a continuous increasing-k FMA chain") }
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "matmul_rounding.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/matmul_rounding.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => { assert(input.stdout.trim().split(/\s+/).join(",") === "-1.4210854715202004e-14,1.0", "matmul must follow a continuous increasing-k FMA chain") }
-"""
-timeout_ms = 60000
 
-[[tests]]
-name = "matmul_rounding.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/matmul_rounding.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => { assert(input.stdout.trim().split(/\s+/).join(",") === "-1.4210854715202004e-14,1.0", "matmul must follow a continuous increasing-k FMA chain") }
-"""
-timeout_ms = 60000
 
 [[tests]]
 name = "max_special_values"
@@ -374,10 +355,11 @@ assert(records[3].unfused.plan.stages[0].implementation === 'standard', 'missing
 timeout_ms = 60000
 
 [[tests]]
-name = "fusion.nvm"
+name = "fusion"
 kind = "behavior"
 case = "../../cases/modules/tiles/fusion.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -393,51 +375,14 @@ assert(Number(lines[1]) < 0.0002 && Number(lines[3]) < 0.0002, 'GPU fusion diffe
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "fusion.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/fusion.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
-assert(lines.length === 4, 'expected two plans and two errors')
-const chain = JSON.parse(lines[0]), fork = JSON.parse(lines[2])
-assert(chain.kernels === 1 && chain.stages[0].members.length === 5, 'chain was not fused')
-assert(fork.kernels === 2 && fork.allocations < fork.materialized_values, 'shared result or storage reuse incorrect')
-assert(chain.allocated_bytes < chain.logical_bytes / 2, 'fusion did not remove intermediate storage')
-assert(Number(lines[1]) < 0.0002 && Number(lines[3]) < 0.0002, 'GPU fusion differs from CPU')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "fusion.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/fusion.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
-assert(lines.length === 4, 'expected two plans and two errors')
-const chain = JSON.parse(lines[0]), fork = JSON.parse(lines[2])
-assert(chain.kernels === 1 && chain.stages[0].members.length === 5, 'chain was not fused')
-assert(fork.kernels === 2 && fork.allocations < fork.materialized_values, 'shared result or storage reuse incorrect')
-assert(chain.allocated_bytes < chain.logical_bytes / 2, 'fusion did not remove intermediate storage')
-assert(Number(lines[1]) < 0.0002 && Number(lines[3]) < 0.0002, 'GPU fusion differs from CPU')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "boundaries.nvm"
+name = "boundaries"
 kind = "behavior"
 case = "../../cases/modules/tiles/boundaries.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -448,35 +393,7 @@ assert(values.length === 5 && values.every(x => x === 0), 'capture, call, reduct
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "boundaries.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/boundaries.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const values = input.normalized.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 5 && values.every(x => x === 0), 'capture, call, reduction, or empty dimension mismatch')
-}
-"""
-timeout_ms = 60000
 
-[[tests]]
-name = "boundaries.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/boundaries.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const values = input.normalized.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 5 && values.every(x => x === 0), 'capture, call, reduction, or empty dimension mismatch')
-}
-"""
-timeout_ms = 60000
 
 [[tests]]
 name = "vector_add"
@@ -506,10 +423,11 @@ expect_stdout_contains = ["22.","28.","49.","64."]
 timeout_ms = 60000
 
 [[tests]]
-name = "consistency.nvm"
+name = "consistency"
 kind = "behavior"
 case = "../../cases/modules/tiles/consistency.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -523,47 +441,14 @@ assert(values.slice(2).every(x => x === 0), 'broadcast, cache refresh, or reshap
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "consistency.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/consistency.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const values = input.normalized.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 5 && values.every(Number.isFinite), 'expected five finite error measurements')
-assert(values[0] < 0.005, 'odd-size tiled matmul differs from CPU')
-assert(values[1] < 0.0001, 'softmax differs from CPU')
-assert(values.slice(2).every(x => x === 0), 'broadcast, cache refresh, or reshape mismatch')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "consistency.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/consistency.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const values = input.normalized.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 5 && values.every(Number.isFinite), 'expected five finite error measurements')
-assert(values[0] < 0.005, 'odd-size tiled matmul differs from CPU')
-assert(values[1] < 0.0001, 'softmax differs from CPU')
-assert(values.slice(2).every(x => x === 0), 'broadcast, cache refresh, or reshape mismatch')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "index_maps.nvm"
+name = "index_maps"
 kind = "behavior"
 case = "../../cases/modules/tiles/index_maps.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -573,39 +458,14 @@ assert(values.length === 6 && values.every(x => x === 0), 'index mapping differs
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "index_maps.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/index_maps.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 6 && values.every(x => x === 0), 'index mapping differs from CPU')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "index_maps.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/index_maps.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 6 && values.every(x => x === 0), 'index mapping differs from CPU')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "mapped_fusion.nvm"
+name = "mapped_fusion"
 kind = "behavior"
 case = "../../cases/modules/tiles/mapped_fusion.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -621,51 +481,14 @@ assert(!b.identical_device_code, 'expected different fusion schedules')
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "mapped_fusion.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/mapped_fusion.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 5, 'expected plans, errors and benchmark')
-const p = JSON.parse(lines[0]), fork = JSON.parse(lines[1]), b = JSON.parse(lines[4])
-assert(p.kernels === 1 && p.materialized_values === 5 && p.allocated_bytes === 500, 'mapped intermediates were not eliminated')
-assert(fork.kernels === 2, 'shared mapped result must remain materialized')
-assert(Number(lines[2]) === 0 && Number(lines[3]) === 0, 'mapped fusion differs from CPU')
-assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'fused/unfused mapped result differs')
-assert(!b.identical_device_code, 'expected different fusion schedules')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "mapped_fusion.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/mapped_fusion.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 5, 'expected plans, errors and benchmark')
-const p = JSON.parse(lines[0]), fork = JSON.parse(lines[1]), b = JSON.parse(lines[4])
-assert(p.kernels === 1 && p.materialized_values === 5 && p.allocated_bytes === 500, 'mapped intermediates were not eliminated')
-assert(fork.kernels === 2, 'shared mapped result must remain materialized')
-assert(Number(lines[2]) === 0 && Number(lines[3]) === 0, 'mapped fusion differs from CPU')
-assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'fused/unfused mapped result differs')
-assert(!b.identical_device_code, 'expected different fusion schedules')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "aggregate_outputs.nvm"
+name = "aggregate_outputs"
 kind = "behavior"
 case = "../../cases/modules/tiles/outputs.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::nvm"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -679,47 +502,14 @@ assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches =
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "aggregate_outputs.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/outputs.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 10 && lines.slice(0,8).every(x => Number(x) === 0), 'aggregate results differ from CPU')
-const p = JSON.parse(lines[8]), b = JSON.parse(lines[9])
-assert(p.kernels === 2 && JSON.stringify(p.outputs) === '[2,5,2]', 'shared outputs must be computed once and preserved')
-assert(JSON.stringify(b.output_shapes) === '[[2,3],[3,2],[2,3]]', 'output leaf order or shapes changed')
-assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'multioutput benchmark mismatch')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "aggregate_outputs.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/outputs.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 10 && lines.slice(0,8).every(x => Number(x) === 0), 'aggregate results differ from CPU')
-const p = JSON.parse(lines[8]), b = JSON.parse(lines[9])
-assert(p.kernels === 2 && JSON.stringify(p.outputs) === '[2,5,2]', 'shared outputs must be computed once and preserved')
-assert(JSON.stringify(b.output_shapes) === '[[2,3],[3,2],[2,3]]', 'output leaf order or shapes changed')
-assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'multioutput benchmark mismatch')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "gradients.nvm"
+name = "gradients"
 kind = "behavior"
 case = "../../cases/modules/tiles/gradients.cml"
-args = ["${case}", "std::macro", "std::nvm"]
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -729,39 +519,14 @@ assert(values.length === 8 && values.every(x => x === 0), 'GPU gradients differ 
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "gradients.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/gradients.cml"
-args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 8 && values.every(x => x === 0), 'GPU gradients differ from CPU, analytic derivative or ordered f32 contract')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "gradients.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/gradients.cml"
-args = ["${case}", "std::macro", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 8 && values.every(x => x === 0), 'GPU gradients differ from CPU, analytic derivative or ordered f32 contract')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "specialized_branches.nvm"
+name = "specialized_branches"
 kind = "behavior"
 case = "../../cases/modules/tiles/branches.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -771,40 +536,15 @@ assert(values.length === 6 && values.every(x => x === 0), 'specialized branch, a
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "specialized_branches.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/branches.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 6 && values.every(x => x === 0), 'specialized branch, aggregate result or cache isolation failed')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "specialized_branches.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/branches.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 6 && values.every(x => x === 0), 'specialized branch, aggregate result or cache isolation failed')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "value_gradient.nvm"
+name = "value_gradient"
 build = ["release"]
 kind = "behavior"
 case = "../../cases/modules/tiles/value_gradient.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::nvm"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -818,49 +558,14 @@ assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches =
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "value_gradient.fvm"
-build = ["release"]
-kind = "behavior"
-case = "../../cases/modules/tiles/value_gradient.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 11 && lines.slice(0,9).every(x => Number(x) === 0), 'scalar precision or mixed output reconstruction failed')
-const p = JSON.parse(lines[9]), b = JSON.parse(lines[10])
-assert(p.logical_bytes === 56 && p.allocated_bytes === 48, 'typed allocation size mismatch')
-assert(JSON.stringify(b.output_dtypes) === '["f64","f32"]', 'loss/gradient dtypes mismatch')
-assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'value-and-grad benchmark mismatch')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "value_gradient.jit"
-build = ["release"]
-kind = "behavior"
-case = "../../cases/modules/tiles/value_gradient.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 11 && lines.slice(0,9).every(x => Number(x) === 0), 'scalar precision or mixed output reconstruction failed')
-const p = JSON.parse(lines[9]), b = JSON.parse(lines[10])
-assert(p.logical_bytes === 56 && p.allocated_bytes === 48, 'typed allocation size mismatch')
-assert(JSON.stringify(b.output_dtypes) === '["f64","f32"]', 'loss/gradient dtypes mismatch')
-assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'value-and-grad benchmark mismatch')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "resident_transfers.nvm"
+name = "resident_transfers"
 kind = "behavior"
 case = "../../cases/modules/tiles/resident.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::nvm"]
+args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -870,39 +575,14 @@ assert(values.length === 5 && values.every(x => x === 0), 'resident transfer, ty
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "resident_transfers.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/resident.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 5 && values.every(x => x === 0), 'resident transfer, type or lifetime mismatch')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "resident_transfers.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/resident.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 5 && values.every(x => x === 0), 'resident transfer, type or lifetime mismatch')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "resident_compute.nvm"
+name = "resident_compute"
 kind = "behavior"
 case = "../../cases/modules/tiles/resident_compute.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::nvm"]
+args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -915,45 +595,14 @@ assert(p.allocated_bytes === 28 && p.allocations === 2 && p.kernels === 1, 'borr
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "resident_compute.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/resident_compute.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 9 && lines.slice(0,8).every(x => Number(x) === 0), 'borrowed input computation or immutability mismatch')
-const p = JSON.parse(lines[8])
-assert(p.borrowed_inputs === 1 && p.borrowed_bytes === 24, 'resident input missing from plan')
-assert(p.allocated_bytes === 28 && p.allocations === 2 && p.kernels === 1, 'borrowed input must not allocate a temporary copy')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "resident_compute.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/resident_compute.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 9 && lines.slice(0,8).every(x => Number(x) === 0), 'borrowed input computation or immutability mismatch')
-const p = JSON.parse(lines[8])
-assert(p.borrowed_inputs === 1 && p.borrowed_bytes === 24, 'resident input missing from plan')
-assert(p.allocated_bytes === 28 && p.allocations === 2 && p.kernels === 1, 'borrowed input must not allocate a temporary copy')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "resident_outputs.nvm"
+name = "resident_outputs"
 kind = "behavior"
 case = "../../cases/modules/tiles/resident_outputs.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::nvm"]
+args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -963,39 +612,14 @@ assert(values.length === 9 && values.every(x => x === 0), 'resident result owner
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "resident_outputs.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/resident_outputs.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 9 && values.every(x => x === 0), 'resident result ownership, chaining, alias or empty-domain mismatch')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "resident_outputs.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/resident_outputs.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 9 && values.every(x => x === 0), 'resident result ownership, chaining, alias or empty-domain mismatch')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "resident_scalars.nvm"
+name = "resident_scalars"
 kind = "behavior"
 case = "../../cases/modules/tiles/resident_scalars.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::nvm"]
+args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -1005,39 +629,14 @@ assert(values.length === 9 && values.every(x => x === 0), 'resident scalar preci
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "resident_scalars.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/resident_scalars.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 9 && values.every(x => x === 0), 'resident scalar precision, gradient structure or cross-graph input mismatch')
-}
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "resident_scalars.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/resident_scalars.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const values = input.stdout.trim().split(/\s+/).map(Number)
-assert(values.length === 9 && values.every(x => x === 0), 'resident scalar precision, gradient structure or cross-graph input mismatch')
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "scalar_arithmetic.nvm"
+name = "scalar_arithmetic"
 kind = "behavior"
 case = "../../cases/modules/tiles/scalar_arithmetic.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::nvm"]
+args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -1052,67 +651,18 @@ assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches =
 timeout_ms = 60000
 
 [[tests]]
-name = "scalar_zero.nvm"
+name = "scalar_zero"
 kind = "negative"
 case = "../../cases/modules/tiles/scalar_zero.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 1
 expect_output_contains = ["division by zero at Tiles node"]
 timeout_ms = 60000
 
-[[tests]]
-name = "scalar_arithmetic.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/scalar_arithmetic.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 7 && lines.slice(0,5).every(x => Number(x) === 0), 'scalar arithmetic or gradient mismatch')
-const p = JSON.parse(lines[5]), b = JSON.parse(lines[6])
-assert(p.kernels === 1 && p.allocated_bytes === 24 && p.borrowed_bytes === 0, 'scalar chain did not fuse or its public scalar leaves were not ordinary')
-assert(b.optimized.plan.kernels === 1 && b.unfused.plan.kernels === 5, 'missing scalar fusion control')
-assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'f64 fusion changed numerical results')
-}
-"""
-timeout_ms = 60000
 
-[[tests]]
-name = "scalar_zero.fvm"
-kind = "negative"
-case = "../../cases/modules/tiles/scalar_zero.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 1
-expect_output_contains = ["division by zero at Tiles node"]
-timeout_ms = 60000
 
-[[tests]]
-name = "scalar_arithmetic.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/scalar_arithmetic.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 7 && lines.slice(0,5).every(x => Number(x) === 0), 'scalar arithmetic or gradient mismatch')
-const p = JSON.parse(lines[5]), b = JSON.parse(lines[6])
-assert(p.kernels === 1 && p.allocated_bytes === 24 && p.borrowed_bytes === 0, 'scalar chain did not fuse or its public scalar leaves were not ordinary')
-assert(b.optimized.plan.kernels === 1 && b.unfused.plan.kernels === 5, 'missing scalar fusion control')
-assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'f64 fusion changed numerical results')
-}
-"""
-timeout_ms = 60000
 
-[[tests]]
-name = "scalar_zero.jit"
-kind = "negative"
-case = "../../cases/modules/tiles/scalar_zero.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 1
-expect_output_contains = ["division by zero at Tiles node"]
-timeout_ms = 60000
 
 [[tests]]
 name = "scalar_zero_positive"
@@ -1124,31 +674,16 @@ expect_output_contains = ["division by zero at Tiles node"]
 timeout_ms = 60000
 
 [[tests]]
-name = "scalar_zero_control.nvm"
+name = "scalar_zero_control"
 kind = "negative"
 case = "../../cases/modules/tiles/scalar_zero_control.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 1
 expect_output_contains = ["division by zero at Tiles node"]
 timeout_ms = 60000
 
-[[tests]]
-name = "scalar_zero_control.fvm"
-kind = "negative"
-case = "../../cases/modules/tiles/scalar_zero_control.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 1
-expect_output_contains = ["division by zero at Tiles node"]
-timeout_ms = 60000
 
-[[tests]]
-name = "scalar_zero_control.jit"
-kind = "negative"
-case = "../../cases/modules/tiles/scalar_zero_control.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 1
-expect_output_contains = ["division by zero at Tiles node"]
-timeout_ms = 60000
 
 [[tests]]
 name = "module_lease"
@@ -1196,76 +731,39 @@ expect_stdout_contains = ["std::nvm: numeric permission boundaries", "std::opt s
 timeout_ms = 180000
 
 [[tests]]
-name = "matmul_edges.nvm"
+name = "matmul_edges"
 kind = "behavior"
 case = "../../cases/modules/tiles/matmul_edges.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => { assert(input.stdout.trim().split(/\s+/).join(",") === Array(8).fill("0.0").join(","), "matrix panel boundaries and empty shapes must equal the canonical CPU result") }
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "matmul_edges.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/matmul_edges.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => { assert(input.stdout.trim().split(/\s+/).join(",") === Array(8).fill("0.0").join(","), "matrix panel boundaries and empty shapes must equal the canonical CPU result") }
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "matmul_edges.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/matmul_edges.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => { assert(input.stdout.trim().split(/\s+/).join(",") === Array(8).fill("0.0").join(","), "matrix panel boundaries and empty shapes must equal the canonical CPU result") }
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "scalar_predicates.nvm"
+name = "scalar_predicates"
 kind = "behavior"
 case = "../../cases/modules/tiles/scalar_predicates.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
 ({input,assert}) => { assert(input.stdout.trim().split(/\s+/).join(",") === "true,true,0.0,1.0", "fault predicates must preserve NaNs, infinities and nonzero subnormal divisors") }
 """
 timeout_ms = 60000
 
-[[tests]]
-name = "scalar_predicates.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/scalar_predicates.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-verify_script = """
-({input,assert}) => { assert(input.stdout.trim().split(/\s+/).join(",") === "true,true,0.0,1.0", "fault predicates must preserve NaNs, infinities and nonzero subnormal divisors") }
-"""
-timeout_ms = 60000
+
 
 [[tests]]
-name = "scalar_predicates.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/scalar_predicates.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-verify_script = """
-({input,assert}) => { assert(input.stdout.trim().split(/\s+/).join(",") === "true,true,0.0,1.0", "fault predicates must preserve NaNs, infinities and nonzero subnormal divisors") }
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "graph_facts.nvm"
+name = "graph_facts"
 kind = "behavior"
 case = "../../cases/modules/tiles/graph_facts.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 timeout_ms = 30000
 verify_script = """
@@ -1285,53 +783,7 @@ for (const line of lines.slice(7)) assert(Number(line) === 0, 'fact-backed execu
 }
 """
 
-[[tests]]
-name = "graph_facts.fvm"
-kind = "behavior"
-case = "../../cases/modules/tiles/graph_facts.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-timeout_ms = 30000
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 12, 'expected seven plans and five comparisons')
-const plans = lines.slice(0,7).map(JSON.parse)
-for (const p of plans.slice(0,2)) {
-  assert(p.graph_fact_instances === 2 && p.specialized_instances === 0, 'static graph facts not reused')
-}
-for (const p of plans.slice(2)) {
-  assert(p.graph_fact_instances === 0 && p.specialized_instances === 2, 'call specialization leaked into shared graph')
-}
-assert(plans[2].logical_bytes === plans[4].logical_bytes && plans[2].logical_bytes !== plans[3].logical_bytes, 'shape specialization not isolated')
-assert(plans[5].logical_bytes !== plans[6].logical_bytes, 'captured axis did not specialize')
-for (const line of lines.slice(7)) assert(Number(line) === 0, 'fact-backed execution differs')
-}
-"""
 
-[[tests]]
-name = "graph_facts.jit"
-kind = "behavior"
-case = "../../cases/modules/tiles/graph_facts.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-timeout_ms = 30000
-verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-assert(lines.length === 12, 'expected seven plans and five comparisons')
-const plans = lines.slice(0,7).map(JSON.parse)
-for (const p of plans.slice(0,2)) {
-  assert(p.graph_fact_instances === 2 && p.specialized_instances === 0, 'static graph facts not reused')
-}
-for (const p of plans.slice(2)) {
-  assert(p.graph_fact_instances === 0 && p.specialized_instances === 2, 'call specialization leaked into shared graph')
-}
-assert(plans[2].logical_bytes === plans[4].logical_bytes && plans[2].logical_bytes !== plans[3].logical_bytes, 'shape specialization not isolated')
-assert(plans[5].logical_bytes !== plans[6].logical_bytes, 'captured axis did not specialize')
-for (const line of lines.slice(7)) assert(Number(line) === 0, 'fact-backed execution differs')
-}
-"""
 
 [[tests]]
 name = "benchmark_permission_gate"

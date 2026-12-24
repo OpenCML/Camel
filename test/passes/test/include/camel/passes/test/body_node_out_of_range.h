@@ -35,6 +35,5 @@ inline constexpr const char *kBodyNodeOutOfRangeTestPass = "test:body_node_out_o
 class BodyNodeOutOfRangeTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

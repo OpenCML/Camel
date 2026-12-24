@@ -37,24 +37,24 @@ class HandleProbePass final : public GraphIRPass {
   public:
     explicit HandleProbePass(const camel::core::context::context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         const camel::runtime::GCGraph *graph =
             program != nullptr ? program->root() : nullptr;
         if (graph == nullptr) {
             os << "HANDLE_PROBE no root graph\n";
-            return program;
+            return passResultFunction(program);
         }
         // The control: node 0 of a graph that has it is a handle the program can name.
         Handle *named = Handle::create(
-            HandleKind::Node, program, graph->id(), 0, nullptr, camel::core::mm::autoSpace());
+            HandleKind::Node, nullptr, program, graph->id(), 0, nullptr,
+            camel::core::mm::autoSpace());
         os << "HANDLE_PROBE allowed a node that is there: " << (named != nullptr ? "yes" : "no")
            << "\n";
         // The mistake: a node past the end of the graph, claimed as if it were published.
         const uint32_t missing = static_cast<uint32_t>(static_cast<uint32_t>(graph->nodeCount() + 7));
         try {
             Handle::create(
-                HandleKind::Node, program, graph->id(), missing, nullptr,
+                HandleKind::Node, nullptr, program, graph->id(), missing, nullptr,
                 camel::core::mm::autoSpace());
             os << "HANDLE_PROBE allowed a node that is not there\n";
         } catch (const camel::core::error::RuntimeFault &fault) {
@@ -68,7 +68,7 @@ class HandleProbePass final : public GraphIRPass {
         const uint32_t missingRegion = graph->nodeRegion(missing);
         os << "REGION_PROBE answered the body for a node that is not there: " << missingRegion
            << "\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 

@@ -91,8 +91,7 @@ std::vector<Owner> ownersOf(const camel::runtime::ExecPlan &plan) {
 
 } // namespace
 
-const camel::runtime::Program *
-PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *root = program->root();
     std::vector<camel::runtime::GCGraph *> allGraphs =
         camel::runtime::collectReachableGraphs(*program, root);
@@ -447,7 +446,7 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
         interleavedTotal,
         interleavedTotal == 0 ? "yes" : "no");
 
-    return program;
+    return passResultFunction(program);
 }
 
 using camel::execute::makePass;

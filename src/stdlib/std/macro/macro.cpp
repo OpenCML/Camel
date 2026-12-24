@@ -80,8 +80,7 @@ void reportGraphs(std::span<camel::runtime::GCGraph *const> graphs, size_t inlin
 
 } // namespace
 
-const camel::runtime::Program *
-MacroRewritePass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *MacroRewritePass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (!program || !program->root()) {
         return nullptr;
     }
@@ -161,7 +160,7 @@ MacroRewritePass::apply(const camel::runtime::Program *program, std::ostream &os
         runtimeSession = camel::runtime::RuntimeGraphDraftSession(context_, program);
     }
 
-    return program;
+    return passResultFunction(program);
 }
 
 /// `report` is declared in stdlib/std.cml with a default of false: the reading line is for a run

@@ -44,8 +44,7 @@ void printInput(
 
 } // namespace
 
-const camel::runtime::Program *
-LoopInputsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *LoopInputsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     for (auto *graph : program->graphs()) {
         if (!graph->hasNodePayload()) {
             continue;
@@ -98,7 +97,7 @@ LoopInputsTestPass::apply(const camel::runtime::Program *program, std::ostream &
             }
         }
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

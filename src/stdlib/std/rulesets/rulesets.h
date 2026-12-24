@@ -47,8 +47,7 @@ class RulesetsPass : public RuntimeGraphRewritePass {
         bool sig)
         : RuntimeGraphRewritePass(ctx), query_(std::move(query)), forward_(forward), sig_(sig) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     // What the caller asked, empty when it asked nothing: `family|head|arity`, `;`-separated.

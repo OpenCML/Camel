@@ -18,8 +18,7 @@ class OptimizeRewritePass : public RuntimeGraphRewritePass {
     }
     ~OptimizeRewritePass() override = default;
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     SettleStreak settleStreak_{};
@@ -40,8 +39,7 @@ class OptimizeSaturatePass : public GraphIRPass {
         : GraphIRPass(ctx), rounds_(rounds < 0 ? 0 : rounds), strict_(strict) {}
     ~OptimizeSaturatePass() override = default;
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
     /// A program with several writings is what this pass produces and what it takes: saturating
     /// twice saturates the classes again.

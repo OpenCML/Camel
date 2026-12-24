@@ -2030,7 +2030,7 @@ a69f0bd26538855e ok test/cases/compile/param_defaults/unknown_name.cml
 61a0f30475b2d6fc ok test/cases/compile/pass_call/cse_in_a_macro_body.cml
 ed2e4b1a2fdd4f86 ok test/cases/compile/pass_call/cse_on_a_function.cml
 b39cbaa1c11f1444 ok test/cases/compile/pass_call/inline_in_a_macro_body.cml
-07130736c1a602d9 ok test/cases/compile/pass_call/jgir_canonical_from_a_call.cml
+991a7211ada73676 ok test/cases/compile/pass_call/jgir_canonical_from_a_call.cml
 b8ddc06c21c7a0e1 ok test/cases/compile/pass_guard/branch.cml
 bbc233b799159e67 ok test/cases/compile/pass_guard/plain.cml
 9a89b88bb06e621a ok test/cases/compile/pipe_propagation/call_forms.cml
@@ -4012,7 +4012,7 @@ ee407bffb3363d2a ok test/cases/modules/graph_handles_compare.cml
 f081a3ea5e18853f ok test/cases/modules/graph_read.cml
 403c8302ab455ca1 ok test/cases/modules/graph_tags_value.cml
 6a1cc1e619ff48ed ok test/cases/modules/graph_types.cml
-11f6ec77a17e89d2 ok test/cases/modules/graph_view_node_count.cml
+76321188a31c8a32 ok test/cases/modules/graph_view_node_count.cml
 1586bc554ecef2aa ok test/cases/modules/host_array_access.cml
 5e3212f50f16964e ok test/cases/modules/operator_faults.cml
 0869c6a75d9aa6e9 ok test/cases/modules/struct_predicates.cml
@@ -5984,7 +5984,7 @@ a2055f6045a73147 ok test/cases/tools/lsp/fixtures/fstring.cml
 c11acc98f01aa4aa ok test/cases/tools/lsp/fixtures/shapes.cml
 d22190460fee7e9c ok test/cases/tools/lsp/fixtures/warned.cml
 a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
-6621335a9d6134d3 ok test/cases/trans/canonical_opt_static_slot.cml
+5c00a42cef89f36f ok test/cases/trans/canonical_opt_static_slot.cml
 10848f49fd13d67c ok test/cases/trans/cml_canon_attr_a.cml
 4ccbeba08e615eb7 ok test/cases/trans/cml_canon_attr_b.cml
 54f5f60a0dda1b8f ok test/cases/trans/cml_canon_name_a.cml

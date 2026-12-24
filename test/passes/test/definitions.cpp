@@ -51,8 +51,7 @@ std::string answer(camel::core::context::Context &context, std::string_view uri)
 
 } // namespace
 
-const camel::runtime::Program *
-DefinitionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *DefinitionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     OperatorTable &table = OperatorTable::instance();
 
     // ---- The definitions the tensor module declares. ----
@@ -134,11 +133,10 @@ DefinitionsTestPass::apply(const camel::runtime::Program *program, std::ostream 
     os << "DEFINITION removed_cycle_recovered " << (cycleCleared ? "yes" : "no") << "\n";
     if (!cycleCleared)
         throw std::runtime_error("definition refusal survived removal of its cycle");
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-ExpandDefinitionsTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+const Function *ExpandDefinitionsTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
     auto *graph                    = program->root();
     const auto &table = OperatorTable::instance();
     rt::RuntimeGraphDraftSession session(context_, program);
@@ -172,7 +170,7 @@ ExpandDefinitionsTestPass::apply(const camel::runtime::Program *program, std::os
     for (const auto &[uri, count] : expanded) {
         std::cerr << "EXPANDED " << uri << " " << count << "\n";
     }
-    return session.commit();
+    return passResultFunction(session.commit());
 }
 
 namespace {

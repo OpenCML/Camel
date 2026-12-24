@@ -1594,6 +1594,16 @@ class Builder {
     /// of a generic declaration. Null for a function value, an operator, or an overload set.
     const std::vector<std::optional<ParameterDefaultValue>> *
     defaultsOfCallee(node_handle_t callee, bool isWith) const;
+    /// The static node one declaration default is carried by (shared by every call in the graph).
+    node_handle_t defaultArgumentNode(const ParameterDefaultValue &value);
+    /// Append the native rule's ordinary (norm) defaults to a call that leaves them out. A
+    /// heterogeneous operator group has no single declaration for `defaultsOfCallee` to read;
+    /// once the rule's URI is known (a selected record or the fallback's own choice) its
+    /// defaults are under that URI. Types and (empty) static slots are appended; the caller
+    /// appends the argument nodes once the chosen URI is known.
+    bool completeNormDefaultsForUri(
+        const std::string &uri, FunctionType *signature, camel::core::type::type_vec_t &normTypes,
+        std::vector<camel::core::type::StaticArg> &statics) const;
     /// One declaration a name stands for: the names of its parameters -- `with` ones first, then
     /// the ordinary ones -- and the owner its parameter defaults are kept under (a graph, a
     /// generic template, or the URI of a native rule).
@@ -2377,6 +2387,14 @@ class Builder {
     /// The overloads of a name: the rules of its operator group and the declarations of it with a
     /// body (defined below, beside the resolution that gathers them).
     struct OperatorOverloads;
+    /// The generic call's retry reached a call whose record selected no body. The collected
+    /// bodies are asked only whether any of them fits, never to choose one: a fit here means the
+    /// checker and the builder disagree, and is reported as a compiler defect. A NoMatch with no
+    /// fitting body returns without a diagnostic; the caller's generic mismatch is the report.
+    void reportCollectedBodies(
+        OperatorOverloads &set, std::vector<Argument> &withInputs,
+        std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
+        camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call);
     /// An argument of a built-in operator that names a generic function. An operator's type
     /// rule is C++ code that needs the argument types, so it cannot say which function it
     /// expects; the instances the types of the other arguments suggest are tried (their
@@ -2519,6 +2537,11 @@ class Builder {
     /// Reports a `static` call the build cannot do: the call and the reason it gives.
     [[noreturn]] void reportStaticCallFailure(
         const GCT::node_ptr_t &call, const std::string &callee, const std::string &reason);
+    /// Reports a state the compiler's own records and the graph it is building disagree on:
+    /// always the compiler's defect, never a language error. The message names the call, its
+    /// argument types and the side of the disagreement the builder saw.
+    [[noreturn]] void
+    reportInternalError(const GCT::node_ptr_t &origin, const std::string &message);
     /// The leaves of a tree as one flat tuple: the one tree intrinsic still expanded here, because
     /// the result type is a concatenation of the leaves of every field (see tree.cpp).
     node_handle_t expandTreeCall(
@@ -2680,27 +2703,7 @@ class Builder {
         const camel::core::type::type_vec_t &withTypes,
         const camel::core::type::type_vec_t &normTypes, std::string *conditionText = nullptr,
         const camel::core::type::type_vec_t &explicitTypes = {});
-    /// The rule of the operator group `ops` a call means: a rule whose signature takes the
-    /// arguments and whose own `when` holds for them (design principles 4.4). A rule that takes
-    /// the arguments while its condition is false is not a candidate; it is recorded in `unmet`
-    /// with the condition it wrote, so that a call no rule accepts reports those conditions
-    /// (WhenConditionUnmet) rather than settling on one of them. `normStatics` are the
-    /// compile-time values of constant arguments, as for `OperatorGroup::resolveForCall`.
-    ///
-    /// Two candidates that both write `when` and both hold for the arguments are an ambiguity,
-    /// not a choice: the order two declarations of one name are written in decides nothing, and the
-    /// declaration-time check asks about one type at a time, so the call site is the first place
-    /// that can see the pair. Every such candidate is recorded in `ambiguous` as `signature — when
-    /// condition`, sorted and without repeats, so that the report is the same whichever order the
-    /// declarations are written in; the caller reports it (AmbiguousCall, which names the call and
-    /// lists them). A candidate that writes no condition is not part of that list: which overload
-    /// without `when` the group answers with today is a separate question, left as it is.
-    ///
-    /// The returned index is the first candidate in the group's own order — the fixed signatures
-    /// first, then the order the rules were written in. It is what a call with fewer than two
-    /// candidates that write `when` means; a call with more is reported through `ambiguous` and
-    /// the index is not used.
-    /// The two lists `resolveGroupedCall` reads besides the argument types, taken for `target`: the
+    /// The two lists the resolver reads besides the argument types, taken for `target`: the
     /// constants among the arguments, and the explicit type arguments the call wrote.
     ///
     /// The with-arguments' constants follow the ordinary ones because an operator's kernel reads
@@ -2735,14 +2738,30 @@ class Builder {
     /// resolution, which is where they are consumed.
     camel::core::type::type_vec_t explicitTypesOf(node_handle_t target) const;
 
-    std::optional<oper_idx_ptr_t> resolveGroupedCall(
+    /// The call of the one rule the resolver selected: its URI and the group's rule are taken from
+    /// the typed record (`resolution->selected.resolvedOperator`), and this only resolves that
+    /// rule's signature for this call's arguments (a dependent signature, a `with` default, a
+    /// form-entering argument). It does not choose among rules and keeps no candidate list.
+    std::optional<oper_idx_ptr_t> resolveSelectedOperatorRule(
+        const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &explicitTypes,
+        Type *expectedResult, const camel::core::type::type_vec_t &withTypes,
+        const camel::core::type::type_vec_t &normTypes,
+        camel::core::type::static_args_t normStatics, const std::vector<Argument> *withInputs,
+        const GCT::node_ptr_t &origin, const gct::TypedTree::ResolvedOperator &selected);
+    /// The rules of a group for a call the checker could not answer with a selected body: a call
+    /// the compiler itself makes (`to_range`, the built-in checks) or one whose candidate carries
+    /// a type-layer condition the checker leaves Undecided. Only such a call reaches this, because
+    /// a call the checker selected, refused for its condition, or called ambiguous is answered by
+    /// the record. The group's rules and their conditions are the builder's own reading, kept for
+    /// these classes until the type-layer condition reading reaches the checker.
+    std::optional<oper_idx_ptr_t> resolveUnrecordedGroupedCall(
         const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &explicitTypes,
         Type *expectedResult, const camel::core::type::type_vec_t &withTypes,
         const camel::core::type::type_vec_t &normTypes,
         camel::core::type::static_args_t normStatics,
         std::vector<std::pair<std::string, std::string>> &unmet,
-        std::vector<std::string> *ambiguous     = nullptr,
-        const std::vector<Argument> *withInputs = nullptr, const GCT::node_ptr_t &origin = nullptr);
+        std::vector<std::string> *ambiguous, const std::vector<Argument> *withInputs,
+        const GCT::node_ptr_t &origin);
     /// The `with` types of a call as one declared rule reads them: the ones written, and the type
     /// of the default the rule registers for every parameter the call leaves out. Nothing when the
     /// rule has no default for such a parameter (completeWithFor says the same of the arguments).
@@ -4704,16 +4723,6 @@ class Builder {
     /// the node's own inputs.
     /// The DREF for a use of the operator `group` (visitDRefNode).
     node_handle_t operatorDrefOf(const std::string &group, const GCT::node_ptr_t &gct);
-    /// The program's overload a call of an operator takes (an instance for a generic one), or
-    /// nullptr when the call is the built-in group's to resolve (no overload of the program
-    /// accepts the arguments; then the group reports what does not fit). Reports
-    /// AmbiguousCall when more than one overload, built-in ones included, accepts them.
-    compile_graph_ptr_t chooseOperatorOverload(
-        const OperatorOverloads &set, std::vector<Argument> &withInputs,
-        std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
-        camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
-        const std::function<bool(FunctionType *, bool)> &accepts, Type *expectedResult);
-
     // ---- An operator of the module that declares the operand's type (design principles 5.7) --
     //
     // Names are looked up lexically where the expression is written; a value of a dependent
@@ -4989,33 +4998,6 @@ class Builder {
     /// conversion makes (`int[]`), or an array whose element a variable still holds (`xs: T[]`),
     /// where the variable takes that element.
     bool rangeEntersArray(camel::core::type::Type *param, camel::core::type::Type *value);
-    /// The non-`with` argument types of a call to a grouped set, with every range that a declared
-    /// rule of the group takes as an array written as that array (`int[]`). A group answers for
-    /// the types it is asked with, and a rule that declares `(xs: int[])` or `(xs: T[])` does not
-    /// take a `Range` as written; asking again with the array the conversion makes is how such a
-    /// rule is found (builder_call.cpp, the retry after a failed resolution). Positions whose
-    /// declared parameter is not an array are left as written: a type variable, or a parameter
-    /// with no shape stated, keeps the range a value -- a range enters an array position only
-    /// where the expected type writes the array shape (design principles 5.4, ranges are values).
-    /// Returns `normTypes` itself, the same vector, when no position changes.
-    camel::core::type::type_vec_t
-    rangeEnteredTypes(const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &normTypes);
-    /// The non-`with` argument types of a call to a grouped set, with every operand that is
-    /// exactly the payload of a declared `T?` / `T!` parameter written as that form: the parameter
-    /// states the position a value of the payload enters by itself (design principles 3.8), so
-    /// asking the rules again with the parameter's own type is how such a rule is found. A call of
-    /// a function asks this question before its callee is known (`enteringTypes`,
-    /// builder_call.cpp); a built-in rule is asked with the types the call wrote and takes no
-    /// entering pass (`chooseOperatorOverload`, builder_operators.cpp), so this is where the
-    /// question reaches it. Only that direction changes: a value already of the form is not put
-    /// into it again (`int?` never becomes `float?`), and a `T?` never enters a `T`. A position the
-    /// call writes a constant at keeps the type it wrote: the constant is held as the word that
-    /// type states, and a rule's checks read the word through the type it is asked about -- a `T?`
-    /// bound is read as a box there (`globals.cpp`, `staticSliceBound`), which a plain integer is
-    /// not. Returns `normTypes` itself, the same vector, when no position changes.
-    camel::core::type::type_vec_t enteredFormTypes(
-        const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &normTypes,
-        const std::vector<camel::core::type::StaticArg> &statics);
     /// The range `node` materialized as its array, by that same conversion. The call is written
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.

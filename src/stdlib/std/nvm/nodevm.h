@@ -290,13 +290,12 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     NodeVMSchedPass(const ctx::context_ptr_t &ctx);
     ~NodeVMSchedPass() override;
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
     /// `apply`, from `entry` instead of the program's entry graph (nullptr: the same as `apply`).
     /// The entry of a program a program named is a sub-execution: it does not take the process exit
     /// code, since that is the entry `main`'s answer and this one is not it.
-    const camel::runtime::Program *applyFrom(
+    const Function *applyFrom(
         const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
         std::ostream &os) override;
 
