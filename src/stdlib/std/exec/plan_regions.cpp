@@ -24,7 +24,7 @@
 #include <format>
 #include <functional>
 #include <optional>
-#include <queue>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -1229,17 +1229,87 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
 
 namespace {
 
+/// Whether one item enters another graph: a call of a named function, a call through a value, a
+/// higher-order operator that calls its element function, or an operator that calls graphs.
+bool itemEntersGraph(const ExecPlan::ExecItem &item) {
+    return item.kind == ExecPlan::ExecItemKind::Call ||
+           item.kind == ExecPlan::ExecItemKind::NativeCall ||
+           item.kind == ExecPlan::ExecItemKind::Mark;
+}
+
+/// Whether a region holds an item that enters another graph, in its own items or in an arm of a
+/// branch it holds. The answer is memoized per region: a branch item asks it of each arm.
+bool regionEntersGraph(const ExecPlan &plan, uint32_t regionIndex, std::vector<int8_t> &memo) {
+    if (regionIndex >= plan.regions.size()) {
+        return false;
+    }
+    int8_t &known = memo[regionIndex];
+    if (known >= 0) {
+        return known != 0;
+    }
+    known                              = 0;
+    const ExecPlan::ExecRegion &region = plan.regions[regionIndex];
+    for (uint32_t place = 0; place < region.itemCount; ++place) {
+        const ExecPlan::ExecItem &item = plan.items[plan.regionItems[region.itemBegin + place]];
+        if (itemEntersGraph(item)) {
+            known = 1;
+            return true;
+        }
+        if (item.kind != ExecPlan::ExecItemKind::Branch || item.branch >= plan.branches.size()) {
+            continue;
+        }
+        const ExecBranch &branch = plan.branches[item.branch];
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t armRegion = plan.branchArmRegion[branch.armBegin + arm];
+            if (armRegion != ExecPlan::kNoRegion && regionEntersGraph(plan, armRegion, memo)) {
+                known = 1;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Whether one chain of a region holds an item that enters another graph; a branch item does when
+/// any of its arms does.
+bool chainEntersGraph(
+    const ExecPlan &plan, uint32_t regionIndex, uint32_t chain, std::vector<int8_t> &memo) {
+    const ExecPlan::ExecRegion &region = plan.regions[regionIndex];
+    const uint32_t begin               = plan.regionChainStarts[region.chainBegin + chain];
+    const uint32_t end                 = plan.regionChainStarts[region.chainBegin + chain + 1];
+    for (uint32_t k = begin; k < end; ++k) {
+        const ExecPlan::ExecItem &item =
+            plan.items[plan.regionItems[region.itemBegin + plan.regionChains[k]]];
+        if (itemEntersGraph(item)) {
+            return true;
+        }
+        if (item.kind != ExecPlan::ExecItemKind::Branch || item.branch >= plan.branches.size()) {
+            continue;
+        }
+        const ExecBranch &branch = plan.branches[item.branch];
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t armRegion = plan.branchArmRegion[branch.armBegin + arm];
+            if (armRegion != ExecPlan::kNoRegion && regionEntersGraph(plan, armRegion, memo)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /// The chains of a region in the order they run: the chain graph the cut already names
 /// (`regionChainEdgeFrom`/`To`, by the chain's place), and where that leaves a choice the chain the
-/// plan names first. The order the plan has is one of those orders -- the cut refuses the regions
+/// plan numbers first. The order the plan has is one of those orders -- the cut refuses the regions
 /// whose item graph no order covers -- so a set of runs always exists; a cycle would be a cut the
 /// plan did not make, and keeps the chains in the order the plan names them.
 ///
-/// The choice among ready chains is by level (the longest chain of precedences behind one): a chain
-/// one precedence away is laid before a chain two or more away, so the setup of a second call is
-/// already behind the first call when the first call starts and the second call can be offered at
-/// that head. A tail call's chain is the original thread's own and stays last.
-std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::ExecRegion &region) {
+/// The one exception is the preparation of a second call: when the chain the plan would take next
+/// enters another graph, a ready chain that enters none and that another chain entering a graph
+/// directly waits for runs before it. That is the only chain moved ahead of the chosen one; every
+/// other ready chain keeps the plan's chain number, and a tail call's chain is the original
+/// thread's own and stays last.
+std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, uint32_t regionIndex) {
+    const ExecPlan::ExecRegion &region = plan.regions[regionIndex];
     const uint32_t chains = region.chainCount == 0 ? 1 : region.chainCount;
     const uint32_t tail   = region.tailChain != ExecPlan::kNoChain && region.tailChain < chains
                                 ? region.tailChain
@@ -1255,31 +1325,45 @@ std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::Exe
         successors[from].push_back(to);
         ++waiting[to];
     }
+    std::vector<int8_t> regionMemo(plan.regions.size(), -1);
+    std::vector<uint8_t> entersGraph(chains, 0);
+    for (uint32_t c = 0; c < chains; ++c) {
+        entersGraph[c] = chainEntersGraph(plan, regionIndex, c, regionMemo) ? 1 : 0;
+    }
     std::vector<uint32_t> order;
     order.reserve(chains);
-    std::vector<uint32_t> level(chains, 0);
-    // A chain one precedence behind the call is laid before the call, so the setup of a second
-    // call is already behind the first call when the first call starts and the second call can be
-    // offered at that head. Which chain a program may take first is a question of the order edges
-    // alone; the chain's number is not an ordering of its effects.
-    std::priority_queue<
-        std::pair<uint32_t, uint32_t>,
-        std::vector<std::pair<uint32_t, uint32_t>>,
-        std::greater<std::pair<uint32_t, uint32_t>>>
-        ready;
+    std::set<uint32_t> ready;
     for (uint32_t c = 0; c < chains; ++c) {
         if (c != tail && waiting[c] == 0) {
-            ready.emplace(0, c);
+            ready.insert(c);
         }
     }
     while (!ready.empty()) {
-        const auto [chainLevel, chain] = ready.top();
-        ready.pop();
+        uint32_t chain = *ready.begin();
+        if (entersGraph[chain]) {
+            uint32_t preparation = chains;
+            for (const uint32_t candidate : ready) {
+                if (candidate == chain || entersGraph[candidate]) {
+                    continue;
+                }
+                const bool awaitedByCall = std::any_of(
+                    successors[candidate].begin(),
+                    successors[candidate].end(),
+                    [&](uint32_t after) { return entersGraph[after] != 0; });
+                if (awaitedByCall) {
+                    preparation = candidate;
+                    break;
+                }
+            }
+            if (preparation < chains) {
+                chain = preparation;
+            }
+        }
+        ready.erase(chain);
         order.push_back(chain);
         for (const uint32_t after : successors[chain]) {
-            level[after] = std::max(level[after], chainLevel + 1);
             if (--waiting[after] == 0) {
-                ready.emplace(level[after], after);
+                ready.insert(after);
             }
         }
     }
@@ -1354,7 +1438,7 @@ bool chainContiguousOrder(
             }
             return;
         }
-        for (const uint32_t c : chainsInRunOrder(plan, region)) {
+        for (const uint32_t c : chainsInRunOrder(plan, regionIdx)) {
             const uint32_t begin = plan.regionChainStarts[region.chainBegin + c];
             const uint32_t end   = plan.regionChainStarts[region.chainBegin + c + 1];
             for (uint32_t k = begin; k < end; ++k) {
