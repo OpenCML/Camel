@@ -1,0 +1,14 @@
+// A library whose function values keep the library's own table: the names they call resolve in
+// the module they were written in, not in the module that receives the value.
+
+func secret(x: float) => float {
+    return x + 100.0
+}
+
+export func make() => (x: float) => (y: float) => float {
+    return func (x: float) => (y: float) => float {
+        return func (y: float) => float {
+            return secret(x) + secret(y)
+        }
+    }
+}

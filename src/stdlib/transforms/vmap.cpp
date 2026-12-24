@@ -3,6 +3,7 @@
 
 #include "vmap.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "reinterp_walk.h"
 
 #include "camel/graph/graph_view.h"
@@ -1031,18 +1032,16 @@ VmapGraph buildVmapGraph(
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family) {
-    // The built graph's direct calls name graphs of the program the source value lives in: the
-    // group that builds it is made over that program, not over a closure copy of the value's
-    // graphs, so every direct call keeps its target in the program the value is run with. A
-    // closure copy holds only the graphs the value reaches and leaves the call target out, and
-    // the node VM refuses a direct call whose graph the program does not hold.
-    return buildVmapGraph(
-        context,
-        function != nullptr ? function->program() : nullptr,
-        function != nullptr ? function->graph() : nullptr,
-        captured,
-        os,
-        family);
+    if (function == nullptr || function->graph() == nullptr) {
+        return VmapGraph{};
+    }
+    // The built graph is made over the closure of the value, as the jvp lift is: its direct calls
+    // then name the graphs of the tables the value carries, and those tables are the ones the
+    // built graph's own names resolve through.
+    camel::runtime::ProgramHold closure(*context, context->reserveProgram());
+    closure->holdClosureOf(*function);
+    closure->setContext(context->handle());
+    return buildVmapGraph(context, closure.get(), function->graph(), captured, os, family);
 }
 
 } // namespace camel::transforms

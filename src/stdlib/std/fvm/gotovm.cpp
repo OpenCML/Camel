@@ -17,6 +17,7 @@
 #include "camel/execute/call_result.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_propagation.h"
+#include "camel/execute/function_call.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/operator_call.h"
@@ -1019,11 +1020,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     const camel::runtime::ExecLoop &loop  = *bc->loopPayload();
                     const camel::runtime::ExecPlan &plan  = camel::execute::planOf(*currFrame);
                     camel::runtime::GCGraph *runtimeGraph = currFrame->runtimeGraph();
+                    const camel::runtime::FastVmVersionState &regionState =
+                        camel::runtime::fastVmStateOf(*runtimeGraph);
+                    const camel::runtime::Program *regionClosure =
+                        regionState.entries.empty() ? nullptr : regionState.active().program;
+                    if (regionClosure == nullptr) {
+                        regionClosure = programs_.main();
+                    }
+                    GUARD(
+                        regionClosure != nullptr,
+                        "A region recipe needs the closure that runs its graph.");
                     camel::execute::writeRegionRecipe(
                         *currFrame,
                         plan,
                         loop,
-                        &programs_.of(runtimeGraph),
+                        regionClosure,
                         runtimeGraph,
                         parallelChains);
                     const std::vector<LoopPc> *pcs = loopPcsOf(runtimeGraph);
@@ -1373,10 +1384,19 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 const data_arr_t wargs = bc->wargs();
                 auto function          = currFrame->get<Function *>(wargs[0]);
                 GUARD(function != nullptr, "GotoVM CALL resolved a null Function callee.");
+                Function *callee                       = function;
+                const camel::runtime::Program *closure = [&]() {
+                    camel::runtime::ProgramHold hold =
+                        camel::execute::holdClosure(*context_, callee);
+                    programs_.note(hold.get());
+                    return hold.get();
+                }();
+                function = callee;
                 // A value whose graph this run never materialized has no code to enter: the call
                 // says so in one wording every back end shares, before a site is asked for a frame
                 // it cannot size.
-                if (programs_.graphOf(function) == nullptr) {
+                auto *calleeGraph = closure->root();
+                if (calleeGraph == nullptr) {
                     camel::core::error::throwUnmaterializedCallTarget();
                 }
                 // A call of a graph whose exit turns faults into errors opens a boundary: the body
@@ -1384,13 +1404,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // behavior of the callee's graph decides this, not the type of the node the call
                 // writes; the call's `with` arguments are read from `wargs`, as the frame the call
                 // makes would take them.
-                if (auto *calleeGraph = programs_.graphOf(function);
-                    calleeGraph != nullptr &&
-                    calleeGraph->exitBehavior() ==
-                        camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+                if (calleeGraph->exitBehavior() ==
+                    camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
                     runFaultBoundaryCall(
                         bc->result,
                         function,
+                        closure,
                         nargs,
                         wargs,
                         *currFrame,
@@ -1409,19 +1428,19 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 }
 #if ENABLE_FASTVM_JIT
         if (useJit) {
-            auto *runtimeTarget = programs_.graphOf(function);
+            auto *runtimeTarget = calleeGraph;
             GUARD(
                 runtimeTarget != nullptr,
                 "FastVM indirect CALL requires a materialized runtime graph target.");
-            // The value names the program whose table its calls resolve in; the bytecode for this
-            // version is that program's, not the first one that happened to compile it.
-            const size_t entryPc = graphEntryPc(runtimeTarget, function->program());
+            // The closure names the tables its calls resolve in; the bytecode for this version is
+            // that closure's, not the first one that happened to compile it.
+            const size_t entryPc = graphEntryPc(runtimeTarget, closure);
             if (tailReplacesActivation) {
                 // The target takes over this activation. Read the arguments and the closure before
                 // the caller frame goes back, then either enter the target's code or let the
                 // interpreter continue in the new frame.
                 const IndirectSite &site =
-                    indirectSiteFor(pc, function, currFrame, nargs, wargs, bc->result);
+                    indirectSiteFor(pc, function, closure, currFrame, nargs, wargs, bc->result);
                 Frame *funcFrame = nullptr;
                 {
                     const IndirectCallValues values =
@@ -1538,7 +1557,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 #endif
         // The interpreter path, also the path when the JIT is compiled out.
         const IndirectSite &site =
-            indirectSiteFor(pc, function, currFrame, nargs, wargs, bc->result);
+            indirectSiteFor(pc, function, closure, currFrame, nargs, wargs, bc->result);
         if (tailReplacesActivation) {
             Frame *funcFrame = nullptr;
             {

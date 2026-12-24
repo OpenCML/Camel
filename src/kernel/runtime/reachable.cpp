@@ -71,6 +71,83 @@ std::vector<GCGraph *> collectReachableGraphs(const Program &program, GCGraph *r
     return graphs;
 }
 
+const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph) {
+    // A graph a transform made names no module of its own: it takes the table of the graph that
+    // holds it. Walk out through the graphs that contain it; a module table is its home at the
+    // first graph the program maps to one, and the program's root table answers at the root. A
+    // graph no table reaches has no table; no default is guessed for it.
+    const GCGraph *current = graph;
+    for (size_t depth = 0; current != nullptr && depth < 1024; ++depth) {
+        if (const EnvTable *table = program.tableForGraph(current); table != nullptr) {
+            return table;
+        }
+        if (current == program.root()) {
+            return program.rootTable();
+        }
+        const GraphId outer = current->outerGraphId();
+        if (!isValid(outer) || outer == current->id()) {
+            break;
+        }
+        const GCGraph *parent = program.graph(outer);
+        if (parent == nullptr || parent == current) {
+            break;
+        }
+        current = parent;
+    }
+    return nullptr;
+}
+
+const EnvTable *tableReachedByGraph(const Program &program, const GCGraph *graph) {
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    if (const EnvTable *table = enclosingTableOf(program, graph); table != nullptr) {
+        return table;
+    }
+    // A lifted graph names the primal it was lifted from: it was made beside that graph and reads
+    // its names in the same module table even when no outer chain names it.
+    for (const GraphId lineage : graph->lineageRefs()) {
+        const GCGraph *source = program.graph(lineage);
+        if (source == nullptr || source == graph) {
+            continue;
+        }
+        const EnvTable *table = program.tableForGraph(source);
+        if (table == nullptr) {
+            table = enclosingTableOf(program, source);
+        }
+        if (table != nullptr) {
+            return table;
+        }
+    }
+    // A transform's graph copies a direct call by name; the table that owns the named entry is
+    // the table the call resolves in.
+    const EnvTableSet *tables = program.envTables();
+    if (tables != nullptr && graph->hasNodePayload()) {
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            const camel::core::SymId name = graph->calleeNameOf(it.ref());
+            if (name == camel::core::kEmptySym) {
+                continue;
+            }
+            if (const EnvTable *table = tables->tableForEntry(camel::core::symbolText(name));
+                table != nullptr) {
+                return table;
+            }
+        }
+    }
+    return nullptr;
+}
+
+const EnvTable *closureRootTable(const Function &function) {
+    if (const EnvTable *table = function.envTable(); table != nullptr) {
+        return table;
+    }
+    const Program *owner = function.program();
+    if (owner == nullptr) {
+        return nullptr;
+    }
+    return tableReachedByGraph(*owner, function.graph());
+}
+
 namespace {
 
 /// Walks the graphs a function value reaches from `root`. A table the value reaches gives the
@@ -85,7 +162,7 @@ struct FunctionGraphWalk {
 };
 
 FunctionGraphWalk walkFunctionGraphs(const Function &function, GCGraph *root, bool wholeTable) {
-    const EnvTable *rootTable = function.envTable();
+    const EnvTable *rootTable = closureRootTable(function);
 
     // Every table the value reaches: its own module's table and the tables that one imports. A
     // table keeps the graphs its entries name, so those graphs are part of the value's closure
@@ -134,6 +211,15 @@ FunctionGraphWalk walkFunctionGraphs(const Function &function, GCGraph *root, bo
         answer.graphs.push_back(graph);
         const auto homeIt    = tableOf.find(graph);
         const EnvTable *home = homeIt != tableOf.end() ? homeIt->second : reachedWith;
+        if (home == nullptr) {
+            const Program *owner = function.program();
+            if (owner != nullptr) {
+                home = tableReachedByGraph(*owner, graph);
+            }
+            if (home != nullptr) {
+                addTable(home);
+            }
+        }
         answer.home.emplace(graph, home);
         const auto add = [&](GCGraph *next) {
             if (next != nullptr) {
