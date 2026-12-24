@@ -95,6 +95,15 @@ args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["\"direct_calls\":0,"]
 
+[[tests]]
+name = "camel_optimize.root_value_keeps_its_table"
+desc = "A stage after an inline commit opens the carried root function value: its table names the graph versions the commit made, not the versions before it."
+kind = "behavior"
+case = "../../../cases/opt/camel_passes/root_value_table_after_inline.cml"
+args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"direct_calls\":0,"]
+
 # `rules` is extra laws, run **together with** the standard set: the algebraic stage runs
 # `concat(optimizer_rules(), rules)`, so a standard law still fires and an extra rule is added to it.
 # `[]` means "no extra rules", so leaving the `with` parameter out and writing `rules: []` are the

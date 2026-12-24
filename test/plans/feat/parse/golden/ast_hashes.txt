@@ -5547,6 +5547,7 @@ dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
 ac6fdfbfc79391b1 ok test/cases/opt/camel_passes/fold_fault.cml
 dc99e2ed7ed6038c ok test/cases/opt/camel_passes/fold_subject.cml
 1efe1421071df3a3 ok test/cases/opt/camel_passes/nested_declaration.cml
+320ef954d4ee28ba ok test/cases/opt/camel_passes/root_value_table_after_inline.cml
 fbb1396dc7f0b6d7 ok test/cases/opt/commit_checks/branch_and_print.cml
 8ae801ee7de58cc9 ok test/cases/opt/commit_checks/fold_function_type.cml
 4efb306950b0f73a ok test/cases/opt/commit_checks/generic_call.cml
