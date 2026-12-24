@@ -9,7 +9,9 @@
 // the graph where the call is written answers the first value's answer twice.
 //
 // `use(f, z) = f(z)`, so its lift takes `(f, its tangent, z, its tangent)`; `f` has no tangent space
-// and takes the `()` slot the lifted signature writes for it.
+// and takes the `()` slot the lifted signature writes for it. `use` takes an open callback, so it is
+// instantiated per concrete callback: the function type written on `pure_use` fixes that callback
+// before the value is handed to `jvp`.
 import rulesets.jvp
 import { jvp } from transforms
 
@@ -26,7 +28,8 @@ func use(f: (y: float) => float, z: float) => float {
 }
 
 func main() sync {
-    let d = jvp(use)
+    let pure_use: (f: (y: float) => float pure, z: float) => float = use
+    let d = jvp(pure_use)
     let (a, da) = d(plain, 2.0, (), 1.0)
     let (b, db) = d(thrice, 2.0, (), 1.0)
     'plain={} {}'->format<a, da>->println

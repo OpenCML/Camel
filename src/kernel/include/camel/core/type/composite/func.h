@@ -456,6 +456,21 @@ std::string functionTypeNominalKey(const FunctionType *function);
 const FunctionType *asFunctionType(const Type *type);
 FunctionType *asFunctionType(Type *type);
 
+/// Whether a function value type leaves its own resource clause open: a function type no `uses`
+/// clause fixed, whose calls are specialized by the position they enter. A value of such a type
+/// can be a resource variable of the template that holds it.
+bool isOpenFunctionValueType(const Type *type);
+
+/// Whether a function signature has an open function value in a direct `with` or ordinary
+/// parameter. Only those positions are asked here; a function type stored in a field, mapped
+/// over, or returned is a later stage and may also make a declaration resource-generic.
+bool functionTypeHasOpenFunctionSlot(const FunctionType *function);
+
+/// `pattern` with each direct `with` or ordinary parameter that is an open function value filled
+/// with the resources of the corresponding concrete function value in `expected`. A slot the
+/// expected signature leaves open is left unchanged, and neither signature is mutated.
+FunctionType *fillOpenFunctionParameters(FunctionType *pattern, const FunctionType *expected);
+
 /// Whether a value of type `value` may be the result of a function declared to give `declared`.
 /// A function declared `void` discards whatever its body ends with; this is the one position
 /// where `void` takes any type (`Type::assignableFrom` gives `void` to `void` only).

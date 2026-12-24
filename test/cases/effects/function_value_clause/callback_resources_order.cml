@@ -1,0 +1,38 @@
+/**
+ * The same higher-order function builds one instance per callback resource, and each instance's
+ * body is ordered by the resources of the callback it was built for (design principles 3.3 and
+ * 7.2, the resource-generic paragraph). `twice` prints before and after calling its callback: in
+ * the instance built for the pure callback the call to the callback writes nothing and has no
+ * order edge to the prints; in the instance built for the printing callback the three writes on
+ * `console` are ordered in the order they are written.
+ */
+
+func ping(x: int) => int {
+    return x + 1
+}
+
+func announce(x: int) => int uses var console sync {
+    println("callback")
+    return x
+}
+
+func twice(f: (x: int) => int, x: int) => int sync {
+    println("before")
+    let y = f(x)
+    println("after")
+    return y
+}
+
+func calm_use() => int sync {
+    return twice(ping, 1)
+}
+
+func loud_use() => int uses var console sync {
+    return twice(announce, 1)
+}
+
+func main() sync {
+    let a = calm_use()
+    let b = loud_use()
+    println(a, b)
+}

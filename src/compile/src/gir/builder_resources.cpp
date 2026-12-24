@@ -515,11 +515,12 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
     }
 }
 
-camel::source::origin_id_t Builder::firstUnpromisedEffectOrigin(
+std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
     const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised) const {
     // The first use the clause does not name is what the writer has to look at: the declaration
     // says what a caller may assume, and this is where the body stopped matching it. A use the
     // clause does name is not that place, so it is skipped rather than reported.
+    std::vector<camel::source::origin_id_t> origins;
     for (draft_node_ref_t id = 0; id < graph->view().nodeSlotCount(); ++id) {
         if (!graph->view().alive(id)) {
             continue;
@@ -541,9 +542,16 @@ camel::source::origin_id_t Builder::firstUnpromisedEffectOrigin(
         if (unknownOnly || sem::covers(promised, *reach)) {
             continue; // promised, or not placeable: not what the clause left out
         }
-        return nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
+        origins.push_back(nodeDraftOf(node)->nodeOrigin(nodeIdOf(node)));
     }
-    return 0;
+    return origins;
+}
+
+camel::source::origin_id_t Builder::firstUnpromisedEffectOrigin(
+    const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised) const {
+    const std::vector<camel::source::origin_id_t> origins =
+        unpromisedEffectOrigins(graph, promised);
+    return origins.empty() ? 0 : origins.front();
 }
 
 void Builder::checkPendingAnnotationResources() {
@@ -584,71 +592,115 @@ void Builder::checkInferredResources() {
             writtenInPlace.insert(body);
         }
     }
-    for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+    const auto checkGraph = [&](const compile_graph_ptr_t &graph,
+                                bool fromDeclarationCheck,
+                                const GenericTemplate *tmpl) {
+        if (graph == nullptr) {
+            return;
+        }
         const auto measured = effects().inferredResources().find(graph.get());
         if (measured == effects().inferredResources().end()) {
-            continue;
+            return;
         }
         FunctionType *type = graph->funcType();
         if (type == nullptr) {
-            continue;
+            return;
         }
         const ResourceSignature &promised = type->resources();
-        // The spelling is checked whatever the clause says, and before the clause's mode is read: a
-        // declaration that writes no clause promises nothing about resources, but it does promise
-        // its body reads no spelling -- that is the guarantee design principles 9.5 makes. A body
-        // that reaches the spelling is refused here whether or not it also overruns its resource
-        // promise.
+        // The spelling is checked whatever the clause says, and before the clause's mode is
+        // read: a declaration that writes no clause promises nothing about resources, but it
+        // does promise its body reads no spelling -- that is the guarantee design principles
+        // 9.5 makes. A body that reaches the spelling is refused here whether or not it also
+        // overruns its resource promise.
         //
-        // What is read is the clause, and only the clause: the published signature of a body that
-        // wrote none deliberately carries no `spelling` (see
+        // What is read is the clause, and only the clause: the published signature of a body
+        // that wrote none deliberately carries no `spelling` (see
         // effect_analysis.cpp#settleInferredResources), so this asks the declaration the writer
         // made and not the body's own reach.
         const bool writtenHere = writtenInPlace.contains(graph.get());
         if (measured->second.spelling && !writtenHere && !promised.spelling) {
             reportSpellingNotDeclared(graph);
-            continue;
+            return;
         }
         if (promised.mode != ResourceSignature::Mode::Concrete) {
-            continue; // the declaration wrote no clause: it promised nothing to break
+            return; // the declaration wrote no clause: it promised nothing to break
         }
-        // A call through an open function parameter reaches whatever its instantiation writes, and
-        // the declaration does not count that: the caller counts the actual argument. The walk
-        // records the open call as an unknown class (and an external flag); for the declaration's
-        // own check those classes are dropped when the body has such a parameter, so a `pure` or
-        // `uses only [...]` declaration with a callback parameter is not refused for the callback's
-        // own resources. A direct use the clause leaves out is still measured and still refused.
+        // A call through an open function parameter reaches whatever its instantiation writes,
+        // and the declaration does not count that: the caller counts the actual argument. The
+        // walk records the open call as an unknown class (and an external flag); for the
+        // declaration's own check those classes are dropped when the body has such a parameter,
+        // so a `pure` or `uses only [...]` declaration with a callback parameter is not refused
+        // for the callback's own resources. A direct use the clause leaves out is still
+        // measured and still refused. The exported instance of a resource-generic template has
+        // its callback resolved for the host, so it is treated the same way.
         ResourceSignature accessed = measured->second;
-        const auto hasOpenCallback = [&](const FunctionType *signature) {
-            for (size_t at = 0; at < signature->normTypesCount(); ++at) {
-                Type *parameter = signature->normTypeAt(at);
-                if (parameter == nullptr || parameter->code() != TypeCode::Function) {
-                    continue;
-                }
-                const auto *function = tt::as_ptr<FunctionType>(parameter);
-                if (function != nullptr &&
-                    function->resources().mode == ResourceSignature::Mode::Generic) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        if (hasOpenCallback(type)) {
+        const bool hasOpenCallback = camel::core::type::functionTypeHasOpenFunctionSlot(type) ||
+                                     hostGlobalInstanceGraphs_.contains(graph.get());
+        if (hasOpenCallback) {
             accessed.anyOf.clear();
             accessed.external = false;
         }
         if (sem::covers(promised, accessed)) {
-            continue;
+            return;
         }
         // The report is about the place the body stopped matching, which is measured from the
         // body itself; an open callback's unknown classes are not a place, so the origin search
         // uses the same reading as the comparison.
-        reportResourceViolation(
+        const std::vector<camel::source::origin_id_t> origins =
+            unpromisedEffectOrigins(graph, promised);
+        if (tmpl == nullptr) {
+            reportResourceViolation(
+                graph,
+                promised,
+                accessed,
+                origins.empty() ? 0 : origins.front(),
+                type);
+            return;
+        }
+        auto &reported = program_->resourceViolationOrigins_[tmpl];
+        if (fromDeclarationCheck) {
+            // The declaration check reports one origin for the declaration; every direct origin
+            // it found is remembered so a concrete instance does not repeat the same one.
+            if (origins.empty()) {
+                return;
+            }
+            const bool alreadyReported = reported.contains(origins.front());
+            for (const camel::source::origin_id_t origin : origins) {
+                reported.insert(origin);
+            }
+            if (!alreadyReported) {
+                reportResourceViolation(graph, promised, accessed, origins.front(), type);
+            }
+            return;
+        }
+        for (const camel::source::origin_id_t origin : origins) {
+            if (reported.contains(origin)) {
+                continue;
+            }
+            reportResourceViolation(graph, promised, accessed, origin, type);
+            reported.insert(origin);
+            return;
+        }
+    };
+    // The declaration check graphs first: their direct accesses set the origins a concrete
+    // instance of the same template does not repeat, and a callback-caused origin a concrete
+    // instance reaches all the same is reported there.
+    for (const compile_graph_ptr_t &graph : declarationCheckGraphs_) {
+        const auto root = declarationCheckRootGraphTemplates_.find(graph.get());
+        if (root == declarationCheckRootGraphTemplates_.end()) {
+            continue;
+        }
+        checkGraph(graph, true, root->second);
+    }
+    for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        if (isDeclarationCheckGraph(graph)) {
+            continue;
+        }
+        const auto instance = program_->genericInstanceTemplates_.find(graph.get());
+        checkGraph(
             graph,
-            promised,
-            accessed,
-            firstUnpromisedEffectOrigin(graph, promised),
-            type);
+            false,
+            instance == program_->genericInstanceTemplates_.end() ? nullptr : instance->second);
     }
     // A place where one type variable was asked for two function types that write different
     // resources (recordResourceConflict). Every body has settled by now, so the question has one

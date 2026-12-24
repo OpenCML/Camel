@@ -78,33 +78,7 @@ ResourceSignature emptyReach() {
     return reach;
 }
 
-// A function-typed parameter whose own type writes no clause: the callee's signature cannot say
-// what the callback reaches, so the call's reading takes that from the argument and does not keep
-// the open parameter's unknown classes beside it.
-bool functionParameterIsOpen(const Type *parameter) {
-    if (parameter == nullptr || parameter->code() != TypeCode::Function) {
-        return false;
-    }
-    const auto *function = static_cast<const FunctionType *>(parameter);
-    return function != nullptr && function->resources().mode == ResourceSignature::Mode::Generic;
-}
 
-bool calleeHasOpenFunctionParameter(const FunctionType *calleeType) {
-    if (calleeType == nullptr) {
-        return false;
-    }
-    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
-        if (functionParameterIsOpen(calleeType->withTypeAt(i))) {
-            return true;
-        }
-    }
-    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
-        if (functionParameterIsOpen(calleeType->normTypeAt(i))) {
-            return true;
-        }
-    }
-    return false;
-}
 
 // What a body reaches when the walk cannot place one of its nodes. Reaching *something* unknown is
 // the honest reading (a class the clause has no name for, an ambient resource that could be any),
@@ -449,7 +423,7 @@ ResourceSignature Builder::EffectAnalysis::openCallbackReach(
         return signature;
     }
     ResourceSignature out = signature;
-    if (calleeHasOpenFunctionParameter(calleeType)) {
+    if (camel::core::type::functionTypeHasOpenFunctionSlot(calleeType)) {
         walk.usedOpenCallback = true;
         out.anyOf.clear();
         out.external = false;

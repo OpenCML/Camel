@@ -688,6 +688,9 @@ void Builder::reportResourceConflict(
 
 void Builder::reportDroppedEffectsOfBodies() {
     for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        if (isDeclarationCheckGraph(graph)) {
+            continue;
+        }
         reportDroppedEffects(graph);
     }
     currentUnit()->builtBodies.clear();
@@ -1534,6 +1537,9 @@ void Builder::reportEffectfulConditions() {
     // effects of the same step clear them). The root graph holds the top levels of every module,
     // so a rule reported from it is the one `currentUnit()` wrote (`program_->rootNodeOwners_`).
     std::vector<compile_graph_ptr_t> roots = currentUnit()->builtBodies;
+    std::erase_if(roots, [&](const compile_graph_ptr_t &graph) {
+        return isDeclarationCheckGraph(graph);
+    });
     roots.push_back(program_->rootGraph_);
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     std::unordered_set<const void *> searched;
@@ -1735,6 +1741,9 @@ void Builder::reportUnusedFallibleValues() {
     }
 
     for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        if (isDeclarationCheckGraph(graph)) {
+            continue;
+        }
         auto &draft = graph->transaction().edit();
         if (draft.exitNode() == runtime::kInvalidNodeRef) {
             continue; // the body did not build (an error was reported)
@@ -1852,6 +1861,9 @@ void Builder::reportUnusedWaits() {
         }
     }
     for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        if (isDeclarationCheckGraph(graph)) {
+            continue;
+        }
         auto &draft = graph->transaction().edit();
         if (draft.exitNode() == runtime::kInvalidNodeRef) {
             continue; // the body did not build (an error was reported)

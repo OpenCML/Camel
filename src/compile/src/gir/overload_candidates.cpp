@@ -27,8 +27,9 @@ using camel::compile::name::ModuleNames;
 using camel::compile::typecheck::Candidate;
 
 /// Whether the declaration `func` stands for is a generic template: its head writes type
-/// parameters, its signature keeps a type variable, or it is a rest / constas / `with`-pack
-/// function (the graph builder's `isGenericHere`, read at the declaration).
+/// parameters, its signature keeps a type variable, it is a rest / constas / `with`-pack
+/// function, or it is a resource-generic function with an open callback parameter (the graph
+/// builder's `isGenericHere`, read at the declaration).
 bool genericFunctionNode(const gct::Node *func, const gct::Tree *tree) {
     if (func == nullptr || func->type() != gct::NodeKind::FUNC || tree == nullptr) {
         return false;
@@ -41,8 +42,13 @@ bool genericFunctionNode(const gct::Node *func, const gct::Tree *tree) {
     if (signature == nullptr) {
         return false;
     }
-    return signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
-           camel::core::type::containsTypeVar(type);
+    if (signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
+        camel::core::type::containsTypeVar(type)) {
+        return true;
+    }
+    return !func->name().empty() && !func->nativeDeclaration() && !func->ruleBinding() &&
+           func->ruleSide() == gct::RuleSide::None &&
+           camel::core::type::functionTypeHasOpenFunctionSlot(signature);
 }
 
 const gct::Tree::WhenClause *whenOfNode(const gct::Node *node, const Declaration *declaration) {

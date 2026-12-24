@@ -345,6 +345,24 @@ def main():
     check(total == 30.0, f"energy is 1+4+9+16 = 30, not {total}")
     print(f"scalars:       energy = {total}")
 
+    # A resource-generic export is a real function at this boundary, not a template the loader
+    # refuses: the lookup finds it, and it is the argument conversion that refuses a Python int
+    # where the callback parameter is expected.
+    try:
+        rules.session.call("python_rules", "callback_sum", (1, 2))
+    except camel.CamelError as refused:
+        check(
+            refused.name == "ArgumentNotConvertible",
+            f"the callback argument is refused by conversion, not by the loader: {refused}",
+        )
+        check(
+            "callback_sum" in refused.message and "argument 1" in refused.message,
+            f"the conversion refusal names the function and the argument: {refused.message}",
+        )
+        print(f"callback:      camel.CamelError name={refused.name}: {refused.message}")
+    else:
+        check(False, "a Python int must not enter the open callback parameter")
+
     # An element type outside the seven the first DLPack contract named: int16 travels in both
     # directions, and the returned block is still the caller's memory.
     flat16 = (ctypes.c_int16 * 4)(1, -2, 3, -4)

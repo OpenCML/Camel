@@ -32,6 +32,7 @@
 #include "camel/compile/gct.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/encode.h"
+#include "camel/compile/template.h"
 #include "camel/compile/typecheck/type_checker.h"
 #include "camel/core/debug_breakpoint.h"
 #include "camel/core/module/compiler_service.h"
@@ -406,9 +407,22 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         } else if (
             Access::isGenericTemplate(*entity) || !Access::isGraphSet(*entity) ||
             !Access::graphSet(*entity) || Access::graphSet(*entity)->size() != 1) {
-            problem = std::format(
-                "'{}::{}' is not one non-generic function", module.name(), entryFunction);
-            return Status::NotAFunction;
+            const bool oneResourceTemplate = [&] {
+                if (!Access::isGenericTemplate(*entity)) {
+                    return false;
+                }
+                const std::vector<camel::compile::TemplatePtr> templates =
+                    camel::compile::templatesOfEntity(*entity);
+                return templates.size() == 1 && templates.front() != nullptr &&
+                       camel::compile::isResourceGenericTemplate(*templates.front());
+            }();
+            if (!oneResourceTemplate) {
+                problem = std::format(
+                    "'{}::{}' is not one non-generic function",
+                    module.name(),
+                    entryFunction);
+                return Status::NotAFunction;
+            }
         }
         // The graph build of a program of its own gets the same per-unit lines and total as a
         // program build when the time report is asked for; without a report it has none.

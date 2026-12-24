@@ -803,7 +803,15 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
         // The generic functions of the top level are templates; the other functions get their
         // graphs (with their declared types, without bodies) from the DECL nodes the
         // construction tree puts ahead of everything else.
-        registerGenericTemplates(root);
+        const bool savedDeclaringTopLevel = declaringTopLevelTemplates_;
+        declaringTopLevelTemplates_       = true;
+        try {
+            registerGenericTemplates(root);
+        } catch (...) {
+            declaringTopLevelTemplates_ = savedDeclaringTopLevel;
+            throw;
+        }
+        declaringTopLevelTemplates_ = savedDeclaringTopLevel;
         for (size_t i = 0; i < root->size(); ++i) {
             const GCT::node_ptr_t &child = root->at(i);
             if (child->type() != GCT::NodeKind::DECL) {
@@ -1711,6 +1719,11 @@ void Builder::buildModuleBody(ModuleUnit &unit) {
             }
         }
     }
+    // The module's top level is complete: a resource-generic function written there is checked
+    // once, whether or not anything calls it.
+    if (!unit.failed && !diags_->hasErrors()) {
+        buildModuleDeclarationChecks(unit);
+    }
 }
 
 void Builder::buildTopLevelValues(ModuleUnit &unit) {
@@ -2285,7 +2298,7 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     // The cache's question is asked here, after the module is declared and its imports are known
     // (the imports were built before it, so their interfaces are fingerprints the key can use). A
     // hit does not open the per-unit `gir` row: no function body of the unit is built.
-    if (readUnitFromTheCache(unit)) {
+    if (!unitHasResourceTemplate(unit) && readUnitFromTheCache(unit)) {
         return true;
     }
     // The time report names each unit's build and keeps the outer `gir` line as the program's

@@ -156,6 +156,9 @@ void Builder::checkHandleScopes() {
         builder.commit(what);
     };
     for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        if (isDeclarationCheckGraph(graph)) {
+            continue;
+        }
         DraftGraphBuilder *body = graph.get();
         if (body->funcType() == nullptr) {
             continue; // the body did not build (an error was reported)

@@ -1,0 +1,13 @@
+/**
+ * A `uses fs` declaration whose body reaches other resources only through an open callback is not
+ * refused: the callback's access is an unknown class the caller counts, and the declaration's own
+ * direct accesses stay within `fs`. The function is never called; the declaration check still runs
+ * once and reports nothing.
+ */
+
+func guarded(f: () => void) => void uses fs {
+    f()
+}
+
+func main() sync {
+}
