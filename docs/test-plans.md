@@ -450,9 +450,10 @@ cannot go stale the way a directory or an option can: `--build profile` builds R
 `out/latest`, the same directory a Release build lands in, so neither the path nor `--build` tells
 the two apart.
 
-The field is the plan's, not the entry's: a case that needs one build's instrumentation is a
-property of what the plan measures, and the alternative -- a `skip_unless` probe in every entry --
-asks the same question once per case and answers it differently when one probe is mistyped.
+Where every entry of a plan reads that instrumentation, write the field once for the plan, as here;
+where one entry of a plan does, write it on that entry (the next section gives the order the two are
+read in). A `skip_unless` probe is not the way to ask this: it asks the same question once per case
+and answers it differently when one probe is mistyped.
 
 ### An entry that asserts a whole stream: `build = [...]`
 
