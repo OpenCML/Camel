@@ -5864,7 +5864,8 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 | C-1216-467 | 计数模式红 | loop_element_tangent 瞬态 premature（帧槽 3 旧 state 数组），`1c581998df` 换底 `fd4adce35a`，终读中 | lane-reds-448（树 fn-values-r2） | 在做 | 12-24 01:50 | — |
 | C-1216-482 | 常驻·乙 | 前端删旧乙：重载选择只在检查器，建图器读记录；pin `5c7779b0e5`，changed 对 336 已报，待终读交回 | lane-kernel-tidy（树 debug-assertions） | 在做 | 12-24 01:50 | — |
 | C-1216-505 | 既有未归还 | counts/stress 既有未归还（cast.cpp:572 等） | lane-reds-448 | 在做（`5285c0d4dd` interim：premature 1008→0、leak 702→603、final premature=0 leak=8 t0；committed 读数中） | 12-24 10:45 | 5285c0d4dd |
-| C-1216-506 | C-485 复查 | 整份 cotangent 与成员槽同存时梯度丢/取零；改 `joinMemberRead` 一条规则；两例+五控制组；`28ca84e8fa` 换底重跑中 | lane-moved-witness（树 keyed-incremental） | 在做（叠 C-540 枝尖 4075ffacf2 起枝；D-1224-84 改派） | 12-24 12:42 | — |
+| C-1216-506 | C-485 复查 | 整份 cotangent 与成员槽同存时梯度丢/取零；改 `joinMemberRead` 一条规则；两例+五控制组；`28ca84e8fa` 换底重跑中 | — | 已关（已修：`2fd1e9dcf8` + C-540；两例 run `20261224_125404_60276_71we` 绿；343 表 0 行；残余收拢见 C-1216-576） | 12-24 12:57 | — |
+| C-1216-576 | C-506 残余 | 整份 cotangent 拆成员槽的语义两段实现（`walkmachinery.cpp#joinMemberReadOf`/`memberJoinOf` 与 `loop.cpp:306-420` 自有 split）收成一处或给规范化保证 | lane-moved-witness（树 keyed-incremental） | 在做（枝 `lane/C-1216-576-loop-member-join` 叠 C-540 枝尖 4075ffacf2） | 12-24 12:57 | — |
 | C-1216-509 | 规则两侧类型打印 | 两侧结果类型不等而打印的两个函数类型字面全同（别名 Fresh/Unknown 不打印） | 待派 | 待做 | 12-24 01:50 | — |
 | C-1216-510 | 前端去重 | 建图器不自己推类型（三段归零）；D-1224-6：窄回退只两情形、其余无类型内部错误、静态轮同；C-512/C-515 都完才删 `inferTypeOf` | lane-fmt（树 fn-values） | 在做 | 12-24 01:50 | — |
 | C-1216-511 | 337 两新红 | 两例改 `edit` 换出口、断言块错误值（图名+两类型）；D-1224-8 `ExitTypeMismatch` 退役：检查并入 `graph_edges` 普通违规、删异常与 pass.cpp 特例→`PassInternalError`、registry/examples/生成件删净、号不复用 | lane-frontend-typing（先做 C-487 函数槽探针，等 C-513 落点） | 在做 | 12-24 01:50 | — |

@@ -16,8 +16,8 @@ done = "设计页经决策者看过；每实例图排序精确到具体句柄、
 
 [[card]]
 id = "C-1216-571"
-do = "C-557 第二段（after C-557）：开放资源判定从直接形参放宽到结构体字段、Map 值类型、返回值里的函数类型（evaluation.cn.md 6.6、resources.cn.md:83 任何位置成立）；与第一段同一谓词、同一处；holder_field_write、write_handle_via_slot 的保守期望由本卡改。"
-done = "三种位置都按开放判定建模板与排序；holder_field_write/write_handle_via_slot 期望按新语义改（规则 29）；changed 对当时红表 new=0；guards/AST/traces。"
+do = "C-557 第二段（after C-557）：开放资源判定从直接形参放宽到类型里任何位置——沿类型成员统一递归一次（元组、数组、流、集合、enum 载荷与字段、返回位置同一条路，不按种类列清单；缺“列出成员类型”接口的类型补统一接口，不在谓词加分支；真做不到按可能与任何资源冲突并在交回点名）；汇合处（if 两支、循环携带、数组各元素）资源取并，定不全的按“还没填上”；返回位置不另增实例数。与第一段同一谓词；holder_field_write、write_handle_via_slot 的保守期望由本卡改。"
+done = "任何位置的开放函数类型都按开放判定建模板与排序（含数组/元组/enum 载荷/流最小各一例、原样返回形参一例、Ref 后写反例）；holder_field_write/write_handle_via_slot 期望按新语义改（规则 29）；changed 对当时红表 new=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-574"
