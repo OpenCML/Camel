@@ -53,3 +53,8 @@ done = "用剖析传输计数比 348 与现尖：实际搬的叶子数/字节/�
 id = "C-1216-703"
 do = "EACH 体里有计算的（非直接交出本轮元素）切向：C-685 只认结构恒等体、其余点名拒绝；本卡按 docs/design/release/transforms/skeleton.cn.md:79、:120 做全；挂函数值线，排 C-701 之后。"
 done = "EACH 一般体的转置/回传规则做全（含计算体）；原被拒绝的用例转绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-710"
+do = "C-682 ⑤：提交未改被调图时入口 main 函数值仍指旧程序（root 图静态槽里 buildEntryCall 的 Function 带旧 Program*；rebind 未走到入口值）；commit_made_no_append appended=4、graphs=5；让入口 main 值随新程序重绑、appended 回 0，C-688 期望改回 0。"
+done = "commit_made_no_append 在 profile 下 appended=0；C-688 期望改回 0；-Changed NEW=0；guards/AST/traces。"
