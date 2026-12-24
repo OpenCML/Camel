@@ -19,6 +19,8 @@
  *
  * Free space is read from the machine that holds the root: the local root through `statfs`, the
  * build host through one `df` over ssh. The same policy supplies both roots and both thresholds.
+ * An apply pass also runs the build host's existing sweep and reclaim through
+ * `camel-remote.ps1 -CleanupOnly`, which takes no build or test slot; a report-only pass does not.
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -53,6 +55,31 @@ export function hostFreeGb(host, root = '/', timeout = 10_000) {
     const parts = String(run.stdout ?? '').trim().split(/\s+/)
     const available = Number(parts[3])
     return Number.isFinite(available) && available > 0 ? available / GIB : null
+}
+
+function runHostCleanup({ host, repo, deleteEnabled, noHost }) {
+    if (noHost || !host) return { skipped: 'no-host' }
+    if (!deleteEnabled) return { skipped: 'report-only' }
+    const root = repo ?? path.resolve(HERE, '..', '..')
+    const tool = path.join(root, 'internal', 'tools', 'camel-remote.ps1')
+    if (!fs.existsSync(tool)) return { skipped: 'camel-remote.ps1 not found' }
+    try {
+        const result = spawnSync('pwsh', ['-NoProfile', '-File', tool, '-Path', root, '-CleanupOnly'], {
+            encoding: 'utf8',
+            timeout: 30 * 60_000,
+            maxBuffer: 8 << 20,
+        })
+        const tail = [result.stdout, result.stderr]
+            .filter(Boolean)
+            .join('\n')
+            .trim()
+            .split(/\r?\n/)
+            .slice(-3)
+            .join(' | ')
+        return { ok: result.status === 0, exit: result.status, tail }
+    } catch (error) {
+        return { ok: false, exit: null, error: error.message }
+    }
 }
 
 export function pidAlive(pid) {
@@ -297,6 +324,7 @@ export function run({ policyFile, stateFile, logFile, trigger = 'manual', host, 
             skipped.push({ dir: '<retention>', why: [`retention check failed: ${error.message}`] })
         }
     }
+    const hostCleanup = runHostCleanup({ host: host ?? policy.host, repo, deleteEnabled, noHost })
     let freeAfter = null
     let hostAfter = null
     try {
@@ -326,6 +354,7 @@ export function run({ policyFile, stateFile, logFile, trigger = 'manual', host, 
             skipped: retentionResult.skipped?.length ?? 0,
         },
         skipped: { count: skipped.length, reasons: skipped.slice(0, 20) },
+        hostCleanup,
         durationMs: Date.now() - started,
     }
     recordLine(line, logFile)
@@ -335,7 +364,7 @@ export function run({ policyFile, stateFile, logFile, trigger = 'manual', host, 
     state.lastReading = { localFreeGb: line.localFreeAfterGb, hostFreeGb: line.hostFreeAfterGb }
     delete state.runningPid
     writeJson(stateFile, state)
-    return { line, candidates: candidates.length, deleted, skipped, archive: archiveResult, retention: retentionResult }
+    return { line, candidates: candidates.length, deleted, skipped, archive: archiveResult, retention: retentionResult, hostCleanup }
 }
 
 export function gate({ policyFile, root, localRoot, noHost = false, host, now = Date.now() }) {
