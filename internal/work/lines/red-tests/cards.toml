@@ -72,3 +72,8 @@ done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30
 id = "C-1216-702"
 do = "C-639 红因在读者：jgir 用 walk::runGraphs（06bba0bfa9 后），forEachRunTarget 不跟闭包捕获的函数值→with_grad(loss) 在 step 体内时 forward 等图掉出 GIR/writeCallTargets。修 (A)：runGraphs 递归跟 live 节点持有函数值的闭包；不退回 reachableGraphs。"
 done = "与 collectReachableGraphs 共用同一段“值里有哪些函数值”（元组/数组/闭包套闭包）；没人用的内层声明仍不出现（06bba0bfa9 用例不红）；host_mirror 转绿、fork/write 0 不动；只加确实被活节点拿着的图（规则 29 写谁拿着）；-Changed NEW=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-706"
+do = "C-692 -Changed 新红 modules.stdlib_registry :: registry.verify_ops：实际 870、期望 869。C-609 在 820f 基写成 869；C-666 e3b 新增 1 个注册算子后为 870（349 pin 无此断言故未报、C-692 换底后才露）。改断言为 870 并写依据。"
+done = "registry.verify_ops 改 870 后 PASS；规则 29 列原文/新文/依据（实际输出、C-666 e3b）；-Changed 对 349 表 NEW=0；guards/AST/traces。"
