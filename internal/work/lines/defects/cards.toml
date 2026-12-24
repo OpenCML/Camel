@@ -37,3 +37,18 @@ done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒�
 id = "C-1216-704"
 do = "opt::cse 后图版本仍带 writings（C-691 观察；缺陷，storage.cn.md §5、opt.cml=cse 末步 extract）。①列哪几张图还带表、谁拿着；②饱和与提取图集合是否同一，否则改同一份、共用 C-702 那段；③若已没人够得着，查 severalWritingsOf 的 collectReachableGraphs。"
 done = "定因；cse 后 writings 清或按规范说明；带用例读数；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-716"
+do = "test/probe/gir-milestone 227 SIGABRT unparsed；查因修。"
+done = "该探针绿或按原则归因；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-717"
+do = "test/probe/gir-milestone 228 SIGSEGV unparsed；查因修。"
+done = "该探针绿或按原则归因；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-720"
+do = "C-1123-63：transpose loop escape / no-cotangent-space（350 表 5 条红），red-table.mjs DEBT 改指本卡；查因修。"
+done = "5 条绿；DEBT 债命中 5→0 或改指；-Changed NEW=0；guards/AST/traces；规则 29/30。"
