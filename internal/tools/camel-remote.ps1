@@ -7727,8 +7727,9 @@ printf '%s\t%s\t%s\t%s\n' '$($run.runId)' '$name' "`$(uname -n)" "`$(date -Is)" 
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (``/tmp/camel-remote-<name>-<stamp>``, made above by ``scp -r``), so this is the one
 # 'rm -rf' here that removes a directory this run created -- a run that dies before this line
-# leaves its own directory behind, and a later run names it instead of deleting it.
-cd /tmp && rm -rf '$remoteScratch'
+# leaves its own directory behind, and a later run names it instead of deleting it. The phases
+# directory is the host copy of the staging push record; the record itself stays on the workstation.
+cd /tmp && rm -rf '$remoteScratch' '$remoteScratch-phases'
 # The exit code travels in-band, on its own line, as the run's last output.
 #
 # Why: the caller reads ```$LASTEXITCODE`` on the line after the ssh pipeline, so a session that never
