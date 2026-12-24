@@ -65,3 +65,5 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-25T00:57+08:00 关卡 C-1216-662（82ab8f72f1）：快车道落 82ab8f72f1（f1210f2390）：camel-remote 注释与 cdbe861dd9 行为一致；无行为改动；最小运行 host 收尾 exit 0；guards 0 above；自测过
 
 ## 2026-12-25T00:57+08:00 关卡 C-1216-663（82ab8f72f1）：快车道落 82ab8f72f1（5f0641838c）：cpu_ms*4<=child_ms（原 *10）；规则 29 旧/新/依据在交回；waiting 例点名 PASS、busy 例为 345 既有环境红；guards/AST 0
+
+## 2026-12-25T01:03+08:00 关卡 C-1216-650（1949e243cd）：快车道落 1949e243cd；主仓实跑（干净 develop 177ab30b5a2e，dry-run/--no-host）：commitGraph ok 3695ms；packs 81→MIDX ok 274ms；forEachRef 353→345ms（独立量 532→449ms，1764 refs）；无 gc/repack/prune，主仓干净
