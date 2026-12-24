@@ -66,3 +66,6 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ## 2026-12-25T04:05+08:00 C-698 开卡（349 新红 node_kinds_match_the_graph，疑因 C-672）
 - 349（pin 6aa7d37a3f）唯一新红 `modules.graph node_kinds_match_the_graph`：kind 名 `prelude::map<int, int, (item: T) => U pure>` → `prelude::map<int, int, pure>`；疑因 C-672 `fc231e12586`（`isResourceBinding` 并 Function、typeText 对 Function 绑定只拼 clause）；对 base 确认后改码或按规则 29 改期望（写规范行）；lane-nvm-residual 先做，350 前交。
 ## 2026-12-25T04:26+08:00 关卡 C-1216-674（41a217b9d8）：13 target 13/13; plan 618/580/37/1; graph_facts rerun 15/15; compile/rulesets 95/0; smoke 30/0; guards/traces green; rule 29: two graph_facts expectation updates, basis same as rewrite_inline; rule 30 three places
+
+## 2026-12-25T04:48+08:00 C-701 移到 function-value 线（D-1225-56 三）
+- c2_training_cpu_cuda：348 二进制绿 / 349+ 红 → 这批带进来的；开 **C-701**，按 D-1225-56 三挂 **function-value** 线（它数下载节点上 Mlp 型个数，近期碰过这处的是函数值与放置两边）；线索 C-640 `ca95bf37fd2`（resident_flow 循环序列携带设备叶）与 C-672；不挡 350。owner 拟 lane-nvm-residual（C-698 交回、C-681/C-685 之后）；C-640 作者 lane-fact-layer 先给书面判断（是否 C-640 有意改下载/tiles 放置）。
