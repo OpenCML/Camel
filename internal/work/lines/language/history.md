@@ -42,3 +42,5 @@
 - 目标全 PASS：modules.resources 13/13、compile.higher_order_clause 5/5、compile.effects_syntax 102/102、compile.stream 120 pass/0 fail（2 skip）、modules.rules 134/134、parse.frontend 8/8；新例与 `frontend.ast_record_changed` PASS；guards 0、traces 7 commits 0、doc-links 60 docs 0、`git diff --check` 0。
 - C-557 pin 用 `33ad2254f6`（已发 lane-rule-engine-b）；C-509 卡等落点后关。
 ## 2026-12-24T17:17+08:00 关卡 C-1216-509（33ad2254f6）：两侧结果别名不同即打印差异；4 条自引期望转绿；changed 9766/5901/79/3785 对 343 表 62 在表+17 新名全有卡（C-592/C-578/C-390/C-590/C-1208-362/C-1210-804/C-384/C-1204-262/C-1210-1207）；规则 29 四条+desc 已列；guards 0、doc-links 0、traces 0；落点 914127d1b5
+
+## 2026-12-24T17:39+08:00 关卡 C-1216-591（2d8ac2d73a）：2bdbdf5f94（44 文件 +138/-129；graph.cml#exit 声明 Node?、read.cpp void 返回 NullSlot/非 void 挂 Node?、调用点显式解包）；changed 20261224_165035_47216_5w98 45 红全在 344 表 new=0；R29 三处已列；guards 0、traces 0、doc-links 0；落点 2d8ac2d73a（合点 44fcd2c697）

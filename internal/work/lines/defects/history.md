@@ -107,3 +107,5 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 ## 2026-12-24T17:17+08:00 关卡 C-1216-595（7559ddf09e）：安装预生成 std/hash 2 单位，空程序冷/热全命中；开/不开缓存输出一致；可写回 2/53（51 写不回记 C-597、prelude/entry 记 C-596）；changed 对 345 表 new=0；逐条耗时 345=2691.1s vs 改后 2578.1s（改后整快层未获负责人同意，引用为记录、不引用为验收）；guards/AST/traces 0；落点 914127d1b5
 
 ## 2026-12-24T17:19+08:00 关卡 C-1216-522（ef857f7c99）：基 08d889480a run 20261224_164837_46388_1pf6 nojit-compile exit 1（undefined reference jitHelperIndexWriteInline/OperInline/IndexReadInline，x64 后端引用、trampoline 空函数清单漏 3 个）；修 ef857f7c99 后 run 20261224_170607_34184_gh73 exit 0：build 460.6s、smoke nvm/fvm 一致、ENABLE_FASTVM_JIT=OFF 可编；guards 0、AST 6273/0（20261224_171711_43484_ifi6）、traces 0；下次日终 CI mac 栏待 CI
+
+## 2026-12-24T17:39+08:00 关卡 C-1216-598（2d8ac2d73a）：d57b58c7a7（4 文件 +27：func.cpp 根表 inline 后保留、新例 root_value_keeps_its_table、plan 条目、ast_hashes）；changed 20261224_162905_43820_udxc 2377/1031/6/1340，6 红 6/6 在 345 表 new=0；目标 opt.camel_optimize PASS、新例 PASS；guards 0、AST 6274/0、traces 0；落点 2d8ac2d73a（合点 c660a15526）

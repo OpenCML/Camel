@@ -27,8 +27,3 @@ done = "30 条逐条读数表 + 归因（等 CPU/起进程/编译/执行各占�
 id = "C-1216-597"
 do = "标准库 53 单位只有 std、hash 写得进缓存；36 个写拒 bodies' signatures…、5 个写拒 object constant…、graph enum、7 个 rules 读拒、probe_batch import 错——按设计页“标准库与 prelude 是普通单位”都属格式缺口。先查 36 个，probe_batch 单看是否坏例；收益小，排 defects 线后。"
 done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的修，probe_batch 定是否坏例；changed new=0；guards/AST/traces。"
-
-[[card]]
-id = "C-1216-598"
-do = "346 新红（无归属）：`opt.camel_optimize camel_optimize.default_inlines`（cse_after_inline.cml）exit 1：`graph.cml:765` UnhandledError `unordered_map::at`（0x04000051）。1224-20 后首见；二分定因（候选 198-s5c/570/576）。"
-done = "定因到笔并修（或归同因卡）；该例转绿；改期望逐条（如无写无）；changed 对当时红表 new=0；guards/AST/traces。"
