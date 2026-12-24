@@ -17,6 +17,7 @@
 import { execFileSync, spawnSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
+import os from 'os'
 import {
     BASEDIR,
     libName,
@@ -502,6 +503,131 @@ function stripInstallBuildRpath(outRoot) {
     }
 }
 
+/**
+ * Pre-generates the module cache of the installed standard library.
+ *
+ * The graph builder reads a unit's container from `__cmc__/` beside its source, and under a
+ * `--cache-dir` root it reads there first and falls back to the container beside the source
+ * (`src/compile/src/cache/unit_cache.cpp#readUnitCache`). The standard library is installed once and
+ * is not written to at run time, so its containers are made here by the compiler the install
+ * carries, the way a Python install pre-compiles the library's `.pyc` files
+ * (`docs/design/module-cache/README.cn.md`). One generated program imports every `.cml` the install
+ * declares -- the flat modules and the dotted `rulesets/` -- from a temporary directory and with no
+ * cache root, so each container lands beside the installed source it describes; every copy of the
+ * install (a tag mirror, a retained or fetched install) carries the containers with it, and the
+ * compiler fingerprint in them is the one this build's `build-info.json` names.
+ *
+ * A module whose import fails cannot be imported by any later run either, so its name is dropped
+ * from the program and the run is tried again; a pre-generation that still fails says so and leaves
+ * the install without those containers. The cache is an optimization, so this never fails the build.
+ */
+function precompileStdlibCaches(outRoot, tag) {
+    const camel = path.join(outRoot, 'bin', isWindows ? 'camel.exe' : 'camel')
+    const stdlibDir = path.join(outRoot, 'stdlib')
+    if (!fs.existsSync(camel) || !fs.existsSync(stdlibDir)) {
+        return
+    }
+    const names = []
+    for (const entry of fs.readdirSync(stdlibDir, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.endsWith('.cml')) {
+            names.push(entry.name.slice(0, -'.cml'.length))
+        }
+    }
+    const rulesetsDir = path.join(stdlibDir, 'rulesets')
+    if (fs.existsSync(rulesetsDir)) {
+        for (const entry of fs.readdirSync(rulesetsDir, { withFileTypes: true })) {
+            if (entry.isFile() && entry.name.endsWith('.cml')) {
+                names.push(`rulesets.${entry.name.slice(0, -'.cml'.length)}`)
+            }
+        }
+    }
+    if (names.length === 0) {
+        return
+    }
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-stdlib-cache-'))
+    try {
+        const program = path.join(work, 'precompile.cml')
+        const env = { ...process.env, CAMEL_HOME: outRoot }
+        // The install's own standard library is the one the containers describe, never one the
+        // caller's shell pointed the compiler at.
+        delete env.CAMEL_STD_LIB
+        const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'PATH'
+        env[pathKey] = [path.join(outRoot, 'bin'), path.join(outRoot, 'libs'), env[pathKey] ?? '']
+            .filter((part, index) => index < 2 || part !== '')
+            .join(path.delimiter)
+        const dropped = new Set()
+        let failed = []
+        let done = false
+        for (let attempt = 0; attempt < 8 && !done; ++attempt) {
+            const imports = names.filter((name) => !dropped.has(name))
+            if (imports.length === 0) {
+                done = true
+                break
+            }
+            fs.writeFileSync(
+                program,
+                imports.map((name) => `import ${name}\n`).join('') + '\nfunc main() {}\n'
+            )
+            const run = spawnSync(camel, [program, 'std::nop'], {
+                cwd: work,
+                env,
+                encoding: 'utf8',
+                timeout: 300000,
+                maxBuffer: 64 * 1024 * 1024
+            })
+            if (run.status === 0) {
+                done = true
+                break
+            }
+            // A module that cannot be imported names itself in the import's diagnostic; drop it and
+            // try the rest again.
+            const refused = new Set()
+            for (const match of String(run.stderr ?? '').matchAll(/Cannot import module '([^']+)'/g)) {
+                if (names.includes(match[1]) && !dropped.has(match[1])) {
+                    refused.add(match[1])
+                }
+            }
+            if (refused.size === 0) {
+                failed = imports
+                break
+            }
+            for (const name of refused) {
+                dropped.add(name)
+            }
+        }
+        if (!done && failed.length === 0) {
+            failed = names.filter((name) => !dropped.has(name))
+        }
+        const written = []
+        const countBeside = (dir) => {
+            const beside = path.join(dir, '__cmc__')
+            if (!fs.existsSync(beside)) return
+            for (const entry of fs.readdirSync(beside)) {
+                if (entry.endsWith('.cmc')) written.push(path.join(beside, entry))
+            }
+        }
+        countBeside(stdlibDir)
+        countBeside(rulesetsDir)
+        if (failed.length > 0) {
+            logWarn(
+                `[collect-out] the standard-library cache was not pre-generated: ` +
+                    `${failed.length} module(s) did not compile ` +
+                    `(${failed.slice(0, 5).join(', ')}${failed.length > 5 ? ', ...' : ''}); ` +
+                    `the install runs without those containers`
+            )
+        } else {
+            logStep(
+                `Pre-generated ${written.length} standard-library cache file(s) beside out/${tag}/stdlib` +
+                    (dropped.size > 0 ? `; not importable, left without a container: ${[...dropped].join(', ')}` : '')
+            )
+        }
+    } catch (error) {
+        logWarn(`[collect-out] the standard-library cache was not pre-generated: ${error.message}`)
+    } finally {
+        fs.rmSync(work, { recursive: true, force: true })
+    }
+}
+
 function collect(config, tag) {
     const outRoot = outArtifactRoot(tag)
     waitForReadersOfInstall(outRoot)
@@ -876,6 +1002,11 @@ function collect(config, tag) {
     // install made by `npm run build` on this machine, in a release tarball or on the Linux host all
     // carry it, and a collect that died leaves no stamp for an install it did not finish.
     writeBuildInfo(config, tag)
+
+    // The standard library's containers are part of the install: the compiler this install carries
+    // writes them beside the installed sources after the stamp they name, so the tag mirrors below
+    // and every copy of the install carry them along with the sources they describe.
+    precompileStdlibCaches(outRoot, tag)
 
     // Only the Release tree is the installation a tag names; the Debug tree is a local test
     // artifact and must not become a release mirror.

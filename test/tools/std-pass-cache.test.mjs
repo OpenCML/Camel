@@ -10,7 +10,9 @@
  * declarations before it reads the body. This checks both halves: every callable pass of `std.cml`
  * has a record whose purity is its declaration's under an empty cache and under a warm one, and a
  * warm run of a program that uses a pass takes the cached `std` body instead of compiling its
- * functions from source.
+ * functions from source. Both roots are read with `--cache-root-only`: an install pre-generates the
+ * std cache beside the installed source, and a run under a root would otherwise read that one
+ * instead of the root the test names.
  *
  * Run with `node test/tools/std-pass-cache.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -95,6 +97,10 @@ function inspectOps(cacheRoot) {
     const result = run([
         '--time-phases',
         `--cache-dir=${cacheRoot}`,
+        // The cache root is the whole cache this inspection sees: the install pre-generates its
+        // standard library's cache beside the installed sources, which a run under a root would
+        // otherwise read on a miss there, and then neither root would be the cache it names.
+        '--cache-root-only',
         'inspect',
         '--ops',
         registryAll,
@@ -142,11 +148,15 @@ checkRecords('empty cache', cold.ops)
 // --- The program that uses a pass: a warm cache seeded elsewhere, then a run that must hit std ---
 //
 // The jgir case alone does not write the std cache (the prelude is not a unit it writes); the
-// registry program does, and that cache is the warm one. The cold run for the stdout comparison uses
-// the empty cache and compiles from source.
+// registry program does, and that cache is the warm one. The seed run reads and writes only the
+// cache root it names (`--cache-root-only`): an install pre-generates the std cache beside the
+// installed source, and a run under a root reads that one on a miss there, so without the switch
+// this run would hit the install's cache and write nothing into the root. The cold run for the
+// stdout comparison uses the empty cache and compiles from source.
 
 const seedRun = run([
     `--cache-dir=${warmCache}`,
+    '--cache-root-only',
     registryAll,
     'std::nop',
 ])
@@ -158,6 +168,7 @@ check(
 )
 const coldRun = run([
     `--cache-dir=${emptyCache}`,
+    '--cache-root-only',
     jgirCase,
     'std::jgir',
     'canonical=true',
