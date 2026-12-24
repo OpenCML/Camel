@@ -1,7 +1,7 @@
 [[card]]
-id = "C-1216-506"
-do = "C-485 复查：整份 cotangent 与成员槽同时存在时梯度被静默丢/取零（loop.cpp 只在成员槽全空才拆、collections!=0 不拆；oper.cpp:46、pick.cpp:45 有整份不看成员槽）；先写两例对照数值差分再修"
-done = "取聚合值梯度一条规则一处：整份拆到成员并与成员槽相加，循环/运算/PICK 都调它；或指出规范化保证行并改用断言拒绝；两例与数值差分绿、changed/guards/AST"
+id = "C-1216-576"
+do = "C-506 残余（C-1216-506 已由 `2fd1e9dcf8` 修、C-540 补循环，行为无缺口）：整份 cotangent 拆入成员槽的语义现有两段实现——oper/pick 走 `walkmachinery.cpp#joinMemberReadOf`/`memberJoinOf`，`loop.cpp:306-420` 是循环形自有 split（复用布局与 `sumOfCotangents`）；收成一处，或指出为何不能共用（规范化保证行）。"
+done = "拆整份→成员槽+`sumOfCotangents` 只有一处（或给出规范化保证并改断言拒绝）；`autodiff.record_whole_and_member`、`loop_gradient.whole_and_member_gradient` 两例与数值差分仍绿；changed 对当时红表 new=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-516"
@@ -37,3 +37,8 @@ done = "644cbba5c7 前后各读一次确认引入；直调与两次调用四后�
 id = "C-1216-561"
 do = "`retainBorrowedGraphReturn` 对 tail branch 无条件读 `choiceSlot`，JIT frameless 帧未写该槽 → `attempt` 6 条 JIT 条目 debug SIGABRT（release 不现；`9d7a392686` 引入）。在产出处修，不在 `Frame::get` 兜底"
 done = "6 条 debug 绿且 release 不回退；根因写清（哪一侧写/读该槽）；changed 对当时红表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-573"
+do = "Range 的 map/filter/reduce 在非 prelude 模块不可用（backlog C-1124-191）：它们只是 prelude 导出、不是同名 operator 组的规则，`(0 .. 3)->map<f>` 报 NoMatchingFunction；定位规则表/导出机制，最小修法让 Range 方法在非 prelude 可用。"
+done = "`(0..3)->map<f>` 在非 prelude 模块可用；旧三条用例（perf reduce、shuffle、`[i for i in 0..N]`）能跑到期望；不改无关语言行为；changed 对当时红表 new=0；guards/AST/traces；规则 29 单列。"

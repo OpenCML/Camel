@@ -1,4 +1,9 @@
 [[card]]
 id = "C-1216-569"
-do = "一份分析、草稿与冻结图同一视图读（operators.cn.md:59）：C-1216-556 把同一修正写在编译 `effect_analysis.cpp` 的 `addFunctionArgumentReach` 与运行期 `resources.cpp` 的 `addFunctionArgumentAccesses` 两处。先只读列出重复的函数、哪些输入草稿视图给不出、分几段删，交决策者看过再写码；与 C-557、C-509 同处，写码排其后。"
-done = "只读清单交决策者获准；收成一份后两处只留一份、草稿与冻结图同视图读；C-1216-556 两类用例仍旧绿；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
+do = "C-556 同一修正三对收成一份：编译 `addFunctionArgumentReach`/`openCallbackReach`/`functionParameterIsOpen` 与运行期 `addFunctionArgumentAccesses`/`…ForCall`/`hasOpenFunctionParameter` 各只留一处共用实现（不改视图输入、不删 walk）；排在 C-557、C-509 之后。"
+done = "三对重复收成一份、草稿与冻结图各留薄适配；C-1216-556 两类用例仍绿；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-572"
+do = "C-569 的准备段与后两段（after C-569）：删编译 walk 只留一份分析。先补四类视图输入：owner 的按名/Bind/函数值→图解析、builder live inferred/open、capture/模块变量身份、revision/facts 缓存；段二删 reachOfFunc/readCalleeSignature 等 4–9，段三删 footprintOf/settleInferredResources/buildCallGraph 与 R3 桥。"
+done = "四类输入经 GraphView 可读；段二/段三段各一枝、旧路真删；草稿与冻结图同视图同读数；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
