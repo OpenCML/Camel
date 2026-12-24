@@ -4,11 +4,12 @@ tier = "fast"
 tags = ["feat", "linear", "runtime", "negative"]
 
 [[tests]]
-name = "divide_by_zero_hot.nvm"
-desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (nvm)."
+name = "divide_by_zero_hot"
+desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE"
 kind = "negative"
 case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -20,11 +21,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "modulo_by_zero.nvm"
+name = "modulo_by_zero"
 desc = "Modulo by zero is DivisionByZero at the operator (it used to be the catch-all RuntimeError), the same position on every back end (nvm)."
 kind = "negative"
 case = "../../../cases/linear/faults/modulo_by_zero.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -36,11 +38,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "array_index_out_of_range.nvm"
+name = "array_index_out_of_range"
 desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it used to be the catch-all RuntimeError at the start of the function (nvm)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_out_of_range.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_code = "0x04000002"
@@ -52,11 +55,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "array_index_negative.nvm"
-desc = "A negative array index is IndexOutOfRange with the index as written (nvm)."
+name = "array_index_negative"
+desc = "A negative array index is IndexOutOfRange with the index as written"
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_negative.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_code = "0x04000002"
@@ -68,11 +72,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "divide_by_zero.fvm"
-desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (fvm)."
+name = "divide_by_zero"
+desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end"
 kind = "negative"
 case = "../../../cases/linear/runtime/divide_by_zero.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -83,93 +88,19 @@ expect_output_not_contains = ["Floating point exception"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "divide_by_zero_hot.fvm"
-desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (fvm)."
-kind = "negative"
-case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 28
-expect_output_contains = ["145", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
+
+
+
+
 
 [[tests]]
-name = "modulo_by_zero.fvm"
-desc = "Modulo by zero is DivisionByZero at the operator (it used to be the catch-all RuntimeError), the same position on every back end (fvm)."
-kind = "negative"
-case = "../../../cases/linear/faults/modulo_by_zero.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 28
-expect_output_contains = ["87", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "array_index_out_of_range.fvm"
-desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it used to be the catch-all RuntimeError at the start of the function (fvm)."
-kind = "negative"
-case = "../../../cases/linear/faults/array_index_out_of_range.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_code = "0x04000002"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 14
-expect_output_contains = ["Index 5 is out of range for an array of length 3."]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "array_index_negative.fvm"
-desc = "A negative array index is IndexOutOfRange with the index as written (fvm)."
-kind = "negative"
-case = "../../../cases/linear/faults/array_index_negative.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_code = "0x04000002"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 14
-expect_output_contains = ["Index -1 is out of range for an array of length 3."]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "divide_by_zero.jit"
-desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (jit)."
-kind = "negative"
-case = "../../../cases/linear/runtime/divide_by_zero.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 16
-expect_output_contains = ["Attempted division by zero."]
-expect_output_not_contains = ["Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "divide_by_zero_hot.jit"
+name = "divide_by_zero_hot"
 tier = "slow"
-desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (jit)."
+desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE"
 kind = "negative"
 case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -181,12 +112,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "modulo_by_zero.jit"
+name = "modulo_by_zero"
 tier = "slow"
 desc = "Modulo by zero is DivisionByZero at the operator (it used to be the catch-all RuntimeError), the same position on every back end (jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/modulo_by_zero.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -198,12 +130,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "array_index_out_of_range.jit"
+name = "array_index_out_of_range"
 tier = "slow"
 desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it used to be the catch-all RuntimeError at the start of the function (jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_out_of_range.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_code = "0x04000002"
@@ -215,12 +148,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "array_index_negative.jit"
+name = "array_index_negative"
 tier = "slow"
-desc = "A negative array index is IndexOutOfRange with the index as written (jit)."
+desc = "A negative array index is IndexOutOfRange with the index as written"
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_negative.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_code = "0x04000002"
@@ -333,73 +267,9 @@ expect_output_not_contains = ["Floating point exception"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "divide_by_zero_hot.prl"
-tier = "slow"
-desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (prl)."
-kind = "negative"
-case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 28
-expect_output_contains = ["145", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
-[[tests]]
-name = "modulo_by_zero.prl"
-tier = "slow"
-desc = "Modulo by zero is DivisionByZero at the operator (it used to be the catch-all RuntimeError), the same position on every back end (prl)."
-kind = "negative"
-case = "../../../cases/linear/faults/modulo_by_zero.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 28
-expect_output_contains = ["87", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
-[[tests]]
-name = "array_index_out_of_range.prl"
-tier = "slow"
-desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it used to be the catch-all RuntimeError at the start of the function (prl)."
-kind = "negative"
-case = "../../../cases/linear/faults/array_index_out_of_range.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_code = "0x04000002"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 14
-expect_output_contains = ["Index 5 is out of range for an array of length 3."]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
-[[tests]]
-name = "array_index_negative.prl"
-tier = "slow"
-desc = "A negative array index is IndexOutOfRange with the index as written (prl)."
-kind = "negative"
-case = "../../../cases/linear/faults/array_index_negative.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_code = "0x04000002"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 14
-expect_output_contains = ["Index -1 is out of range for an array of length 3."]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero.tf"
@@ -492,28 +362,18 @@ timeout_ms = 8000
 # was, and the located DivisionByZero its entries pin is unchanged.
 
 [[tests]]
-name = "float_divide_by_zero_hot.nvm"
+name = "float_divide_by_zero_hot"
 desc = "Float division by zero in a function the interpreters run (arithmetic and self recursion, already run once with a nonzero divisor): the quotient 1.0/0.0 is the IEEE `inf` the definition gives, the program prints `after` and exits 0 -- it used to be the located DivisionByZero (nvm)."
 kind = "behavior"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = "0.5\ninf\nafter\n"
 expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "float_divide_by_zero_hot.fvm"
-desc = "Float division by zero in a function the bytecode VM runs (arithmetic and self recursion, already run once with a nonzero divisor): the FDIV instruction is the plain IEEE division, so the quotient is `inf`, the program prints `after` and exits 0 -- it used to be the located DivisionByZero (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_exact = "0.5\ninf\nafter\n"
-expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "float_divide_by_zero_hot.prl"
@@ -567,28 +427,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "divide_min_by_minus_one.nvm"
-desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (nvm)."
+name = "divide_min_by_minus_one"
+desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it"
 kind = "behavior"
 case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
 expect_output_not_contains = ["Floating point exception"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "divide_min_by_minus_one.fvm"
-desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
-expect_output_not_contains = ["Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "divide_min_by_minus_one.prl"
