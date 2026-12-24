@@ -49,8 +49,12 @@ const expected = [
   // parameter's resource is open when it is handed over, so `kinds` keeps an
   // open class in its inferred set; an open set is not written on the signature
   // (`effect_analysis.cpp#settleInferredResources`), the call through it is read
-  // conservatively, and this map instance is named by its type arguments alone.
-  '[pick, total, kinds, graph_name, main, __g_1__, prelude::map<int, int, (item: T) => U pure>, __g_2__, prelude::fold<int[], int, (acc: U, item: match type T { case E[...Dims] => E; case E[...] => E; case Range => int; }) => U pure>, prelude::last_or<int>, __g_3__, prelude::map<NodeKind, Node, (item: T) => U uses [item, graph::graph]>, __g_4__, prelude::map<string, Graph>, prelude::map<NodeKind[], Graph>]',
+  // conservatively, and this map instance is named by its type arguments and the
+  // callback's resource clause (`pure`); the callback's parameter and result types
+  // are fixed by the template and its type arguments, so the clause alone carries
+  // what the call fixes beyond them. The fold and the `NodeKind` map are named the
+  // same way: type arguments first, then the resource clause.
+  '[pick, total, kinds, graph_name, main, __g_1__, prelude::map<int, int, pure>, __g_2__, prelude::fold<int[], int, pure>, prelude::last_or<int>, __g_3__, prelude::map<NodeKind, Node, uses [item, graph::graph]>, __g_4__, prelude::map<string, Graph>, prelude::map<NodeKind[], Graph>]',
   '[[NodeKind::Port, NodeKind::Port, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Pick], [NodeKind::Port, NodeKind::Data, NodeKind::Func, NodeKind::Data, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Oper], [NodeKind::Data, NodeKind::Oper, NodeKind::Data, NodeKind::Call, NodeKind::Gate], [NodeKind::Port, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Port, NodeKind::Data, NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Oper, NodeKind::Port, NodeKind::Loop, NodeKind::Data, NodeKind::Oper, NodeKind::Func], [NodeKind::Port, NodeKind::Oper, NodeKind::Port, NodeKind::Oper, NodeKind::Pick], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Data, NodeKind::Func, NodeKind::Oper, NodeKind::Func, NodeKind::Oper, NodeKind::Func, NodeKind::Oper, NodeKind::Gate], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each]]'].join('\n') + '\n'
 const got = renumber(input.normalized.stdout)
 let at = 0
