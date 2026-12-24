@@ -79,3 +79,8 @@
 - `6ffa2cc867` = parents `64a435a9de` + `d992b3e9b2`（`Merge lane/C-1216-686-stream-consumer into integration`）；基 `64a435a9deec`；只改 `stream.plan.toml`（`no compile: none of the batch's 1 file(s) is a path the build reads`）；moved-entries 9027→9027；guards 0 above；落点在 origin 已核（`d992b3e9b2` 为尖祖先）。
 - C-686 关（--commit 6ffa2cc867）：main 拒编、编成 collect（runtime helper），FVM region_opens=2；profile 定点 2/2 PASS；`-Changed` NEW=0；规则 29 改 stream.plan.toml 期望与说明（写明 compiled consumer 是 collect、count 被拒），规则 30 无实现变更。C-687 关：pulls 5=内层2+外层3（末次得知结束）、region_opens 2；读数同上。
 - C-681 已派 lane-rule-engine-b（下一条交回）；1224-40 = C-698（等交回），1224-41 = C-548；350 只等 C-698。
+## 2026-12-25T04:52+08:00 C-609 交回（排 1224-42）；C-655 改派 lane-stream-s3-fuse；C-693 第二轮打点
+- **C-609 交回**：`lane/C-1216-609-...`@`e02385db96`（base dd80，42 文件 +137/−25，6 笔 range-diff 等价）；点名 136/136 PASS（395/136/0/259；3 条首趟超时重跑过按原样记）；`-Changed -Tier fast` 1354/1032/15/305 = **14 旧红（全在 348 表）+ NEW=1 `node_kinds_match_the_graph`（C-698 基漂移，非本枝；单跑 `043613_28572_0c90` 复现，未改期望）**；compile/rulesets+smoke 125/73/0/52；guards/traces/doc-links/citations/AST 0；known_fail 3→2（余 2 条 C-664 ONNX）；126 断言 TSV 未改 → **排 1224-42（C-698 落点后换底到含 C-698 的尖，NEW=1 自清）**。
+- **C-655 改派 lane-stream-s3-fuse**（C-609 交回后空出；只读查 host `/tmp/duckview` 与 `/tmp/pointcore` 来历；不打开个人内容、不删；结论发 DM+协调者）；C-681 在 lane-rule-engine-b。
+- **C-693 第一轮打点**（facts.cpp 临时）：stress 30 条 21 PASS/9 SIGSEGV（扰动少一半）；C693_STALE 从不打印 → 不是 Store `alive_`/`graphEnds` 能认出的图；9 条 6 在 `Store::closureVersionsLocked`、3 在 `Store::obtainValue→buildExecPlan→programOf`；第二轮加 `GCGraphManager::programOf` 的 `graphSpace().isAllocated` 检查（打印 `C693_PROGRAMOF_GRAPH_FREED`/`PROGRAM_FREED`）并保留 facts 探针；最终提交不得留打点。
+- 队列：1224-40 C-698（等交回）→ 1224-41 C-548 → 1224-42 C-609；350 只等 C-698。
