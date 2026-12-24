@@ -601,3 +601,8 @@ merge-batch: regenerate on the host took 84.1 s (exit 0, after one build)
 - **`-Plan` 要树内相对、正斜杠**：给 Windows 绝对路径会 `[PLAN ERROR] … names nothing in this tree: no such file or directory`，而这一趟**构建成功**、只有计划阶段 `RUN_EXIT=2` 且无 `[SUMMARY]` ⇒ 按**"没跑"**记，不算红、也不算绿。
 
 配套两条读数口径：**计划运行没有 `run.exit`**（那个文件属 `-RunCamel` 形态），真退出看 `RUN_EXIT` 与 `summary.json` 的 `summary` 段；**`-Env` 没有回显行**（`-RunCamel` 那趟也没有——它只出现在宿主脚本里），要"白名单收了什么"就问工具自己的 helper（`Get-CamelEnvAssignments -Values @('NAME=值')`），它给出的 `Text` 正是被拼进主机计划命令的那一段。
+
+### 2026-12-25 D-1224-160：换卡不换树，绑定那一步先切枝
+
+- 换卡不换树的车道（没有代码要写的卡也一样）：**绑定/换绑那一步，先在树上建并切到新卡的分支**（`git checkout -B lane/<卡>-<描述>`，先确认树干净、原枝提交仍在枝上）；树检出的枝与绑定的卡不一致时，工具按检出枝认人、会报该线没人并拦别的派工（C-603 在 `lane/C-1216-544-fold-handback` 上被报 tools 线无人）。
+- 工具按树里检出的分支认车道：绑定前先切枝，不然绑定/卡都算在旧枝上。
