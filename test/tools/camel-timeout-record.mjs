@@ -67,7 +67,14 @@ export function runTimedCase({ label, program, timeoutMs }) {
         cwd: REPO_ROOT,
         encoding: 'utf8',
         timeout: 180000,
-        env: { ...process.env, CAMEL_TEST_RUN_NAME: runName, CAMEL_TEST_TMPDIR: scratch },
+        env: {
+            ...process.env,
+            CAMEL_TEST_RUN_NAME: runName,
+            CAMEL_TEST_TMPDIR: scratch,
+            // The scratch run imports nothing, and the outer run has already preflighted the same
+            // libraries; running the forty-odd probes again here would be the wait this reading is for.
+            CAMEL_TEST_SKIP_LIBRARY_PREFLIGHT: '1',
+        },
     })
     const output = `${spawned.stdout || ''}${spawned.stderr || ''}`.replace(/\x1b\[[0-9;]*m/g, '')
     const summaryPath = path.join(RESULTS_ROOT, runName, 'summary.json')

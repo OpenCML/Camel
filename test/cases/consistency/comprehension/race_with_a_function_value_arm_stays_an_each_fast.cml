@@ -1,0 +1,38 @@
+// The shape an arrived `each` keeps: an arm that calls a function *value* names no resources, and it
+// does not have to. The rounds of a repetition the program wrote have no order against each other
+// whatever their arms reach -- `each` is the word that says so -- so the repetition keeps its
+// `EACH[arrived]`, and the winner is the round that arrives first.
+//
+// A recursive arm is the same shape from the other side: `fib` closes a cycle whose least fixed
+// point is the empty set, and that arrived `each` keeps its `EACH[arrived]` too
+// (`race_with_a_recursive_arm_is_an_each.cml`).
+//
+// This is the fast-layer form of the program, with `spin(120000)`; the original file keeps
+// `spin(1500000)` and is read by the slow-layer entry
+// `each.race_with_a_function_value_arm_answers_every_call.large_rounds`.
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func spin(n: int) => int {
+    let states = loop s = 0 for i in 0 .. n do s + i
+    return states->last_or<0>
+}
+
+func double(n: int) => int {
+    return n * 2
+}
+
+func run() => int? panic {
+    return (each arrived for x in [0, 1]
+        do if x == 0 then apply(spin, 120000) else apply(double, 493))->first
+}
+
+func main() sync {
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+}

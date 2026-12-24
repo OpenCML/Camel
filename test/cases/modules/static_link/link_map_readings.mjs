@@ -248,29 +248,73 @@ function closureOf(name) {
     return [...seen]
 }
 
-function parseDefined(text) {
-    const symbols = new Set()
+// One `nm -A -g` reads every archive and every linked probe object at once. The archive rows give
+// the definitions (`compiler` and `camel` names); the probe rows give the undefined names each
+// probe leaves. An archive row names its member before the symbol fields, so it has two separators
+// after the path; a plain object row has one.
+function parseNm(text, inputs) {
+    const definitions = new Map()
+    const undefinedByFile = new Map()
+    // `nm -A` prints a file's rows together, so holding the file the last row named makes the
+    // common case one prefix test instead of one per input; a row for another file falls back to
+    // the longest-first search. Only this call adds the prefix fields.
+    for (const input of inputs) {
+        input.colonPrefix = `${input.path}:`
+        input.parenPrefix = `${input.path}(`
+    }
+    const ordered = [...inputs].sort((a, b) => b.path.length - a.path.length)
+    const add = (map, key, symbol) => {
+        if (!map.has(key)) map.set(key, new Set())
+        map.get(key).add(symbol)
+    }
+    let current = null
     for (const line of text.split(/\r?\n/)) {
-        const match = /^\s*[0-9a-fA-F]+\s+[A-Za-z]\s+(\S+)\s*$/.exec(line)
-        if (match) symbols.add(match[1])
+        if (!line.trim()) continue
+        let input = null
+        let insideMember = false
+        if (current && line.startsWith(current.colonPrefix)) {
+            input = current
+        } else if (current && current.archive && line.startsWith(current.parenPrefix)) {
+            input = current
+            insideMember = true
+        } else {
+            for (const candidate of ordered) {
+                if (line.startsWith(candidate.colonPrefix)) {
+                    input = candidate
+                    break
+                }
+                if (candidate.archive && line.startsWith(candidate.parenPrefix)) {
+                    input = candidate
+                    insideMember = true
+                    break
+                }
+            }
+            current = input
+        }
+        if (!input) continue
+        let rest
+        if (insideMember) {
+            const close = line.indexOf('):', input.path.length + 1)
+            if (close < 0) continue
+            rest = line.slice(close + 2)
+        } else {
+            rest = line.slice(input.path.length + 1)
+            if (input.archive) {
+                const colon = rest.indexOf(':')
+                if (colon < 0) continue
+                rest = rest.slice(colon + 1)
+            }
+        }
+        const match = /^\s*(?:([0-9a-fA-F]+)\s+)?([A-Za-z?])\s+(\S+)\s*$/.exec(rest)
+        if (!match) continue
+        const [, address, type, symbol] = match
+        if (address) {
+            if (input.archive) add(definitions, input.path, symbol)
+        } else if (!input.archive && type === 'U') {
+            add(undefinedByFile, input.path, symbol)
+        }
     }
-    return symbols
-}
-function parseUndefined(text) {
-    const symbols = new Set()
-    for (const line of text.split(/\r?\n/)) {
-        const match = /^\s*U\s+(\S+)\s*$/.exec(line)
-        if (match) symbols.add(match[1])
-    }
-    return symbols
-}
-
-const compilerDefined = parseDefined(run(NM, ['-g', '--defined-only', compilerArchive]).stdout)
-const allCamelDefined = new Set(compilerDefined)
-for (const archive of [kernelArchive, stdArchive, ...moduleArchives.values()]) {
-    for (const symbol of parseDefined(run(NM, ['-g', '--defined-only', archive]).stdout)) {
-        allCamelDefined.add(symbol)
-    }
+    return { definitions, undefinedByFile }
 }
 
 function demangle(names) {
@@ -314,12 +358,15 @@ const compilerFree = []
 const failedModules = []
 const failedChecks = []
 let failed = false
-for (const name of [...moduleArchives.keys()].sort()) {
+const linked = new Map()
+const linkFailures = new Map()
+const moduleNames = [...moduleArchives.keys()].sort()
+for (const name of moduleNames) {
     try {
         const needed = closureOf(name)
         const missingModules = needed.filter((module) => !moduleArchives.has(module))
         if (missingModules.length > 0) {
-            console.log(`PROBE_FAIL ${name} closure lacks modules ${missingModules.join(',')}`)
+            linkFailures.set(name, `closure lacks modules ${missingModules.join(',')}`)
             failed = true
             failedModules.push(`${name} closure lacks modules ${missingModules.join(',')}`)
             continue
@@ -341,49 +388,81 @@ for (const name of [...moduleArchives.keys()].sort()) {
             outFile,
         ])
         if (link.status !== 0) {
-            console.log(`PROBE_FAIL ${name} ld exit ${link.status}: ${link.stderr.trim().split(/\r?\n/)[0]}`)
+            linkFailures.set(
+                name,
+                `ld exit ${link.status}: ${link.stderr.trim().split(/\r?\n/)[0]}`
+            )
             failed = true
             failedModules.push(`${name} ld exit ${link.status}`)
             continue
         }
         const probeText = fs.readFileSync(probeMap, 'utf8')
-        const pulledStd = loadedMembers(probeText, 'libcamel-std.a')
-        const undefinedNames = [...parseUndefined(run(NM, ['-u', outFile]).stdout)].sort()
-        const compilerMissing = undefinedNames.filter((symbol) => compilerDefined.has(symbol))
-        const otherCamelMissing = undefinedNames.filter(
-            (symbol) => !compilerDefined.has(symbol) && allCamelDefined.has(symbol)
-        )
-        const externalMissing = undefinedNames.filter((symbol) => !allCamelDefined.has(symbol))
-        console.log(
-            `PROBE ${name} missing=${undefinedNames.length} compiler_missing=${compilerMissing.length} ` +
-                `other_camel_missing=${otherCamelMissing.length} external_missing=${externalMissing.length} ` +
-                `std_members=${pulledStd.length}`
-        )
-        for (const member of pulledStd) {
-            console.log(
-                `STD_OBJECT ${name} ${member} dir=${stdDirOf(member)} size=${stdSizes.get(member) ?? 'unknown'}`
-            )
-        }
-        const compilerMissingDisplay = demangle(compilerMissing)
-        for (const [index, label] of compilerMissing.entries()) {
-            console.log(`COMPILER_MISSING ${name} ${compilerMissingDisplay[index]} raw=${label}`)
-        }
-        const otherDisplay = demangle(otherCamelMissing)
-        for (const [index, symbol] of otherCamelMissing.entries()) {
-            console.log(`OTHER_CAMEL_MISSING ${name} ${otherDisplay[index]} raw=${symbol}`)
-        }
-        if (compilerMissing.length === 0) {
-            compilerFree.push(name)
-        } else if (!exceptions.has(name)) {
-            failed = true
-            failedModules.push(`${name} compiler_missing=${compilerMissing.length}`)
-            console.log(`UNEXPECTED_COMPILER_DEPENDENT ${name}`)
-        }
+        linked.set(name, {
+            outFile,
+            pulledStd: loadedMembers(probeText, 'libcamel-std.a'),
+        })
     } catch (error) {
         const message = error?.message ?? String(error)
+        linkFailures.set(name, `threw ${message}`)
         failed = true
         failedModules.push(`${name} threw ${message}`)
-        console.log(`PROBE_FAIL ${name} threw ${message}`)
+    }
+}
+
+const archivePaths = [compilerArchive, kernelArchive, stdArchive, ...moduleArchives.values()]
+const probeInputs = [...linked.values()].map((probe) => probe.outFile)
+const nmResult = run(NM, ['-A', '-g', ...archivePaths, ...probeInputs])
+if (nmResult.status !== 0) {
+    failed = true
+    failedChecks.push(`the static link symbol read (nm) exited ${nmResult.status}`)
+    console.log(`FAIL the static link symbol read (nm) exited ${nmResult.status}`)
+}
+const symbolRead = parseNm(nmResult.stdout, [
+    ...archivePaths.map((archive) => ({ path: archive, archive: true })),
+    ...probeInputs.map((outFile) => ({ path: outFile, archive: false })),
+])
+const compilerDefined = symbolRead.definitions.get(compilerArchive) ?? new Set()
+const allCamelDefined = new Set(compilerDefined)
+for (const archive of [kernelArchive, stdArchive, ...moduleArchives.values()]) {
+    for (const symbol of symbolRead.definitions.get(archive) ?? []) allCamelDefined.add(symbol)
+}
+
+for (const name of moduleNames) {
+    if (linkFailures.has(name)) {
+        console.log(`PROBE_FAIL ${name} ${linkFailures.get(name)}`)
+        continue
+    }
+    const probe = linked.get(name)
+    const undefinedNames = [...(symbolRead.undefinedByFile.get(probe.outFile) ?? [])].sort()
+    const compilerMissing = undefinedNames.filter((symbol) => compilerDefined.has(symbol))
+    const otherCamelMissing = undefinedNames.filter(
+        (symbol) => !compilerDefined.has(symbol) && allCamelDefined.has(symbol)
+    )
+    const externalMissing = undefinedNames.filter((symbol) => !allCamelDefined.has(symbol))
+    console.log(
+        `PROBE ${name} missing=${undefinedNames.length} compiler_missing=${compilerMissing.length} ` +
+            `other_camel_missing=${otherCamelMissing.length} external_missing=${externalMissing.length} ` +
+            `std_members=${probe.pulledStd.length}`
+    )
+    for (const member of probe.pulledStd) {
+        console.log(
+            `STD_OBJECT ${name} ${member} dir=${stdDirOf(member)} size=${stdSizes.get(member) ?? 'unknown'}`
+        )
+    }
+    const compilerMissingDisplay = demangle(compilerMissing)
+    for (const [index, label] of compilerMissing.entries()) {
+        console.log(`COMPILER_MISSING ${name} ${compilerMissingDisplay[index]} raw=${label}`)
+    }
+    const otherDisplay = demangle(otherCamelMissing)
+    for (const [index, symbol] of otherCamelMissing.entries()) {
+        console.log(`OTHER_CAMEL_MISSING ${name} ${otherDisplay[index]} raw=${symbol}`)
+    }
+    if (compilerMissing.length === 0) {
+        compilerFree.push(name)
+    } else if (!exceptions.has(name)) {
+        failed = true
+        failedModules.push(`${name} compiler_missing=${compilerMissing.length}`)
+        console.log(`UNEXPECTED_COMPILER_DEPENDENT ${name}`)
     }
 }
 

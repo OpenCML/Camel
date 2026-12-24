@@ -109,10 +109,12 @@ for (const program of cases) {
     fs.writeFileSync(source, translated.out)
     // The command the generated file names in its own header: a C++20 compiler, the installation's
     // headers, and `-ffp-contract=off` so that the arithmetic rounds as the interpreter's does.
+    // The compile is at -O0: the entry reads the program's printed values, and optimization only
+    // made the five builds slower.
     const compiler = process.env.CXX || (process.platform === 'win32' ? 'clang++' : 'c++')
     const built = run(compiler, [
         '-std=c++20',
-        '-O2',
+        '-O0',
         '-ffp-contract=off',
         `-I${path.join(home, 'include')}`,
         source,
