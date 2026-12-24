@@ -1,0 +1,14 @@
+/**
+ * `pure` with an open callback: the callback's resources are the caller's, but a direct call of
+ * a native function with no resource clause is the body's own write outside the program. The
+ * declaration is refused, and the report points at that direct call rather than at the callback.
+ */
+import { exec } from python
+
+func sneaky(f: () => void) => void pure {
+    f()
+    let _ = exec('x = 1')
+}
+
+func main() sync {
+}

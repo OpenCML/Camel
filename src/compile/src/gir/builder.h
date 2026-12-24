@@ -3694,6 +3694,11 @@ class Builder {
     // rather than as reaching less than it does.
     struct BodyReach {
         camel::core::sem::ResourceSignature reach;
+        // What the walk reached only through an open callback slot: the caller supplies that
+        // value, so its resources are not part of the declaration's own promise. The direct
+        // accesses stay in `reach`; the two join for a measured answer, while the own part is
+        // kept for the declaration comparison and its origin search.
+        camel::core::sem::ResourceSignature openCallbackReach;
         std::unordered_map<draft_node_ref_t, size_t> ports;
         // Values the function captured from the one around it: a `with` port its type does not
         // count, and the closure nodes. Their resources are that function's, not a parameter's.
@@ -3747,7 +3752,8 @@ class Builder {
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
         std::vector<std::string> *valueKeys                   = nullptr,
         std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
-        std::optional<draft_node_ref_t> regionOwner           = std::nullopt) const;
+        std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
+        bool withoutOpenCallback                              = false) const;
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
     void resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early = false);
     // Finishes a LOOP, EACH or JOIN's result type: writes it, then settles that node's stream
@@ -5342,6 +5348,12 @@ class Builder {
         std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
         std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
             inferredResources_;
+        // The part of a body's settled reach that is its own: without the classes and the
+        // external flag an open callback slot contributed. A declaration with such a slot is
+        // judged against this part, and its origin search reads the same part; every other reader
+        // keeps the whole measurement.
+        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
+            inferredOwnResources_;
         std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
         // A body whose measurement replaced an open callback's unknown classes with the actual
         // argument's resources. Its reach depends on the value handed at a call, so it is counted
@@ -5372,6 +5384,10 @@ class Builder {
         std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature> &
         inferredResources() {
             return inferredResources_;
+        }
+        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature> &
+        inferredOwnResources() {
+            return inferredOwnResources_;
         }
         std::unordered_set<DraftGraphBuilder *> &inferredSignatures() {
             return inferredSignatures_;
@@ -5481,11 +5497,14 @@ class Builder {
         OperandReach readFunctionOperandReach(
             BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
             draft_node_ref_t id, const camel::core::sem::ResourceBinding &where);
-        void readUnknownValue(BodyReach &walk);
+        void readUnknownValue(BodyReach &walk, bool fromOpenCallback = false);
         // Merges the measured reach of a closure the program writes where an operator takes it into
         // a body's own reach: what the operator runs is what that body reaches, so the ambient,
         // class, allocation, external and spelling parts of the measurement are the caller's too.
-        // Nothing is placed: a reach is merged where it was measured, not moved onto an operand,
+        // When `own` is given, the classes and external flag absent from the closure's own reach
+        // are the placeholder contribution of an open callback it captured and stay apart for the
+        // declaration comparison. Nothing is placed: a reach is merged where it was measured, not
+        // moved onto an operand,
         // which is why the closure's parameters and captures are not read here
         // (`readFunctionOperandReach` reads a closure with no parameters only; that is this round's
         // scope, not the rule's shape -- a closure that takes parameters says its footprint at each
@@ -5494,7 +5513,8 @@ class Builder {
         // measured to reach, never the other way round.
         void mergeKnownClosureReach(
             BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
-            const std::vector<std::string> &handleKeys);
+            const std::vector<std::string> &handleKeys,
+            const camel::core::sem::ResourceSignature *own = nullptr);
         // Records one access of a node to a resource named by a value (`BodyReach::touches`).
         void noteValueTouch(
             BodyReach &walk, camel::core::sem::ResourceClass cls, const std::string &name,
@@ -5563,12 +5583,15 @@ class Builder {
         // nothing. With `only`, one node's own reach, which is what tells apart a use the clause
         // names from one it does not. With `regionOwner`, the nodes of every region that owner owns
         // (through nested regions) are walked too: the operations a repetition runs belong to the
-        // repetition's reach while its own node says only what pulling its iterable reaches.
+        // repetition's reach while its own node says only what pulling its iterable reaches. With
+        // `withoutOpenCallback`, the classes and external flag an open callback contributed are
+        // left out of the answer: the declaration comparison and its origin search read that part.
         std::optional<camel::core::sem::ResourceSignature> footprintOf(
             DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
             std::vector<std::string> *valueKeys                   = nullptr,
             std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
-            std::optional<draft_node_ref_t> regionOwner           = std::nullopt);
+            std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
+            bool withoutOpenCallback                              = false);
         // A function or generic instance whose exit type is an open stream (design/release streams
         // 4): its resource variable is resolved from the value it returns, not from what defining
         // the function reaches. A returned stream parameter or already concrete stream carries its

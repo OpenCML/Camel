@@ -529,17 +529,20 @@ std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
         if (!isEffectNode(graph.get(), node)) {
             continue;
         }
-        const auto reach = footprintOf(graph.get(), id);
+        // The origin search reads the node's own reach, the same source-separated reading the
+        // declaration comparison uses: an open callback's placeholder classes and external flag
+        // belong to the caller, and a direct access of the body is still found.
+        const auto reach = footprintOf(
+            graph.get(),
+            id,
+            nullptr,
+            nullptr,
+            std::nullopt,
+            /*withoutOpenCallback=*/true);
         if (!reach.has_value()) {
             continue;
         }
-        // An open call through a function parameter has no place in the declaration's own promise
-        // (the caller counts the argument); a node that reaches only such unknown classes is not
-        // the place a direct write left the clause.
-        const bool unknownOnly = reach->ambient.empty() && reach->params.empty() &&
-                                 reach->captures.empty() &&
-                                 (!reach->anyOf.empty() || reach->external);
-        if (unknownOnly || sem::covers(promised, *reach)) {
+        if (sem::covers(promised, *reach)) {
             continue; // promised, or not placeable: not what the clause left out
         }
         origins.push_back(nodeDraftOf(node)->nodeOrigin(nodeIdOf(node)));
@@ -627,16 +630,27 @@ void Builder::checkInferredResources() {
         }
         // A call through an open function parameter reaches whatever its instantiation writes,
         // and the declaration does not count that: the caller counts the actual argument. The
-        // walk records the open call as an unknown class (and an external flag); for the
-        // declaration's own check those classes are dropped when the body has such a parameter,
-        // so a `pure` or `uses only [...]` declaration with a callback parameter is not refused
-        // for the callback's own resources. A direct use the clause leaves out is still
-        // measured and still refused. The exported instance of a resource-generic template has
-        // its callback resolved for the host, so it is treated the same way.
+        // walk keeps those placeholder classes and external flag apart from the body's own
+        // accesses (`inferredOwnResources`); for the declaration's own check the callback's part
+        // is dropped, so a `pure` or `uses only [...]` declaration with a callback parameter is
+        // not refused for the callback's own resources, while a direct use the clause leaves out
+        // is still measured and still refused.
+        //
+        // The host's instance of a resource-generic template is not the declaration: the host
+        // resolves its callback to the widest signature it can pass, and the body is measured
+        // with that concrete callback. Those classes are not the declaration's own, and the
+        // declaration-check graph reports the direct uses; this instance keeps the measure
+        // without them rather than counting the host's callback as a direct write.
         ResourceSignature accessed = measured->second;
-        const bool hasOpenCallback = camel::core::type::functionTypeHasOpenFunctionSlot(type) ||
-                                     hostGlobalInstanceGraphs_.contains(graph.get());
+        const bool hasOpenCallback = camel::core::type::functionTypeHasOpenFunctionSlot(type);
         if (hasOpenCallback) {
+            const auto own = effects().inferredOwnResources().find(graph.get());
+            // The own reach is filled with the measured map, before the callback part joins it;
+            // a missing entry keeps the whole measurement rather than dropping that part.
+            if (own != effects().inferredOwnResources().end()) {
+                accessed = own->second;
+            }
+        } else if (hostGlobalInstanceGraphs_.contains(graph.get())) {
             accessed.anyOf.clear();
             accessed.external = false;
         }
