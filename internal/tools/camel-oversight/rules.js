@@ -45,6 +45,16 @@ export const emptyAndIdle = (lanes, limits) => {
     return `空槽 ${empty} 个${idle.length ? `，闲着的：${idle.join('、')}` : ''}。`
 }
 
+// The work a lane could start on and none has: the lines' cards, or, in a tree that has no lines, the items
+// in design or development without a hand. Null when neither could be read.
+const waitingWork = (lines, items) => {
+    if (lines && lines.memo) return { what: '没人做的卡', unit: '张', ids: Object.values(lines.memo).flatMap((one) => one.waiting ?? []) }
+    if (!readable(items)) return null
+    const rows = items.rows.filter((row) => (row.stage === '设计' || row.stage === '开发') && !(row.hands && row.hands.length > 0))
+    return { what: '没人经手的设计、开发事项', unit: '件', ids: rows.map((row) => row.id) }
+}
+const nameSome = (ids) => `${ids.slice(0, 12).join('、')}${ids.length > 12 ? ' 等' : ''}`
+
 // The share of the host's heap limit in use, or null when the host did not say.
 const heapShare = (memory) =>
     memory && memory.heapLimit > 0 && typeof memory.heapUsed === 'number' ? memory.heapUsed / memory.heapLimit : null
@@ -138,18 +148,18 @@ export const RULES = [
         // half-hour silence let a whole lane-load drain away between reminders.
         hold: 2,
         cooldown: 10,
-        check: ({ m, lanes, items, limits }) => {
-            if (!readable(lanes) || !lanes.slots || !readable(items)) return null
+        check: ({ m, lanes, lines, items, limits }) => {
+            const work = waitingWork(lines, items)
+            if (!readable(lanes) || !lanes.slots || !work) return null
             const dev = lanes.slots.dev
             if (dev.running >= limits.devSlots) return null
             const b = readable(m.branches) && m.branches
             if (b && b.unmerged > limits.unmerged) return null
-            const unattended = items.rows.filter((row) => (row.stage === '设计' || row.stage === '开发') && row.hands.length === 0)
-            if (unattended.length === 0) return null
-            const ids = unattended.map((row) => row.id)
+            const ids = work.ids
+            if (ids.length === 0) return null
             return {
                 key: ids.slice().sort().join(','),
-                text: `开发槽在跑 ${dev.running}/${limits.devSlots}（缓冲车道不计入）。${emptyAndIdle(lanes, limits)}没人经手的设计、开发事项 ${ids.length} 件：${ids.join('、')}。当轮给它们派车道，用 oversight_bind 绑上并写明 item。`,
+                text: `开发槽在跑 ${dev.running}/${limits.devSlots}（缓冲车道不计入）。${emptyAndIdle(lanes, limits)}${work.what} ${ids.length} ${work.unit}：${nameSome(ids)}。当轮按线的次序派车道，用 oversight_bind 绑上并写明 card。`,
             }
         },
     },
@@ -679,19 +689,19 @@ export const RULES = [
         level: 'wake',
         hold: 3,
         cooldown: 10,
-        // The work it is pointed at is the item table (internal/work), the one unit of work: the backlog's
+        // The work it is pointed at is the lines' cards (internal/work/lines), the one unit of work: the backlog's
         // rows are cards in tables of several shapes, and a count read from them named cards closed weeks
         // ago as open.
-        check: ({ target, now, lanes, items, limits }) => {
-            if (!target || target.status !== 'idle' || !readable(items)) return null
+        check: ({ target, now, lanes, lines, items, limits }) => {
+            const work = waitingWork(lines, items)
+            if (!target || target.status !== 'idle' || !work) return null
             if (readable(lanes) && lanes.slots && lanes.slots.dev.running > 0) return null
-            const active = items.rows.filter((row) => row.stage === '设计' || row.stage === '开发')
-            if (active.length === 0) return null
+            const ids = work.ids
+            if (ids.length === 0) return null
             const minutes = target.since ? Math.round((now - target.since) / 60_000) : null
-            const ids = active.map((row) => row.id)
             return {
                 key: 'idle',
-                text: `协调者会话空闲${minutes !== null ? ` ${minutes} 分钟` : ''}，没有车道在跑，设计、开发中的事项 ${ids.length} 件：${ids.join('、')}。读各事项的判据与 backlog 里它的卡，补派车道（开发槽 ${limits.devSlots} 条）；催合并、跑闸门。不等人。`,
+                text: `协调者会话空闲${minutes !== null ? ` ${minutes} 分钟` : ''}，没有车道在跑，${work.what} ${ids.length} ${work.unit}：${nameSome(ids)}。按线的次序补派车道（开发槽 ${limits.devSlots} 条）；催合并、跑闸门。不等人。`,
             }
         },
     },
