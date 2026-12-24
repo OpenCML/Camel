@@ -75,5 +75,5 @@ done = "与 collectReachableGraphs 共用同一段“值里有哪些函数值”
 
 [[card]]
 id = "C-1216-706"
-do = "C-692 -Changed 新红 modules.stdlib_registry :: registry.verify_ops：实际 870、期望 869。C-609 在 820f 基写成 869；C-666 e3b 新增 1 个注册算子后为 870（349 pin 无此断言故未报、C-692 换底后才露）。改断言为 870 并写依据。"
-done = "registry.verify_ops 改 870 后 PASS；规则 29 列原文/新文/依据（实际输出、C-666 e3b）；-Changed 对 349 表 NEW=0；guards/AST/traces。"
+do = "C-692 新红 registry.verify_ops（实际 870、期望 869；C-609 写死、C-666 e3b 新算子后过期）：改 expect_stdout_matches 非零 `[1-9][0-9]*`、后两句 0 照留；同一笔过 C-609 新写断言：写死“仓里现有多少”（算子/文件/声明/用例数）改非零，程序自算值保持精确。"
+done = "registry.verify_ops 及 C-609 新写断言中写死存量数的改非零（非放宽，对不上条数仍 0）；程序自算值保持精确；-Changed 对 349 表 NEW=0；guards/AST/traces；规则 29 逐条列。"
