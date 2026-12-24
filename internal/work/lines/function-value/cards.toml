@@ -35,16 +35,6 @@ do = "C-557 资源核对：checkInferredResources 遇开放回调把 anyOf 与 e
 done = "最小例被拒则记明哪处拦的并关卡；未被拒则按来源分（回调的不算、自己的照算）修，读数过；规则 29/30。"
 
 [[card]]
-id = "C-1216-672"
-do = "C-557 后 modules.tiles gpu_scope 期望 scope step、实际带泛型函数类型：instantiateGeneric 拼实例名时把资源绑定拼进去；同流一支只写子句、实例键不变；另 3 条 defun 红同归。"
-done = "该例四后端转绿；期望按规则 29 改为 scope 'step<pure>'；别处整函数类型实例名一并搜改；defun 3 条同归；对 347 NEW=0。"
-
-[[card]]
-id = "C-1216-673"
-do = "遍返回的函数非根时 holdClosureOf 建下一 Program，只交 Program、函数值的捕获没带过去。先跑：遍收 f、返回 func () => int sync { println(1); f() }（捕获 f），分别后接 std::fvm、std::nvm；再接 std::inline 一例。崩或结果不对就修：流水线拿函数值本身（连同捕获）到执行遍，不把捕获改成常量。"
-done = "三例（fvm/nvm/inline 后接）不崩且结果对；修法=传函数值连同捕获（不常量塞图）；读数对 347 NEW=0；规则 29/30。"
-
-[[card]]
 id = "C-1216-674"
 do = "C-557 余红 13 条（autodiff 3、autodiff_library_reverse 1、graph_facts 1、graph_read_facts 1、graph_identity 2、operator_records 4、program_facts 1；逐行见卡表；gpu_scope 归 C-672）：逐条判实例名/诊断符合设计则按规则 29 改期望，不符则修码。"
 done = "13 条逐条归因写明（改期望或修码）；对 347 新红=0；规则 29 每条列原则依据；guards/AST/traces。"
