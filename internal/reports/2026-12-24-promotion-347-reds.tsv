@@ -1,4 +1,4 @@
-# 119 failed in this layer; 5 taken in as known; 115 left in this table, 1 not read here and carried from the baseline
+# 119 failed in this layer; 4 taken in as known; 115 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -9,9 +9,10 @@ consistency.entry	entry.error_json.fvm	assertion	verification exited 1
 consistency.entry	entry.error_json.jit	assertion	verification exited 1
 consistency.entry	entry.error_json.nvm	assertion	verification exited 1
 consistency.entry	entry.error_json.prl	assertion	verification exited 1
+feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
-gpu.block_residency	adam_three_rounds_cuda	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.fvm	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.jit	exit	expected exit 0, got exit 1
@@ -87,7 +88,6 @@ modules.tiles	loop_structure_jit	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_nvm	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_prl	exit	expected exit 0, got exit 1
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
-opt.camel_optimize	camel_optimize.default_inlines	exit	expected exit 0, got exit 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
 runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expected exit 0, got exit 1
