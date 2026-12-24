@@ -58,15 +58,17 @@ function(target_link_libcamel_runtime target)
   target_camel_stack_size(${target})
 endfunction()
 
-# The native stack of a Windows tool: 32 MiB, including room for SEH fault unwinding.
-# The interpreters nest on the native stack (docs/cli.md, "Limits"). The Windows default is
-# 1 MiB, with which the deepest recursion the default limit allows does not fit (it ends in the
-# "native stack is full" diagnostic, or in a stack overflow while the fault unwinds), and neither
-# does the compilation of a function of a few thousand statements. On Windows the value of the
-# executable is also the default of every thread the process creates, so the workers of the
-# parallel scheduler get it too, as on Linux, where a thread's stack has the size of the process's
-# stack limit.
-set(CAMEL_STACK_SIZE_BYTES 33554432)
+# The native stack of a Windows tool: 192 MiB, including room for SEH fault unwinding. The
+# stack guard keeps fifteen sixteenths of it back for SEH, leaving 12 MiB usable for the 1000
+# open calls, the 128 nested static expansions and the 448 expression layers the language
+# allows. The interpreters nest on the native stack (docs/cli.md, "Limits"). The Windows default
+# is 1 MiB, with which the deepest recursion the default limit allows does not fit (it ends in
+# the "native stack is full" diagnostic, or in a stack overflow while the fault unwinds), and
+# neither does the compilation of a function of a few thousand statements. On Windows the value
+# of the executable is also the default of every thread the process creates, so the workers of
+# the parallel scheduler get it too, as on Linux, where a thread's stack has the size of the
+# process's stack limit.
+set(CAMEL_STACK_SIZE_BYTES 201326592)
 
 # A debug build runs the command on a thread sized for the run's recursion limit
 # (src/tools/camel-cli/main.cpp); the linked reserve is the same in every configuration and

@@ -77,12 +77,23 @@ uintptr_t stackHere() {
 // Stack kept free for the nested call that passed the check, the operators it calls, and the
 // construction and unwinding of the diagnostic. Windows SEH needs a larger reserve than Unix.
 size_t stackReserve(const StackBounds &bounds) {
+    constexpr size_t kReserveFloor = 128 * 1024;
+    constexpr size_t kUsableFloor  = 2 * 1024 * 1024;
+    const size_t stack             = bounds.high > bounds.low ? bounds.high - bounds.low : 0;
 #if defined(_WIN32)
     // Recursive Windows SEH rethrows keep handler frames live until an outer catch handles
-    // the fault. Keep the reserve validated by the parallel recursion regression test.
-    return std::max<size_t>((bounds.high - bounds.low) / 16 * 15, 128 * 1024);
+    // the fault, so a stack that can be driven to its guard keeps fifteen sixteenths back.
+    // A small host-created stack (the main thread of a host process that loads the library)
+    // is not driven to its guard: keep its usable part at 2 MiB where the stack has room
+    // for it, the same part a 32 MiB tool stack keeps after the fifteen-sixteenths reserve,
+    // so ordinary modules can still be compiled there. A 1 MiB stack keeps the reserve floor
+    // and leaves the rest usable.
+    const size_t sehReserve = stack / 16 * 15;
+    const size_t usableFloor =
+        std::min(stack > kReserveFloor ? stack - kReserveFloor : size_t{0}, kUsableFloor);
+    return std::max<size_t>(std::min(sehReserve, stack - usableFloor), kReserveFloor);
 #else
-    return std::max<size_t>((bounds.high - bounds.low) / 16, 128 * 1024);
+    return std::max<size_t>(stack / 16, kReserveFloor);
 #endif
 }
 

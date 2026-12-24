@@ -1504,7 +1504,7 @@ int main(int argc, char *argv[]) {
     // 8 MiB main thread leaves usable with the sixteenth the stack guard keeps back; so on the
     // main thread the guard answered "the native stack of the thread ... is full" at about 963
     // open calls and before 128 expansions. Linux and macOS have no linker option for the main
-    // thread's stack, and Windows links its tools with 32 MiB in every configuration, so a debug
+    // thread's stack, and Windows links its tools with 192 MiB in every configuration. A debug
     // build runs the command on a thread sized from this run's recursion limit: the default
     // limit keeps the 32 MiB floor the compile-time limits need, and a raised limit adds the
     // measured per-call upper bound. The request is capped at 64 MiB, which still meets the
