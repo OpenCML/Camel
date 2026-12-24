@@ -35,5 +35,10 @@ done = "上述 4 条按各自 known_fail_ends_when 转绿、known_fail 摘除即
 
 [[card]]
 id = "C-1216-685"
-do = "被求导的流值 loop：pullback 循环计划另收各轮之后的状态，所有读者（返回值、出口、区域结果）改读它包成的流；零轮 ->last 仍报空序列故障；不动 builder；动手前先交涉及面清单。D-1225-36 三情形/两读数照搬；卡内写代价（逐轮增长数组→平方拷贝）与只留最后一轮（原则 3.1，谁也没读前几轮就不产生，不按名字特判）+ N/4N 分配计数。"
-done = "loop_residual_grad 三绿；双读法（->last 与 fold 整条序列）逐位同手算；零轮报空序列故障；N 与 4N 分配次数成比例；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+do = "被求导的流值 loop，两段各自交（D-1225-47）：①诊断——rewriteCall/反向 visit 遇流参数调用不得按常量跳过，流元素可带梯度且够得到被求导值时点名该调用；②流切向——T.. 切向=各位置切向数组，computeTangent/carriesGradient 加支，stream 回传原样，last/fold 规则入表；按轮收状态。不动 builder。"
+done = "①流参数调用不静默跳过、点名诊断；②loop_residual 三绿；双读法（->last 与 fold）逐位同手算；零轮 ->last 空序列故障；N/4N 分配成比例；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-696"
+do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户自己写）：这次不做；由 C-685 第一段诊断点名拒绝；后续给这类调用补流切向/规则，让梯度能过。"
+done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
