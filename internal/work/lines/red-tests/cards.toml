@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-555"
-do = "`attempt.macro.marked_call` 在 debug 读到未初始化槽（`Frame::get(idx=2)`，纯基 `6215a1b506` 也复现；release 碰巧没出事）。先判是计划没排生产者还是生产者被跳过，在产出处修、不在 `Frame::get` 兜底；对最近落点只跑这一条 debug 找引入笔（重点 C-542 第一步与 C-198 S5）"
-done = "根因判明（计划未排生产者/生产者被跳过）并在产出处修掉；debug 上 `attempt` 与 `macro` 两目录全跑无同类；该例 debug 绿；changed 对当时红表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-511"
 do = "337 新红 2 条：runtime.exit_type 两条被规则两侧结果类型检查（0x03000252）在编译期先拒，原期望 RuntimeDiag::ExitTypeMismatch；两例改 edit 换出口、断言块错误值；并做 ExitTypeMismatch 退役（检查并入 graph_edges 普通违规、删 GraphExitTypeMismatch 与 pass.cpp 特例）"
 done = "两条红绿（edit 换出口、块错误值含图名+两类型）；改期望列 文件:条目 原文/新文/依据；ExitTypeMismatch 引用 0（代码/registry/examples/生成件），检查仍一处、旧号按退役写法不复用；changed 对 337 表 new=0；guards/AST/traces"
@@ -69,26 +64,11 @@ do = "旧期望行转产品阻断：cc_backward_export.ort 旧 loop 值已正（
 done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-538"
-do = "state::set 只写不读，却因 uses var 统一记成读改写（RMW），两次 set 之间多出同步边；过约束不算错、低优先；改成只写要连 uses var 与同键去重一起看；C-524 期望里 set^set 只断言先后"
-done = "state::set 的访问方式按只写记（或写明为何保持 RMW 及后果）；两次 set 无多余同步边；期望 set^set 不依赖边种；changed new=0；guards/AST/traces"
-
-[[card]]
-id = "C-1216-539"
-do = "核 C-467 的计数行条件在默认模式是否也挡了内联指令：fannkuch、排序、循环里反复取数组长度三例，改前 vs 改后字节码内联指令少了几条；少了就把条件收窄到真会执行这些行的情形"
-done = "三例改前/改后字节码内联指令数逐例对比；若少了→条件收窄后默认模式内联指令数与改前相同、计数模式不变；changed 对 338 表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-543"
 do = "debugger 4 条：新红 explain/explain_opened（340、147ca，exit 1；continue 后同线再停、无 Program finished）+ 慢条 dap_frames/cli_session 同族（next 落线错、bt/frames 错）；339 绿；疑 C-519（plan_regions.cpp 执行链次序）；定因修"
 done = "4 条转绿或归同因；对 340 红表 new=0；不改期望；guards/AST/traces"
 
 [[card]]
-id = "C-1216-553"
-do = "补回 c0eff 删掉的两条故障断言（fault_stops_rounds_above、race_the_lowest_fault_wins）：只断言规则定死的——报出下标最小的故障、下标更小的轮一定开始；更大下标未开始的不再开始只在单线程后端断言，prl 不断言启动轮数"
-done = "两条断言按上述口径补回并绿；prl 上无启动轮数断言；不改其它期望；changed new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-570"
-do = "1224-17 后新红 4 条（runtime.held_function_values：escaped_constant_keeps_program±count_mode、pool_constant_keeps_foreign_program count_mode/mark_sweep.nvm，缺 KEEPCONST alive=1 freed=0）：定是 C-198-s5b 语义该补期望还是缺陷；真缺陷修到绿。"
+do = "1224-17 后 runtime.held_function_values 新红 4 条（escaped_constant_keeps_program±count_mode、pool_constant_keeps_foreign_program count_mode/mark_sweep.nvm）：定是 C-198-s5b 语义该补期望还是缺陷；真缺陷修到绿。"
 done = "4 条绿，或按规则 29 逐条补期望并写依据行；changed 对 343 表 new=0；guards/AST/traces；来源归属写进交回。"

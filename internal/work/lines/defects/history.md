@@ -48,3 +48,10 @@ lane-stream-s3-fuse 在 C-555 修后的 debug 全跑（183 条 attempt+macro，�
 ## 2026-12-24T12:57+08:00 C-506 关（已修 `2fd1e9dcf8` + C-540）；C-1216-576 立残余债
 lane-moved-witness 只读核报（树 keyed-incremental @ `4075ffacf2`，无新提交、树净）：有效 run `20261224_125404_60276_71we`（Release，nvm/fvm，三计划 15 入口，exit 0，reds 0）：`autodiff.record_whole_and_member`、`loop_gradient.whole_and_member_gradient` 两例 PASS（`[SUMMARY] total: 30, pass: 15, fail: 0, skip: 15`，jit/prl 未选）；首跑 `20261224_124637_46608_6qsf` 无效（`-Entry` 带 `.nvm` 未给 `-Backends`，RUN_EXIT=2，不作读数）。`2fd1e9dcf8`“Sum whole and member cotangents for aggregates”（合于 4976788891）已让 oper/pick 经 `joinMemberReadOf`/`memberJoinOf` 把整份与成员槽相加；C-540 让 `loop.cpp:358-420` 去掉“成员槽全空/collections==0”门、按 306-350 布局拆整份并入槽、`sumOfCotangents`；旧卡所述丢/取零条件已消失。343 表 `record_whole_and_member|whole_and_member_gradient` 0 行，C-506 关。
 - **残余**：同一语义两段实现（oper/pick 共用 `joinMemberReadOf`；loop 自有 split，复用布局与 `sumOfCotangents`），无规范化保证行（whole+member 合法且多例覆盖）→ 新卡 **C-1216-576**（defects；“收成一处或给规范化保证”；派 lane-moved-witness，叠 C-540 枝尖 `4075ffacf2`，枝 `lane/C-1216-576-loop-member-join`）。
+## 2026-12-24T13:20+08:00 关卡 C-1216-517（3534083378）：落 1224-13（pin 3534083378 并入 8a7a91d884）+ 顺序边追补 c06e950e30 并入 1224-14：目标 4/4（function_value_clause.slot_type_carries_clause 等）；探针 p1/p2/p5/p6 具名；changed run 20261224_064822_19968_hlui 18 红 18/18 在 341 表 new=0；AST 6249 文件 0 stale；guards 0、traces 2/2/0、doc-links 60 无坏链
+## 2026-12-24T13:19+08:00 合过待关审计（D-1224-90；lane-fmt 只读；读 origin/integration=dc57d79c37）
+- 已合入待关 20 张中**可关 6 张已关**（C-517、C-555、C-538、C-539、C-553、C-479，以 `lines.mjs close` 关）。
+- **缺读数 14 张（写明缺哪一项）**：
+  - **C-1216-516**：已落 `50ee7c3874`（提交 `a34c571433`），本 history 无交回、board 仍在做。缺：编译期具名且答案处类型不符的目标 run、运行期守卫（内部错误非段错）run、changed 对当时红表 new=0、guards/AST/traces。
+  - **C-1216-522**：缺：构建机 `ENABLE_FASTVM_JIT=0` 基上未定义符号复现、修后链接过、fvm/nvm 冒烟 run；guards/AST/traces；日终 CI mac 栏绿。
+  - **C-1216-541**：pin `53bd41d839` 并 `26a801a2d8`（1224-15），只有 board 行。缺：最小复现（`main sync { println(0); println(total(1)) }`，rest 体返泛型调用）通过/无 fork 的目标 run、相邻 sync/泛型/rest 不回归读数、changed run ID/基线、guards/AST/traces。

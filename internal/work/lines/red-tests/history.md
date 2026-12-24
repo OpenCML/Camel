@@ -153,3 +153,20 @@ lane-prl-each 交回 `lane/C-1216-543-stop-order-cleanup` @ **`b612937a3d`**（�
 - 344（job `20261224-033754-b4f58db4`，pin `b4f58db449e4`，11:37:55→12:18:07，40m12s，verdict `new red`）：`9745 cases, 116 red, 4 new, 0 new crash, 0/0 re-run timeouts green`，known 5，`[unread]` 1 条 `gpu.block_residency/adam_three_rounds_cuda`（carried）；红表读于 b4f58，卡表 `internal/reports/2026-12-21-promotion-reds-cards.tsv` 190 statements/187 spent（对比 343 红表）。4 新全 `runtime.held_function_values`：`escaped_constant_keeps_program`、`…_count_mode`、`pool_constant_keeps_foreign_program_count_mode.nvm`、`…_mark_sweep.nvm`（class=assertion、exit 0、stdout 118 字节、同一证据缺 `KEEPCONST alive=1 freed=0 graph=test$keepconst$add`；unattributed）。**未发布**：develop 仍 343 `e19b03611b`。
 - 处理：卡表加 4 行（全名→`C-1216-570`）+ red-tests 新卡 C-1216-570，docs 推 `e1895f3531`（后语言卡 `5f745a34da`）。派 lane-prl-each（枝 `lane/C-1216-570-held-function-values`，树 prl-each）。
 - **D-1224-81 三分法**（先分清再动手，不许只凭输出不同改期望）：检查处打印三样——副本 `graph.program` 是谁（target/holder/别的）、target 是否还在、made 是否还在。① 副本仍指 target 且 target 已回收=悬空指针真缺陷（修收养/追踪）；② 副本已改指 holder、图与环境表都在=行为正确（改用例查常量自己指的图与表，alive 只看图与表；删“target 必须存活”说明，规则 29）；③ made 被回收=真缺陷。候选归属：C-198-s5b `8dbe803e03` 或 C-545 `641f06eab1`（1224-17）；C-545 自己的 changed 曾绿。
+## 2026-12-24T13:20+08:00 关卡 C-1216-555（84436e9b09）：落 1224-16（pin 84436e9b09，落点 df2e8cdd10）：MacroEvaluator::executeGraph 加 if (frameHasFaults(*frame)) return NullSlot（不碰 Frame::get）；目标 debug PASS run 20261224_100354_19732_4w20；changed Release run 20261224_095342_30824_gpo5 8 红全在 341 表 new=0；AST/guards/traces 齐。附注：修后全跑两目录未重跑、全跑为修前基 6faf（交回明示）
+
+## 2026-12-24T13:20+08:00 关卡 C-1216-538（2cefd0f1bf）：落 1224-16（pin 2cefd0f1bf）：state::set 只写保留、句柄 uses var 先读再写（规则 29 只恢复 source.declared_resources 的 rmw/touch）；目标 9/9 run 20261224_094600_52544_siqb；GIR N0C→N0E ORDER、N0E→N10 SYNC（run 20261224_094707_51808_j475）；changed run 20261224_094803_44768_i9gh 5308=3375/18/1915 18 红全在 341 表 new=0；AST 6252 0 stale；guards 0；traces 2/2/0
+
+## 2026-12-24T13:20+08:00 关卡 C-1216-539（77e4d4e95d）：落 1224-12（pin 77e4d4e95d，合并 bc37444076）：三例逐例内联指令 default/count 数不变（fannkuch 44/10、merge_sort 23/0、state_in_place 55/18）；changed run 20261224_061408_4944_qo36 5 红全在 340 表 new=0；AST run exit 0；guards/traces 齐
+
+## 2026-12-24T13:20+08:00 关卡 C-1216-553（e1e027f3ed）：落 1224-12（pin f6f8d87a0e，合并 bc37444076）：target 5/5 run 20261224_063007_60256_350g；changed run 20261224_063518_34344_nrwk 357=221/0/136 new=0；AST 6245 0 stale；guards 0、traces 0；prl 只断最低故障与 round 0 started
+## 2026-12-24T13:19+08:00 合过待关审计（D-1224-90；lane-fmt 只读；读 origin/integration=dc57d79c37）
+- 已合入待关 20 张中**可关 6 张已关**（C-517、C-555、C-538、C-539、C-553、C-479，以 `lines.mjs close` 关）。
+- **缺读数 7 张（写明缺哪一项）**：
+  - **C-1216-511**：pin `e1e027f3ed` 并 `4976788891`（03:28）；target 19/19、changed run `20261224_022152_40124_k0a3` 10036=6089/87/3859、87 红 337 表 87/87 new=0、引用 0/registry 退役/改期望明细齐。**只缺 guards/AST/traces 三项读数**。
+  - **C-1216-527**：缺：Windows 三条（`trans.macro/function_constant`、`recursive_captures`、`para.core/console_file_whole_writes.prl`）全绿读数（未跑）；C-1216-312 记录扩到 child-cpu 的原文。
+  - **C-1216-529**：pin `c174723e8e` 并 `59d24e6498`，无交回。缺：Windows 下 `facts.self_check`、两个 `tools.unitcache.*`、`op_record.cpp_registration_states_panic` 输出完整/exit 0/无 0xC06D007E 的 run；Linux 不变读数。
+  - **C-1216-530**：pin `bf29d11c85` 落 `a32ceaf98cd0`；宿主 run `20261224_052010_59244_xbbt` 18 条 14 pass/4 fail（4 fail 归 C-543）、`debugger.index_lookup` 637.2 ms。缺：Windows `debugger.index_lookup` 三次会话 exit 0、无 60 s launch 超时、无 0xC06D007E，其余 debugger 用例 Windows 仍绿。
+  - **C-1216-532**：缺：三条 Windows 中止负例真机读数（仍验中止与 stderr、不再误报 SIGABRT）。
+  - **C-1216-536**：缺：真实 Windows 该行 skip 且原因明确的 run（或带真图读数通过）。
+  - **C-1216-543**：pin `96fc6a3a9e` 落 `df2e8cdd10`；只有结构 `prl.fork_mirror.second_call_at_first_call_head` 3/3 与 changed 761=735/7/19 new=0（选面不含 debugger）。缺：四条 debugger（`debugger.explain`、`explain_opened`、`dap_frames`、`cli_session`）修后转绿或归同因的 target run/原文（342/343 表为修复前尖，不能替代）。

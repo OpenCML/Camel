@@ -47,3 +47,15 @@ lane-frontend-typing 交回 `lane/C-1216-515-checker-operand-record` @ **`dbaa9d
 
 ## 2026-12-24T11:36+08:00 C-512 收尾判被 C-515 覆盖、不再单独合
 `lane/C-1216-512-tags-comment-verify` @ `0822689889` 只改 `src/compile/src/gir/builder_generics.cpp` 一处（resolveTypeNode 的 typeof 注释删掉字段 `tags` 回退）；该段落已在 C-515 `dbaa9ddfb2` 重写为 “The old inference remains for one case: an operand whose…”（无 tags 回退句），无第二 hunk → 覆盖，不从 1224-17 合、不再入批；枝留本地不用。
+
+## 2026-12-24T13:15+08:00 关卡 C-1216-515（dbaa9ddfb2）：落 1224-17（落点 b4f58db449e4）：checker 报 operand NoMatchingFunction 并记、pending 泛型结果型在实例化时定并记、resolvePlaceholder 回退只剩一种（静态键要靠调用/算子/序列，等 C-554 删）；旧路/重复诊断 0、树例绿；inferTypeOf 归零移 C-1216-554
+
+## 2026-12-24T13:15+08:00 关卡 C-1216-512（dbaa9ddfb2）：被 C-515 dbaa9ddfb2 覆盖、不再单独合：收尾枝 0822689889 只改 builder_generics.cpp 的 typeof 注释（删字段 tags 回退），该段已在 C-515 重写（无第二 hunk）；枝留本地不用
+
+## 2026-12-24T13:16+08:00 关卡 C-1216-525（a296056faf）：落（合并 a296056faf，p2 97ee3f7137；pin ad871bacac 已随枝合并）：字段标签事实一处登记（新 field_tags.h）、检查器与 GIR 共用结构类型函数；feat.compile.tags/static_expansion/static_field_tags 绿；changed run 20261224_062524_33964_fqnz 18 红全在 340 表 new=0；inferTypeOf 归零移 C-1216-554
+
+## 2026-12-24T13:36+08:00 C-1216-554 接口与移动清单页（待决策者过目；D-1224-92）
+lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未入库：internal 文件数到顶 300，页留宿主路径；P7a 等行内同法）；本轮不写实现、未提交源码。要点：`ConstEvalScope` + `type_bindings_t` 新公开面、四个 `Eval*Resolver/Invoker` 删、三回调移 `const_eval_call`/`const_eval_kernel`/`const_eval_sequence`、选函数只读检查器 `resolveSite`→`resolveOverload` 记录（`TypedNode::selected`+`ResolutionRecord`）、键值由检查器 `walkStaticAccess` 求并写记录、builder 只读、删 `inferTypeOf`/`resolvePlaceholder` 回退与 `staticAccessKeyText`、`typedInstanceFunction` 取体一并移。**顺序：C-482 先合、C-554 换底其后**（重叠文件 `builder.h`、`builder_generics.cpp`、`typed_tree.h`，函数段不同）；C-482 交回须含**泛型选路也读记录/删旧路**（`chooseGenericOverload`/`resolveGenericCall` 现仍在）与取体入口。两点待决策者裁：①顺序（默认 C-482 先合）；②`StaticAccessNotConstant` 由检查器一处报（D-1224-42）是否算“诊断归属不变”（默认：条目/文字/位置/一次不变即算，报出阶段按 D-1224-42）。
+## 2026-12-24T13:44+08:00 清理两条无归属旧枝（插件提醒）
+- `lane/C-1216-512-tags-comment-verify` @ `0822689889`（C-512 已被 C-515 覆盖、枝留本地不用）与 `lane/C-1216-525-tree-debug` @ `5478e04ecc`（C-525 调试枝，C-525 已落 `a296056faf`）两张卡的卡都已关、车道已收尾；记下 sha 后删本地枝。
+- 注：internal/ 文件数到 cap 300，本批新加页文件使推送被钩子拒（301）；页移出仓库（留宿主 `D:\Temp\close-audit-1224-90\C-554-interface-move.md`），本批树保持 300。
