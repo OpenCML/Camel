@@ -48,3 +48,9 @@ id = "C-1216-627"
 do = "D-1224-140 的 ASan 那遍（C-600 合入后单留，不随 C-600 关卡消失）：`autodiff.batch_norm_train_both_legs.prl` 在 prl 上 ASan 构建跑 `-t4`/`-t8` 各 20 次，C-600 枝与集成尖各一遍，报第一条 UAF 的写/释放/分配三段栈。"
 done = "两树各 20×2 跑完、报原文（首条 UAF 三段栈或各 0/40）；真崩按栈单开卡；348 未再现只是偶发、不重跑碰运气。"
 after = ["C-1216-600"]
+
+[[card]]
+id = "C-1216-629"
+do = "C-600 身后：~ChainScope 用 uncaught_exceptions()>0 判展开，应记构造时个数、析构比大于它（否则展开中新开作用域正常返回也走宽松路、漏报）；handoff.cpp inlineChains.drain() 分开：first->error 非空才排空，正常走完用同一断言、正常路不悄悄等。随 C-1216-627 一起做。"
+done = "ChainScope 记构造计数、析构比 > 它；drain() 错误路与正常路分开、正常路不悄悄等；-Changed 对当时红表 new=0；guards/AST；规则 29/30。"
+after = ["C-1216-627"]
