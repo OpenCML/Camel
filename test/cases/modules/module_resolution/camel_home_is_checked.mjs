@@ -16,6 +16,8 @@
  * Usage: node camel_home_is_checked.mjs <camel> (`--camel`, which the plan passes).
  */
 import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
 import { takeCamel } from '../../../tools/camel-arg.mjs'
@@ -37,8 +39,13 @@ if (!camel) {
 const program = path.join(HERE, 'only_cml_and_cmo', 'md_and_cml', 'main.cml')
 const missing = path.join(HERE, 'no_such_camel_home_directory')
 
+// The compiled units go to a directory of this run's own: beside the program they would be files the
+// tree does not track.
+const cache = fs.mkdtempSync(path.join(process.env.CAMEL_TEST_TMPDIR || os.tmpdir(), 'camel-home-'))
+process.on('exit', () => fs.rmSync(cache, { recursive: true, force: true }))
+
 const run = (home) =>
-    spawnSync(camel, ['--diag-format', 'short', program], {
+    spawnSync(camel, ['--cache-dir', cache, '--diag-format', 'short', program], {
         encoding: 'utf8',
         env: { ...process.env, CAMEL_HOME: home },
     })
