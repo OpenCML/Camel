@@ -37,6 +37,8 @@ $loopAt = $search.IndexOf('for cand in "`$retained_cand" "out/')
 $lockAt = $search.IndexOf('install_lock_take "`$cand"')
 $stampAt = $search.IndexOf('scripts/build-info.js check --install "`$cand"')
 Check 'the install search names the kept install first among its candidates' ($keptAt -ge 0 -and $loopAt -gt $keptAt) "path $keptAt, loop $loopAt"
+$othersAt = $search.IndexOf('"`$HOME/camel-work/.slots"/build-*/out/"$verifyTag" "`${kept_others[@]}"; do')
+Check 'the installs other trees and promotions kept are candidates after every other place' ($othersAt -gt $loopAt) "loop $loopAt, others $othersAt"
 Check 'the kept install goes through the same lock and stamp check as any candidate' ($lockAt -gt $loopAt -and $stampAt -gt $lockAt) "loop $loopAt, lock $lockAt, stamp $stampAt"
 
 # The plan reads the kept install, so the build slot goes back before the plan. The block is run as the
