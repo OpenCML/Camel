@@ -976,9 +976,13 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
         // with `xs: f32[]` is `T = f32`, and the literal enters that type). Arguments whose type
         // the call wrote bind the variables first; a written form then binds only what is still
         // free, and a conflict with an existing binding leaves the binding to the fit check.
+        // The written form is the node itself: a literal, including a composite literal whose
+        // elements are computed. A known value does not make an argument written: a name a `let`
+        // bound to a constant, or a `constas` parameter forwarded by name, is a value of its type.
         const auto writtenForm = [&](const ArgView &arg) {
-            return arg.value.known || arg.literalData ||
-                   (arg.node != nullptr && arg.node->type() == gct::NodeKind::DATA);
+            return arg.literalData ||
+                   (arg.node != nullptr && (arg.node->type() == gct::NodeKind::DATA ||
+                                            gct::computedCompositeLiteral(arg.node)));
         };
         for (int pass = 0; pass < 2; ++pass) {
             const bool writtenPass = pass == 1;
