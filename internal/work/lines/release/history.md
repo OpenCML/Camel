@@ -10,3 +10,6 @@
 - 349（run 20261224-132007-177ab30b，21:20→21:48，28m15s，pin 177ab30b5a2e）：9813 cases、115 red、0 new、0 new crash、0/0 re-run timeouts green；develop=177ab30b5a2e、tag promotion/347、记录落 integration 1434c9364685；新表 2026-12-24-promotion-347-reds.tsv 115 red 与 346 逐行相同（例名变 2 对：删 compile.ssa_lowering/ip.ssa_arm_hands_out_the_value_it_carries、compile.var/var.append_in_body_copies_verdict_is_the_state；增 tools.selfchecks/selfchecks.camel_auto_cleanup、…camel_log_archive；modules.graph/view_node_count_builds xfail→pass）。三数：SPLIT build 45.4 s / test 1058.0 s / total 1103.4 s；CPU 9724/9813 (1963.8 s)；waited 1474 s（load 69.57）；gpu-plans NOT RECORDED（load 96.93/32）。
 - 350：等 1224-27 落点后起，--jobs 16、--publish、pin 新尖、基线 347；报三数与 349 并列；好则定默认（决策者改）。车道读数仍 8。
 - D-148：s3-fuse 未动 C-567 → 改接 C-609；C-603 给下一条交回车道（graph-fuse after C-544）；开发槽满额 14；D-149：C-630 快层瘦身先于 C-609、C-631 C-627 补（300 次 MALLOC_CHECK）、C-627 结论=没有复现、C-554 26 条逐条归属。
+
+### 2026-12-24T21:58 已合 develop 枝清理（提醒 28→上限 20）
+- 删了 74 条已合 origin/develop 的本地 docs-*/lane-* 枝（fsh-dev 保留、在用树上的枝保留）；lane/C-1216-482-operator-select-delete 已删，release-0-3-0 item.toml branches 不再列名（内容在 develop 177ab30b5a）。C-533/C-608 已合 integration 但未入 develop（349 钉在 177ab30b5a），下趟发布后再删。
