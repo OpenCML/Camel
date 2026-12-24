@@ -14,19 +14,9 @@ do = "resident_capture 镜像去留按证据：在 shareHostCaptureReads 改图�
 done = "三组计数证据；0→删净且同组下载数逐例相同；有火→留并有用例；对 348 基 new=0；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-687"
-do = "同读数：compile.stream stream.consumer_own_path.fvm verification 退出 1：fvm_stream_region_opens 期望 1 实测 2；stderr fvm_nodevm_fallbacks=0 fvm_jit_entries=0 fvm_jit_stream_refusals=0。来源待定，先查 fvm 流消费区域打开次数。"
-done = "该例 profile 下 PASS（region opens 为 1，或按规则 29 写明期望依据）；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-690"
 do = "同读数：opt.writings opt.writings.greedy_fusion_reads_no_writing：profile 构建下 `greedy::fuse` 拒 `its library 'greedy' does not compile`（用例其余步骤 PASS）。查 profile 构建（RelWithDebInfo）下 greedy 库为何编不过。"
 done = "该例 profile 下 PASS；greedy 库在 profile 下编译通过（或按规则 29 写明期望依据）；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
-id = "C-1216-686"
-do = "profile 读数（run 20261225_025838_51808_2tqa，尖 89823fe355）：compile.stream stream.consumer_compiled.jit verification 退 1：declined graphs [\"main\",\"count\"]，期望只 decline count。先查 JIT 流消费路径。"
-done = "该例 profile 下 PASS：按现状拒编 main 与 count、编成的是 collect；描述同步写明消费者是 collect 且其循环走“取序列下一元素”运行时辅助；main 能编成另立 C-699。-Changed NEW=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-691"

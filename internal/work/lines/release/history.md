@@ -75,3 +75,7 @@
 - **c2_training_cpu_cuda**：348 二进制绿 / 349+ 红 → 这批带进来的；348 为 3×Mlp+(Mlp,Mlp)，现 downloads 5=1×Mlp+2×f32[...]+2×float，CPU 路径断言失败；**疑因 C-640 `ca95bf37fd2`**（resident_flow.cpp：循环序列携带设备叶，C-640 分支尖，1224-31 批）→ **C-701**（red-tests，lane-fact-layer 排 C-639 之后）；不 gate 350。
 - **C-609 `-Changed`**：1354/1032/15/305，**NEW=1 = `modules.graph node_kinds_match_the_graph`**（C-698 基漂移；C-609 枝基 dd80；单跑复现）；裁 (a)：不改期望，交回注明 NEW=1=C-698、C-698 落点后清。
 - 1224-39 = C-686/687（已起）、1224-40 = C-698（等交回）、1224-41 = C-548；350 只等 C-698。
+## 2026-12-25T04:44+08:00 1224-39 落点（6ffa2cc867）：C-686/C-687 关
+- `6ffa2cc867` = parents `64a435a9de` + `d992b3e9b2`（`Merge lane/C-1216-686-stream-consumer into integration`）；基 `64a435a9deec`；只改 `stream.plan.toml`（`no compile: none of the batch's 1 file(s) is a path the build reads`）；moved-entries 9027→9027；guards 0 above；落点在 origin 已核（`d992b3e9b2` 为尖祖先）。
+- C-686 关（--commit 6ffa2cc867）：main 拒编、编成 collect（runtime helper），FVM region_opens=2；profile 定点 2/2 PASS；`-Changed` NEW=0；规则 29 改 stream.plan.toml 期望与说明（写明 compiled consumer 是 collect、count 被拒），规则 30 无实现变更。C-687 关：pulls 5=内层2+外层3（末次得知结束）、region_opens 2；读数同上。
+- C-681 已派 lane-rule-engine-b（下一条交回）；1224-40 = C-698（等交回），1224-41 = C-548；350 只等 C-698。
