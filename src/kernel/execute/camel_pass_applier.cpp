@@ -66,6 +66,16 @@ class CamelPassApplier final : public GraphIRPass {
           params_(std::move(params)), args_(args) {}
 
     const Function *apply(const Program *program, std::ostream &os) override {
+        return applyImpl(program, nullptr, os);
+    }
+
+    const Function *applyWithFunction(
+        const Program *program, const Function *rootFunction, std::ostream &os) override {
+        return applyImpl(program, rootFunction, os);
+    }
+
+    const Function *
+    applyImpl(const Program *program, const Function *rootFunction, std::ostream &os) {
         (void)os;
         // The graphs this pass builds run on the reference executor, and the standard library's
         // install entry is what registers it. A process without it has nowhere to run them, so the
@@ -87,12 +97,19 @@ class CamelPassApplier final : public GraphIRPass {
             return nullptr;
         }
         std::string problem;
-        // A pass is generic in the function (`(f: F) => F!`): the program is offered to it as its
-        // root function, and the instance for that function's type is the one that runs. The
-        // snapshot stays on this side of the interface.
+        // A pass is generic in the function (`(f: F) => F!`): the function value the pipeline
+        // holds is offered to it, and the instance for that function's type is the one that runs.
+        // Without a function value, the program's root is offered as before. The snapshot stays
+        // on this side of the interface.
         const camel::runtime::GCGraph *root = program->root();
         ASSERT(root != nullptr && root->funcType() != nullptr, "A program has a root function.");
-        camel::core::type::Type *subject = root->funcType();
+        const camel::runtime::GCGraph *subjectGraph =
+            rootFunction != nullptr && rootFunction->graph() != nullptr ? rootFunction->graph()
+                                                                        : root;
+        ASSERT(
+            subjectGraph != nullptr && subjectGraph->funcType() != nullptr,
+            "A pass subject has a function type.");
+        camel::core::type::Type *subject = subjectGraph->funcType();
         camel::core::type::FunctionTypeFactory factory;
         for (const CamelParam &param : params_) {
             factory.addWithArg(
@@ -175,6 +192,11 @@ class CamelPassApplier final : public GraphIRPass {
                     noClosure,
                     camel::core::mm::autoSpace()));
         }
+        // The subject is the function value the pipeline holds, with the captures it was made
+        // with; its closure is given to the pass, not an edit the pass made.
+        if (rootFunction != nullptr) {
+            collectGivenProgram(rootFunction);
+        }
         for (const CamelParam &param : params_) {
             if (param.code != TypeCode::Function || !args_.isFunction(param.name)) {
                 continue;
@@ -239,10 +261,13 @@ class CamelPassApplier final : public GraphIRPass {
                 ASSERT(false, "A pass parameter was checked when the pass was registered.");
             }
         }
-        // The root function of the program: it captures nothing, since the root graph holds the
-        // values of the top level itself.
+        // The function the pipeline hands the pass is the subject it is applied to: the value
+        // itself, with the captures it carries. Without one, the root function of the program is
+        // the subject; it captures nothing, since the root graph holds the top level's values.
         slot_t argument = 0;
-        {
+        if (rootFunction != nullptr) {
+            argument = camel::core::rtdata::toSlot(const_cast<::Function *>(rootFunction));
+        } else {
             camel::core::mm::NoCollectionScope noCollection;
             argument = camel::core::rtdata::toSlot(
                 ::Function::create(

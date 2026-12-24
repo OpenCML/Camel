@@ -4383,6 +4383,7 @@ dcd35cafcfd7ff96 ok test/cases/modules/graph_pass/monomorphic.cml
 1464ca05391514d6 ok test/cases/modules/graph_pass/orderprobe.cml
 e4c4ce9f2ffbc5a1 ok test/cases/modules/graph_pass/over_function.cml
 e81c6f4703ab1178 ok test/cases/modules/graph_pass/params.cml
+732aa9aa6a3b0d52 ok test/cases/modules/graph_pass/pipeline_capture.cml
 ba0c567c6fa335dc ok test/cases/modules/graph_pass/probes.cml
 5eb083713973a9ee ok test/cases/modules/graph_pass/read_edit_read.cml
 5b26035ccf441ea2 ok test/cases/modules/graph_pass/region_target.cml

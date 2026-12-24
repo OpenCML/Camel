@@ -26,6 +26,30 @@ expect_exit = 0
 expect_stdout_exact = "314\n"
 
 [[tests]]
+name = "pass_returning_a_capture_runs_on_fvm"
+desc = "The pass returns a lambda that captures the function value the pipeline handed it. The next pass is the scheduling pass, which runs that value: it prints 1 and then calls the captured function, which prints 42."
+case = "../../../cases/modules/graph_pass/pipeline_capture.cml"
+args = ["${case}", "pipeline_capture::wrap", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n42\n"
+
+[[tests]]
+name = "pass_returning_a_capture_runs_on_nvm"
+desc = "The same captured function value on the node VM: the captures travel with the value the pipeline hands the execution pass, so the lambda prints 1 and the captured function prints 42."
+case = "../../../cases/modules/graph_pass/pipeline_capture.cml"
+args = ["${case}", "pipeline_capture::wrap", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n42\n"
+
+[[tests]]
+name = "pass_returning_a_capture_survives_inline_then_runs"
+desc = "A rewrite pass sits between the pass that returned the captured function value and the execution pass. `std::cxx::inline` rewrites the function's graph; the captures it had when the pipeline handed it on are still the captures it runs with, so the output is still 1 then 42."
+case = "../../../cases/modules/graph_pass/pipeline_capture.cml"
+args = ["${case}", "pipeline_capture::wrap", "std::cxx::inline", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n42\n"
+
+[[tests]]
 name = "pass_over_function_error_stops_the_pipeline"
 desc = "A pass over a function that returns an error value stops the pipeline there, as any pass does."
 kind = "negative"
