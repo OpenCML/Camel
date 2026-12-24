@@ -50,9 +50,10 @@
 // otherwise, with every unmeasured claim named on its own line.
 
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 
 // --- the lexicon ------------------------------------------------------------
@@ -472,7 +473,7 @@ function fixture(root) {
 }
 
 function selfTest() {
-    const root = fixture(fs.mkdtempSync(path.join(os.tmpdir(), 'camel-plan-debt-')))
+    const root = fixture(tempDir('camel-plan-debt-'))
     const expected = [
         ['test/plans/probe.plan.toml', 2, '(no entry)', 'work owed', 'unattributable'],
         ['test/plans/probe.plan.toml', 6, 'probe.green', 'RED TODAY', 'green'],
@@ -513,8 +514,17 @@ function selfTest() {
         bad++
     }
     fs.rmSync(root, { recursive: true, force: true })
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    const failurePathOk = probe.status === 1 && probe.removed
+    if (!failurePathOk) {
+        console.log('selftest: a failing child did not remove its temporary directory')
+        bad++
+    }
     if (bad > 0) return 1
-    console.log(`plan-debt self-test ok: ${result.judged.length} claim(s), 5 verdict(s)`)
+    console.log(
+        `plan-debt self-test ok: ${result.judged.length} claim(s), 5 verdict(s); ` +
+            `a failing child removes its temporary directory: ${failurePathOk}`
+    )
     return 0
 }
 

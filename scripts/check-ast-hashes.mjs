@@ -192,12 +192,20 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from './lib/child-process.mjs'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../test/tools/camel-arg.mjs'
 import { resolveChangedBase, describeChangedBase } from './lib/changed-base.mjs'
 import { AST_HANDOVER, inAstScope } from './lib/reading-scope.mjs'
 
 const NAME = 'check-ast-hashes'
+if (process.argv.includes('--self-test')) {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    const ok = probe.status === 1 && probe.removed
+    console.log(`${NAME} self-test: a failing child removes its temporary directory: ${ok}`)
+    process.exit(ok ? 0 : 1)
+}
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const GOLDEN = 'test/plans/feat/parse/golden/ast_hashes.txt'
 const PROBES = 'test/tools/parsecheck/probes.py'
@@ -671,15 +679,7 @@ const recordedProbes = [...recorded.keys()].filter((each) => each.startsWith(PRO
 
 // --- the readings -----------------------------------------------------------
 // The probes are generated, not committed: `probes.py` writes them and this hashes what it wrote.
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-ast-hashes-'))
-process.on('exit', () => {
-    try {
-        fs.rmSync(work, { recursive: true, force: true })
-    } catch {
-        // A temporary directory this run could not remove is the system's to clean; it decides
-        // nothing about the reading.
-    }
-})
+const work = tempDir('camel-ast-hashes-')
 
 // The probes are read with the whole corpus and not with a diff. They are programs `probes.py`
 // writes, so they move when the parser's decisions move -- never because a `.cml` of the tree was
