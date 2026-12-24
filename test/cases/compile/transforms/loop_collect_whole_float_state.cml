@@ -1,0 +1,42 @@
+/**
+ * A loop with one floating state and a collection, its sequence read at the last entry:
+ * the loop's value is the tuple `(state, collected array)`. The engine and the library both
+ * differentiate it. The library's reversed loop reads its value whole, and in the reversed
+ * half the loop collects nothing: the value is the one state's cotangent, so the whole
+ * cotangent is that member's own and there is no tuple to split.
+ *
+ * `f(w) = last of loop acc = 0.0 for x in [1.0, 2.0, 3.0] do acc + w * x`: the states are
+ * `w`, `3w`, `6w`, so the value at `w = 2` is 12 and the gradient is 6. The central difference
+ * uses h = 1e-6.
+ */
+import { with_grad } from autodiff
+import { grad } from vjp
+
+with <w: float>
+func float_state_collect() => float {
+    let ys = loop acc = 0.0 for x in [1.0, 2.0, 3.0] do acc + w * x
+    return ys->last_or<0.0>
+}
+
+func float_state_collect_plain(w: float) => float {
+    let ys = loop acc = 0.0 for x in [1.0, 2.0, 3.0] do acc + w * x
+    return ys->last_or<0.0>
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let expected = 6.0
+    let v = float_state_collect_plain(2.0)
+    let (_, e) = with_grad(float_state_collect)<2.0>()
+    let l = grad(float_state_collect)<2.0>()
+    let fd = (float_state_collect_plain(2.0 + h) - float_state_collect_plain(2.0 - h)) / (2.0 * h)
+    'loop_collect_float value={} fd={} fd_agrees={}'->format<v, fd, close(fd, expected)>->println
+    'loop_collect_float engine={} engine_agrees={}'->format<e, close(e, expected)>->println
+    'loop_collect_float library={} library_agrees={}'->format<l, close(l, expected)>->println
+}

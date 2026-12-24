@@ -375,3 +375,67 @@ expect_exit = 0
 expect_stdout_exact = "1.2\n1.44\nquiet value=2.07359999999999989 slope=6.91199999999999992\nloud  value=2.07359999999999989 slope=6.91199999999999992\nsame_value=true same_slope=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.collect_whole_float_state"
+desc = "A loop with one floating state and a collection, its sequence read at the last entry. The library's reversed loop reads its value whole, and in the reversed half the loop collects nothing: the whole cotangent is the one state's cotangent. Engine, library and the central difference all answer 6 at w = 2."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_collect_whole_float_state.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["loop_collect_float value=12.0", "fd_agrees=true", "loop_collect_float engine=6.0 engine_agrees=true", "loop_collect_float library=6.0 library_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.collect_whole_int_and_float"
+desc = "A loop carrying an integer counter with no gradient beside a floating state, and a collection: its value is the tuple `(int state, float state, collected array)`. The engine's tape differentiates it and the central difference agrees at 6; the library refuses this shape one step earlier (see collect_whole_int_and_float_library)."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_collect_whole_int_and_float.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["loop_collect_int_float value=15.0", "fd_agrees=true", "loop_collect_int_float engine=6.0 engine_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.collect_whole_int_and_float_library"
+desc = "The library on the loop with an integer counter beside a floating state and a collection: `split` refuses in its forward half -- the loop is on the chain the exit reads and neither half has a value for it -- so the reversed loop never carries a nondifferentiable state beside a collected array."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_collect_whole_int_and_float_library.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_refusal = ["split cause=forward construct=\"a loop\""]
+expect_output_contains = ["loop_collect_int_float_library value=15.0", "transforms: split does not build this function", "this loop is on the chain the exit reads"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.collect_whole_no_state"
+desc = "A loop with no state at all whose body's value is collected. The plain value and the central difference agree at 3; the first step that blocks a gradient is the engine's pullback, refusing the loop's value `(float[],)` as having no gradient channel."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_collect_whole_no_state.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_output_contains = ["loop_collect_only value=6.0", "fd_agrees=true", "depends on a differentiated parameter, but its value of type '(float[],)' has no gradient channel"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.collect_whole_no_state_library"
+desc = "The library on the collect-only loop, read by index: `jvp` refuses the loop that reads the unmade value -- a loop with no state has nothing to carry a tangent -- one step before any transposition, so the reversed loop never has no carried state beside a collected array."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_collect_whole_no_state_library.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_refusal = ["jvp cause=body"]
+expect_output_contains = ["loop_collect_only_index value=46.0", "fd_agrees=true", "jvp cannot differentiate through a loop that reads a value the lift could not make"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

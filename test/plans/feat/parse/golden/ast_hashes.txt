@@ -2733,6 +2733,11 @@ fcf96f6c8fc59fb7 ok test/cases/compile/transforms/log_gradient_both_legs.cml
 b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_the_engine.cml
 6dd20705d7de2e51 ok test/cases/compile/transforms/log_softmax_jvp_on_a_non_uniform_lane.cml
 a53eef9b51535faf ok test/cases/compile/transforms/loop_array_append_gradient.cml
+991d858a0bd1651d ok test/cases/compile/transforms/loop_collect_whole_float_state.cml
+2f936f92e1723948 ok test/cases/compile/transforms/loop_collect_whole_int_and_float.cml
+c622b924aa4849b4 ok test/cases/compile/transforms/loop_collect_whole_int_and_float_library.cml
+ce9ee1b08a292209 ok test/cases/compile/transforms/loop_collect_whole_no_state.cml
+1f8eea943abade57 ok test/cases/compile/transforms/loop_collect_whole_no_state_library.cml
 b22ff67fa2e1832e ok test/cases/compile/transforms/loop_for_while_gradient.cml
 8b2634f1c383b7e0 ok test/cases/compile/transforms/loop_struct_weight_gradient.cml
 aaa3dffa9e629fca ok test/cases/compile/transforms/loop_terminal_ending.cml
