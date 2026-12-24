@@ -48,11 +48,18 @@ if (!fs.existsSync(installcheck)) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-plain-entry-'))
 
-const GENERIC_ENTRY = `// A .cmo built outside this tree: the generic entry, and nothing of the tree's own headers.
-extern "C" int camel_module_abi_version(void) { return 5; }
-extern "C" void *camel_module_create(void *) { return nullptr; }
+// A Windows DLL exports only what it marks, and the loader finds the entries by exported name.
+const EXPORT = `#ifdef _WIN32
+#define CAMEL_TEST_EXPORT __declspec(dllexport)
+#else
+#define CAMEL_TEST_EXPORT
+#endif
 `
-const NO_ENTRY = `extern "C" int camel_module_abi_version(void) { return 5; }
+const GENERIC_ENTRY = `// A .cmo built outside this tree: the generic entry, and nothing of the tree's own headers.
+${EXPORT}extern "C" CAMEL_TEST_EXPORT int camel_module_abi_version(void) { return 5; }
+extern "C" CAMEL_TEST_EXPORT void *camel_module_create(void *) { return nullptr; }
+`
+const NO_ENTRY = `${EXPORT}extern "C" CAMEL_TEST_EXPORT int camel_module_abi_version(void) { return 5; }
 `
 
 const candidates =
