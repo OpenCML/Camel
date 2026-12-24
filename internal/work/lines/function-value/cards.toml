@@ -48,5 +48,10 @@ done = "最小例被拒则记明哪处拦的并关卡；未被拒则按来源分
 
 [[card]]
 id = "C-1216-672"
-do = "C-557（9785a4d1fc）后 modules.tiles gpu_scope.macro_of_a_function_the_run_chooses 期望 scope step、实际 step<<m: M> () => float pure>：instantiateGeneric 拼类型名时回调的资源绑定落 bound->toString()；改成同流一支只写子句（step<pure>），bindingsText/实例键不变。"
+do = "C-557 后 modules.tiles gpu_scope.macro_of_a_function_the_run_chooses 期望 scope step、实际 step<<m: M> () => float pure>：instantiateGeneric 拼类型名时回调资源绑定落 bound->toString()；改成同流一支只写子句，实例键不变。"
 done = "该例四后端转绿；期望按规则 29 改为 scope 'step<pure>'；别处整函数类型实例名一并搜改；对 347 NEW=0。"
+
+[[card]]
+id = "C-1216-673"
+do = "遍返回的函数非根时 holdClosureOf 建下一 Program，只交 Program、函数值的捕获没带过去。先跑：遍收 f、返回 func () => int sync { println(1); f() }（捕获 f），分别后接 std::fvm、std::nvm；再接 std::inline 一例。崩或结果不对就修：流水线拿函数值本身（连同捕获）到执行遍，不把捕获改成常量。"
+done = "三例（fvm/nvm/inline 后接）不崩且结果对；修法=传函数值连同捕获（不常量塞图）；读数对 347 NEW=0；规则 29/30。"
