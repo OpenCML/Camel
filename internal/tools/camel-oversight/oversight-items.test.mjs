@@ -272,9 +272,12 @@ const rule = (id) => RULES.find((r) => r.id === id)
         return run.stdout.trim()
     }
     g(['init', '--quiet', '--initial-branch=integration'])
-    for (const file of ['scripts/lib/reading-scope.mjs', 'scripts/common.js']) {
-        fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
-        fs.copyFileSync(path.resolve(here, '../../..', file), path.join(repo, file))
+    // The whole of the scripts, as the pushed line has them: which of them are needed is the reading's to find.
+    for (const dir of ['scripts', 'scripts/lib']) {
+        fs.mkdirSync(path.join(repo, dir), { recursive: true })
+        for (const name of fs.readdirSync(path.resolve(here, '../../..', dir)).filter((one) => /\.m?js$/.test(one))) {
+            fs.copyFileSync(path.resolve(here, '../../..', dir, name), path.join(repo, dir, name))
+        }
     }
     fs.writeFileSync(path.join(repo, 'scripts', 'generated-files.json'), '{"generated":[]}\n')
     g(['add', '-A'])

@@ -381,10 +381,13 @@ export function haltedLines(lines, hands, refs, busy, memo, now) {
     const count = handsByLine(lines, hands)
     const halted = new Map()
     const next = {}
-    for (const line of lines) next[line.id] = { waiting: line.pause ? [] : cardStates(lines, line, refs, hands).filter((one) => one.state === '没人做').map((one) => one.card.id) }
+    const states = new Map(lines.map((line) => [line.id, cardStates(lines, line, refs, hands)]))
+    for (const line of lines) next[line.id] = { waiting: line.pause ? [] : states.get(line.id).filter((one) => one.state === '没人做').map((one) => one.card.id) }
     for (const line of lines.filter((one) => one.kind === 'standing')) {
         const had = memo[line.id] ?? {}
-        const short = count.get(line.id) < line.seats
+        // An empty seat no lane could fill is not a stop: every card left waits for another one.
+        const blocked = next[line.id].waiting.length === 0 && states.get(line.id).some((one) => one.state === '等前面的')
+        const short = count.get(line.id) < line.seats && !blocked
         const cards = hands.filter((row) => findCard(lines, row.card)?.line.id === line.id).map((row) => row.card).sort().join(' ')
         next[line.id] = { ...next[line.id], shortSince: short ? (had.shortSince ?? now) : null, cards, cardsSince: had.cards === cards ? had.cardsSince : now }
         const commits = [...refs.open.map((one) => [one.name, one.at]), ...refs.landed].filter(([name]) => lineOf(name) === line.id).map(([, at]) => at)
