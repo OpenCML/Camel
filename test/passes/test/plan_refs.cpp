@@ -127,10 +127,8 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             const bool incoming        = plan.isIncomingRefFormal(ref);
             const bool external =
                 ref < plan.refExternalAt.size() && plan.refExternalAt[ref] != 0;
-            if ((i < plan.refProducedAt.size() &&
-                 (plan.refProducedAt[i] != 0 ||
-                  (i < plan.refTakesAt.size() && plan.refTakesAt[i] != 0))) ||
-                incoming || external) {
+            if ((i < plan.refProducedAt.size() && plan.refProducedAt[i] != 0) || incoming ||
+                external) {
                 const GCNode *node = graph->node(ref);
                 os << "PLAN_REFS " << name << " at " << i << " value " << ref << " kind "
                    << (node == nullptr ? std::string_view("NONE")

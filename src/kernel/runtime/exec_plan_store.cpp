@@ -261,7 +261,7 @@ namespace camel::core::context {
 
 /// The slots a frame still holds when it leaves before the plan's last-use rows ran. The plan names
 /// them (`frameHeldSlots`), says whether each slot's own reference is the producing reference
-/// (`frameHeldBase`) or one the plan took at a further holder, and how many prefetched copies the
+/// (`frameHeldBase`) or a copy another owner holds, and how many prefetched copies the
 /// frame's leave-unreturned-copy tail still counts for that slot. The number of references to give
 /// back is `base + copies`: a frame that reached its own normal end and keeps the value leaves one
 /// transferred reference and gives back the rest (`base + copies - 1`); a fault or an abandoned

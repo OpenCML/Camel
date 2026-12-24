@@ -58,15 +58,16 @@ verify_script = '''
   const main = summaries.find(l => l.startsWith('PLAN_REFS main '))
   assert(main !== undefined, 'the main graph is read: ' + summaries.join(' | '))
   // The reading this entry pins. The count reaches every traced value, so the array `main`
-  // builds and the loop that builds it are values of the table too: nine values, four reads that
-  // take a hold of their own (`copies`), thirteen references back at their values' own last uses,
-  // and nothing kept -- the program's result is a constant. The two loop-state constructions each
-  // make a value of their own and are counted once as produced; they are not further holders of
-  // their template. The array holds its fields with its own count, so the references the fields
+  // builds and the loop that builds it are values of the table too: eleven values, one read that
+  // takes a hold of its own (`copies`), twelve references back at their values' own last uses,
+  // and nothing kept -- the program's result is a constant. Every operator result is a value of
+  // its own, so the two loop-state constructions are counted once as produced, not as further
+  // holders of their template, and an operator answer that an operand already carries is produced
+  // by its node. The array holds its fields with its own count, so the references the fields
   // carried come back with it and there are no rows deferred to its death. A change to the rule,
   // to the walk, or to how many times a value is read moves one of these numbers.
-  assert(/ produced 9 copies 4 give-backs 13 kept 0 handoffs 0 incoming 0 /.test(main),
-    'the main graph counts nine values, four reads take a hold, thirteen references come back ' +
+  assert(/ produced 11 copies 1 give-backs 12 kept 0 handoffs 0 incoming 0 /.test(main),
+    'the main graph counts eleven values, one read takes a hold, twelve references come back ' +
       'at their last uses, and none is handed on: ' + main)
   const rootLine = summaries.find(l => l.startsWith('PLAN_REFS __root__ '))
   assert(rootLine !== undefined &&
@@ -100,9 +101,12 @@ verify_script = '''
   // more references than the one it is born with, and one of those three reads is the closure
   // capture. A capture is a use at the BIND that builds the closure, and the closure holds its own
   // count on what it carries: the producer's reference comes back there and the closure keeps the
-  // value live. Eleven values, four copies, fifteen references back at their last uses, nothing kept.
-  assert(/ produced 11 copies 4 give-backs 15 kept 0 handoffs 0 incoming 0 /.test(main),
-    'the main graph counts eleven values, four of them read more than once: ' + main)
+  // value live. Eleven values, two copies, thirteen references back at their last uses, nothing kept.
+  // Only the value read more than once takes copies; the capture and the later reads borrow their
+  // reference until the last use.
+  assert(/ produced 11 copies 2 give-backs 13 kept 0 handoffs 0 incoming 0 /.test(main),
+    'the main graph counts eleven values, two copies for the value read three times, thirteen ' +
+      'references come back at their last uses: ' + main)
   // One of the box's references comes back at the BIND that captures it; the closure holds its own
   // count, and the later reads give their own references back.
   const bindAt = Number(refs.find(l => / value \d+ kind BIND /.test(l))?.match(/ at (\d+) /)?.[1])

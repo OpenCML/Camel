@@ -1478,12 +1478,11 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
 /// Declared here because planStorageReuse runs the walk and both of its tables are filled from it.
 struct ValueUses {
     std::vector<std::vector<gc_node_ref_t>> carried; // by node ref
-    /// By node ref: the values read out of a container by this node
-    /// (`takesTheReferenceForItsValue`) and the carriers that pass them on. A further holder's uses
-    /// are not the reader of the read node alone: a GATE or a merge hands the slot on, and the hold
-    /// comes back at the last reader the chain reaches, not at the first carrier. The read node's
-    /// own value is not one of `carried`: it is not the operand's value, so it travels in this
-    /// second column beside it.
+    /// By node ref: values a read's answer is carried through by the carriers that pass them on.
+    /// A carrier's uses are not the reader of the read node alone: a GATE or a merge hands the slot
+    /// on, and the hold comes back at the last reader the chain reaches, not at the first carrier.
+    /// The read node's own value is not one of `carried`: it is not the operand's value, so it
+    /// travels in this second column beside it.
     std::vector<std::vector<gc_node_ref_t>> further; // by node ref
     std::vector<std::vector<uint32_t>> usesAt;       // by node ref, topo positions
     std::vector<uint8_t> keptByProgram;              // by node ref
@@ -2213,51 +2212,11 @@ void planStorageReuse(
 }
 
 /// A node that only carries a value on: a merge hands on the value of the arm that ran, a GATE
-/// passes its input through, a port hands on what it was given (an exit port, its input's value),
-/// and an operator whose result is a value an operand already holds -- `:enum/field` hands on the
-/// field it read out of the variant -- hands on that operand's value. It produces nothing of its
-/// own, so a reference to what it "holds" is a reference to the value behind it.
-///
-/// The three graph kinds are the fact themselves (a program cannot name a merge, a GATE or a port),
-/// and the operator is asked for its declaration (`OperatorTable::handsOnOperandValue`):
-/// one list of the names, not a second one beside the operator table's, so the two cannot say
-/// different things.
-///
-/// `:enum/field` declares it because of what the operator does with the field: `__enum_field__`
-/// returns the slot the variant holds (src/kernel/builtin/operators/enum.cpp) and takes no
-/// reference for it. Read as a producer, its result looked like a value born with a reference of
-/// its own, so the plan released the value where it was read and again where the enum died -- one
-/// release too many for a handle read out of a variant and used afterwards (a `Ref` a
-/// defunctionalized closure carried, read after the call through the value).
-///
-/// `:op/idx_arr`'s element read declares it because what it answers is the slot the array holds
-/// (`Array::getSlot`, src/kernel/builtin/operators/struct.cpp#__index_arr__) and not a value of its
-/// own: the *uses* of what it hands on are the array's, so an element read is not where the box's
-/// reference from the array comes back. That is all this predicate says. Read as a producer,
-/// `xs[0]` looked like a value born with a reference of its own, and the plan gave that reference
-/// back at the element's last use: the box was released while the array still held it (and while
-/// the box was still read later), so `state::set(xs[0], 5)` wrote through a released handle and
-/// `state::get` on either name answered "the value is not a reference".
-///
-/// The other half is not this predicate's: the read hands on a counted value, so the value it hands
-/// on is a further holder of the box and the plan takes a reference for it at the read
-/// (`takesTheReferenceForItsValue`).
-/// Carrying and holding are two answers: which value a use belongs to,
-/// and how many references the box has.
-///
-/// A row of a higher-rank array is NOT one of these, and its declaration says so
-/// (`handsOnOnlyOutsideArrays`): `xs[i]` on a value with more than one dimension makes a value of
-/// its own (a view that shares the block, or a copy for an array of references), so the plan counts
-/// it as a producer's, as it counts any operator's output.
+/// passes its input through, and a port hands on what it was given (an exit port, its input's
+/// value). It produces nothing of its own, so a reference to what it "holds" is a reference to the
+/// value behind it. The three graph kinds are the fact themselves: a program cannot name a merge,
+/// a GATE or a port. Every operator's answer is a value of its own, so no operator is a carrier.
 bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
-    // The three carriers a graph is built with, not operators: a merge hands on the arm's value, a
-    // GATE passes its input through and a port hands on what it was given. Their node kind is the
-    // fact -- there is no operator record for one, because a program cannot name one.
-    //
-    // The view folds a merge into the kind of the PICK it merges (`graph_view.h`: one kind for a
-    // branch and its merge point) and answers "not a node of this graph" for it, because a
-    // merge point takes no place of the numbering's own. So the two are told apart by
-    // `isBranchValue`: the node that carries the branch's value hands one on.
     const ViewKind kind = graph.kindOf(at);
     if (kind == ViewKind::Gate || kind == ViewKind::Port) {
         return true;
@@ -2265,40 +2224,7 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     if (kind == ViewKind::Pick) {
         return graph.isBranchValue(at);
     }
-    if (kind != ViewKind::Oper) {
-        return false;
-    }
-    // `isOperRecord` is "an OPER node whose payload names one": a CAST, a COPY, a construction and
-    // an ACCS carry the kind and name none, which is what "no body" said before this read moved.
-    if (!graph.isOperRecord(at)) {
-        return false;
-    }
-    // The same fact for an operator: it is the operator's own declaration, not a list of names
-    // here, so the two cannot say different things (OperatorTable::handsOnOperandValue).
-    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-    const std::string_view uri              = table.uri(graph.operatorOf(at));
-    if (!table.handsOnOperandValue(uri)) {
-        return false;
-    }
-    if (!table.handsOnOnlyOutsideArrays(uri)) {
-        return true;
-    }
-    // A row of a higher-rank value is a value of its own (a view that shares the block, or a copy
-    // for an array of references), and the declaration says so: the hand-on is of an element.
-    const camel::core::type::Type *type = graph.typeOf(at);
-    return type != nullptr && type->code() != camel::core::type::TypeCode::Array;
-}
-
-/// Whether the operator at `at` answers a field or element its operand holds instead of the
-/// operand value itself. Such a read makes a value with its own counted slot while its uses still
-/// belong to the operand; the plan marks the read result kept at the graph's tail, not the operand.
-bool readsAPartOfOperand(const GCGraph &graph, gc_node_ref_t at) {
-    const View &view = graph.view();
-    if (view.kindOf(at) != camel::graph::NodeKind::Oper || !view.isOperRecord(at)) {
-        return false;
-    }
-    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-    return table.handsOnOperandValue(table.uri(view.operatorOf(at)));
+    return false;
 }
 
 /// The data predecessors of `at` whose values it reads **as values**: all of them. A region's exit
@@ -2350,12 +2276,6 @@ void markTailKeptValues(
             continue;
         }
         walked[at] = 1;
-        if (readsAPartOfOperand(graph, at)) {
-            if (valueIsCounted(graph.view(), at)) {
-                kept[at] = 1;
-            }
-            continue;
-        }
         const bool branch = at == tailValue ? tailIsBranch : graph.view().isBranchValue(at);
         if (branch) {
             for (const gc_node_ref_t arm : graph.view().armResultsOf(at)) {
@@ -2512,13 +2432,6 @@ void planValueUses(
             carried[at] = carried[*place];
             further[at] = further[*place];
             incomingCarried[at] = incomingCarried[*place];
-            // The read that hands the caller's place back is still a read: the plan takes a
-            // reference for what it answers (`takesTheReferenceForItsValue`), and the reads of the
-            // part are the uses of that reference. Without this the reads belong to the place
-            // alone and the reference the read took has no use to come back at.
-            if (readsAPartOfOperand(graph, at) && valueIsCounted(graph.view(), at)) {
-                further[at].push_back(at);
-            }
             continue;
         }
         if (!forwardsItsValue(graph.view(), at)) {
@@ -2542,14 +2455,6 @@ void planValueUses(
                     incomingCarried[at].push_back(value);
                 }
             }
-        }
-        // A read of a member or an element answers a value the operand's container holds, and the
-        // operator takes no reference for it: the value is a further holder the plan took a
-        // reference for at this node. It is handed on by the carriers above (a GATE or a merge
-        // forwards the slot without reading it), so it travels beside the operand's value until a
-        // reader that is not a carrier consumes it.
-        if (readsAPartOfOperand(graph, at) && valueIsCounted(graph.view(), at)) {
-            further[at].push_back(at);
         }
     }
 
@@ -2896,103 +2801,6 @@ std::optional<uint32_t> loopRepeatingOver(const ExecPlan &plan, size_t produced,
     return exit;
 }
 
-/// Whether the value the node makes is a *further holder* of an object an operand already holds:
-/// the node answers a value it was given, and the operator takes no reference for it. The count is
-/// the number of holders (design principles 10.5), so such a value has a reference of its own, and
-/// the plan is where it is taken -- the operator does not take it.
-///
-/// An element read of
-/// a counted value is a further holder, so the plan retains there and the run-time skip is gone.
-/// Read out of an array, a counted element is one holder (the array holds it) plus one (the value
-/// the read hands on), so the plan takes a hold at the read and gives it back where that value is
-/// last read.
-///
-/// Two facts answer it, and they are declarations the tree already has:
-///
-///   * what the operator says it hands on (`OperatorTable::handsOnOperandValue`): `:op/idx_arr`
-///     answers the slot the array holds and `:enum/field` the slot the variant holds, and neither
-///     takes a reference for it. `carried` still names what the *uses* belong to -- the array, or
-///     the variant -- so what this adds is the holder, not a second reading of who carries what.
-///   * a counted result with a counted operand of the very same type: the node may answer the value
-///     it was given, and the operator takes no reference for it either. `fold` is the shape -- it
-///     answers its accumulator, so a `state::Ref` as its `initial` makes the node's value the
-///     initial's box -- and it is the case the run-time skip was written for: without a hold here,
-///     the hold the initial's own row gives back at the operator's position released the box while
-///     the node's value still named it (`ref.fold_takes_its_initial` answered "the value is not a
-///     reference"). No operator can declare this one statically: whether the fold answers its
-///     accumulator is its element function's answer, and the plan does not read that. The type
-///     has to be the operand's own type and not only a type of its code: two tagged values, two
-///     enums of different declarations and two module types share a code, and an operator taking
-///     one and answering the other makes a value of its own (a rewrite's `F!` result with a `T?`
-///     argument is a new box), which the rule must not hold twice.
-///
-/// Two operators of the same-type shape are not further holders, and the declarations already say
-/// so: an operator whose result is a value it makes (`freshResult`, `:struct/copy_arr`; and
-/// `makesItsValue`, the operator that builds a value of the same type from its operands -- a string
-/// joined, an array concatenated, a variant made, a table put into) holds its own reference to a
-/// value of its own; and an *update* the plan copies (`set_index`,
-/// `append_arr`, `sort_l` -- the copying form) makes a new value with its own reference, while the
-/// two forms that reuse storage switch to the in-place form, which answers the value it was given
-/// and takes no reference for it. The copying form is the plan's answer (`storageReuseAt`), so
-/// that half is applied where the answer is known (`planRefRows`): read here as a further holder,
-/// the result of a copy counted twice, `Array::writableInPlace` asked the array for a count that
-/// was never one (`count() != 1`) and every write after a write copied again
-/// (`path_assigned.allocs` read `1 2 1` for the three windows, and a second name of an array
-/// leaked the old copy).
-bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {
-    const GCNode *node = graph.node(at);
-    if (node == nullptr || graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
-        return false;
-    }
-    const camel::core::type::Type *type = node->dataType();
-    if (!isCountedType(type)) {
-        return false;
-    }
-    // A construction and a copy state that they make a value of their own from their operands
-    // (`camel/core/oper_shape.h`): the template of a fill and the input of a copy of the value's
-    // own type are read to make the new value, not handed on as the value. The same-type operand
-    // rule below is for an operator whose answer may be the operand it was given; it does not
-    // describe either of these and would hold a second reference to a value that is new.
-    const camel::ops::OperShape shape = camel::execute::shapeOfOperation(graph, at);
-    if (shape == camel::ops::OperShape::Construction || shape == camel::ops::OperShape::Clone) {
-        return false;
-    }
-    const auto *body = graph.nodeBodyAs<GCOperBody>(at);
-    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-    if (body != nullptr && table.handsOnOperandValue(body->uri())) {
-        return true;
-    }
-    // An operator whose result is a value it makes for its holder -- `freshResult` says so
-    // (`:struct/copy_arr`, the private copy a name leaves with) -- holds a reference of its own to
-    // that value: the reference is the operator's, not one an operand's value already had. A copy
-    // is not a further holder of what it was made from.
-    if (body != nullptr && table.freshResult(body->uri())) {
-        return false;
-    }
-    // The operator that makes a value of the same type as an operand it reads -- a string
-    // concatenated or joined, an array concatenated, a variant built from its fields, a table a
-    // key is put into -- is the other answer to the same question and is declared as that with
-    // the operator (`makesItsValue`). Read as a further holder, such a node would take a second
-    // reference to the value it makes, and nothing gives it back.
-    if (body != nullptr && table.makesItsValue(body->uri())) {
-        return false;
-    }
-    for (const camel::execute::ExecutionPredecessor &predecessor :
-         camel::execute::executionPredecessorsOf(graph, at)) {
-        if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data) {
-            continue;
-        }
-        const GCNode *operand = graph.node(predecessor.node);
-        camel::core::type::Type *operandType = operand != nullptr ? operand->dataType() : nullptr;
-        if (operandType != nullptr &&
-            (operandType == type ||
-             (operandType->code() == type->code() && type->equals(operandType)))) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /// Whether the count applies to the value the node makes: its type is one the count owns
 /// (`isCountedType`). The plan lays the rows of such a value out where a back end runs them; every
 /// other value's rows keep the position the last-use column gives them, because no back end can
@@ -3019,8 +2827,28 @@ void planRefRows(
     const auto &keptByProgram = uses.keptByProgram;
     plan.refHoldsAt.assign(count, 0);
     plan.refProducedAt.assign(count, 0);
-    plan.refTakesAt.assign(count, 0);
     plan.refKeptAt.assign(count, 0);
+    plan.refTransfersOperandAt.assign(count, 0);
+    {
+        const auto &operatorTable = camel::core::OperatorTable::instance();
+        for (size_t idx = 0; idx < count && idx < plan.storageReuseAt.size(); ++idx) {
+            const GCNode *node = graph.node(plan.topo[idx]);
+            if (node == nullptr ||
+                graph.view().kindOf(plan.topo[idx]) != camel::graph::NodeKind::Oper) {
+                continue;
+            }
+            const auto *body = graph.nodeBodyAs<GCOperBody>(plan.topo[idx]);
+            if (body == nullptr) {
+                continue;
+            }
+            const camel::runtime::StorageReuse reuse = plan.storageReuseAt[idx];
+            if (reuse == camel::runtime::StorageReuse::Input ||
+                reuse == camel::runtime::StorageReuse::ByArrayCount ||
+                operatorTable.reusesOperand(body->uri())) {
+                plan.refTransfersOperandAt[idx] = 1;
+            }
+        }
+    }
     // Appended in topo order by the walk below, so the list is sorted and unique. With no
     // incoming reference formal it stays empty: `applyRefIncomingFormals` walks it at a call, and
     // a graph with no such formal walks nothing instead of a column as long as its node table.
@@ -3075,22 +2903,10 @@ void planRefRows(
             continue; // a capture port: its rows are the call-site retain+handoff ones, below
         }
         // The values the table carries: `{its own}` for a producer, the union of its inputs for a
-        // carrier (a merge, a GATE, a port, `:enum/field`, `:op/idx_arr`). A carrier's own value
-        // can still be a counted handle that is a further holder of what it handed on
-        // (`takesTheReferenceForItsValue`): `carried` says whose *uses* these are, and that is the
-        // array for an element read, but the read holds the box too and the plan is where that
-        // reference is taken. So such a value has rows of its own, laid the same way a producer's
-        // are and with one hold more: its own, which its operator did not take. A formal port is
-        // not made here: it arrives with the call, and the plan's incoming base is the reference
-        // the caller transferred.
+        // carrier (a merge, a GATE or a port). A formal port is not made here: it arrives with the
+        // call, and the plan's incoming base is the reference the caller transferred.
         const bool made    = !carried[value].empty() && carried[value].front() == value;
-        // An update the plan copies makes a value of its own: its copy is born with a reference of
-        // its own, so the node is not a further holder of the value it was given. An update the
-        // plan runs in place answers that value and takes no reference for it, so there the hold
-        // is the plan's, as `takesTheReferenceForItsValue` says.
-        const bool takesIt = takesTheReferenceForItsValue(graph, value) &&
-                             plan.storageReuseAt[idx] != StorageReuse::Copy;
-        if (!made && !takesIt && !incomingFormal) {
+        if (!made && !incomingFormal) {
             continue; // a forwarder, a port, a constant, or a value nothing counts
         }
         const bool counted = valueIsCounted(graph.view(), value);
@@ -3098,19 +2914,15 @@ void planRefRows(
             continue; // a formal whose type carries no count has no base or rows to plan
         }
         const bool produced = made && !incomingFormal;
-        // The uses of the value, from the same walk that filled `usesAt`: a further holder's value
-        // is carried by the read's carriers beside the operand, so its uses are the readers the
-        // chain reaches and not only the first carrier that takes the read's slot.
         const std::vector<uint32_t> &usePositions = usesAt[value];
         const uint32_t useCount                   = static_cast<uint32_t>(usePositions.size());
         const bool kept                           = keptByProgram[value] != 0;
         // Ordinary straight-line values: every use is a borrow. The one reference is the base in
         // this value's slot; a use that stores the value in another holder takes its own reference
-        // at the operator (`takesTheReferenceForItsValue` for a container, a call's handoff for a
-        // formal), and only a call handoff or the last use needs a row. A value that crosses a
-        // loop, branch, join or fork keeps the round-aware rows below until those rows are
-        // rewritten with the loop and stream holders. A Bind use is a slot that owns its value, not
-        // a borrow.
+        // at the operator, and only a call handoff or the last use needs a row. A value that
+        // crosses a loop, branch, join or fork keeps the round-aware rows below until those rows
+        // are rewritten with the loop and stream holders. A Bind use is a slot that owns its value,
+        // not a borrow.
         auto positionIsStructured = [&plan](uint32_t position) noexcept {
             for (const ExecLoop &loop : plan.loops) {
                 if (position >= loop.begin && position <= loop.position) {
@@ -3129,8 +2941,8 @@ void planRefRows(
             }
             return false;
         };
-        bool borrowReads         = (produced || incomingFormal) && !takesIt &&
-                                   !positionIsStructured(static_cast<uint32_t>(idx));
+        bool borrowReads =
+            (produced || incomingFormal) && !positionIsStructured(static_cast<uint32_t>(idx));
         uint32_t lastUsePosition = 0;
         for (const uint32_t position : usePositions) {
             if (!borrowReads) {
@@ -3260,8 +3072,7 @@ void planRefRows(
             ++held;
         }
         // Mark the one row that clears the slot and returns the base. A value the graph keeps
-        // leaves its reference in the slot for the caller; none of its rows may clear it. A further
-        // holder has no producing base, so its terminal row clears the slot but gives back a copy.
+        // leaves its reference in the slot for the caller; none of its rows may clear it.
         if (baseMode == BaseMode::Give) {
             if (lastGiveAt != SIZE_MAX) {
                 rows[lastGiveAt][lastGiveIndex].releasesSlot = true;
@@ -3275,12 +3086,10 @@ void planRefRows(
         // The holds the plan takes, beyond the reference a value is born with: one for each
         // reference it gives back or hands off, less that own reference, and one more when the
         // graph keeps it. Every row is written now -- there is no position that cannot take one --
-        // and a loop's exits are counted one each because each of them gives one back. A further
-        // holder adds one: the hold the operator did not take is the plan's, and it is what makes
-        // the read safe. A repeated handoff takes its copies at the calls (one per round), so the
-        // producer's prefetch leaves those out.
-        const uint32_t copies =
-            static_cast<uint32_t>(held + (kept ? 1u : 0u) + (takesIt ? 1u : 0u)) - 1u;
+        // and a loop's exits are counted one each because each of them gives one back. A repeated
+        // handoff takes its copies at the calls (one per round), so the producer's prefetch leaves
+        // those out.
+        const uint32_t copies = static_cast<uint32_t>(held + (kept ? 1u : 0u)) - 1u;
         ASSERT(copies >= perRound, "A repeated handoff takes more copies than the value holds.");
         const uint32_t prefetch = copies - perRound;
         if (prefetch != 0) {
@@ -3293,14 +3102,10 @@ void planRefRows(
             plan.refHoldsAt[position] += 1;
         }
         heldAtStart[value] = (produced || incomingFormal ? 1u : 0u) + prefetch;
-        // A further holder's value is not born with a reference the operator took: the plan takes
-        // it, at this node's position, and `refTakesAt` is that answer (`refProducedAt` keeps the
-        // one it means -- a value made with a reference of its own -- and `rowsOfValueAreExecuted`
-        // admits both, because both have rows that run). A formal's base is the incoming reference
-        // the caller transferred; it is not produced here.
-        if (takesIt) {
-            plan.refTakesAt[idx] = 1;
-        } else if (produced) {
+        // A formal's base is the incoming reference the caller transferred; it is not produced
+        // here. Every other counted value the plan names is born with a reference of its own: an
+        // operator's result is owned, and a call's result is handed back by the callee's frame.
+        if (produced) {
             plan.refProducedAt[idx] = 1;
         }
         if (incomingFormal) {
@@ -3390,9 +3195,8 @@ void planRefRows(
     // produces, or whose value has no slot, is dropped here: it could never have fired at run time.
     plan.refActionOffsets.assign(count + 1, 0);
     plan.refActions.clear();
-    // One answer to "does this value bring the slot's own reference, or only copies of one the plan
-    // took at a further holder": a produced value's last give-back returns that base reference and
-    // every other give-back returns a copy; a further holder's every give-back returns a copy.
+    // One answer to "does this value bring the slot's own reference": a produced value's last
+    // give-back returns that base reference and every other give-back returns a copy.
     const auto valueIsProduced = [&plan](gc_node_ref_t value) {
         const size_t position =
             value < plan.topoIndexByRef.size() ? plan.topoIndexByRef[value] : ExecPlan::kNotInPlan;
@@ -3440,10 +3244,10 @@ void planRefRows(
         plan.refActionOffsets[idx + 1] = static_cast<uint32_t>(plan.refActions.size());
     }
 
-    // The slots a frame holds a reference in: the value this graph makes (or the further holder the
-    // plan takes), its slot, the reference the plan hands back at its last use, and whether that
-    // reference is the value's producing reference (`frameHeldBase`) or one taken at a further
-    // holder. A frame that leaves before that row runs -- a fault, an abandoned activation -- gives
+    // The slots a frame holds a reference in: the value this graph makes, its slot, the reference
+    // the plan hands back at its last use, and whether that reference is the value's producing
+    // reference (`frameHeldBase`). A frame that leaves before that row runs -- a fault, an
+    // abandoned activation -- gives
     // these back together with the copies its count tail still holds; the slots the plan has
     // already released are empty and are skipped. A value the plan keeps for the program is
     // recorded beside its slot: an activation that ends normally leaves one reference for the
@@ -3454,7 +3258,7 @@ void planRefRows(
     for (size_t idx = 0; idx < count; ++idx) {
         const gc_node_ref_t value = plan.topo[idx];
         const bool incoming       = value < nodeCount && plan.isIncomingRefFormal(value);
-        if (plan.refProducedAt[idx] == 0 && plan.refTakesAt[idx] == 0 && !incoming) {
+        if (plan.refProducedAt[idx] == 0 && !incoming) {
             continue;
         }
         if (value >= nodeCount || !rowsOfValueAreExecuted(plan, value)) {
@@ -3640,10 +3444,9 @@ void planRefRows(
                     }
                     addAction(value, heldIt->second, true);
                 }
-                // Whether the chosen arm answers this value: a carrier answers what it carries and
-                // a read answers what it read, so a formal a read took its value from is not
-                // answered by the read. A value the chosen arm answers is kept where it is; every
-                // other value of the branch's arms is released at the head.
+                // Whether the chosen arm answers this value: a carrier answers what it carries.
+                // A value the chosen arm answers is kept where it is; every other value of the
+                // branch's arms is released at the head.
                 const auto chosenAnswers = [&](gc_node_ref_t value) {
                     if (chosen >= armResults.size()) {
                         return false;
@@ -3652,7 +3455,7 @@ void planRefRows(
                     if (result == value) {
                         return true;
                     }
-                    if (result >= nodeCount || readsAPartOfOperand(graph, result)) {
+                    if (result >= nodeCount) {
                         return false;
                     }
                     for (const gc_node_ref_t calledValue : carried[result]) {
@@ -3891,11 +3694,8 @@ namespace {
 /// box a call made were in the table, the balance read them, `found` counted the box, and no back
 /// end ever applied them.
 ///
-/// Two columns answer it and they are the two ways a value comes into this table: `refProducedAt`,
-/// a value made with a reference of its own, and `refTakesAt`, a value that is a further holder of
-/// an object an operand already holds and whose reference the plan takes. Both have rows; asking
-/// only the first would leave a further holder's hold and its give-back in the table and no back
-/// end applying them, which is the same leak from the other side.
+/// One column answers it: `refProducedAt`, a value made with a reference of its own. Every counted
+/// value an operator or a call answers is one of these.
 bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept {
     if (plan.graph == nullptr) {
         return false;
@@ -3915,7 +3715,7 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept 
     if (position == ExecPlan::kNotInPlan || position >= plan.refProducedAt.size()) {
         return false;
     }
-    return plan.refProducedAt[position] != 0 || plan.refTakesAt[position] != 0;
+    return plan.refProducedAt[position] != 0;
 }
 
 /// Whether a fork group's chains share the value: it is handed to more than one of them at once.
@@ -3929,8 +3729,8 @@ bool valueIsForkShared(const ExecPlan &plan, gc_node_ref_t value) noexcept {
 }
 
 /// Whether this frame owns the value's base reference (the producing node made it or it is an
-/// incoming formal). A further holder has no base in this frame, so its terminal row still returns
-/// a copy and clears the slot.
+/// incoming formal). A value without a base in this frame still returns a copy and clears the
+/// slot.
 bool valueOwnsBase(const ExecPlan &plan, gc_node_ref_t value) noexcept {
     if (value >= plan.topoIndexByRef.size()) {
         return false;
@@ -3969,7 +3769,8 @@ void applyRefActionsImpl(
     slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
     const ExecPlan *plan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
     bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef, bool outsideOnly = false,
-    bool copiesOnly = false) noexcept {
+    bool copiesOnly = false, const camel::core::rtdata::Object *handedOverBase = nullptr,
+    const camel::core::rtdata::Object *transferredProduced = nullptr) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3984,8 +3785,8 @@ void applyRefActionsImpl(
         if (postCallOnly && action.preCall) {
             continue;
         }
-        // A loop's body gate returns the further holder's copies of the round's values. A row
-        // that returns the slot's base belongs to the loop or the frame that owns that base;
+        // A loop's body gate returns the copies of the round's values. A row that returns the
+        // slot's base belongs to the loop or the frame that owns that base;
         // run at the gate as well it gives that base back twice: once at the gate and once
         // where the loop hands the state over or the frame ends.
         if (copiesOnly && action.returnsBase) {
@@ -4062,7 +3863,17 @@ void applyRefActionsImpl(
         // borrowed owner keeps its own), and the callee's normal end gives it back.
         const bool borrowed  = holdsCounts && frameSlot && frame->slotIsBorrowed(action.slot);
         const bool loopOwned = holdsCounts && frame->loopOwnsBase(object);
-        // The loop keeps the state in its round slot, and a further holder's terminal give-back
+        // The loop's handover returned the old state's base before the round's rows run. The old
+        // state is no longer in the loop-owned table (the new state took its entry), so its rows
+        // still clear the slots and return the copies they hold, but the base is not given back
+        // a second time.
+        const bool handedOver = holdsCounts && object == handedOverBase;
+        // An in-place update answers the operand it was given: the base this row returns is the
+        // answer's own reference. The result's own row at this position (a value nothing reads) is
+        // still returned; only a row of another value, the operand, is the transferred base.
+        const bool transferred =
+            holdsCounts && object == transferredProduced && action.value != useNode;
+        // The loop keeps the state in its round slot, and a value without a base in this frame
         // (`returnsBase` false, `releasesSlot` true) returns a copy while the loop still owns the
         // base the state names. Giving that copy back is right; emptying the slot would leave the
         // next round reading a null state, so the slot stays for the loop's own handover.
@@ -4070,8 +3881,9 @@ void applyRefActionsImpl(
             loopOwned && valueLoop != nullptr &&
             action.slot ==
                 (valueLoop->roundValueSlot != 0 ? valueLoop->roundValueSlot : valueLoop->stateSlot);
-        if ((borrowed || loopOwned) && action.returnsBase &&
-            action.kind != ExecPlan::RefEntryKind::Retain) {
+        if ((borrowed || loopOwned ||
+             (handedOver && action.kind != ExecPlan::RefEntryKind::GiveBack)) &&
+            action.returnsBase && action.kind != ExecPlan::RefEntryKind::Retain) {
             if (action.kind == ExecPlan::RefEntryKind::Handoff) {
                 camel::core::rtdata::retainTracedCount(object);
             }
@@ -4136,7 +3948,13 @@ void applyRefActionsImpl(
                 camel::core::context::consumeUnreturnedCopies(*frame, action.slot, action.count);
             }
         }
+        bool skipHandedOverBase = (handedOver || transferred) && action.returnsBase &&
+                                  action.kind == ExecPlan::RefEntryKind::GiveBack;
         for (uint32_t taken = 0; taken < action.count; ++taken) {
+            if (skipHandedOverBase) {
+                skipHandedOverBase = false;
+                continue;
+            }
             if (action.kind == ExecPlan::RefEntryKind::Handoff) {
                 continue; // moving a reference changes no count
             }
@@ -4168,9 +3986,10 @@ void applyRefActionsImpl(
             // They are the emptied value's, so they come back here with it.
             uint32_t leftCopies = camel::core::context::takeUnreturnedCopies(*frame, action.slot);
             // A handoff row the plan marks as returning the base moves the slot's own reference to
-            // the callee. A further holder has no base of its own: the slot's own reference is one
-            // of the copies this frame took, and that copy is the one handed off, not an extra copy
-            // to give back. The handoff leaves the count where the move leaves it.
+            // the callee. A value without a base in this frame has no base of its own: the slot's
+            // own reference is one of the copies this frame took, and that copy is the one handed
+            // off, not an extra copy to give back. The handoff leaves the count where the move
+            // leaves it.
             if (action.kind == ExecPlan::RefEntryKind::Handoff && action.returnsBase &&
                 plan != nullptr && !valueOwnsBase(*plan, action.value) && leftCopies != 0) {
                 --leftCopies;
@@ -4192,7 +4011,9 @@ void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
     slot_t produced, bool preCallOnly, bool postCallOnly, bool skipProduced, const ExecPlan *plan,
     const camel::runtime::ExecLoop *valueLoop, bool insideLoop, gc_node_ref_t useNode,
-    bool outsideOnly, bool parallelChains, bool copiesOnly = false) noexcept {
+    bool outsideOnly, bool parallelChains, bool copiesOnly = false,
+    const camel::core::rtdata::Object *handedOverBase      = nullptr,
+    const camel::core::rtdata::Object *transferredProduced = nullptr) noexcept {
     if (parallelChains) {
         applyRefActionsImpl<true>(
             frame,
@@ -4206,7 +4027,9 @@ void applyRefActions(
             insideLoop,
             useNode,
             outsideOnly,
-            copiesOnly);
+            copiesOnly,
+            handedOverBase,
+            transferredProduced);
     } else {
         applyRefActionsImpl<false>(
             frame,
@@ -4220,13 +4043,17 @@ void applyRefActions(
             insideLoop,
             useNode,
             outsideOnly,
-            copiesOnly);
+            copiesOnly,
+            handedOverBase,
+            transferredProduced);
     }
 }
 
 void applyRefRowsAtPosition(
     const ExecPlan &plan, camel::core::context::Frame *frame, size_t position, slot_t produced,
-    bool preCallOnly, bool postCallOnly, bool skipProduced, bool parallelChains) noexcept {
+    bool preCallOnly, bool postCallOnly, bool skipProduced, bool parallelChains,
+    const camel::core::rtdata::Object *handedOverBase      = nullptr,
+    const camel::core::rtdata::Object *transferredProduced = nullptr) noexcept {
     if (frame == nullptr || plan.graph == nullptr) {
         return;
     }
@@ -4242,20 +4069,33 @@ void applyRefRowsAtPosition(
         true,
         position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef,
         false,
-        parallelChains);
+        parallelChains,
+        false,
+        handedOverBase,
+        transferredProduced);
 }
 
 } // namespace
 
 void applyRefEntriesAtPosition(
     const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position, slot_t produced,
-    bool parallelChains) noexcept {
+    bool parallelChains, const camel::core::rtdata::Object *transferredProduced) noexcept {
     if (position == ExecPlan::kNotInPlan || position >= plan.topo.size()) {
         return;
     }
     // The pre-call rows of this position (a handoff or a call-site retain) are run by the caller
     // before it enters the callee; what runs when the node has run is the post-call part.
-    applyRefRowsAtPosition(plan, frame, position, produced, false, true, false, parallelChains);
+    applyRefRowsAtPosition(
+        plan,
+        frame,
+        position,
+        produced,
+        false,
+        true,
+        false,
+        parallelChains,
+        nullptr,
+        transferredProduced);
 }
 
 void applyRefEntriesBeforeCall(
@@ -4426,7 +4266,7 @@ void applyRefEntriesForLoopExit(
 
 void applyRefEntriesForLoopRound(
     const ExecPlan &plan, camel::core::context::Frame *frame, const camel::runtime::ExecLoop &loop,
-    bool parallelChains) noexcept {
+    bool parallelChains, const camel::core::rtdata::Object *handedOverBase) noexcept {
     if (frame == nullptr || plan.graph == nullptr || loop.position >= plan.topo.size()) {
         return;
     }
@@ -4451,7 +4291,7 @@ void applyRefEntriesForLoopRound(
     // that node: the body result's give-back there is the round's, not an operator's. It is the
     // last gate before the loop node, and it names the body result's slot. A round applies those
     // rows here, after the handover and before the loop node's own, so the state value's copy and
-    // the loop's base are both accounted for. Without this a further holder's copy stayed on the
+    // the loop's base are both accounted for. Without this a copy at the gate stayed on the
     // frame until the frame ended, where the held slot and the loop-owned base were both given
     // back and the value was released twice.
     if (frame->holdsCounts() && loop.bodyResultSlot != 0 && plan.graph != nullptr) {
@@ -4489,7 +4329,8 @@ void applyRefEntriesForLoopRound(
                     at,
                     false,
                     parallelChains,
-                    true);
+                    true,
+                    handedOverBase);
             }
             break;
         }
@@ -4509,7 +4350,9 @@ void applyRefEntriesForLoopRound(
         true,
         node,
         false,
-        parallelChains);
+        parallelChains,
+        false,
+        handedOverBase);
 }
 
 void applyRefEntriesForDeliveredValue(

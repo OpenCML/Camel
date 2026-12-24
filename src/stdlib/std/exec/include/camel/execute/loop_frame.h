@@ -2072,7 +2072,12 @@ inline bool loopEnd(
     // it (Frame::set, `settleReplacedCountedValue`), so the next round's Retain row finds the tail
     // empty and adds only its own copy.
     if (heldPlan != nullptr) {
-        camel::runtime::applyRefEntriesForLoopRound(*heldPlan, &frame, loop, parallelChains);
+        camel::runtime::applyRefEntriesForLoopRound(
+            *heldPlan,
+            &frame,
+            loop,
+            parallelChains,
+            streamStateHandover ? nullptr : oldState);
     }
     frame.set(loop.roundSlot, toSlot(round + 1));
     roundDone(loop, static_cast<size_t>(round + 1));

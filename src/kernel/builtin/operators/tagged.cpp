@@ -14,6 +14,7 @@
 
 #include "tagged.h"
 #include "camel/core/context/context.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
@@ -41,7 +42,9 @@ slot_t __is_null__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t __null_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return nullablePayload(norm.slot(0));
+    const slot_t payload = nullablePayload(norm.slot(0));
+    retainReturnedValue(payload);
+    return payload;
 }
 
 slot_t __unwrap__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -58,7 +61,9 @@ slot_t __unwrap__(ArgsView &with, ArgsView &norm, Context &ctx) {
             camel::core::error::RuntimeDiag::NullSlotUnwrapped,
             {type != nullptr ? type->toString() : std::string("T?")});
     }
-    return nullablePayload(value);
+    const slot_t payload = nullablePayload(value);
+    retainReturnedValue(payload);
+    return payload;
 }
 
 slot_t __is_error__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -66,11 +71,15 @@ slot_t __is_error__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t __error_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return falliblePayload(norm.slot(0));
+    const slot_t payload = falliblePayload(norm.slot(0));
+    retainReturnedValue(payload);
+    return payload;
 }
 
 slot_t __error_info__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return fallibleError(norm.slot(0));
+    const slot_t info = fallibleError(norm.slot(0));
+    retainReturnedValue(info);
+    return info;
 }
 
 slot_t __throw__(ArgsView &with, ArgsView &norm, Context &ctx) {

@@ -65,7 +65,12 @@ bool NnModule::load() {
     // The optimizers are functions of their arguments: they return new trees and states. The names
     // are the kernels' own keys, so they are asked for rather than written again here.
     for (const std::string &uri : camel::nn::optimizerUris()) {
-        camel::core::OperatorTable::instance().set(uri, {.pure = true, .elementwise = false});
+        auto &table = camel::core::OperatorTable::instance();
+        table.set(uri, {.pure = true, .elementwise = false});
+        // An optimizer answers a value it owns: a tree it rebuilt, or a top-level leaf left
+        // unchanged and retained for the caller. `sgd` answers a tree of the same aggregate type it
+        // was given, so its result is the operator's own value, not a second name of the argument.
+        table.declareAnswersOwned(uri);
     }
     // And they reuse the storage of the tree they are handed. `sgd(params, g, lr)` answers a
     // parameter tree shaped like `params`, and `adam(params, g, state, lr, ...)` a parameter tree
