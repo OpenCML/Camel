@@ -27,3 +27,33 @@ done = "合一处、去深度上限；新用例绿；-Changed new=0；guards/AST
 id = "C-1216-653"
 do = "C-526 续：Windows 小栈留 2 MiB 可用、1 MiB 栈只留 128 KiB 底，理由“宿主主线程不会被递归顶到底”无依据（Python 主线程跑无限递归 Camel 函数能顶到）。Windows 补用例：1 MiB 与 8 MiB 各一，要得到递归过深报错而非进程崩；崩了把底加到够异常逐层展开。"
 done = "两条 Windows 用例；递归过深报错非崩；崩则底加够；-Changed new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-664"
+do = "onnx 导出：循环动态 trip count/loaded weights 的可变长数组按 ONNX sequence 导出（task-383），使两条 entry 的 worst 行出现。"
+done = "ort_loop_values_dynamic、ort_loop_loaded_weights 打印 worst 行并转绿，两条 known_fail 摘除。"
+
+[[card]]
+id = "C-1216-665"
+do = "perf onnx：宿主 ORT CPU provider 缺 ConvTranspose(11)（float64）与 MaxUnpool 核；给出可跑路径（换 provider/内核/模型 dtype）。"
+done = "pass_export_equals_export_model 输出 onnx::export_model equiv: PASS 并转绿，known_fail 摘除。"
+
+[[card]]
+id = "C-1216-666"
+do = "conv2d shaped：derivedInputExtents 与 conv2dInputGradShaped 各去掉余数恢复最小输入，两处同因；核清后统一公式或改由真实输入形状读取。"
+done = "两条分别打印 derived dx=[1, 1, 6, 6] dw=[1, 1, 3, 3]、value dx=6x6 dw=3x3 numel=36,9 并转绿，known_fail 摘除。"
+
+[[card]]
+id = "C-1216-667"
+do = "nested/transforms：补 transpose 函数值规则（callee transpose 参数位置 3 缺值），6 条 nested 二阶用例转绿。"
+done = "nested_square/cube/quartic、compositions.nested_grad_min/through_a_binding、hessian_of_a_quadratic 转绿；known_fail 摘除。"
+
+[[card]]
+id = "C-1216-668"
+do = "nested/transforms：补 jvp 对 split 交出函数的前向规则（jvp has no forward transform for this function），覆盖 nest_named/lambda/hessian/confusion。"
+done = "这 4 条按原数值/矩阵转绿（hessian g=[21,12]、H=[[12,6],[6,4]]），四条 known_fail 摘除。"
+
+[[card]]
+id = "C-1216-669"
+do = "autodiff：函数值调用与宏展开的剩余 4 处（grad_vmap_f、vmap_grad_f、grad_vjp_g_zero、grad_of_grad_quartic），按各自 known_fail_ends_when 收口。"
+done = "4 条按各自 known_fail_ends_when 转绿并摘除 known_fail。"
