@@ -44,11 +44,6 @@ done = "三种时间与 CPU 逐线程报出；merge_sort -t16 满足 ≤1.1×(ow
 after = ["C-1216-461"]
 
 [[card]]
-id = "C-1216-587"
-do = "P4 L429a：`para` 一组在 `-t16` 下连跑 20 次输出相同（现只有 3 条代表×20）。"
-done = "整组×20：Release 132 条（148 fast 中 16 条 build 跳过）2640 次全 exit 0、pass 20/20；stdout 掩码后 122/132 同、10 条差异全为 plan 验证允许（计时/行序/明文序），stderr 3 条同类，逐条列；-t16 代表 4 条×20 同（merge_sort 0 SIGSEGV）。"
-
-[[card]]
 id = "C-1216-588"
 do = "P5 L442：EACH 四汇合（按位置收/保留/按下标取首/按完成取首）、早停与最小故障下标用例在 `-t16` 全绿；`prl-map-fault-order`（-t4 连跑 20 次同一最小下标）补回同形用例。"
 done = "上述用例加 -t16 条目并全绿；fault-order -t4×20 同最小下标；读数落 history。"
