@@ -214,3 +214,11 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-24T21:30+08:00 关卡 C-1216-533（f5f7a3b1ba）：快车道落 integration f5f7a3b1ba（21:35；merge C-533 枝 026370269e）；test-only 3 计划；不编整树
 
 ### 2026-12-24T21:36 C-533 快车道落 f5f7a3b1ba（21:35；merge 026370269e）；卡已关；C-527? 无。C-608 快车道在其后（seat-2）。
+
+### 2026-12-24T23:05 C-632 GPU 红归因交回（exec-unify，纯报告无提交）；开 C-635..C-647
+
+- 12 未录红/6 被拒源流：344/345 是跳趟（`tiles.plan.toml` `cuda_free_device=true` 无闲卡全 skip，只 3 条不靠闲卡的 FAIL：`nofallback.loop_is_a_segment`、`resident_loop_declares_its_blocks`、`shape_index_out_of_range`）；346 `c4e56652` 第一次有卡整批 23 FAIL。**首次变红不晚于 327/328**（该两次 15 红=3 recorded+12 new、unread 6 与之逐项吻合）；320 仅 9 new；**不是 345→346 回归**，C-509/C-582 在 327/328 之后不能列为首次红因。
+- 11 未录红（c2 除外）：位置期望过期 3（shape_index_out_of_range 13:45、rank_guard_fault_at_source 10:10、shape_metadata_list_division_by_zero 8:46；c81e726adb 加 #on 两行后未跟）；`scalar_zero_control.fvm` 未使用除法被 DCE；`loop_boundaries_faults_permissions` `conditional` 仍 `f32(n)`；`nofallback.loop_is_a_segment` loop 未成 segment（unsupported_loop_form/unsupported_operator）；`private_pullback_host_observation` captures 空/GIR 无 download_block→BIND 边；`adam_three_rounds_cuda` 每轮 Model 下载/(Model,Model)；`tiles:inspect/source` 拒纯 loop 3 条（compiler.cpp:1061-1070 `regions.body.pure()`）。
+- 6 被拒：`GpuScopeUnsupported` 5 条**不是我们收窄判据**（327/328 已有 unread 6）：plan-only range/helper 2（std:struct/range、sub_l）、loop-result struct 算子 2（append_arr/is_empty_arr/last_arr）、optional/tag 1（tag_is_null/tag_null_value/stol）；`async_native_submissions` `load PTX: CUDA_ERROR_ILLEGAL_ADDRESS` 内存错 **单独优先卡 C-645**。
+- 占卡：17 target 无占卡证据（used 17–278 MiB，失败为编译拒绝/断言/verify/退出码）→ **不往例外表加条目**；现有 3 recorded（softmax/gelu/layer_norm）例外表“卡被别的用户占”原因当前不成立（used 31/47/17 MiB 仍失败，缺 `tiles:run_preferred_resident`、TILES_PLACEMENT 根 host）→ C-646 核 marker/placement，红修、绿删 3 行。c2_training_cpu_cuda：c4e/177ab 红为 `TimeoutExpired`(125–134 s)、848/2e7bc/l6is PASS 67.68 s → C-647 间歇超时。
+- 开卡：C-635（位置期望 3 条）、C-636（scalar_zero_control）、C-637（loop_boundaries）、C-638（nofallback segment）、C-639（private pullback mirror）、C-640（adam residency）、C-641（inspect/source 纯 loop 3）、C-642（plan-only range/helper 2）、C-643（loop-result struct 算子 2）、C-644（optional/tag 1）、C-645（async_native_submissions 优先）、C-646（3 recorded 例外表）、C-647（c2 超时）。C-632 卡关。
