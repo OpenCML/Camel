@@ -92,11 +92,19 @@
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawn } from './lib/child-process.mjs'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../test/tools/camel-arg.mjs'
+
+if (process.argv.includes('--self-test')) {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    const ok = probe.status === 1 && probe.removed
+    console.log(`check-doc-snippets self-test: a failing child removes its temporary directory: ${ok}`)
+    process.exit(ok ? 0 : 1)
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const JOBS = Math.max(1, Number(process.env.CAMEL_SNIPPET_JOBS || 8))
@@ -851,16 +859,16 @@ async function checkSnippet(documentAbs, snippet, lines, fences) {
     }
     const compileOnly = marked && ['graph-dump', 'compile-only'].includes(marked.kind)
 
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-doc-snippet-'))
+    const scratch = tempDir('camel-doc-snippet-')
     const problems = []
     try {
         // A tutorial page keeps its example programs next to it; a snippet that imports one of
         // them (`import shapes`) finds it, as the page says it should.
         const examples = path.join(path.dirname(documentAbs), 'examples')
         if (fs.existsSync(examples) && fs.statSync(examples).isDirectory()) {
-            fs.cpSync(examples, tempDir, { recursive: true })
+            fs.cpSync(examples, scratch, { recursive: true })
         }
-        const written = writeSnippet(snippet, tempDir)
+        const written = writeSnippet(snippet, scratch)
         const after = outputAfter(lines, fences, snippet)
         const inline = written.entry.body
             .split(/\r?\n/)
@@ -872,7 +880,7 @@ async function checkSnippet(documentAbs, snippet, lines, fences) {
         // the program runs: `std::gir` prints the graph and hands the program on (docs/cli.md,
         // "std::gir"), so a page whose text block shows a fault would be read as one that does not
         // compile. `std::nop` is the pass that stops there.
-        const compiled = await runCamel(camelCommand(written.entry.file, command, 'compile'), tempDir)
+        const compiled = await runCamel(camelCommand(written.entry.file, command, 'compile'), scratch)
         if (compiled.timedOut) {
             problems.push(`compiling timed out after ${TIMEOUT_MS} ms`)
         } else if (compiled.code !== 0) {
@@ -908,7 +916,7 @@ async function checkSnippet(documentAbs, snippet, lines, fences) {
         }
 
         const expected = parseExpected(after.output.body.join('\n'))
-        const ran = await runCamel(camelCommand(written.entry.file, command, 'run'), tempDir)
+        const ran = await runCamel(camelCommand(written.entry.file, command, 'run'), scratch)
         if (ran.timedOut) {
             problems.push(`running timed out after ${TIMEOUT_MS} ms`)
         } else {
@@ -949,7 +957,7 @@ async function checkSnippet(documentAbs, snippet, lines, fences) {
         if (problems.length > 0) return { status: 'failed', problems, ms: compiled.ms + ran.ms, dump }
         return { status: dump ? 'dumped' : 'ran', ms: compiled.ms + ran.ms, dump }
     } finally {
-        fs.rmSync(tempDir, { recursive: true, force: true })
+        fs.rmSync(scratch, { recursive: true, force: true })
     }
 }
 
@@ -1377,7 +1385,7 @@ function docExampleSource(context, entry, code, asStatement, job = {}) {
 
 // One example compiled: what the fragment compiler said, and which of the two writings was used.
 async function compileDocExample(context, entry, code, job = {}) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-doc-example-'))
+    const dir = tempDir('camel-doc-example-')
     try {
         const file = path.join(dir, 'example.cml')
         let result = null

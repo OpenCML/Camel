@@ -31,8 +31,9 @@
 //                                                it; and read a directory that is gone as gone
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { tempDir } from './lib/temp-dir.mjs';
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 // `tmp` is the runner's scratch root (`tmp/test/run-<pid>/<plan>/<test>`, one directory per test,
@@ -131,11 +132,7 @@ if (process.argv.includes('--self-test')) {
     // `catches 0 line(s)` or `catches 1 line(s)`, red on a leg where nothing was wrong with the
     // rule. The directory is per run, so the reading is this run's own, as `CAMEL_TEST_TMPDIR` is
     // for every other case that writes a file.
-    const base = process.env.CAMEL_TEST_TMPDIR
-        ? path.resolve(process.env.CAMEL_TEST_TMPDIR)
-        : os.tmpdir();
-    fs.mkdirSync(base, { recursive: true });
-    const scratch = fs.mkdtempSync(path.join(base, 'camel-conflict-probe-'));
+    const scratch = tempDir('camel-conflict-probe-');
     const probe = path.join(scratch, 'probe.txt');
     fs.writeFileSync(
         probe,
@@ -188,7 +185,10 @@ if (process.argv.includes('--self-test')) {
     console.log(`self-test: a directory that is gone is read as gone, not as a failure: ${vanishedRead}`);
 
     fs.rmSync(scratch, { recursive: true, force: true });
-    const ok = caught.length === 4 && oldCaught === 1 && scratchRead && vanishedRead;
+    const probeExit = tempDirExitProbe({ fail: 'throw' });
+    const failurePathOk = probeExit.status === 1 && probeExit.removed;
+    console.log(`self-test: a failing child removes its temporary directory: ${failurePathOk}`);
+    const ok = caught.length === 4 && oldCaught === 1 && scratchRead && vanishedRead && failurePathOk;
     console.log(ok ? 'self-test: the old pattern misses three of the four forms' : 'self-test: FAILED');
     process.exit(ok ? 0 : 1);
 }

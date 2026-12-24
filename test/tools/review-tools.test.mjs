@@ -57,7 +57,9 @@ try {
         fs.mkdirSync(path.join(tmp, 'gen', 'src', 'stdlib'), { recursive: true })
         fs.copyFileSync(scripts('check-generated.mjs'), path.join(tmp, 'gen', 'scripts', 'check-generated.mjs'))
         fs.mkdirSync(path.join(tmp, 'gen', 'scripts', 'lib'), { recursive: true })
-        fs.copyFileSync(scripts('lib/child-process.mjs'), path.join(tmp, 'gen', 'scripts', 'lib', 'child-process.mjs'))
+        for (const name of ['child-process.mjs', 'temp-dir.mjs', 'temp-dir-probe.mjs']) {
+            fs.copyFileSync(scripts('lib', name), path.join(tmp, 'gen', 'scripts', 'lib', name))
+        }
         put('gen/scripts/generated-files.json', '{ not json')
         const broken = node([path.join(tmp, 'gen', 'scripts', 'check-generated.mjs'), '--list'], path.join(tmp, 'gen'))
         check('a record that cannot be read stops check-generated with exit 2', broken.status === 2 && /cannot be read/.test(broken.stdout), broken.stdout)
