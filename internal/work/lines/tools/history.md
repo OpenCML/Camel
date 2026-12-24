@@ -94,3 +94,10 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **第 9 组**：删 `c456-base-install`/`c461-clean`/`c514`（313/313/316MB）；留 `6ed4-out` 316MB（20h，06:53 后）；`/tmp/pointcore-nonconform-venv-RHfk4H`（hyzhen 361MB）留/只列；精确 `/tmp/pointcore` 不存在；`camel-remote-fn-values`/`small-ints` 现 **MISSING**（当时活跃 run 338MB each，本轮未删）。
 - 容量：host `/` free 91,113,381,888 → 83,956,101,120（03:45，并发构建）；本卡 9 大项 du 合计 6,155MB；D: free 79.73GB→81.87GB（净增约 2.04GB）；证据 `D:\Temp\C-654-*.txt`、`C-654-handback.md`、`C-654-host-final-state.txt`；归档后无唯一读数丢失。
 ## 2026-12-25T03:46+08:00 关卡 C-1216-654（14fdf215fb）：groups 5/7/8/9 cleaned after owner/age/process/archive checks: g5 3128MB, g7 2085MB, g9 942MB, g8 113 of 115 items (65 reading logs archived first); kept aa2ff-out, 6ed4-out, c470, c366-base-size, pointcore (other owner); c603-after 4 listed; no unique readings lost
+
+## 2026-12-25T04:49+08:00 关卡 C-1216-655（bebc381588）：/tmp/duckview: hyzhen owner, birth 2026-12-17 17:25:52, 136 files/0.84GiB (124 npz Real3D-AD 5 classes, 6 png, 5 py, stats, pycache), no .git/README/remote, not Camel; /tmp/pointcore absent (same as C-654); not deleted; hyzhen to confirm
+
+## 2026-12-25T05:05+08:00 C-655 关（只读查两目录；lane-stream-s3-fuse）
+- `/tmp/duckview`：owner `hyzhen(1026):hyzhen`，birth **2026-12-17 17:25:52.348 +0800**，mtime 17:27:37；136 文件 + pycache，905,513,761 B/0.84 GiB；顶层 124 个 `.npz`（Real3D-AD 五类：seahorse/car/candybar/airplane 各 25、duck 24）、6 png、5 py（get/pick/sea/final/show）、`stats`、pycache；**无 `.git`、无 README/remote**；创建顺序 get.py→all.png→pick.py→stats→sea.py→…→final.py/show.py→png，像逐写临时脚本现场，非 clone/copy；无活进程；未读脚本/数据内容。
+- `/tmp/pointcore`：**当前不存在**（C-654 03:45 同；C-603/C-654 名单无删除记录）；邻近 `pointcore-nonconform-venv-RHfk4H`（hyzhen，361MB，12-01）仍在，其他 `pointcore-*` 研究现场亦在；无我们删它的证据。
+- 来源判断：`hyzhen` 名下 `/mnt/data3/admin_user_4/hyzhen/Simple3D`（Real3D-AD__duck 等）与 `PointCore`（`p0e/mapping/starfish/*_bulge_cut.npz`）均非 git 仓库、无 remote；两处及 `/tmp/duckview` 搜不到 duckview 命名源文件；**不是 Camel 产物**；不能证明具体命令（未打开个人内容）；`/home/hyzhen` 不可读未绕过。处置：不删；需 hyzhen 确认。已关（只读、未写仓库）。
