@@ -1582,16 +1582,24 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
 slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     auto *function = norm.get<::Function *>(0);
     // The handle reads one whole-program closure of the value: its graph and the tables that
-    // resolve the names its calls carry. The handle pins the closure for its own lifetime, so
-    // the hold ends with this call while the handle keeps the program rooted.
-    camel::runtime::ProgramHold closure(ctx, ctx.reserveProgram());
-    closure->holdClosureOf(*function);
-    closure->setContext(ctx.handle());
+    // resolve the names its calls carry. A value without a table of its own -- a graph a transform
+    // made, or a function a commit returned -- reads the program it names; its closure is that
+    // program's tables and graphs. A value with a table reads a closure held for the handle's own
+    // lifetime. The handle pins the closure, so the hold ends with this call while the handle keeps
+    // the program rooted.
+    camel::runtime::ProgramHold closure;
+    const camel::runtime::Program *program = function->program();
+    if (function->envTable() != nullptr) {
+        closure = camel::runtime::ProgramHold(ctx, ctx.reserveProgram());
+        closure->holdClosureOf(*function);
+        closure->setContext(ctx.handle());
+        program = closure.get();
+    }
     return toSlot(
         Handle::create(
             HandleKind::Graph,
             function,
-            closure.get(),
+            program,
             function->graph() != nullptr ? function->graph()->id()
                                          : camel::runtime::kInvalidGraphId,
             0,

@@ -2571,7 +2571,8 @@ slot_t matchesKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "<rewrite::matches>",
             "the graph is not a graph of a view or edit block");
     }
-    const auto *base = handle->closure();
+    const auto *base =
+        handle->function() != nullptr ? handle->function()->program() : handle->closure();
     auto *graph      = base->graph(handle->graph());
     if (graph == nullptr) {
         camel::core::error::throwRuntimeFault(
