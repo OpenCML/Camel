@@ -150,3 +150,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - C-548（reds-448）定因：`gen.cpp:657-691/714` 检查先于 sweep，闭包捕获值 count 归 0 后其捕获 String 仍 unmarked+count=1 → 1 次链式死亡假报（旧二进制 c6114859dd 对照：pG5 leak=1、加 150 层分配后只在最后 1 次 leak=1、局部数组无闭包也 leak=1）。D-143：不改 collector、不算 C-548 的漏；(a)(b)(c) 齐（(c) 新二进制跑 pG5 也必须为 1）就交回；另开 **C-1216-626**（不挡 C-548）修检查判据（旁表 对象→剩余计数 只收未标记受计值，从残 0 逐个减它持有的引用入队，队列空后残>0 才报 leak；只在 counts 开时；验收 pG5/局部数组/捕获形 top leak=0＋对照仍红＋27 条 counts+gru_lite 重读消失行分类＋用例只加这几条）。C-548 交回后接 C-626。
 - C-551 `415100b4c1` 交回接受 → 等 C-544 落点换底进 1224-27。
 - C-544 旧读数剩 6 条不在 346 表（见 defects/history 21:06）→ 本批不进；修完重读进 1224-27（C-542 期望单独一笔 `ae15273888`）。
+
+### 2026-12-24T21:18 D-145：refcount-rule 三笔归属＝C-1216-560（第二步）；lane 枝推远端被钩子拒
+- refcount-rule 树 = `lane/C-1216-542-step1-fix` @ `30cf9bfdaa`（08:08），clean；`git cherry -v origin/integration` 三笔全 `+`（**都未合入**：`2026d1c1c7` + `ba12e37768` + `30cf9bfdaa`）。内容＝`storage_reuse.cpp`(13)/`exec_plan.cpp`(52) 复用计划按持有关系判形参、捕获与循环状态 + `test/cases/consistency/new_values/recursive_append.cml` + `new_values.plan.toml` 用例/AST 哈希 → 即 **C-1216-560（`C-1216-542 第二步 循环与流`）** 的活，仍要；C-560 即续卡（开着，after C-542）。
+- **钩子拒推**：`git push origin lane/C-1216-542-step1-fix:refs/heads/lane/C-1216-542-step1-fix` → `pre-push: refusing to push refs/heads/lane/C-1216-542-step1-fix to the project's remote: working branches and archive tags stay in the local repository.` / `pre-push: the merge tools read lane branches locally; nothing needs them on the remote.` → 已按规则 19 报决策者；D-145 的“枝推 origin 留住”在钩子改前做不到，枝留本地仓库（发包树释放只 detach、不删枝），树可还池。
