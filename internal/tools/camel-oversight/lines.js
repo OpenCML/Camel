@@ -224,7 +224,9 @@ export function cardOfBranch(ids, branch) {
 /// not hold, its branches not on integration yet, and whether one of its branches is. `isOpen(id)` says whether another card is open.
 export function cardState(card, facts, isOpen) {
     if (card.hold) return '搁置'
-    if (card.after.some(isOpen)) return '等前面的'
+    // Work already going on is what the card is doing, whether or not the one before it has closed.
+    const taken = facts.hands > 0 || facts.open.some((branch) => branch.handedBack)
+    if (!taken && card.after.some(isOpen)) return '等前面的'
     if (facts.landed && facts.open.length === 0 && facts.hands === 0) return '已合入'
     if (facts.open.some((branch) => branch.handedBack)) return '已交回'
     if (facts.hands > 0) return '在做'
