@@ -27,6 +27,8 @@
 param(
     # The script that carries the guard; the default is the one beside this file.
     [string]$Source = '',
+    # An ssh destination to run the behaviour checks on, for a workstation whose bash cannot run them.
+    [string]$OnHost = '',
     [switch]$Keep
 )
 
@@ -35,7 +37,7 @@ if (-not $Source) { $Source = Join-Path $PSScriptRoot 'camel-remote.ps1' }
 $script:failed = 0
 $script:checked = 0
 $script:skipped = 0
-$behaviourChecks = 16
+$behaviourChecks = 22
 
 function Check {
     param([string]$Name, [bool]$Ok, [string]$Detail = '')
@@ -135,9 +137,11 @@ else {
     # is right on the host reads nothing here. Measured on Git for Windows: the adopted process is
     # alive at the run's end and stays alive, and it is gone on the build host. A check that cannot
     # mean anything is skipped with the reason, not counted as a pass.
-    $platform = (& $bash -c 'uname -o 2>/dev/null || echo unknown' 2>$null) -join ''
+    $platform = if ($OnHost) { 'the host' } else { (& $bash -c 'uname -o 2>/dev/null || echo unknown' 2>$null) -join '' }
     if ("$platform" -match 'Msys|Cygwin') {
         $why = "Git's bash on $platform has no process groups and only a partial /proc"
+    } elseif ($OnHost) {
+        $canRun = $true
     } else {
         WriteLf (Join-Path $scratch 'probe.sh') ('read -r s < /proc/$$/stat && set -- ${s##*) } && [ -n "$2" ] && bash -c ''read -r t < /proc/$PPID/stat && echo yes; :''')
         $probe = & $bash (ToBash (Join-Path $scratch 'probe.sh')) 2>$null
@@ -149,7 +153,7 @@ if (-not $canRun) {
     $script:skipped += $behaviourChecks
     Write-Host ("  SKIP  {0} behaviour checks not run -- {1}" -f $behaviourChecks, $why)
 } else {
-    $w = ToBash $scratch
+    $w = if ($OnHost) { '/tmp/' + (Split-Path -Leaf $scratch) } else { ToBash $scratch }
     # The guard as shipped: it begins itself at the top of whatever sources it, taking its starter from
     # `$PPID` exactly as the top of the remote script does.
     WriteLf (Join-Path $scratch 'guard.sh') ($guard + "`n")
@@ -237,9 +241,18 @@ fi
 echo "adopted-run-ends"
 '@ -replace '__W__', $w)
 
+    # A run that prints a line a second for eight seconds and ends with its exit line.
+    WriteLf (Join-Path $scratch 'slow.sh') (@'
+set -u
+orphan_dir="__W__/runs"
+. "__W__/guard.sh"
+for i in 1 2 3 4 5 6 7 8; do echo "slow $i"; sleep 1; done
+echo "__CAMEL_REMOTE_EXIT__=0"
+'@ -replace '__W__', $w)
+
     WriteLf (Join-Path $scratch 'drive.sh') (@'
 set -u
-export CAMEL_ORPHAN_POLL_S=1 CAMEL_ORPHAN_GRACE_S=2
+export CAMEL_ORPHAN_POLL_S=1 CAMEL_ORPHAN_GRACE_S=2 CAMEL_ORPHAN_ATTACH_S=0
 W="__W__"
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 pid_of() { cat "$W/pid.$1" 2>/dev/null; }
@@ -384,9 +397,43 @@ alive "$(pid_of adopted)" && gone=0
 res g_gone $gone
 kill -9 "$(pid_of adopted)" 2>/dev/null
 killall_recorded
+
+# H: the starter is gone while the run still talks, and a second session reads on from the byte the
+# first one reached. The run is not ended, both parts together are the whole output, and the exit line
+# arrives. Then the same with nobody coming back: the run is ended once the wait is over.
+quiesce; rm -rf "$W/runs"; rm -f "$W"/pid.*
+export CAMEL_ORPHAN_ATTACH_S=6
+bash -c "bash $W/slow.sh > $W/h1.out 2> $W/h1.err & wait" &
+reader=$!
+sleep 3
+kill -9 "$reader" 2>/dev/null
+got=$(wc -c < "$W/h1.out")
+head -c "$got" "$W/h1.out" > "$W/h.all"
+copy=$(ls "$W"/runs/*.out | head -1)
+bash -c "bash ${copy%.out}.attach $((got + 1)) > $W/h2.out; :"
+cat "$W/h2.out" >> "$W/h.all"
+res h_lines "$(grep -c '^slow ' "$W/h.all")"
+res h_exit "$(grep -c '^__CAMEL_REMOTE_EXIT__=0' "$W/h2.out")"
+res h_end "$(tail -n 1 "$W/h2.out" | grep -c '^__CAMEL_REMOTE_ATTACH_END__')"
+res h_logged "$(grep -l 'reads on' "$W"/runs/*.err 2>/dev/null | wc -l)"
+quiesce; rm -rf "$W/runs"; rm -f "$W"/pid.*
+bash -c "bash $W/stub.sh > $W/i.out 2> $W/i.err & wait" &
+reader=$!
+wait_for_pids
+kill -9 "$reader" 2>/dev/null
+sleep 3
+alive "$(pid_of run)" && res i_waits 1 || res i_waits 0
+sleep 10
+alive "$(pid_of run)" && res i_gone 0 || res i_gone 1
+killall_recorded
 '@ -replace '__W__', $w)
 
-    $raw = & $bash (ToBash (Join-Path $scratch 'drive.sh')) 2>&1
+    $raw = if ($OnHost) {
+        & scp -q -r $scratch "${OnHost}:$w" 2>&1
+        & ssh -o ConnectTimeout=20 $OnHost "bash $w/drive.sh; rm -rf $w" 2>&1
+    } else {
+        & $bash (ToBash (Join-Path $scratch 'drive.sh')) 2>&1
+    }
     $r = @{}
     foreach ($l in $raw) { if ("$l" -match '^RESULT (\S+) (\d+)') { $r[$Matches[1]] = [int]$Matches[2] } }
     $detail = (($raw | Out-String) -replace "`r", '').Trim()
@@ -406,6 +453,12 @@ killall_recorded
     Check 'the run ends with children under it: its copy still has the last line' ($r['f_copy'] -eq 2) $detail
     Check 'the run ends with one that init adopted: it was alive when the run ended' ($r['g_alive'] -eq 1) $detail
     Check 'the run ends with one that init adopted: the adopted process is gone' ($r['g_gone'] -eq 1) $detail
+    Check 'connection lost: what the two sessions read is the whole output, no line twice' ($r['h_lines'] -eq 8) $detail
+    Check 'connection lost: the second session gets the exit line' ($r['h_exit'] -ge 1) $detail
+    Check 'connection lost: the second session says the run is over' ($r['h_end'] -eq 1) $detail
+    Check 'connection lost: the host log names the reader that took over' ($r['h_logged'] -eq 1) $detail
+    Check 'connection lost and nobody back yet: the run is still there' ($r['i_waits'] -eq 1) $detail
+    Check 'connection lost and nobody came back: the run is ended' ($r['i_gone'] -eq 1) $detail
 }
 
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue } else { Write-Host "kept: $scratch" }
