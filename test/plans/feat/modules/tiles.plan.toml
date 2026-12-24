@@ -269,6 +269,29 @@ expect_exit = 0
 expect_stdout_not_contains = ["TILES_CALL_TARGETS "]
 
 [[tests]]
+name = "timed_callback_instances"
+desc = "Two calls to `time::timed` in one program, one with a pure callback and one with a callback that prints, are two instances with different labels: the pure timer is `time::timed<int, int>` and the printing timer names `console` in its resource clause. A callback's resources are part of its instance, so the labels must not collapse into one."
+kind = "behavior"
+case = "../../../cases/modules/tiles/timed_callback_instances.cml"
+args = ["--devices", "cpu", "${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const { graphs } = JSON.parse(input.stdout)
+const names = graphs.map(graph => graph.name).filter(name => name.startsWith('time::timed<'))
+assert(names.length === 2, 'two timer instances: ' + JSON.stringify(names))
+const unique = Array.from(new Set(names))
+assert(unique.length === 2, 'the two timers must have different labels: ' + JSON.stringify(names))
+const pure = unique.find(name => name === 'time::timed<int, int>')
+const written = unique.find(name => name !== pure && name.includes('console'))
+assert(pure, 'the pure callback must instantiate the timer with no console clause: ' + JSON.stringify(unique))
+assert(written, 'the console-writing callback must name console in its label: ' + JSON.stringify(unique))
+assert(pure && !pure.includes('console'), 'the pure label must not name console: ' + pure)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
 name = "resident_opaque_capture"
 desc = "A private callback keeps its device capture on the device and the host reads the call's result through one download. A dormant pullback family can keep its tape on the device without broadening the runtime call report."
 kind = "behavior"
@@ -300,7 +323,7 @@ verify_script = """
     const twiceGraph = named('twice')
     assert(main && gather && twiceGraph, 'the program must export the main, gather and twice graphs')
     const timer = main.nodes.find(
-        node => node.label === 'time::timed<int, f32[...], (x: T) => R uses var clock>')
+        node => node.label === 'time::timed<int, f32[...]>')
     assert(timer, 'the main graph must hold the time::timed call')
     const callback = operand(main, timer, 'normal', 0)
     const capture = operand(main, callback, 'context', 0)
@@ -372,7 +395,7 @@ verify_script = """
         .sort((a, b) => a.targetIndex - b.targetIndex)
         .map(edge => main.nodes.find(node => node.id === edge.source))
     const timer = main.nodes.find(
-        node => node.label === 'time::timed<int, f32[...], (x: T) => R uses var clock>')
+        node => node.label === 'time::timed<int, f32[...]>')
     assert(timer, 'the main graph must hold the time::timed call')
     const [callback] = inputs(timer, 'normal')
     assert(callback.kind === 'BIND', 'the timer must receive a bound callback')
