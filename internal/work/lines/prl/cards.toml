@@ -64,11 +64,6 @@ do = "C-580 抽查两点：①hosted.cpp build/appendGraph 写字节码范围进
 done = "①同段收成一个函数；②保证写明并落地，新用例过；-Changed NEW=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-699"
-do = "C-686 后续（D-1225-51 五）：图里造流的那个节点交给运行时辅助，图的其余部分照常编，不因一个流节点拒掉整幅图；判据：stream.consumer_compiled.jit 本案 main 能编成、拒编只剩交出流的图本身。排 C-548、C-633 之后。"
-done = "造流节点交运行时辅助；本例 main 编成、拒编只剩交出流的图；-Changed NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-705"
 do = "并入 C-693（同枝）；forgetGraph 的 liveStoreList() 快照与 holds.stores 是裸指针，另一线程在 forgetGraph 末尾 delete 草稿 store → 锁住已析构 mutex。改 store 共享持有（shared_ptr+weak_ptr、锁内升级、出锁通知、升不上跳过）；~Store 的 erase_if 只去自己。"
 done = "4000 探针多轮不崩；30 stress 多轮 30/30；两线程各建毁草稿的 TSan 最小用例留进计划并跑；-Changed 对 349 表 NEW=0；guards/AST/traces；规则 29/30。"

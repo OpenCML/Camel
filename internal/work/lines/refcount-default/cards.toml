@@ -100,3 +100,8 @@ done = "逐条对 base 后修或按原则归因；Count 下 benchmarks.smoke 不
 id = "C-1216-700"
 do = "C-518 Count 红 library_gradients_do_not_pile_up：Count 5039>700（MarkSweep 绿）；每轮 with_grad 的 gradient Function 值 count=1 无引用者（inside=0），collectExternalValueRoots 判为池外根、整轮 Program/图版本标活；找多留的持有/drop 站点修。"
 done = "直接收（图，表）入口调 collectReachableGraphs、原收 Function 的转调它，split_reverse 两处+definitions 一处不造函数值；同卡过其余 Function::create 中间物（结果写卡）；N/4N 修后持平；三条 graph+27 点名+-Changed NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-711"
+do = "Count 下 largeBytesSinceSweep_ 从不重置，oldBytesHeldUnlocked() 把它计入 held → --gc heap_limit_mb 下把已释放大对象累计字节算进 held、可能提前拒；先测一条读数再按 C-518/S1 口径定修法；C-695 的 B 不动它。"
+done = "读数+归因（held 实际含义）；按口径修或写明期望（规则 29）；-Changed NEW=0；guards/AST/traces。"
