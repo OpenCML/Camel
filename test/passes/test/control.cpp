@@ -284,8 +284,7 @@ void deadNodeOrderEdge() {
 }
 } // namespace
 
-const camel::runtime::Program *
-ControlTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ControlTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     chainAndBudget();
     mandatoryDataPaths();
     waitsOnAGate();
@@ -295,7 +294,7 @@ ControlTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     documentOrdering();
     deadNodeOrderEdge();
     os << "CONTROL topology, budgets, branches, gate waits: PASS\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

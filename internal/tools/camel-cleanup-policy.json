@@ -1,0 +1,13 @@
+{
+  "alertFreeGb": 40,
+  "refuseNewBuildsFreeGb": 15,
+  "cleanupIntervalHours": 12,
+  "minRunSpacingMinutes": 60,
+  "testDirIdleMinutes": 120,
+  "logIdleHours": 24,
+  "archiveRetentionDays": 90,
+  "batchBytes": 2147483648,
+  "apply": false,
+  "host": "88zjwei",
+  "localRoot": "D:\\"
+}

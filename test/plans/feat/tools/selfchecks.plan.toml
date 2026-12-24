@@ -582,6 +582,34 @@ expect_stdout_contains = [" checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
+# Fast: the half-day cleanup entry point against recorded scratch directories and a fake clock.
+[[tests]]
+name = "selfchecks.camel_auto_cleanup"
+desc = "`internal/tools/camel-auto-cleanup.test.mjs`: the half-day schedule, one-hour spacing, 40/15 thresholds, only recorded idle dead-creator scratch is deleted while keep, live creator and untracked directories survive, and every pass appends one record line."
+kind = "behavior"
+tier = "fast"
+tool = "node"
+case = "../../../../internal/tools/camel-auto-cleanup.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+# Fast: a failed pack leaves every original and publishes no package; a rerun uses a new name.
+[[tests]]
+name = "selfchecks.camel_log_archive"
+desc = "`internal/tools/camel-log-archive.test.mjs`: a report-only pass writes nothing, a failed pack leaves every original in place, a rerun uses a new package name, and originals go only after the final archive is reopened and its entries, sizes, hashes and extracted copies match."
+kind = "behavior"
+tier = "fast"
+tool = "node"
+case = "../../../../internal/tools/camel-log-archive.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Slow: 3.1 s.
 [[tests]]
 name = "selfchecks.camel_gate_state"

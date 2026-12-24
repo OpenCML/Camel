@@ -438,11 +438,12 @@ timeout_ms = 8000
 tier = "slow"
 
 [[tests]]
-name = "pipeline.nvm"
-desc = "The same generic program gives the same result through `std::nvm`."
+name = "pipeline"
+desc = "The same generic program gives the same result through `std::nvm`. / The same generic program gives the same result through `std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -468,44 +469,15 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 12000
 
-[[tests]]
-name = "pipeline.fvm"
-desc = "The same generic program gives the same result through `std::fvm`."
-kind = "behavior"
-case = "../../../cases/compile/generics/pipelines.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "1",
-  "a",
-  "[1.5]",
-  "(2, 1)",
-  "(r, l)",
-  "(1, one)",
-  "3",
-  "1",
-  "10",
-  "0.75",
-  "abc",
-  "[10, 20, 30]",
-  "[1]",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.jit"
+name = "pipeline"
 tier = "slow"
-desc = "The same generic program gives the same result through `std::jit`."
+desc = "The same generic program gives the same result through `std::jit`. / The same generic program gives the same result through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
-args = ["${case}", "std::jit"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -531,37 +503,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 12000
 
-[[tests]]
-name = "pipeline.prl"
-tier = "slow"
-desc = "The same generic program gives the same result through `std::prl`."
-kind = "behavior"
-case = "../../../cases/compile/generics/pipelines.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "1",
-  "a",
-  "[1.5]",
-  "(2, 1)",
-  "(r, l)",
-  "(1, one)",
-  "3",
-  "1",
-  "10",
-  "0.75",
-  "abc",
-  "[10, 20, 30]",
-  "[1]",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.opt_nvm"

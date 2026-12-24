@@ -15,11 +15,12 @@ expect_stdout_exact = "part [2, 3]\nafter [3, 4]\ntill [1, 2]\nwhole [1, 2, 3, 4
 timeout_ms = 10000
 
 [[tests]]
-name = "subscript.slice_negative.nvm"
-desc = "A negative bound of a subscript slice is SliceOutOfRange at the bracket, not a count from the end (design principles 3.9, 5.4), with both bounds and the length (nvm)."
+name = "subscript.slice_negative"
+desc = "A negative bound of a subscript slice is SliceOutOfRange at the bracket, not a count from the end (design principles 3.9, 5.4), with both bounds and the length / A negative bound of a subscript slice is SliceOutOfRange at the bracket on the bytecode VM too, at the same position"
 kind = "negative"
 case = "../../../cases/linear/faults/subscript_slice_negative.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::SliceOutOfRange"
 expect_diagnostic_code = "0x04000052"
@@ -30,21 +31,6 @@ expect_output_not_contains = ["not reached"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "subscript.slice_negative.fvm"
-desc = "A negative bound of a subscript slice is SliceOutOfRange at the bracket on the bytecode VM too, at the same position (fvm)."
-kind = "negative"
-case = "../../../cases/linear/faults/subscript_slice_negative.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::SliceOutOfRange"
-expect_diagnostic_code = "0x04000052"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 14
-expect_output_contains = ["The range -1 to 3 is out of range for an array of length 5."]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "subscript.slice_out_of_range.nvm"

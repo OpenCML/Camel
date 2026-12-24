@@ -12,7 +12,7 @@ class BytecodeDumpPass : public RuntimeGraphTranslatePass {
     BytecodeDumpPass(const ctx::context_ptr_t &ctx) : RuntimeGraphTranslatePass(ctx) {}
     virtual ~BytecodeDumpPass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
@@ -21,7 +21,7 @@ class LinkedBytecodeDumpPass : public RuntimeGraphTranslatePass {
     LinkedBytecodeDumpPass(const ctx::context_ptr_t &ctx) : RuntimeGraphTranslatePass(ctx) {}
     virtual ~LinkedBytecodeDumpPass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
@@ -36,6 +36,6 @@ class ForkMirrorPass : public RuntimeGraphTranslatePass {
     ForkMirrorPass(const ctx::context_ptr_t &ctx) : RuntimeGraphTranslatePass(ctx) {}
     virtual ~ForkMirrorPass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

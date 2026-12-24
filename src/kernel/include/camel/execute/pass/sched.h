@@ -10,15 +10,15 @@ class GraphSchedulePass : public GraphIRPass {
     GraphSchedulePass(const camel::core::context::context_ptr_t &ctx) : GraphIRPass(ctx) {};
     virtual ~GraphSchedulePass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override = 0;
 
     /// Runs `program` from `entry` instead of from its own entry graph. `entry == nullptr` is the
     /// pipeline's case -- the program's entry -- and is answered by `apply` itself, so a pass that
     /// does not care about an entry keeps exactly the body it had. A pass a program calls gives the
-    /// function value it was handed: running the program's entry there would run the caller's own
-    /// `main` again.
-    virtual const camel::runtime::Program *applyFrom(
+    /// graph the function value it was handed names: running the program's entry there would run
+    /// the caller's own `main` again.
+    virtual const Function *applyFrom(
         const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
         std::ostream &os) {
         (void)entry;
@@ -58,8 +58,7 @@ class NopPass : public GraphSchedulePass {
     NopPass(const camel::core::context::context_ptr_t &ctx) : GraphSchedulePass(ctx) {};
     virtual ~NopPass() = default;
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
     bool executesTheProgram() const override { return false; }
 

@@ -49,12 +49,11 @@ ArmLoop findArmLoop(const Program *program) {
 
 } // namespace
 
-const camel::runtime::Program *
-ArmLoopRegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ArmLoopRegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     const ArmLoop found = findArmLoop(program);
     if (found.graph == nullptr) {
         os << "ARM_LOOP_REGIONS none\n";
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &draft = session.edit(found.graph).edit();
@@ -68,10 +67,10 @@ ArmLoopRegionsTestPass::apply(const camel::runtime::Program *program, std::ostre
     try {
         const Program *next = session.commit();
         os << "ARM_LOOP_REGIONS accepted\n";
-        return next;
+        return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "ARM_LOOP_REGIONS refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 

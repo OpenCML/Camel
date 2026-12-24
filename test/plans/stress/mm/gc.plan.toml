@@ -144,52 +144,20 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
-name = "gc.macro_constants.stress.nvm"
+name = "gc.macro_constants.stress"
 tier = "slow"
-desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one (nvm)."
+desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one"
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_macro_constants.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "${run_nvm}"]
+args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm", "prl", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["[(1, one), (4, more)] [beta, gamma]", "[[beta, gamma], [beta, gamma, delta]]", "(7, more) 2"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-[[tests]]
-name = "gc.macro_constants.stress.fvm"
-tier = "slow"
-desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one (fvm)."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_macro_constants.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["[(1, one), (4, more)] [beta, gamma]", "[[beta, gamma], [beta, gamma, delta]]", "(7, more) 2"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
-[[tests]]
-name = "gc.macro_constants.stress.prl"
-tier = "slow"
-desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one (prl)."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_macro_constants.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "${run_prl}"]
-expect_exit = 0
-expect_stdout_contains = ["[(1, one), (4, more)] [beta, gamma]", "[[beta, gamma], [beta, gamma, delta]]", "(7, more) 2"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
-[[tests]]
-name = "gc.macro_constants.stress.jit"
-tier = "slow"
-desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one (jit)."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_macro_constants.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "${run_jit}"]
-expect_exit = 0
-expect_stdout_contains = ["[(1, one), (4, more)] [beta, gamma]", "[[beta, gamma], [beta, gamma, delta]]", "(7, more) 2"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "gc.born_old.stress.nvm"
@@ -272,108 +240,43 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "gc.runtime_graph_constants.nvm"
+name = "gc.runtime_graph_constants"
 tier = "slow"
-desc = "The constants of graphs created while the program runs (autodiff pullbacks), reached only through Function values, are traced by the collector (nvm)."
+desc = "The constants of graphs created while the program runs (autodiff pullbacks), reached only through Function values, are traced by the collector"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "${run_nvm}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["loss=0.35793429613113403 gqw=0.19846568 gkw=0.076419204", "loss2=0.35793429613113403 gqw2=0.19846568 gkw2=0.076419204"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
-[[tests]]
-name = "gc.runtime_graph_constants.fvm"
-desc = "The constants of graphs created while the program runs (autodiff pullbacks), reached only through Function values, are traced by the collector (fvm)."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["loss=0.35793429613113403 gqw=0.19846568 gkw=0.076419204", "loss2=0.35793429613113403 gqw2=0.19846568 gkw2=0.076419204"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-tier = "slow"
 
 [[tests]]
-name = "gc.macro_round_lifetime.stress.nvm"
+name = "gc.macro_round_lifetime.stress"
 tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "${run_nvm}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["-12.0 -12.0 24.0", "[2, 3, 2] 12.0 120.0", "\n-12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
-[[tests]]
-name = "gc.macro_round_lifetime.stress.fvm"
-tier = "slow"
-desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["-12.0 -12.0 24.0", "[2, 3, 2] 12.0 120.0", "\n-12.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
+
+
 
 [[tests]]
-name = "gc.macro_round_lifetime.stress.jit"
+name = "gc.view_frame_store.stress"
 tier = "slow"
-desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "${run_jit}"]
-expect_exit = 0
-expect_stdout_contains = ["-12.0 -12.0 24.0", "[2, 3, 2] 12.0 120.0", "\n-12.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "gc.macro_round_lifetime.stress.prl"
-desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"
-tier = "slow"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "std::macro", "${run_prl}"]
-expect_exit = 0
-expect_stdout_contains = ["-12.0 -12.0 24.0", "[2, 3, 2] 12.0 120.0", "\n-12.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "gc.view_frame_store.stress.nvm"
-tier = "slow"
-desc = "An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs (nvm)."
+desc = "An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs / An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs (fvm, whose callback calls out and so reaches a call-boundary safepoint)."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_view_frame_store.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "24 24 10"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "gc.view_frame_store.stress.fvm"
-tier = "slow"
-desc = "An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs (fvm, whose callback calls out and so reaches a call-boundary safepoint)."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_view_frame_store.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "24 24 10"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "gc.view_frame_store.stress.jit"
-tier = "slow"
-desc = "An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs (jit)."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_view_frame_store.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${run_jit}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "24 24 10"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

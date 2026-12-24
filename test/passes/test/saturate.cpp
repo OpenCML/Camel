@@ -338,29 +338,24 @@ const Program *saturateProgramChecked(
 
 } // namespace
 
-const camel::runtime::Program *
-SaturateTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return saturateProgram(context_, program, os, sem::NumericPolicy::relaxed());
+const Function *SaturateTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(saturateProgram(context_, program, os, sem::NumericPolicy::relaxed()));
 }
 
-const camel::runtime::Program *
-SaturateSafeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return saturateProgram(context_, program, os, sem::NumericPolicy::strict());
+const Function *SaturateSafeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(saturateProgram(context_, program, os, sem::NumericPolicy::strict()));
 }
 
-const camel::runtime::Program *
-SaturateWideTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return saturateProgram(context_, program, os, sem::NumericPolicy::relaxed(), "wide");
+const Function *SaturateWideTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(saturateProgram(context_, program, os, sem::NumericPolicy::relaxed(), "wide"));
 }
 
-const camel::runtime::Program *
-SaturateOneRoundTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return saturateProgram(context_, program, os, sem::NumericPolicy::relaxed(), nullptr, 1);
+const Function *SaturateOneRoundTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(saturateProgram(context_, program, os, sem::NumericPolicy::relaxed(), nullptr, 1));
 }
 
-const camel::runtime::Program *
-SaturatePropsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    return saturateProgramChecked(context_, program, os, sem::NumericPolicy::relaxed());
+const Function *SaturatePropsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return passResultFunction(saturateProgramChecked(context_, program, os, sem::NumericPolicy::relaxed()));
 }
 
 namespace {

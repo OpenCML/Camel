@@ -19,8 +19,7 @@
 #include "camel/runtime/effect_liveness.h"
 #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
 
-const camel::runtime::Program *
-DeadWriteTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *DeadWriteTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     const auto &table = camel::core::OperatorTable::instance();
     for (const auto *graph : program->graphs()) {
@@ -112,7 +111,7 @@ DeadWriteTestPass::apply(const camel::runtime::Program *program, std::ostream &o
        << " gate=" << camel::passes::generic::sweepRemovalsOf(camel::runtime::GCNodeKind::Gate)
        << " oper=" << camel::passes::generic::sweepRemovalsOf(camel::runtime::GCNodeKind::Oper)
        << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

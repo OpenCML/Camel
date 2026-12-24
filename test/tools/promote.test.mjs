@@ -35,6 +35,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { acquireLock, Children, createJob, killJobProcesses, pidExists, readJob, startTimeOf, updateJob } from '../../scripts/lib/job.mjs'
 import { sectionsOf } from './sections.mjs'
 import { killProcessTree } from './kill-tree.mjs'
+import { tempDir } from '../../scripts/lib/temp-dir.mjs'
+import { tempDirExitProbe } from '../../scripts/lib/temp-dir-probe.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const tool = path.resolve(here, '..', '..', 'scripts', 'promote.mjs')
@@ -81,7 +83,7 @@ function commitAll(dir, message) {
     return git(dir, ['rev-parse', 'HEAD'])
 }
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'promote-'))
+const root = tempDir('promote-', { keep: Boolean(process.env.PROMOTE_KEEP) })
 const repo = path.join(root, 'repo')
 const stubs = path.join(root, 'stubs')
 fs.mkdirSync(repo, { recursive: true })
@@ -2425,6 +2427,9 @@ if (want('compare-reads')) {
     )
 }
 }
+
+const exitProbe = tempDirExitProbe({ fail: 'throw' })
+check('a failing child removes its temporary directory', exitProbe.status === 1 && exitProbe.removed, exitProbe.out)
 
 const failed = checks.filter((c) => !c.holds)
 for (const c of checks) console.log(`${c.holds ? 'ok  ' : 'FAIL'} ${c.name}${c.holds ? '' : `  [${c.detail}]`}`)

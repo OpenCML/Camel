@@ -182,8 +182,7 @@ void checkShapeRegistry(std::ostream &os) {
 
 } // namespace
 
-const camel::runtime::Program *
-OperShapeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *OperShapeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     checkShapeRegistry(os);
     std::set<std::string> lines;
     // The form of each writing, and how many nodes named it: `form` is the operator's own name, so
@@ -223,7 +222,7 @@ OperShapeTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     for (const auto &[form, count] : writings) {
         os << std::format("[OPER_SHAPE_COUNT] {} nodes={}\n", form, count);
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

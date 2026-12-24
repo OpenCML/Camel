@@ -89,3 +89,19 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - jgir 差异：call 路线 `f->std::jgir`（f=twice）曾印整程序 368 行（golden，`entry: g1`、`twice` 与整程序多图）；C-565 后印 twice 闭包 85 行、`entry: null`、单图 g0。golden `test/plans/feat/compile/golden/pass_call/jgir_canonical_from_a_call.txt` 由 `jgir_canonical_from_a_call` 与 `jgir_canonical_from_the_word` 两个条目共用（规则 29 草稿 `D:\Temp\c565-jgir-rule29.md`）。
 - **D-1224-135 裁**：图内容按新语义（原则 10.1：遍施加在根图上，对单函数施加遍就是普通调用 `loss->simplify`；call 路线以 twice 为根，root 写 g0，旧整程序输出才是错的）；**删 `entry` 字段**（不是 (a)/(b)）：entry 由根图出口反推“它调用了谁”（`gir_canonical.cpp#entryGraphJson`），根为普通函数时出口是调用会误报入口，信息图上已可读，root 已说明；删 `entryGraphJson` 及引用，`docs/technical/gir-interchange.md:116,151` 附近同步删且不留“以前有”；两条路线各用各 golden（call 用闭包文档，word 保留原 golden 去 entry 行），改用例头注释与计划里“同一份文本”说法；`test/tools/std-pass-cache.test.mjs` 与 `h4-n3-driver.mjs` 同 .cml 一并核；放 C-565 枝单独一笔，host 通后补点名/`-Changed`/guards/AST/traces，过了交回。
 - C-565 与 C-551 在 `camel_pass_applier.cpp`/`rewrite/module.cpp` 两序皆冲突 → 不同批；先入批者留，另一换底重放。
+
+### 2026-12-24T20:24 C-600（prl handoff）交回（loop-delivery，`lane/C-1216-600-handoff-join` @ `36d8cb1ffd`，基 130c，1 commit 8 文件 +49/−90）
+- `-Changed` run `20261224_194726_51364_999y`（tree 36d8cb1ffd，base 130c，`-NoBuild -Backends all -Changed -Tier fast`）：`[SUMMARY] total: 1627, pass: 1591, fail: 11, skip: 25, skipped by build: 23`；11 红全在 345 表（`loops.hof_compact_element_view.{nvm,fvm}`、`loops.discrete_loop_state`、`loops.collect.shapes.{nvm,fvm}`、`entry.error_json.{nvm,fvm}`、`graph_draft_ledger.never_rises`、`block_scheduler.the_block_answers_through_a_scheduler`、`block_identity.a_body_names_its_content`、`narrow_argmax`）；`[NEW] 0 new red(s) against promotion 345, 0 more owned by a standing card`（host 输出流被 ssh 断在 summary，lane 用同一 `newRedLines` 对 run 的 11 红重放，非手判；卡表核对 11 名全在 345 表）。
+- C-345 六条点名 `20261224_181816_23716_mod4` 8/8 pass（para.core 5 条 + each 两例）；480 次（8 例×t4/t8×30，5514 安装）0 fail/0 assert/0 crash；ASan `20261224_182345_41592_s5to` 8/8 pass 无内存报告（5514 旧基，未重跑）。
+- 机制：`waitForFrame`/`frame_return.h` 钩子删净；正常归还处只在 `FastVmChainHook::frameReturn` 断言；仅错误展开保留 drain；`runEach` 的 `inlineChains.drain()` 保留。探针读数 0/0/0（`PLANPROBE`/`PLANDRAIN`/`PLANJOINMISS`）。
+- checks：guards 0 above；ast-hashes+doc-links run `20261224_201956_16480_mfwf` exit 0；traces base 130c 0；规则 29 无期望改动。
+- 卡待落点后关；**C-345 待 C-600 落点后关（--commit 36d8cb1ffd）**。
+
+### 2026-12-24T20:46 C-565（prl-each）：修 5 条 `opt.stream_fuse` verify_script、amend 重底退枝后
+- 20:22 Release `-Changed`（`38864/lu9w`，尖 `02efc7f313`，基 `6c0989f7a7`）total 8556/5545/68/2942，`[NEW]` 5 条 = `opt.stream_fuse` 的 `.graph` 测试（`valued.graph`、`valued_empty.graph`、`not_applied.graph`、`take_effects.graph`、`through_call.graph`），因 5 个 verify_script 仍读已删字段 `doc.entry`（D-1224-135）→ `undefined`。已按“根图出口 call 反推 main 图”改 5 处 + desc 1 条“entry graph”→“main graph”；**amend 进第二笔、重底 `2e7bc2560a`，尖 `a8503263fb`（父 `94cd2facb3`）**；AST 两行不变；重发 Release `-Changed -Check ast-hashes` 排 348 后；交回规则 29 单列这 5+1 处。
+### 2026-12-24T20:46 C-600：D-140 改挂与 ASan 调查（loop-delivery）
+- batch_norm 偶发 SIGABRT 改挂 C-600（prl 交还/等待）；**348 之后**先做 ASan 调查（C-600 枝 `36d8cb1ffd` 与集成尖 `2e7bc2560a` 各一遍，prl `-t4`/`-t8` 各 20 次，报第一条 UAF 三段栈），再 C-589 两条+AST；348 再现则按栈开卡。
+
+### 2026-12-24T21:06 C-565 交回接受（1224-26）；C-600 待 ASan
+- C-565 尖 `a8503263fb` 基 2e7：`z3wv` 8556/5551/62/2942、`[NEW] 0 new red(s) against promotion 345, 1 more owned by a standing card`（62 红：61 在 344 表、1=`impl_body_effect` 卡红）；5 条 `opt.stream_fuse` 全绿、jgir 2 PASS、`frontend.ast_record_changed` PASS；AST 两行（jgir_canonical_from_a_call、canonical_opt_static_slot）、guards 0、traces 2/0、doc-links exit 0；规则 29＝`stream_fuse.plan.toml` 5 verify+1 desc（旧 `doc.entry` 筛主图→根图出口 CALL 反推主图；断言计数全保留、5/5 绿）；规则 30＝`pass.cpp:2668-2730` 一处；`h4-n3-driver.mjs` 陈旧、不在任何计划 → 单列后续。**1224-26 批（346 表离线比 NEW=0）**。
+- C-600（D-140）ASan 调查排 348 后；348 中 batch_norm 未再现 → 不开卡；loop-delivery 等开跑令。

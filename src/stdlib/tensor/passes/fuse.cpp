@@ -204,8 +204,7 @@ size_t markGroups(GraphTransaction &transaction) {
 
 } // namespace
 
-const camel::runtime::Program *
-TensorFusePass::apply(const camel::runtime::Program *program, std::ostream &) {
+const Function *TensorFusePass::apply(const camel::runtime::Program *program, std::ostream &) {
     // The stage's policy: the 7.3 defaults, or the canonical algorithms in safe mode (7.4).
     const sem::NumericPolicy policy =
         safeFp_ ? sem::NumericPolicy::strict() : sem::NumericPolicy::relaxed();
@@ -225,9 +224,9 @@ TensorFusePass::apply(const camel::runtime::Program *program, std::ostream &) {
         groups,
         safeFp_ ? " (safe mode)" : "");
     if (changed == 0) {
-        return program;
+        return passResultFunction(program);
     }
-    return session.commit();
+    return passResultFunction(session.commit());
 }
 
 namespace {
@@ -239,15 +238,14 @@ class ParamEchoTestPass : public GraphIRPass {
     ParamEchoTestPass(const core::context::context_ptr_t &ctx, PassArgs args)
         : GraphIRPass(ctx), args_(std::move(args)) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         os << std::format(
             "echo: n={} ratio={} label={} flag={}\n",
             args_.getInt("n"),
             args_.getFloat("ratio"),
             args_.getString("label"),
             args_.getBool("flag"));
-        return program;
+        return passResultFunction(program);
     }
 
   private:

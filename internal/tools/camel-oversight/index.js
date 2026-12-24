@@ -49,6 +49,7 @@ import * as bootMeasure from './measure.js'
 import * as bootRules from './rules.js'
 import * as bootItems from './items.js'
 import * as bootLines from './lines.js'
+import * as bootCleanup from './cleanup.js'
 import { SLOTS, ITEM_SLOTS, EXTERNAL_SLOT, applyEntry, classify } from './slots.js'
 
 // The parts that change most often -- the rules, their limits and texts, and what is measured --
@@ -259,6 +260,15 @@ const DEFAULTS = {
     liveDir: 'D:\\Projects\\camel-oversight-live',
     syncScript: null,
     syncRef: null,
+    // The half-day cleanup rides this beat: `camel-auto-cleanup.mjs --tick` reads the one policy
+    // file and starts at most one background pass. The script path defaults beside the repository's
+    // tools; the state and log default where the cleanup tool already keeps them.
+    cleanup: true,
+    cleanupScript: null,
+    cleanupPolicy: null,
+    cleanupState: null,
+    cleanupLog: null,
+    cleanupLocalRoot: null,
 }
 
 const clip = (text, n) => {
@@ -1055,6 +1065,22 @@ export function apply(ctx, rawConfig) {
                 itemsModule: hot.items.module,
                 refsRefreshed: beatRefs.skipped ? null : { at: beatRefs.at, error: beatRefs.stale ? beatRefs.error || 'fetch failed' : null },
             }))
+            let cleanupAlert = null
+            if (config.cleanup !== false) {
+                try {
+                    cleanupAlert = await bootCleanup.tick({
+                        repo: config.repo,
+                        host: config.buildHost,
+                        script: config.cleanupScript,
+                        policy: config.cleanupPolicy,
+                        state: config.cleanupState,
+                        log: config.cleanupLog,
+                        localRoot: config.cleanupLocalRoot,
+                    })
+                } catch (error) {
+                    ctx.logger && ctx.logger.warn(`camel-oversight: the cleanup tick failed: ${error.message}`)
+                }
+            }
             const agent = target()
             lanesNow = await lanesOf(agent ? String(agent.id) : null)
             await lookAtLines()
@@ -1096,6 +1122,21 @@ export function apply(ctx, rawConfig) {
                     }
                     return found
                 },
+            }
+            if (cleanupAlert) {
+                const entry = {
+                    kind: 'tell',
+                    at: now,
+                    urgent: true,
+                    text: cleanupAlert.text,
+                    session: claimed,
+                    rule: 'cleanup-low-disk',
+                    tellKey: 'cleanup-low-disk:low',
+                }
+                tells.push(entry)
+                if (tells.length > 200) tells.splice(0, tells.length - 200)
+                record(entry)
+                emit(entry)
             }
             const due = []
             for (const rule of hot.rules.module.RULES) {

@@ -183,8 +183,7 @@ void checkGraph(
 
 } // namespace
 
-const camel::runtime::Program *
-FactSlotsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactSlotsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     Counts counts;
     const KindId graphKind = camel::facts::findKind(kGraphFactKey);
@@ -306,7 +305,7 @@ FactSlotsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     check(os, counts, "graphs_read", counts.graphs > 0);
     os << std::format(
         "FACTS_SLOT summary graphs={} checks={} wrong={}\n", counts.graphs, counts.checks, counts.wrong);
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

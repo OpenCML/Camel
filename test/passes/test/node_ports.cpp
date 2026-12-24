@@ -106,10 +106,9 @@ Cover coverOf(const camel::graph::GraphView &view, NodeRef ref) {
 
 } // namespace
 
-const camel::runtime::Program *
-NodePortsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *NodePortsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->graphs().empty()) {
-        return program;
+        return passResultFunction(program);
     }
     const camel::graph::CalleeGraphOf calleeGraphOf =
         [program](camel::runtime::GraphId id) -> const camel::graph::Graph * {
@@ -159,7 +158,7 @@ NodePortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     }
     os << "[NP] agree=" << (mismatches == 0 ? 1 : 0) << " nodes=" << nodes << " groups=" << groups
        << " mismatches=" << mismatches << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

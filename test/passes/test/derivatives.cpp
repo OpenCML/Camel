@@ -51,8 +51,7 @@ size_t countSpaces() {
 
 } // namespace
 
-const camel::runtime::Program *
-DerivativesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *DerivativesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::core::context;
     const size_t tensor       = countModuleSpaces();
     const size_t beforeTotal  = countSpaces();
@@ -67,7 +66,7 @@ DerivativesTestPass::apply(const camel::runtime::Program *program, std::ostream 
     }
     os << "DERIVATIVES tensor=" << tensor << " before_total=" << beforeTotal
        << " after_total=" << afterTotal << " after_tensor=" << afterTensor << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

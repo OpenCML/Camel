@@ -7,6 +7,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/rt/make.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/stable.h"
@@ -29,18 +30,21 @@ using camel::runtime::GraphId;
 using camel::runtime::Program;
 
 Handle::Handle(
-    HandleKind kind, const Program *program, const camel::runtime::GraphTransaction *transaction,
-    rtdata::Object *draft, const GCGraph *published, GraphId graph, uint32_t index,
-    type::Type *typeRef)
+    HandleKind kind, const ::Function *function, const Program *closure,
+    const camel::runtime::GraphTransaction *transaction, rtdata::Object *draft,
+    const GCGraph *published, GraphId graph, uint32_t index, type::Type *typeRef)
     : Object(camel::core::rtdata::ValueKind::GraphHandle, static_cast<uint32_t>(sizeof(Handle))),
-      kind_(kind), program_(program), transaction_(transaction), draft_(draft),
+      kind_(kind), function_(function), closure_(closure), transaction_(transaction), draft_(draft),
       published_(published), graph_(graph), index_(index), typeRef_(typeRef) {
-    // A handle of a published Program is a value holding a graph: it pins the Program it names as
+    // A handle of a published closure is a value holding a graph: it pins the closure it names as
     // an explicit root, and lets go in `finalize`. A handle that names a draft takes none of its
     // own: the session holds the Program it was opened on, and the handle holds the value that
     // carries the session (`draft`, below).
-    if (transaction == nullptr && program != nullptr) {
-        program->pinHolder();
+    if (transaction == nullptr && closure != nullptr) {
+        closure->pinHolder();
+    }
+    if (function != nullptr) {
+        const_cast<::Function *>(function)->retainCount();
     }
     if (draft != nullptr) {
         draft->retainCount();
@@ -386,19 +390,20 @@ HandleType::cloneWithArguments(std::span<const TypeArgument> arguments, std::str
 // ---- the object ----
 
 Handle *Handle::createAt(
-    const std::source_location &site, HandleKind kind, const Program *program, GraphId graph,
-    uint32_t index, Type *typeRef, mm::IAllocator &allocator) {
-    // A handle that names a program names a node that program has. A node made in a draft is not
+    const std::source_location &site, HandleKind kind, const ::Function *function,
+    const Program *closure, GraphId graph, uint32_t index, Type *typeRef,
+    mm::IAllocator &allocator) {
+    // A handle that names a closure names a node that closure has. A node made in a draft is not
     // in the published graph yet, and a handle that claimed it would send every reader to a slot
     // the graph does not have -- so the mistake is refused here, where the handle is made, rather
     // than where somebody reads it.
-    const GCGraph *published = program != nullptr ? program->graph(graph) : nullptr;
-    if (kind == HandleKind::Node && program != nullptr) {
+    const GCGraph *published = closure != nullptr ? closure->graph(graph) : nullptr;
+    if (kind == HandleKind::Node && closure != nullptr) {
         if (published == nullptr || !published->containsNodeRef(index)) {
             err::throwRuntimeFault(
                 err::RuntimeDiag::InvalidArgument,
                 "graph.handle",
-                "the node is not in the program's graph");
+                "the node is not in the closure's graph");
         }
     }
     return camel::rt::makeSizedAt<Handle>(
@@ -407,15 +412,15 @@ Handle *Handle::createAt(
         alignof(Handle),
         [&](void *mem) -> Handle * {
             return new (mem)
-                Handle(kind, program, nullptr, nullptr, published, graph, index, typeRef);
+                Handle(kind, function, closure, nullptr, nullptr, published, graph, index, typeRef);
         },
         allocator);
 }
 
 Handle *Handle::create(
-    HandleKind kind, const Program *program, GraphId graph, uint32_t index, Type *typeRef,
-    mm::IAllocator &allocator, const std::source_location &site) {
-    return createAt(site, kind, program, graph, index, typeRef, allocator);
+    HandleKind kind, const ::Function *function, const Program *closure, GraphId graph,
+    uint32_t index, Type *typeRef, mm::IAllocator &allocator, const std::source_location &site) {
+    return createAt(site, kind, function, closure, graph, index, typeRef, allocator);
 }
 
 Handle *Handle::createInTransactionAt(
@@ -432,6 +437,7 @@ Handle *Handle::createInTransactionAt(
         [&](void *mem) -> Handle * {
             return new (mem) Handle(
                 HandleKind::Node,
+                nullptr,
                 nullptr,
                 &transaction,
                 draft,
@@ -451,7 +457,7 @@ Handle *Handle::createInTransaction(
 
 Handle *Handle::createDraftAt(
     const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
-    rtdata::Object *draft, const Program *program, GraphId graph, mm::IAllocator &allocator) {
+    rtdata::Object *draft, const Program *closure, GraphId graph, mm::IAllocator &allocator) {
     // The graph the draft is of, and the value that holds the session editing it: the one handle
     // that is `d`, and the only one that names the session a `commit` closes.
     return camel::rt::makeSizedAt<Handle>(
@@ -461,10 +467,11 @@ Handle *Handle::createDraftAt(
         [&](void *mem) -> Handle * {
             return new (mem) Handle(
                 HandleKind::Graph,
-                program,
+                nullptr,
+                closure,
                 &transaction,
                 draft,
-                program != nullptr ? program->graph(graph) : nullptr,
+                closure != nullptr ? closure->graph(graph) : nullptr,
                 graph,
                 0,
                 nullptr);
@@ -474,9 +481,9 @@ Handle *Handle::createDraftAt(
 
 Handle *Handle::createDraft(
     const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft,
-    const Program *program, GraphId graph, mm::IAllocator &allocator,
+    const Program *closure, GraphId graph, mm::IAllocator &allocator,
     const std::source_location &site) {
-    return createDraftAt(site, transaction, draft, program, graph, allocator);
+    return createDraftAt(site, transaction, draft, closure, graph, allocator);
 }
 
 Handle *Handle::createRegionInTransactionAt(
@@ -493,6 +500,7 @@ Handle *Handle::createRegionInTransactionAt(
         [&](void *mem) -> Handle * {
             return new (mem) Handle(
                 HandleKind::Region,
+                nullptr,
                 nullptr,
                 &transaction,
                 draft,
@@ -525,21 +533,28 @@ bool Handle::equals(const rtdata::Object *other, const Type *type, bool deep) co
     const bool sameType =
         typeRef_ == that->typeRef_ ||
         (kind_ == HandleKind::TypeRef && type::sameCanonicalType(typeRef_, that->typeRef_));
-    return kind_ == that->kind_ && program_ == that->program_ &&
-           transaction_ == that->transaction_ && graph_ == that->graph_ && index_ == that->index_ &&
-           sameType;
+    // Two handles of one function value name the same closure even when each graph query built
+    // its own closure program; handles of a Program value or a draft name the same owner by the
+    // closure program they share. A handle of a function value and a handle of the program that
+    // value names still compare equal, as they did when the handle held the program itself.
+    const bool sameOwner =
+        closure_ == that->closure_ || (function_ != nullptr && function_ == that->function_) ||
+        (function_ != nullptr ? function_->program() : closure_) ==
+            (that->function_ != nullptr ? that->function_->program() : that->closure_);
+    return kind_ == that->kind_ && sameOwner && transaction_ == that->transaction_ &&
+           graph_ == that->graph_ && index_ == that->index_ && sameType;
 }
 
 rtdata::Object *Handle::clone(mm::IAllocator &allocator, const Type *type, bool deep) const {
     (void)type;
     (void)deep;
     if (draft_ != nullptr && kind_ == HandleKind::Graph) {
-        return createDraft(*transaction_, draft_, program_, graph_, allocator);
+        return createDraft(*transaction_, draft_, closure_, graph_, allocator);
     }
     if (transaction_ != nullptr) {
         return createInTransaction(*transaction_, index_, draft_, allocator);
     }
-    return create(kind_, program_, graph_, index_, typeRef_, allocator);
+    return create(kind_, function_, closure_, graph_, index_, typeRef_, allocator);
 }
 
 void Handle::print(std::ostream &os, const Type *type) const {
@@ -548,13 +563,13 @@ void Handle::print(std::ostream &os, const Type *type) const {
 }
 
 void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type *type) {
-    // The Program a handle was read from lives as long as the handle does. A handle the
-    // collector reaches after the program was freed (a dead one, not yet swept) names nothing.
+    // The closure a handle was read from lives as long as the handle does. A handle the
+    // collector reaches after the closure was freed (a dead one, not yet swept) names nothing.
     // The transaction a draft-backed handle names is borrowed, not owned: it is an ordinary C++
     // object outside the collector's graph, so it takes no part in tracing, and a handle that
     // outlives its session names nothing either. The value that holds the session is the one
     // exception: the handle of a draft is the only holder of it, so the collector moves it with
-    // the handle.
+    // the handle. A function value is an ordinary heap object the handle keeps a count of.
     if (draft_ != nullptr) {
         draft_ = relocate(
             draft_,
@@ -567,35 +582,50 @@ void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type
                 .slotName  = "draft",
             });
     }
-    if (program_ == nullptr || !mm::graphSpace().isAllocated(const_cast<Program *>(program_))) {
+    if (function_ != nullptr) {
+        function_ = static_cast<const ::Function *>(relocate(
+            const_cast<::Function *>(function_),
+            nullptr,
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = nullptr,
+                .ownerKind = "Handle",
+                .slotName  = "function",
+            }));
+    }
+    if (closure_ == nullptr || !mm::graphSpace().isAllocated(const_cast<Program *>(closure_))) {
         return;
     }
-    relocate(
-        static_cast<rtdata::Object *>(const_cast<Program *>(program_)),
+    closure_ = static_cast<const Program *>(relocate(
+        static_cast<rtdata::Object *>(const_cast<Program *>(closure_)),
         nullptr,
         rtdata::RefTraceInfo{
             .owner     = this,
             .ownerType = type,
             .slotType  = nullptr,
             .ownerKind = "Handle",
-            .slotName  = "program",
-        });
+            .slotName  = "closure",
+        }));
 }
 
 void Handle::finalize() noexcept {
-    // The explicit root a handle of a published Program took when it was made ends with the handle:
-    // in count mode this is what lets the Program go once no other value names it, and in tracing
-    // mode the Program was reached through the handle too, so the root ends with the same reach.
-    if (transaction_ == nullptr && program_ != nullptr) {
-        program_->unpinHolder();
+    // The explicit root a handle of a published closure took when it was made ends with the handle:
+    // in count mode this is what lets the closure go once no other value names it, and in tracing
+    // mode the closure was reached through the handle too, so the root ends with the same reach.
+    if (transaction_ == nullptr && closure_ != nullptr) {
+        closure_->unpinHolder();
     }
 }
 
 void Handle::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
-    // The draft value is the handle's to keep: the handle carries the session through it, so one
-    // holder is given back here, whichever path ends the handle (a release that reaches zero in
-    // count mode, or the sweep of a dead handle under the collector). The last holder's release is
-    // what frees the session and the Program it holds.
+    // The function value and the draft value are the handle's to keep: the handle carries the
+    // session through the draft, so one holder of each is given back here, whichever path ends the
+    // handle (a release that reaches zero in count mode, or the sweep of a dead handle under the
+    // collector). The last holder's release is what frees the session and the Program it holds.
+    if (function_ != nullptr) {
+        rtdata::dropCountedReference(const_cast<::Function *>(function_), queue);
+    }
     if (draft_ != nullptr) {
         rtdata::dropCountedReference(draft_, queue);
     }

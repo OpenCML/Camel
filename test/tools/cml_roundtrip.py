@@ -112,7 +112,6 @@ class Document:
         graphs = raw.get("graphs")
         if not isinstance(graphs, list):
             raise Invalid(f"{self.name}: no graphs")
-        self.entry = raw.get("entry")
         self.vertex("NULL", {"k": "dangling"})
         for index, entry in enumerate(raw.get("types") or []):
             self._type(index, entry)
@@ -216,7 +215,6 @@ class Document:
             {
                 "k": "graph",
                 "root": bool(graph.get("root")),
-                "entry": self.entry == gid,
             },
         )
         self.pretty[g] = {key: value for key, value in graph.items() if key != "nodes"}

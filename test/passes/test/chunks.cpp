@@ -17,8 +17,7 @@
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;
 
-const camel::runtime::Program *
-ChunksTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ChunksTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     GCGraph *largest = nullptr;
     for (auto *graph : program->graphs()) {
@@ -27,7 +26,7 @@ ChunksTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         }
     }
     if (largest == nullptr || largest->nodeCount() == 0) {
-        return program;
+        return passResultFunction(program);
     }
     // A node nothing reads, after the others.
     RuntimeGraphDraftSession session(context_, program);
@@ -45,7 +44,7 @@ ChunksTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
     os << "CHUNKS shared=" << shared << " of " << (before ? before->chunkCount : 0)
        << " nodes=" << largest->nodeCount() << " edited_chunk=" << (edited >> kNodeChunkShift)
        << "\n";
-    return next;
+    return passResultFunction(next);
 }
 
 namespace {

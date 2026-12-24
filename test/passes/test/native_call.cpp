@@ -20,8 +20,7 @@ slot_t invokeOriginal(ArgsView &, ArgsView &norm, camel::core::context::Context 
 }
 } // namespace
 
-const camel::runtime::Program *
-NativeCallbackTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+const Function *NativeCallbackTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
     namespace rt       = camel::runtime;
     constexpr auto uri = "test:native_callback";
     camel::core::OperatorTable::instance().set(
@@ -73,7 +72,7 @@ NativeCallbackTestPass::apply(const camel::runtime::Program *program, std::ostre
             changed = true;
         }
     }
-    return changed ? session.commit() : program;
+    return passResultFunction(changed ? session.commit() : program);
 }
 
 namespace {

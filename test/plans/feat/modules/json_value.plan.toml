@@ -11,50 +11,31 @@ tags = ["feat", "modules", "json", "gc"]
 # pointer is held across a safepoint while the collector moves objects.
 
 [[tests]]
-name = "json.value.nvm"
-desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing (nvm)."
+name = "json.value"
+desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing"
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_value.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_starts_with = "{\"none\":null,\"on\":true,\"ratio\":2,\"server\":{\"host\":\"example.org\",\"port\":9000},\"tags\":[\"a\",\"b\",3]}\nobject array true\n9000 8080\nexample.org\na 3\nout of range not a string\n2.0 2 true\n3 [string, string, int]\n[none, on, ratio, server, tags]\nexample.org 9000\n7 {\"any\":[1,{\"x\":null}]} object\n[\"a\",\"b\",3] [true,1.5]\n1.8446744073709552e+19 -3 \"s\"\nerror 9000"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-[[tests]]
-name = "json.value.fvm"
-desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing (fvm)."
-kind = "behavior"
-case = "../../../cases/modules/std/json/json_value.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_starts_with = "{\"none\":null,\"on\":true,\"ratio\":2,\"server\":{\"host\":\"example.org\",\"port\":9000},\"tags\":[\"a\",\"b\",3]}\nobject array true\n9000 8080\nexample.org\na 3\nout of range not a string\n2.0 2 true\n3 [string, string, int]\n[none, on, ratio, server, tags]\nexample.org 9000\n7 {\"any\":[1,{\"x\":null}]} object\n[\"a\",\"b\",3] [true,1.5]\n1.8446744073709552e+19 -3 \"s\"\nerror 9000"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
-name = "json.value.jit"
+name = "json.value"
 tier = "slow"
-desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing (jit)."
+desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing"
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_value.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 expect_stdout_starts_with = "{\"none\":null,\"on\":true,\"ratio\":2,\"server\":{\"host\":\"example.org\",\"port\":9000},\"tags\":[\"a\",\"b\",3]}\nobject array true\n9000 8080\nexample.org\na 3\nout of range not a string\n2.0 2 true\n3 [string, string, int]\n[none, on, ratio, server, tags]\nexample.org 9000\n7 {\"any\":[1,{\"x\":null}]} object\n[\"a\",\"b\",3] [true,1.5]\n1.8446744073709552e+19 -3 \"s\"\nerror 9000"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-[[tests]]
-name = "json.value.prl"
-tier = "slow"
-desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing (prl)."
-kind = "behavior"
-case = "../../../cases/modules/std/json/json_value.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-expect_stdout_starts_with = "{\"none\":null,\"on\":true,\"ratio\":2,\"server\":{\"host\":\"example.org\",\"port\":9000},\"tags\":[\"a\",\"b\",3]}\nobject array true\n9000 8080\nexample.org\na 3\nout of range not a string\n2.0 2 true\n3 [string, string, int]\n[none, on, ratio, server, tags]\nexample.org 9000\n7 {\"any\":[1,{\"x\":null}]} object\n[\"a\",\"b\",3] [true,1.5]\n1.8446744073709552e+19 -3 \"s\"\nerror 9000"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "json.gc.default.nvm"
@@ -70,12 +51,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
-name = "json.gc.forced_major.nvm"
+name = "json.gc.forced_major"
 tier = "slow"
-desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, a major collection at every safepoint; nvm). As an `any` it was not."
+desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, a major collection at every safepoint; nvm). As an `any` it was not. / A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, a major collection at every safepoint; fvm). As an `any` it was not. / A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, a major collection at every safepoint; prl). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "--arg", "n=300", "${run_nvm}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "--arg", "n=300", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
 expect_exit = 0
 expect_stdout_starts_with = "300 [alpha, beta, gamma] x-300\n300 [v-0, v-1, v-2]"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -93,17 +75,6 @@ expect_stdout_starts_with = "20000 [alpha, beta, gamma] x-20000\n20000 [v-0, v-1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-[[tests]]
-name = "json.gc.forced_major.fvm"
-tier = "slow"
-desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, a major collection at every safepoint; fvm). As an `any` it was not."
-kind = "behavior"
-case = "../../../cases/modules/std/json/json_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "--arg", "n=300", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_starts_with = "300 [alpha, beta, gamma] x-300\n300 [v-0, v-1, v-2]"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.default.prl"
@@ -118,24 +89,14 @@ expect_stdout_starts_with = "20000 [alpha, beta, gamma] x-20000\n20000 [v-0, v-1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-[[tests]]
-name = "json.gc.forced_major.prl"
-tier = "slow"
-desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, a major collection at every safepoint; prl). As an `any` it was not."
-kind = "behavior"
-case = "../../../cases/modules/std/json/json_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "--arg", "n=300", "${run_prl}"]
-expect_exit = 0
-expect_stdout_starts_with = "300 [alpha, beta, gamma] x-300\n300 [v-0, v-1, v-2]"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
-name = "json.gc_macro.default.nvm"
-desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, no forced collection; nvm). As an `any` constant it was not."
+name = "json.gc_macro.default"
+desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, no forced collection; nvm). As an `any` constant it was not. / A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, no forced collection; fvm). As an `any` constant it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc_macro.cml"
-args = ["${case}", "--arg", "n=20000", "std::macro", "${run_nvm}"]
+args = ["${case}", "--arg", "n=20000", "std::macro", "${backend}"]
+backends = ["nvm", "fvm"]
 envs = []
 expect_exit = 0
 expect_stdout_starts_with = "20000 [r0, r1, r2] t"
@@ -143,40 +104,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
-name = "json.gc_macro.forced_major.nvm"
+name = "json.gc_macro.forced_major"
 tier = "slow"
-desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, a major collection at every safepoint; nvm). As an `any` constant it was not."
+desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, a major collection at every safepoint; nvm). As an `any` constant it was not. / A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, a major collection at every safepoint; fvm). As an `any` constant it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc_macro.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "--arg", "n=300", "std::macro", "${run_nvm}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "--arg", "n=300", "std::macro", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_starts_with = "300 [r0, r1, r2] t"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-[[tests]]
-name = "json.gc_macro.default.fvm"
-desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, no forced collection; fvm). As an `any` constant it was not."
-kind = "behavior"
-case = "../../../cases/modules/std/json/json_gc_macro.cml"
-args = ["${case}", "--arg", "n=20000", "std::macro", "${run_fvm}"]
-envs = []
-expect_exit = 0
-expect_stdout_starts_with = "20000 [r0, r1, r2] t"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
-[[tests]]
-name = "json.gc_macro.forced_major.fvm"
-tier = "slow"
-desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, a major collection at every safepoint; fvm). As an `any` constant it was not."
-kind = "behavior"
-case = "../../../cases/modules/std/json/json_gc_macro.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "--arg", "n=300", "std::macro", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_starts_with = "300 [r0, r1, r2] t"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "json.kind.failed.export"

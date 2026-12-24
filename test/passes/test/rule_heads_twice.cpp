@@ -49,8 +49,7 @@ std::vector<std::string> namesOf(const std::vector<camel::core::RuleObject> &rul
 
 } // namespace
 
-const camel::runtime::Program *
-RuleHeadsTwiceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *RuleHeadsTwiceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     camel::core::collectRuleHead(
         kModule, kHead, kRule, std::string(), std::string(), std::string(), std::string(), 1, 0, 0);
     const std::vector<camel::core::RuleObject> first  = camel::core::ruleHeads(kModule);
@@ -77,7 +76,7 @@ RuleHeadsTwiceTestPass::apply(const camel::runtime::Program *program, std::ostre
     os << "RULEHEADS-TWICE first=" << first.size() << " second=" << second.size()
        << " same=" << (same ? "yes" : "no") << " indexed=" << filed.size()
        << " duplicates=" << duplicates << " family=rulesets.jvp rules=" << real.size() << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

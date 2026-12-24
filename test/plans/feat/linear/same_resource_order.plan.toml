@@ -20,11 +20,12 @@ tags = ["feat", "linear", "runtime", "effects"]
 # print the same thing, in the same order.
 
 [[tests]]
-name = "same_resource_order.nvm"
-desc = "Two `println` calls in one body print in the order they are written (`9` then `0`), and a call whose callee prints keeps its place between them (`1`, `2`, `3`) (nvm)."
+name = "same_resource_order"
+desc = "Two `println` calls in one body print in the order they are written (`9` then `0`), and a call whose callee prints keeps its place between them (`1`, `2`, `3`)"
 kind = "behavior"
 case = "../../../cases/linear/runtime/same_resource_order.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -37,23 +38,6 @@ assert(lines[1] === '0', `the second call prints 0, not ${lines[1]} (all: ${line
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "same_resource_order.fvm"
-desc = "Two `println` calls in one body print in the order they are written (`9` then `0`), and a call whose callee prints keeps its place between them (`1`, `2`, `3`) (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/runtime/same_resource_order.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split('\n')
-assert(lines.length === 2, `expected 2 lines, got ${lines.length}: ${lines.join(',')}`)
-assert(lines[0] === '9', `the first call prints 9, not ${lines[0]} (all: ${lines.join(',')})`)
-assert(lines[1] === '0', `the second call prints 0, not ${lines[1]} (all: ${lines.join(',')})`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "same_resource_order.jit"
@@ -94,11 +78,12 @@ assert(lines[1] === '0', `the second call prints 0, not ${lines[1]} (all: ${line
 timeout_ms = 10000
 
 [[tests]]
-name = "same_resource_order_call.nvm"
-desc = "A call whose callee prints is ordered with the `println` calls beside it: `1`, `2`, `3` (nvm)."
+name = "same_resource_order_call"
+desc = "A call whose callee prints is ordered with the `println` calls beside it: `1`, `2`, `3`"
 kind = "behavior"
 case = "../../../cases/linear/runtime/same_resource_order_call.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -110,22 +95,6 @@ assert(lines.join(',') === '1,2,3', `expected 1,2,3, got ${lines.join(',')}`)
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "same_resource_order_call.fvm"
-desc = "A call whose callee prints is ordered with the `println` calls beside it: `1`, `2`, `3` (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/runtime/same_resource_order_call.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split('\n')
-assert(lines.length === 3, `expected 3 lines, got ${lines.length}: ${lines.join(',')}`)
-assert(lines.join(',') === '1,2,3', `expected 1,2,3, got ${lines.join(',')}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "same_resource_order_call.jit"

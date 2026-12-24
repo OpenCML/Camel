@@ -641,10 +641,9 @@ SignatureTrio findSignatureTrio(const Program &program) {
 
 } // namespace
 
-const camel::runtime::Program *
-CommitPortTypeTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitPortTypeTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_port_type: a graph publishes one statement about one parameter twice -- as a port "
            "node a call site is checked against and as an entry of the signature the value and the "
@@ -658,7 +657,7 @@ CommitPortTypeTestPass::apply(const camel::runtime::Program *program, std::ostre
             "commit_port_type",
             "no three graphs whose parameter types tell the two drafts apart, called or holding a "
             "port node, so there is no signature to replace");
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_port_type: graph '" << trio.taken->name() << "' declares '"
         << trio.taken->funcType()->toString() << "', graph '" << trio.different->name()
@@ -713,13 +712,12 @@ CommitPortTypeTestPass::apply(const camel::runtime::Program *program, std::ostre
         << std::flush;
     // The program is handed back unchanged: the two commits above are the reading, and what runs
     // next must be the fixture and not either graph they would have published.
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-CommitLoopBodyReadTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitLoopBodyReadTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_loop_body_read: the arm of a branch and the body of a loop are both regions of "
            "the graph, so a read across either is the same question -- a node reads only what runs "
@@ -732,7 +730,7 @@ CommitLoopBodyReadTestPass::apply(const camel::runtime::Program *program, std::o
             "commit_loop_body_read",
             "no loop whose body computes a value with no branch around it, so there is no read to "
             "write");
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_loop_body_read: graph '" << found.graph->name() << "' has LOOP " << found.loop
         << " with its body at region " << found.bodyRegion
@@ -800,13 +798,12 @@ CommitLoopBodyReadTestPass::apply(const camel::runtime::Program *program, std::o
             << std::flush;
         program = committed;
     }
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-CommitSiblingArmTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitSiblingArmTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_sibling_arm: the seal asks whether a node reads only what runs when it runs "
            "(`validateRuntimeBranchArms`, src/runtime/branch_arms.cpp), not only whether it reads a "
@@ -815,7 +812,7 @@ CommitSiblingArmTestPass::apply(const camel::runtime::Program *program, std::ost
     const SiblingArms arms = findSiblingArms(*program);
     if (arms.graph == nullptr) {
         noInjectionPoint(out, "commit_sibling_arm", "no branch of two arms that compute a value each");
-        return program;
+        return passResultFunction(program);
     }
     // The half that must be refused: a copy in the first arm reading the second arm's value. The
     // arms are regions of one branch, so only one of them runs: the read never happens, and the
@@ -855,31 +852,29 @@ CommitSiblingArmTestPass::apply(const camel::runtime::Program *program, std::ost
     const Program *committed = session.commit();
     out << "commit_sibling_arm: the copy that reads a value of its own arm was published\n"
         << std::flush;
-    return committed;
+    return passResultFunction(committed);
 }
 
-const camel::runtime::Program *
-FoldFunctionTypeTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *FoldFunctionTypeTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const SameShapePair pair = findSameShapePair(*program);
     if (pair.noisy == nullptr) {
         noInjectionPoint(out, "fold_function_type", "no two functions of one shape to fold");
-        return program;
+        return passResultFunction(program);
     }
-    return foldTypeOf(context_, program, pair, out);
+    return passResultFunction(foldTypeOf(context_, program, pair, out));
 }
 
-const camel::runtime::Program *
-CamelCommitChecksTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CamelCommitChecksTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const SameShapePair pair = findSameShapePair(*program);
     if (pair.noisy == nullptr) {
         out << "CAMEL_CHECKS no_pair\n";
-        return program;
+        return passResultFunction(program);
     }
     const Program *uncontained = foldTypeOf(context_, program, pair, out);
     // What the build itself answers, printed before any run: the answer has to be on the record
@@ -892,14 +887,14 @@ CamelCommitChecksTestPass::apply(const camel::runtime::Program *program, std::os
         applyRegisteredPass(uncontained, kCamelPassUnderTest, context_, out, this);
     if (got.program == nullptr) {
         // Asked, and refused: the diagnostic is the reading, and the run stops there.
-        return program;
+        return passResultFunction(program);
     }
     out << "CAMEL_CHECKS accepted, asked=" << (asked ? 1 : 0) << '\n' << std::flush;
     if (asked) {
         // This build asked and the check did not fire. Say so with the line the plans reject
         // instead of ending quietly: a check that has stopped refusing has to be red somewhere.
         out << "CAMEL_CHECKS asked=1 -> accepted\n";
-        return program;
+        return passResultFunction(program);
     }
     // Not asked, and the run went on past an accepted program: that is what the shipped build's
     // answer buys, and the line is here so that "it accepted" cannot be read as "it was checked".
@@ -916,19 +911,18 @@ CamelCommitChecksTestPass::apply(const camel::runtime::Program *program, std::os
     if (again.program != nullptr) {
         out << "CAMEL_CHECKS asked=1 -> accepted\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-CommitOrderTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitOrderTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     sayWhatTheDraftAdded(out, "commit_order", "splices two writes to stdout and orders neither against the write that was already there");
     const ConsoleWrite print = findPrint(*program);
     if (print.graph == nullptr) {
         noInjectionPoint(out, "commit_order", "nothing in the program prints, so nothing to conflict with");
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(const_cast<GCGraph *>(print.graph));
@@ -940,7 +934,7 @@ CommitOrderTestPass::apply(const camel::runtime::Program *program, std::ostream 
     try {
         const Program *committed = session.commit();
         out << "commit_order: the commit published it, which is the defect\n";
-        return committed;
+        return passResultFunction(committed);
     } catch (const GraphCommitRefused &refused) {
         out << "commit_order: refused, check=" << commitCheckName(refused.violation().check)
             << '\n'
@@ -949,10 +943,9 @@ CommitOrderTestPass::apply(const camel::runtime::Program *program, std::ostream 
     }
 }
 
-const camel::runtime::Program *
-CommitEffectTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitEffectTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     sayWhatTheDraftAdded(
         out, "commit_effect", "splices a write to stdout into a graph whose type declares nothing");
@@ -982,7 +975,7 @@ CommitEffectTestPass::apply(const camel::runtime::Program *program, std::ostream
             out,
             "commit_effect",
             "no graph of the program declares nothing, so there is nothing to reach past");
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(const_cast<GCGraph *>(quiet));
@@ -993,22 +986,21 @@ CommitEffectTestPass::apply(const camel::runtime::Program *program, std::ostream
     try {
         const Program *committed = session.commit();
         out << "commit_effect: the commit published it, which is the defect\n";
-        return committed;
+        return passResultFunction(committed);
     } catch (const GraphCommitRefused &refused) {
         out << "commit_effect: refused, check=" << commitCheckName(refused.violation().check) << '\n'
             << std::flush;
         throw;
     }
 }
-const camel::runtime::Program *
-CommitUneditedTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitUneditedTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const SameShapePair pair = findSameShapePair(*program);
     if (pair.noisy == nullptr) {
         noInjectionPoint(out, "commit_unedited", "no two functions of one shape to tell apart");
-        return program;
+        return passResultFunction(program);
     }
     // A program that holds a graph whose body writes under a type that declares nothing, made
     // without a commit judging it: `prepared` encodes the drafts and judges none of them.
@@ -1031,7 +1023,7 @@ CommitUneditedTestPass::apply(const camel::runtime::Program *program, std::ostre
     }
     if (print == kInvalidNodeRef) {
         out << "commit_unedited: graph '" << pair.noisy->name() << "' does not write\n";
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession second(context_, broken);
     const gc_node_ref_t after = splicePrint(second.edit(writer), print);
@@ -1041,13 +1033,12 @@ CommitUneditedTestPass::apply(const camel::runtime::Program *program, std::ostre
         << std::flush;
     const Program *committed = second.commit();
     out << "commit_unedited: the second commit published it\n" << std::flush;
-    return committed;
+    return passResultFunction(committed);
 }
 
-const camel::runtime::Program *
-CommitLegalSpliceTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitLegalSpliceTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     sayWhatTheDraftAdded(
         out,
@@ -1060,7 +1051,7 @@ CommitLegalSpliceTestPass::apply(const camel::runtime::Program *program, std::os
             out,
             "commit_legal_splice",
             "nothing in the program prints, so there is nothing to order after");
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(const_cast<GCGraph *>(print.graph));
@@ -1073,13 +1064,12 @@ CommitLegalSpliceTestPass::apply(const camel::runtime::Program *program, std::os
         << std::flush;
     const Program *committed = session.commit();
     out << "commit_legal_splice: the commit published it, and nothing was refused\n" << std::flush;
-    return committed;
+    return passResultFunction(committed);
 }
 
-const camel::runtime::Program *
-CommitExitRegionTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitExitRegionTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_exit_region: the seal asks it (`validateRuntimeGraphPayloadImpl`, "
            "src/runtime/graph.cpp), whatever the draft added\n"
@@ -1087,7 +1077,7 @@ CommitExitRegionTestPass::apply(const camel::runtime::Program *program, std::ost
     const BranchArm arm = findBranchArm(*program);
     if (arm.graph == nullptr) {
         noInjectionPoint(out, "commit_exit_region", "no branch in the program, so no region an exit could land in");
-        return program;
+        return passResultFunction(program);
     }
     if (arm.member == kInvalidNodeRef) {
         // `std::opt` hoists an arm's nodes into the body, so after it the arm an exit could land in
@@ -1111,16 +1101,16 @@ CommitExitRegionTestPass::apply(const camel::runtime::Program *program, std::ost
         try {
             const Program *committed = session.commit();
             out << "commit_exit_region: the commit published it, which is the defect\n";
-            return committed;
+            return passResultFunction(committed);
         } catch (const GraphCommitRefused &refused) {
             out << "commit_exit_region: refused by the commit checks, check="
                 << commitCheckName(refused.violation().check) << '\n'
                 << std::flush;
-            return program;
+            return passResultFunction(program);
         } catch (const std::runtime_error &refused) {
             out << "commit_exit_region: refused at the commit: " << refused.what() << '\n'
                 << std::flush;
-            return program;
+            return passResultFunction(program);
         }
     }
     RuntimeGraphDraftSession session(context_, program);
@@ -1137,24 +1127,23 @@ CommitExitRegionTestPass::apply(const camel::runtime::Program *program, std::ost
     try {
         const Program *committed = session.commit();
         out << "commit_exit_region: the commit published it, which is the defect\n";
-        return committed;
+        return passResultFunction(committed);
     } catch (const GraphCommitRefused &refused) {
         out << "commit_exit_region: refused by the commit checks, check="
             << commitCheckName(refused.violation().check) << '\n'
             << std::flush;
-        return program;
+        return passResultFunction(program);
     } catch (const std::runtime_error &refused) {
         // The seal's refusal, which is where this check lives: one reading, in the place every
         // commit path runs whatever it changed.
         out << "commit_exit_region: refused at the commit: " << refused.what() << '\n' << std::flush;
-        return program;
+        return passResultFunction(program);
     }
 }
 
-const camel::runtime::Program *
-CommitCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_cycle: the draft's input setters do not look for a cycle, the commit does\n"
         << std::flush;
@@ -1177,7 +1166,7 @@ CommitCycleTestPass::apply(const camel::runtime::Program *program, std::ostream 
     }
     if (graph == nullptr) {
         noInjectionPoint(out, "commit_cycle", "no node of the program reads anything");
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &draft = session.edit(const_cast<GCGraph *>(graph)).edit();
@@ -1190,22 +1179,21 @@ CommitCycleTestPass::apply(const camel::runtime::Program *program, std::ostream 
     try {
         const Program *committed = session.commit();
         out << "commit_cycle: the commit published it, which is the defect\n";
-        return committed;
+        return passResultFunction(committed);
     } catch (const GraphCommitRefused &refused) {
         out << "commit_cycle: refused by the commit checks, check="
             << commitCheckName(refused.violation().check) << '\n'
             << std::flush;
-        return program;
+        return passResultFunction(program);
     } catch (const std::runtime_error &refused) {
         out << "commit_cycle: refused at the commit: " << refused.what() << '\n' << std::flush;
-        return program;
+        return passResultFunction(program);
     }
 }
 
-const camel::runtime::Program *
-CommitAncestorTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitAncestorTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_ancestor: the regions a commit answers for are the ones it touched and every "
            "region around them\n"
@@ -1213,7 +1201,7 @@ CommitAncestorTestPass::apply(const camel::runtime::Program *program, std::ostre
     const BranchArm arm = findBranchArm(*program);
     if (arm.graph == nullptr) {
         noInjectionPoint(out, "commit_ancestor", "no branch in the program, so no region with a region under it");
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &transaction = session.edit(const_cast<GCGraph *>(arm.graph));
@@ -1238,7 +1226,7 @@ CommitAncestorTestPass::apply(const camel::runtime::Program *program, std::ostre
     if (bodyWrite == kInvalidNodeRef) {
         out << "commit_ancestor: the body of graph '" << arm.graph->name()
             << "' writes nothing outside the branch, so nothing is there to be unordered\n";
-        return program;
+        return passResultFunction(program);
     }
     std::string waited;
     for (gc_node_ref_t wait : arm.graph->waitInputsOf(bodyWrite)) {
@@ -1268,7 +1256,7 @@ CommitAncestorTestPass::apply(const camel::runtime::Program *program, std::ostre
     try {
         const Program *committed = session.commit();
         out << "commit_ancestor: the commit published it, which is the defect\n";
-        return committed;
+        return passResultFunction(committed);
     } catch (const GraphCommitRefused &refused) {
         out << "commit_ancestor: refused, check=" << commitCheckName(refused.violation().check)
             << '\n'
@@ -1277,15 +1265,14 @@ CommitAncestorTestPass::apply(const camel::runtime::Program *program, std::ostre
     }
 }
 
-const camel::runtime::Program *
-CommitTierTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitTierTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const SameShapePair pair = findSameShapePair(*program);
     if (pair.noisy == nullptr) {
         noInjectionPoint(out, "commit_tier", "no two functions of one shape to tell apart");
-        return program;
+        return passResultFunction(program);
     }
     const bool wasAsked = camel::runtime::commitChecksEnabled();
     // The cell is the one answer a build can give. It is set to each of its two values here, and the
@@ -1347,7 +1334,7 @@ CommitTierTestPass::apply(const camel::runtime::Program *program, std::ostream &
         << std::flush;
     // The program is handed back unchanged: the two commits above are the reading, and what the
     // boundary check reads next must be the fixture, not the graph they published.
-    return program;
+    return passResultFunction(program);
 }
 
 /// Two writes to the console in the body of one graph, written as two statements of one `sync`
@@ -1402,10 +1389,9 @@ ChainedPrints findChainedPrints(const Program &program, bool readsFirst) {
     return {};
 }
 
-const camel::runtime::Program *
-CommitInPlaceTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitInPlaceTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_inplace: the tier is which edit the draft used, not whether it made a node\n"
         << std::flush;
@@ -1415,7 +1401,7 @@ CommitInPlaceTestPass::apply(const camel::runtime::Program *program, std::ostrea
         out << "commit_inplace: the program has no pair of console writes chained in one sync block "
                "and ordered only by that chain, or none ordered by a value, so nothing is there to "
                "be unordered\n";
-        return program;
+        return passResultFunction(program);
     }
     const std::span<const gc_node_ref_t> none;
     // The edit, and it is the same one in both drafts: the second write is taken out of its block's
@@ -1498,7 +1484,7 @@ CommitInPlaceTestPass::apply(const camel::runtime::Program *program, std::ostrea
     const bool reversedPublished = reverseTheOrder(byChain);
     out << "commit_inplace: reversed-published=" << reversedPublished << '\n' << std::flush;
     // The program is handed back unchanged: the two commits above are the reading.
-    return program;
+    return passResultFunction(program);
 }
 
 /// A graph the transaction **makes**, out of nothing: one ordinary parameter, whose port node carries
@@ -1527,12 +1513,11 @@ GCGraph *makeGraphWithOnePort(
     return draft.encode(mangledName, name);
 }
 
-const camel::runtime::Program *
-CommitMadeGraphPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitMadeGraphPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr || program->root() == nullptr) {
         out << "commit_made_graph_ports: the program has no root, so there is no session to make a "
                "graph in\n";
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_made_graph_ports: a made graph has no signature the program held, so the port "
            "question is owed to it because it was made -- not because a signature it had was "
@@ -1595,7 +1580,7 @@ CommitMadeGraphPortsTestPass::apply(const camel::runtime::Program *program, std:
     out << "commit_made_graph_ports: made graph, port of another type -> refused=" << refused
         << ", port of the declared type -> published=" << published << '\n'
         << std::flush;
-    return current;
+    return passResultFunction(current);
 }
 
 namespace {
@@ -1626,11 +1611,10 @@ void buildSumGraph(GraphDraftGroup &group, const char *name, bool hole) {
 
 } // namespace
 
-const camel::runtime::Program *
-CommitDanglingInputTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitDanglingInputTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr || program->root() == nullptr) {
         out << "commit_dangling_input: the program has no root\n";
-        return program;
+        return passResultFunction(program);
     }
     int refused   = 0;
     int published = 0;
@@ -1657,7 +1641,7 @@ CommitDanglingInputTestPass::apply(const camel::runtime::Program *program, std::
     out << "commit_dangling_input: input of no node -> refused=" << refused
         << ", inputs in place -> published=" << published << '\n'
         << std::flush;
-    return program;
+    return passResultFunction(program);
 }
 
 /// A graph the transaction **makes**, with two writes to the console in its body and, in one half,
@@ -1692,12 +1676,11 @@ GCGraph *makeGraphWithTwoPrints(
     return draft.encode(mangledName, name);
 }
 
-const camel::runtime::Program *
-CommitMadeGraphOrderTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CommitMadeGraphOrderTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr || program->root() == nullptr) {
         out << "commit_made_order: the program has no root, so there is no session to make a graph "
                "in\n";
-        return program;
+        return passResultFunction(program);
     }
     out << "commit_made_order: a made graph has no version the program held, so every node in it "
            "is one this commit put there\n"
@@ -1751,7 +1734,7 @@ CommitMadeGraphOrderTestPass::apply(const camel::runtime::Program *program, std:
     out << "commit_made_order: made graph, two writes unordered -> refused=" << refused
         << ", the same two ordered -> published=" << published << '\n'
         << std::flush;
-    return current;
+    return passResultFunction(current);
 }
 
 // Retyping one call site twice: the reading that says whether the second `materializeStaticValue`
@@ -1759,10 +1742,9 @@ CommitMadeGraphOrderTestPass::apply(const camel::runtime::Program *program, std:
 // callers declare, round after round, and a value that keeps the type of the round before it is a
 // call site that says something its callee no longer does -- which is what the pass boundary of
 // `feat/modules/tiles` refuses a published program for.
-const camel::runtime::Program *
-ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     // The call site: a data node holding a function value whose graph this program holds.
     const GCGraph *caller = nullptr;
@@ -1807,7 +1789,7 @@ ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *program, std::ost
             "value_retype_twice",
             "no data node of this program holds a function whose graph it also holds, so there is "
             "no call site to retype");
-        return program;
+        return passResultFunction(program);
     }
     const auto *callee    = program->graph(calleeId);
     const auto *base      = callee->funcType();
@@ -1815,7 +1797,7 @@ ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *program, std::ost
         out << "value_retype_twice: graph '" << callee->name() << "' carries no type, so there is "
                "nothing to retype it to\n"
             << std::flush;
-        return program;
+        return passResultFunction(program);
     }
     // Two clauses the callee's type can carry: the body's own, and that plus a write of the console.
     // Neither is the reading under test; the reading is which one the value names after the second
@@ -1825,7 +1807,7 @@ ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *program, std::ost
         out << "value_retype_twice: graph '" << callee->name()
             << "' has no concrete body signature, so there is no clause to widen\n"
             << std::flush;
-        return program;
+        return passResultFunction(program);
     }
     sem::ResourceSignature second = first;
     second.ambient.push_back(
@@ -1880,7 +1862,7 @@ ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *program, std::ost
     };
     out << "value_retype_twice: the encode says " << readBack(*staged, caller, calleeId) << '\n'
         << std::flush;
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {
@@ -1912,15 +1894,14 @@ camel::core::type::FunctionType *withOneParameter(
 
 } // namespace
 
-const camel::runtime::Program *
-AddParamTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *AddParamTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     using camel::core::type::Type;
     GCGraph *const graph = program != nullptr ? program->root() : nullptr;
     if (graph == nullptr) {
         out << "add_param: the program has no root graph, so there is no graph to add a parameter "
                "to\n"
             << std::flush;
-        return program;
+        return passResultFunction(program);
     }
     out << "add_param: graph '" << graph->name() << "' declares "
         << (graph->funcType() != nullptr ? graph->funcType()->normTypesCount() : 0)
@@ -2049,7 +2030,7 @@ AddParamTestPass::apply(const camel::runtime::Program *program, std::ostream &ou
             out << "add_param: run: no graph with two parameters that `main` calls is reachable, so "
                    "there is nothing to pass a value to\n"
                 << std::flush;
-            return program;
+            return passResultFunction(program);
         }
         out << "add_param: run: graph '" << callee->name() << "' declares "
             << callee->funcType()->normTypesCount() << " parameter(s) and holds "
@@ -2090,22 +2071,21 @@ AddParamTestPass::apply(const camel::runtime::Program *program, std::ostream &ou
         try {
             const Program *published = session.commit();
             out << "add_param: run: the commit published it and the program runs\n" << std::flush;
-            return published;
+            return passResultFunction(published);
         } catch (const std::runtime_error &refused) {
             out << "add_param: run: refused at the commit: " << refused.what() << '\n' << std::flush;
         }
     }
     // The program it was given: the reading is the two commits, and a root function that declares a
     // parameter nothing passes is not a program the pipeline can run at the end of this pass.
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     using camel::core::type::TypeCode;
     if (program == nullptr) {
         out << "oper_selection: there is no program\n" << std::flush;
-        return program;
+        return passResultFunction(program);
     }
     // The group the record has to be re-read against: the one the call name names. A test may look
     // it up by name; that is exactly what the compiler's own selection does not do (the production
@@ -2116,7 +2096,7 @@ OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostrea
                                               : std::optional<camel::core::module::Entity>{};
     if (!found.has_value() || !found->isOperGroup() || found->operGroup() == nullptr) {
         out << "oper_selection: there is no group named '__add__'\n" << std::flush;
-        return program;
+        return passResultFunction(program);
     }
     const auto group = found->operGroup();
     // The node: an operator node over two i32 values in some graph of the program. The case
@@ -2162,7 +2142,7 @@ OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostrea
         if (owner == nullptr) {
             noInjectionPoint(
                 out, "oper_selection", "no operator node over two i32 values in any graph");
-            return program;
+            return passResultFunction(program);
         }
         out << "oper_selection: graph '" << owner->name() << "' node " << chosen
             << " adds two i32 values\n"
@@ -2185,7 +2165,7 @@ OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostrea
         session.commit();
         out << "oper_selection: right: the commit published it\n" << std::flush;
     }
-    return program;
+    return passResultFunction(program);
 }
 namespace {
 

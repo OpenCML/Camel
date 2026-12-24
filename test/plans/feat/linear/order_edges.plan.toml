@@ -18,11 +18,12 @@ tags = ["feat", "linear", "runtime", "effects"]
 # assertable -- the rule.
 
 [[tests]]
-name = "order_edges.nvm"
-desc = "An order edge only orders, and it is not what makes an effect run: `println(1); println(2)` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = 1; x = 2; println(x); return x` prints the one read of the cell, and a sync block's own chain still runs every statement of it in order (nvm)."
+name = "order_edges"
+desc = "An order edge only orders, and it is not what makes an effect run: `println(1); println(2)` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = 1; x = 2; println(x); return x` prints the one read of the cell, and a sync block's own chain still runs every statement of it in order"
 kind = "behavior"
 case = "../../../cases/linear/runtime/order_edges.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -38,26 +39,6 @@ assert(lines[i] === expected[i], `${where[i]}: expected ${expected[i]}, got ${li
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "order_edges.fvm"
-desc = "An order edge only orders, and it is not what makes an effect run: `println(1); println(2)` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = 1; x = 2; println(x); return x` prints the one read of the cell, and a sync block's own chain still runs every statement of it in order (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/runtime/order_edges.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split('\n')
-const expected = ['1', '2', '2', '2', '2', '1', '2']
-assert(lines.length === expected.length, `expected ${expected.length} lines, got ${lines.length}: ${lines.join(',')}`)
-const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'main(2)']
-for (let i = 0; i < expected.length; i++) {
-assert(lines[i] === expected[i], `${where[i]}: expected ${expected[i]}, got ${lines[i]} (all: ${lines.join(',')})`)
-}
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "order_edges.jit"

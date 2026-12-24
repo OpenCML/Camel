@@ -27,8 +27,7 @@
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;
 
-const camel::runtime::Program *
-KeepFnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *KeepFnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     // The largest graph a module table names: its function value carries a table (the table side
     // of the reading below), and the graph is an entry of the program's table set.
@@ -48,7 +47,7 @@ KeepFnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         largest = fallback;
     }
     if (largest == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     // A program the pipeline made (not the one the context was given), then the function value
     // of its graph, then the program that replaces it: the session that made `middle` ends before
@@ -122,7 +121,7 @@ KeepFnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
     os << "KEEPFN alive=" << (alive ? 1 : 0) << " freed=" << (freed ? 1 : 0)
        << " graph=" << graphName << " table=" << (tableAlive ? 1 : 0)
        << " read=" << (tableRead ? 1 : 0) << "\n";
-    return next;
+    return passResultFunction(next);
 }
 
 namespace {

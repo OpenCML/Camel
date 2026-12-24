@@ -195,12 +195,13 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "combined.jit"
+name = "combined"
 tier = "slow"
-desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: through `std::jit`."
+desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: through `std::jit`. / The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/combined.cml"
-args = ["${case}", "std::jit"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -223,34 +224,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 12000
 
-[[tests]]
-name = "combined.prl"
-tier = "slow"
-desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: through `std::prl`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/combined.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "anonymous",
-  "1",
-  "KeyError",
-  "-1",
-  "5",
-  "null",
-  "error IOError: disk",
-  "2",
-  "9",
-  "4",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
 [[tests]]
 name = "combined.inline_nvm"
@@ -282,11 +255,12 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.nvm"
-desc = "The program over both tagged forms gives the same result through `std::nvm`."
+name = "pipeline"
+desc = "The program over both tagged forms gives the same result through `std::nvm`. / The program over both tagged forms gives the same result through `std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -372,40 +346,15 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 12000
 
-[[tests]]
-name = "pipeline.fvm"
-desc = "The program over both tagged forms gives the same result through `std::fvm`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "4",
-  "0",
-  "3",
-  "-1",
-  "5",
-  "DivByZero",
-  "12",
-  "0",
-  "28",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.fallible.fvm"
+name = "pipeline.fallible"
 tier = "slow"
-desc = "The `T!` program gives the same result through `std::fvm`."
+desc = "The `T!` program gives the same result through `std::fvm`. / The `T!` program gives the same result through `std::jit`. / The `T!` program gives the same result through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/fallible.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -431,12 +380,13 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.nullable.fvm"
+name = "pipeline.nullable"
 tier = "slow"
-desc = "The `T?` program gives the same result through `std::fvm`."
+desc = "The `T?` program gives the same result through `std::fvm`. / The `T?` program gives the same result through `std::jit`. / The `T?` program gives the same result through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/nullable.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -466,12 +416,13 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.jit"
+name = "pipeline"
 tier = "slow"
-desc = "The program over both tagged forms gives the same result through `std::jit`."
+desc = "The program over both tagged forms gives the same result through `std::jit`. / The program over both tagged forms gives the same result through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::jit"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -493,165 +444,10 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 12000
 
-[[tests]]
-name = "pipeline.fallible.jit"
-tier = "slow"
-desc = "The `T!` program gives the same result through `std::jit`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/fallible.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "5",
-  "error DivByZero: the divisor is zero",
-  "5",
-  "-1",
-  "ok 5",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 10",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 4",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 6",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
-[[tests]]
-name = "pipeline.nullable.jit"
-tier = "slow"
-desc = "The `T?` program gives the same result through `std::jit`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/nullable.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "5",
-  "null",
-  "5",
-  "0",
-  "some 5",
-  "none",
-  "7",
-  "1",
-  "9",
-  "1.5",
-  "true",
-  "false",
-  "5",
-  "fallback evaluated",
-  "-1",
-  "[5, null, 7]",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
-[[tests]]
-name = "pipeline.prl"
-tier = "slow"
-desc = "The program over both tagged forms gives the same result through `std::prl`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "4",
-  "0",
-  "3",
-  "-1",
-  "5",
-  "DivByZero",
-  "12",
-  "0",
-  "28",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
-[[tests]]
-name = "pipeline.fallible.prl"
-tier = "slow"
-desc = "The `T!` program gives the same result through `std::prl`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/fallible.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "5",
-  "error DivByZero: the divisor is zero",
-  "5",
-  "-1",
-  "ok 5",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 10",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 4",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 6",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
-[[tests]]
-name = "pipeline.nullable.prl"
-tier = "slow"
-desc = "The `T?` program gives the same result through `std::prl`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/nullable.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "5",
-  "null",
-  "5",
-  "0",
-  "some 5",
-  "none",
-  "7",
-  "1",
-  "9",
-  "1.5",
-  "true",
-  "false",
-  "5",
-  "fallback evaluated",
-  "-1",
-  "[5, null, 7]",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.opt_nvm"

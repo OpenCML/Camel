@@ -134,3 +134,23 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-24T19:35+08:00 D-1224-133 一：撤回运行期持有者，只删整条链
 - 决策者撤回 D-1224-131 里“模块按 topLevelValues_ 自持一份、Context 销毁还”的说法（前提错：那张表只在编译期有）。运行期不加任何持有者，三处缺口都不用补。理由：顶层值是顶层图上的普通节点，main 用到的经上下文实参传过去，函数值捕获的由函数值自己计数；没有谁需要一个活到程序结束的额外持有者。
 - 只做一件事：删 `programRootValuesKept`、整图标记、`isStaticHold`、`isProgramRoot` 整条链，顶层图与别的图同一条规则（末次使用交还或移交，出口值交给调用者）；kept 引用因此不再留在根帧槽里，不改 Frame，不改四个后端的出口。验收：`let top=format` 泄漏归零、gru_lite 归零；四后端、计数、ASan 点名绿；若有读者在交还后还按槽读顶层值，让它自己加一份，逐个列文件行。文档（values-memory、model）已由决策者改好，车道不动。
+
+### 2026-12-24T20:24 C-1216-345 建议随 C-600 落点关
+- 交回读数（C-600，prl/history 同条）：C-345 六条点名 run `20261224_181816_23716_mod4` 8/8 pass；480 次 0 fail/0 crash；ASan 8/8 pass；实际修复＝计数原子化 + `runEach` 汇合（`waitForFrame`/`frame_return.h` 钩子删净，正常归还处改断言，仅错误展开保留 drain）。
+- 待 C-600 落点后以 `--commit 36d8cb1ffd` 关此卡。
+
+### 2026-12-24T20:46 C-551 交回接受（fact-layer）；C-548/C-544 判读
+- **C-551 `415100b4c1`（基 130c，2 文件 43/13）接受**：counts `20024_4phq` 20/20、`rewrite/module.cpp:2722` 与 `src/stdlib/rewrite` 目录行整条消失、`:182/:258` 同值未动；`-Changed` `453k` 8107/5248/58/2800、`[NEW] 0 new red(s) against promotion 345, 2 more owned by a standing card`；真跑 exit 0；30× 模型导出全绿；guards/AST/traces/doc-links 齐；规则 29 表在。**进 1224-27**（等 C-544 落点后换底重验，不进 1224-26）。
+- **C-544（graph-fuse）**：`blocks.count_releases_on_zero` 是 C-544 自己漏的 fast path（shaped runAccess 无 retain + conversion operand-return retain 镜像）→ 修后点名确认；`var.append_collection_two_states` 确认归 **C-542** 的语义变化（`9ceb825934` 循环状态交数组计数 → 就地 append）→ **在 C-544 枝单独一笔改其期望**（规则 29 单列，写明是 C-542 的期望非 C-544 改动）。
+- **C-548（reds-448）**：`let top=format` 探针 counts 现 leak=1（String，`str.cpp:430` kind=1），旧基线 2→1，未达“归零”→ **继续在 C-548 内查修**（先 plan_refs + A/B/C 变体定因；若证指 C-544 再报 lead 判归属）。
+- **C-596 停着** → 交 fact-layer 续做（`lane/C-1216-596-fast-layer-time` @ `5f3002ad3f`，`D:\Temp\c596\summary.md`）。
+- **C-604（moved-witness）** 全检+`-CleanupOnly` 在跑；C-611 已交回（见 tools/history）。
+
+### 2026-12-24T21:06 D-143 定 C-548 验收口径、开 C-1216-626；C-551 进 1224-27
+- C-548（reds-448）定因：`gen.cpp:657-691/714` 检查先于 sweep，闭包捕获值 count 归 0 后其捕获 String 仍 unmarked+count=1 → 1 次链式死亡假报（旧二进制 c6114859dd 对照：pG5 leak=1、加 150 层分配后只在最后 1 次 leak=1、局部数组无闭包也 leak=1）。D-143：不改 collector、不算 C-548 的漏；(a)(b)(c) 齐（(c) 新二进制跑 pG5 也必须为 1）就交回；另开 **C-1216-626**（不挡 C-548）修检查判据（旁表 对象→剩余计数 只收未标记受计值，从残 0 逐个减它持有的引用入队，队列空后残>0 才报 leak；只在 counts 开时；验收 pG5/局部数组/捕获形 top leak=0＋对照仍红＋27 条 counts+gru_lite 重读消失行分类＋用例只加这几条）。C-548 交回后接 C-626。
+- C-551 `415100b4c1` 交回接受 → 等 C-544 落点换底进 1224-27。
+- C-544 旧读数剩 6 条不在 346 表（见 defects/history 21:06）→ 本批不进；修完重读进 1224-27（C-542 期望单独一笔 `ae15273888`）。
+
+### 2026-12-24T21:18 D-145：refcount-rule 三笔归属＝C-1216-560（第二步）；lane 枝推远端被钩子拒
+- refcount-rule 树 = `lane/C-1216-542-step1-fix` @ `30cf9bfdaa`（08:08），clean；`git cherry -v origin/integration` 三笔全 `+`（**都未合入**：`2026d1c1c7` + `ba12e37768` + `30cf9bfdaa`）。内容＝`storage_reuse.cpp`(13)/`exec_plan.cpp`(52) 复用计划按持有关系判形参、捕获与循环状态 + `test/cases/consistency/new_values/recursive_append.cml` + `new_values.plan.toml` 用例/AST 哈希 → 即 **C-1216-560（`C-1216-542 第二步 循环与流`）** 的活，仍要；C-560 即续卡（开着，after C-542）。
+- **钩子拒推**：`git push origin lane/C-1216-542-step1-fix:refs/heads/lane/C-1216-542-step1-fix` → `pre-push: refusing to push refs/heads/lane/C-1216-542-step1-fix to the project's remote: working branches and archive tags stay in the local repository.` / `pre-push: the merge tools read lane branches locally; nothing needs them on the remote.` → 已按规则 19 报决策者；D-145 的“枝推 origin 留住”在钩子改前做不到，枝留本地仓库（发包树释放只 detach、不删枝），树可还池。

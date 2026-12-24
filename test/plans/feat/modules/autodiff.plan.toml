@@ -53,12 +53,13 @@ assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected 
 timeout_ms = 10000
 
 [[tests]]
-name = "scalar_grad.macro.fvm"
+name = "scalar_grad.macro"
 tier = "slow"
 desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built by std::macro)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
-args = ["${case}", "std::macro", "${run_fvm}"]
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -69,22 +70,6 @@ assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected 
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "scalar_grad.macro.jit"
-tier = "slow"
-desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built by std::macro)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/scalar_grad.cml"
-args = ["${case}", "std::macro", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "control_flow_grad.runtime.nvm"
@@ -136,12 +121,13 @@ assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0')
 timeout_ms = 10000
 
 [[tests]]
-name = "control_flow_grad.macro.fvm"
+name = "control_flow_grad.macro"
 tier = "slow"
 desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built by std::macro)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
-args = ["${case}", "std::macro", "${run_fvm}"]
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -152,22 +138,6 @@ assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0')
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "control_flow_grad.macro.jit"
-tier = "slow"
-desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built by std::macro)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/control_flow_grad.cml"
-args = ["${case}", "std::macro", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "branch_arm.hands_the_parameter.runtime.nvm"
@@ -243,11 +213,12 @@ assert(out.includes('top_level_rule with_grad value=4.0 grad=3.0'), `the top-lev
 timeout_ms = 10000
 
 [[tests]]
-name = "tensor_grad_check.macro.nvm"
+name = "tensor_grad_check.macro"
 desc = "Checks every tensor derivative rule against finite differences."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
-args = ["${case}", "std::macro", "${run_nvm}"]
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -279,30 +250,14 @@ assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
 """
 timeout_ms = 20000
 
-[[tests]]
-name = "tensor_grad_check.macro.fvm"
-desc = "Checks every tensor derivative rule against finite differences."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
-args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
-}
-"""
-timeout_ms = 20000
 
 [[tests]]
-name = "nn_grad_check.macro.nvm"
+name = "nn_grad_check.macro"
 desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
-args = ["${case}", "std::macro", "${run_nvm}"]
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -334,23 +289,6 @@ assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
 """
 timeout_ms = 20000
 
-[[tests]]
-name = "nn_grad_check.macro.fvm"
-desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/nn_grad_check.cml"
-args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
-}
-"""
-timeout_ms = 20000
 
 [[tests]]
 name = "custom_rule.macro.nvm"
@@ -385,12 +323,13 @@ assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpe
 timeout_ms = 10000
 
 [[tests]]
-name = "custom_rule.macro.fvm"
+name = "custom_rule.macro"
 tier = "slow"
-desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body."
+desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. / Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (grad built by std::macro, run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/custom_rule.cml"
-args = ["${case}", "std::macro", "${run_fvm}"]
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -631,12 +570,13 @@ timeout_ms = 6000
 tier = "slow"
 
 [[tests]]
-name = "scalar_grad.runtime.fvm"
+name = "scalar_grad.runtime"
 tier = "slow"
-desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built at run time, compiled by FastVM when first called)"
+desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built at run time, compiled by FastVM when first called) / Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built at run time, run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -648,12 +588,13 @@ assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected 
 timeout_ms = 10000
 
 [[tests]]
-name = "control_flow_grad.runtime.fvm"
+name = "control_flow_grad.runtime"
 tier = "slow"
-desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built at run time, compiled by FastVM when first called)"
+desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built at run time, compiled by FastVM when first called) / Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built at run time, run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -665,12 +606,13 @@ assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0')
 timeout_ms = 10000
 
 [[tests]]
-name = "tensor_grad_check.runtime.fvm"
+name = "tensor_grad_check.runtime"
 tier = "slow"
-desc = "Checks every tensor derivative rule against finite differences. (grad built at run time, compiled by FastVM when first called)"
+desc = "Checks every tensor derivative rule against finite differences. (grad built at run time, compiled by FastVM when first called) / Checks every tensor derivative rule against finite differences. (grad built at run time, run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -684,12 +626,13 @@ assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "nn_grad_check.runtime.fvm"
+name = "nn_grad_check.runtime"
 tier = "slow"
-desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (grad built at run time, compiled by FastVM when first called)"
+desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (grad built at run time, compiled by FastVM when first called) / Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (grad built at run time, run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -703,24 +646,26 @@ assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "second_order.runtime.fvm"
+name = "second_order.runtime"
 tier = "slow"
-desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (grad built at run time, compiled by FastVM when first called)"
+desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (grad built at run time, compiled by FastVM when first called) / grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (grad built at run time, run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6000
 
 [[tests]]
-name = "scalar_grad.simplify.fvm"
+name = "scalar_grad.simplify"
 tier = "slow"
-desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (simplified, then run by FastVM)"
+desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (simplified, then run by FastVM) / Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (simplified, then run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -731,30 +676,15 @@ assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected 
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "scalar_grad.simplify.jit"
-tier = "slow"
-desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (simplified, then run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/scalar_grad.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
-name = "control_flow_grad.simplify.fvm"
+name = "control_flow_grad.simplify"
 tier = "slow"
-desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (simplified, then run by FastVM)"
+desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (simplified, then run by FastVM) / Differentiates through data-dependent branches, arms reading different values, and recursion. (simplified, then run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -765,30 +695,15 @@ assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0')
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "control_flow_grad.simplify.jit"
-tier = "slow"
-desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (simplified, then run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/control_flow_grad.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
-name = "tensor_grad_check.simplify.fvm"
+name = "tensor_grad_check.simplify"
 tier = "slow"
-desc = "Checks every tensor derivative rule against finite differences. (simplified, then run by FastVM)"
+desc = "Checks every tensor derivative rule against finite differences. (simplified, then run by FastVM) / Checks every tensor derivative rule against finite differences. (simplified, then run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -802,12 +717,13 @@ assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "nn_grad_check.simplify.fvm"
+name = "nn_grad_check.simplify"
 tier = "slow"
-desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (simplified, then run by FastVM)"
+desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (simplified, then run by FastVM) / Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (simplified, then run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -820,32 +736,15 @@ assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
 """
 timeout_ms = 20000
 
-[[tests]]
-name = "nn_grad_check.simplify.jit"
-tier = "slow"
-desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (simplified, then run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/nn_grad_check.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
-}
-"""
-timeout_ms = 20000
 
 [[tests]]
-name = "custom_rule.simplify.fvm"
+name = "custom_rule.simplify"
 tier = "slow"
-desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (simplified, then run by FastVM)"
+desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (simplified, then run by FastVM) / Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (simplified, then run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/custom_rule.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -856,54 +755,29 @@ assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpe
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "custom_rule.simplify.jit"
-tier = "slow"
-desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (simplified, then run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/custom_rule.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
-name = "second_order.simplify.fvm"
+name = "second_order.simplify"
 tier = "slow"
-desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (simplified, then run by FastVM)"
+desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (simplified, then run by FastVM) / grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (simplified, then run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6000
 
-[[tests]]
-name = "second_order.simplify.jit"
-tier = "slow"
-desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (simplified, then run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/second_order.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 6000
 
 [[tests]]
-name = "collapse.simplify.fvm"
+name = "collapse.simplify"
 tier = "slow"
-desc = "The collapsed gradient computes the same value as the pullback form. (simplified, then run by FastVM)"
+desc = "The collapsed gradient computes the same value as the pullback form. (simplified, then run by FastVM) / The collapsed gradient computes the same value as the pullback form. (simplified, then run by the JIT)"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/collapse.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -914,127 +788,14 @@ assert(out.includes('collapse dh=22'), `unexpected output: ${out}`)
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "collapse.simplify.jit"
-tier = "slow"
-desc = "The collapsed gradient computes the same value as the pullback form. (simplified, then run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/collapse.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('collapse dh=22'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
-[[tests]]
-name = "scalar_grad.runtime.jit"
-tier = "slow"
-desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built at run time, run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/scalar_grad.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
-[[tests]]
-name = "control_flow_grad.runtime.jit"
-tier = "slow"
-desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built at run time, run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/control_flow_grad.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
-[[tests]]
-name = "tensor_grad_check.runtime.jit"
-tier = "slow"
-desc = "Checks every tensor derivative rule against finite differences. (grad built at run time, run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
-}
-"""
-timeout_ms = 20000
 
-[[tests]]
-name = "nn_grad_check.runtime.jit"
-tier = "slow"
-desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (grad built at run time, run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/nn_grad_check.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
-}
-"""
-timeout_ms = 20000
 
-[[tests]]
-name = "second_order.runtime.jit"
-tier = "slow"
-desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (grad built at run time, run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/second_order.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
-expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 6000
 
-[[tests]]
-name = "tensor_grad_check.simplify.jit"
-desc = "Checks every tensor derivative rule against finite differences. (simplified, then run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
-}
-"""
-timeout_ms = 20000
 # Slow layer: over the 2 s the fast layer allows -- 2.19 s of
 # child wall clock.
-tier = "slow"
 
 [[tests]]
 name = "tensor_grad_check.macro.jit"
@@ -1074,29 +835,14 @@ assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
 """
 timeout_ms = 20000
 
-[[tests]]
-name = "custom_rule.macro.jit"
-tier = "slow"
-desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (grad built by std::macro, run by the JIT)"
-kind = "behavior"
-case = "../../../cases/modules/autodiff/custom_rule.cml"
-args = ["${case}", "std::macro", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
-name = "pb_statics_gc.runtime.nvm"
-desc = "Runtime-built pullback sub-graphs keep their static constants (perm arrays) alive across collections: differentiates nested with-param calls with permute/transpose/batched matmul under GC stress. Locks the zero-pass transformer segfault fix."
+name = "pb_statics_gc.runtime"
+desc = "Runtime-built pullback sub-graphs keep their static constants (perm arrays) alive across collections: differentiates nested with-param calls with permute/transpose/batched matmul under GC stress. Locks the zero-pass transformer segfault fix. / Runtime-built pullback sub-graphs keep their static constants (perm arrays) alive across collections: differentiates nested with-param calls with permute/transpose/batched matmul under GC stress (FastVM). Locks the zero-pass transformer segfault fix."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "${run_nvm}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["loss=0.35793429613113403 gqw=0.19846568 gkw=0.076419204", "loss2=0.35793429613113403 gqw2=0.19846568 gkw2=0.076419204"]
 timeout_ms = 20000
@@ -1104,26 +850,17 @@ timeout_ms = 20000
 # child wall clock.
 tier = "slow"
 
-[[tests]]
-name = "pb_statics_gc.runtime.fvm"
-desc = "Runtime-built pullback sub-graphs keep their static constants (perm arrays) alive across collections: differentiates nested with-param calls with permute/transpose/batched matmul under GC stress (FastVM). Locks the zero-pass transformer segfault fix."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["loss=0.35793429613113403 gqw=0.19846568 gkw=0.076419204", "loss2=0.35793429613113403 gqw2=0.19846568 gkw2=0.076419204"]
-timeout_ms = 20000
 # Slow layer: over the 2 s the fast layer allows -- 2.04 s of
 # child wall clock.
-tier = "slow"
 
 [[tests]]
-name = "control_flow_grad.inline.nvm"
+name = "control_flow_grad.inline"
 tier = "slow"
-desc = "grad that std::macro has not expanded differentiates at run time the graph the passes left; inlining leaves the functions it will transform as compiled. Under: std::cxx::inline (failed at run time: branch arms must be subgraph calls)."
+desc = "grad that std::macro has not expanded differentiates at run time the graph the passes left; inlining leaves the functions it will transform as compiled. Under: std::cxx::inline (failed at run time: branch arms must be subgraph calls). / grad that std::macro has not expanded differentiates at run time the graph the passes left; inlining leaves the functions it will transform as compiled. Under: std::cxx::inline on FastVM."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
-args = ["${case}", "std::cxx::inline", "std::nvm"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1168,22 +905,6 @@ assert(out === 'control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0', `une
 """
 timeout_ms = 6000
 
-[[tests]]
-name = "control_flow_grad.inline.fvm"
-tier = "slow"
-desc = "grad that std::macro has not expanded differentiates at run time the graph the passes left; inlining leaves the functions it will transform as compiled. Under: std::cxx::inline on FastVM."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/control_flow_grad.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 6000
 
 [[tests]]
 name = "grad_unexpanded_inline.reference"
@@ -1352,12 +1073,13 @@ assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0
 timeout_ms = 6000
 
 [[tests]]
-name = "grad_specialized_callee.specialize_fold.nvm"
+name = "grad_specialized_callee.specialize_fold"
 tier = "slow"
-desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::cxx::specialize then std::cxx::fold (unrolled was 0: the arm left by the folded branch has type () => float)."
+desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::cxx::specialize then std::cxx::fold (unrolled was 0: the arm left by the folded branch has type () => float). / grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::cxx::specialize then std::cxx::fold on FastVM."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
-args = ["${case}", "std::cxx::specialize", "std::cxx::fold", "std::nvm"]
+args = ["${case}", "std::cxx::specialize", "std::cxx::fold", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1368,22 +1090,6 @@ assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0
 """
 timeout_ms = 6000
 
-[[tests]]
-name = "grad_specialized_callee.specialize_fold.fvm"
-tier = "slow"
-desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::cxx::specialize then std::cxx::fold on FastVM."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
-args = ["${case}", "std::cxx::specialize", "std::cxx::fold", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 6000
 
 [[tests]]
 name = "grad_unexpanded_specialize.reference"
@@ -1438,12 +1144,13 @@ assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 d
 timeout_ms = 6000
 
 [[tests]]
-name = "grad_unexpanded_specialize.opt.nvm"
+name = "grad_unexpanded_specialize.opt"
 tier = "slow"
-desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt (failed at run time after printing: branch arms must be subgraph calls; the arms of the copy specialization made in the same session were inlined)."
+desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt (failed at run time after printing: branch arms must be subgraph calls; the arms of the copy specialization made in the same session were inlined). / with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt on FastVM."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
-args = ["${case}", "std::opt", "std::nvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm"]
 envs = ["STEPS=3"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1455,23 +1162,6 @@ assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 d
 """
 timeout_ms = 6000
 
-[[tests]]
-name = "grad_unexpanded_specialize.opt.fvm"
-tier = "slow"
-desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt on FastVM."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
-args = ["${case}", "std::opt", "std::fvm"]
-envs = ["STEPS=3"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 6000
 
 [[tests]]
 name = "grad_unexpanded_specialize.simplify.jit"

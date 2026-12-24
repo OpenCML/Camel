@@ -37,8 +37,7 @@ std::string inputList(const camel::runtime::GCGraph &graph, camel::runtime::gc_n
 
 } // namespace
 
-const camel::runtime::Program *
-ImplBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ImplBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     std::vector<camel::runtime::GCGraph *> graphs = program->graphs();
     std::sort(graphs.begin(), graphs.end(), [](const auto *a, const auto *b) {
         return a->name() < b->name();
@@ -69,7 +68,7 @@ ImplBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                 inputList(*graph, it.ref()));
         }
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

@@ -366,8 +366,7 @@ bool checkOpenSignature(
 
 } // namespace
 
-const camel::runtime::Program *
-UndoSelfCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *UndoSelfCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The target: the case's own function, whose body holds a port, an operator and a result, so
     // every class has something to write.
     GCGraph *target = nullptr;
@@ -379,7 +378,7 @@ UndoSelfCheckTestPass::apply(const camel::runtime::Program *program, std::ostrea
     }
     if (target == nullptr) {
         os << "SELFCHECK FAIL no integer_chain graph to walk\n";
-        return program;
+        return passResultFunction(program);
     }
     bool ok = checkClean(context_, program, target, os);
     for (const UndoClass cls : kClasses) {
@@ -393,7 +392,7 @@ UndoSelfCheckTestPass::apply(const camel::runtime::Program *program, std::ostrea
     ok = checkOpenSignature(context_, program, target, true, false, os) && ok;
     ok = checkOpenSignature(context_, program, target, true, true, os) && ok;
     os << std::format("SELFCHECK {}\n", ok ? "ok" : "FAIL");
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

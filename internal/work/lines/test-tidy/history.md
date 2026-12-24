@@ -22,3 +22,10 @@
 - 规则 29：expect_*/verify_script 改动 0；desc 84 组（83 合并说明 + 1 组 `var.append_in_arm_copies_verdict` 引用更新），清单 `D:\Temp\c1216_606_rule29_desc.md`。
 - guards 0/0/0/0（internal 80102/85000）；AST/doc-links run `20261224_201539_45084_8srm` exit 0；traces 7 commits 0 traces。
 - 卡待落点后关。
+
+### 2026-12-24T20:46 C-608 范围收窄、C-625 开卡
+- **C-608 本次交回**：① 14 个非重叠计划 `--trace` 133 条改验语义（去 `graph=`、nodes/regions/计数、内部图名/布局；逐条旧/新/依据；`tiles.plan.toml` 3 条不动，C-606 重叠）；② 诊断口径定稿（`expect_diagnostic_name/code/line/column`，文件需时 `expect_diagnostic_file`、cause 用 `expect_cause_name`；只留诊断名+行列、删整句）先代表计划验证；③ 图结构/整段文字只交分层清单。exact 1666 / out=== 595 / 图 596 转换不做 → 开 **C-1216-625**（after C-608）。
+- s3-fuse 盘点（尖 f966，625 plans/9176 entries）：`--trace` 136 条/15 plans（14 非重叠=133）；`expect_stdout_exact` 1666/232；verify_script `out==='…'` 595；verify_script 2395；已有诊断字段 1482。
+
+### 2026-12-24T21:06 C-608 读数与换底重跑；C-1216-625 已开
+- s3-fuse `s1r6`（f966 + 9 文件未提交；14 计划 952/879/72；literal_context 91/4、42 条改动全过；72 红中 22 不在 345 表＝退枝前红）→ 换底 `09e8616000` 重跑 15 计划（showcase_s2 slow 单跑）+ `-Check ast-hashes` → 纯测试改动走快车道；分层清单 `D:\Temp\c1216_608_layers.md`、规则 29 表 `c1216_608_rules29.tsv`（175 行=133+42）。**C-1216-625**（after C-608）已开。

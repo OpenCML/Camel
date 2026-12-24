@@ -126,8 +126,7 @@ size_t runtimeWithCount(const FunctionType &type) {
 
 } // namespace
 
-const camel::runtime::Program *
-ResourceTransitionTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ResourceTransitionTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     std::vector<rt::GCGraph *> graphs = rt::collectReachableGraphs(*program, program->root());
     std::sort(graphs.begin(), graphs.end(), [](const rt::GCGraph *a, const rt::GCGraph *b) {
         return a->name() < b->name();
@@ -144,7 +143,7 @@ ResourceTransitionTestPass::apply(const camel::runtime::Program *program, std::o
         os << "MASK " << graph->name() << " builder=" << builder << " runtime=" << runtime
            << " agree=" << (builder == runtime ? "yes" : "no") << "\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

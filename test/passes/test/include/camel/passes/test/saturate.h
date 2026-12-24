@@ -17,31 +17,27 @@ inline constexpr const char *kSaturatePropsTestPass = "test:saturate_props";
 class SaturateTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
     bool acceptsWritings() const override { return true; }
 };
 class SaturateSafeTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
     bool acceptsWritings() const override { return true; }
 };
 /* The default policy, and also the function `wide` of the scale tool (a program of any size). */
 class SaturateWideTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
     bool acceptsWritings() const override { return true; }
 };
 /* The default policy with a budget of one round. */
 class SaturateOneRoundTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
     bool acceptsWritings() const override { return true; }
 };
 /* The properties of saturation (termination, the fixed point of the writings, and the same
@@ -49,7 +45,6 @@ class SaturateOneRoundTestPass : public RuntimeGraphRewritePass {
 class SaturatePropsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
     bool acceptsWritings() const override { return true; }
 };

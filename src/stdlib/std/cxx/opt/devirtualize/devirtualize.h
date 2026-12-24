@@ -16,8 +16,7 @@ class DevirtualizeRewritePass : public RuntimeGraphRewritePass {
         : RuntimeGraphRewritePass(ctx), growthBudget_(growthBudget) {}
     ~DevirtualizeRewritePass() override = default;
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     GrowthBudget growthBudget_{};
