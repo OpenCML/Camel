@@ -981,6 +981,24 @@ const byCard = (job, files) => {
     )
 }
 
+{
+    // A sweep that skipped most of its cases names no red, and says nothing about the earlier ones.
+    const s = scenario({
+        repo: gpuRepo,
+        tip: gpuTip,
+        rows: BASE_ROWS,
+        checks: [{ name: 'gpu-plans', plan: 'gpu', status: 'skipped', excerpt: ['total=187 pass=27 fail=0 skip=160 refused=0; not comparable: 0; red: 0'] }],
+    })
+    const { job } = await judged(s)
+    const files = reportsOf(job)
+    const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : {}
+    check(
+        'a gpu sweep that skipped most cases keeps the earlier reds as not read, and calls none of them gone',
+        record.gpu?.read === true && record.gpu.no_longer_red.length === 0 && record.gpu.unread.join() === [...GPU_CASE_NAMES, 'gpu_gone'].sort().join(),
+        JSON.stringify(record.gpu),
+    )
+}
+
 }
 // ---- 3. a --publish with a new red publishes nothing; with none, exactly the measured sha
 if (want('publish')) {
