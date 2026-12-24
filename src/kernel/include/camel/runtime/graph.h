@@ -1350,6 +1350,9 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     camel::core::type::TupleType *runtimeDataType_ = nullptr;
     camel::core::type::TupleType *staticDataType_  = nullptr;
     camel::core::type::TupleType *closureType_     = nullptr;
+    /// Whether this graph's constant pool holds the counts of the heap values in its static
+    /// slots (`GCGraphDerivation::poolOwnsCounts`): `~GCGraph` gives them back.
+    bool poolOwnsCounts_ = false;
     mutable std::atomic<const camel::core::type::TupleType *> closureTupleCache_{nullptr};
 
     uint64_t revision_                             = 0; // see revision()
