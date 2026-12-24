@@ -41,3 +41,9 @@ done = "t2 CPU ≤1.2× 或未达根因；-t2 起各档墙钟不退、t1 不变�
 id = "C-1216-600"
 do = "prl handoff：`waitForFrame` 丢 onJoin 返回值（池里/未入池时 true 且已抹任务、压段标记）→链不执行；他线程取走的链出错被 `onFrameReturn` catch 吞、drain 不看 task->error。先量 para.core 与 each -t4/-t8 未汇合链条数（已取走/未取走/有错），写副作用、错误两最小例对照 fvm。"
 done = "排链处保证每路径都汇合（正常归还帧无未汇合链；查出哪种计划/字节码没经 JOINCHAIN）；正常归还处改断言，删 `frame_return.h` 的 thread_local 钩子与 `releaseHeldCounts` 里的调用，只出错展开保留等待；C-345 卡等此修完再关。"
+
+[[card]]
+id = "C-1216-620"
+do = "src/stdlib/std/fvm/version_state.cpp 的 jitCompileMutex() 是进程级静态锁，两个互不相干的 Context 编译会互相等（D-1224-129 一）。锁改归拥有代码页、页表与后端成员的那个对象；同文件 engineStateFillMutex 归版本自己或 Context。"
+done = "fvm 目录不再有进程级可写静态量；若后端代码页确为进程共用，写明哪个成员、为什么；guards/AST/traces；读数。"
+after = ["C-1216-585"]
