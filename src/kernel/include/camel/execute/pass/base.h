@@ -40,6 +40,11 @@ class GraphIRPass {
     /// `apply`; a pass whose subject is the function value -- a pass written in Camel, or a
     /// scheduling pass that runs it -- overrides this and reads `function`. Its answer is the
     /// function value the pass hands on, with the same meaning as the answer of `apply`.
+    ///
+    /// The scheduling back ends that can be the entry -- `std::nvm`, `std::fvm`, `std::jit`
+    /// (the fast VM with the JIT enabled) and `std::prl` -- root the value and fill its entry
+    /// frame's captures through `camel::execute::bindEntryFunctionCaptures`, so the captures a
+    /// value was made with are one rule for all four.
     virtual const Function *applyWithFunction(
         const camel::runtime::Program *program, const Function *function, std::ostream &os) {
         (void)function;

@@ -93,3 +93,39 @@ case = "../../../cases/modules/graph_pass/read_edit_read.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 expect_stdout_exact = "diff= 1\nedited(5)= 6\n"
+
+[[tests]]
+name = "entry_capture_heap_array_survives_gc_nvm"
+tier = "slow"
+desc = "The pass returns a lambda that captures a heap array. `--gc-stress safepoint=1` collects at every safepoint, including between the pass and the entry run, moving the array; the lambda reads the same array on the node VM."
+case = "../../../cases/modules/graph_pass/pipeline_capture_array.cml"
+args = ["--gc-stress", "safepoint=1", "${case}", "pipeline_capture_array::wrap", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "array sum=24 len=3\n42\n"
+
+[[tests]]
+name = "entry_capture_heap_array_survives_gc_fvm"
+tier = "slow"
+desc = "The same heap-array capture and forced collection on the fast VM: the entry value is read from its root after the compile and the captures reach the root frame."
+case = "../../../cases/modules/graph_pass/pipeline_capture_array.cml"
+args = ["--gc-stress", "safepoint=1", "${case}", "pipeline_capture_array::wrap", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "array sum=24 len=3\n42\n"
+
+[[tests]]
+name = "entry_capture_heap_array_survives_gc_jit"
+tier = "slow"
+desc = "The same heap-array capture and forced collection on the JIT-enabled fast VM: `std::jit` takes the fast VM's same entry path and reads the entry value from its root."
+case = "../../../cases/modules/graph_pass/pipeline_capture_array.cml"
+args = ["--gc-stress", "safepoint=1", "${case}", "pipeline_capture_array::wrap", "std::jit"]
+expect_exit = 0
+expect_stdout_exact = "array sum=24 len=3\n42\n"
+
+[[tests]]
+name = "entry_capture_heap_array_survives_gc_prl"
+tier = "slow"
+desc = "The same heap-array capture and forced collection on the parallel scheduler: `std::prl` fills the entry frame's captures from the entry value and hands a JOIN or keyed repetition to the node VM's entry with the same value."
+case = "../../../cases/modules/graph_pass/pipeline_capture_array.cml"
+args = ["--gc-stress", "safepoint=1", "${case}", "pipeline_capture_array::wrap", "std::prl"]
+expect_exit = 0
+expect_stdout_exact = "array sum=24 len=3\n42\n"
