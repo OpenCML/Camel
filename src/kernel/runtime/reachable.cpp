@@ -154,6 +154,22 @@ FunctionGraphWalk walkFunctionGraphs(const Function &function, GCGraph *root, bo
         for (GCGraph *next : graph->ruleGraphs()) {
             add(next);
         }
+        // A lifted graph names the primal it was lifted from, and that source is part of the
+        // value's closure: a transform that reads the lift's lineage (the lift of a transpose)
+        // must reach the graph the lineage names from the value's own tables.
+        for (const GraphId lineage : graph->lineageRefs()) {
+            const Program *owner = function.program();
+            GCGraph *next        = owner != nullptr ? owner->graph(lineage) : nullptr;
+            if (next == nullptr) {
+                continue;
+            }
+            const EnvTable *table = owner->tableForGraph(next);
+            if (table != nullptr && tableOf.emplace(next, table).second) {
+                pending.emplace_back(next, table);
+            } else {
+                add(next);
+            }
+        }
         if (home != nullptr && graph->hasNodePayload()) {
             for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
                 const camel::core::SymId name = graph->calleeNameOf(it.ref());

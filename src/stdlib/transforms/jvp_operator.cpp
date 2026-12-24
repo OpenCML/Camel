@@ -287,11 +287,20 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const camel::runtime::GraphId from = lifted->graph()->lineage();
     camel::runtime::GCGraph *code      = nullptr;
     if (camel::runtime::isValid(from)) {
-        for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
-            (void)home;
-            if (graph != nullptr && graph->id() == from) {
-                code = graph;
-                break;
+        // The lifted value's program holds the source graph: the lift was built over the
+        // closure of the function it lifted. A value that reaches here through another
+        // program's closure still reaches the source through its own tables, so both
+        // readings are asked before the lineage is declared missing.
+        if (const camel::runtime::Program *program = lifted->program(); program != nullptr) {
+            code = program->graph(from);
+        }
+        if (code == nullptr) {
+            for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
+                (void)home;
+                if (graph != nullptr && graph->id() == from) {
+                    code = graph;
+                    break;
+                }
             }
         }
     }
