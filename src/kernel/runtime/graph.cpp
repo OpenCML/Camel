@@ -4277,6 +4277,10 @@ GCGraph::~GCGraph() {
 GraphDraft::~GraphDraft() {
     delete static_cast<const camel::graph::GraphView *>(viewCache_);
     viewCache_ = nullptr;
+    // What the draft still holds of its static slots it gives back here: a draft that ends
+    // without a commit carrying its slots (a rewrite that gives up, a graph the commit leaves
+    // out) returns the counts it took (`GraphDraft::holdsStaticSlotCounts`).
+    releaseStaticSlotCounts();
     // The facts about this draft end here, as a frozen graph's do in `~GCGraph`: the store that
     // answered about it was made for it and is dropped with it (`storeHolding`/`forgetGraph`,
     // camel/facts/facts.h), and a store left behind would answer about the next draft the allocator

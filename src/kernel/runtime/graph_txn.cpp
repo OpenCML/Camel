@@ -13,13 +13,18 @@ GraphTransaction::open(GraphId id, camel::core::type::FunctionType *funcType) {
     auto graph = std::make_unique<GraphDraft>();
     graph->setFuncType(funcType);
     graph->setId(id);
+    // A rewrite's draft holds one count for each counted value its static slots hold
+    // (`GraphDraft::holdsStaticSlotCounts`); the compiler's draft, which creates its graphs
+    // through `createCompileGraph`, holds none.
+    graph->holdStaticSlotCounts(true);
     return std::unique_ptr<GraphTransaction>(new GraphTransaction(std::move(graph)));
 }
 
 std::unique_ptr<GraphTransaction>
 GraphTransaction::decode(const Program &program, const GCGraph *graph) {
-    return std::unique_ptr<GraphTransaction>(
-        new GraphTransaction(GraphDraft::decode(program, graph)));
+    auto draft = GraphDraft::decode(program, graph);
+    draft->holdStaticSlotCounts(true);
+    return std::unique_ptr<GraphTransaction>(new GraphTransaction(std::move(draft)));
 }
 
 std::unique_ptr<GraphTransaction> GraphTransaction::borrow(GraphDraft &draft) {
