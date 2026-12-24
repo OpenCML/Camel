@@ -566,6 +566,24 @@ slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc) {
     });
 }
 
+slot_t jitHelperChainJoin(slot_t *slots, void *ctx, size_t pc) {
+    return runJitHelper(ctx, [&]() -> slot_t {
+        auto *jc                    = static_cast<JitContext *>(ctx);
+        Bytecode &bc                = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
+        Frame *frame                = reinterpret_cast<Frame *>(slots[0]);
+        const FastVmChainHook &hook = fastVmChainHook();
+        const uint32_t joinedChain =
+            bc.result > 0 ? static_cast<uint32_t>(bc.result - 1) : UINT32_MAX;
+        // No hook: the chains run in the plan's order and this join has nothing to wait for.
+        // A false answer means another thread took the chain; the join's target is where the
+        // activation continues.
+        if (hook.join != nullptr && !hook.join(hook.host, frame, joinedChain)) {
+            return slot_t{0};
+        }
+        return slot_t{1};
+    });
+}
+
 } // extern "C"
 
 #endif // ENABLE_FASTVM_JIT

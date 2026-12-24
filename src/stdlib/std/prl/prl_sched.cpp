@@ -825,6 +825,7 @@ CAMEL_PASS_KERNEL(
         options.stats          = args.getBool("stats");
         options.waitStats      = args.getBool("wait_stats");
         options.planPrint      = args.getBool("plan_print");
+        options.jit            = args.getBool("jit");
         auto pass              = std::make_unique<PrlSchedPass>(ctx);
         pass->setOptions(options);
         pass->setVirtualClock(args.getString("clock") == "virtual");

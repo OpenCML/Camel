@@ -468,6 +468,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     const bool parallelChains = fastVmChainHook().fork != nullptr;
 #if ENABLE_FASTVM_JIT
     const bool useJit = jitEnabled();
+    if (useJit) {
+        // A hosted interpreter has no `apply` to make its code generator; this is the first
+        // activation of a run that asked for native code.
+        prepareJitBackend();
+    }
 #endif
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
     const size_t jitSaveBase = s_jit_save_depth;

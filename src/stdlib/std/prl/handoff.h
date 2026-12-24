@@ -45,7 +45,7 @@
 
 class BytecodeHandoff {
   public:
-    explicit BytecodeHandoff(ctx::context_ptr_t context);
+    explicit BytecodeHandoff(ctx::context_ptr_t context, bool jit = false);
     ~BytecodeHandoff();
     BytecodeHandoff(const BytecodeHandoff &)            = delete;
     BytecodeHandoff &operator=(const BytecodeHandoff &) = delete;
@@ -188,8 +188,10 @@ class BytecodeHandoff {
   private:
     // On a line of its own: `calls` is written at every hosted call of its thread.
     struct alignas(64) Interpreter {
-        Interpreter(const ctx::context_ptr_t &context, FastVMHostImage &image, bool opensRun)
-            : vm(context, FastVMConfig{}, &image.codes()) {
+        Interpreter(
+            const ctx::context_ptr_t &context, FastVMHostImage &image, bool opensRun,
+            const FastVMConfig &config)
+            : vm(context, config, &image.codes()) {
             vm.setHostImage(&image);
             if (image.appendAllowed() && image.program() != nullptr) {
                 if (opensRun) {
@@ -234,6 +236,9 @@ class BytecodeHandoff {
     camel::execute::ResidentStreamPrefetcher *streamPrefetcher_ = nullptr;
     camel::core::context::EachFramePool *eachFramePool_ = nullptr;
     bool fanOutAll_                      = false;
+    /// The run asked for native code (`jit=true`): interpreters are made with the JIT policy
+    /// `std::jit` uses instead of the interpreter-only default.
+    bool jit_ = false;
     /// Whether any graph in the image holds an `atomic` region. A call into a graph without a
     /// block can reach one through the bytecode's own CALL; its lock instructions then need the
     /// hook just as a call into an atomic graph does.
