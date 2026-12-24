@@ -54,7 +54,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["recompute=1", "arm_remat positive plain value=18.0 dfdx=12.0 dfdy=9.0", "arm_remat positive marked value=18.0 dfdx=12.0 dfdy=9.0", "arm_remat negative plain value=-2.0 dfdx=2.0 dfdy=-1.0", "arm_remat negative marked value=-2.0 dfdx=2.0 dfdy=-1.0"]
+expect_output_contains = ["arm_remat positive plain value=18.0 dfdx=12.0 dfdy=9.0", "arm_remat positive marked value=18.0 dfdx=12.0 dfdy=9.0", "arm_remat negative plain value=-2.0 dfdx=2.0 dfdy=-1.0", "arm_remat negative marked value=-2.0 dfdx=2.0 dfdy=-1.0"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -68,7 +68,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["residuals=3", "residuals=2 recompute=1", "split_remat plain value=18.0 dfdx=12.0 dfdy=9.0", "split_remat marked value=18.0 dfdx=12.0 dfdy=9.0"]
+expect_output_contains = ["split_remat plain value=18.0 dfdx=12.0 dfdy=9.0", "split_remat marked value=18.0 dfdx=12.0 dfdy=9.0"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

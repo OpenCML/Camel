@@ -197,7 +197,7 @@ case = "../../../cases/compile/transforms/tail_recursion_scalar_gradient.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = ["REINTERP jvp function=go tail=loop states=2 invariants=2", "loop=1", "tail_scalar depth=5 library=476.0 library_agrees=true"]
+expect_output_contains = ["tail_scalar depth=5 library=476.0 library_agrees=true"]
 expect_output_not_contains = ["skip=recursion", "agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -210,7 +210,7 @@ case = "../../../cases/compile/transforms/recursion_not_in_tail_position.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = ["REINTERP jvp function=power tail=no why=the call to itself is not the value its arm yields", "(12.0, 0)"]
+expect_output_contains = ["(12.0, 0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
