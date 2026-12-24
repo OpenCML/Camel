@@ -44,11 +44,6 @@ done = "三种时间与 CPU 逐线程报出；merge_sort -t16 满足 ≤1.1×(ow
 after = ["C-1216-461"]
 
 [[card]]
-id = "C-1216-588"
-do = "P5 L442：EACH 四汇合（按位置收/保留/按下标取首/按完成取首）、早停与最小故障下标用例在 `-t16` 全绿；`prl-map-fault-order`（-t4 连跑 20 次同一最小下标）补回同形用例。"
-done = "上述用例加 -t16 条目并全绿；fault-order -t4×20 同最小下标；读数落 history。"
-
-[[card]]
 id = "C-1216-589"
 do = "P5 L443：可切 LOOP 的执行用例——结果按下标、运行期被拿走次数非零（现只有 `fork_points_loop_bodies` 的 plan_print 断言 can_split=1）。"
 done = "可切 LOOP 运行用例：结果按下标、被拿走计数非零（profile）；读数落 history。"
