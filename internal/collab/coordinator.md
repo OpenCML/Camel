@@ -358,13 +358,11 @@ git merge-tree --write-tree <integration> <fsh-dev> 的树 == integration^{tree}
 
 那笔 `2288ddac61` 本身是 `Merge gh/integration into fsh-dev`——**它的内容是 integration 自己的**。合它只会造一个内容为空的合并提交。⇒ **"枝上有提交"与"枝上有内容"是两件事**；判"要不要合"用三点差与 `merge-tree` 的树，不用 `log` 的笔数。
 
-### 合并位编译用的是 profile，不是 release（12-10，问出来的一条）
+### 合并位编译用 Release，带调试信息的编译由晋级做
 
-看到合并批日志写 `[camel-remote] build configuration: RelWithDebInfo (-Build profile)` 时，先别当成“谁把参数带错了”：那是 `scripts/merge-batch.mjs` 的**默认**（`DEFAULT_BUILD` 在 `:205-206`，`out.buildConfig` 默认 `'profile'`）。工具自己在 `:134-138` 写了理由：
+合并批默认编 Release（`scripts/merge-batch.mjs`），与车道、晋级同一套配置，构建机上已有的编译产物三处共用；要在批里看带调试信息的编译，加 `--build-config profile`。它只回答这棵树在 Release 下编不编得过。
 
-> "The default build runs … with no plan, which builds on the host and runs nothing else. It builds the profile configuration (`RelWithDebInfo`, `--build-config release` switches it back): **the diagnostic counts are compiled out of Release, so a Release-only merge gate read the diagnostics' refusal branch and never their accepting one.**"
-
-⇒ 合并位编译**就是用 profile**，用途只有一个：**这棵树能编**（合并位不跑计划、不读判词）。转述给负责人时必须写明“本趟编译用的是 `RelWithDebInfo`（profile）”——**“合并位编译通过”这句话对 release 与 profile 不是同一个承诺**。
+只在带调试信息时才编译的代码（诊断计数一类）由晋级把关：`scripts/promote.mjs` 读完快层前另编一次 `RelWithDebInfo`，编不过或没有结果就不推 `develop`。`status` 里有一行 `debug-information compile`；修好（或构建机恢复）后 `publish --job <任务号>` 会重编一次再发布。代码有错的，修的提交要进 integration，由下一次晋级带上。
 
 ### 尾部相邻追加：一条计划文件被两处同时往末尾加条目（12-10，`786`/`787` 实测）
 

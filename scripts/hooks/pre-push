@@ -434,6 +434,39 @@ EOF6
 
 check_new_file_headers
 
+# --- the lines and cards a push changes can be read ------------------------------
+#
+# A reader that meets one file it cannot read keeps the lines it read before, so everybody works on an
+# old picture until somebody repairs the file. Only that is refused here: a card that is too long, or
+# waits for nothing, is still read, and `node scripts/lines.mjs check` names it.
+check_lines_readable() {
+    while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "${local_ref:-}" ] || continue
+        [ "$local_ref" != '(delete)' ] || continue
+        case "${local_sha:-0}" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        case "$remote_sha" in
+            '' | *[!0]*) lin_base="$remote_sha" ;;
+            *) lin_base=$(new_ref_base "$local_sha") ;;
+        esac
+        [ -n "$lin_base" ] || lin_base='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+        git diff --quiet "$lin_base" "$local_sha" -- internal/work/lines 2>/dev/null && continue
+        lin_top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+        [ -f "$lin_top/scripts/lines.mjs" ] || continue
+        lin_out=$(node "$lin_top/scripts/lines.mjs" read "$local_sha" 2>&1) && continue
+        echo "pre-push: refusing to push $local_ref at $local_sha: a line or card file under internal/work/lines cannot be read." >&2
+        printf '%s\n' "$lin_out" | sed -e 's/^/pre-push:   /' >&2
+        echo 'pre-push: `node scripts/lines.mjs check` reads the same files in the working tree.' >&2
+        exit 1
+    done <<EOF7
+$refs
+EOF7
+}
+
+check_lines_readable
+
 # --- the project's remote carries no working branches ----------------------------
 #
 # A lane's branch, a seat's batch branch and an archive tag are working state of the machine that

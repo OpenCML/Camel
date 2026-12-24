@@ -451,7 +451,7 @@ HTTPS ls-remote 两次一致     ：develop 3b39d96743、ageMinutes 6（183 刚�
 
 `origin` 上**一条 `lane/` 枝都没有**（`git for-each-ref refs/remotes/origin/lane` = 0 条）：`branchRef()` 先找 `refs/remotes/origin/<branch>`、找不到就按**字面名**解析，所以漏掉 `lane/` 前缀不会报"枝名不对"，而是报 `C-…: <sha>... is not on C-…`（读起来像"提交不在枝上"）。**⇒ `--lane` 一律写全 `lane/<名字>@<sha>`。**
 
-**批的编译构型用默认，不加 `--build-config release`**：批只回答"编不编得过"；构型只影响被测二进制，而"`profile` 造 52 条假红"是**读数**侧的事（批后点名那趟写 `-Build release` 就够了）。把批也改成 release，等于给"批里编过、晋级编不过"这类差异再添一个变量。
+**批的编译构型用默认**（Release，与车道、晋级共用编译产物）：批只回答“编不编得过”，带调试信息的那次编译由晋级做。
 
 工具：写 backlog 卡行的脚本（`scripts/work.mjs` 一类）；要它：卡行的追加与改写走脚本：按列名定位、拒绝裸 `|`、写前核行尾换行、写后回读列数，不再靠手工拼
 

@@ -34,6 +34,8 @@ const noBuild = hostGenerateCommand({ tool, seat, noBuild: true })
 
 check('the two asks differ only by -NoBuild', withBuild === noBuild.replace(' -NoBuild', '') && noBuild.includes(' -NoBuild'), `${withBuild}\n${noBuild}`)
 
+check('the step builds the configuration it is given', hostGenerateCommand({ tool, seat, noBuild: false, buildConfig: 'profile' }).includes(' -Build profile'), withBuild)
+
 // 1. The guard refused the install: the step builds once and runs again.
 {
     const calls = []

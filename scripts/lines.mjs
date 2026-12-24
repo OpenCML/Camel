@@ -7,6 +7,7 @@
  *   node scripts/lines.mjs                       the report: one row a line
  *   node scripts/lines.mjs cards [<line>]        every open card with its computed state
  *   node scripts/lines.mjs check                 exits 1 when a file breaks a rule of writing
+ *   node scripts/lines.mjs read <commit>         exits 1 when a line of that commit cannot be read
  *   node scripts/lines.mjs add <line> <card> --do "<text>" --done "<text>" [--after <card>,<card>]
  *   node scripts/lines.mjs close <card> --commit <commit> --result "<text>"
  *   node scripts/lines.mjs close <card> --drop "<why>"
@@ -59,6 +60,27 @@ const git = (args) => {
     return out.stdout.trim()
 }
 const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '')
+
+/** Whether every line of a commit can be read: the question a push is asked, about what it sends and not about this tree. */
+function readCommit(commit) {
+    const show = (file) => {
+        const out = run(['show', `${commit}:${file}`])
+        return out.status === 0 ? out.stdout : ''
+    }
+    let broken = 0
+    const files = git(['ls-tree', '-r', '--name-only', commit, '--', 'internal/work/lines']).split('\n').filter((file) => file.endsWith('/line.toml'))
+    for (const file of files) {
+        const at = path.posix.dirname(file)
+        try {
+            readLine(path.posix.basename(at), show(file), show(`${at}/cards.toml`))
+        } catch (error) {
+            console.error(`lines: ${error.message}`)
+            broken += 1
+        }
+    }
+    process.exit(broken ? 1 : 0)
+}
+if (positionals[0] === 'read') readCommit(positionals[1] ?? fail('read needs a commit'))
 
 function load() {
     if (!fs.existsSync(dir)) fail('internal/work/lines is not there')
