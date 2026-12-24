@@ -25,6 +25,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/reachable.h"
 #include "camel/runtime/stream_constructs.h"
 
 #include <algorithm>
@@ -65,10 +66,13 @@ class SequenceFactReader {
 /// input and asks one of the sequence questions. A call that passes the sequence as a default or
 /// capture (a `with` input) is not such a reader: it uses the value as a value. A native reader
 /// states its question on the operator record; a function with a body gets it from its graph
-/// (`core.sequenceUse`).
-inline bool readsSequenceTerminally(
-    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
-    gc_node_ref_t ref, gc_node_ref_t value) {
+/// (`core.sequenceUse`). `calleeOf(graph, ref)` answers the graph a function call node names: the
+/// Program's table for the reader that has one, the function value's own tables for the reader
+/// that holds a value.
+template <typename CalleeOf>
+inline bool readsSequenceTerminallyWith(
+    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
+    gc_node_ref_t value) {
     const GCNode *node = graph.node(ref);
     if (node == nullptr || node->kind == GCNodeKind::Dead) {
         return false;
@@ -88,18 +92,30 @@ inline bool readsSequenceTerminally(
                camel::core::SequenceUse::None;
     }
     if (node->kind == GCNodeKind::Func) {
-        if (program == nullptr) {
-            return false;
-        }
-        const GCGraph *calleeGraph = program->calleeOf(program->tableForGraph(graph), graph, ref);
+        const GCGraph *calleeGraph = calleeOf(graph, ref);
         return calleeGraph != nullptr && facts.of(*calleeGraph) != camel::core::SequenceUse::None;
     }
     return false;
 }
 
-inline bool usesOfSequenceAreTerminal(
+inline bool readsSequenceTerminally(
     const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
-    gc_node_ref_t value, bool &sawReader, unsigned depth) {
+    gc_node_ref_t ref, gc_node_ref_t value) {
+    return readsSequenceTerminallyWith(
+        graph,
+        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+                                      : nullptr;
+        },
+        facts,
+        ref,
+        value);
+}
+
+template <typename CalleeOf>
+inline bool usesOfSequenceAreTerminalWith(
+    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t value,
+    bool &sawReader, unsigned depth) {
     if (depth > 64 || value == kInvalidNodeRef) {
         return false;
     }
@@ -126,7 +142,7 @@ inline bool usesOfSequenceAreTerminal(
         if (asCapture) {
             return false;
         }
-        if (readsSequenceTerminally(graph, program, facts, ref, value)) {
+        if (readsSequenceTerminallyWith(graph, calleeOf, facts, ref, value)) {
             sawReader = true;
             continue;
         }
@@ -134,14 +150,14 @@ inline bool usesOfSequenceAreTerminal(
         // forwards that component. Everything else (a branch, a loop or EACH input, a cast, a
         // call, a closure or an arithmetic use) consumes the sequence as a value.
         if (node->kind == GCNodeKind::Gate) {
-            if (!usesOfSequenceAreTerminal(graph, program, facts, ref, sawReader, depth + 1)) {
+            if (!usesOfSequenceAreTerminalWith(graph, calleeOf, facts, ref, sawReader, depth + 1)) {
                 return false;
             }
             continue;
         }
         if (const auto read = memberReadOf(graph, ref);
             read.has_value() && read->kind == MemberKind::TupleIndex && read->value == value) {
-            if (!usesOfSequenceAreTerminal(graph, program, facts, ref, sawReader, depth + 1)) {
+            if (!usesOfSequenceAreTerminalWith(graph, calleeOf, facts, ref, sawReader, depth + 1)) {
                 return false;
             }
             continue;
@@ -153,11 +169,26 @@ inline bool usesOfSequenceAreTerminal(
     return anyUse && sawReader;
 }
 
+inline bool usesOfSequenceAreTerminal(
+    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
+    gc_node_ref_t value, bool &sawReader, unsigned depth) {
+    return usesOfSequenceAreTerminalWith(
+        graph,
+        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+                                      : nullptr;
+        },
+        facts,
+        value,
+        sawReader,
+        depth);
+}
+
 /// Whether the loop `ref` is one whose delivered sequence is read only by terminal readers. Its
 /// state components may be read freely; only the collection slots and stream components decide.
-inline bool loopDeliveredSequenceIsTerminal(
-    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
-    gc_node_ref_t ref) {
+template <typename CalleeOf>
+inline bool loopDeliveredSequenceIsTerminalWith(
+    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref) {
     const GCNode *loop = graph.node(ref);
     if (loop == nullptr || loop->kind != GCNodeKind::Loop || loop->dataType() == nullptr) {
         return false;
@@ -167,7 +198,7 @@ inline bool loopDeliveredSequenceIsTerminal(
         // A loop that delivers a stream has the stream as its value itself. Every use is a use of
         // the sequence; state reads after the loop are not a use of this value.
         bool sawReader = false;
-        return usesOfSequenceAreTerminal(graph, program, facts, ref, sawReader, 0);
+        return usesOfSequenceAreTerminalWith(graph, calleeOf, facts, ref, sawReader, 0);
     }
     const auto *tuple            = static_cast<const camel::core::type::TupleType *>(valueType);
     const size_t parts           = tuple->size();
@@ -214,7 +245,7 @@ inline bool loopDeliveredSequenceIsTerminal(
             continue;
         }
         hasSequenceUse = true;
-        if (!usesOfSequenceAreTerminal(graph, program, facts, user, sawReader, 0)) {
+        if (!usesOfSequenceAreTerminalWith(graph, calleeOf, facts, user, sawReader, 0)) {
             return false;
         }
     }
@@ -222,6 +253,19 @@ inline bool loopDeliveredSequenceIsTerminal(
         return false;
     }
     return true;
+}
+
+inline bool loopDeliveredSequenceIsTerminal(
+    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
+    gc_node_ref_t ref) {
+    return loopDeliveredSequenceIsTerminalWith(
+        graph,
+        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+                                      : nullptr;
+        },
+        facts,
+        ref);
 }
 
 /// Whether `ref` is a stream value that comes from a loop whose delivered sequence is terminal
@@ -265,8 +309,9 @@ inline bool streamComesFromTerminalLoop(
 /// sequence is read only by terminal readers are left to the terminal-value lift. The answer has
 /// the shape `firstStreamConstruct` has, so callers keep the same refusal and the same words; the
 /// difference is only that a terminal-read loop is not the wall.
-inline StreamConstruct firstStreamConstructForDerivative(
-    const GCGraph &graph, const Program *program, camel::facts::Store *store) {
+template <typename CalleeOf>
+inline StreamConstruct firstStreamConstructForDerivativeWith(
+    const GCGraph &graph, CalleeOf &&calleeOf, camel::facts::Store *store) {
     // The terminal-value lift for a stream-delivered loop is built with the terminal port the
     // stream's final state is read through. The loops below are the shared reader question; a
     // stream construct that does not come from one of them is still refused.
@@ -274,7 +319,8 @@ inline StreamConstruct firstStreamConstructForDerivative(
     if (!kTerminalStreamLiftReady) {
         return firstStreamConstruct(graph);
     }
-    terminal_readers_detail::SequenceFactReader facts(&graph, program, store);
+    // The loop's graph pins the fact scope itself, so the reader needs no Program for its scope.
+    terminal_readers_detail::SequenceFactReader facts(&graph, nullptr, store);
     std::vector<gc_node_ref_t> terminalLoops;
     for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
         const GCNode *node = graph.node(ref);
@@ -282,7 +328,11 @@ inline StreamConstruct firstStreamConstructForDerivative(
             !holdsStreamValue(node->dataType())) {
             continue;
         }
-        if (terminal_readers_detail::loopDeliveredSequenceIsTerminal(graph, program, facts, ref)) {
+        if (terminal_readers_detail::loopDeliveredSequenceIsTerminalWith(
+                graph,
+                calleeOf,
+                facts,
+                ref)) {
             terminalLoops.push_back(ref);
         }
     }
@@ -339,6 +389,29 @@ inline StreamConstruct firstStreamConstructForDerivative(
         }
     }
     return found;
+}
+
+/// The question for a function call node resolved through a Program's tables.
+inline StreamConstruct firstStreamConstructForDerivative(
+    const GCGraph &graph, const Program *program, camel::facts::Store *store) {
+    return firstStreamConstructForDerivativeWith(
+        graph,
+        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+                                      : nullptr;
+        },
+        store);
+}
+
+/// The question for a function value: its call names resolve in the tables the value carries.
+inline StreamConstruct firstStreamConstructForDerivative(
+    const GCGraph &graph, const Function &function, camel::facts::Store *store) {
+    return firstStreamConstructForDerivativeWith(
+        graph,
+        [&function](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+            return camel::runtime::calleeOf(function, at, node);
+        },
+        store);
 }
 
 } // namespace camel::runtime

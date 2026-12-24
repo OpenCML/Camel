@@ -196,10 +196,16 @@ TransposeMemo &transposeMemoOf(Context &ctx) {
 
 /// The function value of the member `graph` of `program`, closed over `source`'s closure -- the
 /// residuals its `lin` carries. The walk's own answer and the stored one are made here, so the two
-/// cannot differ in what a call site receives.
+/// cannot differ in what a call site receives. The member keeps `source`'s table: the names its
+/// calls use are the ones the source value resolved them in.
 slot_t transposeMemberValue(
     ::Function *source, const camel::runtime::Program *program, camel::runtime::GCGraph *graph) {
-    auto *result = ::Function::create(program, graph, source->tupleType(), mm::autoSpace());
+    auto *result = ::Function::create(
+        program,
+        graph,
+        source->tupleType(),
+        mm::autoSpace(),
+        source->envTable());
     if (::Tuple *closure = source->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), source->tupleType());
@@ -404,8 +410,8 @@ slot_t transposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const camel::core::RuleFamily family =
         ruleFamilyOfCall(with.size() == 1 ? with.type(0) : nullptr, &transposeKernel);
     auto *function = norm.get<::Function *>(0);
-    if (function != nullptr && function->program() != nullptr && function->graph() != nullptr) {
-        requireSingleWriting(*function->program(), function->graph(), ctx, "transpose");
+    if (function != nullptr) {
+        camel::runtime::requireSingleWriting(*function, ctx, "transpose");
     }
     return transposeFunction(function, ctx, family);
 }

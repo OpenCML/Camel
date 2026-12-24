@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <queue>
+#include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -69,11 +71,20 @@ std::vector<GCGraph *> collectReachableGraphs(const Program &program, GCGraph *r
     return graphs;
 }
 
-std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
-    GCGraph *root = function.graph();
-    if (root == nullptr) {
-        return {};
-    }
+namespace {
+
+/// Walks the graphs a function value reaches from `root`. A table the value reaches gives the
+/// home table of each graph it names; with `wholeTable` every graph a reached table names is a
+/// seed of the walk (the whole-program closure), without it only the graphs the calls from `root`
+/// reach are walked (the used closure). The walk also answers, for every graph it visited, the
+/// table that graph's by-name calls resolve in: the table that owns the graph as an entry, else
+/// the table the graph was reached with.
+struct FunctionGraphWalk {
+    std::vector<GCGraph *> graphs;
+    std::unordered_map<const GCGraph *, const EnvTable *> home;
+};
+
+FunctionGraphWalk walkFunctionGraphs(const Function &function, GCGraph *root, bool wholeTable) {
     const EnvTable *rootTable = function.envTable();
 
     // Every table the value reaches: its own module's table and the tables that one imports. A
@@ -101,7 +112,8 @@ std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
     std::vector<std::pair<GCGraph *, const EnvTable *>> pending;
     for (const EnvTable *table : tables) {
         for (const EnvEntry &entry : table->entries()) {
-            if (entry.graph != nullptr && tableOf.emplace(entry.graph, table).second) {
+            if (entry.graph != nullptr && tableOf.emplace(entry.graph, table).second &&
+                wholeTable) {
                 pending.emplace_back(entry.graph, table);
             }
         }
@@ -111,7 +123,7 @@ std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
     }
     pending.emplace_back(root, rootTable);
 
-    std::vector<GCGraph *> graphs;
+    FunctionGraphWalk answer;
     std::unordered_set<const GCGraph *> seen;
     while (!pending.empty()) {
         const auto [graph, reachedWith] = pending.back();
@@ -119,15 +131,24 @@ std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
         if (graph == nullptr || !seen.insert(graph).second) {
             continue;
         }
-        graphs.push_back(graph);
+        answer.graphs.push_back(graph);
         const auto homeIt    = tableOf.find(graph);
         const EnvTable *home = homeIt != tableOf.end() ? homeIt->second : reachedWith;
-        const auto add       = [&](GCGraph *next) {
+        answer.home.emplace(graph, home);
+        const auto add = [&](GCGraph *next) {
             if (next != nullptr) {
                 pending.emplace_back(next, home);
             }
         };
-        for (GCGraph *next : graph->refs()) {
+        const auto refs = graph->refs();
+        for (size_t i = 0; i < refs.size(); ++i) {
+            GCGraph *next = refs[i];
+            // A by-value reference with no role to an implementation body is an ordinary nested
+            // entry: the program's own reachability walk does not read through it, and the used
+            // closure of a function value does not either.
+            if (!wholeTable && next != nullptr && graph->refRoles(i) == 0 && next->isImplBody()) {
+                continue;
+            }
             add(next);
         }
         for (GCGraph *next : graph->ruleGraphs()) {
@@ -145,7 +166,166 @@ std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
             }
         }
     }
-    return graphs;
+    return answer;
+}
+
+} // namespace
+
+std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
+    GCGraph *root = function.graph();
+    if (root == nullptr) {
+        return {};
+    }
+    return walkFunctionGraphs(function, root, true).graphs;
+}
+
+std::vector<GCGraph *> collectUsedGraphs(const Function &function) {
+    GCGraph *root = function.graph();
+    if (root == nullptr) {
+        return {};
+    }
+    return walkFunctionGraphs(function, root, false).graphs;
+}
+
+GCGraph *calleeOf(const Function &function, const GCGraph &graph, gc_node_ref_t ref) {
+    const camel::core::SymId name = graph.calleeNameOf(ref);
+    if (name == camel::core::kEmptySym) {
+        return const_cast<GCGraph *>(graph.calleeGraphOf(ref));
+    }
+    GCGraph *root = function.graph();
+    if (root == nullptr) {
+        return nullptr;
+    }
+    // The table is the one the graph's names resolve in: the whole closure says which table owns
+    // the graph, or which table it was reached with. A graph the value does not reach is no graph
+    // of the value, and no table of its answers for it.
+    const FunctionGraphWalk walk = walkFunctionGraphs(function, root, true);
+    const auto found             = walk.home.find(&graph);
+    if (found == walk.home.end() || found->second == nullptr) {
+        return nullptr;
+    }
+    const EnvEntry *entry = found->second->lookup(camel::core::symbolText(name));
+    return entry != nullptr ? entry->graph : nullptr;
+}
+
+namespace {
+
+/// The tables a function value's names resolve in and the table that owns each graph they name.
+struct ValueTables {
+    std::vector<const EnvTable *> tables;
+    std::unordered_map<const GCGraph *, const EnvTable *> home;
+};
+
+ValueTables valueTables(const Function &function) {
+    ValueTables answer;
+    std::unordered_set<const EnvTable *> seen;
+    const auto addTable = [&](const EnvTable *table) {
+        if (table != nullptr && seen.insert(table).second) {
+            answer.tables.push_back(table);
+        }
+    };
+    addTable(function.envTable());
+    for (size_t i = 0; i < answer.tables.size(); ++i) {
+        for (const auto &[name, imported] : answer.tables[i]->imports()) {
+            (void)name;
+            addTable(imported);
+        }
+    }
+    for (const EnvTable *table : answer.tables) {
+        for (const EnvEntry &entry : table->entries()) {
+            if (entry.graph != nullptr) {
+                answer.home.emplace(entry.graph, table);
+            }
+        }
+    }
+    return answer;
+}
+
+const EnvTable *
+homeOf(const ValueTables &tables, const GCGraph *graph, const EnvTable *reachedWith) {
+    const auto found = tables.home.find(graph);
+    return found != tables.home.end() ? found->second : reachedWith;
+}
+
+} // namespace
+
+bool sameUsedBindings(const Function &left, const Function &right) {
+    GCGraph *leftRoot  = left.graph();
+    GCGraph *rightRoot = right.graph();
+    if (leftRoot != rightRoot) {
+        return false;
+    }
+    if (leftRoot == nullptr || left.envTable() == right.envTable()) {
+        return true;
+    }
+    const ValueTables leftTables  = valueTables(left);
+    const ValueTables rightTables = valueTables(right);
+    struct Step {
+        GCGraph *leftGraph;
+        const EnvTable *leftReachedWith;
+        GCGraph *rightGraph;
+        const EnvTable *rightReachedWith;
+    };
+    std::vector<Step> pending;
+    pending.push_back({leftRoot, left.envTable(), rightRoot, right.envTable()});
+    std::set<std::tuple<const GCGraph *, const EnvTable *, const EnvTable *>> seen;
+    while (!pending.empty()) {
+        const Step step = pending.back();
+        pending.pop_back();
+        if (step.leftGraph == nullptr || step.rightGraph == nullptr) {
+            if (step.leftGraph != step.rightGraph) {
+                return false;
+            }
+            continue;
+        }
+        if (step.leftGraph != step.rightGraph) {
+            return false;
+        }
+        const EnvTable *leftHome  = homeOf(leftTables, step.leftGraph, step.leftReachedWith);
+        const EnvTable *rightHome = homeOf(rightTables, step.rightGraph, step.rightReachedWith);
+        if (!seen.insert({step.leftGraph, leftHome, rightHome}).second) {
+            continue;
+        }
+        // A name resolves in the table that owns the graph, or in the table the graph was reached
+        // with; the two values are the same function only when every name they use resolves to the
+        // same graph. A name neither table maps is no part of the comparison.
+        if (leftHome != rightHome && step.leftGraph->hasNodePayload()) {
+            for (auto it = step.leftGraph->nodes().begin(); it != step.leftGraph->nodes().end();
+                 ++it) {
+                const camel::core::SymId name = step.leftGraph->calleeNameOf(it.ref());
+                if (name == camel::core::kEmptySym) {
+                    continue;
+                }
+                const auto resolve = [&](const EnvTable *home) -> GCGraph * {
+                    if (home == nullptr) {
+                        return nullptr;
+                    }
+                    const EnvEntry *entry = home->lookup(camel::core::symbolText(name));
+                    return entry != nullptr ? entry->graph : nullptr;
+                };
+                GCGraph *leftCallee  = resolve(leftHome);
+                GCGraph *rightCallee = resolve(rightHome);
+                if (leftCallee != rightCallee) {
+                    return false;
+                }
+                if (leftCallee != nullptr) {
+                    pending.push_back({leftCallee, leftHome, rightCallee, rightHome});
+                }
+            }
+        }
+        const auto refs = step.leftGraph->refs();
+        for (size_t i = 0; i < refs.size(); ++i) {
+            GCGraph *next = refs[i];
+            if (next == nullptr || (step.leftGraph->refRoles(i) == 0 && next->isImplBody())) {
+                continue;
+            }
+            pending.push_back({next, leftHome, next, rightHome});
+        }
+        for (GCGraph *next : step.leftGraph->ruleGraphs()) {
+            pending.push_back({next, leftHome, next, rightHome});
+        }
+    }
+    return true;
 }
 
 } // namespace camel::runtime

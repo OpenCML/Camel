@@ -6,6 +6,7 @@
 #include "camel/core/rt/make.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/reachable.h"
 
 camel::runtime::GCGraph *Function::graph() const {
     return target_->kind == FunctionTargetKind::Graph ? target_->graph.graph : nullptr;
@@ -14,6 +15,39 @@ camel::runtime::GCGraph *Function::graph() const {
 const camel::runtime::EnvTable *Function::envTable() const {
     return target_->kind == FunctionTargetKind::Native ? target_->native.envTable
                                                        : target_->graph.envTable;
+}
+
+bool Function::equals(const rtdata::Object *other, const type::Type *type, bool deep) const {
+    if (this == other) {
+        return true;
+    }
+    if (!isOfSameCls(this, other)) {
+        return false;
+    }
+    const Function *fnOther = reinterpret_cast<const Function *>(other);
+    if (target_->kind != fnOther->target_->kind) {
+        return false;
+    }
+    if (target_->kind == FunctionTargetKind::Graph) {
+        if (!camel::runtime::sameUsedBindings(*this, *fnOther)) {
+            return false;
+        }
+    } else {
+        if (target_->native.entry != fnOther->target_->native.entry ||
+            target_->native.normalCount != fnOther->target_->native.normalCount ||
+            target_->native.withCount != fnOther->target_->native.withCount ||
+            target_->native.envTable != fnOther->target_->native.envTable) {
+            return false;
+        }
+    }
+    const type::TupleType *tupleTypePtr = tupleType();
+    if (!closure_ && !fnOther->closure_) {
+        return true;
+    }
+    if (!closure_ || !fnOther->closure_) {
+        return false;
+    }
+    return closure_->equals(fnOther->closure_, tupleTypePtr, deep);
 }
 
 void Function::bindEnvTable(const camel::runtime::EnvTable *table) {

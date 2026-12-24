@@ -64,8 +64,8 @@ namespace {
 using GraphMap    = std::unordered_map<GCGraph *, GCGraph *>;
 using ObjectCache = std::unordered_map<const Object *, Object *>;
 using ObjectSet   = std::unordered_set<const Object *>;
-/// Receives the graph a function constant names, with the Program the function was made in.
-using GraphVisitor = std::function<void(GraphId, const Program *)>;
+/// Receives the graph a function constant names, with the function value the constant is.
+using GraphVisitor = std::function<void(GraphId, const Function *)>;
 
 template <typename T> void hashCombine(size_t &seed, const T &value) {
     const size_t h = std::hash<T>{}(value);
@@ -100,7 +100,7 @@ void visitGraphsInStaticSlot(
             return;
         }
         const GCStaticFunctionTarget target = staticFunctionTargetOf(*func);
-        visitor(target.id, target.program);
+        visitor(target.id, func);
         if (::Tuple *closure = func->tuple()) {
             // The layout the function was created with: a native value names no graph, and a
             // closure's slots are traced with the layout the value was made with, never one the
@@ -517,7 +517,7 @@ std::vector<GraphId> collectStaticGraphRefs(
             context,
             staticSlots[i],
             tupleType->typeAt(i),
-            [&](GraphId graph, const Program *) { pushUniqueGraph(refs, graph); },
+            [&](GraphId graph, const Function *) { pushUniqueGraph(refs, graph); },
             visited);
     }
     return refs;
@@ -1469,56 +1469,16 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
 // satellite of the source's, which is every case reachable today. Two live programs holding one
 // GraphId at two versions would tell them apart; when autodiff's retarget makes that shape
 // reachable, the reading that separates the two rules belongs here, beside this line.
-void RuntimeGraphDraftSession::adoptProgram(const Program &program) const {
-    // Missing-only: take in the graphs `program` owns that this session's table does not hold.
-    // A graph the table already holds keeps its version, and a graph `program` made is handed on
-    // as made; what `program` inherited from an earlier program is not ours to take in.
-    for (GCGraph *graph : program.graphs()) {
-        if (program.owns(graph->id())) {
-            work_->bindTakenIfMissing(graph, program.madeGraphs().contains(graph));
-        }
-    }
-    // A graph `program` declares it made, and that the work table now holds as one this session
-    // gained by adoption, is the pass's own edit here: the commit records it on the program it
-    // hands back (`recordMade`), so the boundary reads it as made instead of as introduced. The
-    // filter is the work table's own record, and it is what keeps the record honest. That record
-    // is empty when the session opens because `*work_ = *program` is `Program::operator=`, which
-    // clears `made_` (the same place a copy is told not to carry the source's record): so only an
-    // adoption marks it, and a graph the session's given program already held is never recorded
-    // as made here. If that clear were ever dropped, this filter would silently turn the given
-    // program's own graphs into the pass's, and the check below would lose its meaning.
-    //
-    // A library or definition program -- `Program::bind`, no made record at all -- still brings
-    // nothing, so a graph taken from it is refused and named exactly as before. The record cannot
-    // be written at the adoption point instead of here: this is also the path a library's or a
-    // definition's function value comes in by (`definitions.cpp`'s `expandDefinition`,
-    // `graph/txn.cpp`'s `graph.inline`), so registering there would delete the reason the check
-    // exists.
-    for (const GCGraph *made : program.madeGraphs()) {
-        if (work_->madeGraphs().contains(made)) {
-            madeGraphValues_.insert(made);
-        }
-    }
-}
-
 void RuntimeGraphDraftSession::adoptProgram(const Function &function) const {
     // The whole program a function value names is the closure its graph and its environment table
-    // reach; missing-only is the same rule as the program adoption above. The record of made
-    // graphs still comes from the program that made the value, so a graph another program's pass
-    // made is handed on as made while an inherited graph is not.
-    const Program *source = function.program();
+    // reach; the value is the base the adoption takes in from. A graph another program's pass made
+    // carries that record on itself (`GCGraph::madeByPass`), so the graph the pass's own edit made
+    // is handed on as made and an inherited graph is not; the work table binds it either way.
     for (GCGraph *graph : collectReachableGraphs(function)) {
         if (graph == nullptr) {
             continue;
         }
-        work_->bindTakenIfMissing(graph, source != nullptr && source->madeGraphs().contains(graph));
-    }
-    if (source != nullptr) {
-        for (const GCGraph *made : source->madeGraphs()) {
-            if (work_->madeGraphs().contains(made)) {
-                madeGraphValues_.insert(made);
-            }
-        }
+        work_->bindTakenIfMissing(graph);
     }
 }
 
@@ -1536,11 +1496,10 @@ void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph) const {
     // a group that inlines through such a session calls these graphs.
     work_->bindTakenIfMissing(graph);
     // The session encoded this graph itself, so it is a graph the pass that runs this session
-    // made: the commit records it on the program it hands back (`madeGraphValues_`), and the
-    // pass boundary reads given ∪ made. A graph taken from another program is not a graph this
-    // line marks -- `adoptProgram` takes it in, and records only the ones that program declared
-    // it made.
-    madeGraphValues_.insert(graph);
+    // made: the record is set on the graph value, and the commit's encoded copy carries it. A graph
+    // taken from another program is not a graph this line marks -- `adoptProgram` takes it in, and
+    // the record it has is the one the program that made it set.
+    graph->recordMadeByPass();
 }
 
 void RuntimeGraphDraftSession::noteMadeGraph(GCGraph *graph) {
@@ -1979,7 +1938,7 @@ RuntimeGraphDraftSession::draftRefs(GCGraph *graph) const {
         visitDraftGraphs(
             context_,
             *drafts_.at(graph)->transaction,
-            [&](GraphId ref, const Program *home) {
+            [&](GraphId ref, const Function *home) {
                 GCGraph *found = work_->graph(ref);
                 if (found == nullptr && home != nullptr) {
                     adoptProgram(*home);
@@ -2135,7 +2094,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // judges it ( the pass declares the widened type at
         // the commit). A staged run delivers nothing and makes no revision: the program of this
         // session is still the one it was opened over, and only the encode's copies are new.
-        recordMadeGraphs(*committed, base, encoding);
+        committed->recordMadeCommit();
         staged_.reset();
         staged_ = ProgramHold(*context_, committed);
         return staged_.get();
@@ -2184,7 +2143,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
     }
-    recordMadeGraphs(*committed, base, encoding);
+    committed->recordMadeCommit();
     resetAfterCommit(committed, encoding);
     return program_;
 }
@@ -2706,44 +2665,6 @@ void RuntimeGraphDraftSession::inheritDeliveredRevisions(const CommitEncoding &e
     }
 }
 
-void RuntimeGraphDraftSession::recordMadeGraphs(
-    Program &program, const Program *base, const CommitEncoding &encoding) const {
-    // The graphs this commit made are recorded on the program it hands back, and the record of
-    // the program it rewrote is carried: a pass that makes a graph in one commit and hands the
-    // program on in another must not lose it. The pass boundary reads `given ∪ made`, and `made`
-    // is this record and not a difference of tables -- `produced - given` would make the check
-    // true by construction (Program::madeGraphs, pass.cpp#introducedGraphsViolation).
-    //
-    // A graph value names one version, and an encoded graph is a copy with the same id: the made
-    // record carried to the committed program has to name the copy (`encoding.fresh`), not the
-    // old graph, and only a graph the committed table holds is recorded -- the record is an
-    // invariant over the table, and a retracted or never-delivered graph is not one of its entries.
-    std::unordered_set<const GCGraph *> held;
-    for (const GCGraph *graph : program.graphs()) {
-        held.insert(graph);
-    }
-    std::unordered_set<const GCGraph *> made;
-    const auto add = [&](const GCGraph *graph) {
-        if (graph == nullptr) {
-            return;
-        }
-        const auto fresh         = encoding.fresh.find(const_cast<GCGraph *>(graph));
-        const GCGraph *installed = fresh != encoding.fresh.end() ? fresh->second : graph;
-        if (held.contains(installed)) {
-            made.insert(installed);
-        }
-    };
-    if (base != nullptr && base->hasMadeGraphs()) {
-        for (const GCGraph *graph : base->madeGraphs()) {
-            add(graph);
-        }
-    }
-    for (const GCGraph *graph : madeGraphValues_) {
-        add(graph);
-    }
-    program.setMadeGraphs(std::move(made));
-}
-
 void RuntimeGraphDraftSession::validateEncodedGraphs(
     Program *committed, const CommitEncoding &encoding) {
     for (auto *graph : encoding.order) {
@@ -3244,7 +3165,6 @@ void RuntimeGraphDraftSession::resetAfterCommit(
         }
     }
     madeGraphs_ = std::move(made);
-    madeGraphValues_.clear();
 
     // The commit hands the program to its caller and remembers what it was made from; it does
     // not install it, and the session holds it through `program_` until the caller's function
@@ -3343,12 +3263,18 @@ GraphDraftGroup::GraphDraftGroup(
     // does, so those names resolve while the transform runs.
     program_->adoptEnvironmentTables(*base);
     program_->makeSatellite();
-    // A copy does not carry the record of what `base` made (`Program::operator=`), but a group is
-    // made over the program an earlier transform of the same pass handed on -- the cut of a lifted
-    // function, the transpose of a cut -- and the graphs that transform made (a rule's instance
-    // among them) are still the pass's own edits one step later. The record is carried on.
-    if (!base->madeGraphs().empty()) {
-        program_->setMadeGraphs(base->madeGraphs());
+    // A copy does not carry that a commit recorded made graphs (`Program::operator=`), but a group
+    // is made over the program an earlier transform of the same pass handed on -- the cut of a
+    // lifted function, the transpose of a cut -- and the graphs that transform made (a rule's
+    // instance among them) are still the pass's own edits one step later: the record is carried on,
+    // and the graphs themselves keep the made flag they carry.
+    if (base->hasMadeRecord()) {
+        for (const GCGraph *graph : base->graphs()) {
+            if (graph != nullptr && graph->madeByPass()) {
+                program_->recordMadeCommit();
+                break;
+            }
+        }
     }
 }
 

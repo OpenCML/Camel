@@ -275,6 +275,11 @@ enum GCGraphFlag : uint8_t {
     /// A graph's macro-ness is the declaration's fact -- `#macro`, read by tag::declaresMacro off
     /// the exit node (GCGraph::isMacro) -- so there is no flag and no writer. The number stays
     /// unused so that every other bit keeps the value it had.
+    /// The graph was made by a commit that recorded made graphs (GCGraph::madeByPass): a
+    /// specialization, an outlined region, a graph a transaction built, or one a satellite program
+    /// added or took in from a program that made it. The record is the graph's own, so an encoded
+    /// copy carries it and the table that holds the copy holds it with the graph. Bit 1 was unused.
+    kGraphFlagMadeByPass = 1 << 1,
     /// Some values of the graph have several writings (an equivalence table, writings.h). Such
     /// a graph is not in the executable state: it has no execution plan and no back end or
     /// exporter takes it; extraction brings it back.
@@ -944,6 +949,14 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     }
     /// The executable state (graph store design 3.7): every value has exactly one writing.
     bool executable() const { return (flags_ & kGraphFlagHasWritings) == 0; }
+    /// The graph was made by a commit that recorded made graphs (kGraphFlagMadeByPass): the record
+    /// a pass boundary reads beside the ids of the graphs a pass was given. It is the graph value's
+    /// own, so the copy an encode makes carries it.
+    bool madeByPass() const { return (flags_ & kGraphFlagMadeByPass) != 0; }
+    /// Records the graph as one a commit made (kGraphFlagMadeByPass). The graph space's own call --
+    /// `Program::bindOwn`, `Program::bindTaken(..., made)` and a session's made-graph note -- and
+    /// no edit interface sets it.
+    void recordMadeByPass() { flags_ = static_cast<uint8_t>(flags_ | kGraphFlagMadeByPass); }
     /// The equivalences between the nodes of the graph: empty in the executable state.
     std::span<const WritingUnion> writings() const {
         return {nativePayload_.writings, nativePayload_.writingCount};

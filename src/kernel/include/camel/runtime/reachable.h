@@ -28,6 +28,24 @@ std::vector<GCGraph *> collectReachableGraphs(const Program &program);
 /// owns a graph for the graph's names; a graph no table names resolves in the table it was reached
 /// with. This is the whole-program closure of a function value, with no Program lookup.
 std::vector<GCGraph *> collectReachableGraphs(const Function &function);
+/// The graphs a reader of the function value meets: the graph it holds, its references, its rule
+/// graphs and the by-name callees, each name resolved in the table that owns the graph or in the
+/// table the graph was reached with. Unlike `collectReachableGraphs(const Function &)` the walk
+/// takes no graph merely because a table names it: a graph no call reaches is not walked.
+std::vector<GCGraph *> collectUsedGraphs(const Function &function);
+/// The graph a call node of `graph` names, resolved the way the function value resolves its names:
+/// a by-value reference holds its graph, and a by-name one is looked up in the table that owns
+/// `graph` among the value's tables, or in the table the value's graph was reached with. Null when
+/// the node names no graph, the name is not bound, or `graph` is no graph the value reaches (a
+/// graph outside its closure has no table to ask).
+GCGraph *calleeOf(const Function &function, const GCGraph &graph, gc_node_ref_t ref);
+
+/// Whether two graph function values are the same function: they hold the same graph, and every
+/// name a graph reachable from it calls by name resolves to the same graph on both sides. The walk
+/// is the used part of `collectReachableGraphs(const Function &)`: the graph, its references, its
+/// rule graphs and the by-name callees, each name resolved in the table that owns the graph or in
+/// the table the graph was reached with. Bindings the reachable graphs do not use take no part.
+bool sameUsedBindings(const Function &left, const Function &right);
 
 /// A number that changes when the revision of `root` or of any graph reachable from it does
 /// (a hash of `root`'s id and their (GraphId, revision) pairs in the order of the ids): what a fact or a cache
