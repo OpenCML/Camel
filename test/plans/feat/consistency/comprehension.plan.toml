@@ -667,6 +667,27 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 120000
 
 [[tests]]
+cores = 16
+name = "each.race_fastest_takes_the_fast_arm.sixteen_threads"
+desc = "The arrived `each` read by `->first` at sixteen threads: the arm written second answers at once while the arm written first spins, so all five lines are `987`. A line that is not `987` would be a fallback to program order or a join that handed the wrong round its answer."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} result(s), expected 5`)
+const allowed = ['987']
+for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, and at sixteen threads the fast arm answers 987 every time: ${lines.join(' ')}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
 cores = 1
 name = "each.race_fastest_falls_back_to_first_on_one_thread"
 desc = "The same program on one thread: there is no worker to finish a round early, so the rounds arrive in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot arrive first at this thread count, and accepting it would pass a run whose arrival order took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a join that still looked for the earliest arrival would print. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
@@ -970,6 +991,36 @@ desc = "On `std::prl`, the four rounds of a counted space sleep for different ti
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_arrived_completion_order.cml"
 args = ["--threads", "3", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} line(s), expected four markers and the arrived array: ${input.normalized.stdout}`)
+const markers = lines.slice(0, 4).map((line) => {
+  const m = /^done ([0-9]+)$/.exec(line)
+  assert(m !== null, `a completion marker is not 'done <delay>': ${line}`)
+  return Number(m[1])
+})
+const arrived = JSON.parse(lines[4])
+assert(Array.isArray(arrived), `the last line is not an arrived array: ${lines[4]}`)
+const expected = [100, 900, 600, 200]
+const sortedArrived = [...arrived].sort((a, b) => a - b)
+const sortedExpected = [...expected].sort((a, b) => a - b)
+assert(JSON.stringify(sortedArrived) === JSON.stringify(sortedExpected), `the arrived array is not the four rounds: ${lines[4]}`)
+assert(JSON.stringify(arrived) === JSON.stringify(markers), `the arrived array ${lines[4]} is not the completion markers ${JSON.stringify(markers)}`)
+}
+"""
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000
+
+[[tests]]
+name = "each.arrived_completion_order.sixteen_threads"
+desc = "The same four sleeping rounds at sixteen threads: each round prints its delay when it has slept, and the arrived array is the completion markers' order and a permutation of [100, 900, 600, 200]. The order is not pinned, because the range split may interleave differently on each run."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_arrived_completion_order.cml"
+args = ["--threads", "16", "${case}", "${backend}"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
