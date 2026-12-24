@@ -297,3 +297,9 @@ PROMOTE_REFUSAL {"exit":2,"reason":"verdict-tools-differ","files":[…],"measure
 当晚的情形：座位树仍停在上一趟晋级的尖（`f754680e0a`），而这一批刚落进来的提交恰好在改**判据工具本身**（`scripts/promote.mjs`、`scripts/lib/fetched.mjs`）。工具里的注释就是它的理由：`// The tool that judges must be the one the measured commit carries.`
 
 **口径**：① 这道拒绝是**对的**——用旧工具读新树，量出来的字段（当晚是 `readings.host`）是旧代码的结果，**"证明"不了新代码**；② 处置是把编排树 `git checkout --detach <被量的尖>`，**不是**去改工具或绕过；③ **拒绝发生在建 job 之前** ⇒ 不算重跑，也不必记成一次浪费（这个区分要在回报里写明）；④ 顺着这条可以核"换了工具之后工具真在树上"：`git grep -c HOST_NAME <尖> -- internal/tools/camel-remote.ps1`（当晚 **3** 处）。
+
+## 收枝时比对“读数所在提交”与“枝头”（D-1225-7 一，12-25）
+
+- 合并位收枝前：**核这份读数是在哪个提交上取的，与枝头比**；**两者之间动过 `src/` 就退回补读**，不看改动大小（哪怕只加一行）。读数所在提交自己报（交回里点名），没有就退回问。
+- **只换底**（换底前后 `range-diff` 逐字相同）照旧认前后差，可以代替重读。
+- 事故来由：C-566 重进枝的读数 `20261224_215131_41208_jn1l`（21:51，在 `78b1197c85` 上）早于给它带来 jvp 崩溃的那笔 `57a0a5e245`（22:01，`transforms: bind every result value to its closure program's module table`）；1224-27 按旧读数收了含那笔的枝头 → 晋级 348 两条新崩溃。
