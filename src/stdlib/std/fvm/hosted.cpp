@@ -80,6 +80,31 @@ void FastVMHostImage::build(
     // value names it at run time.
     programEntries_[&program] = entries_;
     programLoopPcs_[&program] = loopPcs_;
+    // The image's bytecodes are a code image of their own, not the pass's own vector: publish
+    // the ranges in the version state a JIT compile reads (`entryPc`, `graphLength`), the same
+    // words `apply` publishes for an own image. The compiler table the compile also writes
+    // (countedEntryPc, anchors) was made by compileAndLinkGraphs; without these two words the
+    // JIT sees a graph of length zero and refuses it.
+    {
+        const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
+        for (const BytecodeIndex &range : graphs_) {
+            if (range.runtimeGraph == nullptr) {
+                continue;
+            }
+            camel::runtime::FastVmVersionState &state =
+                camel::runtime::fastVmStateOf(*range.runtimeGraph);
+            camel::runtime::FastVmCodeEntry &entry =
+                state.ensureEntryForCompile(&program, program.envTables(), epoch);
+            state.selectEntry(entry);
+            // A new image is new bytecode: machine code made for an earlier image of the same
+            // version and program names bytecodes this image has replaced.
+            std::atomic_ref<uintptr_t>(entry.jitEntry).store(0, std::memory_order_release);
+            std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
+            entry.codeLease.reset();
+            entry.entryPc     = static_cast<uintptr_t>(range.offset) + 1;
+            entry.graphLength = static_cast<uintptr_t>(range.length) + 1;
+        }
+    }
     if (appendAllowed_) {
         // Reserve before any interpreter runs: appending only inserts at the end, and the vector's
         // storage must stay where it is while frames hold pcs into it.
@@ -205,6 +230,24 @@ size_t FastVMHostImage::appendGraph(
     }
     const size_t entry = graphEntry->second;
     codes_.insert(codes_.end(), linked.codes.begin(), linked.codes.end());
+    {
+        const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
+        for (const BytecodeIndex &range : linked.graphs) {
+            if (range.runtimeGraph == nullptr) {
+                continue;
+            }
+            camel::runtime::FastVmVersionState &state =
+                camel::runtime::fastVmStateOf(*range.runtimeGraph);
+            camel::runtime::FastVmCodeEntry &entry =
+                state.ensureEntryForCompile(&program, program.envTables(), epoch);
+            state.selectEntry(entry);
+            std::atomic_ref<uintptr_t>(entry.jitEntry).store(0, std::memory_order_release);
+            std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
+            entry.codeLease.reset();
+            entry.entryPc     = static_cast<uintptr_t>(range.offset) + 1;
+            entry.graphLength = static_cast<uintptr_t>(range.length) + 1;
+        }
+    }
     {
         std::unique_lock lock(tableMutex_);
         for (const BytecodeIndex &range : linked.graphs) {
