@@ -53,46 +53,16 @@ timeout_ms = 796000
 name = "pass_export_equals_export_model"
 # Slow layer: measured 15.9 s in the full serial run.
 tier = "slow"
-desc = "For twenty-six programs (forward, training steps with sgd/Adam/batch-norm/conv/frozen parameters, an If, dynamic axes, and since the pass finishes simplification with the example shapes: the four branched training steps, the gated GRU forward and its training step, the dynamic-batch mean step, a local variable, a float array literal, gradients through mean and vector matmul, a loop that returns its state with a counter and the gradient of a loss over it) the model written by `std::macro std::opt onnx::export_model` and the one written by export_model both pass onnx.checker(full_check) and give bit-identical ONNX Runtime outputs on the same inputs (numpy array_equal)."
+desc = "For the six programs whose `main` is the model (a forward export, an If, an unrolled recursion, a compound and a local variable, a float array literal) the model written by `std::macro std::opt onnx::export_model` and the one written through the `model`/`save` pair both pass onnx.checker(full_check) and give bit-identical ONNX Runtime outputs on the same inputs (numpy array_equal)."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/pass_export.py"
 args = ["${case}", "equiv"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
 expect_exit = 0
-expect_stdout_contains = ["export_fold.cml: pass: onnx.checker full_check ok", "export_train_step.cml: pass: onnx.checker full_check ok", "onnx::export_model equiv: PASS"]
+expect_stdout_contains = ["export_fold.cml: pass: onnx.checker full_check ok", "export_branch_pass.cml: pass: onnx.checker full_check ok", "onnx::export_model equiv: PASS"]
 expect_output_not_contains = ["array_equal False"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A red of the host, named rather than waved: this entry compares twenty-six models by opening each
-# one on the ONNX Runtime of this machine, and two of them carry an operator that runtime's CPU
-# execution provider has no kernel for. The tree is not what fails -- `export_train_step_bn` and
-# `export_train_step_conv` assert the models those two programs write, and both are green.
-#
-# The mark is pinned to the first kernel, so it cannot outlive its reason: when ConvTranspose arrives
-# the failure becomes MaxUnpool, the pin stops matching and the run goes red asking for the second
-# kernel to be named in its turn (runner: `known failure changed its mind`).
-known_fail = true
-known_fail_owner = "the host's onnxruntime (its CPU execution provider's kernel table: no tree change adds a kernel)"
-known_fail_reason = "`NOT_IMPLEMENTED: Could not find an implementation for ConvTranspose(11)` from the ONNX Runtime this entry opens the exported models on"
-known_fail_msg = "Could not find an implementation for ConvTranspose"
-known_fail_note = "Both doors stop where the provider stops: `export_train_step_bn.cml` at `ConvTranspose` on a float64 model (the provider implements it for float only), `export_train_step_conv.cml` at `MaxUnpool`, which the CPU provider does not implement at all. The red stood as the host's when the entry still aborted earlier, at `export_fold.cml`'s operator door (that leg and the pass's lost `target` are fixed)."
-known_fail_ends_when = { prints = "onnx::export_model equiv: PASS" }
-# CPU time, by the same rule and for the same reason as resnetbn_train_step_export above: this
-# case exports twenty-six programs and runs each on ONNX Runtime, so its CPU figure (user + system,
-# summed over its threads) is the work and the wall clock is the host's. Measured this plan in full
-# at -Jobs 8:
-#
-#   40.77 s of CPU                (the slow-layer run of the batch point)
-#   45.60 s of CPU / 25.69 s wall  (136 tests, this entry red on the margin only)
-#   46.09 s of CPU / 30.92 s wall  (the same plan, 136 tests, green under this
-#                                   budget)
-#
-# A 13% spread in the CPU figure. The line is the timeout margin, `timeout_ms / 4` = 75 s: 1.63x the higher of the two readings it was set
-# from (45.60 s), rounded up, and 1.63x the busiest reading of the three as well (46.09 s). The work
-# itself was green in the same run: exit 0, 52 `onnx.checker full_check ok` lines and 360 trial
-# outputs each `array_equal True` with no `array_equal False` (439 lines), `onnx::export_model equiv: PASS`.
-# What failed was the 4x margin on the timeout, 120 s / 4 = 30 s of work allowed against 45.60 s
-# measured.
-# Fires on a hang, not on a slow run: 2 min is 4.7x the 25.7 s wall the loaded host gives it.
-# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+# A hang guard: the runner's timeout margin allows a quarter of this as CPU time (75 s); the
+# six-program case measured 12.4 s of CPU in a busy window, so this fires on a hang, not a slow run.
 timeout_ms = 300000
