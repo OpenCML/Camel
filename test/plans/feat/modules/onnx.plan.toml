@@ -2342,7 +2342,7 @@ tier = "slow"
 name = "ort_loop_values_dynamic"
 tier = "slow"
 known_fail = true
-known_fail_owner = "the shape a loop's dynamic trip count carries through the ONNX export (`modules/onnx`)"
+known_fail_owner = "the shape a loop's dynamic trip count carries through the ONNX export (`modules/onnx`)；卡 C-1216-664"
 known_fail_msg = "kind: ExportUnsupported, message: in 'arm4.1.pb': the dtype or shape of a value changes from one call of a recursion to the next"
 known_fail_ends_when = { prints = "ort loop values dynamic: worst" }
 known_fail_reason = "the export is refused by `kind: ExportUnsupported, message: in 'arm4.1.pb': the dtype or shape of a value changes from one call of a recursion to the next` -- the reduction target is now the graph's own `Shape` of the operand, so the loop no longer carries a type the exporter can state for every round"
@@ -3134,7 +3134,7 @@ timeout_ms = 20000
 [[tests]]
 name = "ort_loop_loaded_weights"
 known_fail = true
-known_fail_owner = "the shape a loop's loaded weights carry through the ONNX export (`modules/onnx`)"
+known_fail_owner = "the shape a loop's loaded weights carry through the ONNX export (`modules/onnx`)；卡 C-1216-664"
 known_fail_msg = "this exporter does not yet carry an array whose length changes between rounds as an ONNX sequence"
 known_fail_ends_when = { prints = "ort loop loaded weights: worst" }
 known_fail_reason = "the export is refused by `kind: ExportUnsupported, message: in 'arm4.1.pb': the dtype or shape of a value changes from one call of a recursion to the next; this exporter does not yet carry an array whose length changes between rounds as an ONNX sequence` -- the exported function's carried value is the loop state whose batch extent only the recursion decides"
