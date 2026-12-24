@@ -19,7 +19,6 @@
 
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/core/context/frame.h"
-#include "camel/core/context/frame_return.h"
 #include "camel/core/context/unreturned_copies.h"
 #include "camel/core/frame_layout.h"
 #include "camel/core/operator_table.h"
@@ -272,9 +271,6 @@ namespace camel::core::context {
 /// holds nothing this step knows about. Defining this here rather than in frame.cpp keeps the
 /// plan's types out of the core layer.
 void Frame::releaseHeldCounts(bool normalEnd) noexcept {
-    // A frame gives its held counts back only after the chains it handed out on it have joined;
-    // the scheduler that hands those chains out installs the wait for this thread.
-    camel::core::context::waitForFrameChains(this);
     if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
         layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
         return;

@@ -26,14 +26,12 @@ inline constexpr const char *kRetypeTrivialTestPass = "test:retype_f64_i64";
 class RetypeTrivialTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 inline constexpr const char *kRetypeEnumTestPass = "test:retype_enum";
 class RetypeEnumTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

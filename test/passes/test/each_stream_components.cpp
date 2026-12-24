@@ -65,11 +65,10 @@ slot_t componentSpace(slot_t first, slot_t second) {
 
 } // namespace
 
-const camel::runtime::Program *
-EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
         os << "EACH_STREAM skip=no-program\n";
-        return program;
+        return passResultFunction(program);
     }
 
     auto *const elementType = camel::core::type::Type::Int32();
@@ -191,10 +190,10 @@ EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std:
             os << "EACH_STREAM_COMMIT accepted\n";
         } catch (const std::exception &error) {
             os << "EACH_STREAM_COMMIT refused: " << error.what() << "\n";
-            return program;
+            return passResultFunction(program);
         }
     }
-    return published;
+    return passResultFunction(published);
 }
 
 CAMEL_PASS_KERNEL(

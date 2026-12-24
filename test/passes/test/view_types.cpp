@@ -52,10 +52,9 @@ std::string nameOf(const camel::core::type::Type *type) {
 
 } // namespace
 
-const camel::runtime::Program *
-ViewTypesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ViewTypesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->graphs().empty()) {
-        return program;
+        return passResultFunction(program);
     }
     const camel::graph::CalleeGraphOf calleeGraphOf =
         [program](camel::runtime::GraphId id) -> const camel::graph::Graph * {
@@ -151,7 +150,7 @@ ViewTypesTestPass::apply(const camel::runtime::Program *program, std::ostream &o
        << " graphs=" << graphs.size() << " nodes=" << nodes << " static=" << static_
        << " untyped=" << untyped << " typed=" << typed << " draft-nodes=" << draftNodes
        << " draft-differ=" << draftDiffer << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

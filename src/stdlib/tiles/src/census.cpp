@@ -115,9 +115,9 @@ std::string censusReport(const rt::Program &program) {
 class CensusPass final : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const rt::Program *apply(const rt::Program *program, std::ostream &os) override {
+    const Function *apply(const rt::Program *program, std::ostream &os) override {
         os << censusReport(*program);
-        return program;
+        return passResultFunction(program);
     }
 };
 } // namespace

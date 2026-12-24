@@ -10,8 +10,7 @@
 
 #include <optional>
 
-const camel::runtime::Program *
-InlineRewritePass::apply(const camel::runtime::Program *program, std::ostream &) {
+const Function *InlineRewritePass::apply(const camel::runtime::Program *program, std::ostream &) {
     OptimizeRewriteConfig config{
         .enableDevirtualization = false,
         .enableSpecialization   = false,
@@ -26,7 +25,7 @@ InlineRewritePass::apply(const camel::runtime::Program *program, std::ostream &)
     // so the count a run spends is one the pass keeps, cleared here where the run starts.
     growthSpent_            = 0;
     config.growthSpentNodes = &growthSpent_;
-    return applyOptimizeRewritePass(context_, program, config);
+    return passResultFunction(applyOptimizeRewritePass(context_, program, config));
 }
 
 namespace {

@@ -168,7 +168,7 @@ ProfilePass::ProfilePass(
     }
 }
 
-const Program *ProfilePass::apply(const Program *program, std::ostream &os) {
+const Function *ProfilePass::apply(const Program *program, std::ostream &os) {
     (void)os;
     // A pass that only turns on a diagnostic (gc_stats, type_stats, effect_trace, with report=false
     // and hints=false) must not start the profiler: its instrumentation would slow the run down
@@ -205,7 +205,7 @@ const Program *ProfilePass::apply(const Program *program, std::ostream &os) {
         camel::profile::setReportOptions(options_);
         noteLoopsOf(*program);
     }
-    return program;
+    return passResultFunction(program);
 }
 
 void ProfilePass::noteLoopsOf(const Program &program) {

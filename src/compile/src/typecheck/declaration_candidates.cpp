@@ -73,6 +73,9 @@ void DeclarationCandidates::appendTemplates(
         candidate.moduleName      = tmpl->module->name();
         candidate.declaration     = declarationOf(*tmpl, tmpl->module);
         candidate.signature       = tmpl->funcType;
+        // A prelude/imported native generic declaration names its implementation (`from
+        // 'module:function'`); a use selected as this template has to be able to find the rule.
+        candidate.nativeUri = rest_ != nullptr ? rest_->nativeUriOf(tmpl->func) : std::string{};
         candidate.headParams      = tmpl->headParams;
         candidate.when            = tmpl->when;
         candidate.defaults        = tmpl->defaults;
@@ -103,11 +106,27 @@ std::vector<Candidate> DeclarationCandidates::nameCandidates(
 }
 
 std::vector<Candidate> DeclarationCandidates::operatorCandidates(
-    const camel::core::module::Module &user, const std::string &group) {
+    const camel::core::module::Module &user, const std::string &group,
+    const camel::core::type::type_vec_t &withTypes, const camel::core::type::type_vec_t &normTypes,
+    bool declaringModules, std::optional<camel::core::OperId> operatorRef) {
     if (rest_ == nullptr) {
         return {};
     }
-    return rest_->operatorCandidates(user, group);
+    return rest_
+        ->operatorCandidates(user, group, withTypes, normTypes, declaringModules, operatorRef);
+}
+
+bool DeclarationCandidates::isOperatorGroupName(
+    const camel::core::module::Module &user, const std::string &name) {
+    return rest_ != nullptr && rest_->isOperatorGroupName(user, name);
+}
+
+camel::core::type::Type *DeclarationCandidates::rangeValueType() const {
+    return rest_ != nullptr ? rest_->rangeValueType() : nullptr;
+}
+
+camel::core::type::Type *DeclarationCandidates::rangeArrayType() const {
+    return rest_ != nullptr ? rest_->rangeArrayType() : nullptr;
 }
 
 } // namespace camel::compile::typecheck

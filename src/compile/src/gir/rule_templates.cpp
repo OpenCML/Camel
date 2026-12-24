@@ -927,6 +927,26 @@ data::data_ptr_t dataOfConstantSlot(slot_t slot, type::Type *valueType) {
         }
         return data::TupleData::create(valueType, std::move(elements));
     }
+    case type::TypeCode::Struct: {
+        // An operator kernel can answer a record (`range(a, b, step)` is the Range record): the
+        // same fields the builder's own fold reads become a constant record, so a map over a
+        // range inside a folded function body can see it.
+        auto *record     = camel::core::rtdata::fromSlot<::Struct *>(slot);
+        auto *structType = static_cast<type::StructType *>(valueType);
+        if (record == nullptr || structType == nullptr) {
+            return nullptr;
+        }
+        data::StructDataFactory factory;
+        for (size_t i = 0; i < structType->size(); ++i) {
+            data::data_ptr_t field =
+                dataOfConstantSlot(record->get<slot_t>(i), structType->typeAt(i));
+            if (field == nullptr) {
+                return nullptr;
+            }
+            factory.add(std::string(structType->fieldName(i)), std::move(field));
+        }
+        return factory.buildAs(structType);
+    }
     default:
         return nullptr;
     }

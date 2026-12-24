@@ -435,8 +435,7 @@ void PrlSchedPass::dropFreedGraphs() {
     freedGraphs_->settled();
 }
 
-const camel::runtime::Program *
-PrlSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     GUARD(graph != nullptr, "The prl scheduler requires a non-null runtime root graph.");
     // The run's clock: this pass's virtual mode is the run's until the run ends. The fallback to

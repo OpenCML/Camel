@@ -58,29 +58,27 @@ const Program *commitWithoutReturn(
 
 } // namespace
 
-const camel::runtime::Program *
-NoValueReturnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *NoValueReturnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     printDeclaration(program->root(), os);
     (void)commitWithoutReturn(context_, program, os);
     // The program is handed back as it was: the reading this pass is for is the commit's answer,
     // and a scheduler after it would end the run on the invariant before the rest was read.
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-NoValueReturnRunTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *NoValueReturnRunTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     printDeclaration(program->root(), os);
     const Program *next = commitWithoutReturn(context_, program, os);
     // Flushed before the pass hands the graph on: what follows reads a value the graph does not
     // have, which ends the run, and a reading that the ending swallowed is no reading.
     os << std::flush;
-    return next != nullptr ? next : program;
+    return passResultFunction(next != nullptr ? next : program);
 }
 
 namespace {

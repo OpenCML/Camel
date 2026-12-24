@@ -1517,6 +1517,20 @@ inline const camel::core::sem::ResourceSignature *signatureOf(const camel::core:
     return &static_cast<const camel::core::type::FunctionType *>(type)->resources();
 }
 
+/// One failed condition as a report writes it: the candidate the record names and the condition
+/// it wrote, joined by the report's separator. The record keeps the two fields apart; this is
+/// the one place display text is made from them.
+inline std::string unmetConditionText(const std::pair<std::string, std::string> &part) {
+    const auto &[candidate, condition] = part;
+    if (candidate.empty()) {
+        return condition;
+    }
+    if (condition.empty()) {
+        return candidate;
+    }
+    return candidate + " — when " + condition;
+}
+
 /// Clears the "the statement being built has a value nobody takes" mark for the length of a
 /// scope and puts it back afterwards. The mark names the statement, and a call, an operator or
 /// an argument written inside one is not a statement of its own.

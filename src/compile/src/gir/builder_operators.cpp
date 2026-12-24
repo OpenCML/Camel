@@ -5,8 +5,8 @@
  * Which operator a written call means: the overloads the program declares and the ones the
  * modules it imports declare (operatorOverloadsOf, addDeclaringModuleOverloads,
  * hasDeclaringModuleOperator), the group a call is resolved in and the graph the chosen answer
- * gives an operand or the result (chooseOperatorOverload, overloadValueFor, answerValueGraphOf,
- * settledAnswerOf).
+ * gives an operand or the result (overloadValueFor, answerValueGraphOf, settledAnswerOf). The
+ * selection itself is the overload resolver's and is read from the typed record.
  *
  * A write is in builder_operator_writes.cpp, the interval `a..b` and the composition `f <> g` in
  * builder_composition.cpp, and the graph a LINK node becomes in builder_call.cpp.
@@ -466,6 +466,30 @@ Builder::preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePre
             }
         }
     }
+    if (set.graphs.empty() && prelude != nullptr && program_ != nullptr &&
+        (fromInsidePrelude || module_.get() != prelude.get())) {
+        // The checker reads the range conversion (`to_array(Range): int[]`, `range_nth`) while it
+        // selects an operator, before the export table carries the prelude's bodies: the prelude
+        // unit has been built already, so read its own top-level graphs directly. An empty answer
+        // is still not cached below, so a caller during the prelude's load is answered again.
+        const auto unit = program_->units_.find(prelude.get());
+        if (unit != program_->units_.end() && unit->second != nullptr) {
+            const std::string origin = prelude->name();
+            for (graph_scope_ptr_t scope = unit->second->graphScope; scope;
+                 scope                   = scope->outer()) {
+                if (const auto graphs = scope->get(group, false);
+                    graphs.has_value() && graphs.value()) {
+                    for (const compile_graph_ptr_t &graph : *graphs.value()) {
+                        if (graph && std::ranges::find(set.graphs, graph) == set.graphs.end()) {
+                            set.graphs.push_back(graph);
+                            set.moduleOf[graph.get()] = origin;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
     // An empty answer is not one to keep: the prelude's declarations are read while a module is
     // being loaded, so a name asked about before that finishes is answered "none" by a table that
     // is still being filled. Reading again later finds them; remembering the empty answer here
@@ -742,224 +766,6 @@ node_handle_t Builder::operatorDrefOf(const std::string &group, const GCT::node_
     return drefNode;
 }
 
-compile_graph_ptr_t Builder::chooseOperatorOverload(
-    const OperatorOverloads &set, std::vector<Argument> &withInputs,
-    std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
-    const GCT::node_ptr_t &call, const std::function<bool(FunctionType *, bool)> &accepts,
-    Type *expectedResult) {
-    // The name the reports use: `operator +` for a symbol, the name itself for a name a call
-    // reaches without a symbol (`map` is an operator group the prelude declares, and a call of
-    // it is written like any other call).
-    // The set's own name: a set gathered for a name can have no operator group.
-    const std::string display =
-        camel::core::displayNameOf(set.ops != nullptr ? set.ops->name() : set.name);
-    std::vector<StaticArg> statics;
-    for (const Argument &input : normInputs) {
-        statics.push_back(staticArgOf(input.node));
-    }
-    // The candidates whose own `when` is false for these arguments: dropped from the choice, since
-    // a condition that does not hold makes its declaration inapplicable and the call goes on to
-    // the others (design principles 4.4). Kept so that a call left with no candidate at all says
-    // what it filtered instead of saying the name had nothing.
-    std::vector<std::string> unmetConditions;
-    // Whether a rule of the group takes these arguments **and** its own `when` holds for them: a
-    // rule whose condition is false for the call's types is not one of the call's overloads
-    // (design principles 4.4), so it is not counted as a candidate -- a count that included it
-    // made a call with one candidate look like a call with two, which is an AmbiguousCall at a
-    // name whose other layer's declaration does not apply.
-    const auto ruleHolds = [&](const resolver_ptr_t &resolver) {
-        if (!resolver->resolveWith(withTypes, normTypes, statics).has_value()) {
-            return false;
-        }
-        std::string condition;
-        const RuleVerdict verdict = ruleVerdictForCall(
-            resolver,
-            set.ops != nullptr ? set.ops->name() : set.name,
-            withTypes,
-            normTypes,
-            &condition);
-        if (verdict == RuleVerdict::Applies) {
-            return true;
-        }
-        if (verdict == RuleVerdict::ConditionUnmet) {
-            // Named by its declaration and the condition it wrote, as a template's is
-            // (describeGenericCandidate): one name, two arms, told apart by the condition alone.
-            unmetConditions.push_back(resolver->signature() + " — when " + condition);
-        }
-        return false;
-    };
-    // No group, no built-in candidate: the built-ins are the group's, so a set without one is
-    // asked of its own functions alone.
-    bool builtinAccepts = false;
-    if (set.ops != nullptr && set.ops->resolve(withTypes, normTypes, statics).has_value()) {
-        builtinAccepts = std::ranges::any_of(set.ops->resolvers(), [&](const auto &entry) {
-            return ruleHolds(entry.second);
-        });
-    }
-    // Design principles 4.3: an overload of the program is preferred where it is more
-    // specific than the others that take the arguments. "More specific" is exact: its
-    // parameter types are the argument types themselves (as written, without a value entering
-    // `T?` / `T!`), while the others take them only as members of a family of types: a
-    // built-in or C++ module operator whose type rule accepts several types (the comparison of
-    // arrays, tuples and structs by content, an arithmetic over tensors), or a generic
-    // overload. A built-in overload declared for exactly these types is as specific, and
-    // the two stay a conflict (rejectOperatorConflict) or an ambiguity.
-    const auto exactFor = [&](FunctionType *type) {
-        if (type == nullptr || type->withTypesCount() != 0 ||
-            type->normTypesCount() != normTypes.size()) {
-            return false;
-        }
-        for (size_t i = 0; i < normTypes.size(); ++i) {
-            if (!type->normTypeAt(i)->equals(valueTypeOf(normTypes[i]))) {
-                return false;
-            }
-        }
-        return true;
-    };
-    const bool builtinExact =
-        set.ops != nullptr && std::ranges::any_of(set.ops->resolvers(), [&](const auto &entry) {
-            FunctionType *fixed = entry.second->fixedSignature();
-            return fixed != nullptr && exactFor(fixed) && ruleHolds(entry.second);
-        });
-    const auto where = [&](const void *overload) {
-        const auto it = set.moduleOf.find(overload);
-        return it == set.moduleOf.end() ? std::string(" (this module)")
-                                        : std::format(" (module '{}')", it->second);
-    };
-    // Exactly as given first, then with the arguments entering `T?` / `T!` parameters (as for
-    // a call of a function, visitLinkNode). The built-in overloads take only the first.
-    for (const bool entering : {false, true}) {
-        std::vector<compile_graph_ptr_t> graphs;
-        std::vector<generic_template_ptr_t> templates;
-        for (const auto &graph : set.graphs) {
-            if (accepts(graph->funcType(), entering)) {
-                graphs.push_back(graph);
-            }
-        }
-        if (!entering) {
-            // The same test a call of a generic function uses, so that a template taking `with`
-            // parameters is a candidate here too (its `with` arguments are the call's) and one
-            // whose `when` fails is not counted as a fit.
-            for (const auto &tmpl : set.templates) {
-                if (genericCandidateBinds(
-                        tmpl,
-                        withInputs,
-                        normInputs,
-                        withTypes,
-                        normTypes,
-                        &unmetConditions)) {
-                    templates.push_back(tmpl);
-                }
-            }
-        }
-        bool useBuiltin = builtinAccepts && !entering;
-        size_t fits     = graphs.size() + templates.size() + (useBuiltin ? 1 : 0);
-        if (fits == 0) {
-            continue;
-        }
-        if (fits > 1 && !entering && !builtinExact) {
-            // One exact overload of the program among several that fit: it wins (above).
-            std::vector<compile_graph_ptr_t> exact;
-            for (const auto &graph : graphs) {
-                if (exactFor(graph->funcType())) {
-                    exact.push_back(graph);
-                }
-            }
-            if (exact.size() == 1) {
-                graphs     = std::move(exact);
-                templates  = {};
-                useBuiltin = false;
-                fits       = 1;
-            }
-        }
-        if (fits > 1) {
-            // One line, as every diagnostic message is: the overloads separated by `;`.
-            std::vector<std::string> overloads;
-            for (const auto &graph : graphs) {
-                overloads.push_back(
-                    std::format(
-                        "{}: {}{}",
-                        display,
-                        graph->funcType()->toString(),
-                        where(graph.get())));
-            }
-            for (const auto &tmpl : templates) {
-                overloads.push_back(
-                    std::format(
-                        "{}: {}{}",
-                        display,
-                        tmpl->funcType->toString(),
-                        where(tmpl.get())));
-            }
-            if (builtinAccepts && !entering) {
-                for (const auto &[uri, resolver] :
-                     set.ops != nullptr ? set.ops->resolvers()
-                                        : std::vector<std::pair<std::string, resolver_ptr_t>>()) {
-                    if (ruleHolds(resolver)) {
-                        overloads.push_back(
-                            std::format(
-                                "the built-in or module operator <{}>: {}",
-                                uri,
-                                resolver->signature()));
-                    }
-                }
-            }
-            // At the operator: the origin of a binary call is its right operand.
-            rejectAmbiguousCall(
-                display,
-                strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }),
-                overloads,
-                call->at(0));
-        }
-        if (useBuiltin) {
-            return nullptr;
-        }
-        if (!templates.empty()) {
-            return resolveGenericCall(
-                templates.front(),
-                withInputs,
-                normInputs,
-                withTypes,
-                normTypes,
-                call,
-                expectedResult);
-        }
-        const compile_graph_ptr_t &chosen = graphs.front();
-        if (!chosen->funcType()->hasExitType()) {
-            if (failedBodies_.contains(chosen.get())) {
-                throw BuildAbortException(); // its body is in error, reported there
-            }
-            diags_->of(SemanticDiag::CallingIncompleteFunction)
-                .atOrigin(call->origin())
-                .commit(displayNameOf(chosen->name()), chosen->funcType()->toString());
-            throw BuildAbortException();
-        }
-        return chosen;
-    }
-    if (!unmetConditions.empty()) {
-        // A pipe whose receiver is a `T?` or a `T!` asks this question with the value as it is
-        // first: every overload was dropped by its own `when`, so none takes the wrapped value,
-        // and the pipe takes it apart and calls again with the payload (visitPipeLink,
-        // peelPipeReceiver) rather than refusing the call here (design principles 3.9, 4.4).
-        yieldToPipe(call);
-        // Nothing is left because every candidate the arguments fit was dropped by its own
-        // `when`: the call reports the conditions it could not meet, not an overload set it did
-        // not match (design principles 4.4).
-        std::sort(unmetConditions.begin(), unmetConditions.end());
-        unmetConditions.erase(
-            std::unique(unmetConditions.begin(), unmetConditions.end()),
-            unmetConditions.end());
-        diags_->of(SemanticDiag::WhenConditionUnmet)
-            .atOrigin(call->origin())
-            .commit(
-                display,
-                strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }),
-                strutil::join(unmetConditions, "; ", [](const std::string &s) { return s; }));
-        throw BuildAbortException();
-    }
-    return nullptr;
-}
-
 void Builder::rejectOperatorConflict(
     const std::string &group, FunctionType *funcType, const GCT::node_ptr_t &gct) {
     if (!camel::core::isOverloadableOperatorGroup(group) ||
@@ -971,7 +777,7 @@ void Builder::rejectOperatorConflict(
         params.push_back(funcType->normTypeAt(i));
         if (containsTypeVar(funcType->normTypeAt(i))) {
             // A generic overload: which arguments it takes is known at a call
-            // (chooseOperatorOverload reports when it and another one both take them).
+            // (the resolver reports when it and another one both take them).
             return;
         }
     }
@@ -981,7 +787,7 @@ void Builder::rejectOperatorConflict(
     // A built-in (or C++ module) overload declared for exactly these parameter types is as
     // specific as this one: the two cannot both be meant. One that takes them as members of a
     // family of types (by content, a type rule over several types) is less specific, and this
-    // one is preferred where both apply (design principles 4.3; chooseOperatorOverload).
+    // one is preferred where both apply (design principles 4.3; the resolver's operator choice).
     const bool sameAsBuiltin =
         set.ops != nullptr && std::ranges::any_of(set.ops->resolvers(), [&](const auto &entry) {
             const FunctionType *fixed = entry.second->fixedSignature();
@@ -1277,7 +1083,7 @@ node_handle_t Builder::overloadValueFor(
             // (design principles 4.4): a rule whose condition is false for these arguments
             // cannot be the one the value means, so it is not a second candidate and the
             // writing order of two declarations never decides (the same question
-            // resolveGroupedCall answers for a call).
+            // the resolver answers for a call).
             if (ruleVerdictForCall(
                     resolver,
                     ops->name(),
@@ -1318,31 +1124,27 @@ node_handle_t Builder::overloadValueFor(
     return nullptr;
 }
 
-std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
+std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
     const oper_group_ptr_t &ops, const type_vec_t &explicitTypes, Type *expectedResult,
     const type_vec_t &withTypes, const type_vec_t &normTypes, static_args_t normStatics,
     std::vector<std::pair<std::string, std::string>> &unmet, std::vector<std::string> *ambiguous,
     const std::vector<Argument> *withInputs, const GCT::node_ptr_t &origin) {
+    // The fallback for the calls the checker left without a selected body: the compiler's own
+    // calls (its `to_range` and built-in checks, which the checker never walks as source), the
+    // calls whose candidates carry a type-layer condition the checker does not read yet, and a
+    // selected body the group set's own formation holds (the selected signature is never used in
+    // its place). A call the checker answered with Selected, UnmetCondition or Ambiguous does not
+    // come here unless that selected body is missing from the set.
     std::optional<oper_idx_ptr_t> chosen;
-    // The candidates that write `when` and whose condition holds for these arguments. One of them
-    // is a call that has an answer; two or more are a call that has none, and the writing order
-    // of the declarations is not what settles it (see the declaration of this function).
     std::vector<std::string> holding;
     for (size_t i = 0; i < ops->resolvers().size(); ++i) {
-        const std::string &uri                  = ops->resolvers()[i].first;
-        const type::resolver_ptr_t &resolver    = ops->resolvers()[i].second;
-        // A rule that is declared takes every count of `with` arguments from its required ones to
-        // its full arity: the types of the defaults it registers stand for what the call left out.
-        type_vec_t ruleWith = withTypes;
-        FunctionType *declared = resolver->fixedSignature() != nullptr
-                                     ? resolver->fixedSignature()
-                                     : resolver->declaredSignature();
-        // A declaration may apply a type function to a `with` value the call passes (`Match<rules>`
-        // for a literal rule set). The value is the call's, so the signature the arguments are
-        // read against is resolved here, where the call is, and the resolver below is a fresh
-        // one over that instance: the declaration's own resolver belongs to the operator group and
-        // stays as written.
-        type::resolver_ptr_t active = resolver;
+        const std::string &uri               = ops->resolvers()[i].first;
+        const type::resolver_ptr_t &resolver = ops->resolvers()[i].second;
+        type_vec_t ruleWith                  = withTypes;
+        FunctionType *declared               = resolver->fixedSignature() != nullptr
+                                                   ? resolver->fixedSignature()
+                                                   : resolver->declaredSignature();
+        type::resolver_ptr_t active          = resolver;
         if (declared != nullptr && withInputs != nullptr &&
             dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(resolver.get()) !=
                 nullptr) {
@@ -1359,28 +1161,35 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
         }
         if (declared != nullptr) {
             const auto completed = withTypesCompletedFor(uri, declared, withTypes, withInputs);
-            if (!completed.has_value()) {
-                continue;
+            // As on the selected path: a rule that does not need the missing `with` still answers
+            // the call as written (`debug::print` without `<fmt>`).
+            if (completed.has_value()) {
+                ruleWith = *completed;
             }
-            ruleWith = *completed;
+        }
+        // A heterogeneous group (`slice_sub`/`slice_str`/`slice_bytes`, `debug::print`'s two
+        // forms, `error`) has no single declaration for `defaultsOfCallee` to read; its rule
+        // URI does name the declaration whose ordinary defaults the call leaves out.
+        type_vec_t ruleNorm = normTypes;
+        std::vector<camel::core::type::StaticArg> ruleStatics(
+            normStatics.begin(),
+            normStatics.end());
+        if (declared != nullptr) {
+            completeNormDefaultsForUri(uri, declared, ruleNorm, ruleStatics);
         }
         auto result =
-            active->resolveForCall(explicitTypes, expectedResult, ruleWith, normTypes, normStatics);
+            active->resolveForCall(explicitTypes, expectedResult, ruleWith, ruleNorm, ruleStatics);
         if (!result && declared != nullptr) {
-            // A value that is exactly the payload of a parameter writing that payload as `T?` /
-            // `T!` enters the form (design principles 3.8). An operator call reaches no entering
-            // pass of its own for a `with` argument, so the same rule is tried here once the direct
-            // reading refused: an exact candidate already answered above and keeps the call.
             type_vec_t entered = ruleWith;
             bool changed       = false;
-            for (size_t i = 0; i < entered.size() && i < declared->withTypesCount(); ++i) {
-                Type *param = declared->withTypeAt(i);
-                if (param == nullptr || param == entered[i] || asTagged(param) == nullptr ||
-                    asTagged(entered[i]) != nullptr) {
+            for (size_t j = 0; j < entered.size() && j < declared->withTypesCount(); ++j) {
+                Type *param = declared->withTypeAt(j);
+                if (param == nullptr || param == entered[j] || asTagged(param) == nullptr ||
+                    asTagged(entered[j]) != nullptr) {
                     continue;
                 }
-                if (entersImplicitly(param, entered[i])) {
-                    entered[i] = param;
+                if (entersImplicitly(param, entered[j])) {
+                    entered[j] = param;
                     changed    = true;
                 }
             }
@@ -1390,34 +1199,25 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
                     explicitTypes,
                     expectedResult,
                     ruleWith,
-                    normTypes,
-                    normStatics);
+                    ruleNorm,
+                    ruleStatics);
             }
         }
         if (!result) {
-            // The rule's parameters do not take these arguments: it was never a candidate for
-            // this call, and its condition is not asked about a call it does not fit.
             continue;
         }
-        // A body-less declaration is one of this call's overloads where its own `when` says so
-        // (design principles 4.4): a rule whose condition is false for the arguments is not one,
-        // so the order in which two declarations of the name are written cannot choose between
-        // them. The condition is recorded, and the call reported as one whose conditions are
-        // unmet, only when no rule at all takes it.
         std::string condition;
-        // A variable only the result mentions was fixed by the type the call is expected to
-        // give: the condition is asked with it.
         type_vec_t verdictTypes = explicitTypes;
         if (explicitTypes.empty()) {
             if (const auto *entered = dynamic_cast<const DeclaredFuncTypeResolver *>(active.get());
-                entered != nullptr && !entered->resolve(ruleWith, normTypes).has_value()) {
+                entered != nullptr && !entered->resolve(ruleWith, ruleNorm).has_value()) {
                 if (auto fromExpected = entered->typesFromExpected(expectedResult)) {
                     verdictTypes = std::move(*fromExpected);
                 }
             }
         }
         const RuleVerdict verdict =
-            ruleVerdictForCall(active, ops->name(), ruleWith, normTypes, &condition, verdictTypes);
+            ruleVerdictForCall(active, ops->name(), ruleWith, ruleNorm, &condition, verdictTypes);
         if (verdict == RuleVerdict::ConditionUnmet) {
             unmet.emplace_back(active->signature(), std::move(condition));
             continue;
@@ -1429,21 +1229,210 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
             chosen = std::make_shared<OperatorIndex>(ops->name(), *result, uri, ops->operAt(i));
         }
         if (ambiguous != nullptr && program_->nativeRuleConditions_.contains(resolver.get())) {
-            // Named by its signature and its condition together: the two arms of one name share
-            // the signature and are told apart by the condition alone, the way
-            // WhenDeclarationOverlap and WhenConditionUnmet name them.
             holding.push_back(active->signature() + " — when " + condition);
         }
     }
     if (ambiguous != nullptr && holding.size() > 1) {
-        // Sorted, so that the report does not carry the order the declarations were written in:
-        // that order is exactly what must not decide, and a report that listed the candidates in
-        // it would differ between two files holding one program (design principles 4.4).
         std::ranges::sort(holding);
         holding.erase(std::ranges::unique(holding).begin(), holding.end());
         *ambiguous = std::move(holding);
     }
     return chosen;
+}
+
+std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
+    const oper_group_ptr_t &ops, const type_vec_t &explicitTypes, Type *expectedResult,
+    const type_vec_t &withTypes, const type_vec_t &normTypes, static_args_t normStatics,
+    const std::vector<Argument> *withInputs, const GCT::node_ptr_t &origin,
+    const gct::TypedTree::ResolvedOperator &selected) {
+    // The resolver already chose this rule; the builder only asks that one rule for the
+    // signature this call's arguments give it. A dependent signature, a `with` default and a
+    // form-entering argument are still resolved here, because those are the arguments' reading
+    // of the chosen declaration, not a choice among declarations.
+    // A rule identified by the record's group/operator is that rule, even when the group holds
+    // other rules under the same URI (a native name's overloads share the implementation URI).
+    // A selected native declaration carries no group identity: its rule is the one of that URI
+    // whose parameters take this call, and every rule under the URI is tried.
+    // `a != b` resolves in `==`'s group (the checker reads the equality group for the written
+    // inequality and negates the one result), while the DREF this call follows still names the
+    // written group. A candidate from a declaring-module overlay also records the group copy the
+    // checker gathered it from, which need not be the group this call's DREF holds the rule in.
+    // Use the recorded group when it actually holds the selected rule; otherwise the group the
+    // call follows answers for it, as it did before the record.
+    const auto holdsRule = [&](const OperatorGroup *group) {
+        if (group == nullptr || selected.uri.empty()) {
+            return false;
+        }
+        const auto &rules = group->resolvers();
+        if (selected.ruleEntity != nullptr) {
+            return std::any_of(rules.begin(), rules.end(), [&](const auto &entry) {
+                return entry.first == selected.uri &&
+                       static_cast<const void *>(entry.second.get()) == selected.ruleEntity;
+            });
+        }
+        if (selected.ruleIndex < rules.size() && rules[selected.ruleIndex].first == selected.uri) {
+            return true;
+        }
+        return std::any_of(rules.begin(), rules.end(), [&](const auto &entry) {
+            return entry.first == selected.uri;
+        });
+    };
+    const OperatorGroup *ruleGroup = ops.get();
+    if (holdsRule(selected.group)) {
+        ruleGroup = selected.group;
+    } else if (!holdsRule(ops.get()) && selected.group != nullptr) {
+        ruleGroup = selected.group;
+    }
+    const auto &ruleResolvers = ruleGroup->resolvers();
+    const bool ruleIdentity   = selected.group != nullptr || selected.oper != 0;
+    if (!selected.uri.empty()) {
+        // A candidate gathered from another copy of the group (an exported overload set and the
+        // target's own set are different group objects) keeps the rule entity, not an index into
+        // this group's resolver list. Locate the rule by that entity first; only when it is absent
+        // here does the record's index apply, and only if the index names the same URI.
+        std::optional<size_t> identityIndex;
+        if (selected.ruleEntity != nullptr) {
+            for (size_t i = 0; i < ruleResolvers.size(); ++i) {
+                if (static_cast<const void *>(ruleResolvers[i].second.get()) ==
+                    selected.ruleEntity) {
+                    identityIndex = i;
+                    break;
+                }
+            }
+        }
+        if (!identityIndex.has_value() && ruleIdentity &&
+            selected.ruleIndex < ruleResolvers.size() &&
+            ruleResolvers[selected.ruleIndex].first == selected.uri) {
+            identityIndex = selected.ruleIndex;
+        }
+        for (size_t i = 0; i < ruleResolvers.size(); ++i) {
+            const std::string &uri               = ruleResolvers[i].first;
+            const type::resolver_ptr_t &resolver = ruleResolvers[i].second;
+            if (uri != selected.uri || (identityIndex.has_value() && i != *identityIndex)) {
+                continue;
+            }
+            type_vec_t ruleWith         = withTypes;
+            FunctionType *declared      = resolver->fixedSignature() != nullptr
+                                              ? resolver->fixedSignature()
+                                              : resolver->declaredSignature();
+            type::resolver_ptr_t active = resolver;
+            if (declared != nullptr && withInputs != nullptr &&
+                dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(resolver.get()) !=
+                    nullptr) {
+                FunctionType *resolved = resolveDependentCallSignature(
+                    declared,
+                    *withInputs,
+                    withTypes,
+                    ops->name(),
+                    origin);
+                if (resolved != nullptr && resolved != declared) {
+                    declared = resolved;
+                    active   = camel::core::type::DeclaredFuncTypeResolver::create(resolved);
+                }
+            }
+            if (declared != nullptr) {
+                const auto completed = withTypesCompletedFor(uri, declared, withTypes, withInputs);
+                // A missing `with` the module gives no default for is still asked of the rule as
+                // written: `debug::print`'s `<fmt>` selects the formatted form, and the call
+                // without it is the plain form the same rule answers (`debugPrinting` takes no
+                // `with`). A rule that needs the parameter refuses it here itself.
+                if (completed.has_value()) {
+                    ruleWith = *completed;
+                }
+            }
+            type_vec_t ruleNorm = normTypes;
+            std::vector<camel::core::type::StaticArg> ruleStatics(
+                normStatics.begin(),
+                normStatics.end());
+            if (declared != nullptr) {
+                completeNormDefaultsForUri(uri, declared, ruleNorm, ruleStatics);
+            }
+            auto result = active->resolveForCall(
+                explicitTypes,
+                expectedResult,
+                ruleWith,
+                ruleNorm,
+                ruleStatics);
+            if (!result && declared != nullptr) {
+                // The payload of a `T?` / `T!` parameter enters the form; the call's own
+                // arguments decide it, as for every selected rule.
+                type_vec_t entered = ruleWith;
+                bool changed       = false;
+                for (size_t j = 0; j < entered.size() && j < declared->withTypesCount(); ++j) {
+                    Type *param = declared->withTypeAt(j);
+                    if (param == nullptr || param == entered[j] || asTagged(param) == nullptr ||
+                        asTagged(entered[j]) != nullptr) {
+                        continue;
+                    }
+                    if (entersImplicitly(param, entered[j])) {
+                        entered[j] = param;
+                        changed    = true;
+                    }
+                }
+                if (changed) {
+                    ruleWith = std::move(entered);
+                    result   = active->resolveForCall(
+                        explicitTypes,
+                        expectedResult,
+                        ruleWith,
+                        ruleNorm,
+                        ruleStatics);
+                }
+            }
+            if (result.has_value()) {
+                return std::make_shared<OperatorIndex>(
+                    ops->name(),
+                    *result,
+                    uri,
+                    ruleGroup->operAt(i));
+            }
+        }
+    }
+    // The selected rule or declaration names an implementation the group holds, but its own
+    // answer refused this call (a static index check, a shape check, a type rule that declines
+    // these arguments). The call's report is that refusal, asked of the group's rules by the
+    // caller; it is not a missing rule, and the selected signature is not used in its place.
+    if (std::any_of(ruleResolvers.begin(), ruleResolvers.end(), [&](const auto &entry) {
+            return entry.first == selected.uri;
+        })) {
+        return std::nullopt;
+    }
+    reportInternalError(
+        origin,
+        std::format(
+            "the overload record selected a rule of '{}' with URI '{}' for this call, but the "
+            "group holds no rule under that URI; the selected signature is not used as a fallback",
+            ops->name(),
+            selected.uri));
+}
+
+bool Builder::completeNormDefaultsForUri(
+    const std::string &uri, FunctionType *signature, type_vec_t &normTypes,
+    std::vector<camel::core::type::StaticArg> &statics) const {
+    if (signature == nullptr) {
+        return false;
+    }
+    const size_t count = signature->normTypesCount();
+    const size_t fixed = signature->hasRest() && count > 0 ? count - 1 : count;
+    if (normTypes.size() >= fixed) {
+        return false;
+    }
+    const auto native = nativeDefaults_.find(uri);
+    if (native == nativeDefaults_.end()) {
+        return false;
+    }
+    for (size_t i = normTypes.size(); i < fixed; ++i) {
+        if (i >= native->second.norm.size() || !native->second.norm[i].has_value() ||
+            native->second.norm[i]->data == nullptr) {
+            return false;
+        }
+    }
+    for (size_t i = normTypes.size(); i < fixed; ++i) {
+        const auto &value = *native->second.norm[i];
+        normTypes.push_back(value.data->type());
+        statics.emplace_back();
+    }
+    return true;
 }
 
 std::optional<type_vec_t> Builder::withTypesCompletedFor(

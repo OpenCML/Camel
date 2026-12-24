@@ -46,8 +46,7 @@ void moveRange(ExecPlan &plan, uint32_t first, uint32_t last, uint32_t at) {
 
 } // namespace
 
-const camel::runtime::Program *
-BodyNodeOutOfRangeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *BodyNodeOutOfRangeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     for (auto *graph : program->graphs()) {
         std::shared_ptr<const ExecPlan> heldPlan;
         if (!takePlan(graph, heldPlan) || heldPlan->loops.empty()) {
@@ -100,11 +99,11 @@ BodyNodeOutOfRangeTestPass::apply(const camel::runtime::Program *program, std::o
             os << "test::body_node_out_of_range: graph '" << graph->name()
                << "': a node of the loop's body is put after the LOOP node that ends the round\n";
             rebuildLoopTablesForTests(*graph, *plan);
-            return program;
+            return passResultFunction(program);
         }
     }
     os << "test::body_node_out_of_range: no graph with a repetition that has a body was found\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

@@ -61,129 +61,46 @@ expect_output_not_contains = ["refused", "edge invariants"]
 # other half: a body that declares a value and gives none is rejected where it is written).
 
 [[tests]]
-name = "runtime.exit_type.void_undeclared.fvm"
-desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node. On std::fvm."
+name = "runtime.exit_type.void_undeclared"
+desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node."
 case = "../../../cases/runtime/exit_type/void_undeclared.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["undeclared"]
 
-[[tests]]
-name = "runtime.exit_type.void_undeclared.nvm"
-desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node. On std::nvm."
-case = "../../../cases/runtime/exit_type/void_undeclared.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["undeclared"]
+
+
 
 [[tests]]
-name = "runtime.exit_type.void_undeclared.jit"
-desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node. On std::jit."
-case = "../../../cases/runtime/exit_type/void_undeclared.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_contains = ["undeclared"]
-
-[[tests]]
-name = "runtime.exit_type.void_undeclared.prl"
-desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node. On std::prl."
-case = "../../../cases/runtime/exit_type/void_undeclared.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-expect_stdout_contains = ["undeclared"]
-
-[[tests]]
-name = "runtime.exit_type.void_declared.fvm"
-desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value). On std::fvm."
+name = "runtime.exit_type.void_declared"
+desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value)."
 case = "../../../cases/runtime/exit_type/void_declared.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["void declared"]
 
-[[tests]]
-name = "runtime.exit_type.void_declared.nvm"
-desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value). On std::nvm."
-case = "../../../cases/runtime/exit_type/void_declared.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["void declared"]
+
+
 
 [[tests]]
-name = "runtime.exit_type.void_declared.jit"
-desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value). On std::jit."
-case = "../../../cases/runtime/exit_type/void_declared.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_contains = ["void declared"]
-
-[[tests]]
-name = "runtime.exit_type.void_declared.prl"
-desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value). On std::prl."
-case = "../../../cases/runtime/exit_type/void_declared.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-expect_stdout_contains = ["void declared"]
-
-[[tests]]
-name = "runtime.exit_type.void_tail_print.fvm"
-desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node. On std::fvm."
+name = "runtime.exit_type.void_tail_print"
+desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node."
 case = "../../../cases/runtime/exit_type/void_tail_print.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["tail"]
 
-[[tests]]
-name = "runtime.exit_type.void_tail_print.nvm"
-desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node. On std::nvm."
-case = "../../../cases/runtime/exit_type/void_tail_print.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["tail"]
+
+
 
 [[tests]]
-name = "runtime.exit_type.void_tail_print.jit"
-desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node. On std::jit."
-case = "../../../cases/runtime/exit_type/void_tail_print.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_contains = ["tail"]
-
-[[tests]]
-name = "runtime.exit_type.void_tail_print.prl"
-desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node. On std::prl."
-case = "../../../cases/runtime/exit_type/void_tail_print.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-expect_stdout_contains = ["tail"]
-
-[[tests]]
-name = "runtime.exit_type.void_value_anchor.fvm"
-desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node. On std::fvm."
+name = "runtime.exit_type.void_value_anchor"
+desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node."
 case = "../../../cases/runtime/exit_type/void_value_anchor.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-expect_stdout_contains = ["3"]
-
-[[tests]]
-name = "runtime.exit_type.void_value_anchor.nvm"
-desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node. On std::nvm."
-case = "../../../cases/runtime/exit_type/void_value_anchor.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["3"]
-
-[[tests]]
-name = "runtime.exit_type.void_value_anchor.jit"
-desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node. On std::jit."
-case = "../../../cases/runtime/exit_type/void_value_anchor.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_contains = ["3"]
-
-[[tests]]
-name = "runtime.exit_type.void_value_anchor.prl"
-desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node. On std::prl."
-case = "../../../cases/runtime/exit_type/void_value_anchor.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["3"]

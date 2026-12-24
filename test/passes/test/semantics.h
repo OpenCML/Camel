@@ -22,6 +22,5 @@ inline constexpr const char *kOperatorSemanticsTestPass = "test:operator_semanti
 class OperatorSemanticsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

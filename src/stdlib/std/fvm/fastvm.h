@@ -95,6 +95,10 @@ struct FastVmChainHook {
     /// the activation's frames are released. Called before the frames go back, so a pending chain
     /// never runs on a frame that has already returned to the pool.
     void (*unwind)(void *host) = nullptr;
+    /// A frame is being returned normally, before its held counts go back: the host checks that
+    /// every chain offered on this frame has reached its join. A chain still pending here is a
+    /// producer fault, not something the return path may quietly finish.
+    void (*frameReturn)(void *host, ctx::Frame *frame) = nullptr;
     /// ATOMICLOCK/ATOMICUNLOCK of the atomic block `block` on `frame`.
     void (*atomicLock)(void *host, uint32_t block, ctx::Frame *frame) = nullptr;
     void (*atomicUnlock)(void *host)                                  = nullptr;
@@ -107,6 +111,14 @@ inline void fastVmUnwindChains() {
     FastVmChainHook &hook = fastVmChainHook();
     if (hook.unwind != nullptr) {
         hook.unwind(hook.host);
+    }
+}
+/// A frame is about to give its held counts back on the normal return path: the host checks that
+/// no chain it offered on that frame is still unjoined.
+inline void fastVmFrameReturns(ctx::Frame *frame) {
+    FastVmChainHook &hook = fastVmChainHook();
+    if (hook.frameReturn != nullptr) {
+        hook.frameReturn(hook.host, frame);
     }
 }
 /// The hook of a repetition whose rounds a host may hand to a pool: at BEGIN of a cuttable EACH or
@@ -710,11 +722,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     }
     virtual ~FastVMSchedPass();
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 
     /// `apply`, from `entry` instead of the program's entry graph (nullptr: the same as `apply`).
-    const camel::runtime::Program *applyFrom(
+    const Function *applyFrom(
         const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
         std::ostream &os) override;
 

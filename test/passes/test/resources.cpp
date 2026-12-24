@@ -438,8 +438,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
 
 } // namespace
 
-const camel::runtime::Program *
-ResourcesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ResourcesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph                    = program->root();
     OperatorTable &table = OperatorTable::instance();
 
@@ -688,7 +687,7 @@ ResourcesTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         }
     }
     syntheticGraphs(os, *program);
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

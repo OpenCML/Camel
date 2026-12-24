@@ -4,26 +4,17 @@ tier = "fast"
 tags = ["feat", "linear", "jit", "codegen"]
 
 [[tests]]
-name = "native_registers.nvm"
-desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end (nvm)."
+name = "native_registers"
+desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end"
 kind = "behavior"
 case = "../../../cases/linear/jit/native_registers.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["mix 78 29 267 28", "cmp 101011 100111 1011 10110", "fmix 12.625 -2.125 23", "fcmp 101011 100111 1011 10110"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "native_registers.fvm"
-desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_registers.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_output_contains = ["mix 78 29 267 28", "cmp 101011 100111 1011 10110", "fmix 12.625 -2.125 23", "fcmp 101011 100111 1011 10110"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "native_registers.prl"
@@ -77,26 +68,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "native_calls.nvm"
-desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end (nvm)."
+name = "native_calls"
+desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end"
 kind = "behavior"
 case = "../../../cases/linear/jit/native_calls.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["wide 55 280 6308", "swap 12 21 12", "rot 654321 216543 321654", "nested 9 30 50"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "native_calls.fvm"
-desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_calls.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_output_contains = ["wide 55 280 6308", "swap 12 21 12", "rot 654321 216543 321654", "nested 9 30 50"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "native_calls.prl"
@@ -150,26 +132,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "native_division.nvm"
-desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end (nvm)."
+name = "native_division"
+desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end"
 kind = "behavior"
 case = "../../../cases/linear/jit/native_division.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["q 92 111 -18 45", "fq 3.0416666666666665 2.408333333333333"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "native_division.fvm"
-desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_division.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_output_contains = ["q 92 111 -18 45", "fq 3.0416666666666665 2.408333333333333"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "native_division.prl"

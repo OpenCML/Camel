@@ -20,6 +20,6 @@ class TopoNodeSeqDumpPass : public GraphTranslatePass {
     TopoNodeSeqDumpPass(const camel::core::context::context_ptr_t &ctx);
     virtual ~TopoNodeSeqDumpPass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

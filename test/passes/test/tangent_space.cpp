@@ -46,13 +46,12 @@ std::vector<Type *> typesToRead() {
 
 } // namespace
 
-const camel::runtime::Program *
-TangentSpaceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *TangentSpaceTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     for (Type *type : typesToRead()) {
         const TangentSpaceAnswer answer = tangentSpaceOf(type);
         os << "TANGENT type=" << type->toString() << " space=" << answer.describe() << "\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

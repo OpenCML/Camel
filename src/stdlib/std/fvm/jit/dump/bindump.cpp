@@ -68,8 +68,7 @@ static void dumpMachineCodeByInstruction(
 }
 #endif
 
-const camel::runtime::Program *
-JitBinaryDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *JitBinaryDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
 #if ENABLE_FASTVM_JIT
     auto linked = compileAndLink(
@@ -164,7 +163,7 @@ JitBinaryDumpPass::apply(const camel::runtime::Program *program, std::ostream &o
         os << "\n";
     }
 
-    return program;
+    return passResultFunction(program);
 #else
     (void)graph;
     os << "[JIT] JIT not enabled (ENABLE_FASTVM_JIT=0), cannot dump machine code.\n";

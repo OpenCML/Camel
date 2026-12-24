@@ -10,7 +10,7 @@
 
 #include <format>
 
-const camel::runtime::Program *
+const Function *
 OptimizeRewritePass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // A run starts from zero: what an earlier run of this instance counted was about a program this
     // one does not have (the count of not-settling runs is per run, and this is where a run starts).
@@ -28,10 +28,10 @@ OptimizeRewritePass::apply(const camel::runtime::Program *program, std::ostream 
         // pipeline did not name, say): the diagnostic is recorded, and this pass answers with it.
         return nullptr;
     }
-    return simplifyGraph(context_, lowered.program, config_, os, 16, this);
+    return passResultFunction(simplifyGraph(context_, lowered.program, config_, os, 16, this));
 }
 
-const camel::runtime::Program *
+const Function *
 OptimizeSaturatePass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The laws live once, in stdlib/rules.cml (as they do for std::cxx::algebra): this pass is
     // `opt::saturate`, the library's saturation without its extraction, so a caller sees the state with several
@@ -43,7 +43,7 @@ OptimizeSaturatePass::apply(const camel::runtime::Program *program, std::ostream
         context_,
         os,
         this);
-    return result.program;
+    return result.function;
 }
 
 namespace {

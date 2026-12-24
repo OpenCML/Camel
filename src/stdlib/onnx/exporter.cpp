@@ -6203,11 +6203,15 @@ const camel::runtime::Program *simplifyFully(
     constexpr size_t kMaxRounds        = kMaxExportRounds;
     // Macros (grad, with_grad) expand once their arguments are constants, which
     // simplification may be what makes them.
-    program = MacroRewritePass(context).apply(program, log);
-    while (true) {
+    const auto expandedFunction = [&](const camel::runtime::Program *base) {
+        const Function *result = MacroRewritePass(context).apply(base, log);
+        return result != nullptr ? result->program() : nullptr;
+    };
+    program = expandedFunction(program);
+    while (program != nullptr) {
         program = simplifyGraph(context, program, config, log, kMaxRounds);
-        const camel::runtime::Program *expanded = MacroRewritePass(context).apply(program, log);
-        if (expanded == program) {
+        const camel::runtime::Program *expanded = expandedFunction(program);
+        if (expanded == nullptr || expanded == program) {
             break;
         }
         program = expanded;
@@ -6620,7 +6624,7 @@ Model translatePrepared(
             ExportError::Kind::Other);
     }
     if (options.dump) {
-        GraphVizDumpPass(context).apply(program, std::cerr);
+        (void)GraphVizDumpPass(context).apply(program, std::cerr);
     }
 
     Evaluator evaluator(emitter, options, ctx, std::move(names), ctx.sourceContext());

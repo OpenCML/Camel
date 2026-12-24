@@ -27,8 +27,7 @@ const char *passName(CppEmitMode mode) {
 
 } // namespace
 
-const camel::runtime::Program *
-CppDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *CppDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     ASSERT(graph != nullptr, "C++ dump requires a non-null runtime root graph.");
     camel::passes::cpp::ProgramEmitter emitter(context_, mode_);
@@ -53,7 +52,7 @@ CppDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
         }
         diag.commit(passName(mode_), refusal.reason);
     }
-    return program;
+    return passResultFunction(program);
 }
 
 using camel::execute::makePass;

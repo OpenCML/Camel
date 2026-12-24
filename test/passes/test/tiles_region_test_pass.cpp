@@ -485,7 +485,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         : RuntimeGraphRewritePass(context), run_(run), device_(device), reasons_(reasons),
           declarations_(declarations), outlinesForDevice_(outlinesForDevice),
           contentGuard_(contentGuard) {}
-    const runtime::Program *apply(const runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const runtime::Program *program, std::ostream &os) override {
         size_t count = 0;
         auto *result = outlineRegions(
             *context_,
@@ -633,7 +633,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
                 os << "TILES_CONTENT_GUARD changed=absent unchanged=present\n";
             }
         }
-        return compiled;
+        return passResultFunction(compiled);
     }
 };
 } // namespace

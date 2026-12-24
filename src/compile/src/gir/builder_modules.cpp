@@ -13,6 +13,7 @@
 
 #include "camel/compile/gct/function_condition.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/data/primary.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/string.h"
@@ -402,20 +403,37 @@ void Builder::reportImportNameConflicts() {
 std::optional<std::string> Builder::nativeOperatorUri(const GCT::node_ptr_t &gct) {
     // `from 'module:function'` names the operator when the name of the declaration is not the
     // name of the function: an operator of another module under a name of this one, or a
-    // function whose name is not a Camel identifier (design principles 6.2, 6.4).
-    const TagFacts tags = tagFactsOf(gct, camel::core::tag::Func);
-    if (tags.declaration == camel::core::attr::kNoAttrs) {
+    // function whose name is not a Camel identifier (design principles 6.2, 6.4). It is one
+    // clause of the declaration, so it is read from the declaration's own tag use: the type
+    // checker asks for it while it gathers candidates, before this builder has a module to
+    // resolve tag names in.
+    if (gct == nullptr) {
         return std::nullopt;
     }
-    const auto value = camel::core::attr::valueOf(tags.declaration, camel::core::attr::key("from"));
-    if (value == camel::core::attr::kNoValue) {
+    const GCT::Tree *tree = GCT::Tree::of(gct);
+    if (tree == nullptr) {
         return std::nullopt;
     }
-    const camel::core::attr::Value uri = camel::core::attr::value(value);
-    if (uri.kind != camel::core::attr::ValueKind::Symbol) {
+    const auto *uses = tree->tagUsesOf(gct);
+    if (uses == nullptr) {
         return std::nullopt;
     }
-    return uri.text;
+    for (const GCT::TagUse &use : *uses) {
+        if (use.inherited || use.name != "from" || use.args.size() != 1 || use.args[0] == nullptr ||
+            use.args[0]->type() != gct::NodeKind::DATA) {
+            continue;
+        }
+        const camel::core::data::data_ptr_t data = use.args[0]->data();
+        if (data == nullptr || data->type() == nullptr ||
+            data->type()->code() != TypeCode::String) {
+            continue;
+        }
+        const auto *uri = static_cast<const camel::core::data::StringData *>(data.get());
+        if (!uri->data().empty()) {
+            return uri->data();
+        }
+    }
+    return std::nullopt;
 }
 
 namespace {

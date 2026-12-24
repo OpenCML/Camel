@@ -11,8 +11,7 @@ inline constexpr const char *kTabledTestPass   = "test:tabled";
 class WritingsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
     bool acceptsWritings() const override { return true; }
 };
 
@@ -20,7 +19,6 @@ class WritingsTestPass : public RuntimeGraphRewritePass {
 class TabledTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
     bool acceptsWritings() const override { return true; }
 };

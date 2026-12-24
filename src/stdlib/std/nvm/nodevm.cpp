@@ -2450,7 +2450,7 @@ loop_start: {
         camel::execute::readRuntimeGraphReturn(currRuntimeGraph, currFrame)};
 }
 
-const camel::runtime::Program *NodeVMSchedPass::applyFrom(
+const Function *NodeVMSchedPass::applyFrom(
     const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
     std::ostream &os) {
     if (entry == nullptr) {
@@ -2474,8 +2474,7 @@ const camel::runtime::Program *NodeVMSchedPass::applyFrom(
     return nullptr;
 }
 
-const camel::runtime::Program *
-NodeVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *NodeVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     (void)os;
     GUARD(graph != nullptr, "NodeVM requires a non-null runtime root graph.");

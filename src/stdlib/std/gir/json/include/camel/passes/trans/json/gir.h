@@ -41,7 +41,7 @@ class JsonGirDumpPass : public RuntimeGraphTranslatePass {
     explicit JsonGirDumpPass(
         const camel::core::context::context_ptr_t &ctx, JsonGirOptions options = {})
         : RuntimeGraphTranslatePass(ctx), options_(options) {}
-    const camel::runtime::Program *apply(const camel::runtime::Program *, std::ostream &) override;
+    const Function *apply(const camel::runtime::Program *, std::ostream &) override;
 
     /// A graph with values that have several writings is written as it is: the document carries
     /// the classes, so a reader never sees an extraction it did not ask for.

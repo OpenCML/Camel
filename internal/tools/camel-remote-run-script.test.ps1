@@ -117,6 +117,7 @@ Check 'the script opens with set -u' ($firstLine.Trim() -eq 'set -u') "the first
 $keyLines = [ordered]@{
     'the tree it works in'          = 'R=`$HOME/camel-work/$name'
     'the scratch directory it removes at the end' = "cd /tmp && rm -rf '`$remoteScratch'"
+    'the phases directory it removes with the scratch' = "rm -rf '`$remoteScratch' '`$remoteScratch-phases'"
     'the in-band exit marker'       = 'echo "__CAMEL_REMOTE_EXIT__=`$code"'
     'the exit that follows the marker' = 'exit `$code'
     'the marker a failed tree prints' = '__CAMEL_REMOTE_TREE_FAILED__'

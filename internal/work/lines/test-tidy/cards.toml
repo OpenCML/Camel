@@ -32,3 +32,9 @@ done = "根因写进交回；改法按规则 29 列原文/新文/依据；点名
 id = "C-1216-618"
 do = "view_node_count_builds：用例补 <func (n: Node) => bool { true }>，这行随 C-482 的枝一起进；补完转绿就去掉 known_fail，不转绿就如实换原因。"
 done = "该条绿且 known_fail 去或换；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"
+
+[[card]]
+id = "C-1216-625"
+do = "D-1224-119 二(3) 续：按 C-608 交的分层清单，分批把 expect_stdout_exact（1666 条）/ verify_script 整段 out===（595 条）/ 图结构（约 596 条）里属内部打印或整段文字的断言改验语义；不改 tiles.plan.toml 那 3 条（等 C-606 落点）。"
+done = "逐批列 文件:条目 旧/新/依据；每批跑点名读数对最新红表 new=0；guards/AST/traces；不改 tile 3 条与 C-608 已改的 --trace 133 条。"
+after = ["C-1216-608"]

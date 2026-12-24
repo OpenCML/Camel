@@ -32,6 +32,7 @@
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/other.h"
+#include "camel/core/type/resolver.h"
 #include "camel/core/type/typecall.h"
 #include "camel/utils/phase_timer.h"
 #include "gct/const_value.h"
@@ -1919,7 +1920,9 @@ bool Builder::genericCandidateBinds(
             if (rejectReason != nullptr) {
                 *rejectReason = std::format("when {} does not hold", when->text);
             }
-            unmetConditions->push_back(describeGenericCandidate(tmpl));
+            if (unmetConditions != nullptr) {
+                unmetConditions->push_back(describeGenericCandidate(tmpl));
+            }
             return false;
         }
         if (!verdict.holds()) {
@@ -2194,6 +2197,56 @@ FunctionType *adoptCallbackClauses(
 
 } // namespace
 
+void Builder::reportCollectedBodies(
+    OperatorOverloads &set, std::vector<Argument> &withInputs, std::vector<Argument> &normInputs,
+    type_vec_t &withTypes, type_vec_t &normTypes, const GCT::node_ptr_t &call) {
+    // The checker selected no body. The collected bodies are asked only whether one of them
+    // fits; fitting one here would mean the checker's answer and the builder's candidate set
+    // disagree, which is a compiler defect and never a body to compile.
+    const std::string display =
+        camel::core::displayNameOf(set.ops != nullptr ? set.ops->name() : set.name);
+    const std::string argumentTypes = std::format(
+        "<{}> ({})",
+        strutil::join(withTypes, ", ", [](Type *t) { return t->toString(); }),
+        strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }));
+    std::vector<std::string> fits;
+    for (const auto &tmpl : set.templates) {
+        if (genericCandidateBinds(tmpl, withInputs, normInputs, withTypes, normTypes, nullptr)) {
+            fits.push_back(describeGenericCandidate(tmpl));
+        }
+    }
+    const auto where = [&](const void *overload) {
+        const auto it = set.moduleOf.find(overload);
+        return it == set.moduleOf.end() ? std::string(" (this module)")
+                                        : std::format(" (module '{}')", it->second);
+    };
+    for (const auto &graph : set.graphs) {
+        if (graph == nullptr || graph->funcType() == nullptr) {
+            continue;
+        }
+        // A collected body is a fit only when its parameters take these arguments; a body of
+        // another overload of the name is not evidence of a disagreement with the checker.
+        camel::core::type::StaticFuncTypeResolver resolver(graph->funcType());
+        if (!resolver.resolve(withTypes, normTypes).has_value()) {
+            continue;
+        }
+        fits.push_back(
+            std::format("{}: {}{}", display, graph->funcType()->toString(), where(graph.get())));
+    }
+    if (fits.empty()) {
+        return;
+    }
+    reportInternalError(
+        call,
+        std::format(
+            "the overload resolver selected no body for '{}' with arguments {}, but {} collected "
+            "body/bodies fit it: {}",
+            display,
+            argumentTypes,
+            fits.size(),
+            strutil::join(fits, "; ", [](const std::string &s) { return s; })));
+}
+
 compile_graph_ptr_t Builder::resolveGenericCall(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
@@ -2234,9 +2287,9 @@ compile_graph_ptr_t Builder::instantiateForCall(
         // prelude's own declarations of the name, so the declaration that refused above is in it,
         // and the retry would hand it back. Measured on `(0 .. 3)->fold<keep, 0 .. 3>`: the set
         // held that one template, `genericCandidateBinds` and `instantiateForCallBinding` read the
-        // `with` arguments differently, and the retry answered itself -- `chooseOperatorOverload`
-        // chose it, `instantiateForCallBinding` refused it, `instantiateForCall` asked again --
-        // until the stack ran out (SIGSEGV, rc 139). Nothing bounded it: the depth counters
+        // `with` arguments differently, and the retry answered itself -- the set chose it,
+        // `instantiateForCallBinding` refused it, `instantiateForCall` asked again -- until the
+        // stack ran out (SIGSEGV, rc 139). Nothing bounded it: the depth counters
         // (`instantiationDepth_`, `openInstances`) are taken when an instance is built, and a
         // refused binding builds none, so both stayed at 0 through every frame. Excluding it here
         // is what makes the search progress: every other candidate of the gathered set is still
@@ -2246,24 +2299,113 @@ compile_graph_ptr_t Builder::instantiateForCall(
                 std::remove(collected.templates.begin(), collected.templates.end(), tmpl),
                 collected.templates.end());
         }
-        if (!collected.graphs.empty() || !collected.templates.empty()) {
-            if (compile_graph_ptr_t chosen = chooseOperatorOverload(
-                    collected,
+        const GCT::TypedTree::TypedNode *typed = typedRecordOf(call);
+        const GCT::TypedTree::ResolutionRecord *resolution =
+            typed != nullptr ? typed->resolution.get() : nullptr;
+        const std::string display       = camel::core::displayNameOf(rejected.name);
+        const std::string argumentTypes = std::format(
+            "<{}> ({})",
+            strutil::join(withTypes, ", ", [](Type *t) { return t->toString(); }),
+            strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }));
+        // A pack binding is a `TypeCall`; only a type variable left with no binding (`make<T>()`'s
+        // result-only `T`) leaves the selected body unresolvable here. Such a call belongs to the
+        // generic path, whose mismatch report names the undetermined parameter.
+        const auto unboundTemplate = [&]() {
+            if (typed == nullptr ||
+                typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template) {
+                return false;
+            }
+            if (resolution != nullptr && !resolution->typeBindings.empty()) {
+                return std::any_of(
+                    resolution->typeBindings.begin(),
+                    resolution->typeBindings.end(),
+                    [](Type *bound) { return bound == nullptr || containsTypeVar(bound); });
+            }
+            return typed->selected.signature != nullptr &&
+                   containsTypeVar(const_cast<FunctionType *>(typed->selected.signature));
+        };
+        const bool pendingTemplate = unboundTemplate();
+        if (resolution != nullptr &&
+            resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+            !pendingTemplate) {
+            // The record names the body the checker selected; take that one. The
+            // declaration-side template and the graph builder's template are paired by the
+            // function node they were declared as (template.h), and a graph by its signature.
+            compile_graph_ptr_t chosen;
+            for (const generic_template_ptr_t &candidate : collected.templates) {
+                if (candidate->func != resolution->selectedNode &&
+                    candidate->funcType != resolution->selectedSourceSignature) {
+                    continue;
+                }
+                chosen = resolveGenericCall(
+                    candidate,
                     withInputs,
                     normInputs,
                     withTypes,
                     normTypes,
                     call,
-                    [](FunctionType *, bool) { return true; },
-                    expectedResult)) {
-                CAMEL_LOG_DEBUG_S(
-                    "GIR Builder",
-                    "The declaration of '{}' does not take this call; the name's collected body "
-                    "was used",
-                    rejected.name);
-                return chosen;
+                    expectedResult);
+                if (chosen != nullptr) {
+                    break;
+                }
             }
+            if (chosen == nullptr) {
+                for (const compile_graph_ptr_t &graph : collected.graphs) {
+                    if (graph->funcType() == resolution->selectedSourceSignature) {
+                        chosen = graph;
+                        break;
+                    }
+                }
+            }
+            if (chosen == nullptr) {
+                reportInternalError(
+                    call,
+                    std::format(
+                        "the overload resolver selected a body for '{}' with arguments {}, but it "
+                        "is not among the collected bodies the retry holds",
+                        display,
+                        argumentTypes));
+            }
+            CAMEL_LOG_DEBUG_S(
+                "GIR Builder",
+                "The declaration of '{}' does not take this call; the selected body was used",
+                rejected.name);
+            return chosen;
         }
+        if (resolution != nullptr &&
+            resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
+            rejectAmbiguousCall(
+                display,
+                strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }),
+                resolution->ambiguity,
+                call->size() > 0 ? call->at(0) : call);
+        }
+        if (resolution != nullptr &&
+            resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition) {
+            yieldToPipe(call);
+            std::vector<std::string> conditions;
+            conditions.reserve(resolution->unmetConditions.size());
+            for (const auto &part : resolution->unmetConditions) {
+                conditions.push_back(unmetConditionText(part));
+            }
+            std::sort(conditions.begin(), conditions.end());
+            conditions.erase(std::unique(conditions.begin(), conditions.end()), conditions.end());
+            diags_->of(SemanticDiag::WhenConditionUnmet)
+                .atOrigin(call->origin())
+                .commit(
+                    display,
+                    strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }),
+                    strutil::join(conditions, "; ", [](const std::string &s) { return s; }));
+            throw BuildAbortException();
+        }
+        // A call the checker never walked (no record) and a call whose candidates its reading
+        // leaves undecided are both without a selected body. The retry asks whether a collected
+        // body fits: if one does, the checker left the call unanswered and the compiler reports
+        // that disagreement below; if none does, the ordinary mismatch report stands. Measured
+        // over the plan tree: no call reaches here with a null record; Undecided records reach
+        // here for calls whose type variables no argument determines (`apply(id, id)`,
+        // `or_zero(null, null)`), where no collected body fits.
+        reportCollectedBodies(collected, withInputs, normInputs, withTypes, normTypes, call);
         diags_->of(SemanticDiag::GenericArgumentsMismatch)
             .atOrigin(rejected.call->origin())
             .commit(rejected.name, rejected.arguments, rejected.why, rejected.signature);

@@ -23,10 +23,9 @@ class ArrayTypeSelfTestPass final : public GraphIRPass {
   public:
     explicit ArrayTypeSelfTestPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         os << "ARRAY_TYPE_SELFTEST ok " << camel::core::type::debugRunArrayTypeSelfTest() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 
@@ -34,11 +33,10 @@ class TypeIdentitySelfTestPass final : public GraphIRPass {
   public:
     explicit TypeIdentitySelfTestPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         os << "TYPE_IDENTITY_SELFTEST ok " << camel::core::type::debugRunTypeIdentitySelfTest()
            << "\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 

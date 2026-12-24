@@ -113,8 +113,7 @@ misread.
 
 A canonical document keeps what equivalence is defined on, and nothing else:
 
-- `format`, `version: 2`, `canonical: true`, `root` (the graph ID), `entry` (the graph the
-  root's entry call names, or `null`).
+- `format`, `version: 2`, `canonical: true`, `root` (the graph ID).
 - `graphs`: reachable graphs only, live nodes only.
   - A graph has `id`, `flags`, `signature` (an index into `types`), `nodes`, `regions`,
     `normalPorts`, `contextPorts`, `capturePorts`, `exit`, and `root: true` on the root graph.
@@ -147,10 +146,6 @@ strings by bytes, arrays, tuples, structs and variants element by element, colle
 sorted entry list, and a function constant by the graph it names. Names, source origins and
 source spans are not in the document, and neither are the original node, region or type
 numbers: the IDs above are the export's own and carry no meaning across exports.
-
-`entry` is the best available reading in this version: the entry graph is marked where the
-root's exit chain calls a function constant directly. Hoisting an inlined entry into a virtual
-`main` is not done yet; it belongs with the printer that makes it necessary.
 
 ## Ordering edges in the display and the canonical document
 

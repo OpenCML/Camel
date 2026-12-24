@@ -381,8 +381,7 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
     PrlSchedPass(const ctx::context_ptr_t &ctx, size_t max_concurrent_tasks = 0);
     ~PrlSchedPass() override;
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
     ctx::EachFramePool framePool_{1 * camel::core::mm::MB};
     /// The run's worker count, from workerCount; the WorkPool of the chains uses it.

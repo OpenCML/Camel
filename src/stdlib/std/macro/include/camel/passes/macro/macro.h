@@ -16,7 +16,7 @@ class MacroRewritePass : public RuntimeGraphRewritePass {
         : RuntimeGraphRewritePass(ctx), report_(report) {};
     virtual ~MacroRewritePass() = default;
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:

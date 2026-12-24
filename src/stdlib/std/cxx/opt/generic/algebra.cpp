@@ -273,18 +273,18 @@ bool mayAlgebra(const camel::runtime::GCGraph &) {
 }
 } // namespace camel::passes::generic
 
-const camel::runtime::Program *
-AlgebraPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return camel::passes::generic::rewriteReachableGraphs(
-        context_,
-        program,
-        "std::cxx::algebra",
-        [&](camel::runtime::GraphTransaction &transaction) {
-            return camel::passes::generic::algebraDraft(transaction, false, neutralOnly_);
-        },
-        nullptr,
-        nullptr,
-        camel::passes::generic::mayAlgebra);
+const Function *AlgebraPass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(
+        camel::passes::generic::rewriteReachableGraphs(
+            context_,
+            program,
+            "std::cxx::algebra",
+            [&](camel::runtime::GraphTransaction &transaction) {
+                return camel::passes::generic::algebraDraft(transaction, false, neutralOnly_);
+            },
+            nullptr,
+            nullptr,
+            camel::passes::generic::mayAlgebra));
 }
 
 namespace {
@@ -302,15 +302,14 @@ class RulesAlgebraPass final : public GraphIRPass {
     RulesAlgebraPass(const camel::core::context::context_ptr_t &ctx, bool safeFp)
         : GraphIRPass(ctx), safeFp_(safeFp) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         const PassRunResult result = applyRegisteredPass(
             program,
             safeFp_ ? "rules::simplify strict=true" : "rules::simplify",
             context_,
             os,
             this);
-        return result.program;
+        return result.function;
     }
 
   private:

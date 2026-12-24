@@ -63,8 +63,7 @@ size_t countRootSets(std::string_view prefix) {
 
 } // namespace
 
-const camel::runtime::Program *
-ContextsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ContextsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::core::context;
     const size_t before = countRootSets(kContextRootSetPrefix);
     size_t second       = 0;
@@ -97,7 +96,7 @@ ContextsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     os << "CONTEXTS before=" << before << " second=" << second << " held=" << held
        << " released=" << released << " own=" << own << " own_released=" << ownReleased
        << " alive=" << (alive ? 1 : 0) << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

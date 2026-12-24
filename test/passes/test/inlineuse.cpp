@@ -56,10 +56,9 @@ std::map<std::string, size_t> ambientUses(const camel::runtime::Program *program
 
 } // namespace
 
-const camel::runtime::Program *
-InlineUseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *InlineUseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const std::map<std::string, size_t> counts = ambientUses(program);
     os << "INLINE_USE kinds=" << counts.size();
@@ -94,13 +93,12 @@ InlineUseTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             os << "INLINE_USE node=" << camel::runtime::toValue(graph->id()) << ":" << id << " uses=[" << uses << "]\n";
         }
     }
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-InlineUseDropTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *InlineUseDropTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     size_t erased = 0;
@@ -165,7 +163,7 @@ InlineUseDropTestPass::apply(const camel::runtime::Program *program, std::ostrea
         }
     }
     os << "INLINE_USE_DROP erased=" << erased << "\n";
-    return session.commit();
+    return passResultFunction(session.commit());
 }
 
 namespace {

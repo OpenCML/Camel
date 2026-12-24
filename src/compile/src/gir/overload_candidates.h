@@ -37,14 +37,28 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
         const camel::core::module::Module &user, const std::string &name, bool imported,
         bool builtin) override;
 
-    std::vector<camel::compile::typecheck::Candidate>
-    operatorCandidates(const camel::core::module::Module &user, const std::string &group) override;
+    std::vector<camel::compile::typecheck::Candidate> operatorCandidates(
+        const camel::core::module::Module &user, const std::string &group,
+        const camel::core::type::type_vec_t &withTypes,
+        const camel::core::type::type_vec_t &normTypes, bool declaringModules,
+        std::optional<camel::core::OperId> operatorRef = std::nullopt) override;
+
+    std::vector<camel::compile::typecheck::Candidate> declaringModuleNameCandidates(
+        const std::string &name, const camel::core::type::type_vec_t &withTypes,
+        const camel::core::type::type_vec_t &normTypes) override;
+
+    bool
+    isOperatorGroupName(const camel::core::module::Module &user, const std::string &name) override;
+
+    camel::core::type::Type *rangeValueType() const override;
+    camel::core::type::Type *rangeArrayType() const override;
 
     /// The declaration side's template candidates: when installed and enabled, an entity's generic
     /// templates are gathered by the provider in the entity's candidate position instead of from
     /// the graph builder's templates. The operator path keeps reading the builder's templates.
     void setTemplateProvider(TemplateCandidateProvider provider) override;
     void setTemplatesFromDeclarations(bool fromDeclarations) override;
+    std::string nativeUriOf(const gct::Node *node) const override;
 
   private:
     Builder &builder_;
@@ -53,14 +67,10 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     TemplateCandidateProvider templateProvider_;
     bool templatesFromDeclarations_ = false;
 
-    /// The operator candidates of one group: the declaration/entity layer does not change while
-    /// the checker runs, so the same group is gathered once.
-    mutable std::unordered_map<std::string, std::vector<camel::compile::typecheck::Candidate>>
-        operatorCache_;
-
-    /// The operator groups the gathered candidates point into. The candidate cache outlives the
-    /// graph builder's export caches it was gathered from (generic bodies are checked on demand
-    /// after the module loading step), so it keeps the groups alive for its own lifetime.
+    /// The operator groups the gathered candidates point into. The gathered candidates outlive
+    /// the graph builder's export caches they were gathered from (generic bodies are checked on
+    /// demand after the module loading step), so the groups are kept alive for this source's
+    /// lifetime.
     mutable std::vector<::oper_group_ptr_t> operatorGroups_;
 
     const camel::compile::name::Declaration *
@@ -87,6 +97,13 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
         std::vector<camel::compile::typecheck::Candidate> &out, const void *entityHandle,
         int layer) const;
 
+    /// The rules of one operator group, each as an `OperatorRule` candidate. The group is the
+    /// identity a compiler-emitted operator DREF carries (`graph:graph_of`), which no source row
+    /// spells as a declaration.
+    void appendRuleGroup(
+        std::vector<camel::compile::typecheck::Candidate> &out, const ::oper_group_ptr_t &group,
+        int layer) const;
+
     /// A body-less native declaration as an ordinary function candidate: it has a written
     /// signature like any other function, and a call of its name resolves through the ordinary
     /// call path. A native name that is also an operator keeps its rule candidates; this adds the
@@ -99,6 +116,14 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
 
     /// The body-less declarations of one module, by the name a call writes.
     void appendModuleNativeFunctions(
+        std::vector<camel::compile::typecheck::Candidate> &out, const std::string &name,
+        const camel::core::module::Module *owner, int layer) const;
+
+    /// The functions and generic templates of one module written with a body, by the name a call
+    /// writes. A name that is also a native operator group can export in a form (`Skip`,
+    /// `NativeOnly`) that leaves those program declarations out of the exported entity, so they
+    /// are read from the name table directly.
+    void appendModuleProgramFunctions(
         std::vector<camel::compile::typecheck::Candidate> &out, const std::string &name,
         const camel::core::module::Module *owner, int layer) const;
 };

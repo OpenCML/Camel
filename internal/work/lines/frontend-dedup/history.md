@@ -128,3 +128,9 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 - 前置/边界：C-482 落点后换底；不碰 operator 选路与 `ResolutionRecord` 形状（需要新增字段时先报，不自行扩）；取体 handle 缺口继续按 C-554 事实处理，不把 `buildFirst`/图 prep 搬进 const_eval。
 - 下一张（第二优先）：`resolveUnrecordedGroupedCall` 的 fallback 收口（让检查器覆盖编译器生成的调用，或记录给规则身份），之后与 C-554 一起收第 4–6 行的参数读取。
 - 不重复开卡：第 3 行 `inferTypeOf`/`resolvePlaceholder` 与第 7 行取体 handle 已记在 C-554 接口/事实中。
+
+## 2026-12-24T20:23+08:00 关卡 C-1216-619（81daef766b）：只读清单 9 项已入 frontend-dedup/history（原文）；风险序：1 chooseGenericOverload/genericCandidateBinds、2 resolveUnrecordedGroupedCall、3 inferTypeOf（C-554 已包）；下一张卡 C-1216-624。
+
+### 2026-12-24T20:46 C-619 关、C-624 开工（kernel-tidy）
+- C-619 只读清单已入 history，卡已关（`--commit 81daef766b`）。
+- C-624（kernel-tidy）本地提交 `65b820190a`（`refactor: read generic call overloads from the resolution record`；4 文件 +171/−456）：`builder_call.cpp#visitLinkNode` 泛型分支读 `ResolutionRecord`；删 `chooseGenericOverload`/`reportCollectedBodies`/`instantiateForCall`/`preludeOperatorOverloadsOf` 重试；`genericCandidateBinds` 只留 operator 回退一处；`overload_resolver.cpp` 泛型歧义文字改 `name: signature — when …`。待读数（排 348 后，换底到 `2e7bc2560a`；8 笔超限先整理）。

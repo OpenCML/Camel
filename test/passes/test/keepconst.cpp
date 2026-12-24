@@ -211,21 +211,19 @@ bool makeEscapedConstant(
 
 } // namespace
 
-const camel::runtime::Program *
-KeepConstTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *KeepConstTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     EscapedConstant made;
     if (!makeEscapedConstant(context_, program, made, os)) {
-        return program;
+        return passResultFunction(program);
     }
-    return made.holder;
+    return passResultFunction(made.holder);
 }
 
-const camel::runtime::Program *
-KeepConstCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *KeepConstCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     EscapedConstant made;
     if (!makeEscapedConstant(context_, program, made, os)) {
-        return program;
+        return passResultFunction(program);
     }
     // The programs the commits replaced are let go before the collection: the pipeline settles
     // after the pass returns, and the collection here is the pass's own.
@@ -233,13 +231,13 @@ KeepConstCheckTestPass::apply(const camel::runtime::Program *program, std::ostre
     GCGraph *holderGraph = made.holder->graph(made.slotGraphId);
     if (holderGraph == nullptr || made.slotIndex >= holderGraph->staticSlots().size()) {
         os << "KEEPCONST graph=lost\n";
-        return made.holder;
+        return passResultFunction(made.holder);
     }
     auto *constant =
         camel::core::rtdata::fromSlot<::Function *>(holderGraph->staticSlots()[made.slotIndex]);
     if (constant == nullptr) {
         os << "KEEPCONST graph=lost\n";
-        return made.holder;
+        return passResultFunction(made.holder);
     }
 
     // The constant the pass made is a value of the graph space's pool: what escapes from the
@@ -286,7 +284,7 @@ KeepConstCheckTestPass::apply(const camel::runtime::Program *program, std::ostre
        << " graph=" << made.graphName << " slot=" << made.slotIndex
        << " table=" << (table == nullptr ? "none" : (tableAlive ? "1" : "0"))
        << " read=" << (tableRead ? 1 : 0) << "\n";
-    return made.holder;
+    return passResultFunction(made.holder);
 }
 
 namespace {

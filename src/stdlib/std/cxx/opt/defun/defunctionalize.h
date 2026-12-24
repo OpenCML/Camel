@@ -22,8 +22,7 @@ class DefunctionalizeRewritePass : public RuntimeGraphRewritePass {
         : RuntimeGraphRewritePass(context), report_(report), debug_(debug) {}
     ~DefunctionalizeRewritePass() override = default;
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     bool report_ = true;

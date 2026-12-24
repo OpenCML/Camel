@@ -49,12 +49,11 @@ using camel::core::context::ActiveFrameStore;
 
 } // namespace
 
-const camel::runtime::Program *
-FrameBytesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FrameBytesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
         os << "FRAME_BYTES no_program\n";
-        return program;
+        return passResultFunction(program);
     }
     size_t checked = 0;
     for (GCGraph *graph : program->graphs()) {
@@ -99,7 +98,7 @@ FrameBytesTestPass::apply(const camel::runtime::Program *program, std::ostream &
         "A program with no finalized graph frame layout compared nothing: the reading would be "
         "empty and the plan would pin nothing.");
     os << "FRAME_BYTES checked=" << checked << " agree=yes\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

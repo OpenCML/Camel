@@ -7,7 +7,6 @@
 #include "fastvm.h"
 #include "hosted.h"
 
-#include "camel/core/context/frame_return.h"
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/exec/stream_activity.h"
@@ -643,6 +642,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // its rows, and leaves `pc` at the instruction behind that call.
                 const auto leaveActivationWith = [&](slot_t result, bool normalEnd = true) {
                     if (normalEnd) {
+                        fastVmFrameReturns(currFrame);
                         currFrame->releaseHeldCounts(true);
                         framePool_.release(currFrame);
                     } else {
@@ -2093,7 +2093,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         if (bc->result != 0) {
             currFrame->set(bc->result, NullSlot);
         }
-        camel::core::context::waitForFrameChains(currFrame);
+        fastVmFrameReturns(currFrame);
         framePool_.release(currFrame);
         currFrame = acquireFrameForTail(runtimeTailTarget);
         if (fastSingle) {

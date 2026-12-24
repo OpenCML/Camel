@@ -1818,15 +1818,7 @@ void Builder::bindArguments(
         // it, and no expression is evaluated here (design principles 4.4). Two calls in one
         // graph that leave the same parameter out share that node: the value was computed once.
         const ParameterDefaultValue &value = *(*defaults)[i];
-        node_handle_t dataNode{};
-        dataNode = recordedDefaultNode(value.expr);
-
-        if (dataNode == nullptr) {
-            dataNode = currGraph_->addStaticDataNode(value.data);
-            rememberConstant(dataNode, value.data);
-            registerNodeOrigin(context_, dataNode, value.expr, "gir.data.static.paramdefault");
-            recordDefaultNode(value.expr, dataNode);
-        }
+        node_handle_t dataNode             = defaultArgumentNode(value);
         ordered[i] = Argument{dataNode, value.expr, std::nullopt};
         filled[i]  = true;
     }
@@ -1834,6 +1826,20 @@ void Builder::bindArguments(
     // The call reads its arguments by the declaration's parameter order, and the types are
     // built from the nodes in that order by the caller, once every deferred argument has been
     // built. Nothing here fills a type list: the two would diverge.
+}
+
+node_handle_t Builder::defaultArgumentNode(const ParameterDefaultValue &value) {
+    // The default is one constant of the declaration: the call gets a static node holding
+    // it, and no expression is evaluated here (design principles 4.4). Two calls in one
+    // graph that leave the same parameter out share that node: the value was computed once.
+    node_handle_t dataNode = recordedDefaultNode(value.expr);
+    if (dataNode == nullptr) {
+        dataNode = currGraph_->addStaticDataNode(value.data);
+        rememberConstant(dataNode, value.data);
+        registerNodeOrigin(context_, dataNode, value.expr, "gir.data.static.paramdefault");
+        recordDefaultNode(value.expr, dataNode);
+    }
+    return dataNode;
 }
 
 node_handle_t Builder::recordedDefaultNode(const GCT::node_ptr_t &expr) const {

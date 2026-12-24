@@ -59,10 +59,9 @@ void declareRead() {
 
 } // namespace
 
-const camel::runtime::Program *
-BoundsFlipTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *BoundsFlipTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     declareRead();
     RuntimeGraphDraftSession session(context_, program);
@@ -129,7 +128,7 @@ BoundsFlipTestPass::apply(const camel::runtime::Program *program, std::ostream &
     // The reading the class is counted with: the name the program had and the two ways of using it.
     os << "BOUNDS_FLIP flipped=" << flipped << " kind=ambient_use name=console before=write"
        << " after=read\n";
-    return session.commit();
+    return passResultFunction(session.commit());
 }
 
 namespace {

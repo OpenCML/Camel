@@ -35,10 +35,9 @@ class ShortRecordTestPass final : public GraphIRPass {
     ShortRecordTestPass(const context_ptr_t &ctx, int64_t shortBy)
         : GraphIRPass(ctx), shortBy_(shortBy) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &) override {
         camel::core::mm::setShortRecordBytesForTest(static_cast<size_t>(shortBy_));
-        return program;
+        return passResultFunction(program);
     }
 
   private:

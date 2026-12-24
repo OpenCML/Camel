@@ -18,8 +18,7 @@
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;
 
-const camel::runtime::Program *
-DropCallArgumentTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+const Function *DropCallArgumentTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
     using camel::runtime::GCNodeKind;
     camel::runtime::RuntimeGraphDraftSession session(context_, program);
     for (auto *owner : session.collectReachableRuntimeGraphs()) {
@@ -35,10 +34,10 @@ DropCallArgumentTestPass::apply(const camel::runtime::Program *program, std::ost
                 camel::runtime::DraftEdgeKind::Data,
                 id,
                 draft.normInputsOf(id).back());
-            return session.commit();
+            return passResultFunction(session.commit());
         }
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {
@@ -71,9 +70,8 @@ const camel::runtime::Program *breakFirstBranchOfMain(
 
 } // namespace
 
-const camel::runtime::Program *
-LeakBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return breakFirstBranchOfMain(
+const Function *LeakBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(breakFirstBranchOfMain(
         context_,
         program,
         [](camel::runtime::GraphTransaction &transaction,
@@ -101,12 +99,11 @@ LeakBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostrea
             inputs[1] = stray;
             draft.setNormInputs(pick, inputs);
             (void)join;
-        });
+        }));
 }
 
-const camel::runtime::Program *
-ShareBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return breakFirstBranchOfMain(
+const Function *ShareBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(breakFirstBranchOfMain(
         context_,
         program,
         [](camel::runtime::GraphTransaction &transaction,
@@ -119,11 +116,10 @@ ShareBranchArmTestPass::apply(const camel::runtime::Program *program, std::ostre
                 const auto first = tails[0], second = tails[1];
                 draft.appendInput(camel::runtime::DraftEdgeKind::Sync, second, first);
             }
-        });
+        }));
 }
 
-const camel::runtime::Program *
-OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     using camel::runtime::DraftEdgeKind;
     using camel::runtime::GCNodeKind;
     camel::runtime::RuntimeGraphDraftSession session(context_, program);
@@ -206,10 +202,10 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
                 const camel::runtime::gc_node_ref_t orders[1] = {id};
                 draft.setOrderInputs(other, orders);
             }
-            return session.commit();
+            return passResultFunction(session.commit());
         }
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {
@@ -369,14 +365,12 @@ const camel::runtime::Program *retargetFirstCall(
 
 } // namespace
 
-const camel::runtime::Program *
-RecalleeArityTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return retargetFirstCall(context_, program, /*arity=*/true);
+const Function *RecalleeArityTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(retargetFirstCall(context_, program, /*arity=*/true));
 }
 
-const camel::runtime::Program *
-RecalleeTypeTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return retargetFirstCall(context_, program, /*arity=*/false);
+const Function *RecalleeTypeTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(retargetFirstCall(context_, program, /*arity=*/false));
 }
 
 namespace {
