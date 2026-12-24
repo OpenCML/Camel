@@ -20,6 +20,7 @@
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
+#include "const_eval_sequence.h"
 
 #include <map>
 #include <set>
@@ -1963,28 +1964,16 @@ class Builder {
     /// `ts.[i]` itself, whose type is the type at that position -- which is exactly what tells a
     /// `static loop` from an ordinary `loop` (the ordinary one binds an element of one type every
     /// round).
-    struct StaticSequence {
-        /// The type every round's value has, when the rounds are compile-time constants.
-        Type *elementType = nullptr;
-        /// Each round's value, a compile-time constant. Empty when the rounds are elements of a
-        /// tuple value.
-        std::vector<data_ptr_t> values;
-        /// Each round's element, for a compile-time tuple: the value at that position (`ts.[i]`),
-        /// a node of the enclosing graph whose type is that position's type. Empty when the
-        /// rounds are compile-time constants.
-        std::vector<node_handle_t> elements;
-        bool byElements() const { return !elements.empty(); }
-        size_t rounds() const { return byElements() ? elements.size() : values.size(); }
-    };
     /// The sequence of `for i in <序列>`, or nothing when the compiler cannot work it out. The
     /// operand is read, never built: a run-time expression leaves the number of rounds open, and
     /// the caller reports that (`SemanticDiag::StaticLoopSequenceNotKnown`). The two spellings
     /// the language refuses on their own -- the deleted two-argument `range(a, b)` and a `range`
     /// step of zero -- are reported here instead, where they are written.
-    std::optional<StaticSequence> staticLoopSequenceOf(const GCT::node_ptr_t &subject);
+    std::optional<const_eval::StaticSequence> staticLoopSequenceOf(const GCT::node_ptr_t &subject);
     /// The same sequence where every round is an `int` value: what the build-time evaluator
-    /// reads (`EvalSequenceResolver`), which has no room for a type or for another element type.
+    /// reads, which has no room for a type or for another element type.
     std::optional<std::vector<int64_t>> staticLoopIntSequenceOf(const GCT::node_ptr_t &subject);
+    class SequenceReadScope;
     /// The value of `expression` when the build-time evaluator works it out, else nothing: the
     /// evaluation the folding entry points use, with a refusal answered as "no value" rather than
     /// with a diagnostic, because the caller decides whether the place needs one.
@@ -4014,8 +4003,6 @@ class Builder {
     node_handle_t buildCompositionWith(
         const GCT::node_ptr_t &gct, node_handle_t lhs, node_handle_t rhs, bool intervalOnly,
         std::string_view opText);
-    /// Whether `expr` is written `a..b`: the GCT link of `kCompositionCall`.
-    static bool isIntervalExpr(const GCT::node_ptr_t &expr);
     /// Whether `expr` is an interval written with an end left out (`a..`, `..b`, `..`): the link
     /// of `kCompositionCall` with a `void` operand, the word a left-out end stands in. The value
     /// is a value all the same (design principles 4.2); the readers that count its ends refuse it

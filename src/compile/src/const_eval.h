@@ -29,6 +29,7 @@
 #include "camel/compile/literal.h"
 #include "camel/utils/phase_timer.h"
 #include "const_eval_scope.h"
+#include "const_eval_sequence.h"
 #include "gct/const_value.h"
 #include "typecheck/generics.h"
 #include "typecheck/instance_probe.h"
@@ -110,15 +111,6 @@ using EvalCallResolver = std::function<data_ptr_t(
     const std::vector<data_ptr_t> &arguments,
     const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
     const camel::core::type::type_bindings_t &vars, size_t depth)>;
-/// How the evaluator works out the sequence of a `static loop` whose head writes one out
-/// (`for i in 0..5`). It is the same reading the graph builder
-/// uses (`Builder::staticLoopIntSequenceOf`, the `int` half of `Builder::staticLoopSequenceOf`,
-/// which has no room for a type or for another element type), passed in as a callback because
-/// the evaluator is a helper that holds no builder: a `when` predicate and the expansion must
-/// agree on the elements a head names, and a sequence the compiler cannot work out comes back
-/// as nothing.
-using EvalSequenceResolver =
-    std::function<std::optional<std::vector<int64_t>>(const GCT::node_ptr_t &)>;
 /// The runtime kernel of an operator the evaluator met on a concrete-type value, called with the
 /// constants the call gives. The evaluator holds no runtime context of its own: `ConstEvalRuntime`
 /// names the context whose executor holds the kernel, and a call that has no resolved identity
@@ -138,13 +130,11 @@ class ClosureData : public Data {
     ClosureData(
         GCT::node_ptr_t func, type_bindings_t vars, std::unordered_map<std::string, data_ptr_t> env,
         std::unordered_map<std::string, Type *> typeEnv, EvalDataResolver dataResolver,
-        EvalCallResolver callResolver, EvalSequenceResolver sequenceResolver,
-        ConstEvalRuntime runtime, size_t depth)
+        EvalCallResolver callResolver, ConstEvalRuntime runtime, size_t depth)
         : Data(func != nullptr && func->size() > 0 ? func->at(0)->dataType() : nullptr),
           func(std::move(func)), vars(std::move(vars)), env(std::move(env)),
           typeEnv(std::move(typeEnv)), dataResolver(std::move(dataResolver)),
-          callResolver(std::move(callResolver)), sequenceResolver(std::move(sequenceResolver)),
-          runtime(std::move(runtime)), depth(depth) {}
+          callResolver(std::move(callResolver)), runtime(std::move(runtime)), depth(depth) {}
 
     bool equals(const data_ptr_t &other) const override { return other.get() == this; }
     data_ptr_t clone(bool) const override {
@@ -155,7 +145,6 @@ class ClosureData : public Data {
             typeEnv,
             dataResolver,
             callResolver,
-            sequenceResolver,
             runtime,
             depth);
     }
@@ -170,7 +159,6 @@ class ClosureData : public Data {
     std::unordered_map<std::string, Type *> typeEnv;
     EvalDataResolver dataResolver;
     EvalCallResolver callResolver;
-    EvalSequenceResolver sequenceResolver;
     ConstEvalRuntime runtime;
     size_t depth = 0;
 };
@@ -265,13 +253,11 @@ class ConstantEvaluator {
     static data_ptr_t runFunction(
         const GCT::node_ptr_t &func, const camel::core::type::type_bindings_t &vars,
         const std::vector<data_ptr_t> &args, const std::vector<data_ptr_t> &withArgs,
-        EvalDataResolver dataResolver, EvalCallResolver callResolver,
-        EvalSequenceResolver sequenceResolver, size_t depth,
+        EvalDataResolver dataResolver, EvalCallResolver callResolver, size_t depth,
         const ConstEvalRuntime *runtime = nullptr) {
         ConstantEvaluator evaluator(func->at(1), vars);
         evaluator.dataResolver_     = std::move(dataResolver);
         evaluator.callResolver_     = std::move(callResolver);
-        evaluator.sequenceResolver_ = std::move(sequenceResolver);
         evaluator.runtime_          = runtime != nullptr ? *runtime : ConstEvalRuntime{};
         evaluator.depth_            = depth;
         FunctionType *type          = asFunctionType(func->at(0)->dataType());
@@ -316,7 +302,6 @@ class ConstantEvaluator {
         evaluator.typeEnv_          = closure->typeEnv;
         evaluator.dataResolver_     = closure->dataResolver;
         evaluator.callResolver_     = closure->callResolver;
-        evaluator.sequenceResolver_ = closure->sequenceResolver;
         evaluator.runtime_          = closure->runtime;
         evaluator.depth_            = closure->depth + 1;
         FunctionType *type          = asFunctionType(closure->func->at(0)->dataType());
@@ -353,15 +338,13 @@ class ConstantEvaluator {
     /// value.
     static data_ptr_t runExpression(
         const GCT::node_ptr_t &expression, const camel::core::type::type_bindings_t &vars,
-        EvalDataResolver dataResolver, EvalCallResolver callResolver,
-        EvalSequenceResolver sequenceResolver, size_t depth,
+        EvalDataResolver dataResolver, EvalCallResolver callResolver, size_t depth,
         const ConstEvalRuntime *runtime = nullptr) {
         ConstantEvaluator evaluator(expression, vars);
-        evaluator.dataResolver_     = std::move(dataResolver);
-        evaluator.callResolver_     = std::move(callResolver);
-        evaluator.sequenceResolver_ = std::move(sequenceResolver);
-        evaluator.runtime_          = runtime != nullptr ? *runtime : ConstEvalRuntime{};
-        evaluator.depth_            = depth;
+        evaluator.dataResolver_ = std::move(dataResolver);
+        evaluator.callResolver_ = std::move(callResolver);
+        evaluator.runtime_      = runtime != nullptr ? *runtime : ConstEvalRuntime{};
+        evaluator.depth_        = depth;
         return evaluator.run();
     }
 
@@ -787,7 +770,6 @@ class ConstantEvaluator {
                 typeEnv_,
                 dataResolver_,
                 callResolver_,
-                sequenceResolver_,
                 runtime_,
                 depth_);
         default:
@@ -848,6 +830,26 @@ class ConstantEvaluator {
             "no case of its 'match type' matches " + subject->toString());
     }
 
+    /// The evaluator's view of a written sequence: the names and values it already holds and
+    /// the stage's expression evaluation. The sequence reader itself knows no evaluator.
+    class SequenceAdapter final : public StaticSequenceScope {
+      public:
+        explicit SequenceAdapter(ConstantEvaluator &evaluator) : evaluator_(evaluator) {}
+        std::optional<literal::Value> literalOf(const GCT::node_ptr_t &expr) override;
+        std::optional<data_ptr_t> constantNamed(const std::string &name) override;
+        std::optional<data_ptr_t> constantValueOf(const GCT::node_ptr_t &expr) override;
+        Type *boundType(Type *type) override;
+        Type *typeOfNode(const GCT::node_ptr_t &node) override;
+        bool restTupleNamed(
+            const std::string &name, Type *&tupleType,
+            std::vector<gir::node_handle_t> &elements) override;
+        void onRangeStepZero(std::uint64_t where, const GCT::node_ptr_t &subject) override;
+        void onUnknownCall(const GCT::node_ptr_t &subject) override;
+
+      private:
+        ConstantEvaluator &evaluator_;
+    };
+
     /// Visits each round of a `static for`/`static loop`: the field name and type for `fields T`,
     /// the position and the element's type for `indices ts`, and the element itself for a
     /// sequence the head writes out (`for i in 0..5`). Does not touch the environment.
@@ -858,8 +860,9 @@ class ConstantEvaluator {
         const std::function<void(
             const std::string &name, size_t index, Type *type, const int64_t *element)> &round) {
         if (bySequence) {
+            SequenceAdapter adapter(*this);
             const std::optional<std::vector<int64_t>> elements =
-                sequenceResolver_ ? sequenceResolver_(operand) : std::nullopt;
+                staticLoopIntSequenceOf(operand, adapter);
             if (!elements.has_value()) {
                 fail(
                     EvalProblem::Construct,
@@ -1470,10 +1473,6 @@ class ConstantEvaluator {
     std::unordered_map<std::string, Type *> typeEnv_;
     EvalDataResolver dataResolver_;
     EvalCallResolver callResolver_;
-    /// How a `static loop`'s written sequence is read (`Builder::staticLoopIntSequenceOf`); null
-    /// when the caller has no builder to ask, and then a sequence is not a sequence the compiler
-    /// knows.
-    EvalSequenceResolver sequenceResolver_;
     /// The runtime context whose executor holds an operator's kernel; null when this evaluation
     /// has no runtime context, and then an operator call is not read.
     ConstEvalRuntime runtime_;
@@ -1484,5 +1483,57 @@ class ConstantEvaluator {
     /// The comprehensions this evaluation built, by node: an element read from one is a value.
     std::unordered_map<const GCT::Node *, EvalComposite> composites_;
 };
+
+inline std::optional<literal::Value>
+ConstantEvaluator::SequenceAdapter::literalOf(const GCT::node_ptr_t &expr) {
+    if (expr == nullptr || expr->type() != GCT::NodeKind::DATA) {
+        return std::nullopt;
+    }
+    const literal::Value *written = GCT::Tree::of(expr)->literalValueOf(expr);
+    return written != nullptr ? std::optional<literal::Value>(*written) : std::nullopt;
+}
+
+inline std::optional<data_ptr_t>
+ConstantEvaluator::SequenceAdapter::constantNamed(const std::string &name) {
+    const auto at = evaluator_.env_.find(name);
+    if (at != evaluator_.env_.end()) {
+        return at->second != nullptr ? std::optional<data_ptr_t>(at->second) : std::nullopt;
+    }
+    if (evaluator_.dataResolver_) {
+        if (data_ptr_t value = evaluator_.dataResolver_(name)) {
+            return value;
+        }
+    }
+    return std::nullopt;
+}
+
+inline std::optional<data_ptr_t>
+ConstantEvaluator::SequenceAdapter::constantValueOf(const GCT::node_ptr_t &expr) {
+    try {
+        return evaluator_.eval(expr);
+    } catch (const EvalFailure &) {
+        return std::nullopt;
+    }
+}
+
+inline Type *ConstantEvaluator::SequenceAdapter::boundType(Type *type) {
+    return evaluator_.bound(type);
+}
+
+inline Type *ConstantEvaluator::SequenceAdapter::typeOfNode(const GCT::node_ptr_t &node) {
+    return node != nullptr ? evaluator_.bound(node->dataType()) : nullptr;
+}
+
+inline bool ConstantEvaluator::SequenceAdapter::restTupleNamed(
+    const std::string &, Type *&, std::vector<gir::node_handle_t> &) {
+    return false;
+}
+
+inline void
+ConstantEvaluator::SequenceAdapter::onRangeStepZero(std::uint64_t, const GCT::node_ptr_t &) {
+    ConstantEvaluator::fail(EvalProblem::Construct, {}, "the step of its 'range' is zero");
+}
+
+inline void ConstantEvaluator::SequenceAdapter::onUnknownCall(const GCT::node_ptr_t &) {}
 
 } // namespace camel::compile::const_eval

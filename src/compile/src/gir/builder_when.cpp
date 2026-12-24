@@ -973,7 +973,6 @@ WhenResult Builder::whenOfPredicateInstance(
                 size_t depth) {
                 return evaluateCallInsideBody(call, nestedCallee, arguments, evalArg, vars, depth);
             },
-            [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
             0,
             &runtime);
         if (folded != nullptr && asBool(folded, value)) {
@@ -2540,7 +2539,6 @@ void Builder::foldRunBody(
                 request.withArguments,
                 dataResolver,
                 callResolver,
-                [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
                 request.depth + 1,
                 &runtime);
         }
@@ -2777,7 +2775,6 @@ data_ptr_t Builder::compileTimeExpression(
             typeBindings_,
             dataResolver,
             callResolver,
-            [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
             0,
             &runtime);
     }
@@ -2786,7 +2783,6 @@ data_ptr_t Builder::compileTimeExpression(
         typeBindings_,
         dataResolver,
         callResolver,
-        [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
         0);
 }
 
@@ -2830,7 +2826,6 @@ std::optional<int64_t> Builder::foldExtentCall(
             typeBindings_,
             dataResolver,
             callResolver,
-            [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
             0,
             &runtime);
         if (const auto integer = std::dynamic_pointer_cast<LongData>(result)) {
