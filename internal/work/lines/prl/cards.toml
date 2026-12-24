@@ -44,16 +44,6 @@ do = "崩复现（C-631 4/300）：MALLOC_CHECK_=3 MALLOC_PERTURB_=165、prl -t 
 done = "300 次 0 崩；根因+修（写坏堆处）；changed 对当时表 new=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-688"
-do = "同读数：para.handoff commit_made_no_append verification 退 1：期望 appended=0，实测 `[prl] bytecode: graphs=5 bytecodes=75 calls=1 interpreters=1 appended=4`（未调用的图也被 append）。先查 prl bytecode append 条件。"
-done = "两对照（改 takes_int 体、改 main，四后端）输出新结果且无旧程序 append（旧结果＝急件）；本例 PASS、描述写明 appended=4 为旧程序重复编译（C-682 后应回 0）；保留改 takes_int 对照进计划；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
-id = "C-1216-689"
-do = "同读数：para.wait wait.p2_blocking.prl_t2.counts.prl：stderr 缺 `fallback_other=0`，实测 2（其余计数 0；stdout VIRTUAL arrived=2.500 middle=2.500 end=3.000）。先查 prl wait 的 fallback 路径。"
-done = "该例 profile 下 PASS（fallback_other=0，或按规则 29 写明期望依据）；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-693"
 do = "探针：`--gc graph_mb=1 -t 4` 4000 轮 each prl exit 134；栈 GraphDraft::~GraphDraft（system_error）← buildGradientGraph ← callBorrowedEachRange ← PrlSchedPass::apply；f7a28、bdc37 同栈，非 C-518 引入。"
 done = "有稳定 mini repro；崩因定位并修（或规则 29 归因）；prl each 1000–4000 轮探针不再崩；-Changed NEW=0；guards/AST/traces。"
