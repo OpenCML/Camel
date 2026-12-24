@@ -8,3 +8,8 @@ id = "C-1216-554"
 do = "编译期求值成为检查器与构图器共用的一件：ConstantEvaluator 唯一求值器；三个回调（选函数并取函数体、调算子核、展开静态序列）移出 Builder 放到 const_eval 旁边，两端只给作用域与类型实参绑定；选函数走唯一 resolveOverload；调算子核只需 Context 与算子表（makeStaticSlot 不依赖草稿图）；键值由检查器求出写进节点记录、构图端读记录"
 done = "resolvePlaceholder 回退与 inferTypeOf 都归零；同一表达式不求两次值；编译时间前后各报一次；ConstOracle/ConditionOracle 答不知道的情形走同一件（最后单独一枝）；诊断归属与文字不变（fold_calls 期望一条不动）；changed 对当时红表 new=0；guards/AST/traces；规则 29/30"
 after = ["C-1216-515"]
+
+[[card]]
+id = "C-1216-619"
+do = "按 line.next 列出 gir/ 里仍在推断的函数：各写明由检查器的哪条记录回答，按最容易让两边答案不一致排序。"
+done = "清单进 history；下一张删旧卡按序。"
