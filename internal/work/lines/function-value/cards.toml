@@ -6,7 +6,7 @@ page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
 id = "C-1216-563"
-do = "函数值 S5c：闭包基座 A（`Program::holdClosureOf`、`RuntimeGraphDraftSession(context, function)`、`GraphDraftGroup(context, function)`、`TxnState(context, function)`、`Function::create*` 显式表）；onnx 导出删 `fn->program()` 二选一、owner 只留 `programOfRuntimeGraph`；rewrite 11 点收函数值/闭包；`Function::equals` 定义移到 runtime 层、删 func.cpp 手写前置声明"
+do = "S5c：闭包基座 A（`holdClosureOf`、`RuntimeGraphDraftSession`/`GraphDraftGroup`/`TxnState` 显式表）；onnx 删 `fn->program()`、owner 只留 `programOfRuntimeGraph`；rewrite 11 点收；`Function::equals` 移到 runtime 层。"
 done = "A 基座 + onnx 1 点 + rewrite 11 点落尖；`src/kernel/core` 无手写 `camel::runtime` 前置声明、分层计数不升、相等用例不变；changed 对 343 表 new=0"
 page = "docs/design/module-cache/environment-table.cn.md"
 

@@ -1,6 +1,6 @@
 [[card]]
 id = "C-1216-576"
-do = "C-506 残余（C-1216-506 已由 `2fd1e9dcf8` 修、C-540 补循环，行为无缺口）：整份 cotangent 拆入成员槽的语义现有两段实现——oper/pick 走 `walkmachinery.cpp#joinMemberReadOf`/`memberJoinOf`，`loop.cpp:306-420` 是循环形自有 split（复用布局与 `sumOfCotangents`）；收成一处，或指出为何不能共用（规范化保证行）。"
+do = "C-506 残余（行为无缺口）：整份 cotangent 拆入成员槽的语义现有两段实现——oper/pick 走 `walkmachinery.cpp#joinMemberReadOf`/`memberJoinOf`，`loop.cpp:306-420` 是循环形自有 split；收成一处或指出为何不能共用（规范化保证行）。"
 done = "拆整份→成员槽+`sumOfCotangents` 只有一处（或给出规范化保证并改断言拒绝）；`autodiff.record_whole_and_member`、`loop_gradient.whole_and_member_gradient` 两例与数值差分仍绿；changed 对当时红表 new=0；guards/AST/traces。"
 
 [[card]]
