@@ -67,3 +67,8 @@ done = "有稳定 mini repro；崩因定位并修（或规则 29 归因）；prl
 id = "C-1216-697"
 do = "C-580 抽查两点：①hosted.cpp build/appendGraph 写字节码范围进版本状态并清旧机器码，std::fvm apply 还有一份→收成一个函数；②appendGraph 别线程在跑时 codeLease.reset() 与 jitEntry 置零，同图版机器码正被另一解释器执行会被释放——说清谁保证没人跑，说不出就补保证，加 jit=true 运行中追加图用例。"
 done = "①同段收成一个函数；②保证写明并落地，新用例过；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-699"
+do = "C-686 后续（D-1225-51 五）：图里造流的那个节点交给运行时辅助，图的其余部分照常编，不因一个流节点拒掉整幅图；判据：stream.consumer_compiled.jit 本案 main 能编成、拒编只剩交出流的图本身。排 C-548、C-633 之后。"
+done = "造流节点交运行时辅助；本例 main 编成、拒编只剩交出流的图；-Changed NEW=0；guards/AST/traces；规则 29/30。"
