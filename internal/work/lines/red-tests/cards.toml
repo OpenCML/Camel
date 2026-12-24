@@ -68,7 +68,3 @@ id = "C-1216-679"
 do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各成一段（今天体内节点全 inside_loop 被排除、没做；含 last_arr 无 lowering 的 C-643/C-649 族）。C-638 例改计次 loop 形后这条仍缺。"
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
-[[card]]
-id = "C-1216-701"
-do = "GPU 红 c2_training_cpu_cuda（349 起；348 二进制绿）：downloads 5=1×Mlp+2×f32[...]+2×float（348 为 3×Mlp），断言 value_type=\"Mlp\" 计 3 失败；疑因 C-640 ca95bf37fd2（循环序列携带设备叶）；定因后修码或规则 29 改期望（values.cn.md §4）。"
-done = "根因写明；修码或规则 29 改期望/说明（带规范行）；c2 绿；-Changed NEW=0；guards/AST/traces。"
