@@ -102,20 +102,41 @@ class GraphTypeSubstitution {
     /// another entry's source is not followed (a chain is a mistake, not a shortcut).
     void replace(camel::core::type::TypeId from, camel::core::type::TypeId to);
     void replace(camel::core::type::Type *from, camel::core::type::Type *to);
+    /// Records that every function type of `from`'s family -- the same parameters and result in
+    /// structure, with the resource clause left out -- becomes `to`. The table's answer to "what
+    /// does this type mention" is then the replacement's own answer: an occurrence inside a
+    /// signature, an aggregate or a struct/enum field changes wherever its function type is of
+    /// the family, whether or not that occurrence has an id of its own in the table.
+    void replaceFamily(camel::core::type::Type *from, camel::core::type::Type *to);
 
-    bool empty() const { return pairs_.empty() && sameObject_.empty(); }
-    size_t size() const { return pairs_.size() + sameObject_.size(); }
+    bool empty() const { return pairs_.empty() && sameObject_.empty() && family_.empty(); }
+    size_t size() const { return pairs_.size() + sameObject_.size() + family_.size(); }
     const std::vector<Pair> &pairs() const { return pairs_; }
 
     /// The type this table gives for `type`: the entry naming it -- the object's own entry first,
     /// then the one naming its id -- else the same composite with `apply` run over its components,
     /// else `type` itself. Never null for a non-null argument.
+    ///
+    /// A named struct or enum instance whose fields would change is rebuilt as a declaration of
+    /// the same name, parameters and module, with the fields the table gives; an anonymous struct
+    /// is rebuilt field by field. The rebuild is remembered for this table, so two occurrences of
+    /// one original type are given the same rebuilt type.
     camel::core::type::Type *apply(camel::core::type::Type *type) const;
 
   private:
+    camel::core::type::Type *applyComponents(camel::core::type::Type *type) const;
+
     std::vector<Pair> pairs_;
     /// Types the table does not hold, which have no id: kept by address (see the class comment).
     std::vector<SameObjectPair> sameObject_;
+    /// Function types of one family, answered by structure rather than by id (replaceFamily).
+    std::vector<SameObjectPair> family_;
+    /// Original type -> rebuilt named declaration instance, for one table.
+    mutable std::vector<SameObjectPair> rebuilt_;
+    /// Named declarations whose fields are being mapped right now: a recursive field answers the
+    /// original type it names, which the declaration's own rebuild keeps naming itself, instead
+    /// of trying to rebuild the declaration inside its own fields forever.
+    mutable std::vector<const camel::core::type::Type *> rebuilding_;
 };
 
 /// What a rebuild may change beyond the table.

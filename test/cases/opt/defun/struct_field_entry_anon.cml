@@ -1,0 +1,6 @@
+// The same shape written anonymously: the function type is a field of the entry parameter's own
+// struct type, not of a named declaration.
+func main(h: { f: ((x: int) => int) }) sync {
+    let g = func (x: int) => int { return x + 1 }
+    println('g', g(1))
+}

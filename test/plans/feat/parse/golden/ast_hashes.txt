@@ -5594,6 +5594,8 @@ ec55f101023f9e5c ok test/cases/opt/defun/effect_place_after_inline_plain.cml
 a8576aebb5fe9952 ok test/cases/opt/defun/native_map.cml
 6b0662e3f239d41b ok test/cases/opt/defun/nested_signature.cml
 6a8399d3166389d3 ok test/cases/opt/defun/stream_pull.cml
+a282d99e9886461e ok test/cases/opt/defun/struct_field_entry.cml
+e2c29afdbe982f80 ok test/cases/opt/defun/struct_field_entry_anon.cml
 e11cd9e95ec30dfc ok test/cases/opt/defun/value_tag.cml
 881c4a01d0ea1a8c ok test/cases/opt/defun/widened_own_values.cml
 2bb0f87a45434044 ok test/cases/opt/defun/widened_void_body_effect.cml
