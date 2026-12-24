@@ -40,5 +40,5 @@ done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒�
 
 [[card]]
 id = "C-1216-704"
-do = "opt::cse 后程序内图版本仍带 writings：同程序 opt::cse std::stats 拒、opt::cse std::jgir 仅 10 graphs 无 classes、去掉 opt::cse 通过（C-691 观察）；查 cse 抽取是否未覆盖程序内图版本。"
+do = "opt::cse 后图版本仍带 writings（C-691 观察；缺陷，storage.cn.md §5、opt.cml=cse 末步 extract）。①列哪几张图还带表、谁拿着；②饱和与提取图集合是否同一，否则改同一份、共用 C-702 那段；③若已没人够得着，查 severalWritingsOf 的 collectReachableGraphs。"
 done = "定因；cse 后 writings 清或按规范说明；带用例读数；-Changed NEW=0；guards/AST/traces；规则 29/30。"
