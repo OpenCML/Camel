@@ -1671,9 +1671,10 @@ int main(int argc, char **argv) {
             "the graph format's version is stated");
 
         std::string why;
+        const bool wouldBeReadBack =
+            camel::compile::cache::containerWouldBeReadBack(aCompileKnows, why);
         check(
-            !camel::compile::cache::containerWouldBeReadBack(aCompileKnows, why) &&
-                why.find("imports") != std::string::npos,
+            !wouldBeReadBack && why.find("imports") != std::string::npos,
             "a compile writes no container, and the gate names the key it cannot compute: " + why);
         check(
             camel::compile::cache::containerWouldBeReadBack(keys, why),
