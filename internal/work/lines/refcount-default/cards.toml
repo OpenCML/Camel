@@ -90,3 +90,8 @@ done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards
 id = "C-1216-578"
 do = "count 模式两条新红（`mm.graph_space` 两 count_mode 例）：`~GCGraph` 池计数归零走 `release()`→`autoSpace().free()` 锁 `mutex_`，持锁的 `collectGraphSpace`/`majorGCUnlocked` 调清扫→自锁。修：归零入 `mm/deferred.cpp` 队列、解锁后跑；不换递归锁、不挪析构。"
 done = "两条 count_mode 用例不再挂（给 run）；计数模式下同一次回收里“图死、它池里的值归零、那个值又持有别的值”的用例一条；两种模式各过一遍 ASan；named 不回退；changed 对当时红表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-601"
+do = "慢层 `compile.ref/ref.fold_takes_its_initial.prl` 在基 `9d7153d6fe` 红（PRL counts `found=0 missing=1`；读数见 history）；fvm/jit 绿；非 C-544 引入；4ee 慢层未读数。"
+done = "定因（疑 anchor 在 PRL handoff image 下 pc→node/entryPc 未对，`noteCountedCreationAt`；与 C-328 同类）并修；该条四后端 counts 对齐转绿或说明；规则 29/30 如有改列出。"
