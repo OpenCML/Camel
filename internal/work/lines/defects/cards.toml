@@ -45,13 +45,13 @@ done = "安装后空程序各单位全命中；开/不开缓存输出一致；ch
 
 [[card]]
 id = "C-1216-596"
-do = "快层每条用例重编 prelude 与 entry：prelude 不在单位缓存路径（parse 7.2 + gct 15.6 + declare 10.1 ≈33 ms/例，空程序 36.5 ms 的 90%），entry 不缓存；单位 gir 可省只有 opt≈30ms/229、rules≈5/150，快层 7017 s 大头在别处。定 prelude/entry 编译缓存或写明不缓存。"
-done = "先量后定：给出 prelude/entry 缓存方案与失效键，或写明不缓存及理由；快层逐条耗时改前/改后各一份；changed new=0；guards/AST/traces。"
+do = "快层 7017 s 花在哪：从 343 耗时表按计划组取慢例约 30 条（modules 2475 s、compile 1046、consistency 807、opt 678、transforms 626 先），每条报墙钟、CPU、各阶段 CPU、起几个进程；先分清等 CPU、起进程、编译、执行，再谈改法（用计数与 CPU，不在构建机比墙钟）。"
+done = "30 条逐条读数表 + 归因（等 CPU/起进程/编译/执行各占多少）；写下一步改法或写明不改；读数落 history。"
 
 [[card]]
 id = "C-1216-597"
-do = "标准库 53 单位只有 std、hash 写得出读得回：36 个写拒「bodies' signatures and effects cannot be recorded」、5 个写拒「object constant in the static area…」、graph 的 enum 无稳定描述、7 个 rules 单位读侧拒、1 个 import 错；逐类定格式缺口还是设计边界。"
-done = "51 单位逐个写原因与归类（格式缺口/设计边界/坏例）；能补的补、属于边界的写明；changed new=0；guards/AST/traces。"
+do = "标准库 53 单位只有 std、hash 写得进缓存；36 个写拒 bodies' signatures…、5 个写拒 object constant…、graph enum、7 个 rules 读拒、probe_batch import 错——按设计页“标准库与 prelude 是普通单位”都属格式缺口。先查 36 个，probe_batch 单看是否坏例；收益小，排 defects 线后。"
+done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的修，probe_batch 定是否坏例；changed new=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-598"
