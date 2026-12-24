@@ -671,6 +671,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     } else {
         declaredDetail = "the declaration interface cannot be built: " + declaredDetail;
     }
+    info.declaredDetail = declaredDetail;
     camel::compile::cache::UnitCacheKeys keys =
         camel::compile::cache::keysForUnit(unit.module->path());
     keys.importsFingerprint = imports;
@@ -947,7 +948,11 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             info.interfaceBytes       = encoded.bytes;
             info.interfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
             info.interfaceReady       = true;
+        } else {
+            info.interfaceDetail = "the interface cannot be encoded: " + encoded.detail;
         }
+    } else {
+        info.interfaceDetail = "the interface cannot be built: " + detail;
     }
     const std::vector<const DraftGraphBuilder *> owned = ownedGraphs(unit);
     bool same                                          = owned.size() == declared.size();
@@ -964,6 +969,18 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     info.effects.clear();
     if (!info.interfaceReady || !info.declaredReady || !info.graphShape ||
         info.declaredExitMangles.size() != declared.size()) {
+        if (!info.interfaceReady) {
+            info.effectsDetail = "its interface cannot be built from its exports";
+        } else if (!info.declaredReady) {
+            info.effectsDetail = info.declaredDetail.empty()
+                                     ? "an imported unit's interface is not known yet"
+                                     : info.declaredDetail;
+        } else if (!info.graphShape) {
+            info.effectsDetail = "its graphs are not its declared function graphs in one stretch";
+        } else {
+            info.effectsDetail =
+                "it does not declare an exit type for each of its declared function graphs";
+        }
         return;
     }
     std::vector<camel::compile::cache::UnitGraphEffect> effects;
@@ -971,6 +988,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     for (std::size_t i = 0; i < owned.size(); ++i) {
         const camel::core::type::FunctionType *type = owned[i]->funcType();
         if (type == nullptr) {
+            info.effectsDetail = "graph " + std::to_string(i) + " has no function type";
             return;
         }
         camel::compile::cache::UnitGraphEffect effect;
@@ -980,12 +998,17 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
                 type->resources(),
                 effect.resources,
                 resourceDetail)) {
+            info.effectsDetail = "graph " + std::to_string(i) +
+                                 " publishes resources that cannot be recorded: " + resourceDetail;
             return;
         }
         const std::string postExit = exitMangleOf(type);
         const std::string preExit  = info.declaredExitMangles[i];
         if (postExit != preExit) {
             if (postExit.empty()) {
+                info.effectsDetail = "graph " + std::to_string(i) +
+                                     " had an exit type its declaration gave it and its body "
+                                     "has none";
                 return;
             }
             effect.exitTypeChanged = true;
@@ -997,13 +1020,21 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         effects.push_back(std::move(effect));
     }
     for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
-        if (entry.localId >= effects.size() ||
-            effects[entry.localId].signature != entry.signature) {
+        if (entry.localId >= effects.size()) {
+            info.effectsDetail = "its interface names graph " + std::to_string(entry.localId) +
+                                 ", which its bodies do not record";
+            return;
+        }
+        if (effects[entry.localId].signature != entry.signature) {
+            info.effectsDetail = "graph " + std::to_string(entry.localId) + " is exported as '" +
+                                 entry.signature + "' and its body closed it as '" +
+                                 effects[entry.localId].signature + "'";
             return;
         }
     }
     info.effects      = std::move(effects);
     info.effectsReady = true;
+    info.effectsDetail.clear();
 }
 
 bool Builder::cachedCaptureValue(
@@ -1373,16 +1404,20 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         if (!info.interfaceReady) {
             CAMEL_LOG_INFO_S(
                 "Module",
-                "Module '{}' is not cached: its interface cannot be built from its exports.",
-                unit->module->name());
+                "Module '{}' is not cached: its interface cannot be built from its exports{}{}.",
+                unit->module->name(),
+                info.interfaceDetail.empty() ? "" : ": ",
+                info.interfaceDetail);
             continue;
         }
         if (!info.effectsReady || info.declaredInterfaceFingerprint.empty()) {
-            CAMEL_LOG_INFO_S(
-                "Module",
-                "Module '{}' is not cached: its bodies' signatures and effects cannot be "
-                "recorded.",
-                unit->module->name());
+            const std::string why =
+                !info.effectsReady && !info.effectsDetail.empty()
+                    ? info.effectsDetail
+                    : (info.declaredInterfaceFingerprint.empty() && !info.declaredDetail.empty()
+                           ? info.declaredDetail
+                           : std::string("its bodies' signatures and effects cannot be recorded"));
+            CAMEL_LOG_INFO_S("Module", "Module '{}' is not cached: {}.", unit->module->name(), why);
             continue;
         }
         std::string imports;
@@ -1405,11 +1440,30 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             contiguous = contiguous && graphNumber(declared[i]) == first + i;
         }
         if (!same || !contiguous) {
+            const auto listOf = [](const auto &ids) -> std::string {
+                std::string text;
+                for (const auto id : ids) {
+                    if (!text.empty()) {
+                        text += ", ";
+                    }
+                    text += std::to_string(graphNumber(id));
+                }
+                return "[" + text + "]";
+            };
+            std::vector<camel::runtime::GraphId> ownedIds;
+            ownedIds.reserve(owned.size());
+            for (const DraftGraphBuilder *graph : owned) {
+                if (graph != nullptr) {
+                    ownedIds.push_back(graph->graphId());
+                }
+            }
             CAMEL_LOG_INFO_S(
                 "Module",
                 "Module '{}' is not cached: its graphs are not exactly its declared function "
-                "graphs in one stretch.",
-                unit->module->name());
+                "graphs in one stretch (it owns {}, its declarations name {}).",
+                unit->module->name(),
+                listOf(ownedIds),
+                listOf(declared));
             continue;
         }
         camel::compile::cache::UnitCacheKeys keys = info.keys;

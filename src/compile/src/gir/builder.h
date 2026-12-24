@@ -5842,6 +5842,13 @@ class Builder {
             /// record a hit reads before it applies them to the declarations.
             std::vector<camel::compile::cache::UnitGraphEffect> effects;
             camel::compile::cache::UnitBody body;
+            /// What stopped the writer from recording the unit, in its words: the export
+            /// interface the unit's bodies leave (the interface a hit replays), the interface its
+            /// declarations had before the bodies, and the recorded bodies' signatures and
+            /// effects. Empty when the fact is ready or was not the one that stopped it.
+            std::string interfaceDetail;
+            std::string declaredDetail;
+            std::string effectsDetail;
             bool declaredReady    = false;
             bool interfaceReady   = false;
             bool arrangementReady = false;
