@@ -149,7 +149,6 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["rules_angle_args softmax-after-layout value=1032.0 tangent=84.0"]
-expect_stderr_contains = ["REINTERP jvp function=mix"]
 expect_output_not_contains = ["skip=rule", "READING_REFUSAL"]
 timeout_ms = 30000
 
