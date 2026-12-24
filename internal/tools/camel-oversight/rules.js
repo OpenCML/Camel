@@ -784,7 +784,8 @@ export const RULES = [
 ]
 
 export const DEFAULT_LIMITS = {
-    devSlots: 15,
+    // A session has at most sixteen teammates, and two of them are the merge seats.
+    devSlots: 14,
     unmerged: 40,
     maxWaitHours: 12,
     maxBehind: 100,
