@@ -11,6 +11,7 @@
 #include "camel/core/type/typevar.h"
 #include "camel/utils/assert.h"
 
+#include <algorithm>
 #include <cctype>
 #include <type_traits>
 
@@ -444,14 +445,45 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
             unstated.push_back(name);
         }
     }
+    // A fixed-extent array argument states the extent it was written at, not the open array type
+    // a variable stands for: `put<key, [1, 2]>` on `Map<string, int[]>` has a value whose written
+    // type is `int[2]`, while the map's value type is `int[]`. The literal's extent enters the
+    // open array position; it must not fix the variable before the argument that states the open
+    // type is read. A variable another argument binds is therefore settled first, and the fixed
+    // array is unified once its variable already holds the open type (or, if no other argument
+    // gives the variable a type, at the end from its own type).
+    const auto defersArrayBinding = [](Type *pattern, Type *actual) {
+        if (pattern == nullptr || actual == nullptr || pattern->code() != TypeCode::TypeVar ||
+            actual->code() != TypeCode::Array) {
+            return false;
+        }
+        const auto *array = static_cast<const ArrayType *>(actual);
+        return std::any_of(
+            array->extents().begin(),
+            array->extents().end(),
+            [](const ExtentForm &extent) { return extent.isConstant(); });
+    };
     type_bindings_t bindings;
+    std::vector<std::pair<Type *, Type *>> deferred;
+    const auto bind = [&](Type *pattern, Type *actual) {
+        if (defersArrayBinding(pattern, actual)) {
+            deferred.emplace_back(pattern, actual);
+            return true;
+        }
+        return unifyTypeVars(pattern, actual, bindings);
+    };
     for (size_t i = 0; i < with.size(); ++i) {
-        if (!unifyTypeVars(funcType_->withTypeAt(i), valueTypeOf(with[i]), bindings)) {
+        if (!bind(funcType_->withTypeAt(i), valueTypeOf(with[i]))) {
             return std::nullopt;
         }
     }
     for (size_t i = 0; i < norm.size(); ++i) {
-        if (!unifyTypeVars(funcType_->normTypeAt(i), valueTypeOf(norm[i]), bindings)) {
+        if (!bind(funcType_->normTypeAt(i), valueTypeOf(norm[i]))) {
+            return std::nullopt;
+        }
+    }
+    for (const auto &[pattern, actual] : deferred) {
+        if (!unifyTypeVars(pattern, actual, bindings)) {
             return std::nullopt;
         }
     }
