@@ -143,3 +143,5 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - ①`hosted.cpp` build/appendGraph 写字节码范围进版本状态+清旧机器码与 `std::fvm` apply 三处同段→收成一个函数；②appendGraph 别线程跑时 `codeLease.reset()`/`jitEntry` 置零的同图版机器码释放安全，需说明保证或补保证 + jit=true 运行中追加图用例。不挡晋级。
 ## 2026-12-25T04:24+08:00 C-699 开卡（D-1225-51 五 2；C-686 后续）
 - 图里造流的节点交运行时辅助，图的其余部分照常编，不因一个流节点拒整幅图；判据：`stream.consumer_compiled.jit` 本案 main 能编成、拒编只剩交出流的图自身；排 C-548、C-633 之后；归 lane-rule-engine-b（C-686/687 交回后做）。C-686 done 同步改为“按现状拒编 main/count、编成 collect、描述同步”，C-687 按“内层 2+外层 3=5”计数核对后改。
+## 2026-12-25T04:38+08:00 C-693 stress 基线（0f4157，frontend-typing）：13 PASS / 17 SIGSEGV；第二条崩路
+- 20×4000 + 10×1000 轮 `-t 4 std::prl`：13 pass / 17 SIGSEGV（原 `~GraphDraft` system_error 路），且 `4000_01` 为**另一条**：`runEachRange → callBorrowedEachRange → execPlanAtVersion → execPlanOf(GCGraph) → Store::obtainValue/getValue/find/versionsOfLocked/closureVersionsLocked → GCGraphManager::programOf`（facts::Store 锁内经 GCGraphManager::programOf 摸到已释放 Graph/program）。stderr 在 `D:\Temp\c693-stress-1000_02-stderr.txt`、`D:\Temp\c693-stress-4000_01-stderr.txt`。两条都归 C-693（同一探针）；先判是否同一根（草稿图释放后 Store/GCGraphManager 仍够着），否则两处各写因分别修/归因。
