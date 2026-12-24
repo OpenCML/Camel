@@ -28,3 +28,8 @@ done = "Python 宿主可把 callable 传作函数形参（按形参资源签名�
 id = "C-1216-575"
 do = "C++ 模块导出包装（D-1224-86；没人，不排本轮）：`std/cpp/program_emitter.cpp#ProgramEmitter::emit` 的 Module 只取 roots/具名图，没有 `export func` 包装或 `std::function` 对外签名，`test/` 无 `module_file` 用例（不算 C-557 欠账）。加导出包装并加用例：C++ 宿主从模块导出带回调形参的函数并传回调。"
 done = "C++ module 导出生成可调用的对外包装；宿主传回调调用成功；有 `module_file` 用例（原为 0）；changed 对当时红表 new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-577"
+do = "C-571 页 v2 点名的同族缺口（after C-571；复用 C-571 的 `forEachTypeMember`）：`containsTypeVar`/`isGenericHere` 对命名结构体只走 `typeArgs()`、enum 只走类型实参，漏字段与变体载荷（`typevar.cpp:807-811`）；统一成员走查用一处，不在两处各写一份。"
+done = "type-var 判定经统一成员接口；enum 载荷与命名结构体字段里的类型变量被认出；两例（enum 载荷、命名结构体字段）绿；changed 对当时红表 new=0；guards/AST/traces。"
