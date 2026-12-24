@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 346,
-  "tip": "2e7bc2560ae2ac802b2a62fa2e5353aab27d8291",
+  "promotion": 348,
+  "tip": "7c0e306920a8a127f28319cc48d1a047e3d52530",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/fastvm_stats.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/backend/backend.h (fvm) and 29 more changed)",
-    "note": "1354 entries of the fast layer declare more than one back end (4601 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1354,
-    "copies": 4601,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/bytecode_semantics.h (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm) and 47 more changed)",
+    "note": "1407 entries of the fast layer declare more than one back end (4720 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1407,
+    "copies": 4720,
     "names": [
       "fvm",
       "inline_fvm",
@@ -281,6 +281,7 @@
       "test/plans/feat/modules/dpack5.plan.toml",
       "test/plans/feat/modules/dup_protocol.plan.toml",
       "test/plans/feat/modules/fold_family.plan.toml",
+      "test/plans/feat/modules/function_value_closure.plan.toml",
       "test/plans/feat/modules/fusion_group.plan.toml",
       "test/plans/feat/modules/graph.plan.toml",
       "test/plans/feat/modules/graph_edits.plan.toml",
@@ -540,30 +541,29 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 512,
-    "hash": "b275becd5af77981c207766c67b3fdc425075d86def14eccc060e94d1aa392e4"
+    "count": 513,
+    "hash": "3186862660e402074912a0cef9c5a7d3a4dd885d195765dd051efda399cd9a09"
   },
-  "jobs": 8,
-  "measured_at": "2026-12-24T12:57:14.752Z",
+  "jobs": 16,
+  "measured_at": "2026-12-24T18:50:33.182Z",
   "readings": {
-    "total": 9813,
-    "pass": 9608,
-    "fail": 115,
-    "red": 115,
+    "total": 9830,
+    "pass": 9611,
+    "fail": 130,
+    "red": 130,
     "not_run": 0,
     "skip": 85,
-    "known": 5,
+    "known": 4,
     "host": "tangshan88",
     "known_names": [
       "compositions compositions.grad_of_grad_quartic.fvm",
       "compositions compositions.grad_of_grad_quartic.nvm",
       "compositions compositions.grad_vmap_f.fvm",
-      "compositions compositions.grad_vmap_f.nvm",
-      "modules.graph view_node_count_builds"
+      "compositions compositions.grad_vmap_f.nvm"
     ]
   },
   "comparison": {
-    "against": "2026-12-24-promotion-345-reds.tsv",
+    "against": "2026-12-24-promotion-347-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -571,7 +571,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 1,
+    "vanished_reds": 2,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -579,17 +579,169 @@
     "unjudgeable_red_names": [],
     "known_by_card": [
       {
-        "case": "feat.modules.impl_body_effect_beyond_type impl_body_effect.body_within_declaration",
-        "card": "C-1216-617"
+        "case": "defun defun.effects.kept",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "defun defun.nested_signature.lowered",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "defun defun.widened_parameter.wrapped",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "lit2.graph_identity graph_identity.program",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "lit2.graph_identity graph_identity.types",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_function_value_recursion.default",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_function_value_recursion.macro",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_refuse_function",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.function_value_recursion_is_refused_by_name",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.graph_facts rewrite_inline",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.graph_read_facts graph_read_facts.pure_function_reads_graph",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.tiles gpu_scope.macro_of_a_function_the_run_chooses",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "opt.operator_records operator_records.branch_graph",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.constructions",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.conversions",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.member_reads",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "tools.program_facts program_facts.known_targets",
+        "card": "C-1216-674"
       }
     ],
     "turned_red_with_card": [
       {
-        "case": "feat.modules.impl_body_effect_beyond_type impl_body_effect.body_within_declaration",
-        "card": "C-1216-617"
+        "case": "defun defun.effects.kept",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "defun defun.nested_signature.lowered",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "defun defun.widened_parameter.wrapped",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "lit2.graph_identity graph_identity.program",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "lit2.graph_identity graph_identity.types",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_function_value_recursion.default",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_function_value_recursion.macro",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_refuse_function",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.function_value_recursion_is_refused_by_name",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.graph_facts rewrite_inline",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.graph_read_facts graph_read_facts.pure_function_reads_graph",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.tiles gpu_scope.macro_of_a_function_the_run_chooses",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "opt.operator_records operator_records.branch_graph",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.constructions",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.conversions",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.member_reads",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "tools.program_facts program_facts.known_targets",
+        "card": "C-1216-674"
       }
     ],
-    "red_names_file": "internal/reports/2026-12-24-promotion-346-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-25-promotion-348-reds.tsv"
+  },
+  "gpu": {
+    "read": true,
+    "reds": [
+      "adam_three_rounds_cuda",
+      "loop_boundaries_faults_permissions",
+      "multi_state_loop_device",
+      "nested_loop_state",
+      "private_pullback_host_observation",
+      "softmax_operators",
+      "static_loop_device"
+    ],
+    "not_run": [
+      "not run, the machine refused its resources: returned_loss_pullback: GpuScopeUnsupported",
+      "not run, the machine refused its resources: counted_while_device: GpuScopeUnsupported",
+      "not run, the machine refused its resources: async_native_submissions: CUDA_ERROR_ILLEGAL_ADDRESS",
+      "not run, the machine refused its resources: grad_expand.a_function_the_run_chooses_is_refused: GpuScopeUnsupported",
+      "not run, the machine refused its resources: resident_loop_declares_its_blocks: GpuScopeUnsupported",
+      "not run, the machine refused its resources: range_used_only_for_plan: GpuScopeUnsupported",
+      "not run, the machine refused its resources: one_sgd_update: GpuScopeUnsupported"
+    ],
+    "against": null,
+    "new_reds": null,
+    "no_longer_red": null
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -603,26 +755,90 @@
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 198
+    "seconds": 191
   },
-  "red_table": "internal/reports/2026-12-24-promotion-346-reds.tsv",
-  "red_table_rows": 115,
-  "durations_file": "internal/reports/2026-12-24-promotion-346-durations.tsv",
-  "durations_on": "record/promotion-346-2e7bc2560ae2",
-  "next_promotion_compares_against": "internal/reports/2026-12-24-promotion-346-reds.tsv",
-  "cards_read_at": "2e7bc2560ae2ac802b2a62fa2e5353aab27d8291",
+  "red_table": "internal/reports/2026-12-25-promotion-348-reds.tsv",
+  "red_table_rows": 130,
+  "durations_file": "internal/reports/2026-12-25-promotion-348-durations.tsv",
+  "durations_on": "record/promotion-348-7c0e306920a8",
+  "next_promotion_compares_against": "internal/reports/2026-12-25-promotion-348-reds.tsv",
+  "cards_read_at": "7c0e306920a8a127f28319cc48d1a047e3d52530",
   "cards_at_publish": {
-    "read_at": "2e7bc2560ae2ac802b2a62fa2e5353aab27d8291",
+    "read_at": "7c0e306920a8a127f28319cc48d1a047e3d52530",
     "known_by_card": [
       {
-        "case": "feat.modules.impl_body_effect_beyond_type impl_body_effect.body_within_declaration",
-        "card": "C-1216-617"
+        "case": "defun defun.effects.kept",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "defun defun.nested_signature.lowered",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "defun defun.widened_parameter.wrapped",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "lit2.graph_identity graph_identity.program",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "lit2.graph_identity graph_identity.types",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_function_value_recursion.default",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_function_value_recursion.macro",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff grad_refuse_function",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.function_value_recursion_is_refused_by_name",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.graph_facts rewrite_inline",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.graph_read_facts graph_read_facts.pure_function_reads_graph",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "modules.tiles gpu_scope.macro_of_a_function_the_run_chooses",
+        "card": "C-1216-672"
+      },
+      {
+        "case": "opt.operator_records operator_records.branch_graph",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.constructions",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.conversions",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "opt.operator_records operator_records.member_reads",
+        "card": "C-1216-674"
+      },
+      {
+        "case": "tools.program_facts program_facts.known_targets",
+        "card": "C-1216-674"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "0c3687ec92b894210217e8c795bef7748c660344",
-  "pushed_develop_sha": "2e7bc2560ae2ac802b2a62fa2e5353aab27d8291",
+  "develop_before": "177ab30b5a2eb15eb8ba4eaf6ddd3176fc6cdc2d",
+  "pushed_develop_sha": "7c0e306920a8a127f28319cc48d1a047e3d52530",
   "published_by": "promote.mjs start --publish, after the measurement"
 }

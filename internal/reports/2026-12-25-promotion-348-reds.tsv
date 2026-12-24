@@ -1,4 +1,4 @@
-# 120 failed in this layer; 5 taken in as known; 115 left in this table
+# 134 failed in this layer; 4 taken in as known; 130 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -9,7 +9,9 @@ consistency.entry	entry.error_json.fvm	assertion	verification exited 1
 consistency.entry	entry.error_json.jit	assertion	verification exited 1
 consistency.entry	entry.error_json.nvm	assertion	verification exited 1
 consistency.entry	entry.error_json.prl	assertion	verification exited 1
-feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	exit	expected exit 0, got exit 1
+defun	defun.effects.kept	exit	expected exit 0, got exit 1
+defun	defun.nested_signature.lowered	assertion	verification exited 1
+defun	defun.widened_parameter.wrapped	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
 gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
@@ -22,6 +24,8 @@ linear.loops	loops.discrete_loop_state	exit	expected exit 0, got exit 1
 linear.loops	loops.hof_compact_element_view.fvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
 linear.loops	loops.hof_compact_element_view.jit	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
 linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
+lit2.graph_identity	graph_identity.program	assertion	output does not contain '[PI] graph 12 holds=1 program=1 nodes=5'
+lit2.graph_identity	graph_identity.types	assertion	output does not contain '[VT] graph 12 nodes=5 static=1 static-untyped=0 typed=5'
 loop_gradient	loop_gradient.body_effect_runs_once_per_round.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.body_effect_runs_once_per_round.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
@@ -36,6 +40,9 @@ loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exi
 loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.nvm	exit	expected exit 0, got exit 1
+modules.autodiff	grad_function_value_recursion.default	assertion	verification exited 1
+modules.autodiff	grad_function_value_recursion.macro	assertion	verification exited 1
+modules.autodiff	grad_refuse_function	assertion	output does not contain 'SemanticDiag::NotDifferentiable'
 modules.autodiff	loop_grad_closure_in_body.fvm	assertion	expect_stdout_exact differs: first difference at offset 59 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\\n", got "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=0.0 scalarOut=0.0\\n"
 modules.autodiff	loop_grad_closure_in_body.jit	assertion	expect_stdout_exact differs: first difference at offset 59 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\\n", got "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=0.0 scalarOut=0.0\\n"
 modules.autodiff	loop_grad_closure_in_body.nvm	assertion	expect_stdout_exact differs: first difference at offset 59 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\\n", got "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=0.0 scalarOut=0.0\\n"
@@ -55,6 +62,7 @@ modules.autodiff	loop_grad_tuple_state	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.macro.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.runtime.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.function_value_recursion_is_refused_by_name	assertion	stderr does not contain '"function":"jvp_of_iterate"'
 modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	exit	expected exit 0, got exit 1
@@ -69,8 +77,9 @@ modules.autodiff_library_reverse	autodiff.struct_loop_state.fvm	exit	expected ex
 modules.autodiff_library_reverse	autodiff.struct_loop_state.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
-modules.graph	node_kinds_match_the_graph	assertion	verification exited 1
+modules.graph_facts	rewrite_inline	assertion	verification exited 1
 modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
+modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	assertion	verification exited 1
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
 modules.onnx	export_each_if	exit	expected exit 0, got exit 1
@@ -81,6 +90,7 @@ modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 
 modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
+modules.tiles	gpu_scope.macro_of_a_function_the_run_chooses	assertion	stderr does not contain '`#on(tiles::gpu(0))` scope 'step''
 modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_fvm	exit	expected exit 0, got exit 1
@@ -89,6 +99,10 @@ modules.tiles	loop_structure_nvm	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_prl	exit	expected exit 0, got exit 1
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
+opt.operator_records	operator_records.branch_graph	assertion	output does not contain '[OO] oper=11 answered=11 missing=0 graphs=13 ok=1'
+opt.operator_records	operator_records.constructions	assertion	output does not contain '[OO] oper=28 answered=28 missing=0 graphs=18 ok=1'
+opt.operator_records	operator_records.conversions	assertion	output does not contain '[OO] oper=10 answered=10 missing=0 graphs=11 ok=1'
+opt.operator_records	operator_records.member_reads	assertion	output does not contain '[OO] oper=22 answered=22 missing=0 graphs=17 ok=1'
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
 runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expected exit 0, got exit 1
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
@@ -97,13 +111,14 @@ runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_sche
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
+tools.program_facts	program_facts.known_targets	assertion	verification exited 1
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
 transforms	reading_refusal_is_one_cause_in_one_table	exit	expected exit 0, got exit 1
-transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'TRANSPOSE function=halve skip=state node='
-transforms	transpose_loop_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape uri=std:op/idx_arr'
-transforms	transpose_loop_escape.a_value_read_makes_it_nonlinear.nvm	assertion	output does not contain 'TRANSPOSE function=read_outer ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float'
+transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'skip=state'
+transforms	transpose_loop_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape'
+transforms	transpose_loop_escape.a_value_read_makes_it_nonlinear.nvm	assertion	output does not contain 'cause=parameter-value-not-promised'
 transforms	transpose_loop_escape.names_the_value_one_read.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.one_value_read_twice_is_one_capture.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.second_state_of_the_same_loop.nvm	exit	expected exit 0, got exit 1
