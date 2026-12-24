@@ -79,3 +79,9 @@ done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards
 id = "C-1216-601"
 do = "慢层 `compile.ref/ref.fold_takes_its_initial.prl` 在基 `9d7153d6fe` 红（PRL counts `found=0 missing=1`；读数见 history）；fvm/jit 绿；非 C-544 引入；4ee 慢层未读数。"
 done = "定因（疑 anchor 在 PRL handoff image 下 pc→node/entryPc 未对，`noteCountedCreationAt`；与 C-328 同类）并修；该条四后端 counts 对齐转绿或说明；规则 29/30 如有改列出。"
+
+[[card]]
+id = "C-1216-621"
+do = "程序根 kept 规则的第二半（D-1224-131? 先记）：即使收窄为 static-hold，真顶层绑定（let top = format(...)）的 kept 引用在退出 GC 时没有持有者/根，仍 leak（kind=1/9）。"
+done = "定源与修处（模块静态区在退出 GC 时作根，或退出前释放）；该 leak 归零；读数落 history。"
+after = ["C-1216-548"]
