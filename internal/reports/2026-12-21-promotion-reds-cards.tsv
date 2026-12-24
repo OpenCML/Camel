@@ -204,3 +204,7 @@ runtime.held_function_values	runtime.held_function_values.pool_constant_keeps_fo
 mm.graph_space	graph_space.pool_capture_cycle_count_mode	C-1216-578
 mm.graph_space	graph_space.pool_functions_in_array_count_mode	C-1216-578
 modules.graph	node_kinds_match_the_graph	C-1216-590
+compile.var	var.append_collection_allocs	C-1216-592
+compile.var	var.append_collection_allocs.copies	C-1216-592
+compile.var	var.append_in_body_copies_verdict_is_the_state	C-1216-592
+compile.var	var.loop_carry_append_copies_verdict	C-1216-592
