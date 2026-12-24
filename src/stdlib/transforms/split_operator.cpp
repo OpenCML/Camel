@@ -13,6 +13,7 @@
 
 #include "split_operator.h"
 
+#include "closure_table.h"
 #include "readings.h"
 #include "refusal_text.h"
 #include "split.h"
@@ -154,14 +155,17 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     if (forwardGraph == nullptr) {
         forwardGraph = built.forward;
     }
-    // The forward half keeps the source value's table: the names its calls use are the ones the
-    // value it was made from resolved them in.
+    // The forward half keeps the module names of the value it was made from, in the environment-
+    // table set of the program its graph was built in.
     auto *forwardFunction = ::Function::create(
         forwardProgram,
         forwardGraph,
         function->tupleType(),
         mm::autoSpace(),
-        function->envTable());
+        closureTableFor(
+            forwardProgram,
+            function,
+            "the forward split value has no module table in the program it was made in"));
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             forwardFunction->tuple()->set<slot_t>(

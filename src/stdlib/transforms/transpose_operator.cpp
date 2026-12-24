@@ -3,6 +3,7 @@
 
 #include "transpose_operator.h"
 
+#include "closure_table.h"
 #include "readings.h"
 #include "reinterp_operator.h"
 #include "transpose.h"
@@ -196,8 +197,8 @@ TransposeMemo &transposeMemoOf(Context &ctx) {
 
 /// The function value of the member `graph` of `program`, closed over `source`'s closure -- the
 /// residuals its `lin` carries. The walk's own answer and the stored one are made here, so the two
-/// cannot differ in what a call site receives. The member keeps `source`'s table: the names its
-/// calls use are the ones the source value resolved them in.
+/// cannot differ in what a call site receives. The member keeps the module names of the source
+/// value, in the environment-table set of the program that holds its graph.
 slot_t transposeMemberValue(
     ::Function *source, const camel::runtime::Program *program, camel::runtime::GCGraph *graph) {
     auto *result = ::Function::create(
@@ -205,7 +206,10 @@ slot_t transposeMemberValue(
         graph,
         source->tupleType(),
         mm::autoSpace(),
-        source->envTable());
+        closureTableFor(
+            program,
+            source,
+            "the transposed value has no module table in the program it was made in"));
     if (::Tuple *closure = source->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), source->tupleType());

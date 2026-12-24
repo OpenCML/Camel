@@ -14,6 +14,7 @@
 #include "jvp_operator.h"
 #include "camel/graph/graph_view.h"
 
+#include "closure_table.h"
 #include "jvp.h"
 #include "lift.h"
 #include "readings.h"
@@ -32,7 +33,9 @@
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typecall.h"
+#include "camel/runtime/draft_session.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/reachable.h"
 #include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 
@@ -249,14 +252,17 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // has to be one string, and is what the call site relies on, is the lifted half: the type the
     // operator says it returns and the type of the graph it hands back.
     printJvpCallReading(readings(), function->graph()->funcType(), built.graph->funcType());
-    // The lifted value keeps the table of the value it lifts: the names its calls use are the ones
-    // the lifted function resolved them in.
+    // The lifted value keeps the module names of the value it lifts, in the environment-table set
+    // of the program its graph was built in.
     auto *result = ::Function::create(
         built.program,
         built.graph,
         function->tupleType(),
         mm::autoSpace(),
-        function->envTable());
+        closureTableFor(
+            built.program,
+            function,
+            "the lifted jvp value has no module table in the program it was made in"));
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());
@@ -283,8 +289,25 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "transforms: the lift of a transpose needs the lifted function value");
     }
     const camel::runtime::GraphId from = lifted->graph()->lineage();
-    const camel::runtime::GCGraph *code =
-        camel::runtime::isValid(from) ? lifted->program()->graph(from) : nullptr;
+    camel::runtime::GCGraph *code      = nullptr;
+    if (camel::runtime::isValid(from)) {
+        // The lifted value's program holds the source graph: the lift was built over the
+        // closure of the function it lifted. A value that reaches here through another
+        // program's closure still reaches the source through its own tables, so both
+        // readings are asked before the lineage is declared missing.
+        if (const camel::runtime::Program *program = lifted->program(); program != nullptr) {
+            code = program->graph(from);
+        }
+        if (code == nullptr) {
+            for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
+                (void)home;
+                if (graph != nullptr && graph->id() == from) {
+                    code = graph;
+                    break;
+                }
+            }
+        }
+    }
     if (code == nullptr) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -312,12 +335,14 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
         capturedType = camel::core::type::TupleType::create(members);
     }
-    ::Function *original = ::Function::create(
-        lifted->program(),
-        lifted->program()->graph(from),
-        capturedType,
-        mm::autoSpace(),
-        lifted->envTable());
+    camel::runtime::GraphDraftGroup closure(ctx.shared_from_this(), lifted);
+    const camel::runtime::Program *closureProgram = closure.program();
+    const camel::runtime::EnvTable *originalTable = closureProgram->tableForGraph(code);
+    GUARD(
+        originalTable != nullptr,
+        "the lifted transpose's source graph has no module table in the program it was made in");
+    ::Function *original =
+        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), originalTable);
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
@@ -329,13 +354,8 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // forward host was registered with, which is the same family a call through `reinterp` names by
     // the type of the value it carries.
     const camel::core::RuleFamily family = ruleFamilyOfCall(nullptr, &jvpKernel);
-    const JvpGraph built                 = buildJvpGraph(
-        ctx.shared_from_this(),
-        transposed->program(),
-        transposed->graph(),
-        readings(),
-        family,
-        directions);
+    const JvpGraph built =
+        buildJvpGraph(ctx.shared_from_this(), transposed, readings(), family, directions);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }
@@ -344,7 +364,10 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         built.graph,
         lifted->tupleType(),
         mm::autoSpace(),
-        lifted->envTable());
+        closureTableFor(
+            built.program,
+            lifted,
+            "the lifted transpose result has no module table in the program it was made in"));
     for (size_t i = 0; carried != nullptr && i < carried->size(); ++i) {
         result->tuple()->set<slot_t>(i, carried->get<slot_t>(i), lifted->tupleType());
     }

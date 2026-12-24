@@ -1031,6 +1031,11 @@ VmapGraph buildVmapGraph(
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family) {
+    // The built graph's direct calls name graphs of the program the source value lives in: the
+    // group that builds it is made over that program, not over a closure copy of the value's
+    // graphs, so every direct call keeps its target in the program the value is run with. A
+    // closure copy holds only the graphs the value reaches and leaves the call target out, and
+    // the node VM refuses a direct call whose graph the program does not hold.
     return buildVmapGraph(
         context,
         function != nullptr ? function->program() : nullptr,
