@@ -311,6 +311,9 @@ async function itemsOf(git, items, now) {
     const lines = { integration: 'origin/integration', develop: 'origin/develop' }
     const hasIntegration = await git(['rev-parse', '--verify', '--quiet', lines.integration]).then(() => true, () => false)
     const source = items.gitSource(git, hasIntegration ? lines.integration : lines.develop)
+    // Where the lines hold the work there is nothing to read here: asking git about every branch of every
+    // item took most of a beat, for reminders the lines' own cards now give.
+    if (await git(['cat-file', '-e', `${source.label}:internal/work/lines/policy.toml`]).then(() => true, () => false)) return { unconfigured: true }
     const all = await items.readAll(git, source, lines, now, 30)
     return { ref: source.label, rows: all.rows, orphans: await items.orphanBranches(git, all, lines), ids: all.ids }
 }
