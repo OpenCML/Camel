@@ -2351,6 +2351,61 @@ std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc
 /// static area's holds; the definition comes after this function with the other type questions.
 bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept;
 
+/// The values the graph answers with: the reference the caller takes over when the graph returns.
+///
+/// The plan resolves the tail through the forwarding nodes (`tailValueRef`), so the value named
+/// there is the one the caller takes. A read of a field or element is not a forwarder for this
+/// fact: its own value is the answer, while the operand it read keeps its last use at the read.
+/// A tail branch answers through the arm that is taken, so every arm's result is one of these;
+/// an arm that is a read answers what the read reads, not the container the read took it from.
+/// `kept` is marked for each such value (a value the plan does not count stays unmarked: its
+/// rows are inert).
+void markTailKeptValues(
+    const GCGraph &graph, gc_node_ref_t tailValue, bool tailIsBranch,
+    const std::vector<std::vector<gc_node_ref_t>> &carried,
+    const std::vector<std::vector<gc_node_ref_t>> &incomingCarried, std::vector<uint8_t> &kept) {
+    const size_t nodeCount = graph.nodeCount();
+    if (tailValue == kInvalidNodeRef || tailValue >= nodeCount) {
+        return;
+    }
+    std::vector<gc_node_ref_t> pending{tailValue};
+    std::vector<uint8_t> walked(nodeCount, 0);
+    while (!pending.empty()) {
+        const gc_node_ref_t at = pending.back();
+        pending.pop_back();
+        if (at >= nodeCount || walked[at] != 0) {
+            continue;
+        }
+        walked[at] = 1;
+        if (readsAPartOfOperand(graph, at)) {
+            if (valueIsCounted(graph.view(), at)) {
+                kept[at] = 1;
+            }
+            continue;
+        }
+        const bool branch = at == tailValue ? tailIsBranch : graph.view().isBranchValue(at);
+        if (branch) {
+            for (const gc_node_ref_t arm : graph.view().armResultsOf(at)) {
+                const gc_node_ref_t value = valueBehindGates(graph, arm);
+                if (value != kInvalidNodeRef && value < nodeCount) {
+                    pending.push_back(value);
+                }
+            }
+            continue;
+        }
+        for (const gc_node_ref_t value : carried[at]) {
+            if (value < nodeCount) {
+                kept[value] = 1;
+            }
+        }
+        for (const gc_node_ref_t value : incomingCarried[at]) {
+            if (value < nodeCount) {
+                kept[value] = 1;
+            }
+        }
+    }
+}
+
 /// The uses of every value, and route 4's "position of the last use" column.
 ///
 /// The rule is written out in the header; what this function adds is the one thing the edges have
@@ -2529,20 +2584,16 @@ void planValueUses(
     // resolves the result through the forwarding nodes (tailValueRef), so the value named there is
     // the one whose reference the caller takes over. A read of a field or element is not a
     // forwarder for this fact: its own value is the result the caller takes, while the operand it
-    // read keeps its last use at the read.
+    // read keeps its last use at the read; a tail branch resolves the same way through the arm
+    // that is taken (`markTailKeptValues`).
     if (plan.tailValueRef != kInvalidNodeRef && plan.tailValueRef < nodeCount) {
-        if (readsAPartOfOperand(graph, plan.tailValueRef)) {
-            if (valueIsCounted(graph.view(), plan.tailValueRef)) {
-                keptByProgram[plan.tailValueRef] = 1;
-            }
-        } else {
-            for (const gc_node_ref_t value : carried[plan.tailValueRef]) {
-                keptByProgram[value] = 1;
-            }
-            for (const gc_node_ref_t value : incomingCarried[plan.tailValueRef]) {
-                keptByProgram[value] = 1;
-            }
-        }
+        markTailKeptValues(
+            graph,
+            plan.tailValueRef,
+            plan.tailValueIsBranch,
+            carried,
+            incomingCarried,
+            keptByProgram);
     }
     for (const gc_node_ref_t tailCall : plan.tailCalls) {
         if (tailCall < nodeCount) {
@@ -2889,18 +2940,24 @@ std::optional<uint32_t> loopRepeatingOver(const ExecPlan &plan, size_t produced,
 ///     answers the slot the array holds and `:enum/field` the slot the variant holds, and neither
 ///     takes a reference for it. `carried` still names what the *uses* belong to -- the array, or
 ///     the variant -- so what this adds is the holder, not a second reading of who carries what.
-///   * a counted result with a counted operand of the same type: the node may answer the very value
+///   * a counted result with a counted operand of the very same type: the node may answer the value
 ///     it was given, and the operator takes no reference for it either. `fold` is the shape -- it
 ///     answers its accumulator, so a `state::Ref` as its `initial` makes the node's value the
 ///     initial's box -- and it is the case the run-time skip was written for: without a hold here,
 ///     the hold the initial's own row gives back at the operator's position released the box while
 ///     the node's value still named it (`ref.fold_takes_its_initial` answered "the value is not a
 ///     reference"). No operator can declare this one statically: whether the fold answers its
-///     accumulator is its element function's answer, and the plan does not read that.
+///     accumulator is its element function's answer, and the plan does not read that. The type
+///     has to be the operand's own type and not only a type of its code: two tagged values, two
+///     enums of different declarations and two module types share a code, and an operator taking
+///     one and answering the other makes a value of its own (a rewrite's `F!` result with a `T?`
+///     argument is a new box), which the rule must not hold twice.
 ///
-/// Two operators of the same-type shape are not further holders, and the two declarations already
-/// say so: an operator whose result is a value it makes (`freshResult`, `:struct/copy_arr`) holds
-/// its own reference to a value of its own; and an *update* the plan copies (`set_index`,
+/// Two operators of the same-type shape are not further holders, and the declarations already say
+/// so: an operator whose result is a value it makes (`freshResult`, `:struct/copy_arr`; and
+/// `makesItsValue`, the operator that builds a value of the same type from its operands -- a string
+/// joined, an array concatenated, a variant made, a table put into) holds its own reference to a
+/// value of its own; and an *update* the plan copies (`set_index`,
 /// `append_arr`, `sort_l` -- the copying form) makes a new value with its own reference, while the
 /// two forms that reuse storage switch to the in-place form, which answers the value it was given
 /// and takes no reference for it. The copying form is the plan's answer (`storageReuseAt`), so
@@ -2939,15 +2996,24 @@ bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {
     if (body != nullptr && table.freshResult(body->uri())) {
         return false;
     }
+    // The operator that makes a value of the same type as an operand it reads -- a string
+    // concatenated or joined, an array concatenated, a variant built from its fields, a table a
+    // key is put into -- is the other answer to the same question and is declared as that with
+    // the operator (`makesItsValue`). Read as a further holder, such a node would take a second
+    // reference to the value it makes, and nothing gives it back.
+    if (body != nullptr && table.makesItsValue(body->uri())) {
+        return false;
+    }
     for (const camel::execute::ExecutionPredecessor &predecessor :
          camel::execute::executionPredecessorsOf(graph, at)) {
         if (predecessor.kind != camel::execute::ExecutionPredecessor::Kind::Data) {
             continue;
         }
         const GCNode *operand = graph.node(predecessor.node);
-        const camel::core::type::Type *operandType =
-            operand != nullptr ? operand->dataType() : nullptr;
-        if (operandType != nullptr && operandType->code() == type->code()) {
+        camel::core::type::Type *operandType = operand != nullptr ? operand->dataType() : nullptr;
+        if (operandType != nullptr &&
+            (operandType == type ||
+             (operandType->code() == type->code() && type->equals(operandType)))) {
             return true;
         }
     }
@@ -2973,6 +3039,7 @@ void planRefRows(
     const size_t count        = plan.topo.size();
     const size_t nodeCount    = graph.nodeCount();
     const auto &carried       = uses.carried;
+    const auto &further         = uses.further;
     const auto &incomingCarried = uses.incomingCarried;
     const auto &externalValue   = uses.externalValue;
     const auto &usesAt        = uses.usesAt;
@@ -3450,16 +3517,13 @@ void planRefRows(
         std::vector<uint8_t> tailKept(nodeCount, 0);
         if (plan.tailValueIsBranch && plan.tailValueRef != kInvalidNodeRef &&
             plan.tailValueRef < nodeCount) {
-            for (const gc_node_ref_t value : carried[plan.tailValueRef]) {
-                if (value < nodeCount) {
-                    tailKept[value] = 1;
-                }
-            }
-            for (const gc_node_ref_t value : incomingCarried[plan.tailValueRef]) {
-                if (value < nodeCount) {
-                    tailKept[value] = 1;
-                }
-            }
+            markTailKeptValues(
+                graph,
+                plan.tailValueRef,
+                plan.tailValueIsBranch,
+                carried,
+                incomingCarried,
+                tailKept);
         }
         const auto isStaticHold = [&](gc_node_ref_t value) {
             return uses.programRootValuesKept && valueIsCounted(graph.view(), value);
@@ -3553,6 +3617,38 @@ void planRefRows(
                     }
                     addAction(value, heldIt->second, true);
                 }
+                // Whether the chosen arm answers this value: a carrier answers what it carries and
+                // a read answers what it read, so a formal a read took its value from is not
+                // answered by the read. A value the chosen arm answers is kept where it is; every
+                // other value of the branch's arms is released at the head.
+                const auto chosenAnswers = [&](gc_node_ref_t value) {
+                    if (chosen >= armResults.size()) {
+                        return false;
+                    }
+                    const gc_node_ref_t result = armResults[chosen];
+                    if (result == value) {
+                        return true;
+                    }
+                    if (result >= nodeCount || readsAPartOfOperand(graph, result)) {
+                        return false;
+                    }
+                    for (const gc_node_ref_t calledValue : carried[result]) {
+                        if (calledValue == value) {
+                            return true;
+                        }
+                    }
+                    for (const gc_node_ref_t calledValue : incomingCarried[result]) {
+                        if (calledValue == value) {
+                            return true;
+                        }
+                    }
+                    for (const gc_node_ref_t calledValue : further[result]) {
+                        if (calledValue == value) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
                 // An arm result can be a parameter port itself: a `with` value is a port of the
                 // callee, not a value the graph makes, so it is in no carried set and has no row
                 // of its own. Its slot still holds the reference the caller handed over. On the
@@ -3573,19 +3669,7 @@ void planRefRows(
                             isStaticHold(result)) {
                             continue;
                         }
-                        bool deliveredByChosen = false;
-                        if (chosen < armResults.size()) {
-                            if (armResults[chosen] == result) {
-                                deliveredByChosen = true;
-                            }
-                            for (const gc_node_ref_t value : carried[armResults[chosen]]) {
-                                if (value == result) {
-                                    deliveredByChosen = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (deliveredByChosen) {
+                        if (chosenAnswers(result)) {
                             continue;
                         }
                         bool readOnChosenPath = false;
@@ -3677,21 +3761,7 @@ void planRefRows(
                         if (produced == ExecPlan::kNotInPlan || produced >= branch.head) {
                             return;
                         }
-                        bool deliveredByChosen = false;
-                        for (const gc_node_ref_t chosenValue : carried[armResults[chosen]]) {
-                            if (chosenValue == value) {
-                                deliveredByChosen = true;
-                                break;
-                            }
-                        }
-                        for (const gc_node_ref_t chosenValue :
-                             incomingCarried[armResults[chosen]]) {
-                            if (chosenValue == value) {
-                                deliveredByChosen = true;
-                                break;
-                            }
-                        }
-                        if (deliveredByChosen) {
+                        if (chosenAnswers(value)) {
                             return;
                         }
                         bool readAfterSelection = false;
