@@ -230,7 +230,12 @@ CastSafety CollectionType::castSafetyFrom(Type *sourceType) const {
         return CastSafety::Forbidden;
     }
     Type *elemType = static_cast<ArrayType *>(sourceType)->elemType();
-    if (sameTypeWithUnwrittenResources(sourceArrayType_->elemType(), elemType)) {
+    // An array element type the target's element type accepts fits the collection's position:
+    // an open array accepts a fixed-extent array (`[i, i * i]` enters `int[]`), so the source
+    // array of a map or set literal need not already write the open form. A scalar that does
+    // not convert into the element type is still refused by the same comparison.
+    if (sameTypeWithUnwrittenResources(sourceArrayType_->elemType(), elemType) ||
+        sourceArrayType_->elemType()->assignableFrom(elemType)) {
         return CastSafety::Safe;
     }
     // The empty literal `[]` has no element type. A variable of that type may have been

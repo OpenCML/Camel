@@ -6,6 +6,7 @@ import { createHash } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { testCaseSourceRoots } from './lib/build-info-test-sources.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 export const BASEDIR = path.dirname(path.dirname(__filename))
@@ -711,11 +712,14 @@ export function copyBuildArtifacts(config) {
 // `BUILD_INFO_ROOTS` below is exactly what the build consumes, and the one list every reader takes
 // (`internal/tools/camel-remote.ps1` reads it from here): `stdlib` is copied verbatim into
 // `out/<tag>/stdlib`, so a comment there *can* move a test, and `test/passes` holds the pass
-// modules the build compiles into `.cmo` files. Generated files (`*.cmo`, objects, libraries, DLLs) are excluded: they are products, not
-// inputs, and no build writes them into `stdlib/` any more. `docs/`, the rest of `test/` (cases are read at
-// plan time, not by the build), `scripts/`,
-// `agents/`, `editors/`, `pypi/`, `assets/`, `examples/`, `benchmarks/` and the markdown files are
-// not read by the build and are not fingerprinted.
+// modules the build compiles into `.cmo` files. The build also compiles the native check sources
+// under `test/cases/` into executables it copies into the install; those sources' directories are
+// read from the CMake source lists (`scripts/lib/build-info-test-sources.mjs`) and join the roots,
+// so the list is not a second hand-written directory. The rest of `test/cases/` is read at plan
+// time and stays out. Generated files (`*.cmo`, objects, libraries, DLLs) are excluded: they are
+// products, not inputs, and no build writes them into `stdlib/` any more. `docs/`, the rest of
+// `test/`, `scripts/`, `agents/`, `editors/`, `pypi/`, `assets/`, `examples/`, `benchmarks/` and
+// the markdown files are not read by the build and are not fingerprinted.
 export const BUILD_INFO_FILE = 'build-info.json'
 
 /** Bumped when the recorded shape changes so an old stamp is refused instead of misread. */
@@ -727,17 +731,25 @@ export const BUILD_INFO_FILE = 'build-info.json'
 export const BUILD_INFO_SCHEMA = 3
 
 /** Bumped when the fingerprint algorithm or `BUILD_INFO_ROOTS` changes. */
-export const FINGERPRINT_VERSION = 2
+//  3: the directories holding the test/cases sources CMake compiles into the install joined the roots.
+export const FINGERPRINT_VERSION = 3
+
+const BUILD_INFO_BASE_ROOTS = ['src', 'include', 'modules', 'tools', 'stdlib', 'third_party', 'cmake', 'kernel', 'parse', 'compile', 'lib', 'test/passes']
+
+function buildInfoRoots(root = BASEDIR) {
+    return [...BUILD_INFO_BASE_ROOTS, ...testCaseSourceRoots(root)]
+}
 
 /** Stamped file by tag (`latest`, `debug`, or a release mirror tag). */
-export const BUILD_INFO_ROOTS = ['src', 'include', 'modules', 'tools', 'stdlib', 'third_party', 'cmake', 'kernel', 'parse', 'compile', 'lib', 'test/passes']
+export const BUILD_INFO_ROOTS = buildInfoRoots(BASEDIR)
 
 /** Single files at the repository root that the build reads. */
 export const BUILD_INFO_ROOT_FILES = ['CMakeLists.txt', 'conanfile.txt']
 
 /** Whether a repository-relative path (forward slashes) is a build input: a root file, or under a root. */
-export function isBuildInput(file) {
-    return BUILD_INFO_ROOT_FILES.includes(file) || BUILD_INFO_ROOTS.some((root) => file.startsWith(`${root}/`))
+export function isBuildInput(file, root = BASEDIR) {
+    const roots = root === BASEDIR ? BUILD_INFO_ROOTS : buildInfoRoots(root)
+    return BUILD_INFO_ROOT_FILES.includes(file) || roots.some((entry) => file.startsWith(`${entry}/`))
 }
 
 const FINGERPRINT_SKIP_DIRS = new Set(['.git', 'node_modules', '__pycache__', 'build', 'out'])
@@ -770,7 +782,7 @@ function fingerprintFileList(root) {
             files.push(full)
         }
     }
-    for (const rel of BUILD_INFO_ROOTS) {
+    for (const rel of buildInfoRoots(root)) {
         const dir = path.join(root, rel)
         if (fs.existsSync(dir)) {
             walk(dir)
@@ -883,7 +895,7 @@ export function sourceFingerprint(root = BASEDIR) {
     }
     return {
         version: FINGERPRINT_VERSION,
-        roots: [...BUILD_INFO_ROOTS, ...BUILD_INFO_ROOT_FILES],
+        roots: [...buildInfoRoots(root), ...BUILD_INFO_ROOT_FILES],
         files: entries.length,
         hash: aggregate.digest('hex'),
         fileHashes

@@ -64,6 +64,13 @@ bool compositeEntersIn(
     const camel::core::data::data_ptr_t &data, camel::core::type::Type *type,
     const node_ptr_t &origin);
 
+/// Whether `node` is a composite literal with a computed element, lowered as the operand block of
+/// the literal (`[i, i * i]`, `{ a: f(), b: 2 }`) whose last child is the literal's DATA. It is
+/// still a written literal: its own type is not a value a name carries, so a position that expects
+/// another type may give it that type, and a template variable other arguments fix is not bound
+/// from it. A constant literal is the DATA node itself and is not this form.
+bool computedCompositeLiteral(const node_ptr_t &node);
+
 /// Whether the literal node `node` enters the position `expected` the way the graph builder's
 /// `literalDataInType` decides: false when the literal keeps its own type there (its own type is
 /// assignable to the position) or the position takes no type it can enter; true when the position

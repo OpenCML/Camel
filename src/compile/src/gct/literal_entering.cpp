@@ -314,6 +314,30 @@ bool elementEntersIn(
 
 } // namespace
 
+bool computedCompositeLiteral(const node_ptr_t &node) {
+    if (node == nullptr || node->type() != NodeKind::EXEC || !node->operands()) {
+        return false;
+    }
+    // The operand block of a literal ends in the literal's DATA; a block that ends in another
+    // value (a computed scalar, a call) is not a literal and keeps its own type.
+    node_ptr_t value = node;
+    while (value != nullptr && value->type() == NodeKind::EXEC && value->operands()) {
+        if (value->empty()) {
+            return false;
+        }
+        value = value->back();
+    }
+    if (value == nullptr || value->type() != NodeKind::DATA || value->data() == nullptr ||
+        value->data()->type() == nullptr || !isComposite(value->data()->type()->code())) {
+        return false;
+    }
+    const auto composite = tt::as_shared<CompositeData>(value->data());
+    if (composite == nullptr || composite->resolved()) {
+        return false; // a constant literal is the DATA node itself, not an operand block
+    }
+    return Tree::of(value)->literalElementsOf(value->data()) != nullptr;
+}
+
 bool literalEntersPosition(const node_ptr_t &node, Type *expected) {
     if (node == nullptr || node->type() != NodeKind::DATA || expected == nullptr) {
         return false;
