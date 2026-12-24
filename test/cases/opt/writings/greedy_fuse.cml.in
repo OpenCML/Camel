@@ -46,7 +46,7 @@ func fuseFrom(ms: Node[], i: int) => void {
 
 /// The greedy fusion of one program: every graph's multiplications paired in `nodes` order.
 export func fuse::<F>(p: F) => F! {
-    return edit d = p {
+    return edit d from p {
         graphs(d)->foreach<func (g: Graph) => void {
             fuseFrom(nodes_before_edits(g)->filter<isMul>, 0)
         }>
