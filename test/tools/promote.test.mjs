@@ -297,6 +297,18 @@ if (fs.existsSync(file + '.stay')) process.exit(0)
 execFileSync('git', ['-C', worktree, 'push', '--quiet', '--force', bare, sha + ':refs/heads/develop'], { stdio: 'ignore' })
 `,
 )
+// The compile with debug information: it answers the scenario's `compileExit`, or the number in the
+// file beside the scenario when there is one, so a second compile can answer differently from the first.
+write(
+    path.join(stubs, 'compile.mjs'),
+    `import fs from 'node:fs'
+const [tree, file] = process.argv.slice(2)
+const scenario = JSON.parse(fs.readFileSync(file, 'utf8'))
+fs.appendFileSync(file + '.compiled', tree + '\\n')
+console.log('[camel-remote] run name: the-compile-run')
+process.exit(fs.existsSync(file + '.exit') ? Number(fs.readFileSync(file + '.exit', 'utf8')) : scenario.compileExit ?? 0)
+`,
+)
 write(
     path.join(stubs, 'cleanup.mjs'),
     `import fs from 'node:fs'
@@ -367,6 +379,7 @@ function scenario(overrides) {
         '--layer', `node ${q(path.join(stubs, 'layer.mjs'))} "{worktree}" ${q(path.join(dir, 'scenario.json'))} --tier fast`,
         '--tree-maker', `node ${q(path.join(stubs, 'treemaker.mjs'))} "{repo}" "{tree}" {sha} ${q(path.join(dir, 'scenario.json'))} {hooks}`,
         '--cleanup', `node ${q(path.join(stubs, 'cleanup.mjs'))} ${q(path.join(dir, 'cleanup.log'))}`,
+        '--compile-command', `node ${q(path.join(stubs, 'compile.mjs'))} "{tree}" ${q(path.join(dir, 'scenario.json'))}`,
         '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))} ${q(originRemote)}`,
         '--list-cases-command', `node ${q(path.join(stubs, 'listcases.mjs'))} ${q(path.join(dir, 'scenario.json'))}`,
         '--no-fetch',
@@ -597,7 +610,7 @@ if (want('worker')) {
     const { job } = await until(s, ended)
     const made = fs.existsSync(s.file('trees.jsonl')) ? fs.readFileSync(s.file('trees.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : []
     check('a layer that needs the settings file in its tree runs, because the tree-maker wrote it', job.phase === 'done' && job.verdict === 'no new red', `${job.phase} ${job.verdict} ${job.error ?? ''}`)
-    check('the measuring tree is made without hooks and the publish tree with them, both at the tip', made.length === 2 && made[0].hooks.join() === '-NoHusky' && made[1].hooks.length === 0 && made.every((m) => m.sha === tip), JSON.stringify(made))
+    check('the measuring and compile trees are made without hooks and the publish tree with them, all at the tip', made.length === 3 && made.slice(0, 2).every((m) => m.hooks.join() === '-NoHusky') && made[2].hooks.length === 0 && made.every((m) => m.sha === tip), JSON.stringify(made))
 }
 {
     const s = scenario({ treeFails: "the local settings file has no 'sshHost'" })
@@ -1645,6 +1658,28 @@ if (want('publish')) {
 }
 
 }
+// ---- the compile with debug information: develop moves only when the measured commit has one
+if (want('compile')) {
+    const s = scenario({ compileExit: 1, progress: [{ plan: 'p', plan_path: 'test/plans/p.plan.toml', cases: ['ok'], ms: 10 }] })
+    promote('start', s.args, ['--publish'])
+    const { job } = await until(s, ended)
+    check(
+        'a commit that does not compile with debug information keeps its reading and is not published',
+        job.phase === 'done' && job.verdict === 'no new red' && job.compile?.exit === 1 && !job.published && /debug information exited 1/.test(job.publishError?.message ?? '') && !fs.existsSync(s.file('published.json')),
+        JSON.stringify({ phase: job.phase, verdict: job.verdict, compile: job.compile, publishError: job.publishError, error: job.error }),
+    )
+    check("the reading is still the layer's own run, not the compile's", job.layer?.run === '20261129_000000_1_test' && job.phases?.measure && fs.readFileSync(path.join(s.state, 'promotion', job.id, 'compile.log'), 'utf8').includes('the-compile-run'), JSON.stringify(job.layer))
+    const compiledIn = fs.readFileSync(s.file('scenario.json.compiled'), 'utf8').trim().split('\n')
+    check('it is compiled once, in a tree that is not the measuring one', compiledIn.length === 1 && path.basename(compiledIn[0]) === 'tree-debug-info', compiledIn.join(' '))
+    const publishJob = () => promote('publish', ['--repo', repo, '--state-dir', s.state, '--job', job.id])
+    const still = publishJob()
+    check('a later publish compiles again and refuses while it fails', still.code === 2 && /debug information exited 1/.test(still.err) && !fs.existsSync(s.file('published.json')), `${still.code} ${still.err}`)
+    fs.writeFileSync(s.file('scenario.json.exit'), '0')
+    const later = publishJob()
+    const after = status(s)
+    check('and publishes once it compiles, with the compile in the job', later.code === 0 && after.published?.sha === tip && after.compile?.exit === 0, `${later.code} ${later.err} ${JSON.stringify(after.compile)}`)
+}
+
 // ---- 12. the layer template: the switches it leaves out are inherited, the ones it names win
 // A `--layer` template that writes only part of the switches has two wrong answers: run against
 // `camel-remote`'s own default build (`RelWithDebInfo`) with a header that names no build, the reading

@@ -25,9 +25,13 @@
 const STALE_MARKER = '__CAMEL_REMOTE_STALE_BINARY__'
 const STALE_LINE = /-NoBuild refused/
 
-/** The command that runs the step on the host. `noBuild` is the difference between the two asks. */
-export function hostGenerateCommand({ tool, seat, noBuild }) {
-    const build = noBuild ? ' -NoBuild' : ''
+/**
+ * The command that runs the step on the host. `noBuild` is the difference between the two asks, and
+ * `buildConfig` is the configuration the batch built: a step that left it out would build the tool's
+ * default instead, a second compile of the same sources.
+ */
+export function hostGenerateCommand({ tool, seat, noBuild, buildConfig = 'release' }) {
+    const build = `${noBuild ? ' -NoBuild' : ''} -Build ${buildConfig}`
     // `-Jobs 4` stays: this step runs generators on the host, not a build and not the plan layer, so
     // it belongs to neither slot class whose width `-Reserved` now names -- keep the one width it had.
     return `pwsh -NoProfile -File "${tool}" -Path "${seat}"${build} -Generate -Jobs 4 -Reserved`
@@ -45,10 +49,10 @@ export function staleInstallRefusal(text) {
  * `say` is where the reason for the second ask goes. Returns the last result, so a failure other than
  * the guard's is the caller's to report exactly as before.
  */
-export function hostGenerateWithFallback({ noBuild, tool, seat, run, say = () => {} }) {
-    const first = run(hostGenerateCommand({ tool, seat, noBuild }))
+export function hostGenerateWithFallback({ noBuild, tool, seat, buildConfig, run, say = () => {} }) {
+    const first = run(hostGenerateCommand({ tool, seat, noBuild, buildConfig }))
     if (!noBuild || first.status === 0) return { done: first, built: false }
     if (!staleInstallRefusal(`${first.stdout ?? ''}${first.stderr ?? ''}`)) return { done: first, built: false }
     say('the install here was not built from the sources this run sent (the -NoBuild guard refused it); building it once and regenerating with that build')
-    return { done: run(hostGenerateCommand({ tool, seat, noBuild: false })), built: true }
+    return { done: run(hostGenerateCommand({ tool, seat, noBuild: false, buildConfig })), built: true }
 }

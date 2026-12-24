@@ -26,6 +26,13 @@
  * more (or passed once alone), and only `hung` is a red; one the host read no CPU for is
  * `unmeasured` -- neither red nor green -- and the record says so rather than choosing.
  *
+ * Beside the reading the promotion compiles the same commit once more, with debug information
+ * (`RelWithDebInfo`), in a tree of its own: the lanes, the merge batches and the layer all build
+ * Release, which compiles the diagnostic counts out, so nothing before this point has compiled them.
+ * It starts when the layer has built and begins its plans, so the two compiles do not wait for one
+ * slot. `develop` moves only when it exits 0; a commit that does not compile, and a compile that gave
+ * no answer (the host went away), are both not published, and `publish --job` compiles again.
+ *
  * The caller never holds a foreground wait. `start` takes the one promotion lock, writes a job
  * directory, launches a detached worker and returns; `status` reads the directory (and finds a
  * dead or wedged worker, ends what it left behind and releases the lock); `cancel` ends the
@@ -67,6 +74,8 @@
  *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json; a command that
  *                           names another tier (`fast,slow`, `slow`, `all`) needs --approved-by
  *   --approved-by <id>      the owner's dispatch id for a promotion that reads a layer beyond fast
+ *   --compile-command <c>   compiles {tree} (a checkout of {sha}) with debug information; exit 0 is what lets
+ *                           develop move (default: camel-remote.ps1 -Build profile, with no plan)
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
@@ -163,6 +172,12 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 // Release does not run the same way.
 const DEFAULT_LAYER =
     'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Reserved -Kind promote -Build release -FetchFile summary.json -FromThisRun'
+// The compile with debug information. `-Kind merge`, not `promote`: what a promotion run builds is kept
+// under the measured revision, and that place is the Release install's.
+const DEFAULT_COMPILE =
+    'pwsh -NoProfile -File "{tree}/internal/tools/camel-remote.ps1" -Path "{tree}" -Reserved -Kind merge -Build profile'
+// Its own file: the layer's run, host and plan count are read out of the worker log by what a run prints.
+const COMPILE_LOG = 'compile.log'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
@@ -300,7 +315,7 @@ function parseArgs(argv) {
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'list-cases-command', 'approved-by', 'unread',
-        'reread-command', 'rerun-alone-command', 'promotion',
+        'reread-command', 'rerun-alone-command', 'promotion', 'compile-command',
     ])
     const bare = new Set(['publish', 'no-fetch', 'json', ALLOW_STALE_TOOL_FLAG.slice(2)])
     for (let i = 0; i < argv.length; i += 1) {
@@ -582,16 +597,52 @@ async function makeTree({ config, children, dir, repo, tree, sha, hooks, what })
     }
 }
 
+/** Whether a compile with debug information (`compileWithDebugInfo`) lets develop move; a job made without one asks for none. */
+function compileRefusal(config, compile) {
+    if (!config.compile || compile?.exit === 0) return null
+    if (!compile) return 'the measured commit was not compiled with debug information'
+    const how = compile.error ? `gave no answer: ${compile.error}` : `exited ${compile.exit ?? `by signal ${compile.signal}`}`
+    return `the compile of the measured commit with debug information ${how}`
+}
+
+/**
+ * Compiles `tip` with debug information in a tree of its own and writes the answer into the job. It
+ * never throws: a compile that could not be made is an answer too (`error`), and `compileRefusal`
+ * reads it.
+ */
+async function compileWithDebugInfo({ config, children, dir, repo, tree, tip }) {
+    const started = Date.now()
+    let answer
+    try {
+        if (!fs.existsSync(path.join(tree, '.git'))) {
+            await makeTree({ config, children, dir, repo, tree, sha: tip, hooks: false, what: 'compile' })
+        }
+        git(tree, ['checkout', '--quiet', '--detach', '--force', tip])
+        git(tree, ['clean', '-fdq'])
+        const run = await children.run(fill(config.compile, { tree, sha: tip, repo }), { label: 'compile', cwd: tree, limitSeconds: config.layerTimeout, logName: COMPILE_LOG })
+        answer = run.error ? { exit: null, error: run.error.message } : { exit: run.code, ...(run.signal ? { signal: run.signal } : {}) }
+    } catch (error) {
+        answer = { exit: null, error: error.message }
+    }
+    const compile = { config: 'RelWithDebInfo', ...answer, seconds: Math.round((Date.now() - started) / 1000) }
+    updateJob(dir, { compile }, { force: true })
+    appendLog(dir, `[compile] ${compileRefusal(config, compile) ?? 'the measured commit compiles with debug information'} (${compile.seconds} s, ${path.join(dir, COMPILE_LOG)})`)
+    return compile
+}
+
 // ---------------------------------------------------------------- liveness, reaping, cleanup
 
 /** Runs the job's remote cleanup command, bounded, and logs what it said. */
 function cleanupRemote(dir, job) {
     const command = job.config?.cleanup
     if (!command) return
-    const line = fill(command, { worktree: job.paths.tree })
-    appendLog(dir, `[cleanup] ${line}`)
-    const run = runLimitedSync(line, { timeoutMs: (job.config?.shortTimeout ?? 600) * 1000, stdio: 'ignore' })
-    appendLog(dir, `[cleanup] ${run.timedOut ? `ended after its limit of ${job.config?.shortTimeout ?? 600} s` : `exit ${run.code}`}`)
+    const compiled = job.paths.compileTree && fs.existsSync(job.paths.compileTree) ? [job.paths.compileTree] : []
+    for (const worktree of [job.paths.tree, ...compiled]) {
+        const line = fill(command, { worktree })
+        appendLog(dir, `[cleanup] ${line}`)
+        const run = runLimitedSync(line, { timeoutMs: (job.config?.shortTimeout ?? 600) * 1000, stdio: 'ignore' })
+        appendLog(dir, `[cleanup] ${run.timedOut ? `ended after its limit of ${job.config?.shortTimeout ?? 600} s` : `exit ${run.code}`}`)
+    }
 }
 
 /**
@@ -835,6 +886,7 @@ function doStart(flags) {
         // layer command gets. Without it a timeout is judged by its CPU share alone and the record
         // says no re-run was made -- the promotion does not know how to start a case by itself.
         rerunAlone: flags['rerun-alone-command'] || null,
+            compile: flags['compile-command'] || DEFAULT_COMPILE,
             cleanup: flags.cleanup === undefined ? DEFAULT_CLEANUP : flags.cleanup,
             publishCommand: flags['publish-command'] || DEFAULT_PUBLISH,
             publishWorktree: flags['publish-worktree'] || null,
@@ -862,7 +914,7 @@ function doStart(flags) {
             worker: null,
             children: [],
             config,
-            paths: { root, dir, tree: path.join(root, 'tree') },
+            paths: { root, dir, tree: path.join(root, 'tree'), compileTree: path.join(root, 'tree-debug-info') },
         })
         const pid = startDetached([SCRIPT, 'run', '--job', id, '--state-dir', path.dirname(root)], {
             logFile: path.join(dir, 'worker.log'),
@@ -924,6 +976,7 @@ function doStatus(flags, positional) {
             say(`backends: ${job.backends.read} -- ${job.backends.why}${names ? `; back ends:${names}` : ''}`)
             if (job.backends.note) say(`  ${job.backends.note}`)
         }
+        if (job.compile) say(`debug-information compile: exit ${job.compile.exit ?? 'none'}${job.compile.error ? ` (${job.compile.error})` : ''}, ${job.compile.seconds} s`)
         for (const red of job.newReds || []) say(`  new red: ${red}`)
         for (const crash of job.newCrashes || []) say(`  new crash: ${crash}`)
         if ((job.turnedRedWithCard || []).length) {
@@ -1581,9 +1634,15 @@ async function runWorker(flags) {
     // leaves the plan it had reached on disk beside the phase, and the log's last case line says which
     // case of it was running.
     let planNow = ''
+    let compiling = null
+    const startCompile = () => {
+        if (config.compile) compiling ??= compileWithDebugInfo({ config, children, dir, repo, tree: paths.compileTree, tip })
+        return compiling
+    }
     const readingPlan = (line) => {
         const found = /\[PLAN\]\s+(\S+?):/.exec(line)
         if (!found || found[1] === planNow) return
+        startCompile()
         planNow = found[1]
         updateJob(dir, { plan: planNow, plan_started_at: new Date().toISOString() })
         appendLog(dir, `[plan] ${planNow}`)
@@ -2321,7 +2380,10 @@ async function runWorker(flags) {
         // trade -- publish with the reds recorded -- is made by reading them first: a card in the table
         // says which case a work item owns, and that is what lets the red through.
         const unanswered = newReds
-        const willPublish = config.publish && newReds.length === 0 && newCrashes.length === 0
+        const compile = await startCompile()
+        const notCompiled = compileRefusal(config, compile)
+        const wouldPublish = config.publish && newReds.length === 0 && newCrashes.length === 0
+        const willPublish = wouldPublish && !notCompiled
         for (const key of newCrashes) appendLog(dir, `[new-crash] ${display(key)}`)
         for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
         const developBefore = willPublish ? remoteDevelop(config, repo) : null
@@ -2453,6 +2515,7 @@ async function runWorker(flags) {
             ...(renamedCases.length ? { renamed_cases: renamedCases } : {}),
             ...(leftLayer.length ? { left_this_layer_cases: leftLayer } : {}),
             ...(declaredRemoved.length ? { declared_removed_cases: declaredRemoved } : {}),
+            ...(compile ? { compile } : {}),
             red_table: `${config.reports}/${redsName}`,
             red_table_rows: red.size,
             // The path inside the record branch, and the branch that carries it: the times are not in
@@ -2505,7 +2568,8 @@ async function runWorker(flags) {
         for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (nothing before promotion ${previous.n} measured it by name)`)
 
         // ---- publish
-        let publishFailure = null
+        // Ends like a publish that failed: the reading stands, and `publish --job` takes it from here.
+        let publishFailure = wouldPublish && notCompiled ? new Error(notCompiled) : null
         if (willPublish) {
             setPhase('publish')
             try {
@@ -2877,8 +2941,17 @@ async function publishLater(flags) {
     const early = readJob(dir)
     if (!measurementComplete(early)) refuse(`it is not finished (phase ${early.phase}${early.ended ? `: the worker was ended by ${early.ended.signal} in phase ${early.ended.phase}` : ''})`)
 
+    const busy = (holder) => fail(3, `a promotion is running (${holder?.jobId ?? 'its lock is being taken'}): node scripts/promote.mjs status ${holder?.jobId ?? ''}`.trim())
+    // Compiled before the lock is taken, because it takes as long as a build: the lock is for the push.
+    if (!early.published && (early.newCrashes || []).length === 0 && compileRefusal(early.config, early.compile)) {
+        const holder = lockOwner(lockDir)
+        if (holder && holderAlive(root)(holder)) busy(holder)
+        say(`compiling ${early.tip.slice(0, 12)} with debug information before it is published`)
+        await compileWithDebugInfo({ config: early.config, children: new Children(dir), dir, repo: early.config.repo, tree: early.paths.compileTree, tip: early.tip })
+    }
+
     const got = acquireLock(lockDir, { jobId: id, pid: process.pid, start: startTimeOf(process.pid) }, holderAlive(root))
-    if (!got.ok) fail(3, `a promotion is running (${got.holder?.jobId ?? 'its lock is being taken'}): node scripts/promote.mjs status ${got.holder?.jobId ?? ''}`.trim())
+    if (!got.ok) busy(got.holder)
 
     let outcome = null
     let recordFile = null
@@ -3000,6 +3073,7 @@ async function publishLater(flags) {
             : cardsError ? cardsError
             : (job.newCrashes || []).length > 0 ? `it found ${job.newCrashes.length} new crash(es), which no card answers for: ${job.newCrashes.join(', ')}`
             : unaccepted.length > 0 ? `it found ${unaccepted.length} new red(s), and no card on the integration tip it would build on owns ${unaccepted.join(', ')}`
+            : compileRefusal(config, job.compile) ? compileRefusal(config, job.compile)
             : previous.error ? previous.error
             : previous.n > 0 && layerChange(previous, record.tier).refusal ? layerChange(previous, record.tier).refusal
             : notFastForward(config, repo, developBefore, tip)
@@ -3010,7 +3084,7 @@ async function publishLater(flags) {
             const names = job.files.map((file) => path.basename(file))
             fs.writeFileSync(
                 recordPath,
-                JSON.stringify({ ...record, ...publishRecordFields({ config, tip, developBefore, cardsReadAt, cardJudgement: publishCardJudgement, publishedBy: 'promote.mjs publish, after the measurement' }) }, null, 2) + '\n',
+                JSON.stringify({ ...record, ...(job.compile ? { compile: job.compile } : {}), ...publishRecordFields({ config, tip, developBefore, cardsReadAt, cardJudgement: publishCardJudgement, publishedBy: 'promote.mjs publish, after the measurement' }) }, null, 2) + '\n',
             )
             const children = new Children(dir)
             const values = { worktree: job.paths.tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }

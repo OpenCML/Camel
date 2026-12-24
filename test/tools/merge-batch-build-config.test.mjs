@@ -2,13 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * `scripts/merge-batch.mjs`: the configuration the merge builds is named, and it is the profile one.
+ * `scripts/merge-batch.mjs`: the configuration the merge builds is named, and it is Release.
  *
- * The decision this pins: the merge gate builds `RelWithDebInfo` by default. The diagnostic counts
- * are compiled out of Release (`if constexpr` / `NDEBUG`), so a gate that only ever built Release
- * read every "two readings" promise about diagnostics in its refusal branch alone -- the accepting
- * branch was never compiled, let alone run. The gate therefore builds `npm run profile` by default,
- * and a caller that wants the faster Release build says `--build-config release`.
+ * The decision this pins: the merge gate builds what the lanes and the promotion build, so the host
+ * compiles one set of objects for the three of them. The code Release compiles out is compiled by the
+ * promotion, before `develop` moves. A caller that wants it earlier says `--build-config profile`.
  *
  * The test does not build anything: `-Build` is an argument of the *command* the tool runs, so the
  * thing to pin is the command. A stub `pwsh` earlier on PATH records the argv the tool hands it,
@@ -98,26 +96,26 @@ function run(extra) {
 
 const byDefault = run([])
 check(
-    'the default build is the profile configuration: the command handed to camel-remote names -Build profile',
-    /-Build\s+profile\b/.test(byDefault.argv),
+    'the default build is Release: the command handed to camel-remote names -Build release',
+    /-Build\s+release\b/.test(byDefault.argv),
     byDefault.argv || `(no argv recorded; output: ${byDefault.out.split('\n').slice(0, 12).join('\n')})`,
 )
 check(
     'and the log says which configuration it is, in the configuration name and the command name it maps to',
-    byDefault.out.includes('merge-batch: the build configuration is RelWithDebInfo (profile)'),
+    byDefault.out.includes('merge-batch: the build configuration is Release (release)'),
     byDefault.out.split('\n').slice(0, 6).join('\n'),
 )
 
-const asRelease = run(['--build-config', 'release'])
+const asProfile = run(['--build-config', 'profile'])
 check(
-    '--build-config release switches the same command back to Release',
-    /-Build\s+release\b/.test(asRelease.argv),
-    asRelease.argv || asRelease.out.split('\n').slice(0, 12).join('\n'),
+    '--build-config profile switches the same command to the profile configuration',
+    /-Build\s+profile\b/.test(asProfile.argv),
+    asProfile.argv || asProfile.out.split('\n').slice(0, 12).join('\n'),
 )
 check(
     'and the log says so, rather than leaving it to the build time',
-    asRelease.out.includes('merge-batch: the build configuration is Release (release)'),
-    asRelease.out.split('\n').slice(0, 6).join('\n'),
+    asProfile.out.includes('merge-batch: the build configuration is RelWithDebInfo (profile)'),
+    asProfile.out.split('\n').slice(0, 6).join('\n'),
 )
 
 const bad = run(['--build-config', 'debug'])
