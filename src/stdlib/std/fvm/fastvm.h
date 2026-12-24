@@ -858,6 +858,12 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Opens one consumption of a region recipe's producer: the activity holds the frame the
     /// rounds run in and the pc they are at, so a pull goes on from where the last one stopped.
     std::unique_ptr<camel::core::exec::StreamActivity> openRegion(const ::Stream &recipe);
+    /// One piece of stream work a worker runs with this pass and its region opener installed, so a
+    /// producer's next rounds resume on the worker's own interpreter, not on the one that opened
+    /// its activity. The work is a function and a context, not a `std::function`, so a prefetch
+    /// mark adds no allocation to the element path.
+    using StreamWork = void (*)(void *);
+    void runStreamWork(StreamWork work, void *context);
     /// The same loop compiled a second time with the hooks of the execution observer
     /// (inspectvm.cpp): what a program runs on while an observer is installed.
     CallResult callBorrowedInspected(size_t pc, ctx::Frame *rootFrame);

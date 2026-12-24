@@ -38,6 +38,44 @@
 using camel::runtime::GCGraph;
 
 namespace {
+thread_local GcRegion *currentHostedRegion = nullptr;
+} // namespace
+
+GcRegion *BytecodeHandoff::currentRegion() noexcept { return currentHostedRegion; }
+
+void BytecodeHandoff::setCurrentRegion(GcRegion *region) noexcept { currentHostedRegion = region; }
+
+BytecodeHandoff::RegionScope::RegionScope(GcRegion &region) : previous_(currentRegion()) {
+    setCurrentRegion(&region);
+}
+
+BytecodeHandoff::RegionScope::~RegionScope() { setCurrentRegion(previous_); }
+
+namespace {
+
+/// Installs the run's producer-segment runtime on a worker for the duration of one chain or one
+/// repetition range; the worker restores whatever its thread had before.
+struct StreamThreadScope {
+    camel::execute::ProducerActivityWrapper previousWrapper;
+    camel::execute::ResidentStreamPrefetcher *previousPrefetcher;
+
+    StreamThreadScope(
+        camel::execute::ProducerActivityWrapper wrapper,
+        camel::execute::ResidentStreamPrefetcher *prefetcher)
+        : previousWrapper(camel::execute::producerActivityWrapper()),
+          previousPrefetcher(camel::execute::residentStreamPrefetcher()) {
+        if (wrapper != nullptr) {
+            camel::execute::setProducerActivityWrapper(wrapper);
+        }
+        if (prefetcher != nullptr) {
+            camel::execute::setResidentStreamPrefetcher(prefetcher);
+        }
+    }
+    ~StreamThreadScope() {
+        camel::execute::setProducerActivityWrapper(previousWrapper);
+        camel::execute::setResidentStreamPrefetcher(previousPrefetcher);
+    }
+};
 
 inline auto chainDataIndexOf(const GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef) {
     const auto *node = graph ? graph->node(nodeRef) : nullptr;
@@ -174,6 +212,8 @@ void BytecodeHandoff::runChain(ChainTask &task) {
     Interpreter &interpreter = interpreterOfThisThread(/*opensRun=*/false);
     GcRegion region;
     region.enter();
+    RegionScope currentRegionScope(region);
+    StreamThreadScope streamThread(streamWrapper_, streamPrefetcher_);
     ChainScope scope(*this, region, /*workerEntry=*/true, task.frame, task.chain);
     FastVmChainScope chains(scope.hook());
     EachScope eachScope(*this, region, &scope);
@@ -187,6 +227,19 @@ void BytecodeHandoff::runChain(ChainTask &task) {
     } catch (...) {
         task.error = std::current_exception();
     }
+}
+
+void BytecodeHandoff::runStreamWork(StreamWork work, void *context, uint32_t faultDepth) {
+    Interpreter &interpreter = interpreterOfThisThread(/*opensRun=*/false);
+    GcRegion region;
+    region.enter();
+    RegionScope currentRegionScope(region);
+    const FastVmSafepointScope safepoints({&pollSafepoint, &region});
+    const camel::core::error::DescribedFaultScope describedFaults;
+    // A fault boundary open on the consumer's thread is open here too: the producer's next rounds
+    // run in the consuming activation's fault domain, as the consumer's own pulls would.
+    const camel::core::error::InheritedFaultIsolation isolation(faultDepth);
+    interpreter.vm.runStreamWork(work, context);
 }
 
 void BytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain) {
@@ -662,6 +715,8 @@ void BytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
     EachInheritedProgram program(region.thread(), run.parentProgram);
     EachInheritedRound inRound(region.thread(), true);
     region.enter();
+    RegionScope currentRegionScope(region);
+    StreamThreadScope streamThread(streamWrapper_, streamPrefetcher_);
     const auto publishFault = [&] {
         range.faultAt = static_cast<size_t>(range.begin);
         size_t before = run.faultRound.load(std::memory_order_relaxed);
