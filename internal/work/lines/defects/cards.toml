@@ -24,11 +24,6 @@ do = "标准库 53 单位只有 std、hash 写得进缓存；36 个写拒 bodies
 done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的修，probe_batch 定是否坏例；changed new=0；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-616"
-do = "346 新红 10 条改期望/用例（D-1224-127 一、130 一）：defun 6 条按实印 pure；unitcache sha 按 body v9；compile.tagged 改用例仍测隐式可空被拒；tiles×2 先做对照（纯回调 vs println 回调两实例、标签不同）成立后期望改 time::timed<int, f32[...]>；规则 29 逐条原/新/依据。"
-done = "10 条全绿；对照读数；-Changed [NEW]=0；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"
-
-[[card]]
 id = "C-1216-617"
 do = "按 D-1224-133 二（A）：defunctionalize 第(1)步只从根图沿调用与函数值引用可走到的图收集函数值与变体；Program::reachableFrom 会跟 ruleGraphs，不能直接用——给同一遍历加是否跟随规则引用的参数；走不到的图若直引签名会改写的函数也收进（到不动点）；:820/:1031/:1395/:1584 逐处说明；不改 jvp 忽略 PICK 臂。"
 done = "C-509 目标与 346 新红转绿；真捕获 float 的闭包流进 use 的核对（jvp 报无切向量则另开卡）；[NEW]=0；guards/AST/traces；规则29 单列。"
