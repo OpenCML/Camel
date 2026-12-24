@@ -51,7 +51,7 @@ camel --version | camel --help
 | 回收器与内存 | `--gc 键=值,...`、`--spaces 键=值,...`、`--gc-stress 键=值,...`、`--gc-check ...`、`--coll 键=值,...` |
 | 执行的资源上限 | `--max-recursion-depth N`、`--native-stack-guard on\|off` |
 | 设备与线程 | `--devices cpu\|序号,...`、`--tensor-isa native\|generic`、`-t`/`--threads N` |
-| 模块 | `-I`/`--include <目录>`、`-L`/`--stdlib <目录>`、`--no-cache`、`--cache-dir <目录>`（[modules.cn.md](modules.cn.md) 第 6 节） |
+| 模块 | `-I`/`--include <目录>`、`-L`/`--stdlib <目录>`、`--no-cache`、`--cache-dir <目录>`、`--cache-root-only`（[modules.cn.md](modules.cn.md) 第 6 节） |
 | 检查 | `--commit-check tiered\|all` |
 | 观察流水线 | `--dump-after-each-pass <目录>` |
 

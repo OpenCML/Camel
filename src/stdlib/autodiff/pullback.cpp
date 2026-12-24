@@ -82,7 +82,6 @@ using camel::core::error::throwRuntimeFault;
 using camel::core::rtdata::fromSlot;
 using camel::core::rtdata::toSlot;
 using camel::core::sem::ResourceSignature;
-using camel::core::sem::ResultAlias;
 using rt::gc_node_ref_t;
 using rt::GCGraph;
 using rt::kInvalidNodeRef;
@@ -5824,16 +5823,14 @@ gradientSignature(FunctionType *function, bool withValue, bool hasAux) {
     // own type -- `modules/transforms/jvp.cpp#liftSignature` carries the clause for the same
     // reason, and two transforms answering this question differently is the defect, not a choice.
     //
-    // `result` is `Fresh` rather than a copy: the gradient is the number or tensor
-    // `differentiationRefusal` allowed the first `with` parameter to have, so it aliases no
-    // resource the caller owns. A signature that names a capture is not carried: those are the
-    // *transformed* function's capture positions and this type names none, so `Generic` (the honest
-    // "says nothing") is what it keeps.
+    // Where the gradient's result comes from and whether it allocates are facts of the gradient's
+    // graph, not of this type, so the carried signature has only the clause's resource accesses. A
+    // signature that names a capture is not carried: those are the *transformed* function's
+    // capture positions and this type names none, so `Generic` (the honest "says nothing") is what
+    // it keeps.
     const ResourceSignature &clause = function->resources();
     if (clause.mode == ResourceSignature::Mode::Concrete && clause.captures.empty()) {
         ResourceSignature carried = clause;
-        carried.result            = ResultAlias{.kind = ResultAlias::Kind::Fresh};
-        carried.allocates.reset();
         signature.functionType = signature.functionType->withResources(carried);
     }
     return signature;

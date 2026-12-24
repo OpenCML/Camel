@@ -791,6 +791,18 @@ expect_stdout_exact = "stream-drain\nc 0\nc 3\nc 5\nc 6\n6\narray-drain\nc 0\nc 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
+name = "stream.while_effects_prl_threads"
+desc = "The condition's effect order on `std::prl` at `-t 16` while the pure producer segment may run ahead: the condition still prints the state it is asked with, four asks for three elements and one for an empty stream, and the parallel bytes are the node VM's."
+kind = "behavior"
+case = "../../../cases/compile/stream/while_effects.cml"
+args = ["-t", "16", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "stream-drain\nc 0\nc 3\nc 5\nc 6\n6\narray-drain\nc 0\nc 1\nc 3\nc 6\n6\nstream-empty\nc 0\n0\narray-empty\nc 0\n0\ndone\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+[[tests]]
 name = "stream.pull_order"
 desc = "The order of a round is the array`s: `c` is judged first and the step function is called only where it holds. The producer prints on every round it runs, so the reading counts rounds: a condition that accepts ten rounds reads ten elements and not eleven, and the plain `for` reads one per element and stops where the stream ends."
 kind = "behavior"
@@ -800,6 +812,18 @@ expect_exit = 0
 expect_stdout_exact = "ten\nread 10\nread 9\nread 8\nread 7\nread 6\nread 5\nread 4\nread 3\nread 2\nread 1\n10\ntwo\nread 3\nread 2\n2\ntotal\nread 3\nread 2\nread 1\n6\ndone\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+[[tests]]
+name = "stream.pull_order_prl_threads"
+desc = "The same effect order on `std::prl` at `-t 16`: the producer prints on every round and is not freely arrangeable, so no prefetch mark may run it ahead of the consumer's pull; the parallel back end prints the node VM's bytes, in order."
+kind = "behavior"
+case = "../../../cases/compile/stream/pull_order.cml"
+args = ["-t", "16", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "ten\nread 10\nread 9\nread 8\nread 7\nread 6\nread 5\nread 4\nread 3\nread 2\nread 1\n10\ntwo\nread 3\nread 2\n2\ntotal\nread 3\nread 2\nread 1\n6\ndone\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
 [[tests]]
 name = "stream.consumed_twice"
 desc = "A stream is a value, so consuming it twice runs it twice: the two `for`s each sum one run of `count(3)` and each gives 6, so the second run begins at the first element again. Neither place is refused -- a value consumed twice is two runs of it, not one buffer two places read."
@@ -892,6 +916,18 @@ expect_exit = 0
 expect_stdout_exact = "3\n2\n1\n6\n3\n2\n1\n6\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+[[tests]]
+name = "stream.fanout_effects_prl_threads"
+desc = "Two consumptions of an effectful generator on `std::prl` at `-t 16`: each run prints 3, 2 and 1 as its consumer pulls, with no prefetch mark running the generator ahead, so the two `for`s print the node VM's bytes in the same order."
+kind = "behavior"
+case = "../../../cases/compile/stream/fanout_effects.cml"
+args = ["-t", "16", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n6\n3\n2\n1\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
 
 [[tests]]
 name = "stream.arm_error_keeps_its_diagnosis"
@@ -1247,6 +1283,19 @@ expect_stdout_exact = "[0, 1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+[[tests]]
+name = "stream.take_terminates_prl_threads"
+desc = "`take` over a producer segment with no end on `std::prl` at `-t 16`: the prefetched batch on a worker must stop at the closed segment and the program must still end, printing the same three elements as the node VM."
+kind = "behavior"
+case = "../../../cases/compile/stream/take_terminates.cml"
+args = ["-t", "16", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
 
 [[tests]]
 name = "stream.chunks_shapes"
@@ -1626,7 +1675,7 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const loop = matches(/^RESOURCES node main (\d+) LOOP: read ambient fs; result unknown; external$/)
 assert(loop.length === 1, `expected one loop consumer in main reading fs, got ${loop.map((m) => m[0]).join(' | ')}`)
-const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; external$/)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; result unknown; external$/)
 assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
 assert(
     lines.includes(`RESOURCES order main ${touch[0][1]} ${loop[0][1]} resource ordered by control`),
@@ -1716,7 +1765,7 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const each = matches(/^RESOURCES node main (\d+) EACH: read ambient fs; external$/)
 assert(each.length === 1, `expected one each consumer in main reading fs, got ${each.map((m) => m[0]).join(' | ')}`)
-const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; external$/)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; result unknown; external$/)
 assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
 assert(
     lines.includes(`RESOURCES order main ${touch[0][1]} ${each[0][1]} resource ordered by control`),

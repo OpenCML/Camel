@@ -3,23 +3,196 @@
 
 #include "resident_stream.h"
 
+#include "handoff.h"
+
+#include "camel/core/error/runtime.h"
+#include "camel/runtime/exec_plan.h"
+#include "camel/runtime/graph.h"
+
+#include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace camel::execute {
 
 namespace {
 
+bool producerMayRunFirst(const ::Stream &recipe) {
+    const camel::runtime::Program *program = recipe.program();
+    if (program == nullptr) {
+        return false;
+    }
+    const auto *graph = program->graph(recipe.graphId());
+    if (graph == nullptr) {
+        return false;
+    }
+    const auto heldPlan = graph->execPlan();
+    if (!heldPlan || recipe.construct() >= heldPlan->loops.size()) {
+        return false;
+    }
+    return heldPlan->loops[recipe.construct()].producerMayRunFirst;
+}
+
 std::unique_ptr<camel::core::exec::StreamActivity>
-wrapProducer(const ::Stream &, std::unique_ptr<camel::core::exec::StreamActivity> activity) {
-    return std::make_unique<ResidentStreamActivity>(std::move(activity));
+wrapProducer(const ::Stream &recipe, std::unique_ptr<camel::core::exec::StreamActivity> activity) {
+    auto segment = std::make_shared<ResidentStreamSegment>(
+        std::move(activity),
+        recipe.elemType(),
+        producerMayRunFirst(recipe),
+        residentStreamPrefetcher());
+    return std::make_unique<ResidentStreamActivity>(std::move(segment));
+}
+
+void runSegmentBatch(void *raw) { static_cast<ResidentStreamSegment *>(raw)->produceBatch(); }
+
+/// Gives a worker the same producer-segment wrapper and prefetcher the run's thread has, so a
+/// stream a prefetched producer opens is a segment of the same run as well.
+struct WorkerThreadScope {
+    ProducerActivityWrapper previousWrapper;
+    ResidentStreamPrefetcher *previousPrefetcher;
+
+    explicit WorkerThreadScope(ResidentStreamScope *scope)
+        : previousWrapper(producerActivityWrapper()),
+          previousPrefetcher(residentStreamPrefetcher()) {
+        setProducerActivityWrapper(&wrapProducer);
+        setResidentStreamPrefetcher(scope);
+    }
+    ~WorkerThreadScope() {
+        setProducerActivityWrapper(previousWrapper);
+        setResidentStreamPrefetcher(previousPrefetcher);
+    }
+};
+
+/// Waits for a prefetch group outside the consumer's collector region, as a chain join does: the
+/// consumer may be stopped by a collection while it waits, and the tokens it helps run under their
+/// own regions. The region is entered again on every exit.
+void joinWithRegionLeft(BytecodeHandoff *handoff, WorkPool *pool, WorkPool::JoinGroup &group) {
+    GcRegion *region = handoff != nullptr ? BytecodeHandoff::currentRegion() : nullptr;
+    if (region != nullptr) {
+        region->leave();
+    }
+    struct Enter {
+        GcRegion *region;
+        ~Enter() {
+            if (region != nullptr) {
+                region->enter();
+            }
+        }
+    } enter{region};
+    pool->join(group, /*helpOwn=*/false);
 }
 
 } // namespace
 
-ResidentStreamScope::ResidentStreamScope() : previous_(producerActivityWrapper()) {
+struct ResidentStreamScope::PrefetchJob {
+    ResidentStreamScope *scope = nullptr;
+    std::shared_ptr<ResidentStreamSegment> segment;
+    camel::execute::WorkPool::JoinGroup group;
+    std::atomic<bool> finished{false};
+    uint32_t faultDepth = 0;
+};
+
+ResidentStreamScope::ResidentStreamScope()
+    : previous_(producerActivityWrapper()), previousPrefetcher_(residentStreamPrefetcher()) {
     setProducerActivityWrapper(&wrapProducer);
+    setResidentStreamPrefetcher(this);
 }
 
-ResidentStreamScope::~ResidentStreamScope() { setProducerActivityWrapper(previous_); }
+ResidentStreamScope::~ResidentStreamScope() {
+    setProducerActivityWrapper(previous_);
+    setResidentStreamPrefetcher(previousPrefetcher_);
+    std::lock_guard<std::mutex> lock(jobsMutex_);
+    jobs_.clear();
+}
+
+void ResidentStreamScope::attach(BytecodeHandoff *handoff, WorkPool *pool) {
+    handoff_ = handoff;
+    pool_    = pool;
+    if (handoff_ != nullptr) {
+        handoff_->setStreamThreadRuntime(&wrapProducer, this);
+    }
+}
+
+bool ResidentStreamScope::available() const { return handoff_ != nullptr && pool_ != nullptr; }
+
+void ResidentStreamScope::runJob(void *raw) {
+    auto *job = static_cast<PrefetchJob *>(raw);
+    job->scope->runPrefetch(*job);
+    job->finished.store(true, std::memory_order_release);
+}
+
+void ResidentStreamScope::runPrefetch(PrefetchJob &job) {
+    WorkerThreadScope threadScope(this);
+    try {
+        handoff_->runStreamWork(&runSegmentBatch, job.segment.get(), job.faultDepth);
+    } catch (...) {
+        job.segment->fail(std::current_exception());
+    }
+}
+
+void ResidentStreamScope::schedule(const std::shared_ptr<ResidentStreamSegment> &segment) {
+    if (!available() || segment == nullptr) {
+        return;
+    }
+    // A finished batch leaves its job in the active list until its join group is complete; the
+    // next request for the same segment retires it first, so a stream that keeps prefetching has
+    // at most one job in the list and no finished job is destroyed while the pool still owns its
+    // group.
+    std::shared_ptr<PrefetchJob> previous;
+    {
+        std::lock_guard<std::mutex> lock(jobsMutex_);
+        for (const std::shared_ptr<PrefetchJob> &candidate : jobs_) {
+            if (candidate->segment == segment) {
+                previous = candidate;
+                break;
+            }
+        }
+    }
+    if (previous != nullptr) {
+        if (!previous->finished.load(std::memory_order_acquire)) {
+            return;
+        }
+        joinWithRegionLeft(handoff_, pool_, previous->group);
+        std::lock_guard<std::mutex> lock(jobsMutex_);
+        jobs_.erase(std::remove(jobs_.begin(), jobs_.end(), previous), jobs_.end());
+    }
+    if (!segment->beginPrefetch()) {
+        return;
+    }
+    auto job        = std::make_shared<PrefetchJob>();
+    job->scope      = this;
+    job->segment    = segment;
+    job->faultDepth = camel::core::error::faultIsolationDepth();
+
+    WorkToken token;
+    token.payload = job.get();
+    token.run     = &ResidentStreamScope::runJob;
+    std::lock_guard<std::mutex> lock(jobsMutex_);
+    jobs_.push_back(job);
+    pool_->push(token, job->group);
+}
+
+void ResidentStreamScope::waitForBatch(const std::shared_ptr<ResidentStreamSegment> &segment) {
+    std::shared_ptr<PrefetchJob> job;
+    {
+        std::lock_guard<std::mutex> lock(jobsMutex_);
+        for (const std::shared_ptr<PrefetchJob> &candidate : jobs_) {
+            if (candidate->segment == segment) {
+                job = candidate;
+                break;
+            }
+        }
+    }
+    if (!job || pool_ == nullptr) {
+        return;
+    }
+    // The consumer helps other queues while it waits, but never runs its own prefetch token: the
+    // token runs on the producer's own thread (an idle worker), not nested inside the consumer's
+    // pull on the same interpreter pass. `helpOwn = false` is the pool's fanout_all reading. The
+    // wait is outside the collector region, so a collection can stop this thread while it waits.
+    joinWithRegionLeft(handoff_, pool_, job->group);
+    std::lock_guard<std::mutex> lock(jobsMutex_);
+    jobs_.erase(std::remove(jobs_.begin(), jobs_.end(), job), jobs_.end());
+}
 
 } // namespace camel::execute

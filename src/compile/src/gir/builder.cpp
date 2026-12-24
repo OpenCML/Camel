@@ -2181,8 +2181,6 @@ void Builder::buildFuncBody(
             // it fell to an ordered loop.
             camel::core::sem::ResourceSignature bottom;
             bottom.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
-            bottom.result =
-                camel::core::sem::ResultAlias{.kind = camel::core::sem::ResultAlias::Kind::Unknown};
             if (graph->funcType()->resources().onlySet) {
                 bottom.onlySet       = true;
                 bottom.onlySelectors = graph->funcType()->resources().onlySelectors;

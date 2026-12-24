@@ -103,7 +103,7 @@ FunctionType *unaryInt() {
 }
 
 /// A function type that publishes `uses h` (or `pure`) while its body says nothing: the call's
-/// footprint must come from the type (design effects plan 2.3).
+/// accesses must come from the type (design effects plan 2.3).
 FunctionType *typedUnaryInt(bool usesParameter, bool isVar = false) {
     FunctionTypeFactory factory;
     factory.addNormArg("h", Type::Int64(), isVar);

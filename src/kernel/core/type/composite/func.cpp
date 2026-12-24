@@ -217,8 +217,9 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     // signature is: two signatures that differ there are not the same signature.
     key.push_back(parts.withCompileTimeIndices.size());
     key.insert(key.end(), parts.withCompileTimeIndices.begin(), parts.withCompileTimeIndices.end());
-    // The resources are part of what a signature promises: two types that differ only there are
-    // not the same type (design effects plan 2.2).
+    // The promised resources are part of what a signature says: two types that differ only there
+    // are not the same type (design effects plan 2.2). Where the result comes from and whether it
+    // allocates are facts of the graph, not of the type, so they have no place in this key.
     key.push_back(static_cast<uintptr_t>(parts.resources.mode));
     key.push_back(parts.resources.params.size());
     for (const auto &use : parts.resources.params) {
@@ -243,13 +244,6 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     key.push_back(parts.resources.anyOf.size());
     for (sem::ResourceClass cls : parts.resources.anyOf) {
         key.push_back(static_cast<uintptr_t>(cls));
-    }
-    key.push_back(static_cast<uintptr_t>(parts.resources.result.kind));
-    key.push_back(parts.resources.result.operand);
-    key.push_back(parts.resources.allocates ? 1 : 0);
-    if (parts.resources.allocates) {
-        key.push_back(static_cast<uintptr_t>(parts.resources.allocates->cls));
-        key.push_back(internSymbol(parts.resources.allocates->name));
     }
     key.push_back(parts.resources.external ? 1 : 0);
     key.push_back(parts.resources.spelling ? 1 : 0);
