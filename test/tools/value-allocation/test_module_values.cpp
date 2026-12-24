@@ -244,7 +244,8 @@ TEST(ValueAllocationModules, GraphHandleCarriesSiteAndReleases) {
     const auto site       = std::source_location::current();
     const auto graph      = camel::runtime::GraphId{1};
     graphmod::Handle *handle = graphmod::Handle::createAt(
-        site, graphmod::HandleKind::Graph, nullptr, graph, 0, nullptr, mm::autoSpace());
+        site, graphmod::HandleKind::Graph, nullptr, nullptr, graph, 0, nullptr,
+        mm::autoSpace());
     ASSERT_NE(handle, nullptr);
     expectSite("graph Handle", handle, site);
     EXPECT_EQ(handle->kind(), graphmod::HandleKind::Graph);
@@ -310,7 +311,7 @@ TEST(ValueAllocationModules, DefaultEntriesRecordCallerSite) {
     releaseValue(oldStream);
 
     graphmod::Handle *oldHandle = graphmod::Handle::create(
-        graphmod::HandleKind::Graph, nullptr, camel::runtime::GraphId{1}, 0, nullptr,
+        graphmod::HandleKind::Graph, nullptr, nullptr, camel::runtime::GraphId{1}, 0, nullptr,
         mm::autoSpace());
     ASSERT_NE(oldHandle, nullptr);
     expectCallerSite("old graph Handle", oldHandle);

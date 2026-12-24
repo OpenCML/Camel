@@ -2650,6 +2650,20 @@ bool checkPassBoundary(
     return passBoundaryViolation(ctx, spec, after, collectEffects(ctx->factsStore(), before), true);
 }
 
+bool checkPassBoundary(
+    const context_ptr_t &ctx, const std::string &spec, const Function &before,
+    const Function &after) {
+    // The selected boundary check reads the closure of each function value, so a value that lives
+    // in another program than the running one is checked on its own graph and tables.
+    camel::runtime::ProgramHold beforeClosure(*ctx, ctx->reserveProgram());
+    beforeClosure->holdClosureOf(before);
+    beforeClosure->setContext(ctx->handle());
+    camel::runtime::ProgramHold afterClosure(*ctx, ctx->reserveProgram());
+    afterClosure->holdClosureOf(after);
+    afterClosure->setContext(ctx->handle());
+    return checkPassBoundary(ctx, spec, *beforeClosure, *afterClosure);
+}
+
 void setRunPassTarget(const std::string &name) { runPassTargetOverride() = name; }
 
 std::string runPassTarget() {
