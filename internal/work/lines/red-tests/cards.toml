@@ -57,3 +57,8 @@ done = "6 条各判已红或新；四条循环同根；adam 归 C-640；仅超�
 id = "C-1216-679"
 do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各成一段（今天体内节点全 inside_loop 被排除、没做；含 last_arr 无 lowering 的 C-643/C-649 族）。C-638 例改计次 loop 形后这条仍缺。"
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-718"
+do = "GPU 层 351 读数 loop_boundaries_faults_permissions 红（gpu/tiles.plan.toml:863，loop_checks.py，四后端的 LOOP 边界与权限检查）；与 C-641 同墙还是另一因，查因修。"
+done = "该例绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
