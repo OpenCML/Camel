@@ -42,3 +42,13 @@ done = "76 处清零或逐处归因并明确豁免；默认 LSan 下 ASan 组不
 id = "C-1216-595"
 do = "快层九千用例每条重编 prelude 与库（run-tests.mjs:4667 空缓存目录；安装不预生成）：安装用新编译器把标准库各单位缓存写源旁、随留存/取回走；--cache-dir 定写入与先查，未中读源旁只读；键照核不符重编；冷缓存用例走 --no-cache，不改期望。--time-phases 冷热 CPU、hit/miss、读不回原因、逐条耗时改前后（343=7017s）。"
 done = "安装后空程序各单位全命中；开/不开缓存输出一致；changed 当时红表 new=0；快层逐条耗时改前/改后各一份（343=7017s）；读不回单位逐个写原因；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-596"
+do = "快层每条用例重编 prelude 与 entry：prelude 不在单位缓存路径（parse 7.2 + gct 15.6 + declare 10.1 ≈33 ms/例，空程序 36.5 ms 的 90%），entry 不缓存；单位 gir 可省只有 opt≈30ms/229、rules≈5/150，快层 7017 s 大头在别处。定 prelude/entry 编译缓存或写明不缓存。"
+done = "先量后定：给出 prelude/entry 缓存方案与失效键，或写明不缓存及理由；快层逐条耗时改前/改后各一份；changed new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-597"
+do = "标准库 53 单位只有 std、hash 写得出读得回：36 个写拒「bodies' signatures and effects cannot be recorded」、5 个写拒「object constant in the static area…」、graph 的 enum 无稳定描述、7 个 rules 单位读侧拒、1 个 import 错；逐类定格式缺口还是设计边界。"
+done = "51 单位逐个写原因与归类（格式缺口/设计边界/坏例）；能补的补、属于边界的写明；changed new=0；guards/AST/traces。"
