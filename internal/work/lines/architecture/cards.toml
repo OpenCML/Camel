@@ -7,8 +7,3 @@ done = "三对重复收成一份、草稿与冻结图各留薄适配；C-1216-55
 id = "C-1216-572"
 do = "C-569 后两段：删编译 walk 只留一份。先补四类视图输入：owner 按名/Bind/函数值→图解析、live inferred/open、capture/模块变量身份、revision/facts 缓存；段二删 reachOfFunc 等 4–9，段三删 footprintOf/settleInferredResources/buildCallGraph 与 R3 桥。"
 done = "四类输入经 GraphView 可读；段二/段三段各一枝、旧路真删；草稿与冻结图同视图同读数；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
-id = "C-1216-691"
-do = "同读数：runtime.cost_probes_profile 两条 commit_counts_*：probe 退 1，stderr `jit::compile` 拒 “some values of it have several writings”；all 276/276、tiered asked 24。查 jit::compile 前提。"
-done = "两例 profile 下 PASS（或按规则 29 写明期望依据）；-Changed NEW=0；guards/AST/traces。"
