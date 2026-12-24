@@ -1490,14 +1490,13 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             paramUse.index = param->index;
             const bool handle = sem::isHandleType(param->type);
             // `var` in a clause says the call writes the resource; without it the call reads the
-            // resource and nothing else (design principles 3.3). A handle names a box: a write
-            // through it replaces the box's content and reads none of it, so that write is a
-            // write. An external resource's write may read what is there before it (a rewrite or
-            // an append), so a `var` on one stays the wider read-modify-write; an operator whose
-            // record states the narrower access is read through that record.
-            paramUse.mode =
-                use.write ? (handle ? sem::AccessMode::Write : sem::AccessMode::ReadModifyWrite)
-                          : sem::AccessMode::Read;
+            // resource and nothing else (design principles 3.3). The clause is the caller's
+            // contract, not a promise that the write reads nothing: a body may read a handle
+            // before it writes it, and an external resource's write may read what is there before
+            // it (a rewrite or an append), so a handle and an external resource are both
+            // read-modify-write when the clause writes them. Only an operator whose own record
+            // states the narrower access is read through that record.
+            paramUse.mode = use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read;
             if (handle) {
                 paramUse.cls  = sem::ResourceClass::Handle;
                 paramUse.name = sem::handleResourceName(param->type);
