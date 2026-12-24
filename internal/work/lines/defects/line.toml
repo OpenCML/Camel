@@ -1,6 +1,6 @@
-title = "缺陷"
+﻿title = "缺陷"
 kind  = "defect"
 seats = 2
 done  = ["没有挡住发布或合并的缺陷"]
-next  = "C-1216-478 持着原子段时不能停"
+next  = "C-1216-595 标准库缓存：快层每条用例重编 prelude 与库（D-1224-100 一，排第一）"
 pause = ""
