@@ -288,23 +288,23 @@ A `sync` written before a block (including the postfix form on a function body, 
 
 ### 3.10 Loops
 
-- **The `LOOP` node is introduced.** Most modern computation-graph standards have such a node, and interoperating with them needs it. The condition and the body are two control regions in the same graph, sharing one frame with the surrounding computation, with no separate capture table; `for … while` is a third form of the same node; with several states the body returns a tuple, and the value of `LOOP` is also this tuple.
-- **A loop is an expression with state.** The state is written in the loop header, the value of the body is the next round's state, and the value of the whole loop is the final state. No statement form is added for "a `var` outside the loop as the state". The state in the loop header may be omitted (the author, 2026-11-28): to iterate only for effect, write `loop for x in xs do println(x)`, whose value is `void`.
-- **The loop header is written in the `do` form**: the state is declared once, several states are separated by commas, and the value of the loop is the tuple they form; what follows `do` is one expression, and `{` is read as after `then` (`{ x: 1 }` is a struct, `{ 5 }` is a block).
+- **The `LOOP` node is introduced.** Most modern computation-graph standards have such a node, and interoperating with them needs it. The condition and the body are two control regions in the same graph, sharing one frame with the surrounding computation, with no separate capture table; `for … while` is a third form of the same node; with several states the body returns a tuple, and the final state of `LOOP` is also this tuple.
+- **A loop is an expression with state.** The state is written in the loop header, the value of the body is the next round's state, and the value of the whole loop is the sequence of the states after each round, in round order: `n` rounds give `n` items, and the initial state is not one of them. For the final state use the library function `fold`, or take `->last` of the sequence. No statement form is added for "a `var` outside the loop as the state". The state in the loop header may be omitted: to iterate only for effect, write `loop for x in xs do println(x)`, whose value is `void`.
+- **The loop header is written in the `do` form**: the state is declared once, several states are separated by commas, and the value of each round is the tuple they form; what follows `do` is one expression, and `{` is read as after `then` (`{ x: 1 }` is a struct, `{ 5 }` is a block).
 
   <!-- camel-snippet: fragment: the loop forms; xs, n and ds are the surrounding example's values -->
 
   ```camel
-  let total    = loop acc = 0 for x in xs do acc + x * x
-  let (i, acc) = loop i = 1, acc = 0 while i <= n do (i + 1, acc + i)
+  let total    = (loop acc = 0 for x in xs do acc + x * x)->last
+  let (i, acc) = (loop i = 1, acc = 0 while i <= n do (i + 1, acc + i))->last
   let p        = loop p = { x: 0 } for d in ds do { x: p.x + d }
-  let found    = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit
+  let found    = (loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit)->last
   ```
 
 - **No `break` and `continue`.** Finishing early is written as a continue condition in the loop header (like `found` above).
 - A loop header must have `for` or `while`; `for … while` tests the condition first in each round and then takes the next element; `for` walks an array (along its first dimension: when the rank is 1 the element is `T`, when higher it is a sub-array of one rank less; for an array of unknown rank `T[...]` each round hands over a `T[...]`; a scalar cannot be walked and that is a compile-time error), a string (by code point, each element the one-character string `s[i]` gives) or a map (in ascending key order, each element a key/value pair); a stream can also be written directly in `for` (`for x in s`, one pull per round, ending when the stream ends), which is one more reading of the existing `LOOP` node and introduces no new node kind, driver or loop form ([language reference 7.3.2](language/07_statements.md)); the type of the state is the type of the initial value, array shapes are not widened automatically, and a type annotation is written when needed.
-- **A loop can collect per-round outputs**: besides its final state, a `LOOP` node can have outputs that produce one value per round, collected by round into an array (the scan outputs of ONNX `Loop`). This is a graph-level capability with no source syntax; its first user is automatic differentiation (9.9).
-- **Collecting a value per round in source needs no new syntax**: keep an array in the loop state and append each round (`losses->append(l)`; `+` on numeric arrays is elementwise addition, not concatenation); the guaranteed in-place update at count 1 (10.5) avoids copying; the compiler recognises "append one value per round to a state array" as the graph-level collected output, which autodiff and export use as scan outputs.
+- **A loop can collect per-round outputs**: besides its final state, a `LOOP` node can have outputs that produce one value per round, collected by round into an array (the scan outputs of ONNX `Loop`). In source, the value of the loop is one of these outputs, and it is not produced when nothing reads it (3.1); automatic differentiation uses them as well (9.9).
+- **Collecting a value other than the state needs no new syntax**: keep an array in the loop state and append each round (`losses->append(l)`; `+` on numeric arrays is elementwise addition, not concatenation); the guaranteed in-place update at count 1 (10.5) avoids copying; the compiler recognises "append one value per round to a state array" as the graph-level collected output, which autodiff and export use as scan outputs.
 
 ---
 
