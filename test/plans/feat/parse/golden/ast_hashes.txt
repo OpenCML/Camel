@@ -3714,7 +3714,7 @@ e0b83ebff964287c ok test/cases/format/wrap_wide_rule.cml
 cd9073b70f05ba82 ok test/cases/format/tags/tag_below_doc_comment.cml
 ff5eebbe5a0f7b7e ok test/cases/gpu/nofallback/branch.cml
 c78720697017cc47 ok test/cases/gpu/nofallback/cpu_escape.cml
-46d27b6aba97f197 ok test/cases/gpu/nofallback/grad_dynamic.cml
+03528101411c4886 ok test/cases/gpu/nofallback/grad_dynamic.cml
 ffdba05bdd5121c7 ok test/cases/gpu/nofallback/grad_expand.cml
 167fae2b49737e30 ok test/cases/gpu/nofallback/grad_expand_plain.cml
 924a8d9106d94b6a ok test/cases/gpu/nofallback/host.cml
