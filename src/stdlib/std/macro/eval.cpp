@@ -1580,6 +1580,13 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             }
         }
     }
+    // A frame that holds a fault has no return value to read: the node that would have written the
+    // returned slot failed, and the activation's fault path turns that fault into a boundary's
+    // failed value or hands it on. Reading the slot anyway reads a value nothing produced; the node
+    // VM ends its walk under the same rule.
+    if (camel::execute::frameHasFaults(*frame)) {
+        return NullSlot;
+    }
     return camel::execute::readRuntimeGraphReturn(runtimeGraph, frame);
 }
 
