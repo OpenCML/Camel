@@ -65,3 +65,4 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ## 2026-12-25T04:05+08:00 C-698 开卡（349 新红 node_kinds_match_the_graph，疑因 C-672）
 - 349（pin 6aa7d37a3f）唯一新红 `modules.graph node_kinds_match_the_graph`：kind 名 `prelude::map<int, int, (item: T) => U pure>` → `prelude::map<int, int, pure>`；疑因 C-672 `fc231e12586`（`isResourceBinding` 并 Function、typeText 对 Function 绑定只拼 clause）；对 base 确认后改码或按规则 29 改期望（写规范行）；lane-nvm-residual 先做，350 前交。
+## 2026-12-25T04:26+08:00 关卡 C-1216-674（41a217b9d8）：13 target 13/13; plan 618/580/37/1; graph_facts rerun 15/15; compile/rulesets 95/0; smoke 30/0; guards/traces green; rule 29: two graph_facts expectation updates, basis same as rewrite_inline; rule 30 three places

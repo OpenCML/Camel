@@ -30,11 +30,6 @@ do = "130c 新红，C-566 枝（1224-24 落点 3939b8f01d）回退：compile.rul
 done = "17 条转绿或逐条归因；基上对照（回退 C-566 3 笔同 case）证明；-Changed [NEW]=0；guards/AST/traces；规则 29 单列。"
 
 [[card]]
-id = "C-1216-674"
-do = "C-557 余红 13 条（autodiff 3、autodiff_library_reverse 1、graph_facts 1、graph_read_facts 1、graph_identity 2、operator_records 4、program_facts 1；逐行见卡表；gpu_scope 归 C-672）：逐条判实例名/诊断符合设计则按规则 29 改期望，不符则修码。"
-done = "13 条逐条归因写明（改期望或修码）；对 347 新红=0；规则 29 每条列原则依据；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-675"
 do = "C-567 重开（f8d243283e 已 revert）：闭包程序由（图版本，环境表）唯一确定，同一对只做一次、随图版本一起活一起死，运行期不另留清单；不许只加一层缓存。"
 done = "同一函数值调用 1 万次，做出的 Program 与编译次数都不随次数涨；mm.graph_space 整份计划含 slow 绿且三上限未动；读数对 348 基 new=0；guards/AST/traces；规则 29/30。"

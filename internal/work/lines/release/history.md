@@ -62,3 +62,7 @@
 - 二、**test slot 0 空着是设计**：只给合并位与晋级用；普通车道只排 1、2，不算有槽没派；负载已超核数，再放开只会更慢。
 - 三、seat-1 撤 `53676` 正确；撤完仍不走，43240 可自行结束 retain 那一个子进程（只这一个），脚本打印“没能留存”后继续。
 - 四、`57380` 的登记行不见了，DM 在查压缩规则，不手改。
+## 2026-12-25T04:31+08:00 1224-37 落点（41a217b9d8）：C-674 关，红表 13 行删；fsh-dev 8aef037b72 合入
+- `41a217b9d8` = `Merge the batch built at 5bd13fa1e1e3: lane/C-1216-674-function-value-refusals`；C-674（`22c264f71e`）已入尖并关（--commit 41a217b9d8）：13 target 13/13；plan 618/580/37/1；graph_facts rerun 15/15；compile/rulesets 95/0；smoke 30/0；guards/traces 绿；规则 29 两处 graph_facts 期望更新（依据同 rewrite_inline）；规则 30 三处。`internal/reports/2026-12-25-promotion-reds-cards.tsv` 删 C-674 13 行（余 C-682×2、C-685×1）。
+- `8aef037b72` = `Merge fsh-dev into integration`（父 0917afec + `1d116db063`）：**install 锁修复（1d116db063）与 `-CancelRun`（782d49d43a）均已在尖**（已核 merge-base rc=0）。seat-2 仍补 host-slots self-test（12 项；有红发 DM）。
+- 350：只等 C-698；C-674 已赶上（可一起进 350 基线）。
