@@ -139,3 +139,5 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 
 ## 2026-12-25T03:42+08:00 C-461 结论（D-1225-46 三）：不并 C-518
 - graph-fuse 核：C-518 只动 GC/引用计数（gen.cpp/base.h/release.cpp/program.cpp + ref 测试），与 C-461 的 t2 CPU 工作池无依赖、无补丁要求它；**不并进 C-518**。C-461 旧尖 41718ea69b 已被 lane-prl-each 接手换底重做（现 `lane/C-1216-461-t2-cpu` 在 prl-each 树、新尖待交回），今天内交回；交不回则存档关。
+## 2026-12-25T04:14+08:00 C-697 开卡（C-580 抽查两点；D-1225-49 三）
+- ①`hosted.cpp` build/appendGraph 写字节码范围进版本状态+清旧机器码与 `std::fvm` apply 三处同段→收成一个函数；②appendGraph 别线程跑时 `codeLease.reset()`/`jitEntry` 置零的同图版机器码释放安全，需说明保证或补保证 + jit=true 运行中追加图用例。不挡晋级。

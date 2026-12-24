@@ -62,3 +62,8 @@ done = "该例 profile 下 PASS（fallback_other=0，或按规则 29 写明期�
 id = "C-1216-693"
 do = "探针：`--gc graph_mb=1 -t 4` 4000 轮 each prl exit 134；栈 GraphDraft::~GraphDraft（system_error）← buildGradientGraph ← callBorrowedEachRange ← PrlSchedPass::apply；f7a28、bdc37 同栈，非 C-518 引入。"
 done = "有稳定 mini repro；崩因定位并修（或规则 29 归因）；prl each 1000–4000 轮探针不再崩；-Changed NEW=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-697"
+do = "C-580 抽查两点：①hosted.cpp build/appendGraph 写字节码范围进版本状态并清旧机器码，std::fvm apply 还有一份→收成一个函数；②appendGraph 别线程在跑时 codeLease.reset() 与 jitEntry 置零，同图版机器码正被另一解释器执行会被释放——说清谁保证没人跑，说不出就补保证，加 jit=true 运行中追加图用例。"
+done = "①同段收成一个函数；②保证写明并落地，新用例过；-Changed NEW=0；guards/AST/traces；规则 29/30。"
