@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-526"
-do = "Windows 原生栈保留/栈大小：核 src/kernel/execute/limits.cpp#stackReserve 的 15/16 与 src/tools/libcamel_tool.cmake 的 32MiB /STACK，只剩约 2MiB；给同时容纳 1000 递归、长表达式与 SEH 展开余量的值，不改语言上限；与 C-1216-300 互相引用"
-done = "Windows Release：recursion_depth_limit.nvm 报 1000、static_call_recursion 报 128、var_chain_200、var_chain_448_terms、rules 与 python 长表达式全绿；Linux 的 1000 与 448 不变"
-
-[[card]]
 id = "C-1216-528"
 do = "Windows C++ 测试编译参数：test/tools/cppexec/run.py 只在非 Windows 加 -ldl -lpthread；test/cases/modules/install_diag/plain_entry_loads.mjs 按编译器家族选：g++/clang++ 用 -shared -fPIC，cl/clang-cl 才用 /nologo /LD"
 done = "rc19_seed70_builds_after_specialize、debug.format_failure_cpp_agrees、install_diag.plain_entry_loads 在 Windows 全绿；Linux 参数不变"
