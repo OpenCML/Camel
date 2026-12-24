@@ -2208,16 +2208,18 @@ std::string effectContainmentText(
 /// A pass rewrites the program it is given. What it hands back may hold the graphs that program
 /// held and the graphs its own edits made -- and nothing else: `graphs(produced) ⊆ graphs(given) ∪
 /// made`. So a graph in the produced table that is neither one the given program held nor one the
-/// commit recorded as made (`Program::madeGraphs`) is one the pass *introduced*, and a program can
+/// commit recorded as made (`GCGraph::madeByPass`) is one the pass *introduced*, and a program can
 /// only gain a graph it did not make by adopting another program's table (the draft session's
 /// adoption, `RuntimeGraphDraftSession::adoptProgram`, when a reference names a graph only the
 /// program the pass runs in holds).
 ///
-/// `made` comes from the commit's own record (`RuntimeGraphDraftSession::madeGraphs`, written on
-/// the program the commit hands back), never from the difference of the two tables: `produced -
-/// given` as the definition of `made` would make this check true by construction. When the produced
-/// program carries no record at all -- no commit of that kind made it -- the check must not fall
-/// back to the difference: it says the commit recorded nothing it made and refuses on that reading.
+/// `made` is the graph's own record (`GCGraph::madeByPass`, set by `Program::bindOwn`,
+/// `Program::bindTaken(..., made)` and a session's note for a graph it encoded itself), and the
+/// produced program's `hasMadeRecord` says a commit produced it and was in a position to know: it
+/// is never the difference of the two tables -- `produced - given` as the definition of `made`
+/// would make this check true by construction. When the produced program carries no record at all
+/// -- no commit of that kind made it -- the check must not fall back to the difference: it says the
+/// commit recorded nothing it made and refuses on that reading.
 ///
 /// Naming them, not counting them, is the reading: a count says how much came in, and the names say
 /// whose it is. Measured with `opt::cse`: a couple of hundred graphs are reached
@@ -2255,7 +2257,7 @@ std::string introducedGraphsViolation(
         }
         // `made` is consulted only when the program says a commit recorded it; a program with no
         // record is not read as one that made nothing -- that is the blindness reported below.
-        if (produced.hasMadeGraphs() && produced.madeGraphs().contains(graph)) {
+        if (produced.hasMadeRecord() && graph->madeByPass()) {
             continue;
         }
         introduced.push_back(graph);
@@ -2265,14 +2267,16 @@ std::string introducedGraphsViolation(
     }
     constexpr size_t kNamesShown = 4;
     std::string text =
-        produced.hasMadeGraphs()
+        produced.hasMadeRecord()
             ? std::format(
                   "the program the pass hands back holds {} graph(s) it was not given, and a pass "
                   "may only hand back the graphs it was given and the ones its own edits made",
                   introduced.size())
             : std::format(
-                  "the program the pass hands back holds {} graph(s) it was not given, and no commit "
-                  "recorded the graphs it made, so the check cannot say which of them are the pass's "
+                  "the program the pass hands back holds {} graph(s) it was not given, and no "
+                  "commit "
+                  "recorded the graphs it made, so the check cannot say which of them are the "
+                  "pass's "
                   "own edits",
                   introduced.size());
     text += "; the first are named";

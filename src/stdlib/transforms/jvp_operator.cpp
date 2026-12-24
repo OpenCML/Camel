@@ -196,9 +196,7 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: jvp needs a function value");
     }
-    if (function->program() != nullptr) {
-        requireSingleWriting(*function->program(), function->graph(), ctx, "jvp");
-    }
+    camel::runtime::requireSingleWriting(*function, ctx, "jvp");
 
     // `jvp(v)` where `v` already **is** the lift this call promises.
     //
@@ -251,8 +249,14 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // has to be one string, and is what the call site relies on, is the lifted half: the type the
     // operator says it returns and the type of the graph it hands back.
     printJvpCallReading(readings(), function->graph()->funcType(), built.graph->funcType());
-    auto *result =
-        ::Function::create(built.program, built.graph, function->tupleType(), mm::autoSpace());
+    // The lifted value keeps the table of the value it lifts: the names its calls use are the ones
+    // the lifted function resolved them in.
+    auto *result = ::Function::create(
+        built.program,
+        built.graph,
+        function->tupleType(),
+        mm::autoSpace(),
+        function->envTable());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());
@@ -312,7 +316,8 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         lifted->program(),
         lifted->program()->graph(from),
         capturedType,
-        mm::autoSpace());
+        mm::autoSpace(),
+        lifted->envTable());
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
@@ -334,8 +339,12 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }
-    auto *result =
-        ::Function::create(built.program, built.graph, lifted->tupleType(), mm::autoSpace());
+    auto *result = ::Function::create(
+        built.program,
+        built.graph,
+        lifted->tupleType(),
+        mm::autoSpace(),
+        lifted->envTable());
     for (size_t i = 0; carried != nullptr && i < carried->size(); ++i) {
         result->tuple()->set<slot_t>(i, carried->get<slot_t>(i), lifted->tupleType());
     }

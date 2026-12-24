@@ -427,6 +427,12 @@ std::optional<UndoClass> undoMismatch(const GraphDraft &draft, const UndoSnapsho
 // draft -- that is `GraphView` and its adapter (`kernel/graph/draft_view.h`).
 class WrittenSlotsIndex;
 
+/// One holder more for the value of a static slot of `type` (a counted value only): what a
+/// draft that holds counts does before it takes a copy of a value another holder keeps
+/// (`cloneStaticSlot`'s copies, a cloned graph's static slots). The draft's slot then holds
+/// the count it took and gives it back where it gives back its own.
+void retainStaticSlotValue(slot_t value, camel::core::type::Type *type);
+
 class GraphDraft : public camel::graph::Graph {
   public:
     /// The face this draft is read through (`camel/graph/graph.h`): the draft adapter, made on the
@@ -742,6 +748,29 @@ class GraphDraft : public camel::graph::Graph {
     /// since the draft itself is not traced by the collector. Each slot is written back with
     /// relocateStaticSlot, so a collection during the engine is not an edit.
     void relocateStaticValues(const camel::core::rtdata::Object::RefRelocator &relocate);
+    /// Whether the draft holds a count for each counted value in its static slots (values-memory,
+    /// "a holder holds one count of what it holds now"). A rewrite's draft does: the slot takes
+    /// the count the maker had -- or one more when the value is the draft's own, a copy out of
+    /// another holder's slot retaining first -- gives it back when the slot's value is replaced,
+    /// rolled back, or not carried into the graph, and hands it to the graph's pool when the
+    /// commit (or `encode`) carries the value as it is. The compiler's draft does not: its
+    /// constants live in static storage (no count), and a value a rule made in the heap is held
+    /// by the builder beside its graph.
+    bool holdsStaticSlotCounts() const { return holdStaticSlotCounts_; }
+    void holdStaticSlotCounts(bool hold) { holdStaticSlotCounts_ = hold; }
+    /// Hands the graph about to hold the slot values `carried` (in slot order, as the encoder
+    /// wrote them) the counts of the slots those values are the draft's own: a slot the graph
+    /// took as it stood is the graph's from here on, and the draft no longer gives its count
+    /// back. A slot the graph replaced with a copy, cleared, or left out keeps its count with
+    /// the draft, to be given back when the commit delivers (`releaseStaticSlotCounts`) or the
+    /// draft goes.
+    void handOverCarriedStaticSlots(std::span<const slot_t> carried);
+    /// Gives back the count of every static slot value the draft still holds, clearing the
+    /// held set: what a draft does with what it has when it ends, and with what a commit it
+    /// delivered did not take.
+    void releaseStaticSlotCounts();
+    /// Gives back the counts of the slots at and after `from` (a rollback truncating the table).
+    void releaseStaticSlotCountsFrom(size_t from);
     const std::vector<GraphId> &dependencies() const { return dependencies_; }
     const std::vector<GraphId> &subGraphs() const { return subGraphs_; }
     const std::vector<GraphId> &staticGraphRefs() const { return staticGraphRefs_; }
@@ -970,6 +999,9 @@ class GraphDraft : public camel::graph::Graph {
         noteOriginalTypes();
         ++mutations_;
         staticSlotTypes_.assign(slotTypes.begin(), slotTypes.end());
+        if (ownedStaticSlots_.size() > staticSlots_.size()) {
+            ownedStaticSlots_.resize(staticSlots_.size());
+        }
     }
 
     gc_node_ref_t addNode(const DraftNodeInit &init);
@@ -1918,6 +1950,11 @@ class GraphDraft : public camel::graph::Graph {
     std::vector<gc_node_ref_t> closureNodes_;
     std::vector<slot_t> staticSlots_;
     std::vector<camel::core::type::Type *> staticSlotTypes_;
+    /// One byte per static slot: the draft holds a count of the value in this slot (the count
+    /// rule, `holdsStaticSlotCounts`). Mutable because a const graph build (`encode`) hands the
+    /// counts to the graph it makes.
+    mutable std::vector<uint8_t> ownedStaticSlots_;
+    bool holdStaticSlotCounts_ = false;
     std::vector<GraphId> dependencies_;
     std::vector<GraphId> subGraphs_;
     std::vector<GraphId> staticGraphRefs_;

@@ -138,13 +138,7 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: split needs a function value");
     }
-    if (function->program() != nullptr) {
-        requireSingleWriting(
-            *function->program(),
-            function->graph(),
-            ctx,
-            Reverse ? "split_transpose" : "split");
-    }
+    camel::runtime::requireSingleWriting(*function, ctx, Reverse ? "split_transpose" : "split");
     const SplitGraph built = buildSplitGraph(ctx.shared_from_this(), function, readings());
     if (built.forward == nullptr || built.backward == nullptr) {
         raiseRefusal(TransformName::Split, built.stop);
@@ -160,8 +154,14 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     if (forwardGraph == nullptr) {
         forwardGraph = built.forward;
     }
-    auto *forwardFunction =
-        ::Function::create(forwardProgram, forwardGraph, function->tupleType(), mm::autoSpace());
+    // The forward half keeps the source value's table: the names its calls use are the ones the
+    // value it was made from resolved them in.
+    auto *forwardFunction = ::Function::create(
+        forwardProgram,
+        forwardGraph,
+        function->tupleType(),
+        mm::autoSpace(),
+        function->envTable());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             forwardFunction->tuple()->set<slot_t>(

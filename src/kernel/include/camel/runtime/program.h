@@ -78,9 +78,9 @@ class Program final : public camel::core::rtdata::Object {
         envTables_ = nullptr;
         graphTables_.clear();
         // A copy is a new program and made nothing itself: the commit that produces one records
-        // what it made on it (setMadeGraphs). Carrying the source's record would let a work table
-        // or a satellite claim graphs it did not make.
-        made_.clear();
+        // that it recorded made graphs (`recordMadeCommit`). Carrying the source's record would let
+        // a work table or a satellite claim graphs it did not make. What the graphs themselves
+        // carry (`GCGraph::madeByPass`) is the graph value's own and stays with them.
         madeRecorded_ = false;
         if (manager_ != nullptr) {
             noteAll();
@@ -459,17 +459,16 @@ class Program final : public camel::core::rtdata::Object {
         return index < own_.size() && own_[index] != 0;
     }
     /// Binds `graph` as one the satellite adds. A graph this program adds is one it made, and that
-    /// identity travels with the graph: a session that adopts it hands it on and carries it into
-    /// the commit's record (`RuntimeGraphDraftSession::adoptProgram`), so a pass that adopts a
-    /// graph another program made is not refused for a graph it did not introduce. `bind` records
-    /// nothing -- the encoder of a library or definition program uses it -- which is what keeps a
-    /// real adoption refused and named.
+    /// record is set on the graph itself (`GCGraph::madeByPass`): a session that adopts the graph
+    /// hands it on with the record, so a pass that adopts a graph another program made is not
+    /// refused for a graph it did not introduce. `bind` records nothing -- the encoder of a library
+    /// or definition program uses it -- which is what keeps a real adoption refused and named.
     void bindOwn(GraphId id, GCGraph *graph) {
         satellite_ = true;
         bind(id, graph);
         markOwn(id, kOwnAddedHere);
         if (graph != nullptr) {
-            made_.insert(graph);
+            graph->recordMadeByPass();
         }
     }
     /// Binds `graph` as one the satellite takes in rather than inherits: a graph it adopted from
@@ -477,16 +476,16 @@ class Program final : public camel::core::rtdata::Object {
     /// handing it on to a third program is as safe as handing on one it adds -- and that is what
     /// carries a chain of programs (a cut of a cut, a gradient of a gradient) the whole way down.
     /// A program that is not a satellite owns everything it holds already, and taking a graph in
-    /// must not turn it into one that owns only part of its table. `made` says the source declared
-    /// the graph its own (see `Program::madeGraphs`): the maker's identity travels with the graph,
-    /// so the program that takes it in holds it as made too.
+    /// must not turn it into one that owns only part of its table. `made` says the graph is the
+    /// pass's own edit (the record the graph carries, see `GCGraph::madeByPass`): it is set on the
+    /// graph, so the program that takes it in holds it as made too.
     void bindTaken(GraphId id, GCGraph *graph, bool made = false) {
         bind(id, graph);
         if (satellite_) {
             markOwn(id, kOwnTakenIn);
         }
         if (made && graph != nullptr) {
-            made_.insert(graph);
+            graph->recordMadeByPass();
         }
     }
     /// Takes `graph` in unless the table already holds a version under its id: a version already
@@ -539,24 +538,6 @@ class Program final : public camel::core::rtdata::Object {
             --count_;
         }
         byId_[index] = graph;
-        // The record names the graphs the table holds, by the graph itself. A cell this bind
-        // replaced or emptied gives up its old graph only when no other id still holds that same
-        // graph: one graph may be bound under two ids, and replacing one of them is not a reason
-        // to forget that the program made it.
-        if (old != nullptr && old != graph && made_.contains(old)) {
-            const bool stillHeld = [&] {
-                for (const GCGraph *held : byId_) {
-                    if (held == old) {
-                        return true;
-                    }
-                }
-                return false;
-            }();
-            if (!stillHeld) {
-                made_.erase(old);
-            }
-        }
-        assertMadeGraphsHeld();
     }
     void setRoot(GCGraph *root) { root_ = root; }
     /// Gives up a construction that failed half way (the encoder ran out of memory or a check
@@ -566,34 +547,24 @@ class Program final : public camel::core::rtdata::Object {
     /// it back itself.
     void abandonConstruction();
 
-    /// The graphs the commit that made this program made itself (a specialization, an outlined
-    /// region, a graph a transaction built): the graph values a pass may find in the table it
-    /// hands back beside the ones the program it was given held. `hasMadeGraphs` says whether a
-    /// commit recorded them at all: a program that no such commit produced has no record, and a
-    /// reader that needs `made` must say it cannot see rather than take `produced - given` for it
-    /// -- that difference would make "nothing was introduced" true by construction
-    /// (src/kernel/execute/pass.cpp, `introducedGraphsViolation`). Carried forward by a commit
-    /// from the program it rewrites, so a pass that makes a graph in one commit and hands the
-    /// program on in another does not lose it.
+    /// Whether the commit that produced this program recorded made graphs at all. A graph a commit
+    /// made carries the record on itself (`GCGraph::madeByPass`): it is the graph value a pass may
+    /// find in the table it hands back beside the ones the program it was given held. This bit
+    /// says a commit was in a position to know: a program that no commit produced has no record,
+    /// and a reader that needs `made` must say it cannot see rather than take `produced - given`
+    /// for it -- that difference would make "nothing was introduced" true by construction
+    /// (src/kernel/execute/pass.cpp, `introducedGraphsViolation`). The graph's flag moves with the
+    /// graph value, so the copy this commit encoded carries it and the graph is made in the program
+    /// that holds it.
     ///
-    /// A made graph is named by its graph value, not by its id: a copy this commit encoded is
-    /// another graph with the same id, and it is the copy the record has to name. The record holds
-    /// only graphs the table currently holds (the invariant `assertMadeGraphsHeld` checks in a
-    /// Debug build), so it never keeps an address the collector may hand to a later graph.
-    ///
-    /// Written by three places only, and each says who made the graph: `setMadeGraphs` (the commit
-    /// that produced this program), `bindOwn` (a satellite program adds it) and
-    /// `bindTaken(..., made)` (a session adopted a graph the program that made it declared made).
-    /// `bind` writes none of them: a library or definition program is encoded with
-    /// `bind`, so it declares no made graph and adopting its graphs is still the violation the
-    /// boundary names.
-    bool hasMadeGraphs() const { return madeRecorded_; }
-    const std::unordered_set<const GCGraph *> &madeGraphs() const { return made_; }
-    void setMadeGraphs(std::unordered_set<const GCGraph *> graphs) {
-        made_         = std::move(graphs);
-        madeRecorded_ = true;
-        assertMadeGraphsHeld();
-    }
+    /// The flag is set by the graph space only: `bindOwn` (a satellite program adds the graph),
+    /// `bindTaken(..., made)` (a session adopted a graph a program that made it declared made) and
+    /// a session's note for a graph it encoded itself (`RuntimeGraphDraftSession::adoptGraph`).
+    /// `bind` sets none of them: a library or definition program is encoded with `bind`, so it
+    /// declares no made graph and adopting its graphs is still the violation the boundary names.
+    bool hasMadeRecord() const { return madeRecorded_; }
+    /// Called by the commit that produces this program once it has encoded its graphs.
+    void recordMadeCommit() { madeRecorded_ = true; }
 
     /// The specializations made over the graphs of this program (specializations.h): copied
     /// with the program, so a rewrite that carries a program forward carries what it already
@@ -669,23 +640,6 @@ class Program final : public camel::core::rtdata::Object {
         const size_t index = toValue(graph.id());
         return index < byId_.size() && byId_[index] == &graph ? &graph : nullptr;
     }
-    /// The record of made graphs names only graphs this program's table holds: the table is what a
-    /// made graph is delivered through, and a record of a graph the table has given up could name a
-    /// freed address a later graph takes. A Debug-only check; Release does not read the record.
-    void assertMadeGraphsHeld() const {
-#ifndef NDEBUG
-        for (const GCGraph *graph : made_) {
-            bool held = false;
-            for (const GCGraph *candidate : byId_) {
-                if (candidate == graph) {
-                    held = true;
-                    break;
-                }
-            }
-            ASSERT(held, "A graph recorded as made is not held by this program.");
-        }
-#endif
-    }
     void note(GCGraph *graph, GraphId id);
     void noteAll();
     /// What own_ records of a graph a satellite owns: it adds it, or it took it in.
@@ -717,10 +671,8 @@ class Program final : public camel::core::rtdata::Object {
     /// keeps them (the transitional index).
     const EnvTableSet *envTables_ = nullptr;
     std::unordered_map<GraphId, const EnvTable *> graphTables_;
-    /// The graphs the commit that made this program made (see hasMadeGraphs), by graph value: not
-    /// a copy of the table it came from, and not a difference of tables. The invariant above keeps
-    /// every entry among the graphs the table holds.
-    std::unordered_set<const GCGraph *> made_;
+    /// Whether the commit that produced this program recorded made graphs (see hasMadeRecord); the
+    /// record of a single graph is the graph's own flag (`GCGraph::madeByPass`).
     bool madeRecorded_ = false;
 };
 

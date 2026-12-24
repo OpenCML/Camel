@@ -1,0 +1,19 @@
+/**
+ * The same outer `var` array grown by `append` in a loop, beside a second outer `var` the same
+ * rounds add to. The array is read after the loop like the one-state case; the two states are
+ * both carried by the loop, and the loop's value is not used.
+ *
+ * Run: camel test/cases/compile/var/append_collection_two_states.cml --arg rounds=10000 std::fvm
+ */
+func main(rounds: int) sync {
+    var xs: int[] = []
+    var total: int = 0
+    let before = std::mem::blocks()
+    loop for i in 0 .. rounds do sync {
+        xs = xs->append<i>
+        total = total + i
+        i + 1
+    }
+    let after = std::mem::blocks()
+    println(after.allocs - before.allocs, after.bytes - before.bytes, len(xs), total, xs[rounds - 1])
+}

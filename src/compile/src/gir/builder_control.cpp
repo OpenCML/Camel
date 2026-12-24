@@ -2561,10 +2561,9 @@ void Builder::handCarriedStatesOut(
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the component of the loop's value at the position the state has
     // among the loop's states. Whether that value is a tuple is not a question about the program's
-    // states alone -- a loop of several states hands out a tuple, and so does one whose state has a
-    // collection slot beside it -- so the caller says it, and this reads the component out of the
-    // tuple it was told about; the read stands in the region the loop is written in, which is where
-    // a read after the loop looks for it.
+    // states alone -- a loop of several states hands out a tuple -- so the caller says it, and this
+    // reads the component out of the tuple it was told about; the read stands in the region the
+    // loop is written in, which is where a read after the loop looks for it.
     node_handle_t source = loopNode;
     if (terminalIsStream) {
         // A loop that delivers a stream is a recipe until something consumes it. A read of a state
@@ -4462,7 +4461,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             carried.push_back(LoopCarriedState{start, name, nullptr});
             stateTypes.push_back(stored);
             initial.push_back(start);
-            emptyInitial.push_back(isEmptyArrayLiteral(start));
+            emptyInitial.push_back(false);
         }
     }
     node_handle_t sequence    = nullptr;
@@ -5760,7 +5759,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             stateTypes,
             declaredStates,
             0,
-            stateTypes.size() + collected.size() > 1,
+            stateTypes.size() > 1,
             gct);
     } else if (!carried.empty()) {
         handCarriedStatesOut(
@@ -5769,7 +5768,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             stateTypes,
             declaredStates,
             0,
-            stateTypes.size() + collected.size() > 1,
+            stateTypes.size() > 1,
             gct,
             true);
     }
@@ -6523,18 +6522,6 @@ std::vector<Type *> Builder::collectLoopAppends(
             // whose array field is this round's array.
             if (deliversOneRow && j < forceStates) {
                 roundValues[j] = next[j];
-            }
-            if (j >= forceStates) {
-                // A `var` the body wrote is no position of the loop's value, so its only
-                // collection is the one the append grows: the elements the state array is
-                // made of. The state array stays the value the program reads after the loop,
-                // and the collection beside it is the scan output the exporter lowers for
-                // that state (design principles 3.10; design/release reference `repetition`
-                // 2.1, collection output).
-                collected.push_back(element);
-                values.push_back(value);
-                sequence.push_back(false);
-                continue;
             }
             collected.push_back(stateTypes[j]);
             values.push_back(next[j]);

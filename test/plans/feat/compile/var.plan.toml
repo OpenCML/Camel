@@ -932,3 +932,87 @@ assert(only('std:struct/append_arr_owned').length === 0,
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+# A loop whose body grows an outer `var` by append must not make that `var` a position of the
+# loop's value: the ordinary graph carries it as a state, copies the array each round, and runs
+# three bytecodes a round. These two readings pin that shape from both ends: the allocation
+# window and the executed bytecodes, and the graph's loop-body and loop-value types. The same
+# shape is what the ONNX export reads the append out of.
+[[tests]]
+name = "var.append_collection_allocs"
+desc = "`var xs: int[] = []; loop for i in 0 .. 1000 do { xs = xs->append<i>; i + 1 }` allocates once per round and runs three bytecodes a round. With the loop's value unused, the carried `var` is still the state the loop hands back: the ordinary graph does not turn it into a collected value, and `std::mem::blocks()` sees the copying append."
+kind = "behavior"
+case = "../../../cases/compile/var/append_collection_allocs.cml"
+args = ["${case}", "--arg", "rounds=1000", "std::fvm", "stats=${test_tmp}/stats.json"]
+expect_exit = 0
+expect_stdout_exact = "1000 4004000 1000 0 999\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const fs = await import('node:fs')
+const path = await import('path')
+const stats = JSON.parse(fs.readFileSync(path.join(input.test_tmp, 'stats.json'), 'utf8'))
+const main = stats.graphs.find((g) => g.name === 'main')
+assert(main !== undefined, `the run reports the main graph: ${stats.graphs.map((g) => g.name).join(', ')}`)
+assert(main.executed === 3019,
+    `one state, one append a round: the loop's bytecodes are 3019 at a thousand rounds, got ${main.executed}`)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "var.append_collection_allocs.copies"
+desc = "The copies reading of the same shape: the append of the outer `var` is the copying form (`append copied`) and the `main` graph's row is `updates 1 in-place 0 by-count 0 declared 0 copied 1`, so the ordinary graph does not use the collecting slot's in-place form."
+kind = "behavior"
+tool = "camel"
+case = "../../../cases/compile/var/append_collection_allocs.cml"
+args = ["inspect", "--copies", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_matches = ["^COPIES .*append copied$", "^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0$"]
+timeout_ms = 30000
+
+[[tests]]
+name = "var.append_collection_allocs.gir"
+desc = "The graph side: the loop's body and value carry the `var` as a state and do not add a collecting slot. The second component of a loop-body tuple would make a per-round two-slot tuple, and the collected array would make the loop value a pair of arrays; neither is in this graph."
+kind = "behavior"
+case = "../../../cases/compile/var/append_collection_allocs.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_output_not_contains = ["(int[], int[])", "(int[], int, int)", "(int[], int, int[])"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "var.append_collection_two_states"
+desc = "The same array beside a second outer `var`: the two states allocate the same copying append and run four bytecodes a round, and the loop's value is the pair of states."
+kind = "behavior"
+case = "../../../cases/compile/var/append_collection_two_states.cml"
+args = ["${case}", "--arg", "rounds=1000", "std::fvm", "stats=${test_tmp}/stats.json"]
+expect_exit = 0
+expect_stdout_exact = "1000 4004000 1000 499500 999\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const fs = await import('node:fs')
+const path = await import('path')
+const stats = JSON.parse(fs.readFileSync(path.join(input.test_tmp, 'stats.json'), 'utf8'))
+const main = stats.graphs.find((g) => g.name === 'main')
+assert(main !== undefined, `the run reports the main graph: ${stats.graphs.map((g) => g.name).join(', ')}`)
+assert(main.executed === 4020,
+    `two states, one append a round: the loop's bytecodes are 4020 at a thousand rounds, got ${main.executed}`)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "var.append_collection_two_states.gir"
+desc = "The two-state graph side: the loop's body gives one two-slot tuple per round and the loop's value is the pair of states, as a carried `var` that is not a collection slot. A third slot in the body or an array in the loop value would mean the builder had turned the append into a collection."
+kind = "behavior"
+case = "../../../cases/compile/var/append_collection_two_states.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["(int[], int)"]
+expect_output_not_contains = ["(int[], int[])", "(int[], int, int)", "(int[], int, int[])"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
