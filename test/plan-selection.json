@@ -387,6 +387,11 @@
             "plans": ["smoke", "feat/parse", "feat/compile", "feat/consistency", "feat/tools/lsp.plan.toml", "feat/format", "feat/trans/cml.plan.toml", "feat/tools/debugger.plan.toml", "feat/modules/stdlib_registry.plan.toml", "feat/trans/source_spelling.plan.toml"]
         },
         {
+            "comment": "The module cache: the container a compiled unit is kept in, its body, interface and links. The plans that read a container's bytes and what a cached unit loads as live under feat/tools and feat/modules, which the two general compiler rules below do not name, so a change of the format would run no check of the format. This rule comes before them and replaces them for these two directories, so it repeats what they select.",
+            "paths": ["src/compile/src/cache/", "src/compile/include/camel/compile/cache/"],
+            "plans": ["smoke", "feat/compile", "feat/consistency", "feat/trans", "feat/runtime/draft_node_owner.plan.toml", "feat/runtime/program_graphs.plan.toml", "feat/opt/stream_fuse.plan.toml", "feat/tools/unitcache.plan.toml", "feat/tools/envtable.plan.toml", "feat/modules/module_cache_numbers.plan.toml", "feat/modules/module_cache_ownership.plan.toml", "feat/modules/module_cache_unit_root.plan.toml", "feat/modules/module_manifest.plan.toml"]
+        },
+        {
             "comment": "The compiler and graph headers. `compile/include/camel/compile/gir/draft_graph_builder.h` is the only door from a handle to the builder that owns it, so the witness of that identity runs with it.",
             "paths": ["src/compile/include/camel/compile/"],
             "plans": ["smoke", "feat/compile", "feat/trans", "feat/runtime/draft_node_owner.plan.toml"]

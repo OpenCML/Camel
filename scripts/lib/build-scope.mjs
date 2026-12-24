@@ -34,6 +34,15 @@ import { isBuildInput } from '../common.js'
 /** The scripts a build runs: the npm entry points a build or a plan run goes through. */
 export const BUILD_SCRIPT_ENTRIES = ['scripts/build.js', 'scripts/collect-out.js', 'scripts/diagnostics-catalog.mjs']
 
+/**
+ * The imports a build's own way of running a script never reaches: the build runs the diagnostics
+ * catalog with `--check`, and the catalog loads the plan runner only in the modes that write or
+ * verify its page. Without this the walk takes the runner and all it loads for build scripts, and
+ * every change to a test tool asks for a compile. `build-scope.test.mjs` runs the build's command
+ * and fails if it loads one of these.
+ */
+export const NOT_LOADED_BY_BUILD = { 'scripts/diagnostics-catalog.mjs': ['test/tools/run-tests.mjs'] }
+
 /** The list that says which files are generated, and which command generates each. */
 export const GENERATED_LIST = 'scripts/generated-files.json'
 
@@ -77,7 +86,7 @@ function resolveRelative(root, fromFile, spec) {
  * a set that leaves those files out says a build does not read them. The entry stays in the set (a
  * build would run it) and the gap is reported to the caller, which reads an open scope as "build".
  */
-export function scriptClosure(root, entries) {
+export function scriptClosure(root, entries, notLoaded = {}) {
     const seen = new Set()
     const unreadable = []
     const queue = [...entries]
@@ -95,7 +104,7 @@ export function scriptClosure(root, entries) {
         }
         for (const spec of specifiers(text)) {
             const resolved = resolveRelative(root, file, spec)
-            if (resolved && !seen.has(resolved)) queue.push(resolved)
+            if (resolved && !seen.has(resolved) && !(notLoaded[file] ?? []).includes(resolved)) queue.push(resolved)
         }
     }
     return { files: seen, unreadable }
@@ -108,7 +117,7 @@ export function buildSensitivePaths(root) {
     const key = path.resolve(root)
     const cached = buildSets.get(key)
     if (cached) return cached
-    const closure = scriptClosure(root, BUILD_SCRIPT_ENTRIES)
+    const closure = scriptClosure(root, BUILD_SCRIPT_ENTRIES, NOT_LOADED_BY_BUILD)
     const files = new Set(BUILD_SCRIPT_ENTRIES)
     for (const one of closure.files) files.add(one)
     files.add('package.json')
