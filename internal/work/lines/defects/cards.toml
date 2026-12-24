@@ -32,3 +32,8 @@ done = "`(0..3)->map<f>` 在非 prelude 模块可用；旧三条用例（perf re
 id = "C-1216-590"
 do = "`modules.graph node_kinds_match_the_graph` 在 5f745 起红（C-570 changed 发现）：归 C-556 `72852f69b3` 的 effect 变化（4075 同测试 pass；C-570 不触 effect/type）。定位并修或按规则 29 改期望并说明。"
 done = "该用例绿（或按规则 29 改期望并说明）；changed 对当时红表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-594"
+do = "编译期泄漏 76 处（GlobalsBuiltinModule/createCompileGraph，76 allocs 5986B）：ASan 跑默认 LSan detect_leaks 会整组判 FAIL 且 _exit 丢 stdout。低优先。ASan 交回用 -Env ASAN_OPTIONS=detect_leaks=0，不改默认。"
+done = "76 处清零或逐处归因并明确豁免；默认 LSan 下 ASan 组不再因编译期泄漏判 FAIL；changed 对当时红表 new=0；guards/AST/traces。"

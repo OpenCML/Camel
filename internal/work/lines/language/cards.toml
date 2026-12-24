@@ -38,3 +38,9 @@ done = "type-var 判定经统一成员接口；enum 载荷与命名结构体字�
 id = "C-1216-591"
 do = "图的出口读出来是 Node?：graph::exit 按设计返回可空节点，void 图得 null，不再报故障；调用处显式解包；参考页 stdlib-system 与设计页 graph-editing 写成一致"
 done = "有值图与 void 图各一例；库与用例的调用处全部解包；参考页、设计页、库注释三处同一说法；changed 对当时红表 new=0"
+
+[[card]]
+id = "C-1216-593"
+do = "resources 未定（anyOf）的回调实例分不开：两个资源不同的回调拿到同一实例/键（现在只 T,U 绑定，名字 prelude::map<T,U>）。判据：两个这样的回调各得各的实例，或等资源定下来再实例化。排在 C-1216-509/C-1216-557 之后。"
+done = "两个资源不同、资源未定的回调各有各的实例与名字（或资源定下后再实例化）；有 map<NodeKind> 形态两例与资源已具体时可分的对照；changed 对当时红表 new=0；guards/AST/traces。"
+after = ["C-1216-509", "C-1216-557"]
