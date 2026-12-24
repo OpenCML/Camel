@@ -3718,7 +3718,7 @@ c78720697017cc47 ok test/cases/gpu/nofallback/cpu_escape.cml
 ffdba05bdd5121c7 ok test/cases/gpu/nofallback/grad_expand.cml
 167fae2b49737e30 ok test/cases/gpu/nofallback/grad_expand_plain.cml
 924a8d9106d94b6a ok test/cases/gpu/nofallback/host.cml
-316359642882a74f ok test/cases/gpu/nofallback/loop.cml
+4925124447dc9d42 ok test/cases/gpu/nofallback/loop.cml
 3fb646089bde123e ok test/cases/gpu/nofallback/narrow_element_kernel.cml
 1146ec8d5f4507fc ok test/cases/gpu/nofallback/refused_operator.cml
 39daae5424c55fb7 ok test/cases/gpu/nofallback/refused_shape.cml
