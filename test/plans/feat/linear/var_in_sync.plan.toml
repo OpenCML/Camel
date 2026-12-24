@@ -36,12 +36,13 @@ assert(out === '1 | 2 | 1 | 2 | 1 | 1 | 2 | 6 | 1 | 2 | 3 | 1 | 2 | 3 | 2', `une
 timeout_ms = 20000
 
 [[tests]]
-name = "var_between_statements.fvm"
+name = "var_between_statements"
 tier = "slow"
-desc = "A var declared and read in a sync body is not a statement of the chain: the println statements around it all run, in written order (one before, after and between reads and writes, three in a row, a nested sync block, a read nothing uses). Pipeline: fvm."
+desc = "A var declared and read in a sync body is not a statement of the chain: the println statements around it all run, in written order (one before, after and between reads and writes, three in a row, a nested sync block, a read nothing uses). Pipeline: fvm. / A var declared and read in a sync body is not a statement of the chain: the println statements around it all run, in written order (one before, after and between reads and writes, three in a row, a nested sync block, a read nothing uses). Pipeline: jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/var_between_statements.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -52,22 +53,6 @@ assert(out === '1 | 2 | 1 | 2 | 1 | 1 | 2 | 6 | 1 | 2 | 3 | 1 | 2 | 3 | 2', `une
 """
 timeout_ms = 20000
 
-[[tests]]
-name = "var_between_statements.jit"
-tier = "slow"
-desc = "A var declared and read in a sync body is not a statement of the chain: the println statements around it all run, in written order (one before, after and between reads and writes, three in a row, a nested sync block, a read nothing uses). Pipeline: jit."
-kind = "behavior"
-case = "../../../cases/linear/runtime/var_between_statements.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 2 | 1 | 2 | 1 | 1 | 2 | 6 | 1 | 2 | 3 | 1 | 2 | 3 | 2', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
 
 [[tests]]
 name = "var_between_statements.opt"
@@ -127,43 +112,20 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "partial_application_written_var.fvm"
+name = "partial_application_written_var"
 tier = "slow"
-desc = "The partial application of a sync function that writes a module-level var, on the bytecode VM: the value, the version the caller reads and the fact that the body ran once. Pipeline: fvm."
+desc = "The partial application of a sync function that writes a module-level var, on the bytecode VM: the value, the version the caller reads and the fact that the body ran once. Pipeline: fvm. / The partial application of a sync function that writes a module-level var, with the JIT-enabled VM: the value, the version the caller reads and the fact that the body ran once. Pipeline: jit. / The partial application of a sync function that writes a module-level var, on the task scheduler: the value, the version the caller reads and the fact that the body ran once. Pipeline: prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/partial_application_written_var.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "f body runs\n9.0\n1\n"
 expect_output_not_contains = ["internal error", "Camel Debug Assertion"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-[[tests]]
-name = "partial_application_written_var.jit"
-tier = "slow"
-desc = "The partial application of a sync function that writes a module-level var, with the JIT-enabled VM: the value, the version the caller reads and the fact that the body ran once. Pipeline: jit."
-kind = "behavior"
-case = "../../../cases/linear/runtime/partial_application_written_var.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_exact = "f body runs\n9.0\n1\n"
-expect_output_not_contains = ["internal error", "Camel Debug Assertion"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
-[[tests]]
-name = "partial_application_written_var.prl"
-tier = "slow"
-desc = "The partial application of a sync function that writes a module-level var, on the task scheduler: the value, the version the caller reads and the fact that the body ran once. Pipeline: prl."
-kind = "behavior"
-case = "../../../cases/linear/runtime/partial_application_written_var.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-expect_stdout_exact = "f body runs\n9.0\n1\n"
-expect_output_not_contains = ["internal error", "Camel Debug Assertion"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "partial_application_written_var.opt"

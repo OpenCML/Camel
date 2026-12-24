@@ -5,11 +5,12 @@ tags = ["feat", "linear", "ops", "runtime"]
 desc = "Built-in operators on the types that have them, the same result on every back end: string ordering, compound assignment, conversions."
 
 [[tests]]
-name = "string_ordering.nvm"
+name = "string_ordering"
 desc = "Strings are ordered by their bytes with < <= > >=; the four used to compile and give false (progen F27) (nvm)"
 kind = "behavior"
 case = "../../../cases/linear/operators/string_ordering.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -36,45 +37,15 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "string_ordering.fvm"
-desc = "Strings are ordered by their bytes with < <= > >=; the four used to compile and give false (progen F27) (fvm)"
-kind = "behavior"
-case = "../../../cases/linear/operators/string_ordering.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "true true false false",
-  "false false true true",
-  "false true false true",
-  "true true false false",
-  "false true false true",
-  "true true false false",
-  "false false true true",
-  "true true false false",
-  "true true false false",
-  "true true false false",
-  "true",
-  "true",
-  "true",
-  "true",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
-name = "string_ordering.jit"
+name = "string_ordering"
 tier = "slow"
 desc = "Strings are ordered by their bytes with < <= > >=; the four used to compile and give false (progen F27) (jit)"
 kind = "behavior"
 case = "../../../cases/linear/operators/string_ordering.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -101,45 +72,14 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "string_ordering.prl"
-tier = "slow"
-desc = "Strings are ordered by their bytes with < <= > >=; the four used to compile and give false (progen F27) (prl)"
-kind = "behavior"
-case = "../../../cases/linear/operators/string_ordering.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "true true false false",
-  "false false true true",
-  "false true false true",
-  "true true false false",
-  "false true false true",
-  "true true false false",
-  "false false true true",
-  "true true false false",
-  "true true false false",
-  "true true false false",
-  "true",
-  "true",
-  "true",
-  "true",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
-name = "string_plus_assign.nvm"
+name = "string_plus_assign"
 desc = "+= on a string variable appends, also through a var parameter; it used to leave the variable unchanged (progen F28) (nvm)"
 kind = "behavior"
 case = "../../../cases/linear/operators/string_plus_assign.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -157,36 +97,15 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "string_plus_assign.fvm"
-desc = "+= on a string variable appends, also through a var parameter; it used to leave the variable unchanged (progen F28) (fvm)"
-kind = "behavior"
-case = "../../../cases/linear/operators/string_plus_assign.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "ab",
-  "abab",
-  "0",
-  "ababz",
-  "ababz",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
-name = "string_plus_assign.jit"
+name = "string_plus_assign"
 tier = "slow"
 desc = "+= on a string variable appends, also through a var parameter; it used to leave the variable unchanged (progen F28) (jit)"
 kind = "behavior"
 case = "../../../cases/linear/operators/string_plus_assign.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -204,36 +123,14 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "string_plus_assign.prl"
-tier = "slow"
-desc = "+= on a string variable appends, also through a var parameter; it used to leave the variable unchanged (progen F28) (prl)"
-kind = "behavior"
-case = "../../../cases/linear/operators/string_plus_assign.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "ab",
-  "abab",
-  "0",
-  "ababz",
-  "ababz",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
-name = "compound_assign.nvm"
+name = "compound_assign"
 desc = "Every compound assignment on every type that has one; %= ^= &= |= used to fail when run (progen F29) (nvm)"
 kind = "behavior"
 case = "../../../cases/linear/operators/compound_assign.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -273,58 +170,15 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "compound_assign.fvm"
-desc = "Every compound assignment on every type that has one; %= ^= &= |= used to fail when run (progen F29) (fvm)"
-kind = "behavior"
-case = "../../../cases/linear/operators/compound_assign.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "22",
-  "20",
-  "60",
-  "8",
-  "3",
-  "81",
-  "-2 -2",
-  "1.75",
-  "1.25",
-  "5.0",
-  "2.5",
-  "6.25",
-  "false",
-  "true",
-  "true",
-  "true",
-  "10",
-  "9",
-  "18",
-  "4",
-  "16",
-  "1",
-  "2.0",
-  "1.75",
-  "3.5",
-  "7.0",
-  "49.0",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
-name = "compound_assign.jit"
+name = "compound_assign"
 tier = "slow"
 desc = "Every compound assignment on every type that has one; %= ^= &= |= used to fail when run (progen F29) (jit)"
 kind = "behavior"
 case = "../../../cases/linear/operators/compound_assign.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -364,58 +218,33 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
+
 [[tests]]
-name = "compound_assign.prl"
+name = "mod_assign_by_zero"
+desc = "%= by zero is DivisionByZero at the operator, as % by zero is"
+kind = "negative"
+case = "../../../cases/linear/operators/mod_assign_by_zero.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 7
+expect_output_contains = ["2", "Attempted division by zero."]
+expect_output_not_contains = ["not reached", "Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+
+[[tests]]
+name = "mod_assign_by_zero"
 tier = "slow"
-desc = "Every compound assignment on every type that has one; %= ^= &= |= used to fail when run (progen F29) (prl)"
-kind = "behavior"
-case = "../../../cases/linear/operators/compound_assign.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "22",
-  "20",
-  "60",
-  "8",
-  "3",
-  "81",
-  "-2 -2",
-  "1.75",
-  "1.25",
-  "5.0",
-  "2.5",
-  "6.25",
-  "false",
-  "true",
-  "true",
-  "true",
-  "10",
-  "9",
-  "18",
-  "4",
-  "16",
-  "1",
-  "2.0",
-  "1.75",
-  "3.5",
-  "7.0",
-  "49.0",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
-
-[[tests]]
-name = "mod_assign_by_zero.nvm"
-desc = "%= by zero is DivisionByZero at the operator, as % by zero is (nvm)"
+desc = "%= by zero is DivisionByZero at the operator, as % by zero is"
 kind = "negative"
 case = "../../../cases/linear/operators/mod_assign_by_zero.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -426,62 +255,14 @@ expect_output_not_contains = ["not reached", "Floating point exception"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "mod_assign_by_zero.fvm"
-desc = "%= by zero is DivisionByZero at the operator, as % by zero is (fvm)"
-kind = "negative"
-case = "../../../cases/linear/operators/mod_assign_by_zero.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 10
-expect_diagnostic_column = 7
-expect_output_contains = ["2", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
-name = "mod_assign_by_zero.jit"
-tier = "slow"
-desc = "%= by zero is DivisionByZero at the operator, as % by zero is (jit)"
-kind = "negative"
-case = "../../../cases/linear/operators/mod_assign_by_zero.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 10
-expect_diagnostic_column = 7
-expect_output_contains = ["2", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "mod_assign_by_zero.prl"
-tier = "slow"
-desc = "%= by zero is DivisionByZero at the operator, as % by zero is (prl)"
-kind = "negative"
-case = "../../../cases/linear/operators/mod_assign_by_zero.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 10
-expect_diagnostic_column = 7
-expect_output_contains = ["2", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "conversions.nvm"
+name = "conversions"
 desc = "int, i32, int, float, f32, float and string on every argument type they take; string(true) used to crash (progen F26) (nvm)"
 kind = "behavior"
 case = "../../../cases/linear/operators/conversions.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -507,44 +288,15 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "conversions.fvm"
-desc = "int, i32, int, float, f32, float and string on every argument type they take; string(true) used to crash (progen F26) (fvm)"
-kind = "behavior"
-case = "../../../cases/linear/operators/conversions.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "3 4 2 -2 2 42 -7",
-  "3 4 2 2 42",
-  "3 4 2 2 42",
-  "3.0 4.0 1.5 0.5 2.5 1000.0",
-  "3.0 4.0 1.5 0.5 2.5",
-  "3.0 4.0 1.5 0.5 0.25",
-  "42 7 s -1",
-  "true false",
-  "true! 5",
-  "[1, 2, 3]",
-  "(1, a, true)",
-  "{ x: 1, y: b }",
-  "true",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
-name = "conversions.jit"
+name = "conversions"
 tier = "slow"
 desc = "int, i32, int, float, f32, float and string on every argument type they take; string(true) used to crash (progen F26) (jit)"
 kind = "behavior"
 case = "../../../cases/linear/operators/conversions.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -570,44 +322,33 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
+
 [[tests]]
-name = "conversions.prl"
+name = "int_of_text"
+desc = "int of a string that is not a number is a located fault when it runs, InvalidNumberText with the string and the target type"
+kind = "negative"
+case = "../../../cases/linear/operators/int_of_text.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
+expect_diagnostic_code = "0x04000030"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 13
+expect_output_contains = ["12", "Cannot convert the string"]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+
+[[tests]]
+name = "int_of_text"
 tier = "slow"
-desc = "int, i32, int, float, f32, float and string on every argument type they take; string(true) used to crash (progen F26) (prl)"
-kind = "behavior"
-case = "../../../cases/linear/operators/conversions.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "3 4 2 -2 2 42 -7",
-  "3 4 2 2 42",
-  "3 4 2 2 42",
-  "3.0 4.0 1.5 0.5 2.5 1000.0",
-  "3.0 4.0 1.5 0.5 2.5",
-  "3.0 4.0 1.5 0.5 0.25",
-  "42 7 s -1",
-  "true false",
-  "true! 5",
-  "[1, 2, 3]",
-  "(1, a, true)",
-  "{ x: 1, y: b }",
-  "true",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
-
-[[tests]]
-name = "int_of_text.nvm"
-desc = "int of a string that is not a number is a located fault when it runs, InvalidNumberText with the string and the target type (nvm)"
+desc = "int of a string that is not a number is a located fault when it runs, InvalidNumberText with the string and the target type"
 kind = "negative"
 case = "../../../cases/linear/operators/int_of_text.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
 expect_diagnostic_code = "0x04000030"
@@ -618,52 +359,3 @@ expect_output_not_contains = ["not reached"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "int_of_text.fvm"
-desc = "int of a string that is not a number is a located fault when it runs, InvalidNumberText with the string and the target type (fvm)"
-kind = "negative"
-case = "../../../cases/linear/operators/int_of_text.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
-expect_diagnostic_code = "0x04000030"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 13
-expect_output_contains = ["12", "Cannot convert the string"]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "int_of_text.jit"
-tier = "slow"
-desc = "int of a string that is not a number is a located fault when it runs, InvalidNumberText with the string and the target type (jit)"
-kind = "negative"
-case = "../../../cases/linear/operators/int_of_text.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
-expect_diagnostic_code = "0x04000030"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 13
-expect_output_contains = ["12", "Cannot convert the string"]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "int_of_text.prl"
-tier = "slow"
-desc = "int of a string that is not a number is a located fault when it runs, InvalidNumberText with the string and the target type (prl)"
-kind = "negative"
-case = "../../../cases/linear/operators/int_of_text.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
-expect_diagnostic_code = "0x04000030"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 13
-expect_output_contains = ["12", "Cannot convert the string"]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000

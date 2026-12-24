@@ -4,11 +4,12 @@ tier = "fast"
 tags = ["feat", "linear", "match"]
 
 [[tests]]
-name = "multi_pattern.nvm"
+name = "multi_pattern"
 desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (nvm)."
 kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -19,29 +20,15 @@ verify_script = """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-[[tests]]
-name = "multi_pattern.fvm"
-desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/match/multi_pattern.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === 'vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
-name = "multi_pattern.jit"
+name = "multi_pattern"
 tier = "slow"
 desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -69,22 +56,6 @@ verify_script = """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-[[tests]]
-name = "multi_pattern.prl"
-tier = "slow"
-desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (prl)."
-kind = "behavior"
-case = "../../../cases/linear/match/multi_pattern.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === 'vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "multi_pattern.tf"
@@ -104,11 +75,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
-name = "wildcard_first.nvm"
+name = "wildcard_first"
 desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (nvm)."
 kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -120,11 +92,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
-name = "let_multi_binding.nvm"
+name = "let_multi_binding"
 desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (nvm)."
 kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -135,45 +108,16 @@ verify_script = """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-[[tests]]
-name = "wildcard_first.fvm"
-desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/match/wildcard_first.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '0\n0\n7\n7', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
+
 
 [[tests]]
-name = "let_multi_binding.fvm"
-desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/match/let_multi_binding.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '1\n2\n20', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
-name = "wildcard_first.jit"
+name = "wildcard_first"
 tier = "slow"
 desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -185,12 +129,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
-name = "let_multi_binding.jit"
+name = "let_multi_binding"
 tier = "slow"
 desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
@@ -235,39 +180,7 @@ verify_script = """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-[[tests]]
-name = "wildcard_first.prl"
-tier = "slow"
-desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (prl)."
-kind = "behavior"
-case = "../../../cases/linear/match/wildcard_first.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '0\n0\n7\n7', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
-[[tests]]
-name = "let_multi_binding.prl"
-tier = "slow"
-desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (prl)."
-kind = "behavior"
-case = "../../../cases/linear/match/let_multi_binding.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '1\n2\n20', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "wildcard_first.tf"

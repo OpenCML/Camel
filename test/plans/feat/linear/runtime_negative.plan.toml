@@ -19,11 +19,12 @@ timeout_ms = 10000
 
 
 [[tests]]
-name = "recursion_depth_limit.nvm"
-desc = "Non-tail recursion past the default limit of 1000 open calls stops with MaxRecursionDepthExceeded at the recursive call expression, the same position on every back end (NodeVM); depth(200) printed before it, nothing after."
+name = "recursion_depth_limit"
+desc = "Non-tail recursion past the default limit of 1000 open calls stops with MaxRecursionDepthExceeded at the recursive call expression, the same position on every back end (NodeVM); depth(200) printed before it, nothing after. / Non-tail recursion past the default limit of 1000 open calls stops with MaxRecursionDepthExceeded at the recursive call expression, the same position on every back end (FastVM); depth(200) printed before it, nothing after."
 kind = "negative"
 case = "../../../cases/linear/runtime/recursion_depth_limit.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
 expect_diagnostic_code = "0x04000004"
@@ -35,22 +36,6 @@ expect_output_not_contains = ["not reached"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-[[tests]]
-name = "recursion_depth_limit.fvm"
-desc = "Non-tail recursion past the default limit of 1000 open calls stops with MaxRecursionDepthExceeded at the recursive call expression, the same position on every back end (FastVM); depth(200) printed before it, nothing after."
-kind = "negative"
-case = "../../../cases/linear/runtime/recursion_depth_limit.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
-expect_diagnostic_code = "0x04000004"
-expect_diagnostic_line = 4
-expect_diagnostic_column = 38
-expect_stdout_contains = ["200"]
-expect_stderr_contains = ["Maximum recursion depth (1000) exceeded"]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "recursion_depth_limit.jit"
@@ -89,11 +74,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
-name = "effects_outside_sync.nvm"
-desc = "Every print of this case runs, whatever the body is: a write to a resource outside the program is used by the region it is written in (design principles 3.1), so an effectful call whose result is unused runs in a plain body too, and a nested sync block no longer drops its tail. Same output on every scheduler (nvm)."
+name = "effects_outside_sync"
+desc = "Every print of this case runs, whatever the body is: a write to a resource outside the program is used by the region it is written in (design principles 3.1), so an effectful call whose result is unused runs in a plain body too, and a nested sync block no longer drops its tail. Same output on every scheduler"
 kind = "behavior"
 case = "../../../cases/linear/runtime/effects_outside_sync.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_not_contains = ["never runs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -105,22 +91,6 @@ assert(out === 'main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nr
 """
 timeout_ms = 10000
 
-[[tests]]
-name = "effects_outside_sync.fvm"
-desc = "Every print of this case runs, whatever the body is: a write to a resource outside the program is used by the region it is written in (design principles 3.1), so an effectful call whose result is unused runs in a plain body too, and a nested sync block no longer drops its tail. Same output on every scheduler (fvm)."
-kind = "behavior"
-case = "../../../cases/linear/runtime/effects_outside_sync.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_output_not_contains = ["never runs"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "effects_outside_sync.jit"
