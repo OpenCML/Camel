@@ -6640,11 +6640,21 @@ if [ '$NoBuild' = 'True' ]; then
     # check, because a check that passes everything would take the first candidate in directory order
     # (an old slot) instead of the one built from these sources. The first candidate whose stamp
     # matches is the install; the others are only listed, with the reason each one was not it.
-    wait_notice_begin "the install search for out/$verifyTag" "the install kept for this tree by its last build, this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
+    wait_notice_begin "the install search for out/$verifyTag" "the install kept for this tree by its last build, this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots, the installs kept for other trees and for the latest promotions; each candidate is checked with build-info.js"
     # The install a build of this very tree kept comes first: it is the one no slot's next build can have
     # written over (host-slots.sh: ``retain``), and it is judged by the same stamp as every other candidate.
     retained_cand=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag" 2>/dev/null)
-    for cand in "`$retained_cand" "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
+    # Last come the copies other trees' builds kept, and the installs of the latest promotions: a
+    # reading on a published commit then needs no build, and so no build slot.
+    kept_others=()
+    if [ -n "`$retained_cand" ]; then
+        retained_all=`$(dirname -- "`$(dirname -- "`$retained_cand")")
+        for kept_one in "`$retained_all"/*/"$verifyTag" "`$retained_all"/promotion/*; do
+            case "`$kept_one" in *.buildtree|*.new.[0-9]*) continue ;; */promotion/*) [ '$verifyTag' = latest ] || continue ;; esac
+            [ -d "`$kept_one" ] && [ "`$kept_one" != "`$retained_cand" ] && kept_others+=("`$kept_one")
+        done
+    fi
+    for cand in "`$retained_cand" "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag" "`${kept_others[@]}"; do
         [ -n "`$cand" ] || continue
         cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
         # This tree's own out/<tag> under its absolute name is the same candidate, not a second one.

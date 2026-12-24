@@ -33,7 +33,7 @@ const source = fs.readFileSync(path.join(root, 'internal', 'tools', 'camel-remot
 const posix = (p) => p.replace(/\\/g, '/')
 
 /** The install search of the run script: its escaping undone, the PowerShell values filled in. */
-function searchSection({ allowStale }) {
+function searchSection({ allowStale, tag = 'debug' }) {
     const open = source.indexOf('# >>> install_search')
     const close = source.indexOf('# <<< install_search')
     assert.ok(open !== -1 && close > open, 'the install search markers are not in camel-remote.ps1')
@@ -41,7 +41,7 @@ function searchSection({ allowStale }) {
         .slice(source.indexOf('\n', open) + 1, close)
         // A backtick in the here-string escapes the character after it, whichever it is.
         .replace(/`([\s\S])/g, '$1')
-        .replaceAll('$verifyTag', 'debug')
+        .replaceAll('$verifyTag', tag)
         .replaceAll('$guardConfig', '')
         .replaceAll('$guardArgs', allowStale ? '--allow-stale' : '')
         .replaceAll('$AllowStale', allowStale ? 'True' : 'False')
@@ -85,6 +85,7 @@ function runSearch(world, options) {
         'R=' + JSON.stringify(posix(world.tree)),
         'HOME=' + JSON.stringify(posix(world.home)),
         'cd "$R"',
+        ...(options.keptTool ? ['install_lock_tool=' + JSON.stringify(posix(options.keptTool)), 'retain_key=me'] : []),
         searchSection(options),
         'echo "FOUND=$install_found"',
         'echo "VERIFY=$verify_dir"',
@@ -138,6 +139,23 @@ function runSearch(world, options) {
     assert.equal(runSearch(own, { allowStale: true }).found, 'out/debug')
     const outside = makeWorld({ own: undefined, seats: ['OLD'] })
     assert.equal(runSearch(outside, { allowStale: true }).found, '')
+}
+
+// 1f. a promotion's kept install of these sources is read, by a run for the plain build only; the
+//     copies beside it that are not installs are not candidates.
+{
+    const world = makeWorld({ own: 'OLD', seats: ['OLD'] })
+    const kept = path.join(world.home, 'camel-work', '.slots', 'retained')
+    for (const [name, fp] of [['promotion/aaaa', 'OLD'], ['promotion/bbbb', 'NOW'], ['promotion/bbbb.new.12', 'NOW'], ['other/latest', 'OLD'], ['other/latest.buildtree', 'NOW']]) {
+        fs.mkdirSync(path.join(kept, name), { recursive: true })
+        fs.writeFileSync(path.join(kept, name, 'build-info.json'), JSON.stringify({ fp }))
+    }
+    const keptTool = path.join(world.dir, 'kept.sh')
+    fs.writeFileSync(keptTool, `[ "$1" = retained-path ] && echo "${posix(kept)}/$2/$3"\nexit 0\n`)
+    const plain = runSearch(world, { allowStale: false, tag: 'latest', keptTool })
+    assert.match(posix(plain.found), /\/retained\/promotion\/bbbb$/)
+    assert.match(plain.searched, /retained\/other\/latest: built from other sources/)
+    assert.equal(runSearch(world, { allowStale: false, keptTool }).found, '')
 }
 
 // 2. what the runner takes for a crash, and how it starts a case that may crash
