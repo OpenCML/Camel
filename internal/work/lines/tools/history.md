@@ -50,3 +50,13 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 处置：`git -C D:\Projects\Camel commit-graph write --reachable`（106 s，rc=0）→ `for-each-ref` **1.78 s**；`fetch` 17 s；graph-fuse 结束三条 du + Robocopy 53344（其自己记录 PID），改串行单目录扫描。另在跑 git 全是车道 `camel-remote` 的 staging/scratch（正常）。
 - C-603 清理进度：host `/tmp` 旧类（cml* 4.8G、merge* 618M、tmp* 196M、guards* 31M、child* 2.9M 共约 5.6G）+ 旧安装（c300-inst 3.3G + c359_lm_* 5.4G）已删，host `/` 空闲 69.5→85.3 GB、/tmp 38→27G；D:\Temp 旧 camel-remote-* 20,457 项/30.6G 单进程删中（名单 D:\Temp\c603-d-temp-remote-delete-list.txt）；Camel 32.38G、Camel-wt 18.41G 已量。
 - C-1216-634 关（原因见上；非偶发）。
+## 2026-12-24T23:28+08:00 关卡 C-1216-634（b3d41a7dae）：根因: commit-graph 旧(12/03)+C-603 三条孤儿 du 扫 D:；for-each-ref 80.17s->1.78s、fetch 25/22/22.7->17s(网络)；commit-graph write --reachable 106s、multi-pack-index write 2.3s
+
+## 2026-12-24T23:28+08:00 关卡 C-1216-603（368d984725）：D 35.47->65.53GB、host / 69.5->94.7GB（/tmp 38->27G）；删 41.7G（第2类四条+名单先存）；第(3)类只列；三条 du/Robocopy 已清
+
+### 2026-12-24T23:30 C-603 交回关单；C-650 开（每日清理加两条 git 维护）；D-158 收尾
+
+- C-603 关（--commit 368d984725）：D 35.47→65.53GB、host `/` 69.5→94.7GB（/tmp 38→27G）；删 41.7G（第 2 类四条：host /tmp 旧类 5.65G、旧安装 5.38G、D:\Temp 旧 camel-remote 20,457 项/30.63G；名单先存）；第 (3) 类只列未删（Camel 32.38G、Camel-wt 18.41G、/tmp 余 27G、~/camel-work 119G 等）。三条 du（56020/32300/21268）+ Robocopy 53344 按 PID 结束。
+- D-157/158 收尾：`count-objects -v`（约 10 分钟）count 484975、in-pack 771575、packs 70、prune-packable 2119、garbage 19（4B）；`git multi-pack-index write` 2.3 s rc=0；此后 `for-each-ref` 1.84 s、`fetch` 17 s（网络）。`commit-graph write --reachable` 106 s（只增；无 gc/repack/prune）。
+- **C-650 开**（tools）：每日清理工具（C-604 那个）加两条只增不删 git 维护（单线程）：`git commit-graph write --reachable --changed-paths`；packs>50 时 `git multi-pack-index write`；不 gc/repack/prune；记前后 for-each-ref 耗时。
+- C-634 关（--commit b3d41a7dae）。

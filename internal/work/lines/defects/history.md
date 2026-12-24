@@ -280,3 +280,10 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 
 ### 2026-12-24T21:50 C-596、C-627 关；C-624 读数中；C-544 重跑中
 - C-596 关（9a80550b77，读数落 history；D-149 三定：-Jobs 16 起 350）；C-627 关（f423102416）；C-544 05e4310909 重跑 modules/onnx 段（~21:51）；C-624 a9359fccdf 等测试槽。
+
+## 2026-12-24T23:28+08:00 关卡 C-1216-590（368d984725）：快车道/合并位落 368d984725；c5a1f505af 在尖、第二父 368d 的父; graph.plan.toml 1 file +7/-2; watcher 只认 origin 的 fsh-dev 或 Fast-Lane trailer 枝（本地枝无 trailer 故走手动 merge-batch）
+
+### 2026-12-24T23:30 C-590 落 368d984725 关单；C-648 开（Debug stdlib 断言回归）
+
+- C-590 落 `368d984725`（23:21:44；1 file test/plan +7/−2；第二父 c5a1f505af）关单。**教训**：fast-lane watcher 候选只认 origin 上 `fsh-dev` 或带 `Fast-Lane: yes` trailer 的枝；本地 lane 枝（如 C-590）它落不了，走 seat-1 手动 merge-batch。watcher 23:07:58 那趟 25 行无 590 行即因此。
+- **C-648 开**：Debug 构建 stdlib 编译断言回归（integration 42784 起；`gct/node.h(845) Node::check(NodeKind) kind_==expected`，栈 walkConditionOf←walkLink←checkPreludeDeclarations；47 stdlib 不编译）——moved-witness/reds-448 在 50535 Debug 上发现；100bdf(e670) 全绿。moved-witness 定位：`895a389ec8`（C-482 operator selection cut，合 177ab）是 42784 祖先、不是 100bdf 祖先 → 疑 482 Debug-only 回归。派 p6-audit。
