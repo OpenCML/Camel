@@ -67,3 +67,8 @@ done = "①同段收成一个函数；②保证写明并落地，新用例过；
 id = "C-1216-699"
 do = "C-686 后续（D-1225-51 五）：图里造流的那个节点交给运行时辅助，图的其余部分照常编，不因一个流节点拒掉整幅图；判据：stream.consumer_compiled.jit 本案 main 能编成、拒编只剩交出流的图本身。排 C-548、C-633 之后。"
 done = "造流节点交运行时辅助；本例 main 编成、拒编只剩交出流的图；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-705"
+do = "C-693 余项：forgetGraph 的 liveStoreList() 快照对并发 Store 析构无生命周期保护（draft 各有 store）；~GraphDraft system_error 修后 61 次未再出现、无独立命中；查这条窗口并定是否修。"
+done = "定因或加保护；~GraphDraft system_error 不再出现；-Changed NEW=0；guards/AST/traces；规则 29/30。"
