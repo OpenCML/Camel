@@ -836,6 +836,20 @@ class OperatorTable {
     bool handsOnOperandValue(std::string_view uri) const;
     bool handsOnOnlyOutsideArrays(std::string_view uri) const;
 
+    /// Declares that `uri` makes the value it answers from the values it reads, instead of
+    /// answering a value an operand already holds -- two strings joined into a new one, two
+    /// arrays concatenated into a new one, a new table with a key put into it, a variant built
+    /// from its fields. Such an operator may take an operand of the type it answers, and the
+    /// plan's same-type reading of a counted result would call it a further holder of a value
+    /// that is new: declared here, beside the operator, the way `declareHandsOnOperandValue`
+    /// states the other answer. Both are about the operator's operands and result, not a
+    /// release of its semantics.
+    void declareMakesItsValue(std::string_view uri);
+
+    /// Whether the operator `uri` declares that it makes the value it answers. False for an
+    /// operator nobody declared.
+    bool makesItsValue(std::string_view uri) const;
+
     // ---- Conversions (the fact a rule's key is read from) -----------------------------------
     //
     // A conversion of the language is written `op/<source>to<destination>` and its rule is filed
@@ -1250,6 +1264,9 @@ class OperatorTable {
         /// value of its own. Guarded by mutex_, written at module load time only.
         bool handsOnOperandValue      = false;
         bool handsOnOnlyOutsideArrays = false;
+        /// The operator makes the value it answers instead of answering one an operand holds
+        /// (declareMakesItsValue). Guarded by mutex_, written at module load time only.
+        bool makesItsValue = false;
         /// The types this operator converts between (declareConversion), or nullopt when it is
         /// not a conversion. Guarded by mutex_, written at module load time only.
         std::optional<ConversionTypes> conversion;
