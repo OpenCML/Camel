@@ -27,11 +27,6 @@ do = "P5 L443：可切 LOOP 的执行用例——结果按下标、运行期被�
 done = "可切 LOOP 运行用例：结果按下标、被拿走计数非零（profile）；读数落 history。"
 
 [[card]]
-id = "C-1216-461"
-do = "工作池交接不经共享锁（D-1223-17 七条）：七条已随 637a783d23 落，后续刀已落（C-465、233cdc2354、ec172abc8ffc）。剩 D-1223-29 的 t2 CPU 1.40/1.42× 后续刀：按 06:19 采样 top2=callBorrowed+faultSkipAtPc、fork 共享元数据/帧池 42–52% 定改法，先报决策者过目。"
-done = "t2 CPU ≤1.2× 或未达根因；-t2 起各档墙钟不退、t1 不变慢；-t1/2/4/8/16 墙钟+CPU 全报；TSan 绿；changed 对当时红表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-620"
 do = "src/stdlib/std/fvm/version_state.cpp 的 jitCompileMutex() 是进程级静态锁，两个互不相干的 Context 编译会互相等（D-1224-129 一）。锁改归拥有代码页、页表与后端成员的那个对象；同文件 engineStateFillMutex 归版本自己或 Context。"
 done = "fvm 目录不再有进程级可写静态量；若后端代码页确为进程共用，写明哪个成员、为什么；guards/AST/traces；读数。"
