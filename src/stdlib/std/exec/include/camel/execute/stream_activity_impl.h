@@ -13,6 +13,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/loop_driver.h"
+#include "camel/execute/stream_runtime.h"
 #include "camel/utils/assert.h"
 
 #include <memory>
@@ -272,7 +273,7 @@ openStreamActivity(const ::Stream &recipe) {
         if (opener == nullptr) {
             return nullptr;
         }
-        return opener(recipe);
+        return wrapProducerActivity(recipe, opener(recipe));
     }
     }
     return nullptr;

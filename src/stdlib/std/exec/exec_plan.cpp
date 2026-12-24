@@ -30,6 +30,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/observer.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/facts/arrangeable.h"
 #include "camel/facts/control_regions.h"
 #include "camel/facts/registration.h"
 #include "camel/graph/graph_view.h"
@@ -895,6 +896,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             const camel::core::type::Type *valueType = view.typeOf(ref);
             loop.delivers =
                 valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Stream;
+        }
+        if (loop.delivers) {
+            // A delivering construct's own rounds are the producer segment; whether they can run
+            // before the consumer asks is one question about the whole repetition, answered here
+            // where the graph is in hand and read by a scheduler that prefetches (streams note
+            // 2.3). A construct that is not known to be freely arrangeable stays pull-only.
+            loop.producerMayRunFirst = camel::facts::nodeIsFreelyArrangeable(graph, ref);
         }
         loop.stateSlot = dataIndexOf(graph, ref);
         if (!each && (loop.stateCount > 1 || loop.collectionCount != 0)) {
