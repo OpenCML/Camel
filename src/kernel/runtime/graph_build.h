@@ -179,6 +179,12 @@ void recordDraftDebugData(
 struct GCGraphDerivation {
     GraphId typeSpecializationRoot = kInvalidGraphId;
     uint8_t flags                  = 0;
+    /// The graph's constant pool holds one count of each counted heap value in its static slots,
+    /// and gives those counts back when the graph is reclaimed. A graph encoded from a draft that
+    /// holds such counts (`GraphDraft::holdsStaticSlotCounts`) has it; the compiler's pool does
+    /// not: its constants live in static storage (no count), and a value a rule made in the heap
+    /// is held by the builder beside its graph.
+    bool poolOwnsCounts = false;
 };
 
 /// The frame layout of a graph being built: the slot types, slot 0 included, or nullopt for a
@@ -241,6 +247,12 @@ struct GCGraphBuildAccess {
             copy->revision_ = source->revision_;
         }
     }
+
+    /// Marks the graph's constant pool as the holder of the counts of its static slots
+    /// (`GCGraphDerivation::poolOwnsCounts`): the encoder calls it once it has moved the draft's
+    /// counts into the pool and taken the pool's own for the rest. Until then the graph gives no
+    /// count back, so a commit refused before that leaves the counts with the draft.
+    static void poolOwnsStaticCounts(GCGraph *graph) { graph->poolOwnsCounts_ = true; }
 };
 /// The shape and the bytes of the frozen payload of `draft`. A caller that builds a graph from
 /// part of a draft's nodes names them in `live` (sorted draft ids): the nodes the draft holds

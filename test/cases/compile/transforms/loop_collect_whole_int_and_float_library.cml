@@ -1,0 +1,30 @@
+/**
+ * The library on the loop with an integer counter beside a floating state and a collection,
+ * the sequence read at the last entry: `split` refuses in its forward half. The loop is on the
+ * chain the exit reads and neither half has a value for it -- the cut copies a loop where the
+ * exit reads its two components through one projection each, and this loop's lifted value
+ * carries a state that has no tangent pair beside the collected sequence. The revision never
+ * gives a reversed loop a loop value with a nondifferentiable state member beside collected
+ * arrays; this case locks the step that blocks first.
+ */
+import { grad } from vjp
+
+with <w: float>
+func int_and_float_collect() => float {
+    let rows = loop j = 0 as int, acc = 0.0 for x in [1.0, 2.0, 3.0] do (j + 1, acc + w * x)
+    let t = rows->last_or<(0, 0.0)>
+    return float(t.0) + t.1
+}
+
+func int_and_float_collect_plain(w: float) => float {
+    let rows = loop j = 0 as int, acc = 0.0 for x in [1.0, 2.0, 3.0] do (j + 1, acc + w * x)
+    let t = rows->last_or<(0, 0.0)>
+    return float(t.0) + t.1
+}
+
+func main() sync {
+    let v = int_and_float_collect_plain(2.0)
+    'loop_collect_int_float_library value={}'->format<v>->println
+    let l = grad(int_and_float_collect)<2.0>()
+    'loop_collect_int_float_library library={}'->format<l>->println
+}

@@ -3073,13 +3073,27 @@ void GraphDraft::setStaticSlot(size_t index, slot_t value) {
     staticSlots_[index] = value;
 }
 
-void GraphDraft::handOverCarriedStaticSlots(std::span<const slot_t> carried) {
+void GraphDraft::handOverCarriedStaticSlots(std::span<const slot_t> carried) const {
+    if (!holdStaticSlotCounts_) {
+        return;
+    }
     const size_t count = std::min({carried.size(), staticSlots_.size(), ownedStaticSlots_.size()});
     for (size_t i = 0; i < count; ++i) {
-        if (ownedStaticSlots_[i] != 0 && staticSlots_[i] != NullSlot &&
-            carried[i] == staticSlots_[i]) {
+        if (staticSlots_[i] == NullSlot || carried[i] != staticSlots_[i]) {
+            continue;
+        }
+        camel::core::type::Type *type = i < staticSlotTypes_.size() ? staticSlotTypes_[i] : nullptr;
+        if (!staticSlotValueIsCounted(type)) {
+            continue;
+        }
+        if (ownedStaticSlots_[i] != 0) {
             // The graph holds the value as the draft had it: its pool keeps the one count.
             ownedStaticSlots_[i] = 0;
+        } else {
+            // The graph carries a value the draft only borrows (a slot decoded from another
+            // graph, a value it did not make): the graph's pool takes a count of its own, so
+            // that the holder the draft borrowed it from can give its count back when it goes.
+            retainStaticSlotValue(staticSlots_[i], type);
         }
     }
 }
@@ -3375,7 +3389,7 @@ GCGraph *GraphDraft::encode(
     };
     GCGraph *encoded = GCGraphBuildAccess::create(
         id_,
-        GCGraphDerivation{typeSpecializationRoot_, flags_},
+        GCGraphDerivation{typeSpecializationRoot_, flags_, holdStaticSlotCounts_},
         debugRecord,
         funcType_,
         frameSlotTypes(),
@@ -3389,8 +3403,11 @@ GCGraph *GraphDraft::encode(
         resolveRef);
     // The graph's static area holds every static slot the draft had, as the draft had it: the
     // pool of the graph keeps the one count of each value, and the draft gives up the counts it
-    // held for them. A build that failed above gives nothing up here; the draft still holds them.
+    // held for them; a value the draft only borrowed (a slot of a graph it was decoded from) is
+    // retained for the pool, since no count of the draft's is there to hand over. A build that
+    // failed above gives nothing up here; the draft still holds them.
     if (encoded != nullptr) {
+        handOverCarriedStaticSlots(staticSlots_);
         for (auto &owned : ownedStaticSlots_) {
             owned = 0;
         }

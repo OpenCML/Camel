@@ -1,0 +1,19 @@
+/// A tag parameter's type is the one its declaration names, resolved where the tag is declared:
+/// this module declares its own `T` as `string`, but the imported tag's parameter stays the
+/// `int` that the declaring module's `T` is.
+import tag_type_source
+
+type T = string
+
+type Site = {
+    #tag_type_source::where(5)
+    a: int,
+}
+
+func read(s: Site) => int {
+    return static loop acc = 0 for n, F, tags in fields Site do acc + tags.where.p
+}
+
+func main() sync {
+    println(read({ a: 1 }))
+}

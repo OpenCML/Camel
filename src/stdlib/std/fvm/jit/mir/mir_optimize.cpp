@@ -170,7 +170,7 @@ void optimizePeephole(MirBuffer &buf, bool forwardStores) {
     }
 }
 
-void eliminateDeadFrameStores(MirBuffer &buf) {
+void eliminateDeadFrameStores(MirBuffer &buf, std::span<const int32_t> exitLiveSlots) {
     const size_t n = buf.size();
     if (n == 0)
         return;
@@ -204,9 +204,13 @@ void eliminateDeadFrameStores(MirBuffer &buf) {
         if (m.op == MirOp::Nop || m.op == MirOp::DebugTrace)
             return;
 
-        // Function exit: no frame slots are live after return.
+        // Function exit: no frame slots are live after return, except the slots the graph's
+        // return rule reads from the resting frame (retainBorrowedGraphReturn follows a tail
+        // branch through its choice slot, which no bytecode of the function reads).
         if (m.op == MirOp::Ret || m.op == MirOp::JmpRax || m.op == MirOp::VRet) {
             liveSlots.clear();
+            if (m.op == MirOp::VRet)
+                liveSlots.insert(exitLiveSlots.begin(), exitLiveSlots.end());
             return;
         }
 

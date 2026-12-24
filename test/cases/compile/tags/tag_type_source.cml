@@ -1,0 +1,6 @@
+/// A tag declaration names the type its parameter carries: this module declares `T` as `int`
+/// and the tag's parameter as `T`, so every use of the tag reads an `int` whatever the module
+/// that writes the tag calls `T`.
+export type T = int
+
+export tag where(p: T) on field

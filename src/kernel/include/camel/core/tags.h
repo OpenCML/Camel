@@ -94,15 +94,16 @@ struct Decl {
     Positions on = NoPosition;
     std::vector<TagParam> params;
     /// The type parameters the tag declares (`::<F>`), as written. A tag carries no instance of
-    /// its own, so they are read as text: a parameter whose declared type is one of these names
-    /// is a function when `when` says so.
+    /// its own: a parameter whose resolved type is one of these is a function when `when` says
+    /// so. The written names are kept for the declaration's text; the parameter types are
+    /// resolved once by the module that declares the tag.
     std::vector<std::string> typeParams;
     /// The condition of the declaration (`when is_function::<F>()`), as written and without the
     /// `when` word; empty when the declaration carries none. Kept for the declaration's text; the
     /// question it answers is read from its expression tree.
     std::string when;
     /// The type parameters the condition requires to be functions: the positive `is_function`
-    /// conjuncts of its expression tree. A parameter whose declared type is one of these is a
+    /// conjuncts of its expression tree. A parameter whose resolved type is one of these is a
     /// function argument; a condition under `!` or `||` selects none.
     std::vector<std::string> functionTypeParams;
     /// An alias group (`tag finite_math = [no_nans, ...]`): the member tags, qualified. A use
@@ -149,6 +150,10 @@ const Decl *get(TagId id);
 std::optional<TagId> find(std::string_view name);
 /// The tag `ident` of the module `module` (empty for the core's own), when one is declared.
 std::optional<TagId> find(std::string_view module, std::string_view ident);
+/// The tags the core declares whose parameters carry written types (`from`, `impl`, `on`). The
+/// compiler resolves their written types once, while the prelude is built; the tags of a module
+/// are not here.
+std::vector<TagId> coreParameterTagIds();
 
 /// Declares the tags the language itself names, once per process: the numeric permissions of
 /// design principles 7.2 (`reassociate`, `contract`, `approx_math`, `change_precision`,

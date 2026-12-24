@@ -32,6 +32,7 @@
 #include "camel/core/module/userdef.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/symbol.h"
+#include "camel/core/tags.h"
 #include "camel/execute/executor.h"
 #include "camel/facts/facts.h"
 #include "camel/ops/operator_record.h"
@@ -934,6 +935,47 @@ std::shared_ptr<camel::core::type::FuncTypeResolver>
 Context::resolverOf(const std::string &uri) const {
     const auto found = resolvers_.find(uri);
     return found == resolvers_.end() ? nullptr : found->second;
+}
+
+const std::vector<camel::core::tag::ParamType> *
+Context::coreTagParameterTypes(uint32_t tagId) const {
+    const auto it = coreTagParameterTypes_.find(tagId);
+    return it == coreTagParameterTypes_.end() ? nullptr : &it->second;
+}
+
+void Context::setCoreTagParameterTypes(
+    uint32_t tagId, std::vector<camel::core::tag::ParamType> types) {
+    coreTagParameterTypes_[tagId] = std::move(types);
+}
+
+const camel::core::tag::ParamType *
+Context::tagParamType(const module::Module &importer, uint32_t tagId, size_t index) const {
+    const camel::core::tag::Decl *decl = camel::core::tag::get(tagId);
+    if (decl == nullptr) {
+        return nullptr;
+    }
+    if (decl->module.empty()) {
+        if (const auto *types = coreTagParameterTypes(tagId);
+            types != nullptr && index < types->size()) {
+            return &(*types)[index];
+        }
+        // Without a prelude the core tag's written type names are never resolved: no module's
+        // compiler fills them in. A use that reads the parameter sees it unresolved.
+        if (preludeModule_ == nullptr) {
+            static const camel::core::tag::ParamType unresolved{};
+            return &unresolved;
+        }
+        return nullptr;
+    }
+    const module::Module *declModule = importer.declaringModuleOfTag(tagId);
+    if (declModule == nullptr) {
+        return nullptr;
+    }
+    const auto *types = declModule->tagParameterTypes(tagId);
+    if (types == nullptr || index >= types->size()) {
+        return nullptr;
+    }
+    return &(*types)[index];
 }
 
 std::string Context::checkPreludeDeclarations() {

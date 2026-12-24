@@ -974,12 +974,11 @@ std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const M
     return *field;
 }
 
-namespace {
-
 /// The type a cotangent of an aggregate lives in: its tangent space when it has one, and the
 /// aggregate's own gradient type when it has none as a whole but a member with one (a model with an
 /// integer field, `hasPartialTangent`) -- `Tangent<Model>` is `Model`, each member in its own
-/// place, an integer member's the zero of its own type (design principles 9.9).
+/// place, an integer member's the zero of its own type (design principles 9.9). The walk's join of
+/// a member read and the loop's cotangent layout both ask this one function.
 Type *aggregateCotangentTypeOf(const Type *primal) {
     const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(primal);
     if (space.hasSpace()) {
@@ -990,8 +989,6 @@ Type *aggregateCotangentTypeOf(const Type *primal) {
     }
     return nullptr;
 }
-
-} // namespace
 
 gc_node_ref_t memberJoinOf(
     WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots,

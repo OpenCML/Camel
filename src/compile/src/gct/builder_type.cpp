@@ -225,9 +225,11 @@ Type *Builder::visitType(const AST::node_ptr_t &ast) {
         throw BuildAbortException();
     }
 
-    if (auto *recorder = static_cast<camel::compile::SemanticRecorder *>(
-            context_ ? context_->semanticRecorder() : nullptr)) {
-        recorder->typeExpression(ast->load()->origin(), res);
+    if (!resolvingTagParamType_) {
+        if (auto *recorder = static_cast<camel::compile::SemanticRecorder *>(
+                context_ ? context_->semanticRecorder() : nullptr)) {
+            recorder->typeExpression(ast->load()->origin(), res);
+        }
     }
     LEAVE("Type");
     return res;
