@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-606"
-do = "D-1224-119 二(1)：手写各引擎展开合成 backends 字段；完全重复的删；linear/fvm_nvm_diff 先确认各项在别处四引擎都跑再删。删一项须写明谁守着同一件事。"
-done = "引擎展开/重复项合并删减；linear/fvm_nvm_diff 四引擎覆盖核对；每删项守护条目；点名计划读数（项数+耗时前后）；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-607"
 do = "D-1224-119 二(2)：除零与越界几套合成一套；probe/ 草稿计划清掉，有价值的并进正式计划。"
 done = "除零/越界合并覆盖面与套数；probe/ 清单（迁移/删）；点名读数（项数+耗时）；guards/AST/traces。"
@@ -27,11 +22,6 @@ done = "移出/对齐/删除清单与依据；点名读数；guards/AST/traces�
 id = "C-1216-612"
 do = "C-1216-606 复核：mm.blocks view_escape_aborts_alias 的 desc 说短别名、源码只注册 std::gc::views_escape、args 非别名；核清后改 args/desc（规则 29 单列）或删重复（留 blocks.view_escape_aborts）。"
 done = "根因写进交回；改法按规则 29 列原文/新文/依据；点名读数；guards/AST/traces。"
-
-[[card]]
-id = "C-1216-618"
-do = "view_node_count_builds：用例补 <func (n: Node) => bool { true }>，这行随 C-482 的枝一起进；补完转绿就去掉 known_fail，不转绿就如实换原因。"
-done = "该条绿且 known_fail 去或换；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"
 
 [[card]]
 id = "C-1216-625"

@@ -27,3 +27,10 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ### 2026-12-24T21:06 C-566 重进枝就绪；C-623 卡保留
 - nvm-residual 重进枝 `lane/C-1216-566-vmap-reentry` @ `78b1197c85`（基 2e7，3 笔 revert 的 revert + `958e264572`(vmap) + `ac49ef8b90`(jvp/split/transpose 表) + merge `a29a268492`；对 0ad760 rebase 净，18 文件）→ 四计划四后端点名绿 + `-Changed` 对 346 表 NEW=0；C-623 卡（卡表 17 行）保持到重进落点。348 已发布新表 346，重进读数可开（host -QueueOnTreeLock）。
+
+## 2026-12-24T21:19+08:00 关卡 C-1216-564（3a9f2bfc14）：1224-26 批落 177ab30b5a；读数为 [NEW] 0
+
+## 2026-12-24T21:19+08:00 关卡 C-1216-565（9418b107b2）：1224-26 批落 177ab30b5a；读数为 [NEW] 0；5 条 stream_fuse 转绿
+
+### 2026-12-24T21:18 1224-26 批落 177ab30b5a
+- C-564（3a9f2bfc14bf）、C-565（9418b107b240）落；两卡已关。C-617 交回（lane/C-1216-617-defun-reachable @9d4aa1426f，基 09e8）：改法 (b) 落地、点名 3/3 PASS（346 表 impl_body_effect 行 fixed）、-Changed 25 红全在 346、[NEW] 0、guards/traces/doc-links 齐、规则 29 = 0 行、规则 30 两数；已收→换底进 1224-27（C-617 在 defects 线，历史记 defects）；C-617 真捕获 float 闭包探针绿、不开新卡。

@@ -11,20 +11,6 @@ done = "A 基座 + onnx 1 点 + rewrite 11 点落尖；`src/kernel/core` 无手�
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-564"
-do = "函数值 S5d：`graphmod::Handle` 改持函数值/闭包（或图+表）；`checkPassBoundary` 收闭包；read/facts/rewrite 的 `handle->program()` 归零；draft clone 显式传源表/目标表、不比 Program 指针；`GraphDraftGroup` 走闭包"
-done = "graph/txn/module 5 点 + draft 3 点落尖；`handle->program()` 0 命中；changed 对 343 表 new=0"
-after = ["C-1216-563"]
-page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
-id = "C-1216-565"
-do = "函数值 S5e：`GraphIRPass::apply` 产品改函数值；`camel_pass_applier` 返回函数值不再取 Program；`pass.cpp` entry 取 `function->graph()`、base 取闭包；`producedHold_`/`collectGivenProgram` 按结果根"
-done = "流水线 2 点落尖；按 id 取 Program 版本的旧路 0 命中；changed 对 343 表 new=0"
-after = ["C-1216-563"]
-page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
 id = "C-1216-566"
 do = "函数值 S5e：`build*Graph` 与 `Compiler`/`inspectRegions`/`RuleSource` 收函数值/闭包并返回函数值；jvp_operator 从值闭包找 lineage 源图与表；ruleOf 用值闭包建规则函数；tiles 去掉 runtimeProgram 二源"
 done = "transforms 8 + autodiff 2 + tiles 5 点落尖；`program->graph(from)` 取源图旧路 0 命中；changed 对 343 表 new=0"

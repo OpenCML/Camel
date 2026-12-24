@@ -105,3 +105,8 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ### 2026-12-24T21:06 C-565 交回接受（1224-26）；C-600 待 ASan
 - C-565 尖 `a8503263fb` 基 2e7：`z3wv` 8556/5551/62/2942、`[NEW] 0 new red(s) against promotion 345, 1 more owned by a standing card`（62 红：61 在 344 表、1=`impl_body_effect` 卡红）；5 条 `opt.stream_fuse` 全绿、jgir 2 PASS、`frontend.ast_record_changed` PASS；AST 两行（jgir_canonical_from_a_call、canonical_opt_static_slot）、guards 0、traces 2/0、doc-links exit 0；规则 29＝`stream_fuse.plan.toml` 5 verify+1 desc（旧 `doc.entry` 筛主图→根图出口 CALL 反推主图；断言计数全保留、5/5 绿）；规则 30＝`pass.cpp:2668-2730` 一处；`h4-n3-driver.mjs` 陈旧、不在任何计划 → 单列后续。**1224-26 批（346 表离线比 NEW=0）**。
 - C-600（D-140）ASan 调查排 348 后；348 中 batch_norm 未再现 → 不开卡；loop-delivery 等开跑令。
+
+## 2026-12-24T21:19+08:00 关卡 C-1216-600（ed98007abc）：1224-26 批落 177ab30b5a；读数为 [NEW] 0；D-140 ASan 那遍另留 C-1216-627（prl 线）不随本卡消失
+
+### 2026-12-24T21:18 1224-26 批落 177ab30b5a
+- C-600（ed98007abc0b）、C-565（9418b107b240）、C-611（078a7c015e46）落。C-600 已关（D-140 ASan 那遍另留 **C-1216-627**，仍开，不随 C-600 消失；loop-delivery 跑 36d8 vs 707bbe4b9b）。C-565 已关。
