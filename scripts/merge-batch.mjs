@@ -130,7 +130,7 @@
  *                                   nothing pushed when one does. In place of the build, the self-tests
  *                                   of the changed tools run on the merged tree, and a batch that changes
  *                                   what every host run goes through also makes one host run there
- *        [--host-check <command>]   that run; {seat} is replaced by the seat path
+ *        [--host-check <command>]   that run; {seat} is the seat path, {work} what it is asked for
  *        [--allow-revert]           merge a lane whose files are behind the tip's on purpose (see
  *                                   "A lane that would revert a file" below); without it such a lane
  *                                   is skipped and named, because landing it undoes a later decision
@@ -223,9 +223,13 @@ const MAX_REMERGES = 5
 const DEFAULT_BUILD =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Reserved -Kind merge -Build {buildConfig}'
 
-// The host run a `--no-build` batch makes when it changes the tools every host run goes through.
+// The host run a `--no-build` batch makes when it changes the tools every host run goes through. `{work}`
+// is what the run is asked for: one program through the whole chain, and the slot script's own checks as
+// well when that script changed, since they need a lock command this machine does not have.
 const DEFAULT_HOST_CHECK =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Reserved -Kind merge -Build release -RunCamel "test/cases/modules/graph_pass/typed_target.cml"'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Reserved -Kind merge {work}'
+const HOST_PROGRAM = '-Build release -RunCamel "test/cases/modules/graph_pass/typed_target.cml"'
+const HOST_SLOTS_CHECK = '-NoBuild -Check host-slots'
 // The oversight plugin beside them runs nothing on the host.
 const HOST_CHAIN = /^(?:internal\/tools\/(?:camel-(?!oversight\/)|host|run-registry)|scripts\/host-)/
 const SELF_TEST = /\.test\.(?:mjs|ps1)$/
@@ -1665,11 +1669,16 @@ function checkChangedTools(files, hostCheck) {
         if (out.status !== 0) return `the self-test ${test} fails on the merged tree:\n  ${tail(out)}`
     }
     if (!tools.some((file) => HOST_CHAIN.test(file) && !SELF_TEST.test(file))) return ''
-    const out = spawnSync(hostCheck.split('{seat}').join(seat), { cwd: seat, shell: true, encoding: 'utf8', timeout: 2400_000, maxBuffer: 1 << 28 })
+    const onHost = (work) => spawnSync(hostCheck.split('{seat}').join(seat).split('{work}').join(work), { cwd: seat, shell: true, encoding: 'utf8', timeout: 2400_000, maxBuffer: 1 << 28 })
+    const out = onHost(HOST_PROGRAM)
     // The tool's own code does not carry the program's, so the program's is read from what the run printed.
     const ended = /^(?:\[camel-remote\] )?RUN_EXIT=0\s*$/m.test(out.stdout ?? '')
     process.stdout.write(`merge-batch: host run on the merged tree: exit ${out.status}, the program ${ended ? 'ended with 0' : 'did not report 0'}\n`)
-    return out.status === 0 && ended ? '' : `the host run on the merged tree did not pass:\n  ${tail(out)}`
+    if (out.status !== 0 || !ended) return `the host run on the merged tree did not pass:\n  ${tail(out)}`
+    if (!tools.includes('internal/tools/host-slots.sh')) return ''
+    const slots = onHost(HOST_SLOTS_CHECK)
+    process.stdout.write(`merge-batch: the slot script's own checks on the host: exit ${slots.status}\n`)
+    return slots.status === 0 ? '' : `the slot script's own checks fail on the host:\n  ${tail(slots)}`
 }
 
 /** Why a build gave no verdict: it was cut off at its limit, or it exited with something other than 0 and the red code. */
