@@ -41,7 +41,7 @@ func main(steps: int, batch: int, lr: float) sync {
     // comparable. The point is the cost of a step, not what it learns.
     let x = zeros::<f32>([batch, 784]) + 0.001
     let labels = zeros::<f32>([batch])
-    let model = {
+    let model: Mlp = {
         w1: zeros::<f32>([784, 128]) + 0.01,
         b1: zeros::<f32>([128]) + 0.001,
         w2: zeros::<f32>([128, 10]) + 0.01,
@@ -52,11 +52,11 @@ func main(steps: int, batch: int, lr: float) sync {
     
     let grad = with_grad(loss)
     let started = now()
-    let (trained, state, done) = loop m = model, opt = adam_state(model), step = 0 while step < steps do {
+    let (trained, state, done) = (loop m = model, opt = adam_state(model), step = 0 while step < steps do {
         let (value, gradient) = grad<m>(x, labels)
         let next = adam(m, gradient, opt, lr)
         (next.0, next.1, step + 1)
-    }
+    })->last
     let elapsed = now() - started
     // `sum` reads one weight so the loop cannot be optimized away by a future pass.
     
