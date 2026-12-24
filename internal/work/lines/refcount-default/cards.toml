@@ -51,11 +51,6 @@ do = "`src/stdlib/tiles/src/graph_values.cpp:87` packGraphAggregate（Tuple，le
 done = "静态槽 retain 规则定并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-546"
-do = "`src/stdlib/tiles/src/region_outline.cpp:1116`（Function，leak 5）：fn 经 facts/compiled-template 多处持有再 materialize 进 draft；多处持有与初始计数一起对账"
-done = "持有者对账写清并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-547"
 do = "`src/stdlib/tiles/src/tree_transfer.cpp:104` wrapDevice（Foreign，leak 225）：构造 wrapper、release owner、返 toSlot；泄漏在调用者/返回协议，定返回契约再改"
 done = "返回协议写明并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces〔D-1224-43：并入 C-1216-544（算子返回值归属合成一件），随 544 一起验；原定位 `src/stdlib/tiles/src/tree_transfer.cpp:104` wrapDevice（Foreign，leak 225）〕"

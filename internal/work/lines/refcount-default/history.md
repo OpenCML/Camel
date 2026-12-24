@@ -117,3 +117,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-24T16:38+08:00 关卡 C-1216-505（31602255fb）：value_allocation 2/2 PASS（count_check stderr premature=0 leak=0）；perf.mm.gc_collections 6/6、perf.collections_fuzz 4/4 为 9d7153 基红→C-1216-602；ref.fold 慢层基红→C-1216-601；stress.mm.gc_collections 未跑（D-1224-111 四）
 
 ## 2026-12-24T16:38+08:00 关卡 C-1216-578（a4f38f4586）：a4f38f4586；两条 count_mode 红转绿（changed 20261224_130725_1220_2wcg 7 红全在 343 表 new=0）；8 条 pool 入口 8/8；ASan 20261224_140707_3948_mq3x 6/6 无内存错误；guards/AST/traces 0
+
+## 2026-12-24T16:40+08:00 关卡 C-1216-546（641f06eab1）：C-545 641f06eab1 已收干净（重复项）；同 20 条（C-464 原名单）run 20261224_163431_27444_4b1w 20/20 PASS、reports=559，无 region_outline.cpp:1116 与 graph_values.cpp 站点；残留观察（未观测 leak）：region_outline.cpp:1134-1175 compileTypes 早退分支裸 fn 无显式 release/RAII
