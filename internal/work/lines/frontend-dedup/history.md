@@ -47,3 +47,9 @@ lane-frontend-typing 交回 `lane/C-1216-515-checker-operand-record` @ **`dbaa9d
 
 ## 2026-12-24T11:36+08:00 C-512 收尾判被 C-515 覆盖、不再单独合
 `lane/C-1216-512-tags-comment-verify` @ `0822689889` 只改 `src/compile/src/gir/builder_generics.cpp` 一处（resolveTypeNode 的 typeof 注释删掉字段 `tags` 回退）；该段落已在 C-515 `dbaa9ddfb2` 重写为 “The old inference remains for one case: an operand whose…”（无 tags 回退句），无第二 hunk → 覆盖，不从 1224-17 合、不再入批；枝留本地不用。
+
+## 2026-12-24T13:15+08:00 关卡 C-1216-515（dbaa9ddfb2）：落 1224-17（落点 b4f58db449e4）：checker 报 operand NoMatchingFunction 并记、pending 泛型结果型在实例化时定并记、resolvePlaceholder 回退只剩一种（静态键要靠调用/算子/序列，等 C-554 删）；旧路/重复诊断 0、树例绿；inferTypeOf 归零移 C-1216-554
+
+## 2026-12-24T13:15+08:00 关卡 C-1216-512（dbaa9ddfb2）：被 C-515 dbaa9ddfb2 覆盖、不再单独合：收尾枝 0822689889 只改 builder_generics.cpp 的 typeof 注释（删字段 tags 回退），该段已在 C-515 重写（无第二 hunk）；枝留本地不用
+
+## 2026-12-24T13:16+08:00 关卡 C-1216-525（a296056faf）：落（合并 a296056faf，p2 97ee3f7137；pin ad871bacac 已随枝合并）：字段标签事实一处登记（新 field_tags.h）、检查器与 GIR 共用结构类型函数；feat.compile.tags/static_expansion/static_field_tags 绿；changed run 20261224_062524_33964_fqnz 18 红全在 340 表 new=0；inferTypeOf 归零移 C-1216-554
