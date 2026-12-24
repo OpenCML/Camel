@@ -22,9 +22,9 @@ func main(rounds: int) sync {
     let w: f32[...] = zeros::<f32>([64, 64]) + 0.01
     let b: f32[...] = zeros::<f32>([64, 1]) + 0.001
     let started = now()
-    let (out, done) = loop y = x, step = 0 while step < rounds do {
+    let (out, done) = (loop y = x, step = 0 while step < rounds do {
         (chain(y, w, b), step + 1)
-    }
+    })->last
     let elapsed = now() - started
     'perf chain rounds={} us_per_round={:.3f} out={}'->format<done, elapsed * 1000000.0 / float(done), sum(out)>->println
 }
