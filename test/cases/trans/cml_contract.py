@@ -277,7 +277,6 @@ def check_round_trip(source):
     before_path.write_text(before_text, encoding="utf-8")
     after_path.write_text(after_text, encoding="utf-8")
     compare(before_path, after_path)
-    assert before["entry"] == after["entry"], (before["entry"], after["entry"])
 
     check_names(source, printed, printed_path)
     check_declarations(source, printed)

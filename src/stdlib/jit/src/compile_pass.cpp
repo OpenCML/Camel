@@ -41,10 +41,10 @@ class JitCompilePass final : public GraphIRPass {
     explicit JitCompilePass(const camel::core::context::context_ptr_t &context)
         : GraphIRPass(context) {}
 
-    const Program *apply(const Program *program, std::ostream &) override {
+    const Function *apply(const Program *program, std::ostream &) override {
         const std::vector<Site> sites = findCalls(program);
         if (sites.empty()) {
-            return program;
+            return passResultFunction(program);
         }
         RuntimeGraphDraftSession session(context_, program);
         // One draft per graph, opened where the graph's first call is reached: a graph with no
@@ -62,7 +62,7 @@ class JitCompilePass final : public GraphIRPass {
             }
             begin = end;
         }
-        return session.commit();
+        return passResultFunction(session.commit());
     }
 
   private:

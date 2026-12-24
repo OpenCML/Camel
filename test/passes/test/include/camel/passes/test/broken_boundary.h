@@ -18,8 +18,7 @@ inline constexpr const char *kBreakExitTestPass = "test:break_exit";
 class BreakExitTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// Points an operator port at a node of no type, which the guard refuses.
@@ -27,8 +26,7 @@ inline constexpr const char *kBreakPortsTestPass = "test:break_ports";
 class BreakPortsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// Points an operator port at a node the graph does not have: refused by the commit itself, because
@@ -37,8 +35,7 @@ inline constexpr const char *kDanglePortTestPass = "test:dangle_port";
 class DanglePortTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// A pass whose maker refuses to build it. Nothing is wrong with the program: the pass itself
@@ -53,8 +50,7 @@ inline constexpr const char *kFailsWithValueTestPass = "test:fails_with_value";
 class FailsWithValueTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// Points a PICK node's `join` at a node of the same draft that is not a merge. The draft is allowed
@@ -65,8 +61,7 @@ inline constexpr const char *kBreakJoinTestPass = "test:break_join";
 class BreakJoinTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// Runs `test::break_exit` the way a pass runs another pass by name (`applyRegisteredPass`), and
@@ -78,6 +73,5 @@ inline constexpr const char *kNestedBreakTestPass = "test:nested_break";
 class NestedBreakTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

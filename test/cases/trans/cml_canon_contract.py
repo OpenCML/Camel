@@ -131,12 +131,9 @@ required_node = {"id", "kind", "type", "inputs"}
 allowed_node = required_node | {"region", "attrs", "perms", "param", "callee", "loop", "value", "payload", "each"}
 allowed_graph = required_graph | optional
 assert set(base) == {
-    "format", "version", "canonical", "root", "entry", "decls", "tags", "types", "graphs"
+    "format", "version", "canonical", "root", "decls", "tags", "types", "graphs"
 }, set(base)
 assert base["root"] in {graph["id"] for graph in base["graphs"]}
-assert base["entry"] in {graph["id"] for graph in base["graphs"]}, (
-    "the root's exit calls a function constant, so the entry graph is known"
-)
 type_count = len(base["types"])
 for graph in base["graphs"]:
     assert set(graph) <= allowed_graph, set(graph) - allowed_graph

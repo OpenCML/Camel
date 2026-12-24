@@ -15,16 +15,15 @@
 #include <optional>
 #include <ostream>
 
-const camel::runtime::Program *
-SequenceUseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *SequenceUseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
         os << "SEQUENCE_USE no-program\n";
-        return program;
+        return passResultFunction(program);
     }
     camel::facts::Store *store = camel::facts::storeHolding(*program->root());
     if (store == nullptr) {
         os << "SEQUENCE_USE no-store\n";
-        return program;
+        return passResultFunction(program);
     }
     camel::facts::ProgramScope scope = store->beginProgramScope(*program->root());
     for (const camel::runtime::GCGraph *graph : camel::runtime::collectReachableGraphs(*program)) {
@@ -44,7 +43,7 @@ SequenceUseTestPass::apply(const camel::runtime::Program *program, std::ostream 
             first != nullptr ? first->toString() : std::string("?"),
             camel::core::sequenceUseName(*use));
     }
-    return program;
+    return passResultFunction(program);
 }
 
 CAMEL_PASS_KERNEL(

@@ -121,15 +121,30 @@ args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
+// The canonical document has no entry field: the root graph's exit call names the graph it calls.
+function mainGraph(doc) {
+    const graphs = doc.graphs || []
+    const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
+    if (!root) return undefined
+    const exit = (root.nodes || []).find(n => n.id === root.exit)
+    if (exit && exit.kind === "CALL") {
+        for (const input of exit.inputs || []) {
+            const source = (root.nodes || []).find(n => n.id === input.source)
+            if (source && source.value && source.value.k === "func" && source.value.graph) {
+                const callee = graphs.find(g => g.id === source.value.graph)
+                if (callee) return callee
+            }
+        }
+    }
+    return root
+}
+const g = mainGraph(doc) || { nodes: [] }
 let loops = 0
 let projections = 0
-for (const g of doc.graphs || []) {
-    if (g.id !== doc.entry) continue
-    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
-    for (const n of g.nodes || []) {
-        if (n.kind === "LOOP") loops++
-        if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
-    }
+const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+for (const n of g.nodes || []) {
+    if (n.kind === "LOOP") loops++
+    if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
 }
 if (loops !== 1) throw new Error("opt::fuse valued: expected 1 LOOP, got " + loops)
 if (projections !== 1) throw new Error("opt::fuse valued: expected 1 EACH projecting the loop, got " + projections)
@@ -163,15 +178,30 @@ args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
+// The canonical document has no entry field: the root graph's exit call names the graph it calls.
+function mainGraph(doc) {
+    const graphs = doc.graphs || []
+    const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
+    if (!root) return undefined
+    const exit = (root.nodes || []).find(n => n.id === root.exit)
+    if (exit && exit.kind === "CALL") {
+        for (const input of exit.inputs || []) {
+            const source = (root.nodes || []).find(n => n.id === input.source)
+            if (source && source.value && source.value.k === "func" && source.value.graph) {
+                const callee = graphs.find(g => g.id === source.value.graph)
+                if (callee) return callee
+            }
+        }
+    }
+    return root
+}
+const g = mainGraph(doc) || { nodes: [] }
 let loops = 0
 let projections = 0
-for (const g of doc.graphs || []) {
-    if (g.id !== doc.entry) continue
-    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
-    for (const n of g.nodes || []) {
-        if (n.kind === "LOOP") loops++
-        if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
-    }
+const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+for (const n of g.nodes || []) {
+    if (n.kind === "LOOP") loops++
+    if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
 }
 if (loops !== 2) throw new Error("opt::fuse valued_empty: expected 2 LOOPs, got " + loops)
 if (projections !== 2) throw new Error("opt::fuse valued_empty: expected 2 EACH projections, got " + projections)
@@ -198,26 +228,41 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_fuse.not_applied.graph"
-desc = "`opt::fuse` on an EACH producer and its for consumer leaves the EACH and the loop in place: no loop is fused over another loop. The entry graph holds one EACH (the producer) and one LOOP (the consumer), with no cast EACH between them."
+desc = "`opt::fuse` on an EACH producer and its for consumer leaves the EACH and the loop in place: no loop is fused over another loop. The main graph holds one EACH (the producer) and one LOOP (the consumer), with no cast EACH between them."
 kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
+// The canonical document has no entry field: the root graph's exit call names the graph it calls.
+function mainGraph(doc) {
+    const graphs = doc.graphs || []
+    const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
+    if (!root) return undefined
+    const exit = (root.nodes || []).find(n => n.id === root.exit)
+    if (exit && exit.kind === "CALL") {
+        for (const input of exit.inputs || []) {
+            const source = (root.nodes || []).find(n => n.id === input.source)
+            if (source && source.value && source.value.k === "func" && source.value.graph) {
+                const callee = graphs.find(g => g.id === source.value.graph)
+                if (callee) return callee
+            }
+        }
+    }
+    return root
+}
+const g = mainGraph(doc) || { nodes: [] }
 let loops = 0
 let eaches = 0
 let loopOverLoop = 0
-for (const g of doc.graphs || []) {
-    if (g.id !== doc.entry) continue
-    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
-    for (const n of g.nodes || []) {
-        if (n.kind === "LOOP") {
-            loops++
-            if ((n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) loopOverLoop++
-        }
-        if (n.kind === "EACH") eaches++
+const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+for (const n of g.nodes || []) {
+    if (n.kind === "LOOP") {
+        loops++
+        if ((n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) loopOverLoop++
     }
+    if (n.kind === "EACH") eaches++
 }
 if (loops !== 1) throw new Error("opt::fuse not applied: expected 1 LOOP, got " + loops)
 if (eaches !== 1) throw new Error("opt::fuse not applied: expected the one EACH producer, got " + eaches)
@@ -369,15 +414,30 @@ args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
+// The canonical document has no entry field: the root graph's exit call names the graph it calls.
+function mainGraph(doc) {
+    const graphs = doc.graphs || []
+    const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
+    if (!root) return undefined
+    const exit = (root.nodes || []).find(n => n.id === root.exit)
+    if (exit && exit.kind === "CALL") {
+        for (const input of exit.inputs || []) {
+            const source = (root.nodes || []).find(n => n.id === input.source)
+            if (source && source.value && source.value.k === "func" && source.value.graph) {
+                const callee = graphs.find(g => g.id === source.value.graph)
+                if (callee) return callee
+            }
+        }
+    }
+    return root
+}
+const g = mainGraph(doc) || { nodes: [] }
 let loops = 0
 let projections = 0
-for (const g of doc.graphs || []) {
-    if (g.id !== doc.entry) continue
-    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
-    for (const n of g.nodes || []) {
-        if (n.kind === "LOOP") loops++
-        if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
-    }
+const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+for (const n of g.nodes || []) {
+    if (n.kind === "LOOP") loops++
+    if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
 }
 if (loops !== 1) throw new Error("opt::fuse take effects: expected 1 LOOP, got " + loops)
 if (projections !== 1) throw new Error("opt::fuse take effects: expected 1 EACH projecting the loop, got " + projections)
@@ -422,8 +482,25 @@ args = ["${case}", "opt::inline", "opt::fuse", "std::jgir canonical=true", "std:
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-const main = (doc.graphs || []).find(g => g.id === doc.entry)
-if (!main) throw new Error("opt::fuse through call: expected the entry graph, got " + (doc.graphs || []).map(g => g.id).join(", "))
+// The canonical document has no entry field: the root graph's exit call names the graph it calls.
+function mainGraph(doc) {
+    const graphs = doc.graphs || []
+    const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
+    if (!root) return undefined
+    const exit = (root.nodes || []).find(n => n.id === root.exit)
+    if (exit && exit.kind === "CALL") {
+        for (const input of exit.inputs || []) {
+            const source = (root.nodes || []).find(n => n.id === input.source)
+            if (source && source.value && source.value.k === "func" && source.value.graph) {
+                const callee = graphs.find(g => g.id === source.value.graph)
+                if (callee) return callee
+            }
+        }
+    }
+    return root
+}
+const main = mainGraph(doc)
+if (!main) throw new Error("opt::fuse through call: expected the main graph, got " + (doc.graphs || []).map(g => g.id).join(", "))
 const loops = (main.nodes || []).filter(n => n.kind === "LOOP").length
 const calls = (main.nodes || []).filter(n => n.kind === "CALL" || n.kind === "FUNC").length
 const eaches = (main.nodes || []).filter(n => n.kind === "EACH").length

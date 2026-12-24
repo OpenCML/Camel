@@ -71,10 +71,9 @@ graphPortsOf(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t
 
 } // namespace
 
-const camel::runtime::Program *
-ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->graphs().empty()) {
-        return program;
+        return passResultFunction(program);
     }
     const camel::graph::CalleeGraphOf calleeGraphOf =
         [program](camel::runtime::GraphId id) -> const camel::graph::Graph * {
@@ -208,7 +207,7 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     os << "[VW] agree=" << (columnsDiffer == 0 ? 1 : 0) << " attrs=" << attrsCompared
        << " perms=" << permsCompared << " wait=" << waitsCompared << " users=" << succsCompared
        << " edges=" << edgesCompared << " regions=" << regionsCompared << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

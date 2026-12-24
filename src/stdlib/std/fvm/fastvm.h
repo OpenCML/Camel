@@ -722,11 +722,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     }
     virtual ~FastVMSchedPass();
 
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 
     /// `apply`, from `entry` instead of the program's entry graph (nullptr: the same as `apply`).
-    const camel::runtime::Program *applyFrom(
+    const Function *applyFrom(
         const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
         std::ostream &os) override;
 

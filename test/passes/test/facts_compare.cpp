@@ -669,8 +669,7 @@ void compareEffects(
 
 } // namespace
 
-const camel::runtime::Program *
-FactsCompareTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *FactsCompareTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     ControlCounts control;
     ArrangeCounts arrange;
@@ -804,7 +803,7 @@ FactsCompareTestPass::apply(const camel::runtime::Program *program, std::ostream
         draft.noStore,
         draft.kept,
         draft.stale);
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

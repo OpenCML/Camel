@@ -86,12 +86,11 @@ std::optional<StructValue> findStructValue(const Program *program) {
 
 } // namespace
 
-const camel::runtime::Program *
-StructKeyedAccessTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *StructKeyedAccessTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     const auto found = findStructValue(program);
     if (!found.has_value()) {
         os << "STRUCT_KEYED_ACCESS no struct value in this program\n";
-        return program;
+        return passResultFunction(program);
     }
     RuntimeGraphDraftSession session(context_, program);
     auto &draft = session.edit(found->graph).edit();
@@ -106,10 +105,10 @@ StructKeyedAccessTestPass::apply(const camel::runtime::Program *program, std::os
     try {
         const Program *next = session.commit();
         os << "STRUCT_KEYED_ACCESS accepted\n";
-        return next;
+        return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "STRUCT_KEYED_ACCESS refused: " << error.what() << "\n";
-        return program;
+        return passResultFunction(program);
     }
 }
 

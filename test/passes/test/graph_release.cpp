@@ -25,11 +25,10 @@
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;
 
-const camel::runtime::Program *
-GraphReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *GraphReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const size_t before = camel::core::mm::graphSpace().usage().usedBytes;
     GCGraph *encoded   = nullptr;
@@ -113,7 +112,7 @@ GraphReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream
         os << "TWO_COMMIT old_freed=" << (oldFreed ? 1 : 0)
            << " session_copy=" << (namesCopy ? 1 : 0) << " kept=" << (kept ? 1 : 0) << "\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

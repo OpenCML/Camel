@@ -3621,10 +3621,9 @@ class ExtractPass final : public RuntimeGraphRewritePass {
   public:
     ExtractPass(const camel::core::context::context_ptr_t &ctx, const PassFunction &cost)
         : RuntimeGraphRewritePass(ctx), cost_(cost) {}
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &) override {
         CamelCostModel model(*context_, fromSlot<::Function *>(cost_.value), cost_.type);
-        return camel::runtime::extractWritings(context_, program, model);
+        return passResultFunction(camel::runtime::extractWritings(context_, program, model));
     }
     bool acceptsWritings() const override { return true; }
 

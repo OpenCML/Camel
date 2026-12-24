@@ -39,8 +39,7 @@ long cents(double seconds) { return std::lround(seconds * 100.0); }
 
 } // namespace
 
-const camel::runtime::Program *
-ArrivalTableTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ArrivalTableTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::core::context;
     camel::execute::ArrivalTable &table = context_->arrivalTable();
 
@@ -107,7 +106,7 @@ ArrivalTableTestPass::apply(const camel::runtime::Program *program, std::ostream
        << " other_now_c=" << cents(otherNow) << " held_before_end=" << heldBeforeEnd
        << " held3=" << held3 << " reset=" << (reset ? 1 : 0) << " calls=" << calls
        << " forgotten=" << forgotten << " pending=" << pending << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 CAMEL_PASS_KERNEL(

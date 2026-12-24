@@ -154,7 +154,7 @@ std::map<uint64_t, GraphShape> shapesOf(const Program &program) {
 // test::retype_f64_i64
 // ---------------------------------------------------------------------------------------------
 
-const Program *RetypeTrivialTestPass::apply(const Program *program, std::ostream &os) {
+const Function *RetypeTrivialTestPass::apply(const Program *program, std::ostream &os) {
     using namespace camel::runtime;
 
     const TypeId floatId = ty::Type::Float64()->typeId();
@@ -188,7 +188,7 @@ const Program *RetypeTrivialTestPass::apply(const Program *program, std::ostream
     }
     if (afterIdentity == nullptr) {
         os << "RETYPE commit_failed=1\n";
-        return program;
+        return passResultFunction(program);
     }
     // The source graph survived a whole decode/encode round trip as the same version, with the
     // records and the inputs it had.
@@ -204,7 +204,7 @@ const Program *RetypeTrivialTestPass::apply(const Program *program, std::ostream
     const Program *next = retypeProgram(session, types, {}, &report);
     if (next == nullptr) {
         os << "RETYPE commit_failed=1\n";
-        return afterIdentity;
+        return passResultFunction(afterIdentity);
     }
 
     // (3) The assertions the plan locks in: same graphs, same node counts, same edge counts.
@@ -239,7 +239,7 @@ const Program *RetypeTrivialTestPass::apply(const Program *program, std::ostream
     os << "RETYPE counts_same=" << (topologySame ? 1 : 0) << " f64_before=" << f64Before
        << " f64_after=" << (f64After ? 1 : 0) << " int_nodes=" << retypedNow << "\n";
     os << "RETYPE source_unchanged=" << (sourceSurvived && sourceUnchanged ? 1 : 0) << "\n";
-    return next;
+    return passResultFunction(next);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -278,13 +278,13 @@ ty::TupleType *findPairType(const Program &program) {
 
 } // namespace
 
-const Program *RetypeEnumTestPass::apply(const Program *program, std::ostream &os) {
+const Function *RetypeEnumTestPass::apply(const Program *program, std::ostream &os) {
     using namespace camel::runtime;
 
     ty::TupleType *pair = findPairType(*program);
     if (pair == nullptr) {
         os << "RETYPEENUM pair_found=0\n";
-        return program;
+        return passResultFunction(program);
     }
     const TypeId pairId = pair->typeId();
 
@@ -322,7 +322,7 @@ const Program *RetypeEnumTestPass::apply(const Program *program, std::ostream &o
     const Program *next = retypeProgram(session, types, options, &report);
     if (next == nullptr) {
         os << "RETYPEENUM commit_failed=1\n";
-        return program;
+        return passResultFunction(program);
     }
 
     const size_t pairAfter = countNodesTyped(*next, pairId);
@@ -375,7 +375,7 @@ const Program *RetypeEnumTestPass::apply(const Program *program, std::ostream &o
     os << "RETYPEENUM seal=ok joins=" << joins << " arms_checked=" << armsChecked
        << " arms_ok=" << (armsChecked != 0 && armsAgree ? 1 : 0) << "\n";
     os << "RETYPEENUM source_unchanged=" << (sourceUnchanged ? 1 : 0) << "\n";
-    return next;
+    return passResultFunction(next);
 }
 
 namespace {

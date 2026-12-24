@@ -218,8 +218,7 @@ struct GroupGate {
 
 } // namespace
 
-const camel::runtime::Program *
-WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // 1. The queue: a thief takes the top, which is the oldest token; the owner pops the bottom,
     //    which is the newest.
     {
@@ -576,7 +575,7 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             after - before);
     }
 
-    return program;
+    return passResultFunction(program);
 }
 
 CAMEL_PASS_KERNEL(

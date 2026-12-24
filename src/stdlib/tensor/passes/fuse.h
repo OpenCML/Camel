@@ -35,8 +35,7 @@ class TensorFusePass : public RuntimeGraphRewritePass {
     TensorFusePass(const camel::core::context::context_ptr_t &ctx, bool safeFp)
         : RuntimeGraphRewritePass(ctx), safeFp_(safeFp) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     /// tensor::fuse safe_fp=true: the canonical algorithm for every matmul (design principles

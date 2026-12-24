@@ -657,11 +657,10 @@ std::string dumpJsonRuntimeGraph(
     }
     return document.dump(2);
 }
-const camel::runtime::Program *
-JsonGirDumpPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *JsonGirDumpPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     auto *graph = program->root();
     out << dumpJsonRuntimeGraph(*program, graph, context_, options_) << '\n';
-    return program;
+    return passResultFunction(program);
 }
 
 PassMaker jgirPass() {

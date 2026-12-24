@@ -15,7 +15,7 @@ class JitRmirDumpPass : public RuntimeGraphTranslatePass {
   public:
     JitRmirDumpPass(const ctx::context_ptr_t &ctx) : RuntimeGraphTranslatePass(ctx) {}
     virtual ~JitRmirDumpPass() = default;
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
@@ -27,6 +27,6 @@ class JitMirDumpPass : public RuntimeGraphTranslatePass {
   public:
     JitMirDumpPass(const ctx::context_ptr_t &ctx) : RuntimeGraphTranslatePass(ctx) {}
     virtual ~JitMirDumpPass() = default;
-    virtual const camel::runtime::Program *
+    virtual const Function *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

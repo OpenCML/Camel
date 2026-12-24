@@ -5879,8 +5879,7 @@ PassMaker cmlPass() {
     };
 }
 
-const camel::runtime::Program *
-CmlDumpPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+const Function *CmlDumpPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     if (program == nullptr) {
         return nullptr;
     }
@@ -5918,7 +5917,7 @@ CmlDumpPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     // Nothing is written before the whole program has been printed: a refusal must not leave
     // half a program on the stream.
     out << rendered.str();
-    return program;
+    return passResultFunction(program);
 }
 
 CAMEL_PASS_KERNEL(cmlDumpKernel, "std:cml", cmlPass());

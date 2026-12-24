@@ -688,12 +688,12 @@ GCGraph *writeWrapperGraph(
 
 } // namespace
 
-const camel::runtime::Program *
+const Function *
 DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
 
     if (program == nullptr || program->root() == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -800,7 +800,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
         if (report_) {
             os << "DEFUNCTIONALIZE types=0 values=0 calls=0 refused=0\n";
         }
-        return program;
+        return passResultFunction(program);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1247,7 +1247,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             os << "DEFUNCTIONALIZE types=0 values=0 calls=0 refused=" << families.size() << "\n";
         }
         reportRefused();
-        return program;
+        return passResultFunction(program);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1361,7 +1361,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                    << "\n";
             }
             reportRefused();
-            return program;
+            return passResultFunction(program);
         }
     }
 
@@ -1897,7 +1897,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 "the rewritten program does not commit (a defect of the pass, not of the program)");
         }
         if (!report_) {
-            return done;
+            return passResultFunction(done);
         }
         os << "DEFUNCTIONALIZE types=" << accepted.size() << " values=" << rewroteValues
            << " calls=" << rewroteCalls << " refused=" << (families.size() - accepted.size())
@@ -1916,7 +1916,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             }
             os << " values=" << family->values << " calls=" << family->calls << "\n";
         }
-        return done;
+        return passResultFunction(done);
     }
 }
 

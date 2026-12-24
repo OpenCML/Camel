@@ -224,9 +224,8 @@ const camel::runtime::Program *applyCollect(
 
 } // namespace
 
-const camel::runtime::Program *
-LoopCollectTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return applyCollect(context_, program);
+const Function *LoopCollectTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(applyCollect(context_, program));
 }
 
 namespace {

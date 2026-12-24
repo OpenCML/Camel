@@ -304,11 +304,10 @@ void lockManager(std::ostream &os) {
 
 } // namespace
 
-const camel::runtime::Program *
-DeclaredEffectPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *DeclaredEffectPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
         os << "DECLARED_EFFECT skip=no-program\n";
-        return program;
+        return passResultFunction(program);
     }
     // The commit is asked the declaration's question: the body the program already has is published
     // under a concrete type that names nothing, so what the body reaches is beyond it. The
@@ -322,19 +321,18 @@ DeclaredEffectPass::apply(const camel::runtime::Program *program, std::ostream &
     const camel::core::type::FunctionType *declaration =
         program->root()->funcType()->withResources(declared);
     (void)session.commit(declaration, /*declarationStated=*/true);
-    return program;
+    return passResultFunction(program);
 }
 
-const camel::runtime::Program *
-AtomicTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *AtomicTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
         os << "ATOMIC skip=no-program\n";
-        return program;
+        return passResultFunction(program);
     }
     lockManager(os);
     declareSessionRead();
     placementRule(context_, program, os);
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

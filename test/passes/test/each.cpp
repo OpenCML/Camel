@@ -150,11 +150,10 @@ uint64_t positionOf(const GCGraph &graph) {
 
 } // namespace
 
-const camel::runtime::Program *
-EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
         os << "EACH_SELFTEST skip=no-program\n";
-        return program;
+        return passResultFunction(program);
     }
 
     // The iteration space both repetitions run over: four integers the graph holds as a value of
@@ -312,7 +311,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             os << "EACH_COMMIT accepted\n";
         } catch (const std::exception &error) {
             os << "EACH_COMMIT refused: " << error.what() << "\n";
-            return program;
+            return passResultFunction(program);
         }
     }
 
@@ -460,7 +459,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         const uint32_t eachBody = eachBodyRegionOf(draft);
         if (eachBody == kNoRegion) {
             os << "EACH_REFUSED no-body-region-in-the-published-graph\n";
-            return published;
+            return passResultFunction(published);
         }
         const uint32_t around      = draft.insertRegion();
         const uint64_t writeOrigin = positionOf(*published->root());
@@ -536,7 +535,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         }
         if (callee == nullptr) {
             os << "EACH_CALLEE skip=no-function-that-writes\n";
-            return published;
+            return passResultFunction(published);
         }
         os << "EACH_CALLEE found=" << callee->name() << " id=" << static_cast<int>(callee->id())
            << "\n";
@@ -546,7 +545,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         if (eachBody == kNoRegion) {
             os << "EACH_CALLEE no-body-region-in-the-published-graph regions="
                << draft.regionCount() << "\n";
-            return published;
+            return passResultFunction(published);
         }
         os << "EACH_CALLEE body=" << eachBody << "\n";
         draft.setInsertRegion(eachBody);
@@ -577,7 +576,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             }
         } catch (const std::exception &error) {
             os << "EACH_CALLEE add-threw " << error.what() << "\n";
-            return published;
+            return passResultFunction(published);
         }
         os << "EACH_CALLEE call=" << call << " callee=" << callee->name() << "\n";
         try {
@@ -587,7 +586,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         } catch (const std::exception &error) {
             os << "EACH_CALLEE_REFUSED " << error.what() << "\n";
         }
-        return published;
+        return passResultFunction(published);
     }
 }
 

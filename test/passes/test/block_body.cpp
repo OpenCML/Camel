@@ -427,8 +427,7 @@ camel::runtime::Program *BlockBodyTestPass::compileBody(
     return body;
 }
 
-const camel::runtime::Program *
-BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The entry program as this pass found it: the same numbers must hold when the bodies have been
     // compiled, because their graphs are theirs and not this program's.
     const std::vector<std::string> entryBefore = graphNames(*program);
@@ -512,7 +511,7 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         compiled.program =
             compileBody(compiled.text.c_str(), compiled.function.c_str(), compiled.what, os);
         if (compiled.program == nullptr) {
-            return program;
+            return passResultFunction(program);
         }
         os << std::format(
             "BLOCK_BODY built {} graphs={} nodes={}\n",
@@ -533,7 +532,7 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             os << std::format(
                 "BLOCK_BODY failed to name the {}: no graph for its function\n",
                 compiled.what);
-            return program;
+            return passResultFunction(program);
         }
     }
 
@@ -729,7 +728,7 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     }
     if (mainGraph == nullptr) {
         os << "BLOCK_BODY failed to insert the block: no <main> graph\n";
-        return program;
+        return passResultFunction(program);
     }
     {
         camel::runtime::RuntimeGraphDraftSession session(context_, program);
@@ -739,7 +738,7 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         const std::span<const camel::runtime::gc_node_ref_t> returned = draft.normInputsOf(exit);
         if (returned.empty()) {
             os << "BLOCK_BODY failed to insert the block: the exit reads no value\n";
-            return program;
+            return passResultFunction(program);
         }
         // What the block is handed: the exit's own inputs, as many as the body has parameters. An
         // exit may read more than the value -- the statements before it in a `sync` body put their
@@ -754,14 +753,14 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                 "reads {}\n",
                 ports,
                 returned.size());
-            return program;
+            return passResultFunction(program);
         }
         const std::vector<camel::runtime::gc_node_ref_t> arguments(
             returned.begin(),
             returned.begin() + ports);
         if (context_->blockPrograms().byUri(blocks[0].uri) == nullptr) {
             os << "BLOCK_BODY failed to insert the block: it is not in the store\n";
-            return program;
+            return passResultFunction(program);
         }
         // The operator's implementation is left out on purpose: the node names its URI and the
         // executor manager resolves it per context (a draft that carried a function pointer could
@@ -805,7 +804,7 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     if (entryBefore != entryAfter) {
         os << "BLOCK_BODY entry took a graph of the body\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

@@ -33,6 +33,5 @@ inline constexpr const char *kPlanChainsTestPass = "test:plan_chains";
 class PlanChainsTestPass : public RuntimeGraphTranslatePass {
   public:
     using RuntimeGraphTranslatePass::RuntimeGraphTranslatePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

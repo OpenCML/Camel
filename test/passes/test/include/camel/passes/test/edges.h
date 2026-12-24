@@ -31,20 +31,17 @@ inline constexpr const char *kEdgesChainCallsTestPass    = "test:edges_chain_cal
 class EdgesCycleTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 class EdgesTypeTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 class EdgesOkTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // Three sessions on one program, two of them writing the same graph: each commit makes a program
@@ -53,8 +50,7 @@ class EdgesOkTestPass : public RuntimeGraphRewritePass {
 class CommitIndependentTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // The order edge (docs/design/effects/edges.cn.md 1.5, 4.6). The first writes a valid one between
@@ -63,14 +59,12 @@ class CommitIndependentTestPass : public RuntimeGraphRewritePass {
 class EdgesOrderOkTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 class EdgesOrderPureTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // What the schedulers make of an order edge: it orders two nodes that both run, and it does not
@@ -80,8 +74,7 @@ class EdgesOrderPureTestPass : public RuntimeGraphRewritePass {
 class EdgesOrderScheduleTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // The orderings that pass through a node the graph loses (docs/design/effects/edges.cn.md 4):
@@ -92,14 +85,12 @@ class EdgesOrderScheduleTestPass : public RuntimeGraphRewritePass {
 class EdgesOrderSpliceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 class EdgesOrderReplaceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // The GATE of a `sync` block (docs/design/effects/edges.cn.md 5.3): one data port reading a value
@@ -109,8 +100,7 @@ class EdgesOrderReplaceTestPass : public RuntimeGraphRewritePass {
 class EdgesSyncGateTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // The other half of the same rule (docs/design/effects/edges.cn.md 5.3): a block's statements are
@@ -123,21 +113,18 @@ class EdgesSyncGateTestPass : public RuntimeGraphRewritePass {
 class EdgesSyncForkTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 class EdgesSyncForkGateTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 // A GATE that ends its chain waits for several nodes; a statement of the chain follows one.
 class EdgesSyncGateManyTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // A cycle on sync edges: two statements that each follow the other. The draft's check and the
@@ -148,8 +135,7 @@ class EdgesSyncGateManyTestPass : public RuntimeGraphRewritePass {
 class EdgesSyncCycleTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // An edit whose only difference is one sync edge, and a session that changes nothing. What the
@@ -165,8 +151,7 @@ class EdgesSyncCycleTestPass : public RuntimeGraphRewritePass {
 class EdgesEditOnlyTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // The same edit twice, once alone and once beside a write nothing reads: two commits of one
@@ -179,8 +164,7 @@ class EdgesEditOnlyTestPass : public RuntimeGraphRewritePass {
 class EdgesCommitDifferentialTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // The commit's delivery check (camel/runtime/graph_build.h, `verifyDraftDelivery`): the graph a
@@ -193,8 +177,7 @@ class EdgesCommitDifferentialTestPass : public RuntimeGraphRewritePass {
 class EdgesDeliveryCheckTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // A direct call is a statement of its block by what its callee holds (node_kind.h,
@@ -210,8 +193,7 @@ class EdgesDeliveryCheckTestPass : public RuntimeGraphRewritePass {
 class EdgesChainCallsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 // The users of a node, read on both sides of the freeze. A draft keeps one list per edge kind as a
@@ -225,6 +207,5 @@ class EdgesChainCallsTestPass : public RuntimeGraphRewritePass {
 class EdgeUsersTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };

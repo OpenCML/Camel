@@ -96,11 +96,10 @@ struct Reading {
 
 } // namespace
 
-const camel::runtime::Program *
-GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     // The largest graph, so that there is a region beyond the function's own to ask about.
     GCGraph *target = nullptr;
@@ -112,7 +111,7 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
         }
     }
     if (target == nullptr || target->nodeCount() < 4) {
-        return program;
+        return passResultFunction(program);
     }
     // A callee is named by value, and the program is the table that holds those graphs
     // (graph/callee_graph_of.h): the same resolver the encoder gives its check.
@@ -155,7 +154,7 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
             }
         }
         if (anyNode == camel::graph::kNoNode) {
-            return program;
+            return passResultFunction(program);
         }
         frozen.regions    = view.regionCount();
         frozen.exitRef    = view.exit();
@@ -334,7 +333,7 @@ GraphFacesTestPass::apply(const camel::runtime::Program *program, std::ostream &
        << " index=" << (staticOk ? 1 : 0) << "\n";
     os << "[VF] agree=" << (viewAgrees ? 1 : 0)
        << (viewAgrees ? "" : (std::string(" ") + viewDifference)) << "\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

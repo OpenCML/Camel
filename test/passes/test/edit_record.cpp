@@ -98,8 +98,7 @@ std::string regionsOf(const camel::runtime::GraphDraft &draft) {
 
 } // namespace
 
-const camel::runtime::Program *
-EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     DraftOwners owners;
     const auto make = [&owners]() {
         return std::make_shared<DraftGraphBuilder>(camel::runtime::GraphTransaction::open(
@@ -413,72 +412,72 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
             firstPass.empty() ? "none" : firstPass));
     if (!movedFromIsOld || !movedToIsNew) {
         say(os, "MISSING the record does not name the value the edit moved");
-        return program;
+        return passResultFunction(program);
     }
     if (!eraseIsNoted) {
         say(os, "MISSING an erase is not the move that names no carrier");
-        return program;
+        return passResultFunction(program);
     }
     if (unmoved->edit().valueMoveCount() != 0) {
         say(os, "MISSING a draft that moved no value recorded a move");
-        return program;
+        return passResultFunction(program);
     }
     // A program whose versions moved through edits has a pass chain to name; one the witness
     // itself edits only has its draft records, and its graphs were built, not made by a pass.
     if (graphsWithMoves > 0 && graphsWithPass == 0) {
         say(os, "MISSING the provenance record does not name the pass that made the version");
-        return program;
+        return passResultFunction(program);
     }
     // A witness that could not run its own case must say so instead of reporting nothing wrong.
     if (notified == 0 || notified != notes) {
         say(os, "MISSING the record and the listeners do not agree");
-        return program;
+        return passResultFunction(program);
     }
     if (namedCalls != 1 || namedNotes != 1) {
         say(os, "MISSING the named erase did not record exactly once");
-        return program;
+        return passResultFunction(program);
     }
     if (erasedAlive) {
         say(os, "MISSING the named erase left the node it erased");
-        return program;
+        return passResultFunction(program);
     }
     if (lowTier.effects != 1 || lowTier.order != 1) {
         say(os, "MISSING the low-level entry owes neither question");
-        return program;
+        return passResultFunction(program);
     }
     if (namedTier.effects != 0 || namedTier.order != 0) {
         say(os, "MISSING a named replace owes both questions");
-        return program;
+        return passResultFunction(program);
     }
     if (namedOnlyCalls != 1 || namedOnlyEdits != 1) {
         say(os, "MISSING the named edit was not one edit");
-        return program;
+        return passResultFunction(program);
     }
     // The three kinds the graph module's operators open: the name in the record is the operator's
     // row, and the tier is the row's two answers. A draft that recorded the last row instead would
     // read `low_level` here, which is what this line is for.
     if (!inlineReading.recorded || !inlineReading.effects || !inlineReading.order) {
         say(os, "MISSING a named inline is not one edit owing both questions");
-        return program;
+        return passResultFunction(program);
     }
     if (!outlineReading.recorded || outlineReading.effects || !outlineReading.order) {
         say(os, "MISSING a named outline is not one edit owing only the order question");
-        return program;
+        return passResultFunction(program);
     }
     if (!evalReading.recorded || evalReading.effects || evalReading.order) {
         say(os, "MISSING a named eval is not one edit owing neither question");
-        return program;
+        return passResultFunction(program);
     }
     if (inlineReading.calls != 1 || outlineReading.calls != 1 || evalReading.calls != 1) {
         say(os, "MISSING one of the three named edits did not tell its listener once");
-        return program;
+        return passResultFunction(program);
     }
     if (namedBatchRecords != 1 || rawBatchRecords <= namedBatchRecords) {
         say(os, "MISSING a named edit over one batch did not record once");
-        return program;
+        return passResultFunction(program);
     }
     say(os, "ok");
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

@@ -182,8 +182,7 @@ void lawChecks(std::ostream &os) {
 
 } // namespace
 
-const camel::runtime::Program *
-IndexSemanticsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *IndexSemanticsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // ---- Expressions: simplification, interning, text, evaluation. ----
     {
         ExprPool x;
@@ -384,7 +383,7 @@ IndexSemanticsTestPass::apply(const camel::runtime::Program *program, std::ostre
             .coords = {x.floorDiv(x.dim(0), x.constant(5)), x.mod(x.dim(0), x.constant(5))}};
         os << "INDEX view_reshape " << view(reshaped, shape) << "\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

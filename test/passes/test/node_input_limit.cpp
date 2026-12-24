@@ -26,12 +26,11 @@
 #include <string_view>
 #include <vector>
 
-const camel::runtime::Program *
-NodeInputLimitTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *NodeInputLimitTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
         os << "NODE_INPUT_LIMIT MISSING: the pass was handed no program.\n";
-        return program;
+        return passResultFunction(program);
     }
 
     // The node the case overgrows: `println` has a real source origin and at least one input. A
@@ -79,7 +78,7 @@ NodeInputLimitTestPass::apply(const camel::runtime::Program *program, std::ostre
     }
     if (target == nullptr || node == kInvalidNodeRef) {
         os << "NODE_INPUT_LIMIT MISSING: the program has no println node to overgrow.\n";
-        return program;
+        return passResultFunction(program);
     }
 
     constexpr std::size_t kInputs = static_cast<std::size_t>(kMaxNodeInputs) + 1;
@@ -93,7 +92,7 @@ NodeInputLimitTestPass::apply(const camel::runtime::Program *program, std::ostre
     // runner reports the diagnostic at the node's origin.
     (void)session.commit();
     os << "NODE_INPUT_LIMIT UNEXPECTED: the commit accepted the over-limit node.\n";
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

@@ -46,8 +46,7 @@ class ConstantFoldPass : public RuntimeGraphRewritePass {
     explicit ConstantFoldPass(
         const camel::core::context::context_ptr_t &ctx, size_t constantBudgetBytes)
         : RuntimeGraphRewritePass(ctx), constantBudgetBytes_(constantBudgetBytes) {}
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     /// Bytes of constants this pass may materialize: the `constant_budget` parameter the pass
@@ -59,8 +58,7 @@ class ConstantFoldPass : public RuntimeGraphRewritePass {
 class CommonSubexpressionPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /// The integer neutral-element reference mode of `std::cxx::algebra neutral_only=true`. The
@@ -72,8 +70,7 @@ class AlgebraPass : public RuntimeGraphRewritePass {
     explicit AlgebraPass(
         const camel::core::context::context_ptr_t &ctx, bool neutralOnly = false)
         : RuntimeGraphRewritePass(ctx), neutralOnly_(neutralOnly) {}
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     bool neutralOnly_;
@@ -84,8 +81,7 @@ class DeadCodePass : public RuntimeGraphRewritePass {
   public:
     explicit DeadCodePass(const camel::core::context::context_ptr_t &ctx, bool valuesOnly = false)
         : RuntimeGraphRewritePass(ctx), valuesOnly_(valuesOnly) {}
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 
   private:
     bool valuesOnly_;
@@ -100,8 +96,7 @@ class DeadCodePass : public RuntimeGraphRewritePass {
 class OrderReductionPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
 /**

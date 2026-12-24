@@ -249,8 +249,7 @@ void exportEntry(
 
 } // namespace
 
-const camel::runtime::Program *
-OnnxExportPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *OnnxExportPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     try {
         // There is one road: the pass translates the function it was handed -- the program's
@@ -283,7 +282,7 @@ OnnxExportPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         diag.commit(kPassName, refusal.message);
     }
     // Translation hands the graph on: printing or exporting is not a reason to skip the run.
-    return program;
+    return passResultFunction(program);
 }
 
 void registerOnnxPasses() {

@@ -84,10 +84,9 @@ bool isCallSite(const GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
 
 } // namespace
 
-const camel::runtime::Program *
-ProgramIdentityTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+const Function *ProgramIdentityTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->graphs().empty() || context_ == nullptr) {
-        return program;
+        return passResultFunction(program);
     }
     const auto graphs = program->graphs();
     size_t held       = 0;
@@ -224,7 +223,7 @@ ProgramIdentityTestPass::apply(const camel::runtime::Program *program, std::ostr
     if (held != graphs.size()) {
         os << "[PI] held " << held << " of " << graphs.size() << "\n";
     }
-    return program;
+    return passResultFunction(program);
 }
 
 namespace {

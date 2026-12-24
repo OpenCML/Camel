@@ -459,9 +459,8 @@ const camel::runtime::Program *applyTerminalRecord(
 
 } // namespace
 
-const camel::runtime::Program *
-LoopTerminalRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return applyTerminalRecord(context_, program);
+const Function *LoopTerminalRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
+    return passResultFunction(applyTerminalRecord(context_, program));
 }
 
 namespace {

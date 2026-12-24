@@ -1135,6 +1135,17 @@ PassFactory findPassFactory(const std::string &name, const context_ptr_t &ctx) {
     return resolved.factory;
 }
 
+const Function *passResultFunction(const camel::runtime::Program *program) {
+    if (program == nullptr || program->root() == nullptr) {
+        return nullptr;
+    }
+    static const camel::core::type::TupleType *noClosure = camel::core::type::TupleType::create();
+    // The function value is made in the auto space while nothing may collect: the program it names
+    // is read by the creation, and the caller roots the value before the next safepoint.
+    const camel::core::mm::NoCollectionScope noCollection;
+    return ::Function::create(program, program->root(), noClosure, camel::core::mm::autoSpace());
+}
+
 namespace camel::execute {
 
 /// Resolves `spec`, importing the module that contributes a `<module>::<pass>` name when the
@@ -2551,7 +2562,7 @@ PassRunResult applyRegisteredPass(
     auto pass                = constructPass(ctx, spec);
     if (!pass) {
         // Construction reported: the diagnostic is recorded, and the caller prints it.
-        return {nullptr, true};
+        return {nullptr, {}, nullptr, true, false};
     }
     // This pass execution owns the activities its run leaves when it ends, on any exit path. It is
     // declared after the pass so it runs before the pass it belongs to is destroyed.
@@ -2565,10 +2576,10 @@ PassRunResult applyRegisteredPass(
                                              : ProgramEffects{};
     // A scheduling pass is the one kind that executes, so it is the one kind for which "which graph
     // the run starts from" is a question: `applyFrom` answers it and its default is `apply`.
-    auto *scheduling                        = dynamic_cast<GraphSchedulePass *>(pass.get());
-    const camel::runtime::Program *produced = scheduling != nullptr
-                                                  ? scheduling->applyFrom(program, entry, os)
-                                                  : pass->apply(program, os);
+    auto *scheduling                 = dynamic_cast<GraphSchedulePass *>(pass.get());
+    const Function *producedFunction = scheduling != nullptr
+                                           ? scheduling->applyFrom(program, entry, os)
+                                           : pass->apply(program, os);
     if (pass->hasErrorValue()) {
         if (caller != nullptr) {
             caller->failWithErrorValue(pass->errorValue(), pass->errorCause());
@@ -2586,14 +2597,36 @@ PassRunResult applyRegisteredPass(
                         "the pass ended with an error value and the caller that ran it has none to "
                         "give it to");
             }
-            return {nullptr, true};
+            return {nullptr, {}, nullptr, true, false};
         }
     }
-    if (produced == nullptr) {
+    if (producedFunction == nullptr) {
         // The one place an empty answer is an answer: an execution pass ran and there is nothing to
         // hand on. Every other empty answer is a failure, and stays one (the field is false).
-        return {nullptr, true, scheduling != nullptr && scheduling->executesTheProgram()};
+        return {
+            nullptr,
+            {},
+            nullptr,
+            true,
+            scheduling != nullptr && scheduling->executesTheProgram()};
     }
+    // Root the function value the pass handed on at once: the next safepoint may move it, and the
+    // program it names stays alive only through it.
+    auto functionRoot = std::make_shared<camel::core::mm::RootHandle>(
+        camel::core::mm::autoSpace(),
+        const_cast<Function *>(producedFunction),
+        nullptr,
+        "camel.pass.function");
+    const Function *function = functionRoot->getAs<Function>();
+    if (function == nullptr || function->program() == nullptr) {
+        if (ctx) {
+            ctx->rtmDiags()
+                ->of(RuntimeDiag::PassInternalError)
+                .commit(spec, "the pass handed on a function value without a program");
+        }
+        return {nullptr, {}, nullptr, true, false};
+    }
+    const camel::runtime::Program *produced = function->program();
     // A pass is given more than the target program: its parameters carry function values and
     // rule sets, and the rule set's function graphs are part of what the pass runs with. The
     // boundary reads them as given, not as edits the pass made; they are read here, after the
@@ -2610,7 +2643,7 @@ PassRunResult applyRegisteredPass(
                               false,
                               commitChecksAskedOf(*pass),
                               program != nullptr ? &givenGraphs : nullptr)) {
-        return {nullptr, true};
+        return {nullptr, {}, nullptr, true, false};
     }
     const bool changed = programContentChanged(program, beforeRevisions, produced);
     if (ctx) {
@@ -2621,10 +2654,15 @@ PassRunResult applyRegisteredPass(
             ctx->settleRuntimeGraphs(produced);
         }
         if (ctx->rtmDiags()->hasErrors()) {
-            return {nullptr, true};
+            return {nullptr, {}, nullptr, true, false};
         }
     }
-    return {produced, changed};
+    PassRunResult result;
+    result.function     = function;
+    result.functionRoot = std::move(functionRoot);
+    result.program      = produced;
+    result.changed      = changed;
+    return result;
 }
 
 PassRunResult applyRegisteredPass(
@@ -2633,15 +2671,62 @@ PassRunResult applyRegisteredPass(
     if (function == nullptr) {
         return applyRegisteredPass(nullptr, spec, ctx, os, caller, nullptr);
     }
-    const camel::runtime::Program *program = function->program();
-    // A pass call runs the graph the function value names; the version the program holds under
-    // that id is the entry an execution pass starts from. An id the program no longer holds leaves
-    // the scheduling pass its default entry, as it did before.
-    const camel::runtime::GCGraph *entry = nullptr;
-    if (program != nullptr && function->graph() != nullptr) {
-        entry = program->graph(function->graph()->id());
+    if (ctx == nullptr) {
+        // The base of a pass call is the closure of the function value it names, and a closure is
+        // opened in a context. Without a context there is nothing to build it in.
+        return {nullptr, {}, nullptr, true, false};
     }
-    return applyRegisteredPass(program, spec, ctx, os, caller, entry);
+    // The function value the call names is read again after the pass runs: `apply` is a safepoint
+    // window, and a pointer read before it names memory the collector may have moved. The handle
+    // roots it and follows it, and the base program is its closure (graphs and environment tables),
+    // not the program the value happened to be made in.
+    auto baseRoot = std::make_shared<camel::core::mm::RootHandle>(
+        camel::core::mm::autoSpace(),
+        const_cast<Function *>(function),
+        nullptr,
+        "camel.pass.base");
+    const Function *base = baseRoot->getAs<Function>();
+    std::optional<camel::runtime::ProgramHold> closureHold;
+    closureHold.emplace(*ctx, ctx->reserveProgram());
+    closureHold->get()->holdClosureOf(*base);
+    closureHold->get()->setContext(ctx->handle());
+    const camel::runtime::GCGraph *entry = base->graph();
+    PassRunResult run = applyRegisteredPass(closureHold->get(), spec, ctx, os, caller, entry);
+    if (run.function == nullptr) {
+        return run;
+    }
+    // The pass handed on the root function of the program it made. Carry the call's closure onto
+    // it: when the graph did not change, the answer is the value the call named; when it did, a
+    // copy of that value rebound to the graph and table of the result. No program lookup by id:
+    // the result function names the graph and table to bind to.
+    const Function *product                       = run.function;
+    const Function *currentBase                   = baseRoot->getAs<Function>();
+    const camel::runtime::Program *productProgram = product->program();
+    camel::runtime::GCGraph *productGraph         = product->graph();
+    const camel::runtime::EnvTable *productTable  = productProgram->tableForGraph(productGraph);
+    if (productGraph == currentBase->graph()) {
+        run.function     = currentBase;
+        run.functionRoot = std::make_shared<camel::core::mm::RootHandle>(
+            camel::core::mm::autoSpace(),
+            const_cast<Function *>(currentBase),
+            nullptr,
+            "camel.pass.result");
+        run.program = currentBase->program();
+        return run;
+    }
+    const camel::core::mm::NoCollectionScope noCollection;
+    auto *result = static_cast<Function *>(
+        currentBase->clone(camel::core::mm::autoSpace(), currentBase->graph()->funcType(), false));
+    result->rebind(productProgram, productGraph, productTable);
+    auto resultRoot = std::make_shared<camel::core::mm::RootHandle>(
+        camel::core::mm::autoSpace(),
+        result,
+        nullptr,
+        "camel.pass.result");
+    run.function     = result;
+    run.functionRoot = std::move(resultRoot);
+    run.program      = productProgram;
+    return run;
 }
 
 bool checkPassBoundary(
@@ -3003,10 +3088,12 @@ PassApplyResult applyPassesDetailed(
             // check.
             GraphIdsHeld given = graphIdsHeld(*program);
             try {
-                program = pass->apply(program, os);
-                // The program the pass made is the pipeline's value from here: held before anything
-                // can collect, since nothing else reaches a program a pass reserved while it ran
-                // and the pass that is done with it has let its own hold go.
+                const Function *producedFunction = pass->apply(program, os);
+                // The function value names the program the pass made; the program is the
+                // pipeline's value from here, held before anything can collect. The function value
+                // itself is read here, before the next safepoint, and its root graph is the result
+                // the next pass reads.
+                program = producedFunction != nullptr ? producedFunction->program() : nullptr;
                 programHold.emplace(*ctx, program);
             } catch (const camel::core::error::Diagnostic &) {
                 // A runtime fault is reported as a Diagnostic, which does not pass through the

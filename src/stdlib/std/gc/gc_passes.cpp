@@ -57,8 +57,7 @@ class GcSnapshotPass final : public GraphIRPass {
   public:
     explicit GcSnapshotPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         os << camel::core::mm::profiler::snapshotToJson() << '\n';
         return nullptr;
     }
@@ -68,8 +67,7 @@ class GcVerifyPass final : public GraphIRPass {
   public:
     explicit GcVerifyPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         auto issues = camel::core::mm::autoSpace().verifyHeap();
         if (!issues.empty()) {
             constexpr size_t maxIssues = 10;
@@ -88,7 +86,7 @@ class GcVerifyPass final : public GraphIRPass {
                     details.str()));
         }
         os << "{\"ok\":true,\"kind\":\"gc.verify\"}\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 
@@ -96,11 +94,10 @@ class GcMajorPass final : public GraphIRPass {
   public:
     explicit GcMajorPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         camel::core::mm::autoSpace().majorGC();
         os << "{\"ok\":true,\"kind\":\"gc.major\"}\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 
@@ -108,10 +105,9 @@ class GcConfigPass final : public GraphIRPass {
   public:
     explicit GcConfigPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         os << camel::core::mm::profiler::configToJson() << '\n';
-        return program;
+        return passResultFunction(program);
     }
 };
 
@@ -119,10 +115,9 @@ class GcSummaryPass final : public GraphIRPass {
   public:
     explicit GcSummaryPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         os << camel::core::mm::profiler::summaryToText();
-        return program;
+        return passResultFunction(program);
     }
 };
 
@@ -130,8 +125,7 @@ class GcBlocksPass final : public GraphIRPass {
   public:
     explicit GcBlocksPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         camel::core::array::debugRunBlockSelfTest();
         camel::core::rtdata::debugRunCountSelfTest();
         os << std::format(
@@ -141,7 +135,7 @@ class GcBlocksPass final : public GraphIRPass {
             camel::core::mm::blockLiveCount(),
             camel::core::mm::blockCreations());
         os << "COUNT_SELFTEST ok chain=1000000\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 
@@ -151,8 +145,7 @@ class GcTupleMembersPass final : public GraphIRPass {
     GcTupleMembersPass(const context_ptr_t &ctx, bool mismatch)
         : GraphIRPass(ctx), mismatch_(mismatch) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         // The collector trusts a value's static type, so a value carrying more members than its
         // type declares is a memory-safety bug. The reading that put this guard here had five
         // members against a type that declared zero (a residuals tuple typed by the operator
@@ -174,7 +167,7 @@ class GcTupleMembersPass final : public GraphIRPass {
         value->updateRefs(relocate, pair);
         os << "{\"ok\":true,\"kind\":\"gc.tuple_members\",\"members\":" << members
            << ",\"declared\":2}\n";
-        return program;
+        return passResultFunction(program);
     }
 
   private:
@@ -185,11 +178,10 @@ class GcForeignResourcePass final : public GraphIRPass {
   public:
     explicit GcForeignResourcePass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         camel::core::mm::debugRunForeignResourceSelfTest(camel::core::mm::autoSpace());
         os << "{\"ok\":true,\"kind\":\"gc.foreign_resource\"}\n";
-        return program;
+        return passResultFunction(program);
     }
 };
 
@@ -197,10 +189,9 @@ class GcViewsPass final : public GraphIRPass {
   public:
     explicit GcViewsPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         os << camel::core::rtdata::debugRunViewSelfTest() << '\n';
-        return program;
+        return passResultFunction(program);
     }
 };
 
@@ -208,11 +199,10 @@ class GcViewsEscapePass final : public GraphIRPass {
   public:
     explicit GcViewsEscapePass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
 
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override {
         // A debug build aborts inside the store; a release build prints why it did not.
         os << camel::core::rtdata::debugRunViewEscapeSelfTest() << '\n';
-        return program;
+        return passResultFunction(program);
     }
 };
 

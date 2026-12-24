@@ -12,6 +12,5 @@ inline constexpr const char *kDraftOriginIdentityTestPass = "test:draft_origin_i
 class DraftOriginIdentityTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
