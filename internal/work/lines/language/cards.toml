@@ -16,5 +16,20 @@ done = "设计页经决策者看过；每实例图排序精确到具体句柄、
 
 [[card]]
 id = "C-1216-571"
-do = "C-557 第二段（after C-557）：开放资源判定从直接形参放宽到结构体字段、Map 值类型、返回值里的函数类型（evaluation.cn.md 6.6、resources.cn.md:83 任何位置成立）；与第一段同一谓词、同一处；holder_field_write、write_handle_via_slot 的保守期望由本卡改。"
-done = "三种位置都按开放判定建模板与排序；holder_field_write/write_handle_via_slot 期望按新语义改（规则 29）；changed 对当时红表 new=0；guards/AST/traces。"
+do = "C-557 第二段（after C-557）：开放资源判定从直接形参放宽到类型里任何位置——沿类型成员统一递归一次（元组、数组、流、集合、enum 载荷与字段、返回位置同一条路，不按种类列清单；缺“列出成员类型”接口的类型补统一接口，不在谓词加分支；真做不到按可能与任何资源冲突并在交回点名）；汇合处（if 两支、循环携带、数组各元素）资源取并，定不全的按“还没填上”；返回位置不另增实例数。与第一段同一谓词；holder_field_write、write_handle_via_slot 的保守期望由本卡改。"
+done = "任何位置的开放函数类型都按开放判定建模板与排序（含数组/元组/enum 载荷/流最小各一例、原样返回形参一例、Ref 后写反例）；holder_field_write/write_handle_via_slot 期望按新语义改（规则 29）；changed 对当时红表 new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-574"
+do = "Python 宿主传回调实参（D-1224-86；没人，不排本轮）：`bindings/python/module.cpp#convertArgument` 只有 Bool/Int/…/Array，没有 `TypeCode::Function` 分支与 Python callable→Camel 函数值转换，传回调必 ArgNotConvertible。加转换并加 D-1224-85 的端到端用例：导出带函数形参的函数、从 Python 传回调调用。"
+done = "Python 宿主可把 callable 传作函数形参（按形参资源签名）；带回调形参的函数从 Python 调用成功；非泛型/泛型导出行为不回退；changed 对当时红表 new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-575"
+do = "C++ 模块导出包装（D-1224-86；没人，不排本轮）：`std/cpp/program_emitter.cpp#ProgramEmitter::emit` 的 Module 只取 roots/具名图，没有 `export func` 包装或 `std::function` 对外签名，`test/` 无 `module_file` 用例（不算 C-557 欠账）。加导出包装并加用例：C++ 宿主从模块导出带回调形参的函数并传回调。"
+done = "C++ module 导出生成可调用的对外包装；宿主传回调调用成功；有 `module_file` 用例（原为 0）；changed 对当时红表 new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-577"
+do = "C-571 页 v2 点名的同族缺口（after C-571；复用 C-571 的 `forEachTypeMember`）：`containsTypeVar`/`isGenericHere` 对命名结构体只走 `typeArgs()`、enum 只走类型实参，漏字段与变体载荷（`typevar.cpp:807-811`）；统一成员走查用一处，不在两处各写一份。"
+done = "type-var 判定经统一成员接口；enum 载荷与命名结构体字段里的类型变量被认出；两例（enum 载荷、命名结构体字段）绿；changed 对当时红表 new=0；guards/AST/traces。"
