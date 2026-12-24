@@ -185,7 +185,10 @@ bool makeEscapedConstant(
 
     // The program the case runs: its graph's static slot reads the constant. The commit copies the
     // value; `made`'s id is not one the case's program holds and `target` owns none of its graphs,
-    // so the copy stays a constant of `target`, the program the value names.
+    // so the copy stays a constant of `target`, the program the value names. The slot takes the
+    // count the value was made with (`GraphDraft::holdsStaticSlotCounts`): the commit's graph
+    // holds a copy, so the draft gives that count back when the commit settles, and the
+    // construction does not give it again.
     const Program *holder = nullptr;
     {
         camel::core::mm::RootHandle held(
@@ -199,7 +202,6 @@ bool makeEscapedConstant(
             camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(constant));
         holder = third.commit();
     }
-    constant->releaseCount();
 
     out.holder      = holder;
     out.target      = target;

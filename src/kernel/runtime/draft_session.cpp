@@ -910,6 +910,13 @@ GCGraph *encodeDraftGraph(
         }
         throw std::runtime_error(message);
     }
+    // The static area of the graph holds the slots the encoder prepared: a value it carried as
+    // the draft had it is the graph's pool's from here on, and the draft hands that count over.
+    // A slot the encoder replaced with a copy (a function value, a tuple of them), cleared as
+    // dead, or made compile-only keeps its count with the draft: the commit that delivers gives
+    // it back when it settles (`resetAfterCommit`), and a commit that is refused leaves it to
+    // the draft to give back when it goes.
+    transaction.edit().handOverCarriedStaticSlots(staticSlots);
     return encoded;
 }
 
@@ -3258,6 +3265,15 @@ void RuntimeGraphDraftSession::resetAfterCommit(
 #ifndef NDEBUG
     noteDraftsCleared(*debugRoots_);
 #endif
+    // A draft goes with the commit that settled it: the counts it still holds are for values
+    // the commit's graph did not take from the draft's slots as they stood (a slot the encoder
+    // replaced by a copy, a dead slot, a slot of a graph the commit left out), and the draft
+    // gives them back where it gives up its slots.
+    for (auto &entry : drafts_) {
+        if (entry.second != nullptr && entry.second->transaction != nullptr) {
+            entry.second->transaction->edit().releaseStaticSlotCounts();
+        }
+    }
     drafts_.clear();
     draftedIds_.clear();
     draftRefs_.clear();
@@ -3587,6 +3603,12 @@ void GraphDraftGroup::encode() {
                 throw GraphCommitRefused(*violation);
             }
         }
+    }
+    // The group's graphs are published: a count a member draft still holds is for a static slot
+    // the graph did not take as the draft had it (a value cloned into it, a dead slot), and the
+    // draft gives it back as it is done (`GraphDraft::holdsStaticSlotCounts`).
+    for (GraphId id : order_) {
+        member(id).transaction->edit().releaseStaticSlotCounts();
     }
     encoded_ = true;
 }
