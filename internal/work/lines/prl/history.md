@@ -154,3 +154,8 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 2026-12-25T05:46+08:00 C-694 更正（C694 allrow 在 guard 后打印）＋ 自检枝 `1b7b82b930`；C-688/C-689 旧期望方向
 - lane-graph-fuse 更正：`C694 allrow` 打印点在 loopOwned guard **之后** → 值 53 的 7 条 `kind=0` 是 **Retain(0)** 不是 GiveBack；被 `returnsBase` guard 跳过的行没打印；**不能声称 3967 的 give 行 = value 53**。自检枝已换底到 `origin/integration`（含 d29874bfcb）@`1b7b82b930`；自检在 c0 上**未打印 `C694 plan copy balance`**（按 value 账平，或 checkCounts 未置位待确认）；c0 的 give 行可能是**另一个 value 的行拿同一个对象（loop 状态别名）**。已加 guard 前 `C694 pre` 打印（slot 15/16/40、value 53/54），build+RunCamel pid 45900 在跑。C-700 不等自检（D-1225-59 三）。
 - lane-prl-each：C-688/C-689 定因=**旧期望**非运行期缺陷。C-688：profile probe image 建 5 entry（`__root__, main, takes_int, mirror_int, takes_float`），made 图不在其中；根调用经 entry wrapper 的函数值跑旧 program，appendGraph 追加旧 program 的 4 个被调图（main+3 callee）→ appended=4。C-689（-t 2）：`allowWait=false` 使两根 wait 走阻塞内核、`fallback_other=2`。两卡按规则 29 改期望（handback 须列原文/新文/规范行/是否放宽；C-688 依据须是 prl bytecode append 语义；若规范不支持则改码）；profile 点名复跑等 build slot；之后 `-Changed`（基线 **349 表**）+guards/AST/traces，再 C-697。
+## 2026-12-25T06:25+08:00 D-1225-65（prl）：C-688 先补对照再改期望；C-689 同意
+- 一、lane-prl-each 给的几行是**代码注释**（说明现在怎么做），不能当语义依据；它真正说明：遍提交了新程序、入口图没重编、图里 main 的函数值仍指提交前旧程序 → 新旧各编一遍、旧程序一直被它拿着；本例被调图都没变、结果碰巧相同。
+- 二、**先补对照**：同一个程序，遍改**真正被调的图**；两种各跑一次、**四个后端都跑**：改 `takes_int` 体（加 1 改加 2）、改 `main` 自己。看输出是否新结果，并报每次 append 的 program 是新是旧。**输出仍是旧结果＝错误执行（停下立刻报，急件）；输出都是新的且 append 里没有旧程序＝只有“没改到的图”共用旧指向，属多编一遍的代价、不是错**。
+- 三、第二种情形才同意改 graphs=5、appended=4，描述写清“4 是旧程序那份重复编译，C-682 把函数值的表来源理清后应当回到 0”；**该条加进 C-682 判据**（do ③、done ⑤），两个对照留一个（改 takes_int 的）进计划、四后端。
+- 四、C-689 同意按 `fallback_other=2` 改（多线程根调用两次等待走阻塞内核，现行设计、计数仍精确）。C-688 done 已改。
