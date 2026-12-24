@@ -104,4 +104,4 @@ done = "逐条对 base 后修或按原则归因；Count 下 benchmarks.smoke 不
 [[card]]
 id = "C-1216-700"
 do = "C-518 Count 红 library_gradients_do_not_pile_up：Count 5039>700（MarkSweep 绿）；每轮 with_grad 的 gradient Function 值 count=1 无引用者（inside=0），collectExternalValueRoots 判为池外根、整轮 Program/图版本标活；找多留的持有/drop 站点修。"
-done = "library_gradients Count ≤700（或归 C-518 域写明）；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+done = "先答这次持有谁加的（计数检查写卡）；最小例三对照×N/4N 比 graph_versions_final；修在加持有点或末次使用、四后端同规（可改 Frame/出口，禁按求导区分/禁改 collectExternalValueRoots）；与 C-694/695 互报；library_gradients≤700；-Changed NEW=0；guards/AST/traces；规则 29/30。"

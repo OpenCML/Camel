@@ -180,3 +180,9 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - C-548 读数：Counts 27/27（run 025602_57924_p33q）、Release 27/27（031448_5720_xlh8）、ASan 27/27（033240_47676_dkr5）、`-Changed`（基 5fecb7d348→2f44）7438/7307/93/38 **NEW=0**；`mm.graph_space library_gradients_do_not_pile_up` 仍 **Count 5039（限 700）**，MarkSweep 556 绿（本地同 entry 复现）。
 - 根因（lane 插桩证实、补丁已撤）：Count 下每轮 `with_grad(h)` 的 gradient Function 值 **count=1 而 inside=0**（无池/闭包引用），`collectExternalValueRoots`（program.cpp:830-840）判为池外根→`markRootPrograms`→`markValueClosure` 标活那轮 Program 与图版本（`graph_programs_max=361/final=361`、`graph_versions_final=5039`，300 Programs/4482 versions）；MarkSweep 按 mark 清掉这些值故 556 绿。C-548 删旧“根图保顶层值”使 base Count 6240→5039（−~4/轮），余下 ~15/轮是 Count 值寿命漏计（多留一次持有），非 C-548 引入，且不在 C-548 六文件/卡内（卡不改 Frame、不改后端出口）。
 - 分账：① C-548 照卡交回、2f44 排落 origin（不混新问题）；② **C-700**（refcount-default，lane-reds-448 续做，允许 Frame/后端出口）：定位多留的持有/drop 站点（`gradFunction` 返回、`g<0.5>()` 调用、Frame 边界；Debug `-GcMode counts` k9 站点）；判据 `library_gradients` Count ≤700 + programs/versions 读数、`-Changed` NEW=0、guards/AST/traces、规则 29/30；③ 与 C-694/C-695（settle/loopOwned 同一 base 给回两次的早归还，lane-graph-fuse）分开，同处再合并；④ C-518 等 C-633/C-548/C-694/C-695(+C-700) 后换底重跑。已报 DM（默认已开工）。
+## 2026-12-25T04:35+08:00 D-1225-53（refcount-default）：同意分账；C-700 四条要求
+- C-548 照卡交回；C-700 归 refcount-default、lane-reds-448 续做；**默认 Count 等 C-700 一起修完再切，700 不放宽**。
+- 一、**先答“这一次持有是谁加的”，再动代码**：“count=1、inside=0”只说明图的常量池里没人指它，不等于没有引用者（闭包元组、数组、记忆表这类堆上容器 `collectExternalValueRoots` 本来就不数）；用计数检查模式给出加的那一处与该放未放的那一处，写进卡。
+- 二、**最小程序**：循环里 `with_grad(h)` 取出函数、调用一次、丢掉；三种对照：只取不调用、只调用一个普通闭包；三种各跑 N 与 4N 轮，比 `graph_versions_final`——先分清多出来的一次来自取函数、调用还是帧边界。
+- 三、**修在加持有的那一处或计划的末次使用上，四后端同一条规则**；允许改 Frame 与出口，但**不许按“是不是求导造的”区分**，也**不许改 `collectExternalValueRoots` 去漏掉它们**（只会把漏放的藏起来）。
+- 四、**与 C-694、C-695 互报落点**：一边多留、一边早还，很可能是同一条交接规则两处记账不一；任一方定位到 `settle` 或 `loopOwned`，**先对一次再各自修**。C-700 done 已写入四条。
