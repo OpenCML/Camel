@@ -27,3 +27,8 @@ done = "四类第二层表（个数/大小/最老/最新）；旧编译产物/�
 id = "C-1216-659"
 do = "test/cases 的 native-check 源（如 test/cases/modules/tiles/*.cpp）被编进 install 却不在 BUILD_INFO_ROOTS：test-only 提交指纹不动、复用旧 install（C-645 读数旧红）。把被编进 install 的 test/cases 源纳入指纹；其余 test 仍不纳；自测；改全局指纹先报 DM。"
 done = "被编进 install 的 test/cases 源入指纹；test-only 改动触发重建；其余 test 不纳；自测。"
+
+[[card]]
+id = "C-1216-662"
+do = "camel-remote.ps1 注释与新宽度口径对齐：cdbe861dd9 后只 -Kind promote 可到 16、合并位/车道 8、GPU 观测段 min(Jobs,8)；L2390-2394/L2400-2403 等仍写 reserved 不压（宽度由调用方决定）。只改注释/说明不改行为；改后最小运行。"
+done = "注释与 cdbe861dd9 行为一致；无行为改动；最小运行；guards。"
