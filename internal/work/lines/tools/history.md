@@ -12,3 +12,8 @@
 - guards 0 above baseline；traces 1 commit/0 traces；AST 0 个 .cml 改动（本机缺 python3 未读，非 stale）。
 - 前两次非读数：run2 12752 被断线截短；run3 绝对路径 `-Plan` 致 PLAN ERROR exit 2。
 - 卡待落点后关。
+
+### 2026-12-24T21:06 C-604 交回（快车道）；C-611 已交回
+- 枝 `lane/C-1216-604-auto-cleanup` @ `53b0c179f8`（基 130c；10 文件 +1102/−20：camel-auto-cleanup.mjs/.test、camel-cleanup-policy.json、camel-log-archive.mjs/.test、camel-oversight/{cleanup,index}.js、package.json、camel-remote.ps1、selfchecks.plan.toml；无编译文件）；`camel-remote.ps1` 新增独占 `-CleanupOnly`（跳过 Publish-Run/Set-Holder、不取 checkout/build/test slot、复用 host sweeps；临时 .sh 经 scp 送 host 跑后删），`camel-auto-cleanup.mjs` 在 apply 时调用并把 `hostCleanup` 写进记录，report-only 记 `{skipped:'report-only'}`。host `-CleanupOnly` 实测 exit 0（244 s；staging refs 2570/removed 1/kept 2569、scratch 578/0、readings 回收 4 目录 14 MB+1 文件 2 MB、无 checkout 被删）。本地：auto-cleanup 12/0、log-archive 12/0、cleanup guard 105/0（78 skip）、remote-args 175/0、oversight self-check 12 files 0 failed、guards 0 above baseline。已知限制：先过 staging sync/push（~82 s）；idle checkout reclaim 仍只在低空间分支；expiredArchives 90 天未单测。
+- 与 C-605-tmp 同改 `camel-remote.ps1`、并集 rc=0 → 同批快车道（seat-1 起，改该文件先最小运行）；C-604 已按 misc/tools 重绑。
+- C-611 `f2b038671b` 交回已接受（四个用例 4/4；`-Changed` `0t8w` 2/2 `[NEW] 0`；规则 29 无期望改动）→ 1224-26 编译批候选。

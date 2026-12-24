@@ -20,3 +20,10 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ### 2026-12-24T20:20 C-623 卡扩至 17 行；退枝已备（只备不合）
 - 347 离线比对（见 defects/history 同时点）：`compile.rulesets` vmap 8 案 + `vmap_rows/vmap_rows.row_reduction.nvm`，nvm 9 条 SIGABRT；**C-623 补 `vmap_rows/vmap_rows.row_reduction.nvm` 行、卡文改 17 条**（卡表 17 行）。
 - 退枝 `lane/C-1216-623-revert-c566` 基 8250 尖 `dbc60ce40d`（3 笔 revert：e4e3e4a67b←9253a05bcb、2ddd696b85←18e02a7a1f、dbc60ce40d←e11199950c；13 文件 +111/−199）；merge-tree 对 8250 rc=0（tree 084f2ac85b）、对现尖 6c09 rc=0（tree 7302ccd44f）、对 C-565 真实尖 0a7ce24c0d rc=0（tree b8c83cca11）；C-565 文件重叠 0、无 API 依赖、e111 行为风险。只备不合，等“合退枝”；时限 ≈20:38。
+
+### 2026-12-24T20:46 C-623/C-566 重进枝准备（nvm-residual）
+- 退枝落 `2e7bc2560a`；重进枝基它（**不用 `e11199950c`**：它比 130c 落后 143 笔）：revert 3 笔的 revert → `2ce816441a`（vmap 修：Function 入口回源 program/graph；vmap_operator 取 `built.program->envTables()->table(moduleKey)` 并断言不退回）+ `e35bc84e93`（`closure_table.h` 的 `closureTableFor`；jvp_operator 两结果/liftTransposeKernel original 断言、split forward、transpose `transposeMemberValue`；**first_with copy 保留 18e 原样未动**——拿不出源表必错证明，不为表齐反转 18e）→ merge `a29a268492`（C-622 修）。
+- C-623 修真因（`yn3h` 95/0/14，16 条 + `vmap_rows.row_reduction.nvm/.fvm` 全过）：`buildVmapGraph` 用 `GraphDraftGroup closure(context, function)` 建在闭包副本程序（只含函数值可达图），vmap 新图 direct call 目标（owner program 的规则/辅助图）不在组程序 → NodeVM `NodePolicy::onFunc` invariant 1034 → SIGABRT；fvm 不查表。修：Function 入口改回源函数 program()/graph() 建 group。
+
+### 2026-12-24T21:06 C-566 重进枝就绪；C-623 卡保留
+- nvm-residual 重进枝 `lane/C-1216-566-vmap-reentry` @ `78b1197c85`（基 2e7，3 笔 revert 的 revert + `958e264572`(vmap) + `ac49ef8b90`(jvp/split/transpose 表) + merge `a29a268492`；对 0ad760 rebase 净，18 文件）→ 四计划四后端点名绿 + `-Changed` 对 346 表 NEW=0；C-623 卡（卡表 17 行）保持到重进落点。348 已发布新表 346，重进读数可开（host -QueueOnTreeLock）。

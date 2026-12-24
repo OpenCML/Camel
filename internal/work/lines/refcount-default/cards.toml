@@ -79,3 +79,9 @@ done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards
 id = "C-1216-601"
 do = "慢层 `compile.ref/ref.fold_takes_its_initial.prl` 在基 `9d7153d6fe` 红（PRL counts `found=0 missing=1`；读数见 history）；fvm/jit 绿；非 C-544 引入；4ee 慢层未读数。"
 done = "定因（疑 anchor 在 PRL handoff image 下 pc→node/entryPc 未对，`noteCountedCreationAt`；与 C-328 同类）并修；该条四后端 counts 对齐转绿或说明；规则 29/30 如有改列出。"
+
+[[card]]
+id = "C-1216-626"
+do = "counts 的 leak 判据：现在报“未标记且计数>0”，但计数可能由已归 0、只等清扫的值持着。改：检查时另建 对象→剩余计数 旁表（只收未标记受计值），从剩余 0 的逐个减去它持有的引用（从现有标记遍历取），减到 0 入队；队列空后剩余>0 才报 leak；只在 counts 开时；计数/清扫次序/标记不动。"
+done = "pG5/局部数组/捕获形 top leak=0；对照仍红：人为多持照报、它持的子值也报、互引用环仍报；premature 不变；27 条 counts + gru_lite 重读，消失行按种列、无真漏被消；用例只加这几条。"
+after = ["C-1216-548"]
