@@ -588,7 +588,7 @@ function selectionPlanRunsFile(name, file) {
 let caseInputCache = null
 
 /**
- * Every file a plan names as a case input, read once. A change to one of these is a *case-level*
+ * Every file a plan names as a case input, with the plan files that name it, read once. A change to one of these is a *case-level*
  * cause: the case whose input changed is the case the change touches, not every case of the plan
  * that happens to mirror the directory the file lives in. This is the table the selection answers
  * from, and it is a reading of the plan files, not a coverage record -- it says which case *names*
@@ -596,11 +596,21 @@ let caseInputCache = null
  */
 export function caseInputFiles() {
     if (caseInputCache) return caseInputCache
-    caseInputCache = new Set()
+    caseInputCache = new Map()
     for (const planPath of walkPlanPaths(PLANS_ROOT)) {
-        for (const file of planCaseFiles(planPath)) caseInputCache.add(file)
+        for (const file of planCaseFiles(planPath)) {
+            if (!caseInputCache.has(file)) caseInputCache.set(file, [])
+            caseInputCache.get(file).push(planPath)
+        }
     }
     return caseInputCache
+}
+
+/** Whether a file rule keeps this path out of `--changed` on purpose (perf, GC stress, progen). */
+export function excludedByRule(rules, file) {
+    const within = (entry) => file === entry || file.startsWith(entry)
+    const rule = rules.find((candidate) => candidate.paths.some(within))
+    return rule !== undefined && rule.except.some(within)
 }
 
 /**
@@ -642,7 +652,12 @@ export function backendsForChanges(files) {
     return { backends: [name], why: `default (${name})` }
 }
 
-export function plansForChanges(files) {
+/**
+ * `naming: false` leaves out the plans that are selected only because they name a changed file as a
+ * case: what is left is the answer of the rules in `test/plan-selection.json`, which is what the
+ * coverage table records.
+ */
+export function plansForChanges(files, { naming: byName = true } = {}) {
     const rules = loadSelectionRules()
     const names = new Set()
     const targets = new Set()
@@ -665,7 +680,8 @@ export function plansForChanges(files) {
         const hits = []
         // Is this file an input of some case? Read once per file: the same answer decides the kind
         // of every cause this file contributes.
-        const caseInput = caseInputFiles().has(path.resolve(REPO_ROOT, file))
+        const naming = caseInputFiles().get(path.resolve(REPO_ROOT, file)) ?? []
+        const caseInput = naming.length > 0
         // Directory first: the plan that mirrors the changed path is the narrow selection. The
         // file rules do not replace it, they add the plans that live outside that mirrored tree
         // (a `modules/tiles/` change needs `gpu/**`, which no directory rule can reach).
@@ -770,6 +786,20 @@ export function plansForChanges(files) {
                 // reason names it the way a path rule's reason names its path -- the pattern first,
                 // so a reader (and `scripts/coverage-table.mjs`) reads the rule, then the plan.
                 hits.push(`rule ${match.pattern} -> ${match.plan} (every file of that kind)`)
+            }
+        }
+        // The plans that name this file as a case, wherever they live: the path of a case says which
+        // plan mirrors its directory, not which plans run it. Each is narrowed to the cases that name
+        // the file. A plan that is itself kept out of `--changed` stays out.
+        if (!excluded && byName) {
+            for (const planPath of naming) {
+                const plan = relativeToRepo(planPath)
+                if (excludedByRule(rules, plan)) continue
+                if ([...targets].some((target) => path.resolve(target) === path.resolve(planPath))) continue
+                targets.add(planPath)
+                added = true
+                causes.push({ target: planPath, kind: 'case', file })
+                hits.push(`case input -> ${plan}`)
             }
         }
         // A file the self rule deliberately excludes (a perf/GC/progen plan) is not a hole: the
