@@ -18,3 +18,13 @@ done = "设计页经决策者看过；每实例图排序精确到具体句柄、
 id = "C-1216-571"
 do = "C-557 第二段（after C-557）：开放资源判定从直接形参放宽到结构体字段、Map 值类型、返回值里的函数类型（evaluation.cn.md 6.6、resources.cn.md:83 任何位置成立）；与第一段同一谓词、同一处；holder_field_write、write_handle_via_slot 的保守期望由本卡改。"
 done = "三种位置都按开放判定建模板与排序；holder_field_write/write_handle_via_slot 期望按新语义改（规则 29）；changed 对当时红表 new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-574"
+do = "Python 宿主传回调实参（D-1224-86；没人，不排本轮）：`bindings/python/module.cpp#convertArgument` 只有 Bool/Int/…/Array，没有 `TypeCode::Function` 分支与 Python callable→Camel 函数值转换，传回调必 ArgNotConvertible。加转换并加 D-1224-85 的端到端用例：导出带函数形参的函数、从 Python 传回调调用。"
+done = "Python 宿主可把 callable 传作函数形参（按形参资源签名）；带回调形参的函数从 Python 调用成功；非泛型/泛型导出行为不回退；changed 对当时红表 new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-575"
+do = "C++ 模块导出包装（D-1224-86；没人，不排本轮）：`std/cpp/program_emitter.cpp#ProgramEmitter::emit` 的 Module 只取 roots/具名图，没有 `export func` 包装或 `std::function` 对外签名，`test/` 无 `module_file` 用例（不算 C-557 欠账）。加导出包装并加用例：C++ 宿主从模块导出带回调形参的函数并传回调。"
+done = "C++ module 导出生成可调用的对外包装；宿主传回调调用成功；有 `module_file` 用例（原为 0）；changed 对当时红表 new=0；guards/AST/traces。"
