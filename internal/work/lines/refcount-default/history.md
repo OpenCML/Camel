@@ -191,3 +191,9 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 改法：行生成处（约 3130–3250，`returnsBaseFor` 与外来值那几行）先对账：同一值，本帧 Retain 份数+底数归谁 = GiveBack+Handoff 份数；c0 里 ffe40 多出的一份是循环的底数——底数归循环就不算本帧 count；真底数就标 `returnsBase`，由现有规则处理。
 - 先列 c0 该值的全部行（位置、种类、count、returnsBase、releasesSlot）写进卡，指出哪一行多一份、哪段代码生成，再动手；C-694 done 已写入。
 - 把对账做成计划自检：计数检查（counts）模式下生成完核一次，不平点名值与行；**C-700 先拿它跑最小程序**：同样不平 → 同一处、两卡并一处修；平 → C-700 的份不出自计划，继续查取函数与帧边界。
+## 2026-12-25T05:10+08:00 C-700 根因（lane-reds-448；与 C-694 不同处，不并修）
+- 计数检查站点：`split_reverse.cpp:153`、`split_operator.cpp:160`（kind=9；2 entries run `043525_53364_38qx` 2/2 pass；无 exec_plan/loopOwned）。
+- **加持有**：`src/stdlib/transforms/split_reverse.cpp:153` `Function::create(transposed.program.get(), transposed.graph, noClosure, autoSpace(), table)` 新 Function 值出厂 **count=1**（`rtdata/base.h:416`），只当载体给 `session.adoptProgram(*base)`（:159），不进 slot/帧/计划行、不返回不存别处。**该放未放**：`adoptProgram`（`draft_session.cpp:1542-1553`）只 collectReachableGraphs+bindTakenIfMissing，**不取持有**，返回后无人给回这 1 个 count → 池外根规则把它当根 → 整轮 `transposed.program` 标活（external_functions 28→57→96→154→240→304、302 programs/4209 graphs、361/5039）。同模式另一处 `src/kernel/runtime/definitions.cpp:620-626`。
+- **修**：`RuntimeGraphDraftSession::adoptProgramOf(program, graph, table)`（造载体→adoptProgram→立刻 `releaseCount()`）；split_reverse.cpp、definitions.cpp 两处改为调它；不按求导区分、不动 collectExternalValueRoots、四后端同一路径。本地 4 文件 +22/−15（未提交）→ vjp Count 361/5039→**62/556**（同 MarkSweep；rounds=300 exit 0）；MarkSweep+counts kind=9 leak 563→282（余 split_operator:160 inside≥1、不累积，不动）。
+- 三对照 ×N/4N（Count，N=30/4N=120）：只取不调 52/198→52/198 平；只调普通闭包 0/0 平；取+调 82/853→181/2339（~1 program、~16.5 versions/轮）→ 多出来自 `with_grad` 宏里 `split_transpose` 的 adoptProgram 载体，不来自取函数/调用/帧边界/计划行。**与 C-694 不并修**。
+- 安排：提交 4 文件 + host 读数（graph 三条 Count 3/3+556、27 Release/counts/ASan、`-Changed` NEW=0、guards/AST/traces、规则 29/30）；交回前补跑 C-694 的计划自检（借 graph-fuse 独立提交）记“平”。
