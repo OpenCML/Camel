@@ -17,37 +17,13 @@ tags = ["runtime", "time"]
 # a positive span is the whole claim a plan can make on a loaded machine.
 
 [[tests]]
-name = "timed.fvm"
-desc = "the fast VM measures one call: fib(25) answers 75025 and the span it took is positive"
+name = "timed"
+desc = "the fast VM measures one call: fib(25) answers 75025 and the span it took is positive / the JIT-ing fast VM measures the same call: the span is read around the call, compiled or not / the node VM measures one call through its own function-call service / the parallel scheduler reaches the same native-operator hook, so it measures the call too"
 kind = "behavior"
 case = "../../../cases/runtime/timed/measured_call.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit", "nvm", "prl"]
 expect_exit = 0
 expect_stdout_exact = "75025\ntrue\n0\n"
 
-[[tests]]
-name = "timed.jit"
-desc = "the JIT-ing fast VM measures the same call: the span is read around the call, compiled or not"
-kind = "behavior"
-case = "../../../cases/runtime/timed/measured_call.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_exact = "75025\ntrue\n0\n"
 
-[[tests]]
-name = "timed.nvm"
-desc = "the node VM measures one call through its own function-call service"
-kind = "behavior"
-case = "../../../cases/runtime/timed/measured_call.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "75025\ntrue\n0\n"
-
-[[tests]]
-name = "timed.prl"
-desc = "the parallel scheduler reaches the same native-operator hook, so it measures the call too"
-kind = "behavior"
-case = "../../../cases/runtime/timed/measured_call.cml"
-args = ["${case}", "std::prl"]
-expect_exit = 0
-expect_stdout_exact = "75025\ntrue\n0\n"

@@ -536,40 +536,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
-name = "reshape_view_gc.nvm"
+name = "reshape_view_gc"
 tier = "slow"
-desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (NodeVM)."
+desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (NodeVM). / reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (FastVM). / reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (the JIT)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/reshape_view_gc.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${run_nvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["total 16380.0", "[2.0, 4.0, 6.0, 8.0, 10.0, 12.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-[[tests]]
-name = "reshape_view_gc.fvm"
-tier = "slow"
-desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (FastVM)."
-kind = "behavior"
-case = "../../../cases/modules/tensor/reshape_view_gc.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["total 16380.0", "[2.0, 4.0, 6.0, 8.0, 10.0, 12.0]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
-[[tests]]
-name = "reshape_view_gc.jit"
-tier = "slow"
-desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (the JIT)."
-kind = "behavior"
-case = "../../../cases/modules/tensor/reshape_view_gc.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${run_jit}"]
-expect_exit = 0
-expect_stdout_contains = ["total 16380.0", "[2.0, 4.0, 6.0, 8.0, 10.0, 12.0]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "gradient_broadcast_axes"

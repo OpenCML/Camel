@@ -1186,33 +1186,25 @@ match(/gru_lite whn_grad=/, out)
 timeout_ms = 10000
 
 [[tests]]
-name = "svm.simplify.fvm"
+name = "svm.simplify"
 tier = "slow"
-desc = "Exercises a heavier tensor optimization example with SVM-style training and prediction; simplified, then run by FastVM."
+desc = "Exercises a heavier tensor optimization example with SVM-style training and prediction; simplified, then run by FastVM. / Exercises a heavier tensor optimization example with SVM-style training and prediction; simplified, then run by the JIT."
 kind = "behavior"
 case = "../../../cases/modules/nn/svm.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-[[tests]]
-name = "svm.simplify.jit"
-tier = "slow"
-desc = "Exercises a heavier tensor optimization example with SVM-style training and prediction; simplified, then run by the JIT."
-kind = "behavior"
-case = "../../../cases/modules/nn/svm.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
-name = "residual_mlp.simplify.fvm"
-desc = "Trains a residual MLP struct model (nested Linear layers plus an int field) with sgd and adam over recursive train loops; simplified, then run by FastVM."
+name = "residual_mlp.simplify"
+desc = "Trains a residual MLP struct model (nested Linear layers plus an int field) with sgd and adam over recursive train loops; simplified, then run by FastVM. / Trains a residual MLP struct model (nested Linear layers plus an int field) with sgd and adam over recursive train loops; simplified, then run by the JIT."
 kind = "behavior"
 case = "../../../cases/modules/nn/residual_mlp.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_fvm}"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1233,29 +1225,6 @@ timeout_ms = 10000
 # child wall clock.
 tier = "slow"
 
-[[tests]]
-name = "residual_mlp.simplify.jit"
-tier = "slow"
-desc = "Trains a residual MLP struct model (nested Linear layers plus an int field) with sgd and adam over recursive train loops; simplified, then run by the JIT."
-kind = "behavior"
-case = "../../../cases/modules/nn/residual_mlp.cml"
-args = ["${case}", "std::macro", "std::opt", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/residual_mlp start=([0-9.eE+-]+) value=([0-9.eE+-]+) sgd=([0-9.eE+-]+) adam=([0-9.eE+-]+) depth=([0-9]+)/, input.normalized.stdout)
-const [start, value, bySgd, byAdam, depth] = found.slice(1, 6).map(Number)
-assert([start, value, bySgd, byAdam].every(Number.isFinite), 'metrics are not finite')
-assert(start > 0, `expected positive initial loss, got ${start}`)
-assert(approx(value, start, 1e-9), `with_grad loss ${value} should equal the direct loss ${start}`)
-assert(bySgd < start, `expected sgd training to lower the loss: start=${start}, sgd=${bySgd}`)
-assert(byAdam < start, `expected adam training to lower the loss: start=${start}, adam=${byAdam}`)
-assert(depth === 2, `expected the int field to survive sgd updates unchanged, got depth=${depth}`)
-}
-"""
-timeout_ms = 10000
 
 [[tests]]
 name = "gru_lite_large_bytecode"
