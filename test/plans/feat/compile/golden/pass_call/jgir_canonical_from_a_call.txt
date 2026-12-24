@@ -1,7 +1,6 @@
 {
   "canonical": true,
   "decls": [],
-  "entry": "g1",
   "format": "camel.gir",
   "graphs": [
     {

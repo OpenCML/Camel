@@ -1,5 +1,7 @@
-// A pass called from a program with its `with` parameters: `f->std::jgir<canonical: true>` is the
-// word `std::jgir canonical=true` of a command line, and it prints the same document.
+// A pass called from a program with its `with` parameters. `f->std::jgir<canonical: true>` applies
+// the pass to the function value `f` and prints the canonical document of that value's closure: a
+// pass applies to the graph it is given, so a pass on a function value applies to the value's
+// closure while the command line word applies to the whole program (design principles 10.1).
 //
 // The call's `with` parameters are the parameters the pass declares (`std`'s `jgir::<F>` is declared
 // `with <canonical: bool = false, egraph: bool = false>`), and the call writes them into the word
@@ -8,10 +10,10 @@
 // 9.1: a pass's name in a program and on a command line are one entry, not two implementations that
 // agree today).
 //
-// The case is one program read two ways, and `pass_call.plan.toml` holds both readings against one
-// golden file: this file under `std::nvm` (the call) and this file under `std::jgir canonical=true
-// std::nop` (the word). One text compared twice is what "the parameter means the same thing on both
-// sides" is; a parameter that reached one route and not the other would fail by one byte.
+// The two routes read different programs: `pass_call.plan.toml` pins the call's reading (rooted at
+// `twice`) and the word's reading (the whole program) against separate golden files. The
+// `canonical: true` in the call's document is what shows the parameter reached the pass's own
+// reader instead of being dropped with the call's view.
 import std
 
 func twice(n: int) => int {
@@ -24,7 +26,7 @@ func main() sync {
         case error e => -1
         case h => h(21)
     }
-    // The document is the pass's reading of this program; the program prints nothing of its own, so
-    // the whole of stdout is the one document.
+    // The document is the pass's reading of this function value's closure; the program prints
+    // nothing of its own, so the whole of stdout is the one document.
     g
 }
