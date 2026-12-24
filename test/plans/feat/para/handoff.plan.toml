@@ -498,7 +498,7 @@ assert(Number(m[5]) >= 1, `the runtime gradient graph was not appended to the im
 name = "commit_made_no_append"
 tier = "slow"
 build = ["profile"]
-desc = "The negative control for `runtime_graph_appended`: `test::commit_made_order` makes and publishes two graphs before the run, and the program neither holds nor reaches them. With one worker `std::prl` still compiles only what the program reaches, so the statistics line's `appended` is zero. A run that appended something here would be appending a graph the program never enters, not one created and called at run time."
+desc = "The negative control for `runtime_graph_appended`: `test::commit_made_order` makes and publishes two graphs before the run, and no call of the program reaches the published one. With one worker `std::prl` builds the image for the program the pass hands on: the entry wrapper, `main` and the three functions it calls -- five entries, none of them the made graph. The entry wrapper holds a function value of `main` that names the program before the commit, so when the run calls `main` through it the image appends that program's four called graphs (`main` and the three functions), one image entry per program. Per-program entries are the rule: a graph version held by more than one program has one entry per program, because a by-name callee is read in the running program's table. The negative control is therefore that the appended count is exactly those four prior-program graphs and the image keeps its five entries: a made or otherwise uncalled graph appended for the program would raise one of the two numbers. A run that appended a graph it never enters, rather than the old program's called graphs, would fail this reading."
 case = "../../../cases/opt/commit_checks/port_type.cml"
 args = ["-t", "1", "${case}", "test::commit_made_order", "${run_prl_gc_stats1}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -510,7 +510,8 @@ verify_script = """
 const stderr = input.normalized.stderr
 const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpreters=([0-9]+) appended=([0-9]+)/.exec(stderr)
 assert(m !== null, `no hand-off statistics line: ${stderr}`)
-assert(Number(m[5]) === 0, `a graph the run never calls was appended: ${stderr}`)
+assert(Number(m[1]) === 5, `the image has entries beyond the five graphs the run reaches: ${stderr}`)
+assert(Number(m[5]) === 4, `the appended count is not the prior program's four called graphs: ${stderr}`)
 }
 """
 
