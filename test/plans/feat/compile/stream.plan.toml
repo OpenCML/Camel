@@ -1614,7 +1614,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_resources_footprint"
-desc = "Where a stream is pulled, the consumer node reaches the stream's resource: the `loop` over `s` is `read ambient fs; result unknown; external`, `consume`'s loop is the same, and the calls of `consume` carry `read ambient fs` beside their `write ambient console`; the calls' result comes from the callee graph's footprint (a fresh int, so no result part prints). The producer `lines` touches nothing itself. In the non-sync block the write `touch` and the loop are ordered by that conflict (`RESOURCES order main <touch> <loop> resource ordered by control`), and no node or footprint of the consumers still says `unknown (any)` or `conservative`."
+desc = "Where a stream is pulled, the consumer node reaches the stream's resource: the `loop` over `s` is `read ambient fs; result unknown; external`, `consume`'s loop is the same, and the calls of `consume` carry `read ambient fs` beside their `write ambient console`. The producer `lines` touches nothing itself. In the non-sync block the write `touch` and the loop are ordered by that conflict (`RESOURCES order main <touch> <loop> resource ordered by control`), and no node or footprint of the consumers still says `unknown (any)` or `conservative`."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources.cml"
 args = ["${case}", "test::resources"]
@@ -1626,7 +1626,7 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const loop = matches(/^RESOURCES node main (\d+) LOOP: read ambient fs; result unknown; external$/)
 assert(loop.length === 1, `expected one loop consumer in main reading fs, got ${loop.map((m) => m[0]).join(' | ')}`)
-const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; external$/)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; result unknown; external$/)
 assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
 assert(
     lines.includes(`RESOURCES order main ${touch[0][1]} ${loop[0][1]} resource ordered by control`),
@@ -1641,7 +1641,7 @@ assert(
     lines.includes('RESOURCES footprint consume write ambient console; read ambient fs; external'),
     `consume footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint consume '))}`,
 )
-const calls = matches(/^RESOURCES node main (\d+) FUNC consume: write ambient console; read ambient fs; external$/)
+const calls = matches(/^RESOURCES node main (\d+) FUNC consume: write ambient console; read ambient fs; result unknown; external$/)
 assert(calls.length === 3, `expected three calls of consume in main, got ${calls.map((m) => m[0]).join(' | ')}`)
 for (const call of calls) {
     assert(
@@ -1716,7 +1716,7 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const each = matches(/^RESOURCES node main (\d+) EACH: read ambient fs; external$/)
 assert(each.length === 1, `expected one each consumer in main reading fs, got ${each.map((m) => m[0]).join(' | ')}`)
-const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; external$/)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; result unknown; external$/)
 assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
 assert(
     lines.includes(`RESOURCES order main ${touch[0][1]} ${each[0][1]} resource ordered by control`),
