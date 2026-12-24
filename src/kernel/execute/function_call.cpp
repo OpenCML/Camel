@@ -4,9 +4,12 @@
 // Nesting is thread-local; Context is shared by parallel workers and must not own a callback.
 
 #include "camel/execute/function_call.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/mm.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include <string>
 #include <utility>
 namespace camel::execute {
@@ -19,6 +22,18 @@ FunctionCallScope::FunctionCallScope(core::context::Context &context, FunctionIn
 }
 FunctionCallScope::~FunctionCallScope() { currentScope = previous_; }
 bool hasCallScope() { return currentScope != nullptr; }
+camel::runtime::ProgramHold holdClosure(core::context::Context &context, Function *&function) {
+    camel::core::mm::RootHandle functionRoot(
+        camel::core::mm::autoSpace(),
+        function,
+        nullptr,
+        "camel.execute.closure");
+    camel::runtime::ProgramHold closure(context, context.reserveProgram());
+    closure.get()->holdClosureOf(*functionRoot.getAs<Function>());
+    closure.get()->setContext(context.handle());
+    function = functionRoot.getAs<Function>();
+    return closure;
+}
 slot_t invokeFunction(
     core::context::Context &context, Function *function, std::span<const slot_t> withArguments,
     std::span<const slot_t> normalArguments) {
@@ -49,6 +64,10 @@ slot_t invokeFunction(
         core::error::throwRuntimeFault(
             core::error::RuntimeDiag::RuntimeError,
             "native subgraph invocation has an invalid function or argument count");
-    return scope->invoker_(function, withArguments, normalArguments);
+    // The call's base is the closure of the function value, not the program the value was made
+    // in: its graph is the root and the tables its calls read are rebuilt in the closure.
+    Function *callee                        = function;
+    camel::runtime::ProgramHold closureHold = holdClosure(context, callee);
+    return scope->invoker_(callee, closureHold.get(), withArguments, normalArguments);
 }
 } // namespace camel::execute
