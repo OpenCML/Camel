@@ -354,12 +354,14 @@ async function buildPanelOf(repo, stateDir) {
         }
     }
     const runs = [...latest.values()]
-    // A run with no finish whose record has not been touched for a while is one whose process ended
-    // without writing it (a crash, a closed window), not one that is still going: counting it would
-    // show a busy host that is idle. The writer refreshes `updatedAt` as it goes.
+    // A row with no finish whose process is gone is one whose run ended without writing it (a
+    // withdrawn lane, a closed window, a crash), not one that is still going. Its pid is the reading
+    // that distinguishes it from a run that is quiet; the age window stays as the fallback for a row
+    // whose pid was reused or cannot be checked. The writer refreshes `updatedAt` as it goes.
     const touched = (row) => Date.parse(row.updatedAt || row.startedAt || '') || 0
-    const open = runs.filter((row) => !row.finishedAt && Date.now() - touched(row) < 20 * 60_000)
-    const abandoned = runs.filter((row) => !row.finishedAt && Date.now() - touched(row) >= 20 * 60_000).length
+    const openRun = (row) => !row.finishedAt && processExists(row.pid) && Date.now() - touched(row) < 20 * 60_000
+    const open = runs.filter(openRun)
+    const abandoned = runs.filter((row) => !row.finishedAt && !openRun(row)).length
     // The two queues the desk panel (panel-deck) draws, read from the same files it reads: who holds the
     // build or test slot on this machine and who is waiting, with how long.
     const queue = async (name) => {
@@ -401,9 +403,9 @@ async function buildPanelOf(repo, stateDir) {
         flagged: runs
             .filter((row) => {
                 const age = Date.now() - touched(row)
-                const open = !row.finishedAt && age < 20 * 60_000
+                const stillOpen = openRun(row)
                 const cappedRecently = row.capped === true && age < 6 * 60 * 60_000
-                return (open && Boolean(row.approvedBy)) || cappedRecently
+                return (stillOpen && Boolean(row.approvedBy)) || cappedRecently
             })
             .map((row) => ({
                 runId: row.runId ?? null,

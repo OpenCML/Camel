@@ -124,6 +124,51 @@ try {
     $rows = @(Get-Content -LiteralPath $below)
     Check 'a file under the threshold is appended to, not compacted' (
         $ok -eq $true -and $rows.Count -eq 3 -and ($rows[0] | ConvertFrom-Json).runId -eq 'r1') "returned $ok, rows $($rows.Count)"
+
+    # --- a dead row is closed; a live one is not --------------------------------------------------
+    # A withdrawn run leaves its last row saying `starting`; the panel and status page would show it
+    # as a busy lane until their age window passed. The row is closed by appending a terminal
+    # snapshot, marked abandoned, while a live run and an already-finished one stay as they are.
+    $closedRegistry = Join-Path $root 'dead.jsonl'
+    $fixedNow = [datetime]::new(2026, 1, 2, 3, 4, 5, [DateTimeKind]::Utc)
+    $deadLines = @(
+        @{ runId = 'live'; pid = 101; phase = 'starting'; worktree = 'lane-a'; branch = 'lane/x' },
+        @{ runId = 'dead'; pid = 102; phase = 'queued'; worktree = 'lane-a'; branch = 'lane/x' },
+        @{ runId = 'dead'; pid = 102; phase = 'starting'; worktree = 'lane-a'; branch = 'lane/x' },
+        @{ runId = 'done'; pid = 103; phase = 'done'; worktree = 'lane-a'; branch = 'lane/x'; finishedAt = '2026-01-01T00:00:00Z' }
+    ) | ForEach-Object { $_ | ConvertTo-Json -Compress }
+    [System.IO.File]::WriteAllLines($closedRegistry, [string[]]$deadLines, $encoding)
+    $latestRows = @(Get-RunRegistryLatestRows -Path $closedRegistry)
+    $latestDead = $latestRows | Where-Object { $_.runId -eq 'dead' }
+    Check 'the latest row is read once per run, not once per snapshot' (
+        $latestRows.Count -eq 3 -and $latestDead.phase -eq 'starting') "rows $($latestRows.Count), dead $($latestDead.phase)"
+    $closed = @(Close-RunRegistryDeadRows -Path $closedRegistry -Mutex $mutex -Rows $latestRows `
+        -IsAlive { param($row) $row.runId -ne 'dead' } -Now $fixedNow)
+    $afterClose = @(Get-RunRegistryLatestRows -Path $closedRegistry)
+    $deadAfter = $afterClose | Where-Object { $_.runId -eq 'dead' }
+    $liveAfter = $afterClose | Where-Object { $_.runId -eq 'live' }
+    $doneAfter = $afterClose | Where-Object { $_.runId -eq 'done' }
+    Check 'a row whose process is gone is closed as abandoned and receives a finish time' (
+        $closed.Count -eq 1 -and $closed[0].runId -eq 'dead' -and $deadAfter.phase -eq 'abandoned' -and
+        $deadAfter.state -eq 'abandoned' -and "$($deadAfter.finishedAt)" -ne '' -and
+        "$($deadAfter.updatedAt)" -ne '') "closed $($closed.Count), phase $($deadAfter.phase), state $($deadAfter.state)"
+    Check 'a live row and a finished row are left alone' (
+        $liveAfter.phase -eq 'starting' -and "$($liveAfter.finishedAt)" -eq '' -and $doneAfter.phase -eq 'done') `
+        "live $($liveAfter.phase), done $($doneAfter.phase)"
+
+    # --- the same worktree and branch is the lane, and only a live old run is ended ---------------
+    $laneRows = @(
+        [pscustomobject]@{ runId = 'old'; pid = 201; path = 'C:\lane\a'; worktree = 'a'; branch = 'lane/x'; phase = 'starting' },
+        [pscustomobject]@{ runId = 'other-branch'; pid = 202; path = 'C:\lane\a'; worktree = 'a'; branch = 'lane/y'; phase = 'starting' },
+        [pscustomobject]@{ runId = 'other-tree'; pid = 203; path = 'C:\lane\b'; worktree = 'b'; branch = 'lane/x'; phase = 'starting' },
+        [pscustomobject]@{ runId = 'finished'; pid = 204; path = 'C:\lane\a'; worktree = 'a'; branch = 'lane/x'; phase = 'done'; finishedAt = '2026-01-01T00:00:00Z' },
+        [pscustomobject]@{ runId = 'dead'; pid = 205; path = 'C:\lane\a'; worktree = 'a'; branch = 'lane/x'; phase = 'starting' },
+        [pscustomobject]@{ runId = 'self'; pid = 999; path = 'C:\lane\a'; worktree = 'a'; branch = 'lane/x'; phase = 'starting' }
+    )
+    $sameLane = @(Get-RunRegistryLaneRows -Rows $laneRows -Path 'C:\lane\a' -Worktree 'a' -Branch 'lane/x' -CurrentPid 999 `
+        -IsAlive { param($row) $row.runId -ne 'dead' })
+    Check 'the lane is the live old run of the same worktree and branch only' (
+        $sameLane.Count -eq 1 -and $sameLane[0].runId -eq 'old') (($sameLane | ForEach-Object { $_.runId }) -join ', ')
 } finally {
     $mutex.Dispose()
     if (-not $Keep) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }

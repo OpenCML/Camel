@@ -1,12 +1,18 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-# The run registry's one writer.
+# The run registry's one writer, and the one place that closes rows whose run is gone.
 #
 # `run-registry.jsonl` is one compact JSON line per run snapshot, keyed by `runId`; a reader keeps the
 # last line per run. Three callers publish into it -- the host runner (`camel-remote.ps1`) and the two
 # local helpers (`camel-build.ps1`, `camel-test.ps1`) -- and a second copy of the append-and-compact
 # rule is how two writers end up disagreeing about the same file. So the rule lives here, once.
+#
+# A run whose process ended without writing its finish (a withdrawn lane, a closed window, a killed
+# shell) leaves a row that still says `phase=starting` until a reader ages it out. That makes an idle
+# lane look busy, and it is the row, not every reader's opinion of it, that is wrong. `camel-remote.ps1`
+# closes those rows at its next start or `-Cancel`, through `Close-RunRegistryDeadRows` below; readers
+# can keep reading the last line per run without knowing about pids.
 #
 # Every write is best-effort on purpose: the registry is a reading of the work, never a gate on it.
 # A locked or unwritable file must not fail a build or a plan; the caller learns nothing (the function
@@ -96,4 +102,116 @@ function Add-RunRegistryRow {
     } finally {
         if ($held) { $Mutex.ReleaseMutex() }
     }
+}
+
+# The last line of each run in `run-registry.jsonl`. A reader that sees every snapshot would call a
+# run both queued and done; the file is append-only until compaction, so the last snapshot is the run.
+function Get-RunRegistryLatestRows {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $latest = [ordered]@{}
+    if (-not (Test-Path -LiteralPath $Path)) { return @() }
+    try {
+        foreach ($line in @(Get-Content -LiteralPath $Path -ErrorAction Stop)) {
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            try { $row = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+            if ($null -eq $row) { continue }
+            $id = if ($null -ne $row.PSObject.Properties['runId'] -and "$($row.runId)" -ne '') {
+                "$($row.runId)"
+            } elseif ($null -ne $row.PSObject.Properties['pid'] -and "$($row.pid)" -ne '') {
+                "pid-$($row.pid)-$($row.startedAt)"
+            } else {
+                ''
+            }
+            if ($id -eq '') { continue }
+            $latest[$id] = $row
+        }
+    } catch {
+        # An unreadable registry is not an empty one: close nothing rather than guess.
+        return @()
+    }
+    return @($latest.Values)
+}
+
+# Close every open row whose process is gone, by appending its finishing snapshot. `IsAlive` is given
+# the row, because `camel-remote.ps1` alone knows how to tell a run from a pid that now belongs to
+# something else; this file only writes the result. A row already finished, or one with no pid to
+# check, is left alone. `now` is a parameter so the test can pin the timestamp it asserts.
+function Close-RunRegistryDeadRows {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][System.Threading.Mutex]$Mutex,
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [Parameter(Mandatory = $true)][scriptblock]$IsAlive,
+        [datetime]$Now = (Get-Date)
+    )
+    $closed = @()
+    foreach ($row in @($Rows)) {
+        if ($null -eq $row) { continue }
+        if ($null -ne $row.PSObject.Properties['finishedAt'] -and "$($row.finishedAt)" -ne '') { continue }
+        if ($null -eq $row.PSObject.Properties['pid'] -or $null -eq $row.pid -or "$($row.pid)" -eq '') { continue }
+        if (& $IsAlive $row) { continue }
+        # The writer takes the snapshot as a hashtable; the reader hands back pscustomobjects. Keep
+        # every field so a closed row still says what it was, and add only what makes it finished.
+        $snapshot = @{}
+        foreach ($prop in $row.PSObject.Properties) { $snapshot[$prop.Name] = $prop.Value }
+        $snapshot['state'] = 'abandoned'
+        $snapshot['phase'] = 'abandoned'
+        $snapshot['finishedAt'] = $Now.ToString('o')
+        $snapshot['updatedAt'] = $Now.ToString('o')
+        if (Add-RunRegistryRow -Path $Path -Mutex $Mutex -Row $snapshot) {
+            $closed += [pscustomobject]@{
+                runId    = "$($row.runId)"
+                pid      = $row.pid
+                worktree = if ($null -ne $row.PSObject.Properties['worktree']) { "$($row.worktree)" } else { '' }
+                branch   = if ($null -ne $row.PSObject.Properties['branch']) { "$($row.branch)" } else { '' }
+                phase    = "$($row.phase)"
+            }
+        }
+    }
+    return @($closed)
+}
+
+# The open rows of one lane -- the same worktree and the same branch -- whose run is still alive.
+# `IsAlive` is again the caller's rule; a run of the same checkout on another branch is a different
+# lane, and a finished or dead row is not a run to end. Rows written before `branch` was carried are
+# not matched: guessing which lane they were would be the one way to end another lane's work.
+function Get-RunRegistryLaneRows {
+    param(
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [string]$Path = '',
+        [string]$Worktree = '',
+        [string]$Branch = '',
+        [int]$CurrentPid = 0,
+        [Parameter(Mandatory = $true)][scriptblock]$IsAlive
+    )
+    $normalize = {
+        param($value)
+        if ([string]::IsNullOrWhiteSpace("$value")) { return '' }
+        $text = "$value"
+        try { if ([IO.Path]::IsPathRooted($text)) { $text = [IO.Path]::GetFullPath($text) } } catch { }
+        return (($text -replace '\\', '/').TrimEnd('/'))
+    }
+    $wantPath = & $normalize $Path
+    $found = @()
+    if ($Branch -eq '') { return @() }
+    foreach ($row in @($Rows)) {
+        if ($null -eq $row) { continue }
+        if ($null -ne $row.PSObject.Properties['finishedAt'] -and "$($row.finishedAt)" -ne '') { continue }
+        if ($CurrentPid -gt 0 -and "$($row.pid)" -eq "$CurrentPid") { continue }
+        $rowBranch = if ($null -ne $row.PSObject.Properties['branch']) { "$($row.branch)" } else { '' }
+        if (-not [string]::Equals($rowBranch, $Branch, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $rawPath = if ($null -ne $row.PSObject.Properties['path']) { "$($row.path)" } else { '' }
+        $rowPath = & $normalize $rawPath
+        # A full path names the worktree; a row that recorded a relative path (or none) can only be
+        # matched by the worktree leaf it recorded, which is how the panel names the lane.
+        $sameTree = if ([IO.Path]::IsPathRooted($rawPath) -and $wantPath -ne '' -and $rowPath -ne '') {
+            [string]::Equals($rowPath, $wantPath, [StringComparison]::OrdinalIgnoreCase)
+        } else {
+            $null -ne $row.PSObject.Properties['worktree'] -and "$($row.worktree)" -eq $Worktree
+        }
+        if (-not $sameTree) { continue }
+        if (-not (& $IsAlive $row)) { continue }
+        $found += $row
+    }
+    return @($found)
 }
