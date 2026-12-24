@@ -1,0 +1,18 @@
+// The library's function value is nested one lambda deeper than the function that returns it.
+// Its `secret` is the library's, although the main module declares a `secret` of its own, and it
+// still is after the value is lifted by one transform.
+
+import lib
+import { vmap } from array
+
+func secret(x: float) => float {
+    return x + 1.0
+}
+
+func main() sync {
+    let f = lib::make()
+    let g = f(1.0)
+    println(g(2.0))
+    let batched = vmap(g)
+    println(batched([1.0, 2.0]))
+}

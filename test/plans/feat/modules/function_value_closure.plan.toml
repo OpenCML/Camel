@@ -1,0 +1,18 @@
+id = "modules.function_value_closure"
+order = 961
+tier = "fast"
+tags = ["feat", "modules", "function-value", "closure", "table"]
+desc = "A function value a library returns keeps the library's table through its nested lambda and after a transform: the by-name `secret` it calls is the library's, not the main module's same-named function."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "function_value_closure.library_values_keep_their_table"
+desc = "A library function returns a nested lambda that calls the library-private `secret`; main declares its own `secret`. The call before and after `vmap` reaches the library's `secret`."
+case = "../../../cases/modules/function_value_closure/main.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "203.0\n[202.0, 203.0]\n"
