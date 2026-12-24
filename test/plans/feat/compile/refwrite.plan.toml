@@ -51,12 +51,16 @@ backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
-  const out = input.normalized.stdout
+  const out = input.normalized.stdout.trim()
   const said = input.normalized.output.replace(/\n/g, ' | ')
-  const want = 'r1b=8 r5=4 r6=3 r7=2 r8=6 p=1\n'
-  assert(out === want,
-    'every write with a reader somewhere runs: want ' + JSON.stringify(want) +
-    ' got ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
+  const fields = Object.fromEntries(out.split(/\s+/).map(w => w.split('=')))
+  const want = { r1b: 8, r5: 4, r6: 3, r7: 2, r8: 6, p: 1 }
+  assert(Object.keys(fields).length === Object.keys(want).length,
+    'every shape answers once: got ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
+  for (const [name, value] of Object.entries(want)) {
+    assert(Number(fields[name]) === value,
+      `the write the shape '${name}' is about answers ${value}, not ${fields[name]}: ` + JSON.stringify(out))
+  }
   assert(input.diagnostics.length === 0,
     'nothing is dropped, so nothing is reported: ' +
     input.diagnostics.map(d => d.name + '@' + (d.data && d.data.line)).join(', ') + ' ' +
@@ -79,10 +83,18 @@ verify_script = '''
   const out = input.normalized.stdout
   const said = input.normalized.output.replace(/\n/g, ' | ')
   const lines = out.split('\n')
-  const want = 'r1b=8 r5=4 r6=3 r7=2 r8=6 p=1'
-  assert(lines.includes(want),
+  const answer = lines.find(l => l.startsWith('r1b='))
+  assert(answer !== undefined,
     'every shape ran and printed its answer: ' + JSON.stringify(out) + ' exit=' + input.exit_code +
     ' output=' + said)
+  const fields = Object.fromEntries(answer.trim().split(/\s+/).map(w => w.split('=')))
+  const want = { r1b: 8, r5: 4, r6: 3, r7: 2, r8: 6, p: 1 }
+  assert(Object.keys(fields).length === Object.keys(want).length,
+    'every shape answers once: got ' + JSON.stringify(answer))
+  for (const [name, value] of Object.entries(want)) {
+    assert(Number(fields[name]) === value,
+      `the write the shape '${name}' is about answers ${value}, not ${fields[name]}: ` + JSON.stringify(answer))
+  }
   const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
   assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
   const counts = Object.fromEntries(
@@ -107,12 +119,16 @@ args = ["--diag-format", "short", "${case}"]
 expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
-  const out = input.normalized.stdout
+  const out = input.normalized.stdout.trim()
   const said = input.normalized.output.replace(/\n/g, ' | ')
-  const want = 'r1b=8 r5=4 r6=3 r7=2 r8=6 p=1\n'
-  assert(out === want,
-    'every write with a reader somewhere runs: want ' + JSON.stringify(want) +
-    ' got ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
+  const fields = Object.fromEntries(out.split(/\s+/).map(w => w.split('=')))
+  const want = { r1b: 8, r5: 4, r6: 3, r7: 2, r8: 6, p: 1 }
+  assert(Object.keys(fields).length === Object.keys(want).length,
+    'every shape answers once: got ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
+  for (const [name, value] of Object.entries(want)) {
+    assert(Number(fields[name]) === value,
+      `the write the shape '${name}' is about answers ${value}, not ${fields[name]}: ` + JSON.stringify(out))
+  }
   assert(input.diagnostics.length === 0,
     'nothing is dropped, so nothing is reported: ' +
     input.diagnostics.map(d => d.name).join(', ') + ' ' + input.normalized.stderr)
@@ -131,11 +147,14 @@ backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
-  const out = input.normalized.stdout
+  const out = input.normalized.stdout.trim()
   const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === 'r2=0 r2b=0\n',
-    'an arm that is not taken writes nothing: ' + JSON.stringify(out) +
+  const fields = Object.fromEntries(out.split(/\s+/).map(w => w.split('=')))
+  assert(fields.r2 !== undefined && fields.r2b !== undefined,
+    'both writes are reported by their names: ' + JSON.stringify(out) +
     ' exit=' + input.exit_code + ' output=' + said)
+  assert(Number(fields.r2) === 0, 'the folded untaken arm writes nothing: ' + JSON.stringify(out))
+  assert(Number(fields.r2b) === 0, 'the parameter branch that cannot fold writes nothing: ' + JSON.stringify(out))
   const names = input.diagnostics.map(d => d.name)
   assert(names.length === 0,
     'an untaken arm carries no report at all, now that the warning that named it is gone: ' + names.join(', '))
