@@ -59,3 +59,7 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 ## 2026-12-24T13:44+08:00 清理两条无归属旧枝（插件提醒）
 - `lane/C-1216-512-tags-comment-verify` @ `0822689889`（C-512 已被 C-515 覆盖、枝留本地不用）与 `lane/C-1216-525-tree-debug` @ `5478e04ecc`（C-525 调试枝，C-525 已落 `a296056faf`）两张卡的卡都已关、车道已收尾；记下 sha 后删本地枝。
 - 注：internal/ 文件数到 cap 300，本批新加页文件使推送被钩子拒（301）；页移出仓库（留宿主 `D:\Temp\close-audit-1224-90\C-554-interface-move.md`），本批树保持 300。
+## 2026-12-24T14:16+08:00 C-554 页入库、决策者两点默认（D-1224-95）
+- 页已放进 `internal/work/lines/frontend-dedup/C-1216-554-interface-move.cn.md`（180 行；含 2.3 搬迁函数文件:行、2.4 grep 0 现状、1.3 `ResolutionRecord` 无已检查体字段→取体走 `TypedBodySource`/实例表；`baseline dc57d79c37`，换底等 C-482 pin，C-509 不进 C-554 基）。
+- 决策者默认：① C-482 先合、C-554 换底其后（同意）；② `StaticAccessNotConstant` 由检查器一处报、条目/文字/位置/次数不变即算归属不变（同意）。等决策者看过页再写码；期间只读 prep。
+- 同时按 D-1224-95 清旧事项目录（core-edges、core-split-arms、core-ssa、core-jit-classb、refactor、cc-anon-repo、graph-exit-optional；后者的未做完活开 **C-1216-591**（language 线：`graph::exit` 可空节点/void 图得 null/调用处解包/参考页与设计页一致）再删）；`uncarded-reds-trans-and-ledger/item.toml` 的 links 里 core-ssa 项去掉（保留 core-editblocks 引用）。

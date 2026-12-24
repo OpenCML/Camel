@@ -33,3 +33,8 @@ done = "C++ module 导出生成可调用的对外包装；宿主传回调调用�
 id = "C-1216-577"
 do = "C-571 页 v2 点名的同族缺口（after C-571；复用 C-571 的 `forEachTypeMember`）：`containsTypeVar`/`isGenericHere` 对命名结构体只走 `typeArgs()`、enum 只走类型实参，漏字段与变体载荷（`typevar.cpp:807-811`）；统一成员走查用一处，不在两处各写一份。"
 done = "type-var 判定经统一成员接口；enum 载荷与命名结构体字段里的类型变量被认出；两例（enum 载荷、命名结构体字段）绿；changed 对当时红表 new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-591"
+do = "图的出口读出来是 Node?：graph::exit 按设计返回可空节点，void 图得 null，不再报故障；调用处显式解包；参考页 stdlib-system 与设计页 graph-editing 写成一致"
+done = "有值图与 void 图各一例；库与用例的调用处全部解包；参考页、设计页、库注释三处同一说法；changed 对当时红表 new=0"
