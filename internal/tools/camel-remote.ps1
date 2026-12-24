@@ -4687,12 +4687,14 @@ echo '[camel-remote] --- generated REL: CHECKFILE ---'
 # the bytes written on the workstation.
 # Standard error joins this stream: a command that dies says why there, and the record of the run
 # keeps this stream only.
+gstart=$SECONDS
 if timeout 2400 bash "CHECKFILE" < /dev/null 2>&1; then
-    echo '[camel-remote] generated REL is current'
+    echo "[camel-remote] generated REL is current ($((SECONDS - gstart)) s)"
 else
     echo '[camel-remote] generated REL is stale: REGEN'
+    echo "[camel-remote] generated REL: the first reading took $((SECONDS - gstart)) s"
     if timeout 2400 bash "REGENFILE" < /dev/null 2>&1 && timeout 2400 bash "CHECKFILE" < /dev/null 2>&1; then
-        echo '[camel-remote] generated REL regenerated and current'
+        echo "[camel-remote] generated REL regenerated and current ($((SECONDS - gstart)) s in all)"
     else
         echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL'
         genfail=1
