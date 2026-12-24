@@ -15,9 +15,15 @@
  * reasons carry it in the same shape as the rules matched by path. This holds that shape, and holds
  * the shape of every other reason with it: a hit that names no rule is a failure wherever it appears.
  *
+ * It also holds that a changed case is read by every plan that runs it. The path of a case names the
+ * plan that mirrors its directory, and a case is often run by a plan somewhere else.
+ *
  * Exit: 0 when every check holds, 1 when one does not.
  */
-import { plansForChanges } from '../runner.mjs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { caseInputFiles, excludedByRule, loadSelectionRules, plansForChanges } from '../runner.mjs'
 
 const FRONTEND = 'feat/parse/frontend.plan.toml'
 
@@ -34,6 +40,7 @@ const SHAPES = [
     /^rule \S+ -> /,
     /^every-file rule \S+ -> /,
     /^self rule -> /,
+    /^case input -> /,
 ]
 const namesARule = (hit) => SHAPES.some((shape) => shape.test(hit))
 
@@ -82,6 +89,22 @@ check(
     mixedSelection !== null && withoutRule.length === 0,
     withoutRule.join('\n'),
 )
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const relative = (file) => path.relative(root, file).replace(/\\/g, '/')
+const rules = loadSelectionRules()
+const unread = []
+for (const [file, plans] of caseInputFiles()) {
+    if (excludedByRule(rules, relative(file))) continue
+    const selection = plansForChanges([relative(file)])
+    const targets = selection ? selection.targets.map((target) => path.resolve(target)) : []
+    for (const plan of plans) {
+        if (excludedByRule(rules, relative(plan))) continue
+        if (targets.some((target) => plan === target || plan.startsWith(target + path.sep))) continue
+        unread.push(`${relative(file)}: not read by ${relative(plan)}`)
+    }
+}
+check('a changed case selects every plan that names it', unread.length === 0, unread.join('\n'))
 
 const failed = checks.filter((one) => !one.holds)
 for (const one of failed) {

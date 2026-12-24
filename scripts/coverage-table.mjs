@@ -292,7 +292,9 @@ function main() {
     const resolvedRows = new Map()
 
     for (const file of files) {
-        const selection = plansForChanges([file])
+        // The table records what the rules select. The plans that name a case file are read from the
+        // plans themselves, so listing them here would only copy that reading, one row a file.
+        const selection = plansForChanges([file], { naming: false })
         if (selection === null) {
             // Two shapes answer null: a file a rule deliberately keeps out of `--changed` (the
             // `except` lists: perf, GC stress, progen, the tiles_regions GPU plan), and a file no
