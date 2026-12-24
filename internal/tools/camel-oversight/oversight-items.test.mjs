@@ -212,7 +212,11 @@ const rule = (id) => RULES.find((r) => r.id === id)
     const items = { rows: [{ id: 'a-design', stage: '设计', hands: [] }, { id: 'b-dev', stage: '开发', hands: ['x'] }, { id: 'c-merged', stage: '合并', hands: [] }], orphans: [] }
     const at = (over) => rule('coordinator-idle').check({ target: idle, now: 5 * 60_000, lanes: { slots: { dev: { running: 0 } } }, items, limits: DEFAULT_LIMITS, ...over })
     const found = at({})
-    check('coordinator-idle names the items in design or development, not backlog rows', found && found.text.includes('a-design') && found.text.includes('b-dev') && !found.text.includes('c-merged') && !found.text.includes('backlog 还有'), found && found.text)
+    check('coordinator-idle names the items in design or development without a hand', found && found.text.includes('a-design') && !found.text.includes('b-dev') && !found.text.includes('c-merged'), found && found.text)
+    const cards = { memo: { front: { waiting: ['C-1216-48'] }, defects: { waiting: [] } } }
+    const byCards = at({ lines: cards, items: { unconfigured: true } })
+    check('coordinator-idle names the cards nobody has, where the lines hold the work', byCards && byCards.text.includes('没人做的卡 1 张：C-1216-48'), byCards && byCards.text)
+    check('coordinator-idle is silent when every card has a lane', at({ lines: { memo: { front: { waiting: [] } } }, items: { unconfigured: true } }) === null)
     check('coordinator-idle is silent while a lane runs', at({ lanes: { slots: { dev: { running: 1 } } } }) === null)
     check('coordinator-idle is silent when no item is in design or development', at({ items: { rows: [{ id: 'c-merged', stage: '合并', hands: [] }], orphans: [] } }) === null)
 }
