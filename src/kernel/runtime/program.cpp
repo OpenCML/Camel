@@ -360,13 +360,16 @@ void rebindFunctionValuesInSlot(
                 if (table == nullptr) {
                     table = enclosingTable;
                 }
+                // The tables are attached after a cached body's graphs are installed; until then
+                // there is no table to bind and the value keeps the one it carried. Once a table
+                // set exists, a value no table reaches is refused rather than given a default.
                 GUARD(
-                    table != nullptr,
+                    table != nullptr || program.envTables() == nullptr,
                     "Runtime function value names a graph no table reaches: a value a transform "
                     "made takes the table of the graph that holds it, and this graph is held by "
                     "none");
                 function->rebind(&program, version, table);
-                if (allowed.contains(version) && !processed.contains(version)) {
+                if (table != nullptr && allowed.contains(version) && !processed.contains(version)) {
                     auto [it, inserted] = graphTables.emplace(version, table);
                     if (!inserted) {
                         it->second = table;
