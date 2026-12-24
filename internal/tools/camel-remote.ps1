@@ -631,6 +631,9 @@ param(
     # checkout for the case where the tree that started the run is itself gone or is not the one
     # this command can be run from.
     [string]$CancelCheckout = '',
+    # With -Cancel, end only the run of this id (`<pid>-<time>`, as the registry and the checkout's
+    # lock name it), and leave the other runs of the same checkout alone: how an older run is dropped while a newer one waits.
+    [string]$CancelRun = '',
     # Diagnostic build: assertion stack traces on (`npm run build -- --stack-trace`). Off by default;
     # **its readings do not decide green or red** -- use it to read a trace, then rebuild without it.
     # The switch is spelled -StackTrace; its variable has another name because $StackTrace is a
@@ -1314,6 +1317,10 @@ if ($planRunNamed -and -not $script:namedBuild -and -not $Clean -and -not $Cance
 }
 if ($CancelCheckout -ne '' -and -not $Cancel) {
     Write-Host '[camel-remote] -CancelCheckout names the checkout -Cancel acts on; give -Cancel, or drop -CancelCheckout.'
+    exit 2
+}
+if ($CancelRun -ne '' -and (-not $Cancel -or $CancelRun -notmatch '^[A-Za-z0-9_-]+$')) {
+    Write-Host '[camel-remote] -CancelRun takes the id of one run and goes with -Cancel.'
     exit 2
 }
 # `-FetchFile -FromThisRun`: what a run is called, what a suffix may name, and where the file lands.
@@ -2735,7 +2742,7 @@ if ($CleanupOnly) {
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
-        'GcMode', 'KeepOutput', 'Clean', 'Cancel', 'CancelCheckout', 'InstallHostBareGuard'
+        'GcMode', 'KeepOutput', 'Clean', 'Cancel', 'CancelCheckout', 'CancelRun', 'InstallHostBareGuard'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($cleanupAlsoGiven).Count -gt 0) {
         $cleanupNamed = (@($cleanupAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -2753,7 +2760,7 @@ if ($InstallHostBareGuard) {
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
-        'Clean', 'Cancel', 'CancelCheckout', 'CleanupOnly', 'GcMode', 'KeepOutput'
+        'Clean', 'Cancel', 'CancelCheckout', 'CancelRun', 'CleanupOnly', 'GcMode', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($guardAlsoGiven).Count -gt 0) {
         $guardNamed = (@($guardAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -2926,6 +2933,7 @@ if ($Cancel) {
                 $null -ne $row.worktree -and $row.worktree -eq $cancelCheckout
             }
             if (-not $sameTree) { continue }
+            if ($CancelRun -ne '' -and "$($row.runId)" -ne $CancelRun) { continue }
             if (-not (Get-Process -Id $row.pid -ErrorAction SilentlyContinue)) { continue }
             $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $($row.pid)" -ErrorAction SilentlyContinue
             $cmdLine = if ($null -ne $proc) { [string]$proc.CommandLine } else { '' }
@@ -3041,6 +3049,11 @@ record=""
 holder=`$(printf '%s' "`$record" | sed -n 's/.* pid=\([0-9][0-9]*\).*/\1/p')
 run_id=`$(printf '%s' "`$record" | sed -n 's/.* run=\([^ ]*\).*/\1/p')
 exec 6>>"`$tree_lock"
+want_run="$CancelRun"
+if [ -n "`$want_run" ] && [ "`$run_id" != "`$want_run" ]; then
+    echo "[camel-remote] -Cancel: run `$want_run does not hold this checkout; whatever does is left alone"
+    exit 0
+fi
 if flock -n 6; then
     # The lock is free and a record still names a run: that run is over -- its watchdog ended it
     # when the workstation side went away -- and the record is what the next run reads as "this

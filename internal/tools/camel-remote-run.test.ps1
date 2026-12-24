@@ -308,6 +308,12 @@ Check '-Cancel beside -Check answers with the same sentence and exit 2' `
         $cancelCheck.Out.Contains('asks for -Check.')) "exit $($cancelCheck.Code): $($cancelCheck.Out)"
 # `-CancelCheckout` is refused for a reason of its own and must not be read as this one: it names the
 # checkout `-Cancel` acts on, so the sentence about an action of its own never answers it.
+foreach ($words in @(@('-CancelRun', '12-20260101000000'), @('-Cancel', '-CancelRun', 'a b;c'))) {
+    $cancelRun = Invoke-CamelRemoteWords $words
+    Check "$($words -join ' ') is refused" `
+        ($cancelRun.Code -eq 2 -and $cancelRun.Out.Contains('-CancelRun takes the id of one run and goes with -Cancel')) `
+        "exit $($cancelRun.Code) $($cancelRun.Out)"
+}
 $cancelCheckout = Invoke-CamelRemoteWords @('-CancelCheckout', 'other', '-Build', 'release')
 Check '-CancelCheckout beside -Build exits 2' ($cancelCheckout.Code -eq 2) "exit $($cancelCheckout.Code)"
 Check '-CancelCheckout is refused for naming what -Cancel acts on, not as a second action' `
