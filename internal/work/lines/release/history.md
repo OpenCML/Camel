@@ -34,3 +34,5 @@
 - run `20261225_025838_51808_2tqa`：`[SUMMARY] total: 328, pass: 305, fail: 7, skip: 16, skipped by build: 16`；build 226.7 s/test 37.9 s/total 264.6 s；load 33.68→40.62；与 348 红表无交集。7 红立卡：C-686（consumer_compiled.jit declined main）、C-687（consumer_own_path.fvm region opens 2）、C-688（para.handoff appended=4）、C-689（para.wait fallback_other=2）、C-690（greedy 库 profile 下 does not compile）、C-691（cost_probes 两条 jit::compile 拒 several writings）→ architecture 4 / prl 2。16 build-skip：para.wait 13×release、handoff/writings/commit_checks 各 1×debug。证据 `D:\Projects\Camel-wt\merge-seat-1\test\results\fetched\20261225_025838_51808_2tqa\`。
 ## 2026-12-25T03:34+08:00 1224-33 落点（81cf60f0f3，seat-2，C-594 单独批）
 - `Merge the batch built at 50293685f64f: lane/C-1216-594-compile-leaks`；落点 `81cf60f0f3`（base `0b277d42fe`）。C-674@`8c5e0d1181` 与 C-653 文档 `9255116105` 随后排（C-653 只文档走快车道）。
+## 2026-12-25T03:44+08:00 1224-34 落点（ba66c1d068，seat-2，C-580 单独批）
+- `Merge the batch built at 78107ad8889c: lane/C-1216-580-prl-jit`；基 `dd80bfb09b`；C-580 关。C-652@9d68ef11fd 与 C-674 随后排 1224-35。
