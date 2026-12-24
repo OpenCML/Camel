@@ -372,18 +372,21 @@ export function span(ms) {
 }
 
 /// The standing lines that are stopped, by id, and what to remember for the next look. `busy` holds the
-/// branches with a build or a test running; `memo` is what the last look returned.
+/// branches with a build or a test running; `memo` is what the last look returned. The memo of every line,
+/// standing or not, also holds `waiting`: its cards a lane could start on and none has, which is what the
+/// reminders about empty slots name.
 export function haltedLines(lines, hands, refs, busy, memo, now) {
     const ids = cardIds(lines)
     const lineOf = (branch) => findCard(lines, cardOfBranch(ids, branch))?.line.id
     const count = handsByLine(lines, hands)
     const halted = new Map()
     const next = {}
+    for (const line of lines) next[line.id] = { waiting: line.pause ? [] : cardStates(lines, line, refs, hands).filter((one) => one.state === '没人做').map((one) => one.card.id) }
     for (const line of lines.filter((one) => one.kind === 'standing')) {
         const had = memo[line.id] ?? {}
         const short = count.get(line.id) < line.seats
         const cards = hands.filter((row) => findCard(lines, row.card)?.line.id === line.id).map((row) => row.card).sort().join(' ')
-        next[line.id] = { shortSince: short ? (had.shortSince ?? now) : null, cards, cardsSince: had.cards === cards ? had.cardsSince : now }
+        next[line.id] = { ...next[line.id], shortSince: short ? (had.shortSince ?? now) : null, cards, cardsSince: had.cards === cards ? had.cardsSince : now }
         const commits = [...refs.open.map((one) => [one.name, one.at]), ...refs.landed].filter(([name]) => lineOf(name) === line.id).map(([, at]) => at)
         const seen = {
             hands: count.get(line.id),
@@ -398,15 +401,20 @@ export function haltedLines(lines, hands, refs, busy, memo, now) {
     return { halted, memo: next }
 }
 
-/// What the report shows of one line: its cards with their states, its last result, and how often a
-/// refusal was passed by force on it. `gates` are the channel's records of those, or empty.
-export function viewOf(data, line, refs, hands, halted = new Map(), gates = []) {
-    const ids = cardIds(data.lines)
-    const cards = line.cards.map((card) => {
+/// The cards of one line with the state each is in.
+function cardStates(lines, line, refs, hands) {
+    const ids = cardIds(lines)
+    return line.cards.map((card) => {
         const open = refs.open.filter((one) => cardOfBranch(ids, one.name) === card.id)
         const landed = [...refs.landed.keys()].some((name) => cardOfBranch(ids, name) === card.id)
         return { card, state: cardState(card, { hands: hands.filter((row) => row.card === card.id && !refs.landed.has(row.on)).length, open, landed }, (id) => ids.includes(id)) }
     })
+}
+
+/// What the report shows of one line: its cards with their states, its last result, and how often a
+/// refusal was passed by force on it. `gates` are the channel's records of those, or empty.
+export function viewOf(data, line, refs, hands, halted = new Map(), gates = []) {
+    const cards = cardStates(data.lines, line, refs, hands)
     const results = [...data.closed.values()].filter((one) => one.line === line.id && !one.dropped).sort((a, b) => b.at - a.at)
     return { cards, states: cards.map((one) => one.state), stopped: halted.get(line.id) ?? null, result: results[0] ?? null, forced: gates.filter((one) => one.line === line.id && one.verdict === 'forced').length }
 }

@@ -22,9 +22,10 @@
  * the wiring in `red-table.mjs` (not only the helper) is what passes.
  */
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { tempDir } from '../../scripts/lib/temp-dir.mjs'
+import { tempDirExitProbe } from '../../scripts/lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 
 import {
@@ -37,7 +38,7 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const script = path.join(here, 'red-table.mjs')
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'red-table-context-'))
+const root = tempDir('red-table-context-')
 let checks = 0
 let failures = 0
 
@@ -271,6 +272,13 @@ function runCli(args) {
         fs.existsSync(tsv) && fs.readFileSync(tsv, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).length > 0,
         header
     )
+}
+
+// A check that ends in an uncaught error is still a process exit: the temporary-directory
+// contract removes the directory of a child that dies that way.
+{
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    check('a failing child removes its temporary directory', probe.status === 1 && probe.removed, probe.out)
 }
 
 console.log(`\nred-table-context: ${checks - failures}/${checks} checks passed`)

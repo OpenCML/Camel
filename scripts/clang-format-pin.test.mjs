@@ -7,10 +7,11 @@ import '../test/tools/git-env.mjs';
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { execFileSync } from './lib/child-process.mjs'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { changedRanges, formatWithPin, majorOf } from './clang-format-pin.js'
 
 // A stub formatter: reports `version` for --version and appends a marker line for -i.
@@ -40,7 +41,7 @@ else if (a[0] === '-i') {
 }
 
 function run(bin, pin) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fmtpin-'))
+    const dir = tempDir('fmtpin-')
     const file = path.join(dir, 'a.cpp')
     fs.writeFileSync(file, 'int x;\n')
     const lines = []
@@ -61,7 +62,7 @@ test('majorOf reads the major version from the banner', () => {
 })
 
 test('a formatter of the pinned major formats', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fmtstub-'))
+    const dir = tempDir('fmtstub-')
     const r = run(makeStub(dir, '22.1.0'), 22)
     assert.equal(r.formatted, true)
     assert.equal(r.content, 'int x;\n// formatted\n')
@@ -69,7 +70,7 @@ test('a formatter of the pinned major formats', () => {
 })
 
 test('a formatter of another major leaves files untouched and says so', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fmtstub-'))
+    const dir = tempDir('fmtstub-')
     const r = run(makeStub(dir, '19.1.0'), 22)
     assert.equal(r.formatted, false)
     assert.equal(r.content, 'int x;\n')
@@ -95,7 +96,7 @@ test('changedRanges keeps the new-side range of each hunk and skips pure deletio
 
 // A repository in which a file is staged after an edit; returns what the stub formatter was given.
 function stagedRun(oldLines, newLines) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fmtrepo-'))
+    const dir = tempDir('fmtrepo-')
     const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf-8' })
     git('init', '-q')
     git('config', 'user.email', 't@example.com')
@@ -142,4 +143,10 @@ test('a pure deletion passes no range', () => {
 test('an unchanged file is not formatted', () => {
     const r = stagedRun(base, base)
     assert.deepEqual(r.args, [])
+})
+
+test('a failing child removes its temporary directory', () => {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    assert.equal(probe.status, 1)
+    assert.equal(probe.removed, true)
 })

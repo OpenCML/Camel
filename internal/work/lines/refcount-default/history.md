@@ -119,3 +119,15 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-24T16:38+08:00 关卡 C-1216-578（a4f38f4586）：a4f38f4586；两条 count_mode 红转绿（changed 20261224_130725_1220_2wcg 7 红全在 343 表 new=0）；8 条 pool 入口 8/8；ASan 20261224_140707_3948_mq3x 6/6 无内存错误；guards/AST/traces 0
 
 ## 2026-12-24T16:40+08:00 关卡 C-1216-546（641f06eab1）：C-545 641f06eab1 已收干净（重复项）；同 20 条（C-464 原名单）run 20261224_163431_27444_4b1w 20/20 PASS、reports=559，无 region_outline.cpp:1116 与 graph_values.cpp 站点；残留观察（未观测 leak）：region_outline.cpp:1134-1175 compileTypes 早退分支裸 fn 无显式 release/RAII
+
+## 2026-12-24T19:15+08:00 C-548 根因：root-kept 规则（d4272fe723），非字符串算子归属
+- lane-reds-448 读数：host Debug counts 4 条 tensor 入口（gc_tail_chain、reshape_view_gc.nvm/.fvm/.jit）run `20261224_182744_6636_5h60` exit 0、reds 0，站点表只有 tensor kind=3，无 str.cpp:430、无 kind=1 → 这 4 条在基线上对本 site 绿。`gru_lite_large_bytecode.gc_stress` 的 str.cpp:430 kind=1 tests=1 reports=1 max_leak=9 仍在。
+- 根因：不是字符串算子归属（__format__/__join__/add_s/索引全自有、count=1；返回实参原样的只有 __stos__，C-544 已在 cast.cpp:157 加 retainReturnedValue），而是**计划的 root-kept 规则**：`exec_plan.cpp:2547-2553` 对 root 图所有 counted 值 keptByProgram=1；kept 值不还、root 帧正常结束 releaseHeldCounts(true) 给 caller 留一份，但入口 root 没有 caller 接 → 退出 GC 报 leak。`std::opt` 把 main 内联进 `__root__` 后 root 里所有计数对象 kept（root kept 129）。12-21 widening refactor `d4272fe723` 删掉 `kGCNodeFlagStaticHold`/`setNodeStaticHold`（12-01 `1a928e1df6` 写明的事实，并警告过沿 packing 边传播会重复记所有权），换成“程序根图上所有值都 kept”。C-544 枝（`3153d91a9b`）保留同一规则，不清该 site。
+- 决策：默认按 (A) 在 C-548 枝恢复 static-hold per-node 事实（graph.h 加回位、builder_expr.cpp 置位、exec_plan.cpp keptByProgram/isStaticHold 读节点位、删 programRootValuesKept 粗规则）；`docs/design/release/graph-model/model.cn.md:246` 的推导措辞已报决策者裁，车道不动 `docs/design/release/`。第二半（真顶层绑定 `let top = format(...)` 退出 GC 时 kept 引用无根仍 leak，kind=1/9）另开卡 C-1216-621。C-548 与 C-544 在 exec_plan.cpp 同文件，先落者为准、C-544 换底并跟改。
+## 2026-12-24T18:57+08:00 不做 C-1216-621：并入 C-1216-548：决策者 D-1224-131 二裁定同一病因（根图整图 kept 规则），621 撤
+
+## 2026-12-24T19:22+08:00 D-1224-131 裁 C-548：根图同别的图，末次使用后归还；顶层值由持有者自持计数
+- 不恢复节点标志（“是不是顶层绑定”不是图的内容，恢复节点位等于写回图里、遍一搬节点又要各自维护，12-01 重复记账即此来）。删 `programRootValuesKept` 与那段整图标记；根图与别的图同一条规则，值在最后一次使用后归还。需活到最后的由持有者自己拿一份计数：模块顶层值由模块持有、`Context` 销毁时交还（values-memory.cn.md:67 已这样写；持有者从 `topLevelValues_` 表来，建模块时留一份、销毁时还一份）；函数用顶层值靠捕获，捕获本来就计数。内联 main 不改变任何值归属。
+- C-1216-621 并进 C-1216-548，621 撤（D-1224-131 二）。
+- 先验证前提再动手：关整图标记，点名跑带顶层绑定的计划（四后端、计数模式、ASan 各一次）；若有谁在值归还后还按槽读它，逐个列文件行并让它自己拿一份计数，不退回标记；哪个读者确实拿不了计数就带程序来问。与 C-544 关系：C-544 不清这处、照常交回；548 在它之后换底。
+- 文档那句（model.cn.md:246）由决策者改，等代码定了一起改。

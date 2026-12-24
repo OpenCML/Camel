@@ -1662,6 +1662,18 @@ expect_stdout_contains = ["args: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 [[tests]]
+name = "selfchecks.lib_temp_dir"
+tier = "fast"
+desc = "`scripts/lib/temp-dir.mjs`: a tool's temporary directory is removed when the process ends, including an uncaught failure and an explicit non-zero exit, and the explicit `CAMEL_KEEP_TMP=1` switch (or a per-call `{ keep: true }`) keeps it for inspection. The parent comes from `CAMEL_TEST_TMPDIR` when the runner gave one and an explicit `base` is honored."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/lib/temp-dir.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["temp-dir: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+[[tests]]
 name = "selfchecks.fvm_stats_write"
 tier = "slow"
 desc = "`test/tools/fvm-stats-write.test.mjs`: `std::fvm stats=\"file\"` names a report about the run, and a report is an observation -- a file that cannot be written costs the report and nothing else. The case runs one program four times: a path under a directory that does not exist must keep the program's own exit code, name the path it could not write, say nothing of a pass that failed, and leave no file; a program that leaves by `exit(3)` in front of the same unwritable path must still leave with 3, because a report is not the run's verdict; a writable path must keep the exit code, leave the file, and say nothing about the report; and a run given no stats word must keep its exit code and say nothing about a report. The writable run also walks the path that drops the statistics on their way out, which clears the counter pointer -- a pointer cleared only on the failing path would dangle here."
