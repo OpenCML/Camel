@@ -1655,7 +1655,7 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
-expect_stderr_contains = ["GpuScopeUnsupported", "`#on(tiles::gpu(0))` scope 'step'", "operator 'autodiff:with_grad'", "needs a function known at compile time"]
+expect_stderr_contains = ["GpuScopeUnsupported", "`#on(tiles::gpu(0))` scope 'step<pure>'", "operator 'autodiff:with_grad'", "needs a function known at compile time"]
 expect_output_not_contains = ["is a macro operator no pass has expanded"]
 timeout_ms = 30000
 

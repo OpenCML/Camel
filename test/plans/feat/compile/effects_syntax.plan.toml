@@ -1300,7 +1300,7 @@ verify_script = """
   const call = out.split('\n').find((l) => l.startsWith('RESOURCES node run<') && l.includes(' CALL:'))
   assert(call && call.includes('write ambient console'), `run's call is ${call}`)
   assert(call && !call.includes('rmw unknown (any)'), `run still has an unknown call port: ${call}`)
-  assert(out.split('\n').some((l) => l.includes("run<() => void uses var console>")),
+  assert(out.split('\n').some((l) => l.includes("run<uses var console>")),
     `the run instance is not named by its callback's console: ${out.split('\n').filter((l) => l.includes(' run')).join(' | ')}`)
 }
 """

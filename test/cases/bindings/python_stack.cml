@@ -1,0 +1,12 @@
+/**
+ * The Camel side of the Python stack test: one exported function whose recursion a Python host
+ * runs on a thread of a known stack.
+ *
+ * `dive` never reaches its base: the call is open and not a tail call, so each level stays open
+ * and nests one activation of the interpreter loop on the thread's native stack, and the run ends
+ * at the native stack guard or at the count limit, whichever the stack meets first.
+ */
+
+export func dive(n: int) => int {
+    return if n <= 0 then 0 else 1 + dive(n - 1)
+}

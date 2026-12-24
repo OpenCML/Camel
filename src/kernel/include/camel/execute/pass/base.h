@@ -34,6 +34,18 @@ class GraphIRPass {
     // was given when it did not rewrite, nullptr when it consumed the program.
     virtual const Function *apply(const camel::runtime::Program *program, std::ostream &os) = 0;
 
+    /// Applies the pass when the pipeline holds the function value itself: `program` is the
+    /// closure of `function` (its graph is the program's root), and `function` carries the
+    /// captures the value was made with. A pass that only rewrites graphs answers through
+    /// `apply`; a pass whose subject is the function value -- a pass written in Camel, or a
+    /// scheduling pass that runs it -- overrides this and reads `function`. Its answer is the
+    /// function value the pass hands on, with the same meaning as the answer of `apply`.
+    virtual const Function *applyWithFunction(
+        const camel::runtime::Program *program, const Function *function, std::ostream &os) {
+        (void)function;
+        return apply(program, os);
+    }
+
     // A pass is `(f: F) => F!` (design principles 9.1): it can fail, and its failure is an error
     // value, not a diagnostic. A pass that cannot produce the program calls failWithErrorValue
     // with the value camel::core::rtdata::makeError made and returns nullptr; the pipeline stops

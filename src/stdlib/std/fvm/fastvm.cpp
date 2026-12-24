@@ -1045,6 +1045,19 @@ const Function *FastVMSchedPass::applyFrom(
     return apply(program, os);
 }
 
+const Function *FastVMSchedPass::applyWithFunction(
+    const camel::runtime::Program *program, const Function *function, std::ostream &os) {
+    if (function == nullptr) {
+        return apply(program, os);
+    }
+    struct ClearOnExit {
+        const Function **field;
+        ~ClearOnExit() { *field = nullptr; }
+    } clearOnExit{&entryFunction_};
+    entryFunction_ = function;
+    return apply(program, os);
+}
+
 const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     (void)os;
     GUARD(
@@ -1097,8 +1110,12 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
                 ++nodeVmFallbacks_;
             }
             const camel::runtime::GCGraph *entry = entryGraph_;
+            const Function *entryFunction        = entryFunction_;
             entryGraph_                          = nullptr;
             NodeVMSchedPass fallback(context_);
+            if (entryFunction != nullptr) {
+                return fallback.applyWithFunction(program, entryFunction, os);
+            }
             return entry != nullptr ? fallback.applyFrom(program, entry, os)
                                     : fallback.apply(program, os);
         }
@@ -1149,6 +1166,35 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
     entryGraph_       = nullptr;
     camel::execute::RunScope runScope(programs_, *context_, program);
     precompile(*program, runtimeRoot);
+
+    // The entry is a function value whose graph captures values where it was written: the root
+    // frame reads them from the graph's closure nodes, so they are filled from the value before
+    // the first instruction. A run without a value (the program's own root) has none to fill.
+    const auto bindEntryClosure = [this](camel::runtime::GCGraph *graph, Frame *frame) {
+        if (entryFunction_ == nullptr) {
+            return;
+        }
+        const auto closureNodes = graph->closureNodes();
+        if (closureNodes.empty()) {
+            return;
+        }
+        const ::Tuple *closure = entryFunction_->tuple();
+        GUARD(
+            closure != nullptr,
+            std::format("FastVM entry function '{}' has no closure tuple.", graph->name()));
+        GUARD(
+            closure->size() == closureNodes.size(),
+            std::format(
+                "FastVM entry function closure-arity mismatch for graph '{}': expected {}, got {}.",
+                graph->name(),
+                closureNodes.size(),
+                closure->size()));
+        for (size_t i = 0; i < closureNodes.size(); ++i) {
+            const auto *port = graph->node(closureNodes[i]);
+            GUARD(port != nullptr, "FastVM entry function closure port is null.");
+            frame->set(port->dataIndex, closure->get<slot_t>(i));
+        }
+    };
 
     stackDepth_  = 0;
     nestedCalls_ = 0;
@@ -1237,6 +1283,7 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
     if (jitBackend_ && entryJitFn) {
         CAMEL_LOG_INFO_S("JIT", "Executing entry graph '{}' via JIT", runtimeRoot->name());
         Frame *frame = framePool_.acquire(runtimeRoot->frameLayout());
+        bindEntryClosure(runtimeRoot, frame);
         opperf::start();
         slot_t result = invokeJitEntry(entryJitFn, frame, &jitCtx);
         opperf::stop();
@@ -1256,6 +1303,7 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
     opperf::start();
     size_t pc    = graphEntryPc(runtimeRoot, program);
     Frame *frame = framePool_.acquire(runtimeRoot->frameLayout());
+    bindEntryClosure(runtimeRoot, frame);
     try {
         slot_t result = call(pc, frame, true);
         context_->captureProcessExitCode(runtimeRoot, result);
