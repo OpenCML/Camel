@@ -337,18 +337,11 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             RuntimeDiag::RuntimeError,
             "transforms: first_with_as_param could not publish the graph it built");
     }
-    // The copy is the source function with one port reclassified, so its by-name calls resolve in
-    // the table the source names them in: a value carries its table, and a copy that dropped it
-    // would have no names to lift from when a later transform reads the value (jvp on the
-    // `first_with_as_param` copy of a function whose calls are by name is the case that found
-    // this). The source's table is the closure table of the value the transform was handed, so
-    // this is the table counterpart of the copied graph.
     auto *copy = ::Function::create(
         group.program(),
         reinterpretedGraph,
         function->tupleType(),
-        mm::autoSpace(),
-        function->envTable());
+        mm::autoSpace());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             copy->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());
