@@ -6,3 +6,6 @@
 - linear/fvm_nvm_diff：仅 44/102 case 在别处四引擎并集齐全（58 缺）；30/102 有 nvm+fvm agreement、28/102 四引擎+agreement ⇒ 整份保留。
 - known_fail raw 21/展开 34（与 31 口径差）；--trace raw 136/展开 192（与 ~140 口径差）。
 - 裁定（默认）：先做 37 份合并 + 删 ssa_lowering/var/opt.inline 3 项（var 的 desc 引用改保留名，规则 29 单列）；fvm_nvm_diff 不删；mm.blocks 不删（C-1216-612）；3 份让行待落尖补。
+
+## 2026-12-24T18:05+08:00 C-1216-606 口径（D-1224-123 六）
+- stress 2 份（stress/mm/gc、stress/mm/gc_soak）不跑：合并后 `-Backends all` 展开用 `--list-cases` 比对展开前后用例名、参数、期望逐条相同即关账，不等批号。606 现做 38 份（35 跑读数合并 + 2 stress 只合并 + var 删项）；3 让行落尖后补。
