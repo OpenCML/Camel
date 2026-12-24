@@ -12,11 +12,17 @@ after = ["C-1216-510"]
 [[card]]
 id = "C-1216-525"
 do = "C-512 核出：字段标签事实在检查器期未登记（module.fieldTags 只在 GIR visitDeclNode 登；tag 求值读已声明的图，前移会动声明顺序）→ static loop for fields T 的 tags 型检查器读不到；出登记时机方案报决策者，一处登记、检查器与 GIR 共用结构类型函数"
-done = "方案报文；tags 事实一处登记、结构类型一处函数两边都调；tags_* 与 static_loop_head_tags 绿；同名函数标签用例不回退；inferTypeOf 在 gir/ 归零（与 C-512/C-515 都做完才删，谁后落地谁删）；changed 对当时红表 new=0；guards/AST/traces"
+done = "方案报文；tags 事实一处登记、结构类型一处函数两边都调；tags_* 与 static_loop_head_tags 绿；同名函数标签用例不回退；inferTypeOf 归零移到 C-1216-554（D-1224-45；主枝保留）；changed 对当时红表 new=0；guards/AST/traces"
 after = ["C-1216-512"]
 
 [[card]]
 id = "C-1216-515"
-do = "checker 报 operand 的 NoMatchingFunction 并留记录（非静态轮 GIR 不再靠 inferTypeOf 的 scratch 报）；pending 泛型调用的结果型（含 typeof 退出型）在实例化时定下并进记录；随后删 resolvePlaceholder 的窄回退（只两情形：结果型未定泛型调用；检查器判 NoMatchingFunction 暂由建图器给型）"
-done = "两例（typeof.reported_once、typeof.same_number_in_two_modules.fvm）不改期望而绿；resolvePlaceholder 的 inferTypeOf 回退 0 调用；旧路/重复诊断 0；changed 对当时红表逐名 new=0；guards/AST/traces；与另两张卡都做完才删 inferTypeOf，谁后落地谁删"
+do = "checker 报 operand 的 NoMatchingFunction 并留记录（非静态轮 GIR 不再靠 inferTypeOf 的 scratch 报）；pending 泛型调用的结果型（含 typeof 退出型）在实例化时定下并进记录；随后删 resolvePlaceholder 的窄回退（D-1224-45：只留一种情形——静态键要靠调用、算子或序列才算得出时检查器不记类型、不报错、不猜；注明等 C-1216-554 删；其余情形删净）；不扩 staticAccessKeyText"
+done = "两例（typeof.reported_once、typeof.same_number_in_two_modules.fvm）不改期望而绿；resolvePlaceholder 的回退只剩上述一种并写明；旧路/重复诊断 0；树例绿；inferTypeOf 归零移到 C-1216-554（D-1224-45）；changed 对当时红表逐名 new=0；guards/AST/traces"
 after = ["C-1216-510"]
+
+[[card]]
+id = "C-1216-554"
+do = "编译期求值成为检查器与构图器共用的一件（D-1224-45）：ConstantEvaluator 唯一求值器；三个回调（选函数并取函数体、调算子核、展开静态序列）移出 Builder 放到 const_eval 旁边，两端只给作用域与类型实参绑定；选函数走唯一 resolveOverload；调算子核只需 Context 与算子表（makeStaticSlot 不依赖草稿图）；键值由检查器求出写进节点记录、构图端读记录；先出一页接口与移动清单给决策者看过再写码"
+done = "resolvePlaceholder 回退与 inferTypeOf 都归零；同一表达式不求两次值；编译时间前后各报一次；ConstOracle/ConditionOracle 答不知道的情形（谓词调用、比较、折叠调用、static 值）走同一件（最后单独一枝）；诊断归属与文字不变（折叠失败 FoldCall*、其余 StaticAccessNotConstant，一处只报一次），既有 fold_calls 期望一条不动；changed 对当时红表 new=0；guards/AST/traces；规则 29/30"
+after = ["C-1216-515"]

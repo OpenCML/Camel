@@ -27,3 +27,8 @@ done = "四疑点各以反例或哪步先挡住落定；修法一条规则：余
 id = "C-1216-541"
 do = "builder sync 链分叉：sync 块内 rest 展开体里的泛型调用（CALL）被 visitCall 链到调用者链尾，inlineRestCall 的 ExpansionState 返回时又恢复 lastSyncedNode_，主块下一句再链到同一节点 → fork（runtime 报 breaks its edge invariants）"
 done = "最小复现（func main() sync { println(0); println(total(1)) }，total(...ts) 返回 one::<int>()）通过、无 fork；相邻 sync/泛型/rest 用例不回归；changed 对当时红表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-556"
+do = "handle 形参经函数形参传给回调后顺序丢失：`run(f: (c: int&) => void, c: int&) { f(c) }` 调 `run(bump, counter)` 得 `1 1`（应 `1 2`）。修 `addFunctionArgumentReach`/`addFunctionArgumentAccesses`：实参对自己形参有访问、调用处说不出哪个句柄时按资源类留 unknown（读写照抄），环境资源回调照旧精确；编译期/运行期与注释同改；只读不得当写"
+done = "644cbba5c7 前后各读一次确认引入；直调与两次调用四后端 `1 2`；只写环境资源的既有用例图与期望一字不变；changed 对当时红表 new=0；guards/AST/traces"
