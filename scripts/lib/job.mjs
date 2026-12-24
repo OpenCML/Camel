@@ -419,11 +419,12 @@ export class Children {
      * Runs a command line (see `splitCommand`) to its end; resolves `{code, signal}`. A command still
      * running after `limitSeconds` is ended with its whole tree and the call rejects, naming the
      * label and the limit: the worker's heartbeat says nothing about a child, so only this limit
-     * stops one that hangs.
+     * stops one that hangs. `logName` is the file of the job directory its output goes to: a child that
+     * runs beside another one gets its own, so a reader of the worker log finds one command's lines there.
      */
-    run(commandLine, { label, cwd, env, limitSeconds, onLine }) {
+    run(commandLine, { label, cwd, env, limitSeconds, onLine, logName = 'worker.log' }) {
         return new Promise((resolve, reject) => {
-            const logPath = path.join(this.dir, 'worker.log')
+            const logPath = path.join(this.dir, logName)
             fs.appendFileSync(logPath, `${new Date().toISOString()} [${label}] ${commandLine}\n`)
             const [program, ...args] = splitCommand(commandLine)
             // The child writes into pipes this worker copies to the log, not into the log's file handle:

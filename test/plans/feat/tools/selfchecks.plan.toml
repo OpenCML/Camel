@@ -779,7 +779,7 @@ kind = "behavior"
 tier = "slow"
 tool = "node"
 case = "../../../../test/tools/promote.test.mjs"
-args = ["${case}", "--sections", "compare"]
+args = ["${case}", "--sections", "compare,compare-reads"]
 envs = ["CAMEL_SELFCHECK_TRACE=1"]
 expect_exit = 0
 expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
@@ -796,7 +796,7 @@ kind = "behavior"
 tier = "slow"
 tool = "node"
 case = "../../../../test/tools/promote.test.mjs"
-args = ["${case}", "--sections", "publish"]
+args = ["${case}", "--sections", "publish,compile"]
 envs = ["CAMEL_SELFCHECK_TRACE=1"]
 expect_exit = 0
 expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
@@ -1166,6 +1166,19 @@ case = "../../../../test/tools/pre-push-conflict-markers.test.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["pre-push-markers: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.pre_push_cards"
+tier = "slow"
+desc = "`test/tools/pre-push-cards.test.mjs`: the pre-push hook refuses a push that sends a line or card file under internal/work/lines that cannot be read, read at the pushed commit and not in the working tree, and lets a card that only breaks a rule of writing through."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/pre-push-cards.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["3/3 checks passed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 

@@ -105,15 +105,13 @@
  *                                   only for the branches named; repeat it for more than one.
  *        [--build <command>]        run in the seat; {seat} is replaced by the seat path
  *        [--build-config <profile|release>]
- *                                   the configuration the default build names (default `profile`,
- *                                   i.e. RelWithDebInfo); `release` switches it back. Only the
- *                                   default build is affected: `--build` is a command and keeps
- *                                   whatever configuration it names. The merge gate builds the
- *                                   profile configuration because the diagnostic counts are compiled
- *                                   out of Release (`if constexpr`), so a Release-only gate reads
- *                                   the diagnostics' refusal branch and never their accepting one.
- *                                   It is the slow build (about 290 s on the host); that cost is the
- *                                   reading's, not a reason to build Release in silence.
+ *                                   the configuration the default build names (default `release`,
+ *                                   the one the lanes and the promotion build, so the three share
+ *                                   what the host has compiled already); `profile` is
+ *                                   RelWithDebInfo. Only the default build is affected: `--build`
+ *                                   is a command and keeps whatever configuration it names. The code
+ *                                   Release compiles out (the diagnostic counts) is compiled by the
+ *                                   promotion, before `develop` moves (`scripts/promote.mjs`).
  *        [--red-exit <n>]           the build's exit code that means "the sources do not build"
  *        [--build-timeout <s>]      a build still running after this long is ended with its whole tree
  *                                   and counts as "no verdict", not as red (default 5400)
@@ -145,10 +143,8 @@
  *                                   30 s) and pushes then, and pushes nothing (exit 6) if it never does
  *
  * The default build runs `internal/tools/camel-remote.ps1` on the seat with no plan, which builds on
- * the host and runs nothing else. It builds the profile configuration (`RelWithDebInfo`,
- * `--build-config release` switches it back): the diagnostic counts are compiled out of Release, so
- * a Release-only merge gate read the diagnostics' refusal branch and never their accepting one. The
- * tool runs no plan at all.
+ * the host and runs nothing else. It builds Release (`--build-config profile` builds
+ * `RelWithDebInfo`). The tool runs no plan at all.
  *
  * A lane whose own added lines carry process traces (the check the pre-push hook runs, when the seat
  * has it) is skipped before the build, with the lines it found; a check that cannot read a lane is
@@ -235,7 +231,7 @@ const HOST_CHAIN = /^(?:internal\/tools\/(?:camel-(?!oversight\/)|host|run-regis
 const SELF_TEST = /\.test\.(?:mjs|ps1)$/
 
 // The configurations `--build-config` accepts, and the CMake name each one is: the file has to say
-// which configuration the batch built, and `profile` is the default (see the usage above for why).
+// which configuration the batch built, and `release` is the default (see the usage above for why).
 const BUILD_CONFIGS = { profile: 'RelWithDebInfo', release: 'Release' }
 
 // Why the `host` entries of the generated-file step are not run for a batch of pages and records: they
@@ -418,7 +414,7 @@ function parseArgs(argv) {
         lanes: [],
         lanesFile: null,
         build: null,
-        buildConfig: 'profile',
+        buildConfig: 'release',
         redExit: 1,
         buildTimeout: 5400,
         remote: 'origin',
@@ -937,7 +933,7 @@ function regenerateOnHost(entries, baseSha, tip) {
     const started = Date.now()
     const run = (command) =>
         spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: buildTimeout * 1000 })
-    const { done, built } = hostGenerateWithFallback({ noBuild, tool, seat, run, say: (line) => process.stdout.write(`merge-batch: ${line}\n`) })
+    const { done, built } = hostGenerateWithFallback({ noBuild, tool, seat, buildConfig: batchArgs.buildConfig, run, say: (line) => process.stdout.write(`merge-batch: ${line}\n`) })
     process.stdout.write(`merge-batch: regenerate on the host took ${secondsSince(started)} s (exit ${done.status ?? -1}${built ? ', after one build' : ''})\n`)
     if (done.status !== 0) {
         const why = done.signal ? `, ended by ${done.signal}` : ''
@@ -951,7 +947,7 @@ function regenerateOnHost(entries, baseSha, tip) {
               })
             : undefined
         const failing = generatedFailureLines(done)
-        splitOrFail(2, `the generated-file step on the host failed (exit ${done.status ?? -1}${why}): ${hostGenerateCommand({ tool, seat, noBuild: noBuild && !built })}\n${failing ? `the entries that failed:\n${failing}\n` : ''}${tailOf(done, HOST_TAIL_LINES)}\nnothing was read or pushed`, attribution)
+        splitOrFail(2, `the generated-file step on the host failed (exit ${done.status ?? -1}${why}): ${hostGenerateCommand({ tool, seat, noBuild: noBuild && !built, buildConfig: batchArgs.buildConfig })}\n${failing ? `the entries that failed:\n${failing}\n` : ''}${tailOf(done, HOST_TAIL_LINES)}\nnothing was read or pushed`, attribution)
     }
 }
 
@@ -1946,12 +1942,10 @@ function main() {
     buildTimeout = args.buildTimeout
     const startedAt = Date.now()
     // Which configuration this batch builds, said before any build starts: a build log that does not
-    // name its configuration cannot be told from another configuration's, and the default is the
-    // profile build for a reason the reader should see here rather than infer from the timing.
+    // name its configuration cannot be told from another configuration's.
     if (args.buildIsDefault) {
         process.stdout.write(
             `merge-batch: the build configuration is ${BUILD_CONFIGS[args.buildConfig]} (${args.buildConfig})` +
-                (args.buildConfig === 'profile' ? '; --build-config release builds Release instead' : '') +
                 '\n',
         )
     } else {
