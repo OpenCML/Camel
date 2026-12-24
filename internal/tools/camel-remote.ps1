@@ -1106,6 +1106,8 @@ if ($NoBuild -and -not $script:namedBuild -and -not $script:namedConfig) {
 # kept apart from an empty one. Its own file because it is the one decision here that can delete
 # another lane's work, and `camel-remote-cleanup.test.ps1` has to be able to call it.
 . (Join-Path $PSScriptRoot 'camel-remote-live.ps1')
+# Reading on from the host's copy when the connection to a run is lost.
+. (Join-Path $PSScriptRoot 'camel-remote-attach.ps1')
 # The command-line lists and what a badly-given one means. Also its own file, for the same reason:
 # `camel-remote-args.test.ps1` measures the binding rule without a host.
 . (Join-Path $PSScriptRoot 'camel-remote-args.ps1')
@@ -2093,8 +2095,11 @@ function Start-HostProcess {
         $file = $env:ComSpec
         $argv = @('/c', "`"$Exe`"") + $Arguments
     }
-    return Start-Process -FilePath $file -ArgumentList $argv -WindowStyle Hidden -PassThru `
+    $started = Start-Process -FilePath $file -ArgumentList $argv -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+    # The exit status can be read later only from a handle taken while the process is known.
+    $null = $started.Handle
+    return $started
 }
 
 # Kill a process and anything it started. Best-effort by design: every caller is on a path that must
@@ -2137,7 +2142,7 @@ function Test-CamelRemoteReadingLine {
 # names and diagnostics are UTF-8, and a mangled one would be a wrong reading rather than a late one.
 function Read-RemoteStream {
     param([hashtable]$State, [System.Text.Encoding]$Encoding)
-    if (-not (Test-Path -LiteralPath $State.path)) { return @() }
+    if ($State.path -eq '' -or -not (Test-Path -LiteralPath $State.path)) { return @() }
     $read = 0
     $buf = New-Object byte[] 0
     $fs = $null
@@ -2498,11 +2503,25 @@ orphan_watch() {
             [ -n "$pgid" ] && [ "$pgid" != "$my_pg" ] && kill "-$1" -- "-$pgid" 2>/dev/null
         done
     }
+    # A reader that is gone may be a network that dropped: the caller then connects again and names its
+    # new session in the reader file. The run is given `attach` seconds for that before it is ended.
+    # `-Cancel` calls this without a copy, and then there is nobody to wait for.
+    local attach="${CAMEL_ORPHAN_ATTACH_S:-30}" waited=0 attached= next=
+    [ -n "${orphan_copy:-}" ] || attach=0
     while :; do
         orphan_remember
         now=$(orphan_ppid "$run") || break
-        if kill -0 "$reader" 2>/dev/null && [ "$now" = "$reader" ]; then sleep "$poll"; continue; fi
-        break
+        if kill -0 "$reader" 2>/dev/null && { [ "$now" = "$reader" ] || [ -n "$attached" ]; }; then
+            waited=0; sleep "$poll"; continue
+        fi
+        next=
+        [ -n "${orphan_copy:-}" ] && next=$(cat "${orphan_copy%.out}.reader" 2>/dev/null)
+        if [ -n "$next" ] && [ "$next" != "$reader" ] && kill -0 "$next" 2>/dev/null; then
+            echo "[camel-remote] the reader $reader is gone and $next reads on" >> "$log"
+            reader=$next; attached=1; continue
+        fi
+        [ "$waited" -lt "$attach" ] || break
+        sleep "$poll"; waited=$((waited + poll))
     done
     echo "[camel-remote] the process that started this run ($reader) is gone: ending the run $run and everything under it" >> "$log"
     # Frozen first, so that the run does not go on to its next step as its children die. Frozen is not
@@ -2587,13 +2606,25 @@ orphan_begin() {
     # may create the file a moment after the count, and then "the newest 20 pairs" keeps 21.
     : >> "$base.out"
     : >> "$base.err"
+    # What a caller whose connection was lost starts to read on: `bash <stamp>.attach <first byte>`.
+    # The copy is followed until the run's process is gone; its exit line is then said once more, since
+    # the tee may write it a moment after that process ended.
+    cat > "$base.attach" 2>/dev/null <<'ATTACH'
+base=${0%.attach}
+echo "$PPID" > "$base.reader"
+tail -c "+$1" --pid="${base##*-}" -f -- "$base.out" 2>/dev/null
+sleep 1
+echo
+grep -a '^__CAMEL_REMOTE_EXIT__=' "$base.out" | tail -n 1
+echo "__CAMEL_REMOTE_ATTACH_END__"
+ATTACH
     exec > >(trap '' PIPE; exec tee --output-error=warn-nopipe -a "$base.out") \
          2> >(trap '' PIPE; exec tee --output-error=warn-nopipe -a "$base.err" >&2)
     # Only the newest 20 pairs stay.
     n=0
     for f in $(ls -1t "$orphan_dir"/*.out 2>/dev/null); do
         n=$((n + 1))
-        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh" "${f%.out}.pids"; fi
+        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh" "${f%.out}.pids" "${f%.out}.attach" "${f%.out}.reader"; fi
     done
     orphan_watch "$1" "$$" "$base.err" </dev/null >/dev/null 2>&1 &
     orphan_watch_pid=$!
@@ -8557,7 +8588,7 @@ exit `$code
     }
     Add-PhaseMark 'ssh'
     $streamProc = Start-HostProcess -Exe $sshExe `
-        -Arguments @('-o', 'ConnectTimeout=20', $sshHost, "bash '$remoteScratch/run.sh'") `
+        -Arguments (@($CamelAliveOptions) + @($sshHost, "bash '$remoteScratch/run.sh'")) `
         -OutFile $streamOut -ErrFile $streamErr
     $streamOutState = @{ path = $streamOut; pos = [long]0; carry = (New-Object byte[] 0) }
     $streamErrState = @{ path = $streamErr; pos = [long]0; carry = (New-Object byte[] 0) }
@@ -8573,6 +8604,13 @@ exit `$code
     # tell them apart on its own.
     $silentStage = 'the plan'
     $draining = $false
+    # The run's copy on the host and how much of it has arrived: what a lost connection is resumed from.
+    $copyPath = ''
+    $receivedBefore = [long]0
+    $attachEnded = $false
+    $attachCount = 0
+    $lostAt = $null
+    $attachAt = $null
     # The host's output is what this loop waits for, and a run that is queued on the host, building or
     # inside one case prints nothing for minutes. It says what it waits for, then once a minute how long
     # the host has been silent and which stage spoke last, and how long the whole stream took.
@@ -8603,6 +8641,8 @@ exit `$code
             # What has announced itself since: the stages print a header naming themselves, so the
             # last one seen is where the run was when the silence began. `[SPLIT]` is the plan
             # runner's last line, so what follows it is the run's tail until something else says so.
+            if ($line -eq '__CAMEL_REMOTE_ATTACH_END__') { $attachEnded = $true; continue }
+            if ($copyPath -eq '') { $copyPath = Get-CamelRunCopyPath $line }
             if ($line -match '^\[SPLIT\]') {
                 $finishArmed = $true
                 $silentStage = "the run's tail (the tree probe and the scratch removal)"
@@ -8629,9 +8669,34 @@ exit `$code
         if ($streamProc.HasExited) {
             # One more pass takes whatever it wrote on its way out; the pass after that finds
             # nothing, and that is the end of the stream.
-            if ($draining) { break }
-            $draining = $true
-            continue
+            if (-not $draining) { $draining = $true; continue }
+            if ($streamOutState.pos -gt 0) { $lostAt = $null }
+            if ($null -eq $lostAt) { $lostAt = Get-Date }
+            $step = Get-CamelStreamStep -HasExit ($null -ne $streamExit) -CopyPath $copyPath -AttachEnded $attachEnded `
+                -LostSeconds ((Get-Date) - $lostAt).TotalSeconds -SessionExit $streamProc.ExitCode -Attached $attachCount
+            if ($step -ne 'attach') { break }
+            if ($null -eq $attachAt) {
+                # The bytes that arrived are counted over every session; the partial line at the break is
+                # kept and completed by the next one.
+                $receivedBefore += $streamOutState.pos
+                if ($streamOutState.pos -gt 0) {
+                    Write-Host ("[camel-remote] the connection to the run was lost after {0} bytes; the run goes on on the host, reading on from {1}" -f $receivedBefore, $copyPath)
+                }
+                $attachAt = (Get-Date).AddSeconds($CamelAttachPauseSeconds)
+                $streamOutState.pos = [long]0
+                $streamOutState.path = ''
+            } elseif ((Get-Date) -ge $attachAt) {
+                $attachAt = $null
+                $attachCount++
+                $attachOut = Join-Path $scratch "stream-$attachCount.out"
+                $attachErr = Join-Path $scratch "stream-$attachCount.err"
+                $streamProc = Start-HostProcess -Exe $sshExe `
+                    -Arguments (@($CamelAliveOptions) + @($sshHost, (Get-CamelAttachCommand -CopyPath $copyPath -Received $receivedBefore))) `
+                    -OutFile $attachOut -ErrFile $attachErr
+                $streamOutState = @{ path = $attachOut; pos = [long]0; carry = $streamOutState.carry }
+                $streamErrState = @{ path = $attachErr; pos = [long]0; carry = (New-Object byte[] 0) }
+                $draining = $false
+            }
         }
         if ($finishArmed -and $finishLimit -gt 0 -and
             ((Get-Date) - $lastStreamData).TotalSeconds -ge $finishLimit) {
@@ -8672,6 +8737,13 @@ exit `$code
         $exitUnknown = $true
         Write-Host ("[camel-remote] {0} went silent {1} s after [SPLIT] while {2} was running, so the session was cut; the readings above are kept and the exit code was not obtained" -f `
             $name, $FinishTimeoutSeconds, $silentStage)
+    } elseif ($attachCount -gt 0) {
+        # The run ended without saying its code, or stayed out of reach: what arrived is above, and it
+        # is not a complete reading.
+        $code = 2
+        Write-Host ("[camel-remote] {0}; what it printed is on the host at {1}" -f $(
+            if ($attachEnded) { 'the run ended on the host without an exit code' }
+            else { "the host could not be reached for $CamelAttachLimitSeconds s" }), $copyPath)
     } else {
         # ssh's own status is the remote command's when it exits by itself.
         $code = $streamProc.ExitCode
