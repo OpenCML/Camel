@@ -1685,6 +1685,9 @@ $checkers = [ordered]@{
     # batches, pre-push, `--changed` -- must never pay for it. It does not read and does not write
     # `.camel-opts.json`: the option is turned off in the flag array, in memory.
     'nojit-compile'       = @{ script = 'scripts/check-nojit-compile.mjs'; args = @(); compiler = $false; namedOnly = $true }
+    # The promises of the slot and install locks, which need a real `flock` and so are read on the host
+    # only. `namedOnly`: a change of that script asks for it, and no other reading is about it.
+    'host-slots'          = @{ interpreter = 'bash'; script = 'internal/tools/host-slots.sh'; args = @('self-test'); compiler = $false; sourcesOnly = $true; namedOnly = $true }
     # The whole static layer of the release gate, in the gate's own order and with the gate's own
     # criterion: this entry exists because the layer had never actually been run on the mainline.
     # The merges only ever ran plans, and the gate's static phase -- thirteen checks, four of which
