@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-579"
-do = "spec P7a：机器码从执行线程的上下文寄存器取帧池，不写死地址；编译在一把进程锁下串行（X64Backend 页表随之安全）；入口与额外字原子发布（旧→解释器、新→机器码）；调用计数用宽松原子加。`fvm/fastvm.cpp`、`fvm/jit/backend/x64/`、`version_state.{h,cpp}`。"
-done = "`std::jit` 快层 new=0；`para` 一组 TSan 无报告；`std::jit` perf 与基线差 ≤2%；速度目标不在构建机量。"
-
-[[card]]
 id = "C-1216-580"
 do = "spec P7b：`std::prl` 打开 `jit=true`（`std.cml` 参数），含分叉指令的图只编带帧代码，P>1 时在分叉指令处退到驱动；`jit:exec` 在 `std::prl` 上可用。"
 done = "jit 快层在 `std::prl jit=true` 上加跑 new=0；速度读数留工作站。"

@@ -4,11 +4,6 @@ do = "动作规则的 edit 块答非节点字面量（`rule retype(x: int) { x +
 done = "该例编译期报类型不符（具名、位置在答案）；运行期守卫只防编译器自错（内部错误、非段错）；机制一处；changed 对当时红表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-556"
-do = "handle 形参经函数形参传给回调后顺序丢失：`addFunctionArgumentReach`/`addFunctionArgumentAccesses` 里实参对自己形参有访问、调用处说不出哪个句柄时按资源类留 unknown（读写照抄），环境资源回调照旧精确；编译期/运行期与注释同改；只读不得当写"
-done = "644cbba5c7 前后各读一次确认引入；直调与两次调用四后端 `1 2`；只写环境资源的既有用例图与期望一字不变；changed 对当时红表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-590"
 do = "`modules.graph node_kinds_match_the_graph` 在 5f745 起红（C-570 changed 发现）：归 C-556 `72852f69b3` 的 effect 变化（4075 同测试 pass；C-570 不触 effect/type）。定位并修或按规则 29 改期望并说明。"
 done = "该用例绿（或按规则 29 改期望并说明）；changed 对当时红表 new=0；guards/AST/traces"
@@ -27,3 +22,13 @@ done = "30 条逐条读数表 + 归因（等 CPU/起进程/编译/执行各占�
 id = "C-1216-597"
 do = "标准库 53 单位只有 std、hash 写得进缓存；36 个写拒 bodies' signatures…、5 个写拒 object constant…、graph enum、7 个 rules 读拒、probe_batch import 错——按设计页“标准库与 prelude 是普通单位”都属格式缺口。先查 36 个，probe_batch 单看是否坏例；收益小，排 defects 线后。"
 done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的修，probe_batch 定是否坏例；changed new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-616"
+do = "346 新红 8 条改期望/用例（D-1224-127 一）：defun 6 条按实印 pure 改期望；unitcache sha 按 body v9 重录；compile.tagged 改用例使其仍测'隐式可空被拒'（不是只改列号）；规则 29 逐条原/新/依据。"
+done = "8 条全绿；规则 29 清单；点名读数对 345 表 new=0；guards/AST/traces；单笔交回。"
+
+[[card]]
+id = "C-1216-617"
+do = "346 新红 3 条先当真缺陷（D-1224-127 二）：impl_body_effect.body_within_declaration、tiles resident_opaque_capture×2。先在 C-509 父与 C-509 各跑三条定源；查谁把 Resolver::call 的 allocates=Unknown 当效应读（嫌疑 resources.cpp），在读处修。"
+done = "三条定源读数；根因与修处；三条转绿；changed 对 345 表 new=0；guards/AST/traces；单笔交回。"
