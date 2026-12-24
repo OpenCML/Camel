@@ -239,3 +239,10 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 - 次序：C-645 → C-649 → C-641 → C-640 → C-639 → C-638；五小卡 C-635/636/637/646/647 一条车道一枝连做；只占两+一条车道、不为它们加线；C-633 在前；不挡 1224-27/350。
 - 派工：C-645→exec-unify（后接 C-649、C-641）；C-640→C-639→C-638 → fact-layer；五小卡 → prl-each；新卡 C-648（Debug stdlib 断言回归，另线 defects）→ p6-audit。
 - C-632 卡已关（--commit b3d41a7dae）。
+## 2026-12-25T00:57+08:00 关卡 C-1216-635（82ab8f72f1）：快车道落 82ab8f72f1（fc21c71b7f）：三处位置期望 13/10/8 行；三例 PASS；-Changed 296/175/9 对 347 NEW=0；guards/AST/traces 0；规则 29 单列
+
+## 2026-12-25T00:57+08:00 关卡 C-1216-636（82ab8f72f1）：快车道落 82ab8f72f1：`q` 改为真被用（x*f32(q)）+AST golden；改前必红（基 3417 原 expect exit1+division by zero、实际 exit0/stdout []，DCE 删了未用除法）；300/600 按 D-1225-9 二免；-Changed NEW=0
+
+## 2026-12-25T00:57+08:00 关卡 C-1216-646（82ab8f72f1）：快车道落 82ab8f72f1：gelu/layer_norm 两行例外删；softmax 行改真实原因 GpuScopeNoDeviceProgram；marker 改 tiles:exec_block（规则 29 5 条）；C-646 gate 由 seat-2 在落尖做 promote 形单计划读数
+
+## 2026-12-25T00:57+08:00 关卡 C-1216-647（82ab8f72f1）：快车道落 82ab8f72f1：c2 子进程超时 90→180s、两 entry 180000→360000ms（预算非期望）；8 宽 PASS 119.47s、单跑 91.50s；300 次按 D-166 免；16 宽留下一趟晋级

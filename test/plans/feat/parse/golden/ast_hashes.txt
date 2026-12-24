@@ -5473,7 +5473,7 @@ e0192957385aea2a ok test/cases/modules/tiles/row_bits.cml
 db4e55f179657ad2 ok test/cases/modules/tiles/scalar_identity.cml
 210493e0ba86ea03 ok test/cases/modules/tiles/scalar_predicates.cml
 272dd9eef40240a7 ok test/cases/modules/tiles/scalar_zero.cml
-7fa0ed604875fcf4 ok test/cases/modules/tiles/scalar_zero_control.cml
+9989ada9d12594f5 ok test/cases/modules/tiles/scalar_zero_control.cml
 20304d70c217e490 ok test/cases/modules/tiles/scalar_zero_positive.cml
 eefecdb4c02fb46e ok test/cases/modules/tiles/scope_calls_once.cml
 c2c2322b664c02b4 ok test/cases/modules/tiles/scope_calls_twice.cml

@@ -32,7 +32,7 @@ case = "../../cases/modules/tiles/shape_index_sqrt.cml"
 args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
-expect_stderr_contains = ["RuntimeDiag::IndexOutOfRange", "shape_index_sqrt.cml:11:45"]
+expect_stderr_contains = ["RuntimeDiag::IndexOutOfRange", "shape_index_sqrt.cml:13:45"]
 
 [[tests]]
 name = "reshape_shape_metadata"
@@ -84,7 +84,7 @@ args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::co
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
-expect_stderr_contains = ["RuntimeDiag::DivisionByZero", "shape_metadata_list.cml:6:46"]
+expect_stderr_contains = ["RuntimeDiag::DivisionByZero", "shape_metadata_list.cml:8:46"]
 
 [[tests]]
 name = "nested_closure_placement"
