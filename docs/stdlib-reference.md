@@ -7701,18 +7701,18 @@ node a caller's argument is read into.
 #### `exit`
 
 ```camel
-exit: (d: Graph) => Node uses [d, graph]
+exit: (d: Graph) => Node? uses [d, graph]
 ```
 
 The node the graph hands its value out of: the node a graph returns, the port of a function that
 returns a parameter, or the branch node a body's value comes from. It is the one anchor an edit that
 changes what the function gives has to name, since `replace` refuses an anchor: read this node,
 build the value that takes its place, and `replace` this node by that value. A graph that hands
-nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a
-fault there: there is no result to read.
+nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is
+`null` there; every other graph gives its exit node.
 
 - With effects: uses [d, graph].
-- Example: `view d = (func (x: int) => int { x + 1 }) { is_anchor(exit(d)) }`
+- Example: `view d = (func (x: int) => int { x + 1 }) { match exit(d) { case null => false case n => is_anchor(n) } }`
 
 ### Reading nodes
 

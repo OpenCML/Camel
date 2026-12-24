@@ -1,4 +1,4 @@
-// A sync body's exit is a GATE that forwards its first normal input. `replace(exit(d), v)` changes
+// A sync body's exit is a GATE that forwards its first normal input. `replace(exit(d)!, v)` changes
 // that forwarded value and keeps the gate; it must not ask the return node before the gate and
 // replace the result node's own input.
 
@@ -11,11 +11,11 @@ func subject(x: int) => int sync {
 
 func main() sync {
     let made = edit d from subject {
-        let anchor = exit(d)
+        let anchor = exit(d)!
         let old = inputs(anchor)[0]
         let seven = add_constant::<int>(d, 7)
-        replace(exit(d), seven)
-        println(`[edit] gate_stays=${exit(d) == anchor} old_alive=${alive(old)} old_users=${len(value_users(old))} forwarded_is_new=${inputs(exit(d))[0] == seven}`)
+        replace(exit(d)!, seven)
+        println(`[edit] gate_stays=${exit(d)! == anchor} old_alive=${alive(old)} old_users=${len(value_users(old))} forwarded_is_new=${inputs(exit(d)!)[0] == seven}`)
     }
     let edited = made !! subject
     println(edited(3))

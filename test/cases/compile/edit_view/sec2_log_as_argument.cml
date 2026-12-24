@@ -8,7 +8,7 @@ func use(g: ((x: float) => float uses var console)!) => int {
 
 func log_by_argument(f: (x: float) => float) => int {
     return use(edit d from f {
-        let out = exit(d)
+        let out = exit(d)!
         let w = inline(out, func (y: float) sync { println(`result = ${y}`); y }, out)
         replace(out, w)
     })

@@ -254,7 +254,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.p_inline_after_the_fix"
-desc = "(`exit(d)` hands out a `Node`) an edit reads the exit, inlines a function into it and replaces it, with no unwrapping: what the declaration says is what the body uses."
+desc = "(`exit(d)` hands out a `Node?`) an edit reads the exit, unpacks it explicitly, inlines a function into it and replaces it."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/p_inline_after_the_fix.cml"
 args = ["check", "${case}"]
@@ -265,7 +265,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.p_replace_after_the_fix"
-desc = "(`exit(d)` hands out a `Node`) the design's own spelling, `replace(exit(d), inline(exit(d), ...))`: both reads are the node itself."
+desc = "(`exit(d)` hands out a `Node?`) the edit unpacks it into `out` and writes `replace(out, inline(out, ...))`, so both reads are the node after the explicit unpack."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/p_replace_after_the_fix.cml"
 args = ["check", "${case}"]
@@ -276,12 +276,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.n_exit_of_a_void_graph"
-desc = "`exit` of a graph that yields nothing is refused where it is written: the fault names the graph and says there is no result to read. Before this, a `void` graph's exit read as a silent null and the edit went on with it."
+desc = "`exit` of a graph that yields nothing is `null`, not a fault: inside the block the program asks whether it is null, so no handle leaves the block, and it prints true. Before this, a `void` graph's exit was refused where it was written."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/n_exit_of_a_void_graph.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_stderr_contains = ["yields nothing, so there is no result to read", "nothing"]
+expect_exit = 0
+expect_stdout_exact = "true\n"
+expect_no_diagnostics = true
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

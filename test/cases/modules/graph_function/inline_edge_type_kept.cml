@@ -8,7 +8,7 @@ func subject() => int sync {
 }
 
 func exitNode(g: Graph) => Node spelling {
-    return exit(g)   // 出口读出来就是那个节点
+    return exit(g)!   // 出口读出来是 Node?，显式解包
 }
 
 func main() spelling sync {

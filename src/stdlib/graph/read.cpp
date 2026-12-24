@@ -350,15 +350,14 @@ slot_t graphsKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// The node the graph hands its value out of: the node a graph returns, a port for a function that
-/// returns a parameter, the `merge` a body's branches end at. A graph that hands nothing out has no
-/// node to put anything in the place of, so there is nothing to read there: that is a fault where
-/// `exit` is written (a step that fails where it is written produces a fault, and the block
-/// boundary of an `edit` turns it into an error value), not a null a caller has to remember to
-/// check.
+/// returns a parameter, the `merge` a body's branches end at. A graph that hands nothing out (a
+/// function of `void`) has no node to put anything in the place of, so its exit is `null`; every
+/// other graph gives its exit node. A non-`void` graph without an exit node is an invariant the
+/// graph builder keeps, not a value a caller can meet, so it stays a fault.
 slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle = norm.get<Handle *>(0);
-    const auto noResult = [](const std::string &graph) {
-        return std::format("the graph '{}' yields nothing, so there is no result to read", graph);
+    const auto noNode  = [](const std::string &graph) {
+        return std::format("the graph '{}' has no exit node", graph);
     };
     // A node that anchors a draft is the same node the published graph anchors, so a draft answers
     // its own exit: the draft's, which the commit publishes. A draft that is over answers with the
@@ -368,27 +367,37 @@ slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
         const auto out = transaction->graph().exitNode();
         const auto *declared = transaction->graph().funcType();
         const auto *yield    = declared != nullptr ? declared->exitType() : nullptr;
-        if (out == kInvalidNodeRef || !transaction->graph().alive(out) || yield == nullptr ||
-            yield->code() == camel::core::type::TypeCode::Void) {
+        if (yield != nullptr && yield->code() == camel::core::type::TypeCode::Void) {
+            return NullSlot;
+        }
+        if (out == kInvalidNodeRef || !transaction->graph().alive(out) || yield == nullptr) {
             err::throwRuntimeFault(
                 err::RuntimeDiag::InvalidArgument,
                 "graph.exit",
-                noResult(graphOf(handle, "graph.exit").name()));
+                noNode(graphOf(handle, "graph.exit").name()));
         }
-        return toSlot(nodeHandle(handle, out));
+        return makeSomeAt(
+            std::source_location::current(),
+            toSlot(nodeHandle(handle, out)),
+            TupleType::nullable(HandleType::get(HandleKind::Node)));
     }
     const GCGraph &graph    = graphOf(handle, "graph.exit");
     const gc_node_ref_t out = graph.exitNodeRef();
     const auto *declared    = graph.funcType();
     const auto *yield       = declared != nullptr ? declared->exitType() : nullptr;
-    if (out == kInvalidNodeRef || graph.node(out) == nullptr || yield == nullptr ||
-        yield->code() == camel::core::type::TypeCode::Void) {
+    if (yield != nullptr && yield->code() == camel::core::type::TypeCode::Void) {
+        return NullSlot;
+    }
+    if (out == kInvalidNodeRef || graph.node(out) == nullptr || yield == nullptr) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.exit",
-            noResult(graph.name()));
+            noNode(graph.name()));
     }
-    return toSlot(nodeHandle(handle->program(), handle->graph(), out));
+    return makeSomeAt(
+        std::source_location::current(),
+        toSlot(nodeHandle(handle->program(), handle->graph(), out)),
+        TupleType::nullable(HandleType::get(HandleKind::Node)));
 }
 
 // ---- a node ----
