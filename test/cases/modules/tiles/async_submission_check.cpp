@@ -852,11 +852,6 @@ void testTakeFaultCompletion() {
 
     // No element can be gathered from a zero-width row, but all indices must be checked.
     // Both bad indices fit i64. They differ in sign and may be visited by different CUDA blocks.
-    Program p;
-    p.nodes = {
-        {.op = "input", .shape = {3, 0}, .dtype = DType::I64},
-        {.op = "input", .shape = {count}, .integerData = std::move(indices), .dtype = DType::I64},
-        {.op = "take", .shape = {count, 0}, .inputs = {0, 1}, .dtype = DType::I64}};
     namespace sem = camel::core::sem;
     const std::string uri = "tilestest:async_take";
     sem::OperatorSemantics declaration{.key = sem::OperatorKey::of(uri)};
@@ -864,43 +859,57 @@ void testTakeFaultCompletion() {
     auto &table = camel::core::OperatorTable::instance();
     const auto id = table.intern(uri);
     table.declareSemantics(uri, declaration);
-    p.contracts.push_back({.uri = uri, .key = declaration.key, .declaration = table.semantics(id)});
-    auto &take = p.nodes.back();
-    take.semantic = 0;
-    // The declaration's IndexOutOfRange fault is the node's may-fault fact; the runtime
-    // allocates the fault record the kernel reports through from it.
-    take.mayFault = true;
-    auto &map = take.indexing.emplace();
-    const auto row = map.exprs.dim(0), column = map.exprs.dim(1);
-    map.domain.params = {{.name = "source_rows", .operand = 0, .axis = 0, .value = 3}};
-    map.domain.dims = {{"row", map.exprs.constant(count), sem::DimRole::Parallel},
-                       {"column", map.exprs.constant(0), sem::DimRole::Parallel}};
-    map.norm = {{.kind = sem::AccessKind::Indirect, .coords = {sem::kNoExpr, column},
-                 .onInvalid = sem::OnInvalid::Fault,
-                 .indirect = sem::Indirect{.indexOperand = 1, .indexCoords = {row}, .axis = 0}},
-                {.kind = sem::AccessKind::Affine, .coords = {row}}};
-    map.output.coords = {row, column};
-    p.outputs = {2};
-    auto gather = submitProgram(generated(std::move(p)));
-    auto consumer = submitProgram(generated(identity(gather.outputs.at(0))));
-    gather.outputs.clear();
-    gather.completion.reset();
+    const auto run = [&](bool nodeMayFault) {
+        Program p;
+        p.nodes = {
+            {.op = "input", .shape = {3, 0}, .dtype = DType::I64},
+            {.op = "input", .shape = {count}, .integerData = indices, .dtype = DType::I64},
+            {.op = "take", .shape = {count, 0}, .inputs = {0, 1}, .dtype = DType::I64}};
+        p.contracts.push_back(
+            {.uri = uri, .key = declaration.key, .declaration = table.semantics(id)});
+        auto &take = p.nodes.back();
+        take.semantic = 0;
+        // The declaration's IndexOutOfRange fault is the node's may-fault fact. The second run
+        // omits this fact on purpose: the generated kernels still write the fault record, so the
+        // program must report its bounds fault instead of writing past an argument table.
+        if (nodeMayFault)
+            take.mayFault = true;
+        auto &map = take.indexing.emplace();
+        const auto row = map.exprs.dim(0), column = map.exprs.dim(1);
+        map.domain.params = {{.name = "source_rows", .operand = 0, .axis = 0, .value = 3}};
+        map.domain.dims = {{"row", map.exprs.constant(count), sem::DimRole::Parallel},
+                           {"column", map.exprs.constant(0), sem::DimRole::Parallel}};
+        map.norm = {{.kind = sem::AccessKind::Indirect, .coords = {sem::kNoExpr, column},
+                     .onInvalid = sem::OnInvalid::Fault,
+                     .indirect = sem::Indirect{.indexOperand = 1, .indexCoords = {row}, .axis = 0}},
+                    {.kind = sem::AccessKind::Affine, .coords = {row}}};
+        map.output.coords = {row, column};
+        p.outputs = {2};
+        auto gather = submitProgram(generated(std::move(p)));
+        auto consumer = submitProgram(generated(identity(gather.outputs.at(0))));
+        gather.outputs.clear();
+        gather.completion.reset();
 
-    const auto expectFirstIndex = [](auto observe) {
-        try {
-            observe();
-        } catch (const camel::core::error::RuntimeFault &fault) {
-            require(fault.diag() == camel::core::error::RuntimeDiag::IndexOutOfRange,
-                    "take completion reported the wrong fault");
-            const std::vector<std::string> expected = {
-                "-9007199254740995", "the first dimension of the input tensor", "3"};
-            require(fault.formatArgs() == expected, "take completion lost the first bad index or extent");
-            return;
-        }
-        throw std::runtime_error("take completion did not report its ancestor's bounds fault");
+        const auto expectFirstIndex = [](auto observe) {
+            try {
+                observe();
+            } catch (const camel::core::error::RuntimeFault &fault) {
+                require(fault.diag() == camel::core::error::RuntimeDiag::IndexOutOfRange,
+                        "take completion reported the wrong fault");
+                const std::vector<std::string> expected = {
+                    "-9007199254740995", "the first dimension of the input tensor", "3"};
+                require(
+                    fault.formatArgs() == expected,
+                    "take completion lost the first bad index or extent");
+                return;
+            }
+            throw std::runtime_error("take completion did not report its ancestor's bounds fault");
+        };
+        expectFirstIndex([&] { consumer.completion->wait(); });
+        expectFirstIndex([&] { (void)consumer.completion->ready(); });
     };
-    expectFirstIndex([&] { consumer.completion->wait(); });
-    expectFirstIndex([&] { (void)consumer.completion->ready(); });
+    run(true);
+    run(false);
     std::cout << "tiles async take: wait and ready preserve the first invalid i64 index on empty rows\n";
 }
 

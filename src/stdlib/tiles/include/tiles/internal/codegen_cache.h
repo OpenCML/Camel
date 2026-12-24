@@ -7,7 +7,13 @@
 #include "tiles/program.h"
 
 namespace camel::tiles::kernel {
-std::string emitCUDA(Program &program);
+// The emitted source and whether any emitted kernel writes the fault record. The runtime reads
+// the second answer instead of deriving it again from nodes or launch names.
+struct EmittedCuda {
+    std::string source;
+    bool writesFault = false;
+};
+EmittedCuda emitCUDA(Program &program);
 struct GenerationCacheStats {
     size_t hits, misses, entries, retainedBytes;
 };
