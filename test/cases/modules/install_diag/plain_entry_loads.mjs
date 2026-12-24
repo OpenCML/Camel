@@ -55,21 +55,32 @@ extern "C" void *camel_module_create(void *) { return nullptr; }
 const NO_ENTRY = `extern "C" int camel_module_abi_version(void) { return 5; }
 `
 
-const compiler = ['c++', 'g++', 'clang++', 'cc'].find((one) => {
-    const probe = spawnSync(one, ['--version'], { encoding: 'utf8' })
-    return probe.status === 0
+const candidates =
+    process.platform === 'win32'
+        ? ['g++', 'clang++', 'cl', 'clang-cl']
+        : ['c++', 'g++', 'clang++', 'cc']
+const compiler = candidates.find((one) => {
+    const probe = spawnSync(one, ['--version'], { encoding: 'utf8', windowsHide: true })
+    if (probe.status === 0) return true
+    // cl does not answer --version; its presence on PATH is the question.
+    return (
+        process.platform === 'win32' &&
+        spawnSync('where', [one], { encoding: 'utf8', windowsHide: true }).status === 0
+    )
 })
 if (!compiler) {
     console.log('FAIL no C++ compiler on this host, so the two .cmo files cannot be built')
     process.exit(1)
 }
+const compilerName = path.basename(compiler).toLowerCase()
+const msvc = ['cl', 'cl.exe', 'clang-cl', 'clang-cl.exe'].includes(compilerName)
 
 const build = (name, source) => {
     const file = path.join(tmp, `${name}.cpp`)
     const out = path.join(tmp, `${name}${process.platform === 'win32' ? '.dll' : '.so'}`)
     fs.writeFileSync(file, source)
-    const args = process.platform === 'win32' ? ['/nologo', '/LD', `/Fe:${out}`, file] : ['-shared', '-fPIC', `-o`, out, file]
-    const run = spawnSync(compiler, args, { encoding: 'utf8' })
+    const args = msvc ? ['/nologo', '/LD', `/Fe:${out}`, file] : ['-shared', '-fPIC', '-o', out, file]
+    const run = spawnSync(compiler, args, { encoding: 'utf8', cwd: tmp, windowsHide: true })
     if (run.status !== 0 || !fs.existsSync(out)) {
         console.log(`FAIL ${compiler} could not build ${name}: exit ${run.status}\n      ${JSON.stringify(`${run.stdout}${run.stderr}`.trim())}`)
         process.exit(1)

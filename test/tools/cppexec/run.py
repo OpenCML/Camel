@@ -84,6 +84,8 @@ import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 EXE = ".exe" if os.name == "nt" else ""
+# libdl and libpthread are POSIX libraries; a Windows linker has neither archive.
+POSIX_LINK_LIBS = [] if os.name == "nt" else ["-ldl", "-lpthread"]
 CAMEL = os.environ.get("CAMEL", os.path.join(ROOT, "out", "latest", "bin", "camel" + EXE))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # A statement that is only `x->append<...>` or `x->extend<...>`: it relies on the change in place.
@@ -242,11 +244,11 @@ def build_command(compiler, msvc, source, target, camel_home, pch=None, manifest
     # holds at run time.
     shipped = shipped_stdlib(lib)
     if shipped:
-        return cmd + [shipped] + links + ["-ldl", "-lpthread"]
+        return cmd + [shipped] + links + POSIX_LINK_LIBS
     stdlib = stdlib_dir(compiler)
     if stdlib:
         cmd += ["-L" + stdlib, "-Wl,-rpath," + stdlib]
-    return cmd + links + ["-ldl", "-lpthread"]
+    return cmd + links + POSIX_LINK_LIBS
 
 
 def shipped_stdlib(lib):
