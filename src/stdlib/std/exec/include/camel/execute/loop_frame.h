@@ -239,6 +239,38 @@ inline void settleLoopStateAfterHandover(
     frame.addLoopOwnedBase(state, static_cast<uint32_t>(loop.position));
 }
 
+/// A loop whose round hands its state over straight from the element a stream pulled adopted that
+/// element's value, not a base of its own: the element port owns the reference the plan returns
+/// after the round, and the loop's state base has to come from the handover. Take that base for the
+/// state a handover installs; a state the round replaces still has a row that returns its slot's
+/// copy after the handover, so take that copy's base as the round leaves it too, including a final
+/// handover that leaves no counted state. The handover's own give-back is the loop's base for the
+/// state it replaces.
+inline void ownStreamStateAtHandover(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    camel::core::rtdata::Object *oldState) {
+    if (!frame.holdsCounts() || !loop.iterates || loop.cursorSlot == UINT32_MAX ||
+        loop.join != camel::runtime::ExecLoop::Join::Loop || loop.stateComponents ||
+        loop.stateCount == 0 || loop.terminalRecord) {
+        return;
+    }
+    const size_t first = loop.stateCount + (loop.hasCond ? loop.stateCount : 0);
+    auto *state        = loopStateObject(frame, roundValueSlotOf(loop));
+    if (state != nullptr) {
+        const slot_t elementSlot = frame.get<slot_t>(loop.slots[first]);
+        auto *element =
+            (elementSlot == NullSlot || elementSlot == DeadSlot)
+                ? nullptr
+                : camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(elementSlot);
+        if (state == element && (oldState == nullptr || oldState != state)) {
+            camel::core::rtdata::retainTracedCount(state);
+        }
+    }
+    if (oldState != nullptr && oldState != state) {
+        camel::core::rtdata::retainTracedCount(oldState);
+    }
+}
+
 /// The loop has left its rounds. Its final state base stays registered: a reader after the loop
 /// is still using the loop's value, and a delivering loop's consumer is still pulling elements.
 /// The frame that ran the rounds gives the base back when it ends (or transfers it when the frame
@@ -882,6 +914,26 @@ struct EachRunWindow {
     }
 };
 
+/// The port a pulled stream element is written into owns the element: the producer's state keeps
+/// its own reference, and a round's element outlives the round that pulled it. Take the port's
+/// reference where the element arrives, so the slot the plan reads and returns has the base the
+/// plan counts; a store without it would leave the element held only by the producer and the
+/// plan's give-back at the port's last use would release a reference no holder took.
+CAMEL_ALWAYS_INLINE void ownPulledStreamElement(
+    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t port, slot_t value) {
+    if (!frame.holdsCounts() || value == NullSlot || value == DeadSlot) {
+        return;
+    }
+    const auto *type = frame.typeAt<camel::core::type::Type>(port);
+    if (type == nullptr || !camel::runtime::isCountedType(type)) {
+        return;
+    }
+    auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+    if (object != nullptr) {
+        camel::core::rtdata::retainTracedCount(object);
+    }
+}
+
 /// One pull of a space that is one stream: the element this round stands for, written into the port
 /// the round's body reads it from (`ExecLoop::bodyPortsOffset`), so a round pulls once and the
 /// condition and the body see one element. False when the consumption has no element left: that is
@@ -900,6 +952,7 @@ CAMEL_ALWAYS_INLINE bool pullEachElement(
             pending)) {
         return false;
     }
+    ownPulledStreamElement(frame, port, picked);
     frame.set(port, picked);
     return true;
 }
@@ -972,6 +1025,7 @@ CAMEL_ALWAYS_INLINE bool pullTupleRound(
                 pending)) {
             return false;
         }
+        ownPulledStreamElement(frame, port, value);
         frame.set(port, value);
     }
     return true;
@@ -1664,6 +1718,12 @@ inline bool loopTest(
         } else if (!tupleSpace) {
             // A space of several sequences pulled its components into the round's ports already
             // (`pullTupleRound`), so the round's element port is not written a second time.
+            if (loop.cursorSlot != UINT32_MAX) {
+                element = camel::core::rtdata::materializeCallResult(
+                    element,
+                    frame.typeAt<camel::core::type::Type>(loop.slots[first]));
+                detail::ownPulledStreamElement(frame, loop.slots[first], element);
+            }
             frame.set(loop.slots[first], element);
         }
         if (loop.indexPortSlot != 0) {
@@ -1974,6 +2034,11 @@ inline bool loopEnd(
     // back. This is after the filter's refusal: a refused round leaves the state, and its base,
     // alone.
     auto *oldState = detail::loopStateOnHandover(frame, loop);
+    const bool streamStateHandover =
+        loop.iterates && loop.cursorSlot != UINT32_MAX &&
+        loop.join == camel::runtime::ExecLoop::Join::Loop && !loop.stateComponents &&
+        loop.stateCount > 0 && !loop.terminalRecord &&
+        loop.bodyResultSlot == loop.slots[loop.stateCount + (loop.hasCond ? loop.stateCount : 0)];
     if (loop.terminalRecord) {
         // The body's result slot is already the state storage (`roundValueSlot`): the next round
         // reads its state from there. Nothing is collected -- a terminal record has no delivery
@@ -1997,6 +2062,9 @@ inline bool loopEnd(
         } else {
             takeLoopRound(detail::loopShapeOf(loop), host, frame.get<slot_t>(loop.bodyResultSlot));
         }
+    }
+    if (streamStateHandover) {
+        detail::ownStreamStateAtHandover(frame, loop, oldState);
     }
     detail::settleLoopStateAfterHandover(frame, loop, oldState);
     // A loop whose state is its components replaced the state the round was given: the component
