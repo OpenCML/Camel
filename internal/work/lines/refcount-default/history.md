@@ -197,3 +197,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **修**：`RuntimeGraphDraftSession::adoptProgramOf(program, graph, table)`（造载体→adoptProgram→立刻 `releaseCount()`）；split_reverse.cpp、definitions.cpp 两处改为调它；不按求导区分、不动 collectExternalValueRoots、四后端同一路径。本地 4 文件 +22/−15（未提交）→ vjp Count 361/5039→**62/556**（同 MarkSweep；rounds=300 exit 0）；MarkSweep+counts kind=9 leak 563→282（余 split_operator:160 inside≥1、不累积，不动）。
 - 三对照 ×N/4N（Count，N=30/4N=120）：只取不调 52/198→52/198 平；只调普通闭包 0/0 平；取+调 82/853→181/2339（~1 program、~16.5 versions/轮）→ 多出来自 `with_grad` 宏里 `split_transpose` 的 adoptProgram 载体，不来自取函数/调用/帧边界/计划行。**与 C-694 不并修**。
 - 安排：提交 4 文件 + host 读数（graph 三条 Count 3/3+556、27 Release/counts/ASan、`-Changed` NEW=0、guards/AST/traces、规则 29/30）；交回前补跑 C-694 的计划自检（借 graph-fuse 独立提交）记“平”。
+## 2026-12-25T05:12+08:00 D-1225-59（refcount-default）：C-700 改法：不造临时函数值；同类一次过完；不等自检
+- **不造“造函数值—adopt—releaseCount”**：`adoptProgram` 只用它取得可达图，真正要的是图与环境表两样。**加直接收 `(graph, table)` 的入口**，由它调 `collectReachableGraphs`；原收 Function 的转调它；`split_reverse.cpp:153`、`:258`、`definitions.cpp:620` 三处都不再造函数值（无临时的值就无谁该还，省一次分配）。`collectReachableGraphs` 若只认 Function，拆成同样两样。
+- **同类一次过完**：src 里其余 `Function::create` 逐处看去向：交调用者或进槽的不动；只在本函数当中间物用完就丢的同样没人还。先看 `autodiff/rules.cpp:32`/`:48`、`pullback.cpp:1087`/`:5540`、`transforms/vmap.cpp:720`/`:813`、`rewrite/module.cpp:1648`、`std/macro/eval.cpp:838`/`:1007`；结果写进卡（哪几处是、哪几处不是）；是的同卡修（“不造”或归还，不加标记）。
+- **不必等 C-694 计划自检**（站点已证与计划行无关）：三条 graph、27 条点名、`-Changed` 齐了即交。
+- **取+调用组修前 ~1 program、16.5 versions/轮；修后 N 与 4N 再报一次，应持平**；不平说明第二条还有一处。C-700 done 已改写。
