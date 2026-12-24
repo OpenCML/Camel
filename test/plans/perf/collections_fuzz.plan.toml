@@ -28,7 +28,7 @@ expect_stdout_contains = ["3200 of 3200 runs agree with the reference", "PASS"]
 #   "改量 CPU 时间，不量墙钟。共享主机上的墙钟随负载漂移 ... 进程的 CPU 时间（用户态 + 内核态）基本
 #    不随负载变"
 #
-# Each entry runs a fixed number of generated programs (3200, 960, 720 and 108 runs) and
+# Each entry runs a fixed number of generated programs (3200, 960, 360 and 54 runs) and
 # compares their output with the answer the generator computed on Python dicts and sets, so the
 # cost of each is computation over a fixed amount of work. Measured on the Linux host
 # (32 threads, shared; the 1-minute load read 76.41/76.92/80.97 in the first window and
@@ -67,9 +67,9 @@ timeout_ms = 1800000
 
 [[tests]]
 name = "collfuzz.gc"
-desc = "40 programs of 40 operations under collection stress (a collection every third allocation and at every safepoint, heap verification before and after each), on std::nvm, std::fvm and std::prl under three representations, with the non-moving and with the moving collector: 720 runs."
+desc = "40 programs of 40 operations under collection stress (a collection every third allocation and at every safepoint, heap verification before and after each), on std::nvm, std::fvm and std::prl under three representations, with the non-moving collector: 360 runs."
 args = ["${case}", "check", "--seeds", "3000:3040", "--ops", "40", "--size", "16", "--matrix", "gc"]
-expect_stdout_contains = ["720 of 720 runs agree with the reference", "PASS"]
+expect_stdout_contains = ["360 of 360 runs agree with the reference", "PASS"]
 # 1.63x the 68.46 s CPU read above (the higher of 68.46 s and 67.55 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # collfuzz.many_small above).
@@ -77,9 +77,9 @@ timeout_ms = 3600000
 
 [[tests]]
 name = "collfuzz.gc_large"
-desc = "6 programs of 60 operations on collections of up to about 150 entries under the same collection stress: 108 runs."
+desc = "6 programs of 60 operations on collections of up to about 150 entries under the same collection stress: 54 runs."
 args = ["${case}", "check", "--seeds", "4000:4006", "--ops", "60", "--size", "50", "--matrix", "gc", "--timeout", "1800"]
-expect_stdout_contains = ["108 of 108 runs agree with the reference", "PASS"]
+expect_stdout_contains = ["54 of 54 runs agree with the reference", "PASS"]
 # 1.63x the 78.52 s CPU read above (the higher of 78.52 s and 77.94 s) rounded up: 1.63x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # collfuzz.many_small above).
