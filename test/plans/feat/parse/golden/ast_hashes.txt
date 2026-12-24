@@ -783,6 +783,7 @@ ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
 a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
 42b7ffd75539de98 ok test/cases/bindings/python_rules.cml
 0036c156a9a6cdc5 ok test/cases/bindings/python_shapes.cml
+10c696666966a928 ok test/cases/bindings/python_stack.cml
 b22b814cdc623b15 ok test/cases/compile/broadcast_like_spreads_rank_zero.cml
 add7e5ac6dc4caaa ok test/cases/compile/closed_rank_rejects_rank_zero.cml
 2bd91a37d6cc93f0 ok test/cases/compile/each_callee_write.cml
@@ -3714,7 +3715,7 @@ e0b83ebff964287c ok test/cases/format/wrap_wide_rule.cml
 cd9073b70f05ba82 ok test/cases/format/tags/tag_below_doc_comment.cml
 ff5eebbe5a0f7b7e ok test/cases/gpu/nofallback/branch.cml
 c78720697017cc47 ok test/cases/gpu/nofallback/cpu_escape.cml
-46d27b6aba97f197 ok test/cases/gpu/nofallback/grad_dynamic.cml
+03528101411c4886 ok test/cases/gpu/nofallback/grad_dynamic.cml
 ffdba05bdd5121c7 ok test/cases/gpu/nofallback/grad_expand.cml
 167fae2b49737e30 ok test/cases/gpu/nofallback/grad_expand_plain.cml
 924a8d9106d94b6a ok test/cases/gpu/nofallback/host.cml
@@ -4383,6 +4384,7 @@ dcd35cafcfd7ff96 ok test/cases/modules/graph_pass/monomorphic.cml
 1464ca05391514d6 ok test/cases/modules/graph_pass/orderprobe.cml
 e4c4ce9f2ffbc5a1 ok test/cases/modules/graph_pass/over_function.cml
 e81c6f4703ab1178 ok test/cases/modules/graph_pass/params.cml
+732aa9aa6a3b0d52 ok test/cases/modules/graph_pass/pipeline_capture.cml
 ba0c567c6fa335dc ok test/cases/modules/graph_pass/probes.cml
 5eb083713973a9ee ok test/cases/modules/graph_pass/read_edit_read.cml
 5b26035ccf441ea2 ok test/cases/modules/graph_pass/region_target.cml

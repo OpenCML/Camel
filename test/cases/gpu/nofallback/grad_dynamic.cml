@@ -8,7 +8,7 @@
  * exists. That is the scope's own defect and not a missing pass, so `tiles::compile` refuses it
  * as an operator the device cannot run and says which one and where:
  *
- *   `#on(tiles::gpu(0))` scope 'step': operator 'autodiff:with_grad' cannot run on the device (needs a
+ *   `#on(tiles::gpu(0))` scope 'step<pure>': operator 'autodiff:with_grad' cannot run on the device (needs a
  *   function known at compile time).
  *
  * Red when: the refusal is missing (the program compiles and the scope runs a gradient the device

@@ -354,6 +354,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// The graph `applyFrom` was asked for, read and cleared by `apply`: the entry graph of this
     /// run, and nullptr when the run starts at the program's own entry.
     const camel::runtime::GCGraph *entryGraph_ = nullptr;
+    /// The function value `applyWithFunction` was asked for: the entry function of this run,
+    /// read by `apply` to bind the captures into its graph's closure nodes, and nullptr when the
+    /// run has only the program's root. The caller holds the value rooted for the run's length.
+    const Function *entryFunction_ = nullptr;
 
   public:
     /// are keyed by a graph address, and the space may hand that address to the next graph it
@@ -728,6 +732,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// `apply`, from `entry` instead of the program's entry graph (nullptr: the same as `apply`).
     const Function *applyFrom(
         const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
+        std::ostream &os) override;
+
+    /// Runs `function` -- the pipeline's value, whose graph is the program's root -- as the entry,
+    /// with the captures the value carries bound into the graph's closure nodes. This is the
+    /// entry run, so its answer sets the process exit code the way `apply` does.
+    const Function *applyWithFunction(
+        const camel::runtime::Program *program, const Function *function,
         std::ostream &os) override;
 
     /// Runs `graph` of `program` and hands back its value: the fast VM's entry for a caller that

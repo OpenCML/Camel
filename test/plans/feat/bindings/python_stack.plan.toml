@@ -1,0 +1,45 @@
+id = "feat.bindings.python_stack"
+order = 962
+tier = "fast"
+tags = ["feat", "bindings", "python", "stack", "limits"]
+desc = "A Camel recursion a Python host runs on a thread of a named stack (1024 KiB asked, 8192 KiB asked): the run stops with RuntimeDiag::MaxRecursionDepthExceeded and the process stays alive. The Python binding runs Camel on the calling thread, so the thread's native stack is the one the runtime reads; on Windows the stack the host gives for 1 MiB is 1984 KiB (the size of python.exe's main thread there), and the guard must keep room for the Windows SEH unwind of the frames it let through."
+
+# The Python binding runs the module on the thread that calls it (`src/bindings/python/module.cpp`),
+# so `threading.stack_size` sets the native stack the runtime reads. The two cases are the two
+# small stacks of a host: 1024 KiB asked (Python's main thread and its threads are 1984 KiB on the
+# Windows measured), and 8192 KiB asked (a `std::prl` worker has at least that under a host). The
+# recursion is the deepest the default limit allows (1000 open calls); on the small stack the
+# native stack guard stops it before the count, and on Windows the reserve
+# (`limits.cpp#stackReserve`) must leave room for the SEH dispatch to unwind the frames the guard
+# let through -- a 1984 KiB thread with the old 128 KiB reserve failed with 0xC00000FD. On the
+# 8 MiB stack the count stops it on Unix and the guard on Windows (the rule keeps part of the
+# stack back). Either stack must end the run with the diagnostic, not with the process.
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 180000
+
+[[tests]]
+name = "python_stack.one_mib"
+desc = "A Python thread asked for a 1 MiB stack runs `dive(1000000)`: the native stack guard stops it before the count, the diagnostic comes back, and the host survives. The guard reports the stack the host gave the thread (1024 KiB on Unix, 1984 KiB on Windows); the case pins the stop, not the size."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/bindings/python_stack.py"
+require_artifacts = ["<install>/python/_camel*"]
+args = ["${case}", "1024"]
+expect_exit = 0
+expect_stdout_contains = ["stack: 1024 KiB asked, ", " KiB reported; stopped at ", " open calls", "stopped: RuntimeDiag::MaxRecursionDepthExceeded: Maximum recursion depth (", " open calls: the native stack of the thread, ", ", is full) exceeded when evaluating graph 'python_stack::dive'.", "python stack: PASS"]
+expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]
+
+[[tests]]
+name = "python_stack.eight_mib"
+desc = "A Python thread asked for an 8 MiB stack (the stack of a `std::prl` worker under a host) runs `dive(1000000)`: the count limit or the native stack guard stops it, the diagnostic comes back, and the host survives."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/bindings/python_stack.py"
+require_artifacts = ["<install>/python/_camel*"]
+args = ["${case}", "8192"]
+expect_exit = 0
+expect_stdout_contains = ["stack: 8192 KiB asked, ", " open calls", "stopped: RuntimeDiag::MaxRecursionDepthExceeded: Maximum recursion depth (", "python stack: PASS"]
+expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]

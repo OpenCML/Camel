@@ -1,0 +1,16 @@
+import { is_function } from types
+
+// The pass returns a function of the type it was given, and that function captures the function
+// value the pipeline handed it. The next pass -- a scheduling pass, or a rewrite pass and then one
+// -- must receive that value with its capture, not only the closure of its graph.
+func main() sync {
+    println(42)
+    0
+}
+
+export func wrap::<F>(f: F) => F! when is_function::<F>() sync {
+    return func () => int sync {
+        println(1)
+        f()
+    }
+}

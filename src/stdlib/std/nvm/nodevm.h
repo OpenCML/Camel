@@ -299,6 +299,13 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         const camel::runtime::Program *program, const camel::runtime::GCGraph *entry,
         std::ostream &os) override;
 
+    /// Runs `function` -- the pipeline's value, whose graph is the program's root -- as the entry,
+    /// with the captures the value carries bound into the graph's closure nodes. This is the
+    /// entry run, so its answer sets the process exit code the way `apply` does.
+    const Function *applyWithFunction(
+        const camel::runtime::Program *program, const Function *function,
+        std::ostream &os) override;
+
     /// Runs `function`'s body with `arguments` for its ordinary parameters and `withArguments` for
     /// its `with` parameters, and returns its value. This is the entry point for calling a function
     /// *value*: what its body captured where it was written lives in the closure the value was made

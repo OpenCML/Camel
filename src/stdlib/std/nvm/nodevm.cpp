@@ -2474,8 +2474,9 @@ const Function *NodeVMSchedPass::applyFrom(
     return nullptr;
 }
 
-const Function *NodeVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    auto *graph = program->root();
+const Function *NodeVMSchedPass::applyWithFunction(
+    const camel::runtime::Program *program, const Function *function, std::ostream &os) {
+    auto *graph = function != nullptr ? function->graph() : program->root();
     (void)os;
     GUARD(graph != nullptr, "NodeVM requires a non-null runtime root graph.");
     if (camel::profile::enabled()) {
@@ -2484,9 +2485,37 @@ const Function *NodeVMSchedPass::apply(const camel::runtime::Program *program, s
     camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
     camel::execute::RunScope runScope(programs_, *context_, program);
     Frame *rootFrame = framePool_.acquire(graph->frameLayout());
-    slot_t result    = call(graph, rootFrame, program, true);
+    if (function != nullptr) {
+        // The body reads what it captured where it was written from the graph's closure nodes;
+        // only the holder of the function value knows those values, so they are filled here.
+        const auto closureNodes = graph->closureNodes();
+        if (!closureNodes.empty()) {
+            const ::Tuple *closure = function->tuple();
+            GUARD(
+                closure != nullptr,
+                std::format("NodeVM entry function '{}' has no closure tuple.", graph->name()));
+            GUARD(
+                closure->size() == closureNodes.size(),
+                std::format(
+                    "NodeVM entry function closure-arity mismatch for graph '{}': expected {}, "
+                    "got {}.",
+                    graph->name(),
+                    closureNodes.size(),
+                    closure->size()));
+            for (size_t i = 0; i < closureNodes.size(); ++i) {
+                const auto *port = graph->node(closureNodes[i]);
+                GUARD(port != nullptr, "NodeVM entry function closure port is null.");
+                rootFrame->set(port->dataIndex, closure->get<slot_t>(i));
+            }
+        }
+    }
+    slot_t result = call(graph, rootFrame, program, true);
     context_->captureProcessExitCode(graph, result);
     return nullptr;
+}
+
+const Function *NodeVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    return applyWithFunction(program, nullptr, os);
 }
 
 slot_t NodeVMSchedPass::callFunction(

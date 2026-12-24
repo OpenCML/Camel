@@ -4071,20 +4071,28 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         return name.rfind(kValueBindingPrefix, 0) == 0 ||
                name.rfind(kValueKeyBindingPrefix, 0) == 0;
     };
-    const auto isStreamResourceBinding = [](const std::string &name, const Type *bound) {
+    const auto isResourceBinding = [](const std::string &name, const Type *bound) {
         return name.rfind(kClauseBindingPrefix, 0) == 0 && bound != nullptr &&
-               bound->code() == TypeCode::Stream;
+               (bound->code() == TypeCode::Function || bound->code() == TypeCode::Stream);
     };
     std::string typeText, bindingsText;
     for (const auto &[name, bound] : bindings) {
         if (isDependentValueBinding(name)) {
             continue;
         }
-        if (isStreamResourceBinding(name, bound)) {
-            // The stream's element type is already an instance type argument; the hidden clause
-            // binding adds only the resource the call's stream names, in the clause's own text.
-            const auto *stream       = static_cast<const StreamType *>(bound);
-            const std::string clause = camel::core::sem::toString(stream->resources());
+        if (isResourceBinding(name, bound)) {
+            // A resource binding carries the type whose resources the call adopted (a callback or a
+            // stream). Its parameter/element type is already an instance type argument; the hidden
+            // binding adds only the resource the call's position names, in the clause's own text.
+            // Function and stream are one branch: both bind by the clause, while `bindingsText` and
+            // the instance key keep the whole bound type so instances differing only in resources
+            // stay distinct.
+            const std::string clause =
+                bound->code() == TypeCode::Stream
+                    ? camel::core::sem::toString(
+                          static_cast<const StreamType *>(bound)->resources())
+                    : camel::core::sem::toString(
+                          static_cast<const FunctionType *>(bound)->resources());
             if (!clause.empty()) {
                 typeText += (typeText.empty() ? "" : ", ") + clause;
             }
