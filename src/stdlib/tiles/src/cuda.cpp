@@ -59,24 +59,17 @@ std::string tensorDescription(DType dtype, const Shape &shape) {
     return description.str();
 }
 
-// Loop divisions report through the outer program's fault slot and node identity.
-// Allocation and the host-only shortcut must inspect owned bodies as well.
-bool programMayFault(const Program &program) {
-    return std::ranges::any_of(
-               program.launches,
-               [](const Launch &launch) {
-                   return launch.implementation == "empty_axis_mean_fault";
-               }) ||
-           std::ranges::any_of(program.nodes, [](const Node &node) {
-               // The node's may-fault term is the fact the compiler read at lowering
-               // (`core.operatorEffects`), so a conversion is answered by the pair of types it
-               // converts between and `take`/the class-label kernels by their declarations.
-               // `scalar_div`'s kernel reports a zero divisor of a float division through the
-               // fault slot although the operator's declaration does not call it a fault; that
-               // report is the kernel's own and is asked apart from the fact.
-               return node.mayFault || node.op == "scalar_div" ||
-                      (node.loop && programMayFault(node.loop->body));
-           });
+// Code generation is the one place that knows whether an emitted kernel writes the fault record;
+// allocation, the argument table and the host-only shortcut read that answer. Node effect facts
+// (`Node::mayFault`) and launch names are not a second source.
+bool programWritesFault(const Program &program) {
+    const auto &generated = program.generatedCuda();
+    if (!generated) {
+        // A raw source program has no generated kernel bodies to answer for it; allocate the
+        // record because the source may write it.
+        return true;
+    }
+    return generated->writesFault;
 }
 
 struct ValueDependencies {
@@ -441,7 +434,7 @@ class DeviceRun {
                 pointers[id] = p.nodes[id].resident->address;
             } else if (p.storage.slots[id] != SIZE_MAX)
                 pointers[id] = allocations[p.storage.slots[id]];
-        if (programMayFault(p)) {
+        if (programWritesFault(p)) {
             fault      = resources.allocate(sizeof(*clearFault), "kernel fault record");
             clearFault = static_cast<kernel::FaultRecord *>(
                 resources.allocateHost(sizeof(*clearFault), "kernel fault upload staging"));
@@ -977,7 +970,7 @@ std::vector<std::byte> execute(std::shared_ptr<const Program> snapshot) {
     const auto &p = *snapshot;
     validatePlan(p);
     (void)backend();
-    if (!programMayFault(p) &&
+    if (!programWritesFault(p) &&
         std::none_of(
             p.nodes.begin(),
             p.nodes.end(),
@@ -1068,7 +1061,7 @@ std::vector<std::shared_ptr<DeviceValue>> executeRegionResident(
     }
     // A checked fault must reach the scheduler at the operator even if the
     // caller drops its value. Other regions can hand ownership to consumers.
-    const bool observe = snapshot->outputs.empty() || programMayFault(*snapshot);
+    const bool observe = snapshot->outputs.empty() || programWritesFault(*snapshot);
     auto submitted =
         cuda_detail::submitWithGemmFactory(std::move(snapshot), defaultGemmFactory, preserveInputs);
     if (observe)

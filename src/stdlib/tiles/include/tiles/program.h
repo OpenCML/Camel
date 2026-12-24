@@ -63,9 +63,9 @@ struct Node {
     core::sem::PermissionMask permissions = core::sem::kNoPermissions;
     bool allowLibraryMatmul = false; // The graph permits a library accumulation order.
     // The node's fault fact (`core.operatorEffects`, its `mayFault` term), read at lowering: what
-    // running the operator this node was lowered from may do besides compute its value. A kernel
-    // that reports a fault the declaration does not state (`scalar_div`'s zero divisor) is a
-    // property of the kernel and is asked apart, not from this field.
+    // running the operator this node was lowered from may do besides compute its value. This is
+    // the graph's effect answer; whether the generated kernel writes the runtime's fault record
+    // is the code generation's answer and is not read from this field.
     bool mayFault = false;
     // The source value is demanded solely by extent queries, without an ordering edge.
     bool extentQueriesOnly = false;
@@ -110,6 +110,8 @@ struct CaptureStoragePlan {
 struct GeneratedCuda {
     std::string key;
     std::string source;
+    // Code generation's answer: some emitted kernel body writes the fault record.
+    bool writesFault = false;
 };
 struct Program {
     struct OperatorContract {

@@ -286,7 +286,7 @@ void printBlock(std::ostream &out, const KernelBody &kernel, const Block &block)
 // Summarize synchronization and fault reporting across lexical scopes.
 struct ControlKinds {
     bool returns = false, barriers = false;
-    bool faultPayload = false, multipleFaultSources = false;
+    bool faultPayload = false, multipleFaultSources = false, faultWrites = false;
     std::optional<uint32_t> faultSource;
 };
 void controlKinds(const Block &block, ControlKinds &kinds) {
@@ -308,16 +308,23 @@ void controlKinds(const Block &block, ControlKinds &kinds) {
                     controlKinds(s.inBounds, kinds);
                     controlKinds(s.otherwise, kinds);
                 } else if constexpr (std::is_same_v<T, ReportFault>) {
+                    kinds.faultWrites = true;
                     if (kinds.faultSource && *kinds.faultSource != s.source)
                         kinds.multipleFaultSources = true;
                     kinds.faultSource = s.source;
                     kinds.faultPayload |= !s.onWin.empty();
                     controlKinds(s.onWin, kinds);
-                }
+                } else if constexpr (std::is_same_v<T, StoreFaultIndex>)
+                    kinds.faultWrites = true;
             },
             statement);
 }
 } // namespace
+bool KernelBody::writesFault() const {
+    ControlKinds kinds;
+    controlKinds(statements, kinds);
+    return faultSlot.has_value() && kinds.faultWrites;
+}
 void validateBody(const KernelBody &body) {
     for (const auto &b : body.buffers) {
         require(physical(b.type), "invalid physical scalar type");

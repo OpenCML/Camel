@@ -94,6 +94,10 @@ struct KernelBody {
     std::vector<Buffer> buffers;
     Block statements;
     std::optional<size_t> faultSlot;
+    // Whether emitting this body writes the fault record at `faultSlot`: a `ReportFault` or the
+    // winning lane's `StoreFaultIndex`. A body may reserve a fault slot without writing it, so the
+    // slot's presence alone is not the answer the runtime needs.
+    bool writesFault() const;
 };
 // Checks lexical bindings, types, memory permissions and block-uniform barriers.
 // Memory bounds and producer/consumer races remain the physical planner's proof obligation.
