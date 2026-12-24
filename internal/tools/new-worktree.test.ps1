@@ -213,6 +213,15 @@ try {
     Check 'a dirty slot with an unmerged branch is busy, dirty and not merged' `
         (($row3.Count -eq 1) -and ($row3[0] -match '\bbusy\b') -and ($row3[0] -match 'dirty') -and ($row3[0] -match 'merged=no')) ($row3 -join ' / ')
     Check 'a branch with nothing beyond the integration line is reported merged' (($row2.Count -eq 1) -and ($row2[0] -match 'merged=yes')) ($row2 -join ' / ')
+    # The seat of the fast lane is detached and clean, like a free slot, and is not one.
+    Set-Content -LiteralPath (Join-Path $repo '.git/camel-fast-lane.json') -Encoding ascii -Value (@{ seat = $s1 } | ConvertTo-Json)
+    $seatList = Invoke-Script @('-Pool', $pool, '-FromCheckout', $repo, '-NoFetch')
+    $seatRow = @($seatList.Lines | Where-Object { $_ -match 'slot-1' })
+    Check 'the fast lane''s seat is listed as reserved, not free' (($seatRow.Count -eq 1) -and ($seatRow[0] -match 'reserved') -and ($seatRow[0] -match 'fast lane')) ($seatRow -join ' / ')
+    $headBefore = "$(& git -C $s1 rev-parse HEAD)"
+    $seatTake = Invoke-Script @('-Reuse', $s1, '-Branch', 'lane/in-the-seat', '-Base', 'origin/integration', '-FromCheckout', $repo, '-NoFetch')
+    Check 'taking the fast lane''s seat is refused and names it' (($seatTake.Exit -ne 0) -and ($seatTake.Text -match 'fast lane')) "exit $($seatTake.Exit): $($seatTake.Text)"
+    Check 'the refused take left the seat where it was' (("$(& git -C $s1 rev-parse HEAD)" -eq $headBefore) -and -not "$(& git -C $s1 branch --show-current)")
     Check 'the main checkout is not listed as a slot' (-not ($list.Lines | Where-Object { $_ -match [regex]::Escape($repo) }))
 } finally {
     if (-not $Keep) {
