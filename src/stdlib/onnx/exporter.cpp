@@ -2832,17 +2832,18 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
 // A loop that collects a value every round is a Loop with scan outputs (camel/runtime/loop.h):
 // the body gives one more value per collection slot each round, the Loop stacks them along a new
 // first axis, and that array is what the loop hands out. The state that an append-only array
-// starts as is *the same array* -- the compiler keeps it beside the collection because a driver
-// builds the collected values in one pass, and `Builder::collectLoopAppends` only makes a slot of
-// a state that starts empty and whose one use is the append -- so such a state is not carried at
-// all: the scan output is its final value. A state that is not the collection is carried as
-// usual. A loop whose rounds a condition decides (`while`, `for ... while`) collects the same
-// way: the number of values is a run-time quantity, which is what an ONNX scan output's first
-// dimension already is -- the spec leaves it a dimension with neither a value nor a name, so the
-// model states no length for it (see where `tripExtent` is cleared). What such a loop cannot do
-// is read the collection from the condition: the array a round is still appending to is not a
-// value the model has, so the condition is bound to nothing there and a read of it is refused
-// where that read is evaluated.
+// starts as is *the same array* -- a state that starts empty and whose one use is the append is
+// not carried at all: the scan output is its final value. A declared loop state is given a
+// collection slot by `Builder::collectLoopAppends`; an outer `var` the loop grows is not part of
+// the loop's value (`repetition.cn.md` 2.1), so the export recognises that shape from the graph
+// itself (see appendedArrayState) and makes the scan slot for it. A state that is not the
+// collection is carried as usual. A loop whose rounds a condition decides (`while`, `for ...
+// while`) collects the same way: the number of values is a run-time quantity, which is what an
+// ONNX scan output's first dimension already is -- the spec leaves it a dimension with neither a
+// value nor a name, so the model states no length for it (see where `tripExtent` is cleared). What
+// such a loop cannot do is read the collection from the condition: the array a round is still
+// appending to is not a value the model has, so the condition is bound to nothing there and a
+// read of it is refused where that read is evaluated.
 
 /// The nodes the body of a collecting loop gives its result from: the state values in state order
 /// and then one collected value per collection slot (camel/runtime/loop.h). Empty when the body's
@@ -2868,6 +2869,86 @@ loopBodyComponents(const GCGraph &g, const camel::runtime::LoopView &loop) {
         components[slot] = fill->values[k];
     }
     return components;
+}
+
+/// A value read through a gate that only waits is the value (the gate is where an append waits for
+/// the statements before it in the round).
+gc_node_ref_t throughGatesOf(const GCGraph &g, gc_node_ref_t ref) {
+    for (size_t budget = 64; budget > 0; --budget) {
+        const auto *face  = g.node(ref);
+        const auto inputs = g.normInputsOf(ref);
+        if (face == nullptr || g.view().kindOf(ref) != camel::graph::NodeKind::Gate ||
+            inputs.size() != 1) {
+            break;
+        }
+        ref = inputs.front();
+    }
+    return ref;
+}
+
+/// The append that grows a loop state from the empty array, read from the graph alone: the body's
+/// next value for the state is `append` of the state's own port and an element, the state starts
+/// as the empty array, and that append is the port's only use in the round. The last condition is
+/// what lets the state be the collection: a reader of the array while a round runs is not a value
+/// the model can state, so such a state is not this shape and its append stays refused.
+struct AppendedArrayState {
+    gc_node_ref_t element   = camel::runtime::kInvalidNodeRef;
+    type::Type *elementType = nullptr;
+};
+
+/// One scan slot the export makes for an outer `var` the loop grows by append (see
+/// appendedArrayState), and the state it is the final value of.
+struct SyntheticCollection {
+    size_t state            = 0;
+    gc_node_ref_t element   = camel::runtime::kInvalidNodeRef;
+    type::Type *elementType = nullptr;
+};
+
+std::optional<AppendedArrayState> appendedArrayState(
+    const GCGraph &g, const camel::runtime::LoopView &loop,
+    const std::vector<gc_node_ref_t> &components, const std::vector<Value> &init, size_t j) {
+    if (j >= components.size()) {
+        return std::nullopt;
+    }
+    const TensorFacts start = factsOf(init[j]);
+    if (!start.dtype || !start.shape || start.shape->size() != 1 ||
+        !(*start.shape)[0].has_value() || *(*start.shape)[0] != 0) {
+        return std::nullopt;
+    }
+    const gc_node_ref_t node = components[j];
+    if (node == camel::runtime::kInvalidNodeRef || g.node(node) == nullptr ||
+        g.view().kindOf(node) != camel::graph::NodeKind::Oper) {
+        return std::nullopt;
+    }
+    const auto *body = g.nodeBodyAs<camel::runtime::GCOperBody>(node);
+    if (body == nullptr ||
+        (body->oper != camel::core::oper::Append && body->oper != camel::core::oper::AppendOwned)) {
+        return std::nullopt;
+    }
+    const auto norm = g.normInputsOf(node);
+    const auto with = g.withInputsOf(node);
+    if (norm.size() != 1 || with.size() != 1) {
+        return std::nullopt;
+    }
+    const gc_node_ref_t port = loop.bodyStateParam(j);
+    if (throughGatesOf(g, norm.front()) != port) {
+        return std::nullopt;
+    }
+    // The append is the port's only use: another read would need the array as it stands that
+    // round, which a scan output does not carry.
+    if (g.uses().norm(port).size() + g.uses().with(port).size() != 1) {
+        return std::nullopt;
+    }
+    type::Type *element =
+        g.node(with.front()) != nullptr ? g.node(with.front())->dataType() : nullptr;
+    if (element == nullptr) {
+        return std::nullopt;
+    }
+    const TensorFacts elementFacts = tensor::tensorFactsOf(element);
+    if (!elementFacts.dtype || *elementFacts.dtype != *start.dtype) {
+        return std::nullopt;
+    }
+    return AppendedArrayState{with.front(), element};
 }
 
 /// Whether state `j` of a collecting loop is the array collection slot `c` collects into: the
@@ -2907,22 +2988,8 @@ bool stateIsTheCollection(
     if (norm.size() != 1 || with.size() != 1) {
         return false;
     }
-    // A value read through a gate that only waits is the value (the gate is where the append waits
-    // for the statements before it in the round).
-    const auto throughGates = [&](gc_node_ref_t ref) {
-        for (size_t budget = 64; budget > 0; --budget) {
-            const auto *face  = g.node(ref);
-            const auto inputs = g.normInputsOf(ref);
-            if (face == nullptr || g.view().kindOf(ref) != camel::graph::NodeKind::Gate ||
-                inputs.size() != 1) {
-                break;
-            }
-            ref = inputs.front();
-        }
-        return ref;
-    };
-    return throughGates(norm.front()) == loop.bodyStateParam(j) &&
-           throughGates(with.front()) == throughGates(components[loop.stateCount() + c]);
+    return throughGatesOf(g, norm.front()) == loop.bodyStateParam(j) &&
+           throughGatesOf(g, with.front()) == throughGatesOf(g, components[loop.stateCount() + c]);
 }
 
 /// The values a round of a loop gives the body's result: the state itself when the loop carries
@@ -3040,7 +3107,10 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     // The body's components, in the layout camel/runtime/loop.h states: the state values and then
     // one collected value per collection slot. A collecting loop's body gives them as one tuple,
     // and the export reads them one by one (below), because a state that is the collection is
-    // not carried and its `append` is not a value the model has.
+    // not carried and its `append` is not a value the model has. A loop that collects nothing
+    // still reads its components for a single state directly and for several states as their
+    // tuple FILL, so an outer var grown by append can be recognised from the graph (see
+    // appendedArrayState).
     std::vector<gc_node_ref_t> components;
     if (scans != 0) {
         components = loopBodyComponents(*g, loop);
@@ -3050,6 +3120,10 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
                 "the body of a loop that collects does not give its result as the tuple of the "
                 "state values and one value per collection slot");
         }
+    } else if (states == 1) {
+        components.push_back(loop.nextState());
+    } else if (states > 1) {
+        components = loopBodyComponents(*g, loop);
     }
     std::vector<Value> init(states);
     for (size_t j = 0; j < states; ++j) {
@@ -3066,6 +3140,24 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
             }
         }
     }
+    // An outer `var` the body grows by append is not a position of the loop's value, so the
+    // builder makes no collection slot for it: the export recognises that shape from the graph
+    // and gives it a scan slot of its own, after the loop's own collection slots. The scan's
+    // output is the state's value after the loop, exactly as for a declared collection.
+    std::vector<SyntheticCollection> synthetic;
+    if (!components.empty()) {
+        for (size_t j = 0; j < states; ++j) {
+            if (fromScan[j].has_value()) {
+                continue;
+            }
+            if (const auto appended = appendedArrayState(*g, loop, components, init, j)) {
+                synthetic.push_back(
+                    SyntheticCollection{j, appended->element, appended->elementType});
+                fromScan[j] = scans + synthetic.size() - 1;
+            }
+        }
+    }
+    const size_t collections = scans + synthetic.size();
     // A Loop carries tensors, scalars, and tuples or structs of them: what a recursion carries,
     // checked the same way (emitLoop checks the shapes of each round). Asked before the array that
     // is both a state and a collected value is read as one: a state the Loop cannot carry has
@@ -3305,7 +3397,7 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
         }
         round.ports.emplace(loop.roundPort(), iter);
         std::vector<Value> next;
-        if (scans == 0) {
+        if (collections == 0) {
             const Value result = eval(round, loop.nextState());
             next = loopNextState(result, states);
             if (next.empty()) {
@@ -3330,6 +3422,11 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
                     continue;
                 }
                 next.push_back(eval(round, components[states + c]));
+            }
+            // An outer var the graph grows by append contributes the element its append takes,
+            // not the array itself: the array is the scan output the Loop stacks from these.
+            for (const SyntheticCollection &collection : synthetic) {
+                next.push_back(eval(round, collection.element));
             }
         }
         // The condition the next round is checked with: the source's condition on the state this
@@ -3364,14 +3461,15 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
         });
     };
     std::vector<ScanColumn> scanColumns; // one entry per scan output, in the Loop's output order
-    std::vector<size_t> scanFirstColumn(scans, 0); // per slot: the first column it owns
-    std::vector<size_t> scanColumnCount(scans, 0); // per slot: how many columns it owns
-    std::vector<Value> scanStandIn(scans);         // per slot: the stand-in stating its split
-    for (size_t c = 0; c < scans; ++c) {
-        if (isSequenceSlot(c)) {
+    std::vector<size_t> scanFirstColumn(collections, 0); // per slot: the first column it owns
+    std::vector<size_t> scanColumnCount(collections, 0); // per slot: how many columns it owns
+    std::vector<Value> scanStandIn(collections);         // per slot: the stand-in stating its split
+    for (size_t c = 0; c < collections; ++c) {
+        if (c < scans && isSequenceSlot(c)) {
             continue;
         }
-        type::Type *element = loop.collectionElemType(c);
+        type::Type *element =
+            c < scans ? loop.collectionElemType(c) : synthetic[c - scans].elementType;
         if (element == nullptr) {
             unsupported(
                 act, std::format("collection slot {} of the loop has no element type", c + 1));
@@ -3420,12 +3518,27 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     // slot whose node is a carried state's append is read out of the sequence *after* the Loop --
     // `fields` is this function's own layout, not the Loop's output order, so the slot still gets a
     // field while the Loop itself does not write it.
+    const auto scanSlotValue = [&](size_t c) -> Value {
+        const size_t columns = scanColumnCount[c];
+        if (columns == 1 && !scanStandIn[c].isAggregate()) {
+            // The slot collects one tensor: its array is the scan output itself, no rebuilding.
+            return emission.scans[scanFirstColumn[c]];
+        }
+        // The slot collects a struct or a tuple: the slot's own columns are its fields, stacked
+        // along the rounds, and `rebuildValue` puts them back into a value of the loop's type --
+        // the same statement the state path uses for a carried struct's leaves.
+        std::vector<Value> columnValues;
+        for (size_t k = 0; k < columns; ++k) {
+            columnValues.push_back(emission.scans[scanFirstColumn[c] + k]);
+        }
+        size_t next = 0;
+        return rebuildValue(scanStandIn[c], columnValues, next);
+    };
     std::vector<Value> fields(states + scans);
     for (size_t j = 0; j < states; ++j) {
-        fields[j] = fromScan[j].has_value() ? emission.scans[scanFirstColumn[*fromScan[j]]]
-                                            : emission.states[*carriedAt[j]];
+        fields[j] =
+            fromScan[j].has_value() ? scanSlotValue(*fromScan[j]) : emission.states[*carriedAt[j]];
     }
-    size_t scanned = 0;
     for (size_t c = 0; c < scans; ++c) {
         if (isSequenceSlot(c)) {
             for (size_t j = 0; j < states; ++j) {
@@ -3436,21 +3549,7 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
             }
             continue;
         }
-        const size_t columns = scanColumnCount[c];
-        if (columns == 1 && !scanStandIn[c].isAggregate()) {
-            // The slot collects one tensor: its array is the scan output itself, no rebuilding.
-            fields[states + c] = emission.scans[scanned++];
-            continue;
-        }
-        // The slot collects a struct or a tuple: the slot's own columns are its fields, stacked
-        // along the rounds, and `rebuildValue` puts them back into a value of the loop's type --
-        // the same statement the state path uses for a carried struct's leaves.
-        std::vector<Value> columnValues;
-        for (size_t k = 0; k < columns; ++k) {
-            columnValues.push_back(emission.scans[scanned++]);
-        }
-        size_t next        = 0;
-        fields[states + c] = rebuildValue(scanStandIn[c], columnValues, next);
+        fields[states + c] = scanSlotValue(c);
     }
     if (!loop.valueIsTuple()) {
         return fields.front();
