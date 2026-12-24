@@ -41,8 +41,8 @@ done = "最小例被拒则记明哪处拦的并关卡；未被拒则按来源分
 
 [[card]]
 id = "C-1216-672"
-do = "C-557 后 modules.tiles gpu_scope.macro_of_a_function_the_run_chooses 期望 scope step、实际 step<<m: M> () => float pure>：instantiateGeneric 拼类型名时回调资源绑定落 bound->toString()；改成同流一支只写子句，实例键不变。"
-done = "该例四后端转绿；期望按规则 29 改为 scope 'step<pure>'；别处整函数类型实例名一并搜改；对 347 NEW=0。"
+do = "C-557 后 modules.tiles gpu_scope.macro_of_a_function_the_run_chooses 期望 scope step、实际 step<<m: M> () => float pure>：instantiateGeneric 拼类型名时回调资源绑定落 bound->toString()；改成同流一支只写子句，实例键不变。另 3 条 defun 红（effects.kept、widened_parameter.wrapped、nested_signature.lowered）同归。"
+done = "该例四后端转绿；期望按规则 29 改为 scope 'step<pure>'；别处整函数类型实例名一并搜改；defun 3 条同归；对 347 NEW=0。"
 
 [[card]]
 id = "C-1216-673"
@@ -51,8 +51,8 @@ done = "三例（fvm/nvm/inline 后接）不崩且结果对；修法=传函数�
 
 [[card]]
 id = "C-1216-674"
-do = "C-557 落尖后 6 条新红（autodiff 3、autodiff_library_reverse 1、graph_facts 1、graph_read_facts 1；逐行见卡表 C-674；另 1 条 gpu_scope 归 C-672）：逐条判实例名/诊断符合设计则按规则 29 改期望，不符则修码。"
-done = "6 条逐条归因写明（改期望或修码）；对 347 新红=0；规则 29 每条列原则依据；guards/AST/traces。"
+do = "C-557 落尖后 6 条新红（autodiff 3、autodiff_library_reverse 1、graph_facts 1、graph_read_facts 1）另加 7 条 graph/operator 红（graph_identity 2、operator_records 4、program_facts.known_targets；逐行见卡表 C-674；gpu_scope 归 C-672）：逐条判实例名/诊断符合设计则按规则 29 改期望，不符则修码。"
+done = "13 条逐条归因写明（改期望或修码）；对 347 新红=0；规则 29 每条列原则依据；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-675"
