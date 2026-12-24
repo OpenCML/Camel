@@ -30,8 +30,8 @@ done = "上述 4 条按各自 known_fail_ends_when 转绿、known_fail 摘除即
 
 [[card]]
 id = "C-1216-685"
-do = "被求导的流值 loop，两段各自交（D-1225-47）：①诊断——rewriteCall/反向 visit 遇流参数调用不得按常量跳过，流元素可带梯度且够得到被求导值时点名该调用；②流切向——T.. 切向=各位置切向数组，computeTangent/carriesGradient 加支，stream 回传原样，last/fold 规则入表；按轮收状态。不动 builder。"
-done = "①流参数调用不静默跳过、点名诊断；②loop_residual 三绿；双读法（->last 与 fold）逐位同手算；零轮 ->last 空序列故障；N/4N 分配成比例；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+do = "被求导的流值 loop，两段各自交（D-1225-47）：①诊断——rewriteCall/反向 visit 遇流参数调用不得按常量跳过，流元素可带梯度且够得到被求导值时点名该调用；②流切向——T.. 切向=各位置切向数组，computeTangent/carriesGradient 加支，stream 回传原样；EACH 恒等体（体直接交出元素）、fold 走 rewriteLoop 数组规则，不加规则/native/#vjp（D-1225-61）；按轮收状态。不动 builder。"
+done = "①流参数调用不静默跳过、点名诊断；②loop_residual 三绿；三读法（->last/fold/ending）0/1/3 轮逐位同手算；零轮 ->last 空序列故障（last_or 给默认）；N/4N 分配成比例；-Changed 对 349 表 NEW=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
 id = "C-1216-696"
