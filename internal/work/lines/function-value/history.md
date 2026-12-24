@@ -41,3 +41,6 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ### 2026-12-24T23:40 D-1224-162 一/二：C-566 续卡 C-651 开（不关 C-566）
 - ① rebindProgramFunctionValues 无表退 rootTable()→匿名函数图拿主程序表查错模块；先写用例（库返匿名函数、内层再套、按名调库私有函数且主程序同名、过变换再跑）；修：表沿持有关系下传、走不到报错无默认表（closureTableFor“不回退”同规则）。② 闭包漏直接调用目标应在 walkFunctionGraphs 补齐；vmap/jvp 同路；liftTranspose 只留闭包路；完成条件 program->graph(from) 0 命中未满足。派 nvm-residual（C-567 后）。
 ## 2026-12-25T00:22+08:00 关卡 C-1216-628（6556c96ae8）：1224-28b 落 6556c96ae8：when_overloads 未选转换修；Debug 断言回归归 C-648 另卡；读数 new=0
+
+### 2026-12-25T00:56 D-1225-10：C-672 来源更正为 C-557，派 rule-engine-b
+- 来源是 C-557（`9785a4d1fc`/`0ebd8c1b0d`，1224-28 落 6556c96ae8，00:21）不是 cab08799ff；350b pin `d9dcc65e` 在它之前，故没看见；已核 `9785a4d1fc`、`0ebd8c1b0d` 都不是 d9dcc65e 的祖先，d9dcc65e 上期望仍是 `scope 'step'`。step 收一个没写资源子句的回调→资源泛型模板，图名变实例名；实例名该带实参但带错了：instantiateGeneric 拼 typeText 时，流的绑定已只写资源子句，回调的绑定却落到 `bound->toString()`。改法：回调资源绑定走同一支只写子句、名字即 `step<pure>`，两支合一，凡资源变量都这么写；`bindingsText` 与实例的键保持原样（只在资源上不同的实例名仍分得开）；期望按规则 29 改 `scope 'step<pure>'`，并搜别处整函数类型实例名一起改。派 **rule-engine-b**（C-557 原车道，不排 C-651 后）；下趟晋级不等它，卡表已登记（`2026-12-25-promotion-reds-cards.tsv`）。

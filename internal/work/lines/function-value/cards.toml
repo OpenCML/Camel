@@ -48,5 +48,5 @@ done = "最小例被拒则记明哪处拦的并关卡；未被拒则按来源分
 
 [[card]]
 id = "C-1216-672"
-do = "C-566 reapply cab08799ff 后 modules.tiles gpu_scope.macro_of_a_function_the_run_chooses 期望 scope step、实际 scope step<<m: M> () => float pure>。核是期望跟闭包签名（规则 29 写依据）还是标签不该带签名（修实现）；只动这一处、不按名字特判。"
-done = "该例四后端转绿；期望或实现二选一并写明依据（规则 29）；对 347 NEW=0。"
+do = "C-557（9785a4d1fc）后 modules.tiles gpu_scope.macro_of_a_function_the_run_chooses 期望 scope step、实际 step<<m: M> () => float pure>：instantiateGeneric 拼类型名时回调的资源绑定落 bound->toString()；改成同流一支只写子句（step<pure>），bindingsText/实例键不变。"
+done = "该例四后端转绿；期望按规则 29 改为 scope 'step<pure>'；别处整函数类型实例名一并搜改；对 347 NEW=0。"
