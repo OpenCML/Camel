@@ -201,3 +201,5 @@ runtime.held_function_values	runtime.held_function_values.escaped_constant_keeps
 runtime.held_function_values	runtime.held_function_values.escaped_constant_keeps_program_count_mode	C-1216-570
 runtime.held_function_values	runtime.held_function_values.pool_constant_keeps_foreign_program_count_mode.nvm	C-1216-570
 runtime.held_function_values	runtime.held_function_values.pool_constant_keeps_foreign_program_mark_sweep.nvm	C-1216-570
+mm.graph_space	graph_space.pool_capture_cycle_count_mode	C-1216-578
+mm.graph_space	graph_space.pool_functions_in_array_count_mode	C-1216-578
