@@ -281,5 +281,3 @@ expect_exit = 0
 expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "24 24 10"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-
-

@@ -104,6 +104,3 @@ args = ["${case}", "${backend}"]
 backends = ["fvm", "nvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["3"]
-
-
-

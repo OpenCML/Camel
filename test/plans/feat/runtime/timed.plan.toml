@@ -25,5 +25,3 @@ args = ["${case}", "${backend}"]
 backends = ["fvm", "jit", "nvm", "prl"]
 expect_exit = 0
 expect_stdout_exact = "75025\ntrue\n0\n"
-
-

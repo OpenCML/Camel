@@ -153,6 +153,12 @@ check('a stopped line is timed from the first look that saw it short, and from a
     assert.equal(haltedLines(lines, full, none, ['lane/C-1216-48-x'], took.memo, later).halted.size, 0)
     assert.equal(haltedLines(lines, full, { open: [{ name: 'lane/C-1216-48-x', at: later - HOUR }], landed: new Map() }, [], took.memo, later).halted.size, 0)
 })
+check('a look keeps, for every line, the cards a lane could start on and none has', () => {
+    const none = { open: [], landed: new Map() }
+    const waiting = (all) => Object.fromEntries(Object.entries(haltedLines(all, rows.slice(0, 1), none, [], {}, HOUR).memo).map(([id, one]) => [id, one.waiting]))
+    assert.deepEqual(waiting(lines), { front: ['C-1216-4'], bugs: ['C-1216-50', 'C-1216-51'], lang: [] })
+    assert.deepEqual(waiting([{ ...bugs, pause: 'p' }]), { bugs: [] })
+})
 check('a gate that watches lets through what a gate that refuses stops, and a reason passes both', () => {
     const take = { agent: 'a', slot: 'dev', card: 'C-1216-60' }
     assert.equal(judgeBind({ mode: 'watch', lines }, rows, take).verdict, 'would-refuse')

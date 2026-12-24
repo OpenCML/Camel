@@ -358,4 +358,3 @@ expect_output_contains = ["12", "Cannot convert the string"]
 expect_output_not_contains = ["not reached"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
-
