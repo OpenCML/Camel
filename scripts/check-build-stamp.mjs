@@ -26,13 +26,15 @@
  * One more line is the negative control: a file the build does not read does not move the stamp, or
  * every document edit would recompile the two translation units that carry it into the binary.
  *
- * Everything happens under `os.tmpdir()` and is deleted; nothing here reads or writes the checkout,
- * so the check answers in about a second and can run on any machine, not only the build host.
+ * Everything happens under `os.tmpdir()` and is deleted; the check writes nothing in the checkout.
+ * It does read the checkout's CMake source lists for the test/cases sources the build compiles into
+ * the install, so a missing one is a red here as well.
  */
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { pinnedFootprint, sourceFingerprint } from './common.js'
+import { BASEDIR, isBuildInput, pinnedFootprint, sourceFingerprint } from './common.js'
+import { testCaseSourcesCompiledIntoInstall } from './lib/build-info-test-sources.mjs'
 import { parseOptions } from './lib/args.mjs'
 
 // This check takes no options: it writes its own small tree and states the properties there. A
@@ -61,7 +63,8 @@ const READ = {
     'conanfile.txt': '[requires]\n',
 }
 // Read by a person or a test, not by the build: `docs/`, `scripts/`, the markdown files and
-// test cases (`test/` except `test/passes`, which the build compiles) are outside `BUILD_INFO_ROOTS` on purpose
+// test cases outside the ones CMake compiles (`test/` except `test/passes` and the test/cases
+// sources CMake builds into the install) are outside `BUILD_INFO_ROOTS` on purpose
 // (`scripts/common.js` says why), and a stamp that moved
 // on them would recompile the stamp units for a comment.
 const UNREAD = {
@@ -151,6 +154,42 @@ try {
     check('a different configuration stamps differently', otherConfig !== stamped, `both are ${stamped}`)
 } finally {
     fs.rmSync(root, { recursive: true, force: true })
+}
+
+// --- test/cases sources the build compiles into the install ----------------------------------
+// The list comes from CMake's source lists, not from a second hand-written directory. A source a
+// check executable is built from is part of the install, so its bytes must move the fingerprint;
+// a test case the build does not compile stays out.
+const installRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-stamp-install-'))
+try {
+    const fakeCmake = path.join(installRoot, 'src', 'stdlib', 'fake', 'CMakeLists.txt')
+    const compiledSource = 'test/cases/modules/fake/check.cpp'
+    const otherCase = 'test/cases/modules/other/other.cml'
+    fs.mkdirSync(path.dirname(fakeCmake), { recursive: true })
+    fs.mkdirSync(path.join(installRoot, 'test', 'cases', 'modules', 'fake'), { recursive: true })
+    fs.mkdirSync(path.join(installRoot, 'test', 'cases', 'modules', 'other'), { recursive: true })
+    fs.writeFileSync(fakeCmake, 'add_library(fake-check OBJECT ../../../test/cases/modules/fake/check.cpp)\n')
+    fs.writeFileSync(path.join(installRoot, compiledSource), 'int check() { return 0; }\n')
+    fs.writeFileSync(path.join(installRoot, otherCase), 'func main() => int { return 0 }\n')
+
+    const sources = testCaseSourcesCompiledIntoInstall(installRoot)
+    const fp = sourceFingerprint(installRoot)
+    check('CMake source lists name the test/cases source compiled into the install',
+        sources.length === 1 && sources[0] === compiledSource, `got ${JSON.stringify(sources)}`)
+    check('every test/cases source compiled into the install is in the fingerprint',
+        sources.length > 0 && sources.every((one) => fp.fileHashes[one] !== undefined),
+        `${JSON.stringify(sources)} vs ${Object.keys(fp.fileHashes).join(', ')}`)
+    check('every compiled test/cases source is a build input',
+        sources.length > 0 && sources.every((one) => isBuildInput(one, installRoot)),
+        JSON.stringify(sources))
+    check('a test case CMake does not compile stays out of the fingerprint',
+        fp.fileHashes[otherCase] === undefined && !isBuildInput(otherCase, installRoot), otherCase)
+    const checkoutSources = testCaseSourcesCompiledIntoInstall(BASEDIR)
+    check('the checkout CMake test sources are all build inputs',
+        checkoutSources.length > 0 && checkoutSources.every((one) => isBuildInput(one, BASEDIR)),
+        JSON.stringify(checkoutSources))
+} finally {
+    fs.rmSync(installRoot, { recursive: true, force: true })
 }
 
 if (problems.length > 0) {

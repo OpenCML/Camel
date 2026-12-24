@@ -50,11 +50,12 @@
  * (`test/tools/provenance.mjs: staleAllowedMark`). A reading produced past the guard has to say so
  * where it is read, or turning the guard off is the same as it not being there.
  *
- * Why content and not `HEAD`: a commit that only touches `docs/`, `test/` or `scripts/` changes the
- * commit but not one byte the build reads, so refusing there would cry wolf. The fingerprint covers
- * exactly the paths `common.js: BUILD_INFO_ROOTS` lists (C++ sources and headers, modules, tools,
- * third_party, stdlib, CMake glue, conanfile); see the comment there for why each is in and what is
- * out (docs/test/scripts are inputs to nothing that lands in the install).
+ * Why content and not `HEAD`: a commit that only touches `docs/`, an uncompiled test case or
+ * `scripts/` changes the commit but not one byte the build reads, so refusing there would cry wolf.
+ * The fingerprint covers exactly the paths `common.js: BUILD_INFO_ROOTS` lists (C++ sources and
+ * headers, modules, tools, third_party, stdlib, CMake glue, conanfile, and the directories holding
+ * the test/cases sources CMake compiles into the installed check executables); see the comment
+ * there for why each is in and what is out (the rest of test is read at plan time).
  */
 import fs from 'fs'
 import path from 'path'
