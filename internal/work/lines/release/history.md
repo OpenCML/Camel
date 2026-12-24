@@ -66,3 +66,6 @@
 - `41a217b9d8` = `Merge the batch built at 5bd13fa1e1e3: lane/C-1216-674-function-value-refusals`；C-674（`22c264f71e`）已入尖并关（--commit 41a217b9d8）：13 target 13/13；plan 618/580/37/1；graph_facts rerun 15/15；compile/rulesets 95/0；smoke 30/0；guards/traces 绿；规则 29 两处 graph_facts 期望更新（依据同 rewrite_inline）；规则 30 三处。`internal/reports/2026-12-25-promotion-reds-cards.tsv` 删 C-674 13 行（余 C-682×2、C-685×1）。
 - `8aef037b72` = `Merge fsh-dev into integration`（父 0917afec + `1d116db063`）：**install 锁修复（1d116db063）与 `-CancelRun`（782d49d43a）均已在尖**（已核 merge-base rc=0）。seat-2 仍补 host-slots self-test（12 项；有红发 DM）。
 - 350：只等 C-698；C-674 已赶上（可一起进 350 基线）。
+## 2026-12-25T04:34+08:00 1224-38 落点（cf5cd5e1ea）：C-666 关
+- `cf5cd5e1ea` = parents `6a52d8d25b` + `e3b665b137`（`Merge lane/C-1216-666-conv2d-shaped into integration`）；`build (1 merge(s)) exit 0 in 53.7 s`、regen 38.3 s、guards 0 above（internal 297/300 files、82616/85000 lines）、moved-entries 9027→9027；无到达重合并（新 host-slots 生效，retain 未再等锁；整批 3 min 出头）。C-666 关（--commit cf5cd5e1ea）：两目标转绿、known_fail 摘除；组合 149/149；both_legs 4/4；-Changed NEW=0（仅 C-698 漂移）；rulesets 95/0；smoke 30/0；AST 0 stale；guards/traces/doc-links 0；规则 29 三处；规则 30 一处。
+- 1224-39 待 C-698（`lane/C-1216-698-kind-name`）交回即起（小批单枝）；**350 只等 C-698 落点**（C-666 已落）。
