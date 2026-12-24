@@ -67,8 +67,3 @@ done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30
 id = "C-1216-702"
 do = "C-639 红因在读者：jgir 用 walk::runGraphs（06bba0bfa9 后），forEachRunTarget 不跟闭包捕获的函数值→with_grad(loss) 在 step 体内时 forward 等图掉出 GIR/writeCallTargets。修 (A)：runGraphs 递归跟 live 节点持有函数值的闭包；不退回 reachableGraphs。"
 done = "与 collectReachableGraphs 共用同一段“值里有哪些函数值”（元组/数组/闭包套闭包）；没人用的内层声明仍不出现（06bba0bfa9 用例不红）；host_mirror 转绿、fork/write 0 不动；只加确实被活节点拿着的图（规则 29 写谁拿着）；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
-id = "C-1216-706"
-do = "C-692 新红 registry.verify_ops（实际 870、期望 869；C-609 写死、C-666 e3b 新算子后过期）：改 expect_stdout_matches 非零 `[1-9][0-9]*`、后两句 0 照留；同一笔过 C-609 新写断言：写死“仓里现有多少”（算子/文件/声明/用例数）改非零，程序自算值保持精确。"
-done = "registry.verify_ops 及 C-609 新写断言中写死存量数的改非零（非放宽，对不上条数仍 0）；程序自算值保持精确；-Changed 对 349 表 NEW=0；guards/AST/traces；规则 29 逐条列。"
