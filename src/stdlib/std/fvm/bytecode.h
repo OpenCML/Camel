@@ -305,6 +305,10 @@ struct BytecodeHeader {                  // 16 bytes
     /// (camel/execute/call_result.h). The plan decided it when the call was compiled; the
     /// interpreter and the JIT driver read this flag and do not ask the type or the readers again.
     static constexpr uint8_t kDropsResult = 1u << 1;
+    /// FORK's shared-mark flag: the plan's table for the offered chain has at least one value the
+    /// chain receives from an earlier chain, so the host must mark those values before offering
+    /// it. Clear when the table is empty and the host can skip the plan lookup altogether.
+    static constexpr uint8_t kForkShares = 1u << 0;
     /// LTST's filter flag: the test runs only the loop's `if` filter (`loopFilter`) and jumps when
     /// the filter refuses the round. It does not run the while condition or pull an element: the
     /// unmarked LTST at the head of the round already did.

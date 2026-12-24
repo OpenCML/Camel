@@ -454,6 +454,13 @@ static bytecode_vec_t compileRuntimeGraph(
             // offered chain reads and can mark them before it is taken (the plan's chain indexes
             // run over all regions; this one is the offered chain's).
             bytecodes[index].result = static_cast<data_idx_t>(mark.column + 1);
+            // The plan's table for this chain: when it has no shared value to mark, the host can
+            // skip the plan lookup and the walk that would do nothing
+            // (BytecodeHeader::kForkShares).
+            if (mark.column < plan.forkSharedMarks.size() &&
+                !plan.forkSharedMarks[mark.column].empty()) {
+                bytecodes[index].flags |= BytecodeHeader::kForkShares;
+            }
             if (joinInstructions.find(mark.column) != joinInstructions.end()) {
                 bytecodes[index].fastop[0] = as_index(entryPc);
             } else {
