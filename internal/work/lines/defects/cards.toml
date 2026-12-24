@@ -4,19 +4,9 @@ do = "编译期泄漏 76 处（GlobalsBuiltinModule/createCompileGraph，76 allo
 done = "76 处清零或逐处归因并明确豁免；默认 LSan 下 ASan 组不再因编译期泄漏判 FAIL；changed 对当时红表 new=0；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-597"
-do = "标准库 53 单位只有 std、hash 写得进缓存；36 个写拒 bodies' signatures…、5 个写拒 object constant…、graph enum、7 个 rules 读拒、probe_batch import 错——按设计页“标准库与 prelude 是普通单位”都属格式缺口。先查 36 个，probe_batch 单看是否坏例；收益小，排 defects 线后。"
-done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的修，probe_batch 定是否坏例；changed new=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-617"
 do = "按 D-1224-133 二（A）：defunctionalize 第(1)步只从根图沿调用与函数值引用可走到的图收集函数值与变体；Program::reachableFrom 会跟 ruleGraphs，不能直接用——给同一遍历加是否跟随规则引用的参数；走不到的图若直引签名会改写的函数也收进（到不动点）；:820/:1031/:1395/:1584 逐处说明；不改 jvp 忽略 PICK 臂。"
 done = "C-509 目标与 346 新红转绿；真捕获 float 的闭包流进 use 的核对（jvp 报无切向量则另开卡）；[NEW]=0；guards/AST/traces；规则29 单列。"
-
-[[card]]
-id = "C-1216-648"
-do = "Debug stdlib 编译断言失败（42784 起；e670 绿）：gct/node.h(845) Node::check(NodeKind) kind_==expected，栈 walkConditionOf←walkLink←checkPreludeDeclarations；47 stdlib 不编译。找引入提交并修；验收 Debug 全 stdlib 过、counts 可跑。"
-done = "根因+修；Debug 全 stdlib 编译过；27 counts 可跑；点名读数；guards/AST/traces；规则 30。"
 
 [[card]]
 id = "C-1216-652"

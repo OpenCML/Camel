@@ -67,3 +67,5 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-25T00:57+08:00 关卡 C-1216-663（82ab8f72f1）：快车道落 82ab8f72f1（5f0641838c）：cpu_ms*4<=child_ms（原 *10）；规则 29 旧/新/依据在交回；waiting 例点名 PASS、busy 例为 345 既有环境红；guards/AST 0
 
 ## 2026-12-25T01:03+08:00 关卡 C-1216-650（1949e243cd）：快车道落 1949e243cd；主仓实跑（干净 develop 177ab30b5a2e，dry-run/--no-host）：commitGraph ok 3695ms；packs 81→MIDX ok 274ms；forEachRef 353→345ms（独立量 532→449ms，1764 refs）；无 gc/repack/prune，主仓干净
+
+## 2026-12-25T01:16+08:00 关卡 C-1216-659（422dcda0d2）：1224-29 落 422dcda0d2：lane/C-1216-659-build-info-test-sources @07627a03be 把编进 install 的 test/cases 源纳入 BUILD_INFO_ROOTS 指纹；test-only 改动触发重建、其余 test 不纳；自测过
