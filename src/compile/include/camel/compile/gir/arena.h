@@ -5,6 +5,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/mm/alloc/allocator.h"
+#include "camel/core/rtdata/base.h"
 #include "camel/utils/log.h"
 
 #include <algorithm>
@@ -77,6 +78,46 @@ class GraphArena {
         return obj;
     }
 
+    /// Runs `object`'s destructor when this arena dies. Objects an arena hands out through its
+    /// allocator are reclaimed with the block as a whole, so a destructor of theirs runs only if
+    /// the arena was told about it. Any object with a member that owns something (a shared_ptr,
+    /// a vector) is one: freeing its bytes without destroying it leaves what it owned alive.
+    template <typename T> void trackDestructor(T *object) {
+        GUARD(object != nullptr, "Tracked destructor contains null pointer.");
+        frozenTrackedDtors_.push_back(
+            TrackedDtor{
+                .destroy   = &destroyTracked<T>,
+                .ptr       = static_cast<void *>(object),
+                .debugType = typeid(T).name(),
+            });
+    }
+
+    /// Runs `object`'s finalizer and then its destructor when this arena dies. A value that owns a
+    /// block outside the arena registers itself through `noteFinalizable`; the block outlives the
+    /// storage that handed the value out unless the storage runs the finalizer before reclaiming
+    /// the value. Registering the same value again (a growing array notes every new block) keeps
+    /// the one entry: the finalizer runs once, as `finalizeOnce` promises.
+    void trackFinalizable(camel::core::rtdata::Object *object) {
+        GUARD(object != nullptr, "Tracked finalizer contains null pointer.");
+        for (const auto &dtor : frozenTrackedDtors_) {
+            if (dtor.ptr == static_cast<void *>(object)) {
+                return;
+            }
+        }
+        frozenTrackedDtors_.push_back(
+            TrackedDtor{
+                .destroy   = &finalizeAndDestroy,
+                .ptr       = static_cast<void *>(object),
+                .debugType = typeid(*object).name(),
+            });
+    }
+
+    /// The arena whose allocator `allocator` is, or null when it is nobody's.
+    static GraphArena *arenaOf(camel::core::mm::IAllocator &allocator) {
+        auto *region = dynamic_cast<RegionAllocator *>(&allocator);
+        return region != nullptr ? region->arena_ : nullptr;
+    }
+
     void releaseDraftRegion() { releaseRegion(Region::Draft, false); }
     void reserveFrozenBytes(size_t expectedBytes) {
         if (availableInRegion(Region::Frozen) >= expectedBytes) {
@@ -111,8 +152,14 @@ class GraphArena {
         // The arena owns the compile-time values it hands out for its whole life: static storage,
         // not a value region.
         bool isStaticValueStorage() const noexcept override { return true; }
+        // The arena outlives every value it hands out, so it is the one that runs their
+        // finalizers: a block a value took outside the arena is released only here.
+        void noteFinalizable(void *payload) override {
+            arena_->trackFinalizable(static_cast<camel::core::rtdata::Object *>(payload));
+        }
 
       private:
+        friend class GraphArena;
         GraphArena *arena_;
         Region region_;
     };
@@ -232,6 +279,13 @@ class GraphArena {
     template <typename T> static void destroyTracked(void *ptr) {
         if (ptr != nullptr) {
             static_cast<T *>(ptr)->~T();
+        }
+    }
+    static void finalizeAndDestroy(void *ptr) noexcept {
+        if (ptr != nullptr) {
+            auto *object = static_cast<camel::core::rtdata::Object *>(ptr);
+            object->finalizeOnce();
+            object->~Object();
         }
     }
     static void runTrackedDestructors(std::vector<TrackedDtor> &dtors) {
