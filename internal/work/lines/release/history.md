@@ -92,3 +92,7 @@
 ## 2026-12-25T04:52+08:00 1224-40 落点（5c5429ad13）：C-698 关；350 起
 - `5c5429ad13` = parents `60bb005ebc` + `44b4edb737`（`Merge the batch built at 44b4edb73769: lane/C-1216-698-kind-name`）；`8005e24492` 是尖祖先（已核）；基 `78213ed4237d`；1 of 2 files reach build（builder_generics.cpp）；regen 52.7 s；guards 0 above；moved-entries 9027→9027；到达重合并后推成。
 - C-698 关（--commit 5c5429ad13）：clause-only kind 名保留、传 argNames 使 `uses [item, graph::graph]`；node_kinds_match_the_graph green（`042703_45988_pq8z`）；`-Changed` `043358_18168_xrtq` NEW=0（18 红全在 348 表）；规则 29 三处带依据（5.2、graph-model 2.2）；规则 30 一处。**350 现在起**（seat-1：最新尖、`--publish --jobs 16`、基线 349 表）；1224-41 C-548、1224-42 C-609 在后。
+## 2026-12-25T05:22+08:00 C-690 交回（排 1224-43）：greedy profile 夹具旧写法
+- `lane/C-1216-690-greedy-fusion`@`b6430b66f8`（base eba3e57748；1 文件 +1/−1 仅 `test/cases/opt/writings/greedy_fuse.cml.in:49`，无产品代码）；根因夹具旧 `edit d = p` → parser 只读 `edit d from s`（parser_expr.cpp:87-96、2027-2057）；非 profile 特有（Release 同错），该条 tier=slow 故 Release fast 不跑。修=改夹具为 `edit d from p`。
+- 读数：profile 点名 `042658_656_kxeq` 1/1 PASS（同 binary ffd49b480a5e）；`-Changed`（base eba3）8/8 NEW=0（`043339_13888_kmba`，未选到 modules.graph）；rulesets+smoke `044146_50048_x90z` 125/125；guards 0/traces 0/doc-links 0；规则 29 无期望改动（only `.cml.in` fixture；old_edit_spelling.cml 否定例保留）、规则 30 未动。
+- 排 **1224-43**（C-609 之后，测试小批）；lane-exec-unify 接 C-691。

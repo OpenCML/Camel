@@ -36,12 +36,12 @@ done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 n
 [[card]]
 id = "C-1216-638"
 do = "nofallback.loop_is_a_segment：期望 1 region、无 control_edge，实际 regions:[]、excluded 含 node 8 unsupported_loop_form、node 12 unsupported_operator；loop 未成 segment。查是 segment 功能缺口还是期望过期。"
-done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
+done = "shareHostCaptureReads 生效（触发成功）；红因在读者（runGraphs 不进闭包捕获的函数值）→C-702；C-702 落后该例绿（host_mirror 1、fork/write 0）即关；-Changed NEW=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-639"
 do = "private_pullback_host_observation：host_mirror.py:28 captures=[] 期望 1；GIR 无 download_block→BIND 的 context 边；私有 pullback host mirror 未产生。查 lowering 回归还是期望过期。"
-done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
+done = "shareHostCaptureReads 生效（触发成功）；红因在读者（runGraphs 不进闭包捕获的函数值）→C-702；C-702 落后该例绿（host_mirror 1、fork/write 0）即关；-Changed NEW=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-637"
@@ -68,3 +68,7 @@ id = "C-1216-679"
 do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各成一段（今天体内节点全 inside_loop 被排除、没做；含 last_arr 无 lowering 的 C-643/C-649 族）。C-638 例改计次 loop 形后这条仍缺。"
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
+[[card]]
+id = "C-1216-702"
+do = "C-639 红因在读者：jgir 用 walk::runGraphs（06bba0bfa9 后），forEachRunTarget 不跟闭包捕获的函数值→with_grad(loss) 在 step 体内时 forward 等图掉出 GIR/writeCallTargets。修 (A)：runGraphs 递归跟 live 节点持有函数值的闭包；不退回 reachableGraphs。"
+done = "runGraphs 跟闭包捕获后 host_mirror 转绿（1 条 download_block→BIND）、host_mirror_fork/write 0 不动；GIR/stats/graphviz/writeCallTargets 输出变化逐条归因（规则 29）；-Changed NEW=0；guards/AST/traces；规则 30。"
