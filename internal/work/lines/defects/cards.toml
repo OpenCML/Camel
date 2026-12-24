@@ -24,11 +24,6 @@ do = "编译期泄漏 76 处（GlobalsBuiltinModule/createCompileGraph，76 allo
 done = "76 处清零或逐处归因并明确豁免；默认 LSan 下 ASan 组不再因编译期泄漏判 FAIL；changed 对当时红表 new=0；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-595"
-do = "快层九千用例每条重编 prelude 与库（run-tests.mjs:4667 空缓存目录；安装不预生成）：安装用新编译器把标准库各单位缓存写源旁、随留存/取回走；--cache-dir 定写入与先查，未中读源旁只读；键照核不符重编；冷缓存用例走 --no-cache，不改期望。--time-phases 冷热 CPU、hit/miss、读不回原因、逐条耗时改前后（343=7017s）。"
-done = "安装后空程序各单位全命中；开/不开缓存输出一致；changed 当时红表 new=0；快层逐条耗时改前/改后各一份（343=7017s）；读不回单位逐个写原因；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-596"
 do = "快层 7017 s 花在哪：从 343 耗时表按计划组取慢例约 30 条（modules 2475 s、compile 1046、consistency 807、opt 678、transforms 626 先），每条报墙钟、CPU、各阶段 CPU、起几个进程；先分清等 CPU、起进程、编译、执行，再谈改法（用计数与 CPU，不在构建机比墙钟）。"
 done = "30 条逐条读数表 + 归因（等 CPU/起进程/编译/执行各占多少）；写下一步改法或写明不改；读数落 history。"
