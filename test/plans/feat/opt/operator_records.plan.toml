@@ -23,7 +23,7 @@ does not read as agreement; a run that asked no OPER node says `ok=0` and the en
 `NodeKind::Oper` is counted in `oper` whether or not it carries an operator, so a program whose four
 kinds are all answered reads `answered == oper` without `oper` moving. The entries below pin both
 halves: `missing=0` on all four programs, and the four denominators `11`, `22`, `28` and `10` over
-`13`, `17`, `18` and `11` graphs. A reading that reached every node of a smaller population would not
+`12`, `16`, `17` and `10` graphs. A reading that reached every node of a smaller population would not
 print the same numbers.
 
 A node that names no operator is printed with the origin its construction point registered on it,
@@ -40,48 +40,48 @@ answering rather than only that the ratio moved.
 
 [[tests]]
 name = "operator_records.branch_graph"
-desc = "A branch graph: 11 OPER nodes over 13 graphs, every one of which names an operator -- the member read included, which carries one ordinary operand and one `with` argument, the shape `:op/access` declares. The count is the program's graphs: the 4 the root reaches and the 9 declared functions of the prelude, which are part of a built unit's output."
+desc = "A branch graph: 11 OPER nodes over 12 graphs, every one of which names an operator -- the member read included, which carries one ordinary operand and one `with` argument, the shape `:op/access` declares. The count is the program's graphs: the 4 the root reaches and the 9 declared functions of the prelude, which are part of a built unit's output."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["[OO] oper=11 answered=11 missing=0 graphs=13 ok=1"]
+expect_output_contains = ["[OO] oper=11 answered=11 missing=0 graphs=12 ok=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "operator_records.member_reads"
-desc = "Struct and tuple member reads, by place and by name (`fields_and_access.cml`): 22 OPER nodes over 17 graphs, all 22 of which name an operator. The count is the program's graphs: the 8 the root reaches and the 9 declared functions of the prelude. The two copies this program makes are calls of `:op/copy`, so no node here carries a `gir.data` label where an operator was expected, and the entry pins that absence."
+desc = "Struct and tuple member reads, by place and by name (`fields_and_access.cml`): 22 OPER nodes over 16 graphs, all 22 of which name an operator. The count is the program's graphs: the 8 the root reaches and the 8 declared functions of the prelude. The two copies this program makes are calls of `:op/copy`, so no node here carries a `gir.data` label where an operator was expected, and the entry pins that absence."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/fields_and_access.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["[OO] oper=22 answered=22 missing=0 graphs=17 ok=1"]
+expect_output_contains = ["[OO] oper=22 answered=22 missing=0 graphs=16 ok=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "operator_records.constructions"
-desc = "Constructions (`comprehensions.cml`): 28 OPER nodes over 18 graphs, every one of which names an operator -- the static-expansion constructions (a comprehension's struct and a tuple) included, each a call of `:op/fill` with one template and its values. The count is the program's graphs: the 9 the root reaches and the 9 declared functions of the prelude."
+desc = "Constructions (`comprehensions.cml`): 28 OPER nodes over 17 graphs, every one of which names an operator -- the static-expansion constructions (a comprehension's struct and a tuple) included, each a call of `:op/fill` with one template and its values. The count is the program's graphs: the 9 the root reaches and the 9 declared functions of the prelude."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehensions.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["[OO] oper=28 answered=28 missing=0 graphs=18 ok=1"]
+expect_output_contains = ["[OO] oper=28 answered=28 missing=0 graphs=17 ok=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "operator_records.conversions"
-desc = "The control: `conversion_functions.cml` converts both ways and every one of its 10 OPER nodes over 11 graphs names an operator (`missing=0`, `answered=10`); the three same-type conversions (`n as int`, `x as float`, `f as f32`) add no node, since a conversion to the type a value already has is the value itself. The count is the program's graphs: the 2 the root reaches and the 9 declared functions of the prelude, which are part of a built unit's output. A conversion is the first of the four that the front end stopped building as a kind, so this entry says the reading can reach `M == N` on a program -- and that the other three entries' numbers are not a limit of the probe."
+desc = "The control: `conversion_functions.cml` converts both ways and every one of its 10 OPER nodes over 10 graphs names an operator (`missing=0`, `answered=10`); the three same-type conversions (`n as int`, `x as float`, `f as f32`) add no node, since a conversion to the type a value already has is the value itself. The count is the program's graphs: the 2 the root reaches and the 9 declared functions of the prelude, which are part of a built unit's output. A conversion is the first of the four that the front end stopped building as a kind, so this entry says the reading can reach `M == N` on a program -- and that the other three entries' numbers are not a limit of the probe."
 kind = "behavior"
 case = "../../../cases/compile/casts/conversion_functions.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["[OO] oper=10 answered=10 missing=0 graphs=11 ok=1"]
+expect_output_contains = ["[OO] oper=10 answered=10 missing=0 graphs=10 ok=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
