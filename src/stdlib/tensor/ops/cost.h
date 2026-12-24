@@ -52,11 +52,9 @@ double conv2dCost(const camel::ops::CostInputs &inputs);
 double conv2dGradCost(const camel::ops::CostInputs &inputs);
 double conv2dBiasGradCost(const camel::ops::CostInputs &inputs);
 
-/// The shaped convolution gradients read fewer shapes than the forward pair: the input gradient
-/// derives the forward input's extents from the kernel and the cotangent, the kernel gradient
-/// reads the kernel shape from its own result, and the bias gradient sums the cotangent.
-double conv2dShapedInputGradCost(const camel::ops::CostInputs &inputs);
-double conv2dShapedKernelGradCost(const camel::ops::CostInputs &inputs);
+/// The shaped bias gradient is the only shaped convolution gradient with a cost of its own: the
+/// input and kernel gradients with an ordinary window are the plain ones (`conv2dGradCost`), whose
+/// operands are the same three tensors in the same places.
 double conv2dShapedBiasGradCost(const camel::ops::CostInputs &inputs);
 
 } // namespace camel::tensor::ops

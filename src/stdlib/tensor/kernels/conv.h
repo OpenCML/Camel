@@ -58,29 +58,9 @@ Tensor conv2dKernelGrad(
 /// dL/db given dL/dy: sum over N, OH, OW.
 Tensor conv2dBiasGrad(const Array *dy, mm::IAllocator &allocator);
 
-/// The three gradients with the missing operand's extents **derived** from the operands the
-/// gradient reads. `conv2dInputGradIn` and `conv2dKernelGradIn` never read the values of the
-/// operand they are the gradient of -- only the shape of the tensor they hand back -- so the shape
-/// is the whole of what is wanted, and the two tensors that are read state it:
-///
-///   * the kernel gives the channels and the window, `dy` the batch and the output size, and
-///     `H = (OH - 1) * stride + KH - 2 * padding`, which is `conv2dShape` inverted;
-///   * the input and `dy` give the kernel's window the same way.
-///
-/// They exist for a reverse rule of `conv2d`, which is handed the cotangent of one operand and no
-/// value of it (`src/stdlib/rulesets/transpose.cml#conv2d_t`), and the derived extents are checked
-/// against `dy` by the same `geometry` + `requireDy` the unstated entry points run, so a derivation
-/// that disagrees with the tensors throws instead of answering a wrong-shaped gradient.
-Tensor conv2dInputGradShaped(
-    const Array *kernel, const Array *dy, int64_t stride, int64_t padding,
-    mm::IAllocator &allocator);
-
-Tensor conv2dKernelGradShaped(
-    const Array *input, const Array *dy, int64_t stride, int64_t padding,
-    mm::IAllocator &allocator);
-
-/// `conv2dBiasGrad`, whose answer `[O]` is the channels of `dy` alone: named beside the two above
-/// so that a rule answers its three cotangents in one spelling.
+/// `conv2dBiasGrad`, whose answer `[O]` is the channels of `dy` alone: named so that a rule answers
+/// its three cotangents in one spelling. The input and kernel gradients with a window handed over
+/// as ordinary values are `conv2dInputGrad` and `conv2dKernelGrad` themselves (`kernels/conv.h`).
 Tensor conv2dBiasGradShaped(const Array *dy, mm::IAllocator &allocator);
 
 enum class PoolKind { Max, Average };

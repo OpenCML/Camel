@@ -1104,15 +1104,16 @@ to_py: (x: T) => PyObject! panic when has_python_form::<T>()
 from_py: (obj: PyObject) => T! panic when has_python_form::<T>()
 ```
 
-**`nn`** — import { ... } from nn — 23 name(s)
+**`nn`** — import { ... } from nn — 24 name(s)
 
 ```text
 conv2d: <stride: int, padding: int> (input: f32[...], kernel: f32[...], bias: f32[...]) => f32[...] pure
+conv2d_stated: (input: f32[...], kernel: f32[...], bias: f32[...], input_extents: int[], kernel_extents: int[], stride?: int, padding?: int) => f32[...] pure
 conv2d_input_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...] pure
 conv2d_kernel_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...] pure
 conv2d_bias_grad: (bias: f32[...], dy: f32[...]) => f32[...] pure
-conv2d_input_grad_shaped: (kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
-conv2d_kernel_grad_shaped: (input: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
+conv2d_input_grad_shaped: (input: f32[...], kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
+conv2d_kernel_grad_shaped: (input: f32[...], kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
 conv2d_bias_grad_shaped: (dy: f32[...]) => f32[...] pure
 max_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...] pure
 avg_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...] pure

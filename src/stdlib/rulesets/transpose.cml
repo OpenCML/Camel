@@ -60,7 +60,7 @@ import { print } from debug
 // design principles 10.1 allows between modules (only a *type* cycle is diagnosed; the one-way
 // layering the build enforces is the C++ kernel's, 10.5) and `rulesets.jvp` records the same
 // import from the forward side.
-import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, batch_norm_train, batch_norm_train_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, batch_norm_train, batch_norm_train_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, conv2d_stated, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, ones_like, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros, zeros_like } from tensor
 import { download, upload } from tiles
 import { is_array, is_float, is_same } from types
@@ -2398,35 +2398,39 @@ export rule linear_bias_t::<T, A, B, C>(x: A, w: B, bias: C) when is_float::<T>(
 // law's own parameters (`conv2d_t` below); the two pooling laws are written for one window each.
 
 /// The cotangents of `conv2d<stride, padding>(x, w, b)`: one per operand, from the kernel's own
-/// three gradients -- the **shaped** twins of them, which derive the answered operand's extents from
-/// the operands the gradient does read where the plain ones read the tensor.
+/// three gradients read at the operands the transposed half carries.
 ///
-/// The window is the node's own `<>` pair, named as the law's two last parameters: the twins take it
-/// as ordinary values (`stride?`, `padding?`), so one law answers every window and no right side writes
-/// a `<>` position. The window is `int` and takes no cotangent, so the law answers three values.
+/// The window is the node's own `<>` pair, named as the law's two last parameters: the shaped twins
+/// take it as ordinary values (`stride?`, `padding?`), so one law answers every window and no right
+/// side writes a `<>` position. The window is `int` and takes no cotangent, so the law answers three
+/// values.
 ///
-/// The plain spelling reads a value at the position it answers: `conv2d_input_grad(x, w, ct)` reads
-/// `w` and `conv2d_kernel_grad(x, w, ct)` reads `x`, and at the position the law answers that operand
-/// is the tangent the caller hands over (`stdlib/rulesets/jvp.cml#jvp_conv2d` writes the tangent
-/// convolution with the primal in the other two places, and the answered place holds the tangent).
-/// Nobody holds its value, so the walk refuses the plain law with `law-reads-a-value`, and no
-/// spelling of `shape` of it helps: a tangent states no extents (design principles 5.4), so the
-/// extended `shape(x)` is not a value a transposed half holds either.
+/// A gradient's extents are the extents of the operand whose gradient it is, and the shaped twins
+/// read those extents from the array they are handed. The operand being answered is a tangent, and a
+/// tangent's type states no extents; the law therefore hands the twin a zero array of the extents the
+/// node's own operand type states (`shape(x)`, `shape(w)`) instead of the tangent itself. The operand
+/// whose gradient is not being answered is the value the gradient reads, and it is handed as it
+/// stands. This is the same arrangement `avg_pool2d_stated_t` uses for a pooling's extents.
 ///
-/// What the transposed half *does* hold is the other two operands, and they are enough: a
-/// convolution's output shape is `OH = (H + 2 * padding - KH) / stride + 1`, so `H` is
-/// `(OH - 1) * stride + KH - 2 * padding`, and the kernel's window follows from the input and `dy`
-/// the same way. The shaped twins read exactly that (`src/stdlib/tensor/kernels/conv.cpp
-/// #conv2dInputGradShaped`), and the gradients themselves never read the values of the operand they
-/// are the gradient of -- `col2im` writes every element of `dx` from the geometry and `dw` is
-/// accumulated from zero -- so the numbers cannot move: each component calls the same kernel the
-/// plain operator calls.
-///
-/// The bias needs no inversion: `conv2dBiasGrad` reads `dy` alone and answers `[O]`.
+/// The bias needs no inversion: `conv2d_bias_grad_shaped` reads `dy` alone and answers `[O]`.
 export rule conv2d_t::<T, X, Y, Z, S, P>(x: X, w: Y, b: Z, stride: S, padding: P) when is_float::<T>() { conv2d<stride, padding>(x, w, b) => func (ct: T[...]) {
     (
-        conv2d_input_grad_shaped(w, ct, stride, padding),
-        conv2d_kernel_grad_shaped(x, ct, stride, padding),
+        conv2d_input_grad_shaped(zeros::<T>(shape(x)), w, ct, stride, padding),
+        conv2d_kernel_grad_shaped(x, zeros::<T>(shape(w)), ct, stride, padding),
+        conv2d_bias_grad_shaped(ct)
+    )
+} }
+
+/// The cotangents of `conv2d_stated<stride, padding>(x, w, b, input_extents, kernel_extents)`:
+/// the same three gradients, at the extents the node states rather than at `shape(x)`/`shape(w)`.
+/// The tangent the node carries is not one of those extents: a tangent's type states none, so the
+/// forward law hands the extents as values beside the tangent convolution (`jvp_conv2d`), and this
+/// law reads them. Each shaped gradient is handed a zero array of the extents for the operand it
+/// answers and the other operand's value for the one it reads.
+export rule conv2d_stated_t::<T, X, Y, Z, IX, KW, S, P>(x: X, w: Y, b: Z, input_extents: IX, kernel_extents: KW, stride: S, padding: P) when is_float::<T>() { conv2d_stated(x, w, b, input_extents, kernel_extents, stride, padding) => func (ct: T[...]) {
+    (
+        conv2d_input_grad_shaped(zeros::<T>(input_extents), w, ct, stride, padding),
+        conv2d_kernel_grad_shaped(x, zeros::<T>(kernel_extents), ct, stride, padding),
         conv2d_bias_grad_shaped(ct)
     )
 } }

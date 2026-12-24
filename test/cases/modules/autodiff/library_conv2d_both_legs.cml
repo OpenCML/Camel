@@ -4,12 +4,14 @@
  * convolution, so the cotangent at every output position is its own value doubled and a position
  * the transposed convolution places wrongly is a different number.
  *
- * The law names the three gradients of the kernel module's own shaped twins, each from the operands it
- * reads (`conv2d_input_grad_shaped(w, ct)`, `conv2d_kernel_grad_shaped(x, ct)`,
- * `conv2d_bias_grad_shaped(ct)`); it takes the three tensors as `T[...]` ports like the operator's
- * forward law, which is what lets it be asked at the node whose window is written in angle
- * brackets. The reading `conv2d_both_legs all_same=true` holds the library to the engine for each
- * operand and to the central difference along a direction that weighs every position differently.
+ * The law's linear half is three `conv2d_stated` calls carrying `shape(x)` and `shape(w)`; the reverse
+ * law (`conv2d_stated_t`) answers each operand with the kernel module's own shaped gradients
+ * (`conv2d_input_grad_shaped`, `conv2d_kernel_grad_shaped`, `conv2d_bias_grad_shaped`), handing each
+ * a zero array of the answered operand's extents and the other operand's value. It takes the three
+ * tensors as `T[...]` ports like the operator's forward law, which is what lets it be asked at the
+ * node whose window is written in angle brackets. The reading `conv2d_both_legs all_same=true` holds
+ * the library to the engine for each operand and to the central difference along a direction that
+ * weighs every position differently.
  */
 import { grad as engine_grad } from autodiff
 import { conv2d } from nn

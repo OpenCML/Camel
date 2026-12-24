@@ -3376,6 +3376,8 @@ const EXCEPTIONS = {
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'conv2d_kernel_grad_shaped (nn:conv2d_kernel_grad_shaped)#result':
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
+            'conv2d_stated (nn:conv2d_stated)#result':
+                'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'embedding (nn:embedding)#result':
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'embedding_table_grad (nn:embedding_table_grad)#result':
