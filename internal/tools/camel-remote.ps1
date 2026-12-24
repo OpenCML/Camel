@@ -1333,6 +1333,8 @@ $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' 
 $runName = New-CamelRunName
 # 1 for a run the caller declared may not queue behind a lane (see -Reserved).
 $reservedFlag = if ($Reserved) { 1 } else { 0 }
+# The most cases a plan of this run works on at once ("the process budget of a run").
+$planWidthLimit = if ($Kind -eq 'promote') { 16 } else { 8 }
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
 # says which run the file came from. A path without the run in it was the same for every run, and a
@@ -4578,7 +4580,7 @@ SUMMARYCHECK
 '@.Replace('RUNPLAN', $runPlanExec).Replace('SUMMARYCHECK', $summaryCheck).Replace('TEETMP', "$remoteScratch/plan.out")
     }
 
-    # The width the plan asks for: 8 processes, narrowed by -Jobs and never widened. `camel-run plan`
+    # The width the plan asks for: `$planWidthLimit` processes, narrowed by -Jobs and never widened. `camel-run plan`
     # runs the plan at that width from its first case to its last and says it as `HOST_JOBS=` (the
     # number the registry records); nothing narrows it mid-run.
     # `-UpdateGolden` rewrites files and runs one test at a time whatever --jobs says (run-tests.mjs),
@@ -4994,11 +4996,11 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     if ($gpuWanted) {
         $gpuReadingFile = "$remoteScratch/$gpuObservationName.out"
         $gpuCompareFile = "$remoteScratch/$gpuObservationName-comparability.json"
-        # A second plan run, under the same test slot the first one holds: it asks for 16 at most
-        # (-Jobs can only narrow it) and runs at that width. The width asked for is computed here
+        # A second plan run, under the same test slot the first one holds: it asks for 8 at most
+        # (-Jobs can only narrow it: a gpu case is a pair of workers) and runs at that width. The width asked for is computed here
         # because the command is also printed in the header, and two different asks in those two
         # places is how a reading starts lying about itself.
-        $gpuJobs = [Math]::Min($Jobs, 16)
+        $gpuJobs = [Math]::Min($Jobs, 8)
         $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow"
         $gpuBlock = @"
 
@@ -6465,10 +6467,12 @@ echo "HOST_OVERLAP_START=`$(others_now)"
 # --- the process budget of a run -------------------------------------------
 # How many runs are on the host at once is a slot (`internal/tools/host-slots.sh`), one per kind, taken
 # by `camel-remote` and released by the kernel when the holder dies. Within a run the numbers are
-# fixed and independent of the host's load: a plan runs `-Jobs` cases at once (eight by default), a
+# fixed and independent of the host's load: a plan runs `-Jobs` cases at once (eight by default, and
+# never more, except a promotion's: one runs at a time and everyone waits for it, so it may ask for
+# sixteen), a
 # build runs at ten. Neither grows, neither shrinks, and neither asks a pool: the pool that used to
 # hand out a token per worker process is gone.
-PLAN_JOBS=8
+PLAN_JOBS=$planWidthLimit
 requested_jobs=$Jobs
 # The build's own width: zero means ten (the default), and `-BuildJobs` names another width, never one
 # below four (the caller's check refuses that before anything is transferred). It is not derived from

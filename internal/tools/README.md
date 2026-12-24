@@ -395,7 +395,7 @@ it through the pump), while anything outside those trees is left alone -- a guar
 does not own would be an accident, not a policy.
 
 Widths are the slot's decision and nothing else's. A plan runs `-Jobs` cases at once from its first
-case to its last (the host prints `HOST_JOBS=`, the request capped at 16), a build runs at the width it
+case to its last (the host prints `HOST_JOBS=`, the request, at most 8, or 16 for a promotion), a build runs at the width it
 was handed (printed as `HOST_BUILD_JOBS=`, which is `CMAKE_BUILD_PARALLEL_LEVEL`), and no stage grows
 or shrinks on the way. The partial widths are gone with the queue: there is no width to grow from, and
 nothing per case to wait for.
@@ -464,7 +464,7 @@ baseline (the remote was unreachable when it started) is exit 2. `-Repo` or the 
 - `run-registry.jsonl` is one compact JSON line per run snapshot, keyed by `runId`, so several
   concurrent host runs are a list instead of one overwritten slot;
 - a host run's line carries the width it actually ran at: `jobs` (the plan, printed by the host as
-  `HOST_JOBS=`, the request capped at 16), `buildJobs` (`HOST_BUILD_JOBS=`, the width the build slot
+  `HOST_JOBS=`, the request, at most 8, or 16 for a promotion), `buildJobs` (`HOST_BUILD_JOBS=`, the width the build slot
   handed the build) and `jobsRequested` (what `-Jobs` said on the command line). They are separate
   because they are separate facts: the plan runs at its width from the first case to the last, and the
   build runs at its own fixed width. A `buildJobs` that disagrees with `jobsRequested` is a lane that
