@@ -1486,7 +1486,48 @@ function readSummary(file) {
         // alone" is read beside the window it was alone under, not as a sentence of ours.
         total: typeof summary.total === 'number' ? summary.total : doc.test_timings.length,
         load: doc.load && typeof doc.load === 'object' ? doc.load : null,
+        gpu: gpuReadingOf(doc),
     }
+}
+
+/**
+ * What the run's gpu observation read. The layer run does not fail for a gpu red and the layer's red
+ * table does not hold one, so this is the place a gpu red is said at all: the record lists them and
+ * names the ones the last promotion that read the gpu plans did not have. It does not decide the
+ * verdict. Null when the run says nothing about the gpu plans.
+ */
+function gpuReadingOf(doc) {
+    const row = (Array.isArray(doc.checks) ? doc.checks : []).find((one) => one?.plan === 'gpu')
+    const named = Array.isArray(doc.reading_record?.reds) ? doc.reading_record.reds.filter((one) => one?.plan === 'gpu').map((one) => one.test) : []
+    const reds = [...new Set(named)].sort()
+    if (!row && reds.length === 0) return null
+    const lines = (Array.isArray(row?.excerpt) ? row.excerpt : []).map(String)
+    const notRun = lines.filter((line) => line.startsWith('not run, the machine refused'))
+    const counted = lines.some((line) => line.startsWith('total='))
+    // A skipped row with no counts is a sweep that did not happen, not one that found nothing.
+    if (reds.length === 0 && row.status === 'skipped' && !counted) return { read: false, why: lines[0] || 'the row gives no reason' }
+    return { read: true, reds, not_run: notRun }
+}
+
+/** `now` beside the last promotion whose record holds a gpu reading; that reading is carried on by one that has none. */
+function gpuCompared(now, before) {
+    const last = before?.gpu?.read ? { promotion: before.promotion, reds: before.gpu.reds } : (before?.gpu?.last_read ?? null)
+    if (!now?.read) return { read: false, why: now?.why ?? 'the run says nothing about the gpu plans', last_read: last }
+    const known = new Set(last?.reds ?? [])
+    return {
+        ...now,
+        against: last ? last.promotion : null,
+        new_reds: last ? now.reds.filter((name) => !known.has(name)) : null,
+        no_longer_red: last ? [...known].filter((name) => !now.reds.includes(name)).sort() : null,
+    }
+}
+
+function gpuLine(gpu) {
+    if (!gpu.read) return `[gpu] not read: ${gpu.why}`
+    const list = (names) => (names.length ? `: ${names.join(', ')}` : '')
+    const refused = gpu.not_run.length ? `; ${gpu.not_run.length} did not run` : ''
+    if (gpu.new_reds === null) return `[gpu] ${gpu.reds.length} red, no earlier record to compare with${refused}${list(gpu.reds)}`
+    return `[gpu] ${gpu.reds.length} red, ${gpu.new_reds.length} new against promotion ${gpu.against}${refused}${list(gpu.new_reds)} (reported, does not decide the verdict)`
 }
 
 /**
@@ -1579,8 +1620,10 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
     let rows = null
     let readTier = null
     let readBuild = null
+    let readGpu = null
     try {
         const read = readSummary(summaryFile)
+        readGpu = read.gpu
         rows = read.rows
         readTier = read.tier
         readBuild = read.build
@@ -1721,8 +1764,7 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
     const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
     const tierOfCase = (key) => tierOfRow.get(key) ?? null
     // Only the layer's own rows are judged. The gpu observation is a second plan run, and its reds
-    // are compared by the run's own gate with `internal/tools/gpu-plans.exceptions.txt`; a red it
-    // names is known or news there, and it is neither here. Reading them here as well is what made
+    // are listed in the record's `gpu` field, beside those of the last promotion that read it. Reading them here as well is what made
     // one red arrive as two -- a case the layer measured counted once as a layer red and once as an
     // observation -- and made the observation's list follow this host's cards rather than the code.
     // A red of the previous table that the tree's moved-entries table renames is the same red under
@@ -2181,6 +2223,7 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
     for (const key of unanswered) appendLog(dir, `[unattributed] ${display(key)}`)
     const developBefore = willPublish ? remoteDevelop(config, repo) : null
     const unreadNote = typeof config.unread === 'string' && config.unread.trim() ? config.unread.trim() : null
+    const gpu = gpuCompared(readGpu, previous.record)
     const record = unreadNote
         ? {
               // The reading was measured and nobody read it: the tip is to be
@@ -2273,6 +2316,7 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
             // what the next comparison would read as known.
             ...(firstRead.length > 0 ? { first_read_reds: firstRead.length, first_read_names: firstRead.map(display) } : {}),
         },
+        gpu,
         // Read from the plan runner's rows. The promotion re-ran no plan: the timeout cases it
         // re-ran alone, one at a time, are in `host_fate` below.
         timeouts_rerun: {
@@ -2349,6 +2393,10 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
                   }` +
                   `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
     )
+    if (!unreadNote) {
+        appendLog(dir, gpuLine(gpu))
+        say(gpuLine(gpu))
+    }
     if (absentCases.length > 0) {
         // The line the release page quotes: the cases the previous reading had and this one lacks,
         // by name, so the next reader sees them without opening the record.
