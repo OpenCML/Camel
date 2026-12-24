@@ -20,6 +20,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm.h"
+#include "camel/core/mm/deferred.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
@@ -188,6 +189,78 @@ void runCapture(
         context->collectRuntimeGraphs();
         report(os, label, madeName, graphName, delivered, table);
     }
+}
+
+/// The first loop read as a release chain: the graph that holds the pool dies, the pool's count of
+/// F reaches zero, and F's closure's count of G goes with it, in the one collection. Nothing
+/// outside the pools holds either value. The counts both values carry are read before the
+/// collection; then what the collection queued and ran, and whether anything is still queued after
+/// it. Under the count mode F's drop reaches zero and frees F and G, so it cannot be taken inside
+/// the graph sweep: it is queued and the collection runs the queue once the allocator is unlocked,
+/// before it returns. Under the mark-sweep mode the drop only lowers F's number and is taken in
+/// place; the queue does not see it.
+void runCaptureRelease(
+    const camel::core::context::context_ptr_t &context, const Program *program, const char *label,
+    std::ostream &os) {
+    Site site;
+    if (!findSite(program, site)) {
+        reportMissing(os, label);
+        return;
+    }
+    auto &heap        = camel::core::mm::autoSpace();
+    ::Function *G     = ::Function::create(program, site.graph, emptyClosure(), heap);
+    auto *closureType = ty::TupleType::create(std::vector<ty::Type *>{site.graph->funcType()});
+    ::Function *F     = ::Function::create(program, site.graph, closureType, heap);
+    F->tuple()->set<slot_t>(0, td::toSlot<td::Object *>(G), closureType);
+    // G's construction count is given back here; the count it carries from then on is F's
+    // closure's, which goes when the draft gives F back.
+    G->releaseCount();
+
+    const Program *made = nullptr;
+    {
+        RuntimeGraphDraftSession session(context, program);
+        session.edit(site.graph).edit().setStaticSlot(site.slot, td::toSlot<td::Object *>(F));
+        made = session.commit();
+    }
+    context->settleRuntimeGraphs(made);
+    GCGraph *delivered = made != nullptr ? made->graph(site.graph->id()) : nullptr;
+    ::Function *F2     = delivered != nullptr && site.slot < delivered->staticSlots().size()
+                             ? td::fromSlot<::Function *>(delivered->staticSlots()[site.slot])
+                             : nullptr;
+    ::Function *G2 =
+        F2 != nullptr ? td::fromSlot<::Function *>(F2->tuple()->get<slot_t>(0)) : nullptr;
+    const EnvTable *table      = G2 != nullptr ? G2->envTable() : nullptr;
+    const std::string madeName = delivered != nullptr ? delivered->name() : "?";
+    const std::string graphName =
+        G2 != nullptr && G2->graph() != nullptr ? G2->graph()->name() : "?";
+
+    context->settleRuntimeGraphs(program);
+    // What the two values carry before the collection: the pool's count of F and F's closure's
+    // count of G.
+    const int fCount          = F2 != nullptr ? F2->count() : 0;
+    const int gCount          = G2 != nullptr ? G2->count() : 0;
+    const size_t queuedBefore = camel::core::mm::deferredReleaseQueued();
+    const size_t ranBefore    = camel::core::mm::deferredReleaseRan();
+
+    context->collectRuntimeGraphs();
+    const size_t queued   = camel::core::mm::deferredReleaseQueued() - queuedBefore;
+    const size_t ran      = camel::core::mm::deferredReleaseRan() - ranBefore;
+    const size_t pending  = camel::core::mm::deferredReleasePendingCount();
+    auto &space           = camel::core::mm::graphSpace();
+    const bool graphAlive = delivered != nullptr && space.isAllocated(delivered);
+    const bool tableAlive = table != nullptr && space.isAllocated(const_cast<EnvTable *>(table));
+    bool tableRead        = false;
+    if (tableAlive) {
+        for (const EnvEntry &entry : table->entries()) {
+            if (entry.graph != nullptr && space.isAllocated(entry.graph)) {
+                tableRead = true;
+            }
+        }
+    }
+    os << label << " made=" << madeName << " graph=" << graphName << " f_count=" << fCount
+       << " g_count=" << gCount << " queued=" << queued << " ran=" << ran << " pending=" << pending
+       << " graph_alive=" << (graphAlive ? 1 : 0) << " table_alive=" << (tableAlive ? 1 : 0)
+       << " table_read=" << (tableRead ? 1 : 0) << "\n";
 }
 
 /// A's static slot holds an ordinary array of two function values of A; the array is part of the
@@ -400,6 +473,12 @@ const camel::runtime::Program *ExternalArrayHoldsFunctionsTestPass::apply(
 }
 
 const camel::runtime::Program *
+PoolCaptureReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    runCaptureRelease(context_, program, "POOL_CAPTURE_RELEASE", os);
+    return program;
+}
+
+const camel::runtime::Program *
 GraphCycleTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     runGraphCycle(context_, program, os);
     return program;
@@ -418,5 +497,8 @@ CAMEL_PASS_KERNEL(
 CAMEL_PASS_KERNEL(
     externalArrayHoldsFunctionsKernel, kExternalArrayHoldsTestPass,
     camel::execute::makePass<ExternalArrayHoldsFunctionsTestPass>());
+CAMEL_PASS_KERNEL(
+    poolCaptureReleaseKernel, kPoolCaptureReleaseTestPass,
+    camel::execute::makePass<PoolCaptureReleaseTestPass>());
 CAMEL_PASS_KERNEL(
     graphCycleKernel, kGraphCycleTestPass, camel::execute::makePass<GraphCycleTestPass>());

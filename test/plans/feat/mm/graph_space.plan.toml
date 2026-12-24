@@ -102,6 +102,10 @@ timeout_ms = 30000
 # root handle on the captured function. The first and the third are collected under both memory modes
 # because nothing roots the program that holds the pool, the second stays under both, and the fourth is
 # the count mode's main case (its live function values are candidates the trace does not reach).
+# test::pool_capture_release reads the first loop once more as a release chain: the counts the pool's
+# value and the value it holds carry before the collection, and how many releases the collection
+# queued and ran -- in the count mode the pool's drop is queued and run by that collection, in the
+# mark-sweep mode it is taken in place and the queue does not see it.
 [[tests]]
 name = "graph_space.pool_capture_cycle_count_mode"
 tier = "fast"
@@ -144,6 +148,61 @@ assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did
 assert(m[3] === '0', 'the captured graph was still allocated after the collection')
 assert(m[4] === '0', 'the table of the captured graph was still allocated after the collection')
 assert(m[5] === '0', 'a dead table still read an entry')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.pool_capture_release_count_mode"
+tier = "fast"
+desc = "The pool loop read as a release chain in the count mode: the graph that holds the pool is collected, the pool's count of F reaches zero, and F's closure's count of G is dropped with F, in the one collection. The pool's count cannot be given back under the graph sweep, where the allocator's lock is held and the drop would free F and take that lock again, so it is queued and the collection runs the queue after releasing the lock."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::pool_capture_release", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /POOL_CAPTURE_RELEASE made=(\S+) graph=(\S+) f_count=(-?\d+) g_count=(-?\d+) queued=(\d+) ran=(\d+) pending=(\d+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no pool-release report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '1', `the pool did not hold one count of F before the collection: ${m[0]}`)
+assert(m[4] === '1', `F's closure did not hold one count of G before the collection: ${m[0]}`)
+assert(Number(m[5]) >= 1, `the pool's drop was not queued for the collection to run: ${m[0]}`)
+assert(Number(m[6]) >= 1, `the queued drop was not run by the collection: ${m[0]}`)
+assert(m[7] === '0', `a release was still queued after the collection: ${m[0]}`)
+assert(m[8] === '0', 'the captured graph was still allocated after the collection')
+assert(m[9] === '0', 'the table of the captured graph was still allocated after the collection')
+assert(m[10] === '0', 'a dead table still read an entry')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.pool_capture_release_mark_sweep"
+tier = "fast"
+desc = "The same release chain under mark-sweep: the pool's count of F only lowers F's number, which is given back in place, so the queue does not see it; the graph and its table are collected with the loop."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["${case}", "test::pool_capture_release", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /POOL_CAPTURE_RELEASE made=(\S+) graph=(\S+) f_count=(-?\d+) g_count=(-?\d+) queued=(\d+) ran=(\d+) pending=(\d+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no pool-release report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '1', `the pool did not hold one count of F before the collection: ${m[0]}`)
+assert(m[4] === '1', `F's closure did not hold one count of G before the collection: ${m[0]}`)
+assert(m[5] === '0' && m[6] === '0', `the mark-sweep drop went through the queue: ${m[0]}`)
+assert(m[7] === '0', `a release was still queued after the collection: ${m[0]}`)
+assert(m[8] === '0', 'the captured graph was still allocated after the collection')
+assert(m[9] === '0', 'the table of the captured graph was still allocated after the collection')
+assert(m[10] === '0', 'a dead table still read an entry')
 }
 """
 timeout_ms = 20000
