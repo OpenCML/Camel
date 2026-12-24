@@ -399,7 +399,7 @@ __attribute__((noinline)) bool NodeVMSchedPass::finishFaultedExit(
         return false;
     }
     const camel::runtime::Program *faultProgram =
-        walk.closure != nullptr ? walk.closure : rootProgram;
+        walk.program != nullptr ? walk.program : rootProgram;
     if (faultProgram == nullptr || walk.runtimeGraph == nullptr) {
         return false;
     }
@@ -467,7 +467,7 @@ slot_t NodeVMSchedPass::call(
     walk.runtimeGraph = rootRuntimeGraph;
     walk.frame        = rootFrame;
     walk.rootFrame    = rootFrame;
-    walk.closure      = rootProgram;
+    walk.program      = rootProgram;
 
     // A walk that stops short has its frame copied slot for slot into an activity's store
     // (`ActiveFrameStore::adopt`), so the width of that copy is this frame's own: the layout
@@ -521,7 +521,7 @@ slot_t NodeVMSchedPass::call(
                             Frame *exitFrame =
                                 walk_.frame != nullptr ? walk_.frame : walk_.rootFrame;
                             const camel::runtime::Program *faultProgram =
-                                walk_.closure != nullptr ? walk_.closure : rootProgram_;
+                                walk_.program != nullptr ? walk_.program : rootProgram_;
                             if (exitFrame != nullptr && faultProgram != nullptr &&
                                 walk_.runtimeGraph != nullptr &&
                                 camel::execute::frameHasFaults(*exitFrame)) {
@@ -775,7 +775,7 @@ struct NodeVMSchedPass::NodePolicy {
     slot_t yielded() const { return yieldedElement; }
 
     CAMEL_ALWAYS_INLINE NodeOutcome onBind() {
-        camel::execute::runBind(*walk.closure, *walk.runtimeGraph, en, *walk.frame);
+        camel::execute::runBind(*walk.program, *walk.runtimeGraph, en, *walk.frame);
         return NodeOutcome::Continue;
     }
 
@@ -858,7 +858,7 @@ struct NodeVMSchedPass::NodePolicy {
         std::span<const gc_node_ref_t> &currNodes            = walk.nodes;
         std::vector<camel::runtime::ExecNode> &currRecordsOf = walk.recordsOf;
         std::atomic<operator_t> *&currOpers                  = walk.opers;
-        const camel::runtime::Program *&currProgram          = walk.closure;
+        const camel::runtime::Program *&currProgram          = walk.program;
         size_t &tillPos                                      = walk.tillPos;
         size_t &skipPos                                      = walk.skipPos;
         auto &enclosingArms                                  = walk.enclosingArms;
@@ -867,13 +867,7 @@ struct NodeVMSchedPass::NodePolicy {
         GUARD(!withInputs.empty(), "CALL node must have exactly one callee input");
         Function *func = currFrame->get<Function *>(planDataIndex(*currPlan, withInputs.front()));
         GUARD(func != nullptr, "NodeVM CALL resolved a null Function callee.");
-        Function *callee = func;
-        camel::runtime::ProgramHold closureHold =
-            camel::execute::holdClosure(*owner.context_, callee);
-        func                                   = callee;
-        const camel::runtime::Program *closure = closureHold.get();
-        owner.programs_.note(closure);
-        auto *funcRuntimeGraph = closure->root();
+        auto *funcRuntimeGraph = owner.programs_.graphOf(func);
         if (funcRuntimeGraph == nullptr) {
             camel::core::error::throwUnmaterializedCallTarget();
         }
@@ -883,7 +877,7 @@ struct NodeVMSchedPass::NodePolicy {
         // fault boundary get an activation of their own, so those fall through to the ordinary
         // call below. Every other tail call replaces this activation; the entry layer and target
         // boundary are the two runtime exceptions.
-        const camel::runtime::Program *targetProgram = closure;
+        const camel::runtime::Program *targetProgram = func->program();
         if (currPlan->isTailCallAt(i) && owner.currRecursionDepth_ > 1 &&
             targetProgram != nullptr &&
             funcRuntimeGraph->exitBehavior() !=
@@ -988,7 +982,7 @@ struct NodeVMSchedPass::NodePolicy {
                     *funcRuntimeGraph->execPlan(),
                     calleeFrame,
                     false);
-                return owner.call(funcRuntimeGraph, calleeFrame, closure);
+                return owner.call(funcRuntimeGraph, calleeFrame, func->program());
             });
         } else {
             Frame *funcFrame = owner.framePool_.acquire(funcRuntimeGraph->frameLayout());
@@ -1004,7 +998,7 @@ struct NodeVMSchedPass::NodePolicy {
                 *funcRuntimeGraph->execPlan(),
                 funcFrame,
                 false);
-            callResult = owner.call(funcRuntimeGraph, funcFrame, closure);
+            callResult = owner.call(funcRuntimeGraph, funcFrame, func->program());
         }
         callResult =
             camel::execute::finishCallResult(callResult, currPlan->dropsCallResultAt(i), currFrame);
@@ -1024,7 +1018,7 @@ struct NodeVMSchedPass::NodePolicy {
         std::span<const gc_node_ref_t> &currNodes            = walk.nodes;
         std::vector<camel::runtime::ExecNode> &currRecordsOf = walk.recordsOf;
         std::atomic<operator_t> *&currOpers                  = walk.opers;
-        const camel::runtime::Program *&currProgram          = walk.closure;
+        const camel::runtime::Program *&currProgram          = walk.program;
         size_t &tillPos                                      = walk.tillPos;
         size_t &skipPos                                      = walk.skipPos;
         auto &enclosingArms                                  = walk.enclosingArms;
@@ -1488,7 +1482,7 @@ slot_t NodeVMSchedPass::keyedRunRegion(
     sub.runtimeGraph  = walk.runtimeGraph;
     sub.frame         = frame;
     sub.rootFrame     = rootFrame;
-    sub.closure       = walk.closure;
+    sub.program       = walk.program;
     sub.planHolder    = walk.planHolder;
     sub.position      = begin;
     sub.stopPosition  = end;
@@ -1975,12 +1969,13 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
     std::vector<camel::runtime::ExecNode> &currRecordsOf = walk.recordsOf;
     const camel::runtime::ExecNode *&currRecords         = walk.records;
     std::atomic<operator_t> *&currOpers                  = walk.opers;
-    // The closure the running graph belongs to: its direct callees are in it. A root graph runs in
-    // the closure the back end was given; a graph reached through a function value runs in the
-    // closure built from that value's graph and tables. The walk always carries it, and no program
-    // lookup by graph id stands in for it.
-    const camel::runtime::Program *&currProgram = walk.closure;
-    GUARD(currProgram != nullptr, "NodeVM walk has no closure to read its calls in.");
+    // The program the running graph belongs to: its direct callees are in it. A root graph
+    // runs in the program the back end was given; a graph reached through a function value
+    // runs in the program that value names (every call below passes `->program()` of the
+    // value it came from), which is not the same question as which program holds the
+    // version: a version a closure makes at run time, or a rewrite commits, is held by more
+    // than one program, and only the value says whose table its ids are read in.
+    const camel::runtime::Program *&currProgram = walk.program;
 
     if (walk.planHolder == nullptr) {
         walk.planHolder = currRuntimeGraph->execPlan();
@@ -1990,6 +1985,9 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
     currRecordsOf = currPlan->nodesOfTopo();
     currRecords   = currRecordsOf.data();
     currOpers     = resolvedOpersOf(*currPlan);
+    if (currProgram == nullptr) {
+        currProgram = &programs_.of(currRuntimeGraph);
+    }
 
     // Branch execution is implemented by skipping until the selected arm's
     // entry, executing through the arm tail, and then resuming at the merge. The three are
@@ -2495,13 +2493,9 @@ slot_t NodeVMSchedPass::callFunction(
     ::Function *function, std::span<const slot_t> arguments,
     std::span<const slot_t> withArguments) {
     GUARD(function != nullptr, "callFunction needs a function value.");
-    GUARD(function->graph() != nullptr, "callFunction needs a function value with a body.");
-    // The call's base is the closure built from the value's graph and tables, not the program the
-    // value was made in.
-    Function *callee                        = function;
-    camel::runtime::ProgramHold closureHold = camel::execute::holdClosure(*context_, callee);
-    function                                = callee;
-    const camel::runtime::Program *program  = closureHold.get();
+    GUARD(
+        function->program() != nullptr && function->graph() != nullptr,
+        "callFunction needs a function value with a body.");
     // The captures are read from the value immediately before the call: making the closure vector
     // allocates, and a collection between reading the tuple and reaching the frame would move what
     // the slots name. Nothing in between is a safepoint, and the value is the caller's, held where
@@ -2514,7 +2508,7 @@ slot_t NodeVMSchedPass::callFunction(
             closure.push_back(captured->get<slot_t>(i));
         }
     }
-    return callGraph(program, function->graph(), arguments, withArguments, closure);
+    return callGraph(function->program(), function->graph(), arguments, withArguments, closure);
 }
 
 slot_t NodeVMSchedPass::callGraph(
@@ -2590,7 +2584,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
 
     NodeWalk walk;
     walk.runtimeGraph = graph;
-    walk.closure      = program;
+    walk.program      = program;
     walk.position     = construct->begin;
     walk.producing    = construct;
     walk.started      = true;
@@ -2679,7 +2673,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                             Frame *exitFrame =
                                 walk_.frame != nullptr ? walk_.frame : walk_.rootFrame;
                             const auto *faultProgram =
-                                walk_.closure != nullptr ? walk_.closure : nullptr;
+                                walk_.program != nullptr ? walk_.program : nullptr;
                             if (exitFrame != nullptr &&
                                 camel::execute::frameHasFaults(*exitFrame) &&
                                 faultProgram != nullptr && walk_.runtimeGraph != nullptr) {
@@ -2996,7 +2990,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     if (segment.begin < segment.end) {
                         NodeWalk walk;
                         walk.runtimeGraph = graph_;
-                        walk.closure      = program_;
+                        walk.program      = program_;
                         walk.frame        = frame_;
                         walk.rootFrame    = frame_;
                         walk.position     = segment.begin;
@@ -3251,18 +3245,15 @@ slot_t NodeVMSchedPass::evalNativeOperator(
     camel::execute::FunctionInvoker invoker;
     if (callsGraphs) {
         invoker = [&](Function *function,
-                      const camel::runtime::Program *closure,
                       std::span<const slot_t>
                           withArgs,
                       std::span<const slot_t>
                           normalArgs) {
             requireRecursionRoom(currRuntimeGraph);
-            programs_.note(closure);
-            auto *target = closure->root();
-            GUARD(target != nullptr, "NodeVM function-value call has no runtime graph.");
+            auto *target = programs_.graphOf(function);
             Frame *frame = framePool_.acquire(target->frameLayout());
             bindMarkedFunctionFrame(frame, function, normalArgs, withArgs);
-            return call(target, frame, closure);
+            return call(target, frame, function->program());
         };
     }
     camel::execute::FunctionCallScope callScope(*context_, std::move(invoker));

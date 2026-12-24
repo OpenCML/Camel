@@ -78,26 +78,21 @@ slot_t FastVMSchedPass::invokeNativeOperator(
     setCallOperator(withView, normalView, oper);
     camel::execute::FunctionInvoker invoker;
     if (camel::core::OperatorTable::instance().callsGraphs(oper)) {
-        invoker = [&](Function *callee,
-                      const camel::runtime::Program *closure,
-                      std::span<const slot_t>
-                          with,
-                      std::span<const slot_t>
-                          normal) {
-            requireNestedCallRoom(&frame);
-            programs_.note(closure);
-            const auto site = higherOrderCallSite(callee, closure);
-            auto *child     = framePool_.acquire(site.runtimeGraph->frameLayout());
-            populateMarkedCallFrame(child, callee, normal, with);
-            // callElement increments nestedCalls_ before entering compiled/interpreted code.
-            // Restore it on faults as well, so an outer isolation boundary can continue.
-            struct RestoreDepth {
-                size_t &depth;
-                size_t before;
-                ~RestoreDepth() { depth = before; }
-            } restore{nestedCalls_, nestedCalls_};
-            return callElement(site, child);
-        };
+        invoker =
+            [&](Function *callee, std::span<const slot_t> with, std::span<const slot_t> normal) {
+                requireNestedCallRoom(&frame);
+                const auto site = higherOrderCallSite(callee);
+                auto *child     = framePool_.acquire(site.runtimeGraph->frameLayout());
+                populateMarkedCallFrame(child, callee, normal, with);
+                // callElement increments nestedCalls_ before entering compiled/interpreted code.
+                // Restore it on faults as well, so an outer isolation boundary can continue.
+                struct RestoreDepth {
+                    size_t &depth;
+                    size_t before;
+                    ~RestoreDepth() { depth = before; }
+                } restore{nestedCalls_, nestedCalls_};
+                return callElement(site, child);
+            };
     }
     camel::execute::FunctionCallScope scope(*context_, std::move(invoker));
     // The anchor's site for every back end that runs bytecode -- std::fvm's two interpreter loops,
