@@ -27,3 +27,8 @@ done = "移出/对齐/删除清单与依据；点名读数；guards/AST/traces�
 id = "C-1216-612"
 do = "C-1216-606 复核：mm.blocks view_escape_aborts_alias 的 desc 说短别名、源码只注册 std::gc::views_escape、args 非别名；核清后改 args/desc（规则 29 单列）或删重复（留 blocks.view_escape_aborts）。"
 done = "根因写进交回；改法按规则 29 列原文/新文/依据；点名读数；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-613"
+do = "known_fail 行为改变：C-482 后 test/cases/modules/graph_view_node_count.cml:11 的 nodes(d)->count() 缺 pred；旧选择把 count(r: Range) 误绑给 Node[] 才跑进运行期 known_fail。改调用补 pred 或改期望为编译期诊断；规则 29 单列。"
+done = "用例/期望按新语义（modules.graph :: view_node_count_builds 转绿或进表），规则 29 原/新/依据；guards/AST/traces。"
