@@ -68,3 +68,4 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 - **597**：设计页写“标准库与 prelude 是普通单位”→ 36（签名与效应记不下）、5（静态区对象常量）、7（规则索引不重放）都按**格式缺口**算、不是设计边界；**36 个先查**（一个原因占多数就写那条）；`rulesets.probe_batch` import 就错单独看是否坏例；收益目前不大（opt 约 30/229 ms），**排 defects 线后、不挤主线**。
 - **596 改题**：不做 prelude 缓存设计；“大头是每例重编 prelude 和 entry”与读数不符（空程序整个 0.060 s CPU，9732 条合计约 580 s ≈ 7017 s 的一成，prelude 约 320 s）。改题 **“快层 7017 s 花在哪”**：343 耗时表按计划组取慢例约 30 条（modules 2475 s、compile 1046、consistency 807、opt 678、transforms 626 先），每条报墙钟、CPU、各阶段 CPU、起几个进程；先分清等 CPU/起进程/编译/执行，再谈改法；**用计数与 CPU，不在构建机比墙钟**。
 - 另：`fsh-dev` 提醒（“`a3097cf1c` 未合”）核为误报：`a3097cf1c7` 已是 `origin/integration` 祖先（rc=0），不动。
+- **更正（15:20）**：上条“`fsh-dev` 提醒误报”不对：`a3097cf1c7` 是由 **`6957edf91b`**（`Merge the batch built at 7c6639c4ab0d: fsh-dev`，15:08 落）经第二父 `7c6639c4ab0d` 并进 integration 的（`is-ancestor a3097cf1c7 6957edf91b^2` rc=0、`^1` rc=1）；15:14 我核时该批已落，故见 rc=0。合并位按快车道已合，不需再办。
