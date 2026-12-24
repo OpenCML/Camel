@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 15, 2026
- * Updated: Dec. 04, 2026
+ * Updated: Dec. 25, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -820,7 +820,7 @@ int main() {
         auto expectedCode = scalarCode;
         expectedCode.nodes[1].attributes[0] = 12345;
         schedule(expectedCode);
-        expectedCode.replaceSource(kernel::emitCUDA(expectedCode));
+        expectedCode.replaceSource(kernel::emitCUDA(expectedCode).source);
         std::barrier ready(4);
         std::atomic<bool> concurrentFailure = false;
         std::vector<std::thread> workers;

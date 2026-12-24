@@ -46,8 +46,17 @@ import { execFileSync, spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 import { resolveChangedBase } from './lib/changed-base.mjs'
+
+if (process.argv.includes('--self-test')) {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    const ok = probe.status === 1 && probe.removed
+    console.log(`clang-syntax self-test: a failing child removes its temporary directory: ${ok}`)
+    process.exit(ok ? 0 : 1)
+}
 
 // The image CI's clang 19 comes from; --image overrides it.
 const DEFAULT_IMAGE = 'silkeh/clang:19'
@@ -443,8 +452,7 @@ console.log(`clang-syntax: gcc-install-dir=${opt.gccInstallDir} sysroot=${opt.sy
 // The scratch lives outside the tree. A run that writes into `build/` leaves the checkout looking
 // edited, and the gate resets a checkout it believes nobody touched: the next run would then check
 // the tree it just left instead of the one it was given, and report the old reading as the new one.
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'clang-syntax-'))
-process.on('exit', () => fs.rmSync(work, { recursive: true, force: true }))
+const work = tempDir('clang-syntax-')
 fs.mkdirSync(path.join(work, 'out'), { recursive: true })
 
 function q(s) {

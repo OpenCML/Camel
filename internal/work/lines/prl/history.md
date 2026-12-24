@@ -127,3 +127,7 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 四条同栈（仅 ASLR）：首行 `malloc_consolidate(): unaligned fastbin chunk detected`，`[crash backtrace] signal=SIGABRT`；libc `free+0x73` → `camel::compile::gir::Builder::ProgramState::~ProgramState()+0x89` → `Builder::~Builder()+0x9fd` → `core::context::Context::~Context()+0x2b7` → `_Sp_counted_ptr<Context>::_M_dispose()+0x12` → main。4 条 `.out` 均 1085 字节、正常打印到末行 `batch_norm_train both_legs ok=true`，崩在退出期析构。原文 `D:\Temp\c631-tip980ad-crash\run-126.err` 等 4 份。
 - 判：**C-627 的“没有复现”被推翻：Release 下 4/300 复现，是真实堆损坏**（`MALLOC_CHECK_` 抓到；ASan 在池/时序下没见，不等于没有）。**新卡 C-1216-633**（prl 线）：找写坏堆的源并修；300 次 0 崩为准。C-631 卡关（`--commit`=本节落点）。
 ## 2026-12-24T22:16+08:00 关卡 C-1216-631（f3143ba3aa）：300 次 4 崩（rc=134；malloc_consolidate unaligned fastbin chunk；free→~ProgramState→~Builder→~Context→main）；C-627 由“没有复现”改复现；新卡 C-1216-633
+
+## 2026-12-25T02:33+08:00 C-461 旧交回判定（等 12.1 h、落后 145 笔，不按它合）
+- 枝 `lane/C-1216-461-t2-cpu` 尖 `41718ea69b`（`perf(fvm): answer the no-fault fault-skip check inline`），基远在 12 小时前；卡 C-461 的 do 剩 D-1223-29 的 t2 CPU 1.40/1.42× 后续刀，done 要 “t2 CPU ≤1.2× 或未达根因；-t2 各档墙钟不退、t1 不变慢；-t1/2/4/8/16 墙钟+CPU 全报；TSan 绿；changed new=0”。
+- 判定：**旧读数在旧基上，已失效，不按旧交回合**；卡不关。**交 lane-prl-each 在 C-580 交回之后接手**：换底 `41718ea69b` 到当前尖（先核枝名/HEAD 没被占用）、补完 t2 CPU 后续、重跑各档墙钟+CPU、`-Changed` NEW=0、TSan、guards/AST/traces 后交回。枝与卡都留，不存档不删。

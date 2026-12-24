@@ -39,9 +39,10 @@
 // (http, mailto) are not fetched.
 
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 import { isRunnerOutput } from '../test/tools/runner-output.mjs'
 import { parseOptions } from './lib/args.mjs'
@@ -769,7 +770,9 @@ function selfTestSkipTrees() {
 }
 
 function selfTestSkipDirs() {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-doc-links-skip-'))
+    const directory = tempDir('camel-doc-links-skip-')
+    const failing = tempDirExitProbe({ fail: 'throw' })
+    const failurePathOk = failing.status === 1 && failing.removed
     const write = (relative, text) => {
         const file = path.join(directory, relative)
         fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -790,14 +793,18 @@ function selfTestSkipDirs() {
             'no unverified citation: 1 of 1 symbol citation(s) verified, 1 path citation(s) across 3 file(s)'
         // One line and one count: a problem line means a skipped tree was walked, and a different
         // file count means the three files of the miniature checkout were not all read.
-        if (run.status === 0 && reading.length === 1 && reading[0] === expected) {
+        if (run.status === 0 && reading.length === 1 && reading[0] === expected && failurePathOk) {
             console.log(
                 `the ${trees.length} tree(s) a checkout carries and SKIP_DIRS must name were not scanned: ${reading[0]}`
             )
+            console.log('a failing child removes its temporary directory: true')
             return 0
         }
         for (const line of reading) console.log(`  ${line}`)
-        console.log(`the walk read a tree SKIP_DIRS names, or stopped reading a real file: ${run.status}`)
+        console.log(
+            `the walk read a tree SKIP_DIRS names, or stopped reading a real file: ${run.status}; ` +
+                `a failing child removes its temporary directory: ${failurePathOk}`
+        )
         return 1
     } finally {
         fs.rmSync(directory, { recursive: true, force: true })

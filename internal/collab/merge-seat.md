@@ -26,6 +26,7 @@
   3. 改 `camel-remote`、`host-*` 的，仍先跑一次**不带计划的最小运行**；这一步不省。
   4. 混着源码或用例的枝不算，照常走编译批。
   5. `fsh-dev` 按此快车道合（它只含文档、`internal/` 与工具）。
+  6. **带 `Fast-Lane: yes` 尾注的枝只推到 origin 等常驻 `fast-lane.mjs --watch` 合（D-1225-34）**：合并位**不手工合这类枝、不占 `fast-lane` 检出**（手工合会抢它的检出与锁——C-678/C-605 两趟把它的 pass 锁停 14 分钟，state `at` 停走，oversight 才报“停”）。合并位只把该枝 ref 推到 origin 后等 watcher 的落点；watcher 自己判 `no compile`/`needs-build`（带尾注但进编译的枝它会退回编批）。推 ref 被钩子拒就停下报协调者，不绕。
 - **零待合内容不合**：`git merge-tree` 出的树与尖逐字节相同，或 `git merge-base --is-ancestor <车> <基>` 退出 0，就是内容已在尖上。`尖 vs 枝` 的差量若是"合进来会删文件"，是同一内容已由别的提交合入，同样作废，并记一行是谁带进去的（`git log --oneline <尖> -- <路径>`）。这种枝存档后删：`git tag archive/<日期>-<车道> <tip>`（本地）→ 树干净、无锁、无活会话后 `git worktree remove`（不带 `--force`）→ `pwsh -NoProfile -File internal/tools/camel-remote-cleanup.ps1 -Branch <枝>`，先看清单再加 `-Apply`。
 
 ### 收件条件
@@ -44,7 +45,7 @@
 ## 2. 怎么合、怎么构建
 
 - **起批前（三样并列）**：`git fetch https://github.com/OpenCML/Camel.git '+refs/heads/*:refs/remotes/origin/*' --prune`（本机到 GitHub 的 SSH 不通，走 HTTPS）；座位树干净，`HEAD` 必须正是本批的基，不是就拒绝并复位——上次中断可能留下已提交未推的合并，不要把它当"车已在尖上"；**宿主读数**：`df` 按槽的构建目录照做（盘快满时构建会以别人的名义失败），`load` 决定这批排不排得上（满槽负载远高于核数时，批会以"编得很慢"或"超时"的形状失败，不会以"编不过"的形状出现，但两者的日志都长得像）。
-- **推送前必填：点名读数未到不推（D-1225-26，D-1225-28 更正）**：本批要交回的“点名读数”在推之前写成一项填清——**范围**（哪组计划/后端）、**谁交**、**run 号**、**判词行原样**（如 SIGABRT 条数、NEW 条数）；**填不出就不推**。**批可以照常先编、读数同时跑**（“未到”管的是推，不是编；写成“不起批”会每批白等一次编译）。上一批没等读数就推、就起晋级（`b7f` 前那批 91 红/31 SIGABRT）白跑一趟。已有读数的枝也要写明“读数在哪个枝尖上量的、对哪张红表”。
+- **推送前必填：点名读数未到不推（D-1225-26，D-1225-28 更正）**：本批要交回的“点名读数”在推之前写成一项填清——**范围**（哪组计划/后端）、**谁交**、**run 号**、**判词行原样**（如 SIGABRT 条数、NEW 条数）；**填不出就不推**。**批可以照常先编、读数同时跑**（“未到”管的是推，不是编；写成“不起批”会每批白等一次编译）。上一批没等读数就推、就起晋级（`b7f` 前那批 91 红/31 SIGABRT）白跑一趟。已有读数的枝也要写明“读数在哪个枝尖上量的、对哪张红表”。**动求导或变换的枝（autodiff 规则/规则集、transforms）交回前的点名读数必含 `compile/rulesets` 与 `benchmarks.smoke`**（D-1225-33 四：这两处四趟没人点过，崩溃到晋级才现）。
 - **`exit 1` 的构建失败先别信**：先在日志里找 `ending what this run started and did not collect:` 与 `-Cancel` 的记录——**我们自己收掉的 run 也叫 `exit 1`**，而前缀二分只会把它读成"带这条枝编不过"，于是 `merged: []`、`skipped[].reason` 写 `the build fails with it`、树复位到基，看起来像那条枝坏了。凡是 `-Cancel` 之后收到的 `skipped[].reason` 里有 `the build fails with it`，先按**单枝批**重跑那一枝再判，不要拿它当"编不过"的证据。
 - **一条命令**：
 

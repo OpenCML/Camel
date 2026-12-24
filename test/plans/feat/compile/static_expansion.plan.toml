@@ -1398,7 +1398,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_key_forms"
-desc = "A generic function's result is the `typeof` of a static access, and the access key is written as a literal, a constant name, a pure function call, or a nested static fold. The literal, call and fold forms are called with the type argument implicit and explicit; the constant-name form is a `constas` parameter and is called directly, because a declaration with a `constas` parameter has no function value. Each call gives the member's value, and `is_same` reads the result type the front end settled for the call: the checker answers the literal-key form, and the graph builder settles the constant-name, call and fold forms where the checker recorded the fallback."
+desc = "A generic function's result is the `typeof` of a static access, and the access key is written as a literal, a constant name, a pure function call, or a nested static fold. The literal, call and fold forms are called with the type argument implicit and explicit; the constant-name form is a `constas` parameter and is called directly, because a declaration with a `constas` parameter has no function value. Each call gives the member's value, and `is_same` reads the result type the front end settled for the call: the checker settles all four key forms with the shared compile-time evaluator and writes the key on the access record; the graph builder reads that key and does not evaluate it."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
 args = ["${case}", "std::fvm"]
@@ -1450,7 +1450,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_key_not_constant"
-desc = "The negative case: a key that is a runtime parameter is not a constant. Even when the access is written only in a `typeof`, the checker records no type and reports nothing; the graph builder reports `StaticAccessNotConstant` once, at the access."
+desc = "The negative case: a key that is a runtime parameter is not a constant. Even when the access is written only in a `typeof`, the checker reports `StaticAccessNotConstant` once at the access and records that the key is refused; the graph builder sees that record and stops without reporting the diagnostic again."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/typeof_static_key_not_constant.cml"
 args = ["${case}"]

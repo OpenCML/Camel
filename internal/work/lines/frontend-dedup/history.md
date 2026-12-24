@@ -139,3 +139,5 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 
 ### 2026-12-24T21:18 1224-26 批落 177ab30b5a（21:17:05）
 - 批：482→895a389ec88c、606→412b4f1ca5a7、600→ed98007abc0b、564→3a9f2bfc14bf、611→078a7c015e46、565→9418b107b240；6/6 merged、skipped 0、build 344.5 s、pushed yes；到达时尖从 09e8616000 移至 707bbe4b9b3d（11 commit 无 build 输入、重 merg 不重编）；host regen 5 文件 current；guards 全过；moved-entries 9178→8986（119 added/334 removed，C-606 去后辍）。C-482/C-618 已关（--commit 895a389ec88c）。
+
+## 2026-12-25T02:51+08:00 关卡 C-1216-554（825288adcb）：ConstantEvaluator one evaluator for checker and builder; callbacks out of Builder; keys from checker records; resolvePlaceholder/inferTypeOf fallback zero; diagnostics unchanged; -Changed NEW=0; guards/AST/traces; rule 29/30

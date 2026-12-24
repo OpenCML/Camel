@@ -58,11 +58,19 @@
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawn } from './lib/child-process.mjs'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../test/tools/camel-arg.mjs'
+
+if (process.argv.includes('--self-test')) {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    const ok = probe.status === 1 && probe.removed
+    console.log(`capture-order self-test: a failing child removes its temporary directory: ${ok}`)
+    process.exit(ok ? 0 : 1)
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const NAME = 'capture-order'
@@ -139,7 +147,7 @@ function document(reading) {
     process.exit(2)
 }
 
-const dir = process.env.CAMEL_TEST_TMPDIR || fs.mkdtempSync(path.join(os.tmpdir(), 'camel-capture-order-'))
+const dir = tempDir('camel-capture-order-')
 fs.mkdirSync(dir, { recursive: true })
 const lines = []
 let failed = false
@@ -203,7 +211,10 @@ if (!writings[0].equals(writings[1])) {
 for (const line of lines) console.log(line)
 if (readingPath !== null) fs.writeFileSync(readingPath, `${lines.join('\n')}\n`)
 if (failed) {
-    console.error(`${NAME}: the documents are in ${dir} for the diff that says which node moved`)
+    console.error(
+        `${NAME}: the documents are in ${dir} for the diff that says which node moved; ` +
+            'set CAMEL_KEEP_TMP=1 to keep them after this run',
+    )
     process.exit(1)
 }
 console.log(`${NAME}: the two insertion orders write one document`)

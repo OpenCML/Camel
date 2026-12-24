@@ -31,9 +31,17 @@
 import { readdir } from 'node:fs/promises'
 import { spawn } from './lib/child-process.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
+import { tempDir } from './lib/temp-dir.mjs'
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
+
+if (process.argv.includes('--self-test')) {
+    const probe = tempDirExitProbe({ fail: 'throw' })
+    const ok = probe.status === 1 && probe.removed
+    console.log(`plan-refs self-test: a failing child removes its temporary directory: ${ok}`)
+    process.exit(ok ? 0 : 1)
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.dirname(HERE)
@@ -52,9 +60,7 @@ const TIMEOUT_MS = Number(process.env.PLAN_REFS_TIMEOUT_MS || 20000)
 // removed with the test) or under the system temporary directory when this script is run directly.
 // One directory per case and not one for the sweep: two cases of the 3,844 write the same file name,
 // and a leftover that one case can read changes what the next one does.
-const RUN_ROOT = process.env.CAMEL_TEST_TMPDIR
-    ? path.join(path.resolve(process.env.CAMEL_TEST_TMPDIR), 'plan-refs')
-    : fs.mkdtempSync(path.join(os.tmpdir(), 'camel-plan-refs-'))
+const RUN_ROOT = tempDir('camel-plan-refs-')
 
 function camelBinary() {
     if (process.env.CAMEL_BIN) return process.env.CAMEL_BIN

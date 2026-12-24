@@ -30,18 +30,13 @@ do = "130c 新红，C-566 枝（1224-24 落点 3939b8f01d）回退：compile.rul
 done = "17 条转绿或逐条归因；基上对照（回退 C-566 3 笔同 case）证明；-Changed [NEW]=0；guards/AST/traces；规则 29 单列。"
 
 [[card]]
-id = "C-1216-651"
-do = "C-566 续：rebindProgramFunctionValues 无表退 rootTable()→匿名函数图拿主程序表查错模块；用例（库返匿名函数、内层再套、按名调库私有函数且主程序同名、过变换再跑）；修：表沿持有关系下传、走不到报错无默认表；闭包漏直接调用目标在 walkFunctionGraphs 补齐，vmap/jvp 同路，liftTranspose 只留闭包路；C-566 不关。"
-done = "两处修齐；用例绿；program->graph(from) 0 命中；-Changed new=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-671"
 do = "C-557 资源核对：checkInferredResources 遇开放回调把 anyOf 与 external 整个清掉，体内直调无资源子句原生函数时那份 external 或随回调被放过。例：pure、收开放回调、体内直调 external 原生函数；被拒→写清哪处拦的即关卡；未被拒→按来源分开记（回调不算、自己的照算），不按名字特判。"
 done = "最小例被拒则记明哪处拦的并关卡；未被拒则按来源分（回调的不算、自己的照算）修，读数过；规则 29/30。"
 
 [[card]]
 id = "C-1216-672"
-do = "C-557 后 modules.tiles gpu_scope.macro_of_a_function_the_run_chooses 期望 scope step、实际 step<<m: M> () => float pure>：instantiateGeneric 拼类型名时回调资源绑定落 bound->toString()；改成同流一支只写子句，实例键不变。另 3 条 defun 红（effects.kept、widened_parameter.wrapped、nested_signature.lowered）同归。"
+do = "C-557 后 modules.tiles gpu_scope 期望 scope step、实际带泛型函数类型：instantiateGeneric 拼实例名时把资源绑定拼进去；同流一支只写子句、实例键不变；另 3 条 defun 红同归。"
 done = "该例四后端转绿；期望按规则 29 改为 scope 'step<pure>'；别处整函数类型实例名一并搜改；defun 3 条同归；对 347 NEW=0。"
 
 [[card]]
@@ -51,10 +46,20 @@ done = "三例（fvm/nvm/inline 后接）不崩且结果对；修法=传函数�
 
 [[card]]
 id = "C-1216-674"
-do = "C-557 落尖后 6 条新红（autodiff 3、autodiff_library_reverse 1、graph_facts 1、graph_read_facts 1）另加 7 条 graph/operator 红（graph_identity 2、operator_records 4、program_facts.known_targets；逐行见卡表 C-674；gpu_scope 归 C-672）：逐条判实例名/诊断符合设计则按规则 29 改期望，不符则修码。"
+do = "C-557 余红 13 条（autodiff 3、autodiff_library_reverse 1、graph_facts 1、graph_read_facts 1、graph_identity 2、operator_records 4、program_facts 1；逐行见卡表；gpu_scope 归 C-672）：逐条判实例名/诊断符合设计则按规则 29 改期望，不符则修码。"
 done = "13 条逐条归因写明（改期望或修码）；对 347 新红=0；规则 29 每条列原则依据；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-675"
 do = "C-567 重开（f8d243283e 已 revert）：闭包程序由（图版本，环境表）唯一确定，同一对只做一次、随图版本一起活一起死，运行期不另留清单；不许只加一层缓存。"
 done = "同一函数值调用 1 万次，做出的 Program 与编译次数都不随次数涨；mm.graph_space 整份计划含 slow 绿且三上限未动；读数对 348 基 new=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-651"
+do = "C-566 续：rebindProgramFunctionValues 无表退 rootTable()→匿名函数图拿主程序表查错模块；用例（库返匿名函数、内层再套、按名调库私有函数且主程序同名、过变换再跑）；修：表沿持有关系下传、走不到报错无默认表；闭包漏直接调用目标在 walkFunctionGraphs 补齐，vmap/jvp 同路，liftTranspose 只留闭包路；C-566 不关。"
+done = "两处修齐；用例绿；program->graph(from) 0 命中；-Changed new=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-682"
+do = "C-651 余项三样：① 重绑时不给默认表——先列全没有表的函数值从哪里来（348 红表是现成清单），每处产出时带上表，最后才去掉默认表，顺序不能反；② 卡表 vjp_api.the_two_tables_are_compared 与 benchmark_gradients_vs_torch 两慢红归此卡。"
+done = "① 无表函数值来源逐条列全（348 红表）且每处产出时已带表；② 默认表去掉；③ 两慢红归因或转绿。[NEW]=0；guards/AST/traces；规则 29/30。"

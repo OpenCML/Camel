@@ -15,9 +15,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from './lib/child-process.mjs';
+import { tempDir } from './lib/temp-dir.mjs';
+import { tempDirExitProbe } from './lib/temp-dir-probe.mjs';
 import { fileURLToPath } from 'node:url';
 // The scratch repository is made with `cwd` and the caller's environment, so a `GIT_DIR` inherited from
 // a hook would point every `git config user.*` at the real checkout's config instead of the fixture.
@@ -45,7 +46,7 @@ function commit(dir, note) {
 
 // A repository with `integration` at a clean tree, and a lane branch cut from it.
 function fixture() {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trace-commits-'));
+    const dir = tempDir('trace-commits-');
     execFileSync('git', ['init', '--quiet', '--initial-branch=integration', dir]);
     for (const [key, value] of [
         ['user.name', 'trace commits test'],
@@ -175,4 +176,10 @@ test('a ledger that names a commit this repository does not have is a refusal', 
     assert.equal(walked.status, 2, walked.out);
     assert.match(walked.out, /is not a commit of this repository/);
     fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a failing child removes its temporary directory', () => {
+    const probe = tempDirExitProbe({ fail: 'throw' });
+    assert.equal(probe.status, 1);
+    assert.equal(probe.removed, true);
 });

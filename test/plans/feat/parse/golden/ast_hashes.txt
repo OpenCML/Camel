@@ -413,7 +413,7 @@ d7208867927b0380 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v3_loop.
 fe1a55e9a28f4c95 ok benchmarks/classic/fannkuch/main.cml
 5981f0b6b3b77f48 ok benchmarks/classic/mandelbrot/main.cml
 267a7ff961e3e878 ok benchmarks/classic/nbody/main.cml
-4c60552ea7a7a2c5 ok benchmarks/classic/spectral_norm/main.cml
+110575b607d14a37 ok benchmarks/classic/spectral_norm/main.cml
 da487c4c6c936550 ok benchmarks/common/camel_bench.cml
 72f97c8526758ee2 ok benchmarks/e13/l2a_early_exit.cml
 77df962a5d3fa728 ok benchmarks/e13/l2b_adaptive_iter.cml
@@ -770,7 +770,7 @@ fe024716c7c8454c ok src/stdlib/types.cml
 3d7fc84abb0bcce9 ok src/stdlib/autodiff/signatures/autodiff.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
 b6daa65047d56d46 no src/stdlib/nn/signatures/nn.cml
-b0dc97f5d4531381 ok src/stdlib/rulesets/int8.cml
+2902973bf634a421 ok src/stdlib/rulesets/int8.cml
 91a927ed64792ee6 ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
@@ -2372,8 +2372,8 @@ ade2a1daae10faf6 ok test/cases/compile/static_expansion/typeof_inferred_not_eval
 a0f60762483c81d3 ok test/cases/compile/static_expansion/typeof_same_number.cml
 0f4bf56ca34dd43e ok test/cases/compile/static_expansion/typeof_same_number_first.cml
 90f438e143047538 ok test/cases/compile/static_expansion/typeof_same_number_second.cml
-bf766db36bc1299f ok test/cases/compile/static_expansion/typeof_static_key_forms.cml
-a3a444dd27248914 ok test/cases/compile/static_expansion/typeof_static_key_not_constant.cml
+a9415233be78f950 ok test/cases/compile/static_expansion/typeof_static_key_forms.cml
+f1ef8a162b7f67d8 ok test/cases/compile/static_expansion/typeof_static_key_not_constant.cml
 0dd50dbb3f27bbc8 ok test/cases/compile/static_expansion/typeof_static_rounds.cml
 2b0160c957bfa0af ok test/cases/compile/static_expansion/typeof_type.cml
 789c39c15402c759 ok test/cases/compile/static_expansion/typeof_void.cml
@@ -4051,7 +4051,7 @@ e0b1b9765a1025d7 ok test/cases/modules/autodiff/collapse_random.cml
 e66fbe8a195740fc ok test/cases/modules/autodiff/concat_array_part.cml
 ba9a2fdc3ea52f25 ok test/cases/modules/autodiff/control_flow_grad.cml
 a1662695f1123b27 ok test/cases/modules/autodiff/custom_rule.cml
-7f845acb4f0fced3 ok test/cases/modules/autodiff/dependency_chain.cml
+f9e2fa3ab75a274e ok test/cases/modules/autodiff/dependency_chain.cml
 79e81495aa83abba ok test/cases/modules/autodiff/discrete_zero.cml
 b2c7457c93fe186e ok test/cases/modules/autodiff/discrete_zero_refuse.cml
 8bd185494764567d no test/cases/modules/autodiff/err_vjp_annotation.cml
@@ -4222,7 +4222,7 @@ ae367a1dcf855ab4 ok test/cases/modules/autodiff/loop_grad_zero_rounds.cml
 5c41653003848e05 ok test/cases/modules/autodiff/macro_round_lifetime_gc.cml
 adc997097611e44f ok test/cases/modules/autodiff/math_erf.cml
 61969638987783b8 ok test/cases/modules/autodiff/math_sqrt.cml
-6b3e2b2831e36b6d ok test/cases/modules/autodiff/mlp_step.cml
+d971ece0e84a2c2c ok test/cases/modules/autodiff/mlp_step.cml
 cf00e49160268ef0 ok test/cases/modules/autodiff/nn_grad_check.cml
 783ddb2cd6429442 ok test/cases/modules/autodiff/pb_statics_gc.cml
 817ff70590f1bddf ok test/cases/modules/autodiff/probe_library_grad.cml
@@ -4252,7 +4252,7 @@ b6175dc3be3ac67d ok test/cases/modules/autodiff/slice_open_end.cml
 8113c790a800a726 ok test/cases/modules/autodiff/top_level_uses_the_rule.cml
 6cf149576f419dc9 ok test/cases/modules/autodiff/train_curve.cml
 dfbcd918ed836e24 ok test/cases/modules/autodiff/transform_rules.cml
-981e55b0cfde1e3b ok test/cases/modules/autodiff/transformer_step.cml
+92d46e33d58c397a ok test/cases/modules/autodiff/transformer_step.cml
 b0e4d8c40f8aa8fa ok test/cases/modules/autodiff/transpose_needs_parameter_shape.cml
 31ac94ef4dd4f813 ok test/cases/modules/autodiff/two_contexts_grad.cml
 a97553a2aa05707f ok test/cases/modules/autodiff/value_with_fold.cml
