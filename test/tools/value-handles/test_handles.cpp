@@ -519,8 +519,7 @@ TEST(NativeTarget, WithScopeStillCallsEntryAndNotTheInvoker) {
     {
         camel::execute::FunctionCallScope scope(
             *context,
-            [&](Function *, const camel::runtime::Program *,
-                std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
+            [&](Function *, std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
                 ++invokerCalls;
                 return camel::core::rtdata::toSlot(int64_t{-999});
             });
@@ -601,8 +600,7 @@ TEST(NativeTarget, GraphPathStillRequiresItsScopeAndKeepsOriginalErrors) {
     {
         camel::execute::FunctionCallScope scope(
             *context,
-            [&](Function *, const camel::runtime::Program *,
-                std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
+            [&](Function *, std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
                 ++invokerCalls;
                 return NullSlot;
             });
@@ -626,8 +624,7 @@ TEST(NativeTarget, GraphPathStillRequiresItsScopeAndKeepsOriginalErrors) {
     {
         camel::execute::FunctionCallScope scope(
             *context,
-            [&](Function *, const camel::runtime::Program *,
-                std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
+            [&](Function *, std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
                 ++invokerCalls;
                 return NullSlot;
             });

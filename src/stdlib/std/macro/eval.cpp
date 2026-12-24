@@ -1089,7 +1089,6 @@ slot_t MacroEvaluator::callNativeOperator(
     if (camel::core::OperatorTable::instance().callsGraphs(oper)) {
         invoker = [this](
                       ::Function *function,
-                      const camel::runtime::Program *,
                       std::span<const slot_t>
                           withArgs,
                       std::span<const slot_t>
