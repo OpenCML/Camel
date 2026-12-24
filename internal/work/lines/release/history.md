@@ -36,3 +36,5 @@
 - `Merge the batch built at 50293685f64f: lane/C-1216-594-compile-leaks`；落点 `81cf60f0f3`（base `0b277d42fe`）。C-674@`8c5e0d1181` 与 C-653 文档 `9255116105` 随后排（C-653 只文档走快车道）。
 ## 2026-12-25T03:44+08:00 1224-34 落点（ba66c1d068，seat-2，C-580 单独批）
 - `Merge the batch built at 78107ad8889c: lane/C-1216-580-prl-jit`；基 `dd80bfb09b`；C-580 关。C-652@9d68ef11fd 与 C-674 随后排 1224-35。
+## 2026-12-25T03:47+08:00 1224-35 落点（abafa0cda5，seat-2，C-652 单独批）
+- `Merge the batch built at f5b51c0362f5: lane/C-1216-652-defun-mentions`；基 `05cf12ff3a`；C-652 关。C-671/C-674 随后 1224-36。

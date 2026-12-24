@@ -310,3 +310,6 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ### 2026-12-25T03:36+08:00 C-653 文档提交落地（`9255116105`，快车 `1937ebaae5`）
 - 6 行中英同步：`docs/cli.md` 584/585/605 + `docs/cli.cn.md` 352/353/373——Windows 栈保留量按代码（`usable=min(stack/5,2MiB)`、`reserve=max(min(15/16·stack, stack−usable),128KiB)`；32 MiB 起 15/16 保留、以下 4/5 保留；1 MiB 线程实得 1984 KiB → 396 KiB 可用、1024 KiB 栈 204 KiB）；Unix 分支未动；584/352 的 std::prl 行同组数字一并改（lane 报备）。guards/doc-links 0；未动 docs/design/。**C-653 关**（代码 `3dc3b18152` 已落 `5d1dfa82fe`）。
 ## 2026-12-25T03:29+08:00 关卡 C-1216-653（1937ebaae5）：Windows stack reserve proportional (usable=min(stack/5,2MiB), reserve=max(min(15/16*stack, stack-usable),128KiB)); 2 Windows cases pass; -Changed 6885/60 fail/NEW=0; rule 29 one widened display string; docs updated in both languages; guards/AST/traces 0
+
+## 2026-12-25T03:47+08:00 关卡 C-1216-652（1224-35 批，abafa0cda5）
+- 枝 `lane/C-1216-652-defun-mentions` @`9d68ef11fd`（基 5fecb7d348；1 笔）。读数：`-Changed` 7444/4371/34/3039，`[NEW] 0`（348 表）、34 红全在 348 表、无 signal/timeout；`compile/rulesets`+`benchmarks.smoke` 125/73/0/52；guards/AST/traces/doc-links 0；merge-tree clean@81a9af4c56；两个新用例 `struct_field_entry.refused`/`_anon.refused` PASS；规则 29 零既有期望改动（新增用例+AST 行）；规则 30 三点（`BodyReach::openCallbackReach` 与 own 分离、检查与 origin 共读 `inferredOwnResources_`、旧的全清与 `unknownOnly` 启发式删除）。
