@@ -48,3 +48,8 @@ id = "C-1216-629"
 do = "C-600 身后：~ChainScope 用 uncaught_exceptions()>0 判展开，应记构造时个数、析构比大于它（否则展开中新开作用域正常返回也走宽松路、漏报）；handoff.cpp inlineChains.drain() 分开：first->error 非空才排空，正常走完用同一断言、正常路不悄悄等。随 C-1216-627 一起做。"
 done = "ChainScope 记构造计数、析构比 > 它；drain() 错误路与正常路分开、正常路不悄悄等；-Changed 对当时红表 new=0；guards/AST；规则 29/30。"
 after = ["C-1216-627"]
+
+[[card]]
+id = "C-1216-631"
+do = "C-627 补（D-149 四）：结论=没有复现，不是没有问题（Release 崩、内存自池分、ASan 看不见池内越界、时序也变）。Release 安装、同例 batch_norm_train_both_legs.prl、prl -t 4，MALLOC_CHECK_=3 MALLOC_PERTURB_=165 跑 300 次、8 路并行，报崩几次与栈；仍 0 次记下次数收卡，再出现按栈开卡。"
+done = "300 次 8 路读数（崩几次+栈 或 0 次记次数）；guards；规则 29/30 写 0。"
