@@ -83,6 +83,7 @@ import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
 import { parseOptions } from './lib/args.mjs'
 import { printGuardCount } from './lib/guard-count.mjs'
+import { withoutCommentsAndStrings } from './lib/cpp-text.mjs'
 
 const NAME = 'check-edge-kind-layer'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -101,43 +102,6 @@ const SOURCE = /\.(?:h|hpp|hh|hxx|cpp|cc|cxx)$/
  */
 const SYMBOLS = ['orderInputsOf', 'syncInputsOf', 'orderInputsStorage', 'syncInputsStorage']
 
-/** Replaces comments and string/character literals with spaces, so offsets and lines survive. */
-function stripCommentsAndStrings(text) {
-    const out = text.split('')
-    let index = 0
-    while (index < out.length) {
-        const two = text.slice(index, index + 2)
-        if (two === '//') {
-            while (index < out.length && text[index] !== '\n') out[index++] = ' '
-        } else if (two === '/*') {
-            out[index++] = ' '
-            out[index++] = ' '
-            while (index < out.length && text.slice(index, index + 2) !== '*/') {
-                if (text[index] !== '\n') out[index] = ' '
-                index += 1
-            }
-            if (index < out.length) {
-                out[index++] = ' '
-                out[index++] = ' '
-            }
-        } else if (text[index] === '"' || text[index] === "'") {
-            const quote = text[index]
-            out[index++] = ' '
-            while (index < out.length && text[index] !== quote) {
-                if (text[index] === '\\') out[index++] = ' '
-                if (index < out.length) {
-                    if (text[index] !== '\n') out[index] = ' '
-                    index += 1
-                }
-            }
-            if (index < out.length) out[index++] = ' '
-        } else {
-            index += 1
-        }
-    }
-    return out.join('')
-}
-
 /**
  * Whether `line` is the declaration or the definition of `symbol`, rather than a use of it.
  *
@@ -150,6 +114,7 @@ function stripCommentsAndStrings(text) {
  * prefix ends with `.` or `->`, which a type prefix never does.
  */
 function declaresSymbol(line, symbol) {
+    if (!line.includes(symbol)) return false
     const expression = new RegExp(
         `^([^;{}()=]*[\\s>:])${symbol}\\s*\\([^()]*\\)\\s*(?:const\\s*)?(?:noexcept\\s*)?[;{]\\s*$`,
     )
@@ -182,7 +147,7 @@ const shown = (file) => path.relative(ROOT, file).split(path.sep).join('/')
 function declaringFiles(files) {
     const declaring = new Map(SYMBOLS.map((symbol) => [symbol, []]))
     for (const file of files) {
-        const text = stripCommentsAndStrings(fs.readFileSync(file, 'utf8'))
+        const text = withoutCommentsAndStrings(fs.readFileSync(file, 'utf8'))
         for (const line of text.split('\n')) {
             for (const symbol of SYMBOLS) {
                 if (declaresSymbol(line, symbol)) declaring.get(symbol).push(file)
@@ -274,7 +239,7 @@ if (scanned.length === 0) {
 const findings = []
 for (const file of scanned) {
     if (isHome(file)) continue
-    const text = stripCommentsAndStrings(fs.readFileSync(file, 'utf8'))
+    const text = withoutCommentsAndStrings(fs.readFileSync(file, 'utf8'))
     const lines = text.split('\n')
     for (let line = 0; line < lines.length; line += 1) {
         for (const symbol of SYMBOLS) {

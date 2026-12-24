@@ -52,6 +52,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
 import { printGuardCount } from './lib/guard-count.mjs'
+import { withoutCommentsAndStrings } from './lib/cpp-text.mjs'
 
 const NAME = 'check-effect-facts'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -80,48 +81,12 @@ const FACT_FILE_PREFIXES = ['src/kernel/runtime/effect', 'src/kernel/runtime/cor
 /** Files that read the atoms and answer another question, with the reason. */
 const EXEMPT = new Map()
 
-/** Replaces comments and string/character literals with spaces, so offsets and lines survive. */
-export function stripCommentsAndStrings(text) {
-    const out = text.split('')
-    let index = 0
-    while (index < out.length) {
-        const two = text.slice(index, index + 2)
-        if (two === '//') {
-            while (index < out.length && text[index] !== '\n') out[index++] = ' '
-        } else if (two === '/*') {
-            out[index++] = ' '
-            out[index++] = ' '
-            while (index < out.length && text.slice(index, index + 2) !== '*/') {
-                if (text[index] !== '\n') out[index] = ' '
-                index += 1
-            }
-            if (index < out.length) {
-                out[index++] = ' '
-                out[index++] = ' '
-            }
-        } else if (text[index] === '"' || text[index] === "'") {
-            const quote = text[index]
-            out[index++] = ' '
-            while (index < out.length && text[index] !== quote) {
-                if (text[index] === '\\') out[index++] = ' '
-                if (index < out.length) {
-                    if (text[index] !== '\n') out[index] = ' '
-                    index += 1
-                }
-            }
-            if (index < out.length) out[index++] = ' '
-        } else {
-            index += 1
-        }
-    }
-    return out.join('')
-}
-
 /**
  * Whether `line` declares or defines `symbol` rather than using it: `bool name(args) const {`,
  * `bool name(args);`. A qualified use (`->name(`, `.name(`) is not a declaration.
  */
 export function declaresSymbol(line, symbol) {
+    if (!line.includes(symbol)) return false
     const expression = new RegExp(
         `^([^;{}()=]*[\\s>:])${symbol}\\s*\\([^()]*\\)\\s*(?:const\\s*)?(?:noexcept\\s*)?[;{]\\s*$`,
     )
@@ -145,7 +110,7 @@ export function statementAt(text, offset) {
  * finding (one per atom occurrence in it), one naming a single atom is a reading.
  */
 export function classify(text) {
-    const stripped = stripCommentsAndStrings(text)
+    const stripped = withoutCommentsAndStrings(text)
     const findings = []
     const readings = []
     for (const symbol of SYMBOLS) {
@@ -187,7 +152,7 @@ function homeOf(files, symbols) {
     const declaring = new Set()
     const declared = new Map(symbols.map((symbol) => [symbol, 0]))
     for (const file of files) {
-        const text = stripCommentsAndStrings(fs.readFileSync(file, 'utf8'))
+        const text = withoutCommentsAndStrings(fs.readFileSync(file, 'utf8'))
         for (const line of text.split('\n')) {
             for (const symbol of symbols) {
                 if (!declaresSymbol(line, symbol)) continue

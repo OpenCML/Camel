@@ -56,6 +56,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
 import { printGuardCount } from './lib/guard-count.mjs'
+import { withoutComments } from './lib/cpp-text.mjs'
 
 const NAME = 'check-operator-uri-literals'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -104,44 +105,9 @@ export function stripIncludes(text) {
     return text.replace(/^[ \t]*#[ \t]*include[^\n]*/gm, (line) => ' '.repeat(line.length))
 }
 
-/** Replaces comments with spaces and leaves string literals alone, so offsets and lines survive. */
-export function stripComments(text) {
-    const out = text.split('')
-    let index = 0
-    while (index < out.length) {
-        const two = text.slice(index, index + 2)
-        if (two === '//') {
-            while (index < out.length && text[index] !== '\n') out[index++] = ' '
-        } else if (two === '/*') {
-            out[index++] = ' '
-            out[index++] = ' '
-            while (index < out.length && text.slice(index, index + 2) !== '*/') {
-                if (text[index] !== '\n') out[index] = ' '
-                index += 1
-            }
-            if (index < out.length) {
-                out[index++] = ' '
-                out[index++] = ' '
-            }
-        } else if (text[index] === '"' || text[index] === "'") {
-            // A quote opens a literal: step over it so a `//` or `/*` inside is not a comment.
-            const quote = text[index]
-            index += 1
-            while (index < out.length && text[index] !== quote) {
-                if (text[index] === '\\') index += 1
-                index += 1
-            }
-            if (index < out.length) index += 1
-        } else {
-            index += 1
-        }
-    }
-    return out.join('')
-}
-
 /** The operator URI literals of one file's text, outside comments and `#include` lines. */
 export function findUris(text) {
-    const code = stripComments(stripIncludes(text))
+    const code = withoutComments(stripIncludes(text))
     const at = (match) => code.slice(0, match.index).split('\n').length
     return [
         ...[...code.matchAll(URI_LITERAL)].map((match) => ({ line: at(match), uri: `"${match[1]}"` })),

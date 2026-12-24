@@ -32,7 +32,7 @@ import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.
 import { cardsByCase, knownByCardOf, standingCards } from '../../scripts/lib/promotion-cards.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { acquireLock, killJobProcesses, startTimeOf } from '../../scripts/lib/job.mjs'
+import { acquireLock, killJobProcesses, pidExists, startTimeOf } from '../../scripts/lib/job.mjs'
 import { killProcessTree } from './kill-tree.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -57,7 +57,7 @@ const SECTIONS = (() => {
 })()
 const want = (name) => SECTIONS.has(name)
 
-// Naming none runs each section as a process of its own, four at a time: a scenario is mostly waiting
+// Naming none runs each section as a process of its own, three at a time: a scenario is mostly waiting
 // for processes, and one after another they take longer than a caller waits for one self-test.
 if (SECTIONS === null) {
     const self = fileURLToPath(import.meta.url)
@@ -79,7 +79,7 @@ if (SECTIONS === null) {
             failed += said ? Number(said[2]) || Number(out.code !== 0) : 1
         }
     }
-    await Promise.all([next(), next(), next(), next()])
+    await Promise.all([next(), next(), next()])
     console.log(`promote: ${count} checks, ${failed} failed in all sections`)
     process.exit(failed === 0 ? 0 : 1)
 }
@@ -267,6 +267,9 @@ for (const step of scenario.progress ?? []) {
     }
 }
 await new Promise((resolve) => setTimeout(resolve, scenario.layerMs))
+// A layer that a test holds open runs until the test writes the file it waits for, so what is asked of a
+// promotion in flight does not race the machine.
+while (scenario.layerUntil && !fs.existsSync(scenario.layerUntil)) await new Promise((resolve) => setTimeout(resolve, 100))
 grand.kill()
 const fetched = worktree + '/test/results/fetched'
 const summary = (name, rows) => {
@@ -450,13 +453,34 @@ function refusalOf(run) {
     }
 }
 
+/** The newest job's record as it lies on disk, or null while there is none to read. */
+function recorded(s) {
+    try {
+        const newest = fs.readdirSync(s.state).filter((name) => fs.existsSync(path.join(s.state, name, 'job.json'))).sort().pop()
+        return newest ? JSON.parse(fs.readFileSync(path.join(s.state, newest, 'job.json'), 'utf8')) : null
+    } catch {
+        return null
+    }
+}
+
+// `status` starts two programs, so between two of its answers the record on disk is read instead. It
+// is asked when the record says what is waited for, when the worker is gone, and every three seconds.
 async function until(s, wanted, ms = 60000) {
     const seen = []
+    let asked = 0
     const stop = Date.now() + ms
     let job = null
     let missing = 0
     while (Date.now() < stop) {
+        const now = recorded(s)
+        const quiet = now && !wanted(now) && (!now.worker || pidExists(now.worker.pid)) && Date.now() - asked < 3000
+        if (quiet) {
+            if (seen[seen.length - 1] !== now.phase) seen.push(now.phase)
+            await sleep(100)
+            continue
+        }
         job = status(s)
+        asked = Date.now()
         if (seen[seen.length - 1] !== job.phase) seen.push(job.phase)
         if (wanted(job)) break
         // A job that was never made is not late: `start` writes the job before it returns, so a status
@@ -551,16 +575,18 @@ if (want('worker')) {
 }
 {
     // Long enough for a status call to see the job running on a machine that is busy.
-    const s = scenario({ layerMs: 8000 })
+    const release = slash(path.join(root, 'in-flight.release'))
+    const s = scenario({ layerMs: 10, layerUntil: release })
     const begun = promote('start', s.args)
     check('start prints the job id and the status command', /promotion job \S+ started/.test(begun.out) && /promote\.mjs status \S+/.test(begun.out), begun.out)
     const early = status(s)
     check('start returns before the worker finishes, and the worker keeps running', ['queued', 'tree', 'measure'].includes(early.phase) && early.worker && alive(early.worker.pid), JSON.stringify(early.phase))
     const second = promote('start', s.args)
     check('a second start while one runs is refused with exit 3', second.code === 3, `${second.code}: ${second.err}`)
+    fs.writeFileSync(release, '')
     const { job, seen } = await until(s, ended)
     const walked = Object.keys(job.phases || {})
-    check('status shows the job in flight and ends at done, and job.json lists the phases in order', seen.length > 1 && seen[seen.length - 1] === 'done' && walked.join() === 'tree,measure,compare,records', `${seen.join(' > ')} | ${walked.join()}`)
+    check('status shows the job in flight and ends at done, and job.json lists the phases in order', early.phase !== 'done' && seen[seen.length - 1] === 'done' && walked.join() === 'tree,measure,compare,records', `${seen.join(' > ')} | ${walked.join()}`)
     check('the verdict is "no new red" when the only new red timed out and passes on re-run', job.phase === 'done' && job.verdict === 'no new red' && job.newReds.length === 0, `${job.phase} ${job.verdict} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`)
     check('the promotion re-runs nothing: the layer stub ran once', pidsOf(s).length === 2, JSON.stringify(pidsOf(s)))
     const files = reportsOf(job)
