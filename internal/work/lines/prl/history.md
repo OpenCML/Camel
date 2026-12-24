@@ -51,3 +51,5 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 规则 29：全为新增条目/新文件，无旧期望或说明改动；规则 30：未碰 `src/compile`，不适用。
 - checks：host run `20261224_153923_49868_p2l3`（tip cafac，5 run/0 failed/1 report-only）：ast-hashes 0、plan-fields 0、plan-dir-markers 0、check-doc-links 0；process-traces exit 1 report-only baseline `guard-count: check-process-traces 2160`（与前次同，非本枝）；本地 guards 0 above baseline/0 over cap；traces 2 commits 0 traces；无 `.cml` 改动、AST 未重录。
 ## 2026-12-24T15:42+08:00 关卡 C-1216-587（bf42cd713a）：交回 2026-12-24：Release 132×20 全 pass（148 中 16 条 build 跳过）；stdout 掩码后 122/132 同、10 条 plan 允许差异逐条列；stderr 3 条同类；-t16 代表 4 条×20 同（merge_sort 0 SIGSEGV）；口径按 plan verify 记（prl history）。
+
+## 2026-12-24T15:42+08:00 关卡 C-1216-588（9e6f253e40）：交回 2026-12-24：cafac5c0f5（基 4ee235cb96，2 笔）；13 条 -t16/同形条目全绿（run 20261224_152844_41664_xmgf，total 108/13 pass/0 fail）；fault_after_caught 20 跑同最小下标 Index 105；新 node driver；规则 29 无改旧期望；guards/AST 0；进 1224-22。
