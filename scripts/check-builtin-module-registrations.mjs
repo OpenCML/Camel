@@ -32,6 +32,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { printGuardCount } from './lib/guard-count.mjs'
+import { withoutComments } from './lib/cpp-text.mjs'
 
 const NAME = 'check-builtin-module-registrations'
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -74,46 +75,6 @@ function sources(dir, out) {
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) sources(full, out)
         else if (/\.(cpp|h|inl)$/.test(entry.name)) out.push(full)
-    }
-    return out
-}
-
-/** `text` with comments blanked out, newlines kept so an offset still names its line. */
-function withoutComments(text) {
-    let out = ''
-    for (let i = 0; i < text.length; ) {
-        const two = text.slice(i, i + 2)
-        if (two === '//') {
-            while (i < text.length && text[i] !== '\n') {
-                out += ' '
-                i += 1
-            }
-        } else if (two === '/*') {
-            const end = text.indexOf('*/', i + 2)
-            const stop = end === -1 ? text.length : end + 2
-            for (; i < stop; i += 1) out += text[i] === '\n' ? '\n' : ' '
-        } else if (text[i] === '"' || text[i] === "'") {
-            const quote = text[i]
-            out += text[i]
-            i += 1
-            while (i < text.length && text[i] !== quote) {
-                if (text[i] === '\\') {
-                    out += text[i]
-                    i += 1
-                }
-                if (i < text.length) {
-                    out += text[i]
-                    i += 1
-                }
-            }
-            if (i < text.length) {
-                out += text[i]
-                i += 1
-            }
-        } else {
-            out += text[i]
-            i += 1
-        }
     }
     return out
 }

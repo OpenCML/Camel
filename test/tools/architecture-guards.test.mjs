@@ -21,6 +21,29 @@ const load = (name) => import(path.join(SCRIPTS, name).replace(/\\/g, '/').repla
 const run = (name, args = []) =>
     spawnSync(process.execPath, [path.join(SCRIPTS, name), ...args], { encoding: 'utf8' })
 
+/**
+ * `guards.mjs` with `args`, on readings of the real tree that are taken once: the tests below ask what
+ * the tool makes of the counts, and reading the whole source again gives the same counts.
+ */
+const readings = new Map()
+async function runGuards(args) {
+    const { main, runGuard } = await load('guards.mjs')
+    const read = (script, more = []) => {
+        const key = [script, ...more].join(' ')
+        if (!readings.has(key)) readings.set(key, runGuard(script, more))
+        return readings.get(key)
+    }
+    const said = { stdout: '', stderr: '' }
+    const { log, error } = console
+    console.log = (...words) => void (said.stdout += `${words.join(' ')}\n`)
+    console.error = (...words) => void (said.stderr += `${words.join(' ')}\n`)
+    try {
+        return { status: main(args, read), ...said }
+    } finally {
+        Object.assign(console, { log, error })
+    }
+}
+
 function tree(files) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guards-'))
     for (const [name, text] of Object.entries(files)) {
@@ -187,7 +210,7 @@ test('guards: counts compare with the baseline, and a count above it is a new fi
     assert.equal(capsOf({}).size, 0)
 })
 
-test('guards: a cap is a fixed ceiling -- over it is red before --enforce, and a reading never writes it', () => {
+test('guards: a cap is a fixed ceiling -- over it is red before --enforce, and a reading never writes it', async () => {
     // A cap is judged by the ceiling alone, so a plain run (no `--enforce`) is red above it: the number
     // names a size the tree may not pass. `--update-baseline` writes the baselines and leaves the caps
     // alone -- writing the reading back is the path the internal tree reached 1.12 million lines on.
@@ -203,12 +226,12 @@ test('guards: a cap is a fixed ceiling -- over it is red before --enforce, and a
         'check-internal-lines': 1,
     }
     fs.writeFileSync(file, JSON.stringify(numbers))
-    const over = run('guards.mjs', ['--baseline', file])
+    const over = await runGuards(['--baseline', file])
     assert.equal(over.status, 1, over.stdout)
     assert.match(over.stdout, /check-internal-files: \d+ .*under the cap 1000000/)
     assert.match(over.stdout, /check-internal-lines: \d+ .*OVER THE CAP 1 by \d+/)
     assert.match(over.stdout, /internal\/collab\/references\/dead-and-live-trees\.md/)
-    run('guards.mjs', ['--baseline', file, '--update-baseline'])
+    await runGuards(['--baseline', file, '--update-baseline'])
     const after = JSON.parse(fs.readFileSync(file, 'utf8'))
     assert.equal(after['check-internal-lines'], 1, 'the cap is not written from the reading')
     assert.equal(after['check-internal-files'], 1000000, 'the other cap is not written either')
@@ -216,7 +239,7 @@ test('guards: a cap is a fixed ceiling -- over it is red before --enforce, and a
     assert.notEqual(after['check-edge-kind-layer'], 1000000, 'a baseline does follow the reading')
 })
 
-test('guards: the tool runs every guard, prints each count, and --enforce fails on a rise', () => {
+test('guards: the tool runs every guard, prints each count, and --enforce fails on a rise', async () => {
     const root = tree({ 'baseline.json': JSON.stringify({
         'check-edge-kind-layer': -1, // below any reading, so a tree with no finding still shows a rise
         'check-effect-facts': 0,
@@ -233,7 +256,7 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
         'check-internal-lines': 100000000,
     }) })
     const file = path.join(root, 'baseline.json')
-    const out = run('guards.mjs', ['--baseline', file])
+    const out = await runGuards(['--baseline', file])
     assert.equal(out.status, 0, out.stdout + out.stderr)
     assert.match(out.stdout, /check-edge-kind-layer: \d+ .*NEW FINDING/)
     assert.match(out.stdout, /check-layer-includes: \d+ .*below the baseline/)
@@ -241,7 +264,7 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
     assert.match(out.stdout, /check-internal-files: \d+ .*below the baseline/)
     assert.match(out.stdout, /check-internal-lines: \d+ .*below the baseline/)
     assert.match(out.stdout, /check-ruleset-module-surface: \d+ .*below the baseline/)
-    assert.equal(run('guards.mjs', ['--baseline', file, '--enforce']).status, 1)
+    assert.equal((await runGuards(['--baseline', file, '--enforce'])).status, 1)
 })
 
 test('the internal tree is counted by its files and its lines of text', async () => {

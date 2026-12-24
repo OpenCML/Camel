@@ -41,6 +41,15 @@ export const TERMINAL = new Set(['done', 'failed', 'cancelled', 'dead'])
  */
 export function startTimeOf(pid) {
     if (!Number.isInteger(pid) || pid <= 0) return null
+    if (pid !== process.pid) return readStartTime(pid)
+    ownStart ??= readStartTime(pid)
+    return ownStart
+}
+
+/** This process's own start time: it does not change, and each reading starts a program. */
+let ownStart = null
+
+function readStartTime(pid) {
     const run = IS_WINDOWS
         ? spawnSync(
               'powershell',
@@ -48,7 +57,7 @@ export function startTimeOf(pid) {
                   '-NoProfile',
                   '-NonInteractive',
                   '-Command',
-                  `try { (Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o') } catch { }`,
+                  `try { [Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().ToString('o') } catch { }`,
               ],
               { encoding: 'utf8', windowsHide: true },
           )
