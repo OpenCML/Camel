@@ -92,3 +92,8 @@ done = "三例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
 id = "C-1216-649"
 do = "设备范围内只服务形状/计划/控制的主机侧运算被要求设备程序（并 C-642/C-643/C-644：plan-only range/helper、loop-result struct 算子、optional/tag 算子）。先交半页判据：哪些值留主机、按值流向判（不按算子名列白名单）；批复后写码；不许只给 CPU 放行、不许拆用例。"
 done = "半页判据获批+修；5 例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-661"
+do = "gpu_scope.host_effect_synchronises Release 红：用 std::profile 而 release 不录（profile not recorded），计划无 profile build 门。核清该例该在 profile 跑（补 build 门/说明）还是 Release 可判（改断言，规则 29 单列）；给 slow 点名读数。"
+done = "该例 Release 点名读数绿或有正确 build 跳过；规则 29 单列；AST/traces。"
