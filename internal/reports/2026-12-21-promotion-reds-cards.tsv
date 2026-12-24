@@ -209,3 +209,4 @@ compile.var	var.append_collection_allocs.copies	C-1216-592
 compile.var	var.append_in_body_copies_verdict_is_the_state	C-1216-592
 compile.var	var.loop_carry_append_copies_verdict	C-1216-592
 opt.camel_optimize	camel_optimize.default_inlines	C-1216-598
+feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	C-1216-617
