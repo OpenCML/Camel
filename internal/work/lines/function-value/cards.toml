@@ -11,20 +11,6 @@ done = "A 基座 + onnx 1 点 + rewrite 11 点落尖；`src/kernel/core` 无手�
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-564"
-do = "函数值 S5d：`graphmod::Handle` 改持函数值/闭包（或图+表）；`checkPassBoundary` 收闭包；read/facts/rewrite 的 `handle->program()` 归零；draft clone 显式传源表/目标表、不比 Program 指针；`GraphDraftGroup` 走闭包"
-done = "graph/txn/module 5 点 + draft 3 点落尖；`handle->program()` 0 命中；changed 对 343 表 new=0"
-after = ["C-1216-563"]
-page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
-id = "C-1216-565"
-do = "函数值 S5e：`GraphIRPass::apply` 产品改函数值；`camel_pass_applier` 返回函数值不再取 Program；`pass.cpp` entry 取 `function->graph()`、base 取闭包；`producedHold_`/`collectGivenProgram` 按结果根"
-done = "流水线 2 点落尖；按 id 取 Program 版本的旧路 0 命中；changed 对 343 表 new=0"
-after = ["C-1216-563"]
-page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
 id = "C-1216-566"
 do = "函数值 S5e：`build*Graph` 与 `Compiler`/`inspectRegions`/`RuleSource` 收函数值/闭包并返回函数值；jvp_operator 从值闭包找 lineage 源图与表；ruleOf 用值闭包建规则函数；tiles 去掉 runtimeProgram 二源"
 done = "transforms 8 + autodiff 2 + tiles 5 点落尖；`program->graph(from)` 取源图旧路 0 命中；changed 对 343 表 new=0"
@@ -49,3 +35,8 @@ page = "docs/design/module-cache/environment-table.cn.md"
 id = "C-1216-623"
 do = "130c 新红，C-566 枝（1224-24 落点 3939b8f01d）回退：compile.rulesets 8 个 vmap_*（×nvm/fvm/jit/prl 中 16 条）与 vmap_rows/vmap_rows.row_reduction.nvm；nvm 9 条 SIGABRT rc=134、fvm backends_agree 失败。卡 17 行。先定源/基上对照再修。"
 done = "17 条转绿或逐条归因；基上对照（回退 C-566 3 笔同 case）证明；-Changed [NEW]=0；guards/AST/traces；规则 29 单列。"
+
+[[card]]
+id = "C-1216-628"
+do = "C-565 身后：变换交回的函数值没接到底。applier 去根检查只剩判空、报错文字旧；流水线只取 producedFunction->program() 再按 root 跑 → 交回同型另一函数/捕获闭包时静默仍跑 main。定法：交回同型任何函数合法；图非程序根时用 holdClosureOf 作下一步程序；调用者捕获仅同图改写才克隆、自带捕获用自己的；报错文字一致。"
+done = "两条用例：流水线变换交回另一同型函数（跑它）、带捕获闭包（捕获值正确）；根函数路径不变；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"

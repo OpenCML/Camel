@@ -2300,14 +2300,39 @@ timeout_ms = 20000
 
 [[tests]]
 name = "math_scalar_gradient_through_the_library"
-desc = "`sqrt`, `erf` and `erfc` differentiated through `vjp`: the scalar `math` kernels are `math:sqrt_d`, `math:erf_d` and `math:erfc_d`, and the laws are filed under those names (`stdlib/rulesets/jvp.cml`, `…/transpose.cml`). Three readings: `sqrt(9.0) = 3.0` with `d/dx = 0.16666666666666666` (`(ct * 0.5) / sqrt(x)`, the grouping `sqrtVjp` builds); `erf(1.0) = 0.8427007929497149` with the derivative compared inside the program against `2/sqrt(pi) * exp(-1)`, which is `matches=true` bit for bit because the law keeps the definition's grouping; and `erfc(1.0) = 0.15729920705028513`, whose derivative is that product negated. Before these five laws the same program stopped in the forward half with `skip=rule uri=math:erf_d reason=the operator has no forward rule bound at all`, which is the red `vjp-parity` carried for these keys. The single-width pair (`erf_f`/`erfc_f`) runs the same walk with the `f32` constant and is held by `vjp-parity` rather than by this case, whose functions are `float`."
+desc = "`sqrt`, `erf` and `erfc` differentiated through `vjp`: the scalar `math` kernels are `math:sqrt_d`, `math:erf_d` and `math:erfc_d`, and the laws are filed under those names (`stdlib/rulesets/jvp.cml`, `…/transpose.cml`). Three readings: `sqrt(9.0) = 3.0` with `d/dx = 0.16666666666666666` (`(ct * 0.5) / sqrt(x)`, the grouping `sqrtVjp` builds); `erf(1.0) = 0.8427007929497149` with the derivative compared inside the program against `2/sqrt(pi) * exp(-1)`, which is `matches=true` bit for bit because the law keeps the definition's grouping; and `erfc(1.0) = 0.15729920705028513`, whose derivative is that product negated. Before these five laws the same program stopped in the forward half with `skip=rule uri=math:erf_d reason=the operator has no forward rule bound at all`, which is the red `vjp-parity` carried for these keys. The single-width pair (`erf_f`/`erfc_f`) runs the same walk with the `f32` constant and is held by `vjp-parity` rather than by this case, whose functions are `float`. `erf` and `erfc` are bounded functions of the standard library at 4 ulp (design principles 7.1), so their printed values are checked within 4 ulp of the declared `0.8427007929497149` and `0.15729920705028513`; `matches=true`, the `sqrt` line and the at-zero line stay exact."
 kind = "behavior"
 case = "../../../cases/compile/transforms/math_scalar_gradient_through_the_library.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["sqrt value=3.0 d/dx=0.16666666666666666", "erf value=0.8427007929497149 d/dx=", "matches=true", "erfc value=0.15729920705028513 d/dx=", "erf at zero value=0.0 d/dx=1.1283791670955126"]
+verify_script = """
+const lines = input.normalized.stdout.trimEnd().split(String.fromCharCode(10))
+assert(lines.length === 4, `expected four lines, got ${lines.length}: ${JSON.stringify(lines)}`)
+assert(lines[0] === 'sqrt value=3.0 d/dx=0.16666666666666666', 'the sqrt reading changed: ' + lines[0])
+assert(lines[3] === 'erf at zero value=0.0 d/dx=1.1283791670955126', 'the erf at zero reading changed: ' + lines[3])
+const reading = (line, name) => {
+    const prefix = name + ' value='
+    assert(line.startsWith(prefix), `expected the ${name} line, got: ${line}`)
+    const parts = line.slice(prefix.length).split(' d/dx=')
+    assert(parts.length === 2, `expected a d/dx reading beside the ${name} value, got: ${line}`)
+    assert(parts[1].endsWith(' matches=true'), `the derivative does not match the definition: ${line}`)
+    const actual = Number(parts[0])
+    assert(Number.isFinite(actual), `the ${name} value is not a finite number: ${parts[0]}`)
+    return actual
+}
+for (const [name, line, declared] of [
+    ['erf', lines[1], 0.8427007929497149],
+    ['erfc', lines[2], 0.15729920705028513],
+]) {
+    const actual = reading(line, name)
+    assert(
+        ulp(actual, declared, 4),
+        `${name} is ${actual}, declared ${declared}: ${ulpDistance(actual, declared).toExponential(3)} ulp apart (bound 4, the standard library's declared bound for this function)`
+    )
+}
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

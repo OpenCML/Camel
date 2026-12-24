@@ -207,3 +207,10 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ### 2026-12-24T21:06 C-526/C-533 进展
 - frontend-typing C-526 定因：Windows `/STACK` 32MiB 被 15/16 保留吃剩约 2MiB（`recursion_depth_limit.nvm` 490 层栈满、`nativeStackNearlyExhausted` 提前报 448）；Python 两红在 1MiB 主线程（15/16 剩 64KiB）→ 计划 `/STACK` 32→192MiB、Windows 上 <16MiB 栈至少留 1MiB 可用（1MiB 宿主留 128KiB）、Linux 分支完全不动；**Windows 读数走本机 Windows Release**（win1224-c526，照 reds-448 先例），只跑目标小集合。
 - p6-audit C-533 改 4 条（`4a3c86b851`，基 f966；verify_script+ulp；边界 desc 推导 tuple 16、rnn_varlen 64、residual 16、erf/erfc 4；tanh 声明上界 4）→ host 四点名在等 slot；C-523 的 Windows 实际串已过。
+
+### 2026-12-24T21:18 C-533 收下；C-608 读数
+- C-533 交回收下（lane/C-1216-533-red-ulp @026370269e，基 34192a3a46；verify_script+ulp、声明值原样保留；定向 4/4、全后端 8/8、-Changed 439/408/31 [NEW] 0 全在 346；边界 desc 推导 tuple 16/varlen 64/residual 16/erf/erfc 4；Windows 实际串 verify 通过；guards/AST/plan-fields/traces/doc-links 齐）→ 1224-27。C-526 收下，host -Changed 不必跑（仅 WIN32 改动）；枝 7252f0f8dc 留本地、树交 prl-each。
+
+## 2026-12-24T21:30+08:00 关卡 C-1216-533（f5f7a3b1ba）：快车道落 integration f5f7a3b1ba（21:35；merge C-533 枝 026370269e）；test-only 3 计划；不编整树
+
+### 2026-12-24T21:36 C-533 快车道落 f5f7a3b1ba（21:35；merge 026370269e）；卡已关；C-527? 无。C-608 快车道在其后（seat-2）。

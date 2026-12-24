@@ -38,11 +38,6 @@ do = "工作池交接不经共享锁（D-1223-17 七条）：七条已随 637a78
 done = "t2 CPU ≤1.2× 或未达根因；-t2 起各档墙钟不退、t1 不变慢；-t1/2/4/8/16 墙钟+CPU 全报；TSan 绿；changed 对当时红表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-600"
-do = "prl handoff：`waitForFrame` 丢 onJoin 返回值（池里/未入池时 true 且已抹任务、压段标记）→链不执行；他线程取走的链出错被 `onFrameReturn` catch 吞、drain 不看 task->error。先量 para.core 与 each -t4/-t8 未汇合链条数（已取走/未取走/有错），写副作用、错误两最小例对照 fvm。"
-done = "排链处保证每路径都汇合（正常归还帧无未汇合链；查出哪种计划/字节码没经 JOINCHAIN）；正常归还处改断言，删 `frame_return.h` 的 thread_local 钩子与 `releaseHeldCounts` 里的调用，只出错展开保留等待；C-345 卡等此修完再关。"
-
-[[card]]
 id = "C-1216-620"
 do = "src/stdlib/std/fvm/version_state.cpp 的 jitCompileMutex() 是进程级静态锁，两个互不相干的 Context 编译会互相等（D-1224-129 一）。锁改归拥有代码页、页表与后端成员的那个对象；同文件 engineStateFillMutex 归版本自己或 Context。"
 done = "fvm 目录不再有进程级可写静态量；若后端代码页确为进程共用，写明哪个成员、为什么；guards/AST/traces；读数。"
@@ -53,3 +48,9 @@ id = "C-1216-627"
 do = "D-1224-140 的 ASan 那遍（C-600 合入后单留，不随 C-600 关卡消失）：`autodiff.batch_norm_train_both_legs.prl` 在 prl 上 ASan 构建跑 `-t4`/`-t8` 各 20 次，C-600 枝与集成尖各一遍，报第一条 UAF 的写/释放/分配三段栈。"
 done = "两树各 20×2 跑完、报原文（首条 UAF 三段栈或各 0/40）；真崩按栈单开卡；348 未再现只是偶发、不重跑碰运气。"
 after = ["C-1216-600"]
+
+[[card]]
+id = "C-1216-629"
+do = "C-600 身后：~ChainScope 用 uncaught_exceptions()>0 判展开，应记构造时个数、析构比大于它（否则展开中新开作用域正常返回也走宽松路、漏报）；handoff.cpp inlineChains.drain() 分开：first->error 非空才排空，正常走完用同一断言、正常路不悄悄等。随 C-1216-627 一起做。"
+done = "ChainScope 记构造计数、析构比 > 它；drain() 错误路与正常路分开、正常路不悄悄等；-Changed 对当时红表 new=0；guards/AST；规则 29/30。"
+after = ["C-1216-627"]
