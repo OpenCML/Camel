@@ -466,6 +466,30 @@ Builder::preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePre
             }
         }
     }
+    if (set.graphs.empty() && prelude != nullptr && program_ != nullptr &&
+        (fromInsidePrelude || module_.get() != prelude.get())) {
+        // The checker reads the range conversion (`to_array(Range): int[]`, `range_nth`) while it
+        // selects an operator, before the export table carries the prelude's bodies: the prelude
+        // unit has been built already, so read its own top-level graphs directly. An empty answer
+        // is still not cached below, so a caller during the prelude's load is answered again.
+        const auto unit = program_->units_.find(prelude.get());
+        if (unit != program_->units_.end() && unit->second != nullptr) {
+            const std::string origin = prelude->name();
+            for (graph_scope_ptr_t scope = unit->second->graphScope; scope;
+                 scope                   = scope->outer()) {
+                if (const auto graphs = scope->get(group, false);
+                    graphs.has_value() && graphs.value()) {
+                    for (const compile_graph_ptr_t &graph : *graphs.value()) {
+                        if (graph && std::ranges::find(set.graphs, graph) == set.graphs.end()) {
+                            set.graphs.push_back(graph);
+                            set.moduleOf[graph.get()] = origin;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
     // An empty answer is not one to keep: the prelude's declarations are read while a module is
     // being loaded, so a name asked about before that finishes is answered "none" by a table that
     // is still being filled. Reading again later finds them; remembering the empty answer here
@@ -1106,9 +1130,11 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
     std::vector<std::pair<std::string, std::string>> &unmet, std::vector<std::string> *ambiguous,
     const std::vector<Argument> *withInputs, const GCT::node_ptr_t &origin) {
     // The fallback for the calls the checker left without a selected body: the compiler's own
-    // calls (its `to_range` and built-in checks, which the checker never walks as source) and the
-    // calls whose candidates carry a type-layer condition the checker does not read yet. A call
-    // the checker answered with Selected, UnmetCondition, Ambiguous or NoMatch does not come here.
+    // calls (its `to_range` and built-in checks, which the checker never walks as source), the
+    // calls whose candidates carry a type-layer condition the checker does not read yet, and a
+    // selected body the group set's own formation holds (the selected signature is never used in
+    // its place). A call the checker answered with Selected, UnmetCondition or Ambiguous does not
+    // come here unless that selected body is missing from the set.
     std::optional<oper_idx_ptr_t> chosen;
     std::vector<std::string> holding;
     for (size_t i = 0; i < ops->resolvers().size(); ++i) {

@@ -363,8 +363,9 @@ void OverloadCandidates::appendModuleNativeFunctions(
     if (owner == nullptr || name.empty() || builder_.program_ == nullptr) {
         return;
     }
-    const auto unit = builder_.program_->units_.find(owner);
-    if (unit == builder_.program_->units_.end() || unit->second == nullptr) {
+    const auto unit          = builder_.program_->units_.find(owner);
+    const ModuleNames *names = builder_.nameTables().find(owner);
+    if ((unit == builder_.program_->units_.end() || unit->second == nullptr) && names == nullptr) {
         return;
     }
     bool added = false;
@@ -372,7 +373,7 @@ void OverloadCandidates::appendModuleNativeFunctions(
     // generic and some not); every one of them is a candidate, on the same path as any other
     // function of the name. Reading them from the module's name table keeps each declaration's
     // own `when` and signature with its candidate.
-    if (const ModuleNames *names = builder_.nameTables().find(owner); names != nullptr) {
+    if (names != nullptr) {
         for (const auto &declared : names->declarations) {
             if (declared == nullptr || declared->name != name || declared->node == nullptr) {
                 continue;
@@ -403,7 +404,42 @@ void OverloadCandidates::appendModuleNativeFunctions(
             }
         }
     }
+    if (names != nullptr) {
+        // Operators of a module that is not yet a program unit (the prelude's own operator
+        // overloads, for one) live in the name table's operator rows. A call inside a module
+        // being checked reaches them through the same candidate source as ordinary native
+        // functions; without this row a `^` over `c128` or a range `stream` sees only the
+        // built-in group's integer rules.
+        if (const auto found = names->operators.find(name); found != names->operators.end()) {
+            for (const Declaration *declared : found->second) {
+                if (declared == nullptr || declared->node == nullptr ||
+                    !declared->node->nativeDeclaration()) {
+                    continue;
+                }
+                auto *signature =
+                    const_cast<camel::core::type::FunctionType *>(declared->signature);
+                if (signature == nullptr && declared->node->size() > 0 &&
+                    declared->node->at(0) != nullptr) {
+                    signature =
+                        camel::core::type::asFunctionType(declared->node->at(0)->dataType());
+                }
+                if (signature == nullptr) {
+                    continue;
+                }
+                std::string nativeUri;
+                if (const auto uri = builder_.nativeOperatorUri(declared->node); uri.has_value()) {
+                    nativeUri = *uri;
+                }
+                if (appendNativeDeclaration(out, owner, declared, signature, layer, nativeUri)) {
+                    added = true;
+                }
+            }
+        }
+    }
     if (added) {
+        return;
+    }
+    if (unit == builder_.program_->units_.end() || unit->second == nullptr) {
         return;
     }
     // A native entity built without a source declaration (a C++ module's own function) is still
@@ -792,16 +828,48 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                 }
                 const bool seen =
                     std::any_of(unique.begin(), unique.end(), [&](const Candidate &kept) {
+                        if (candidate.form != kept.form && !candidate.nativeUri.empty() &&
+                            candidate.nativeUri == kept.nativeUri &&
+                            (candidate.form == Candidate::Form::OperatorRule ||
+                             kept.form == Candidate::Form::OperatorRule)) {
+                            // A prelude native operator is read twice: as its declaration's
+                            // generic function and as the built-in group's rule of the same
+                            // native URI (`fill`). They are one candidate, the rule. Two rules
+                            // of one URI are distinct overloads (`pyplot:plot`'s eight), not a
+                            // duplicate of each other.
+                            return true;
+                        }
                         if (kept.form != Candidate::Form::OperatorRule) {
                             return false;
                         }
                         if (candidate.nativeRule != nullptr || kept.nativeRule != nullptr) {
-                            return kept.nativeRule == candidate.nativeRule;
+                            if (kept.nativeRule == candidate.nativeRule) {
+                                return true;
+                            }
+                            // The same rule read from two entities (a prelude declaration and the
+                            // built-in group it joins, an export and its target's own set) is one
+                            // candidate; matching by the resolver pointer alone made `fill`
+                            // ambiguous with itself.
+                            return kept.ruleUri == candidate.ruleUri && kept.signature != nullptr &&
+                                   candidate.signature != nullptr &&
+                                   kept.signature->toString() == candidate.signature->toString() &&
+                                   ((kept.when == nullptr) == (candidate.when == nullptr)) &&
+                                   (kept.when == nullptr ||
+                                    kept.when->text == candidate.when->text);
                         }
                         return kept.ruleUri == candidate.ruleUri &&
                                kept.ruleIndex == candidate.ruleIndex;
                     });
                 if (seen) {
+                    if (candidate.form == Candidate::Form::OperatorRule &&
+                        !candidate.nativeUri.empty()) {
+                        for (Candidate &kept : unique) {
+                            if (kept.form != Candidate::Form::OperatorRule &&
+                                kept.nativeUri == candidate.nativeUri) {
+                                kept = candidate;
+                            }
+                        }
+                    }
                     continue;
                 }
             }

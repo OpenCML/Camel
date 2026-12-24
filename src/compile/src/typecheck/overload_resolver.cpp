@@ -1464,6 +1464,18 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
                 statics.emplace_back();
             }
         }
+        // The `with` arguments' compile-time values follow the ordinary ones, the order the
+        // builder's call statics use: a native operator's result inference reads its axis and
+        // `keepdims` there (`sum<axis, true>` keeps the operand's extents).
+        for (size_t i = 0; i < site.withArgs.size(); ++i) {
+            Type *asked = i < withActual.size() ? withActual[i] : site.withArgs[i].type;
+            if (const std::optional<slot_t> slot = staticSlotOf(site.withArgs[i].value, asked);
+                slot.has_value()) {
+                statics.emplace_back(*slot);
+            } else {
+                statics.emplace_back();
+            }
+        }
         const auto resolved =
             resolver->resolveForCall(explicitTypes, site.expected, withActual, normActual, statics);
         if (!resolved.has_value() || *resolved == nullptr) {
@@ -2100,7 +2112,8 @@ OperandAdaptation adaptOperatorOperands(
     for (const ArgView &arg : args) {
         gct::LiteralOperand operand;
         operand.type = arg.type;
-        if (arg.value.known && arg.value.data != nullptr && env.tree != nullptr) {
+        if (arg.literalData && arg.value.known && arg.value.data != nullptr &&
+            env.tree != nullptr) {
             if (const literal::Value *value = env.tree->literalValueOf(arg.value.data);
                 value != nullptr) {
                 operand.value = *value;
@@ -2425,6 +2438,42 @@ Resolution resolveStage(
             if (exact.size() == 1) {
                 logical = std::move(exact);
             }
+        }
+    }
+    if (logical.size() > 1 && effectiveSite.kind != UseSiteKind::Operator) {
+        // A name's layers are not merged (design principles 10.2): a declaration of this module
+        // (`print` in `debug`) shadows the ambient prelude's several forms. Choose among the
+        // nearest layer that offers a fitting declaration; only two in that one layer remain an
+        // ambiguity.
+        int nearest = resolution.candidates[logical.front()].layer;
+        for (size_t index : logical) {
+            nearest = std::min(nearest, resolution.candidates[index].layer);
+        }
+        std::vector<size_t> atNearest;
+        for (size_t index : logical) {
+            if (resolution.candidates[index].layer == nearest) {
+                atNearest.push_back(index);
+            }
+        }
+        if (atNearest.size() == 1) {
+            logical = std::move(atNearest);
+        }
+    }
+    if (!logical.empty() && !resolution.undecided.empty()) {
+        // A nearer layer's declaration whose fit the type layer leaves open is the one the name
+        // means: a prelude form that fits is not selected past the module's own `print`, whose
+        // `with` form the checker cannot settle. Leaving the call Undecided hands it to the
+        // builder's group resolution, which resolves that nearer rule.
+        int nearestApplicable = resolution.candidates[logical.front()].layer;
+        for (size_t index : logical) {
+            nearestApplicable = std::min(nearestApplicable, resolution.candidates[index].layer);
+        }
+        int nearestUndecided = resolution.candidates[resolution.undecided.front()].layer;
+        for (size_t index : resolution.undecided) {
+            nearestUndecided = std::min(nearestUndecided, resolution.candidates[index].layer);
+        }
+        if (nearestUndecided < nearestApplicable) {
+            logical.clear();
         }
     }
     if (logical.size() > 1) {

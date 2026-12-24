@@ -2024,6 +2024,26 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     bool negateResult                    = false;
     if (auto overloads = operatorOverloads_.find(targetNode);
         overloads != operatorOverloads_.end()) {
+        // The built-in layer's rules live in the built-in module's group and, for a native `from`
+        // declaration, the prelude's own group. A name whose set was assembled by its lexical
+        // layers alone can carry the program bodies without the group's rules (a plain call of
+        // `fill` or of a constructed operator): read those rules here, the same layer the
+        // checker's candidate source and the group path read.
+        if ((overloads->second.ops == nullptr || overloads->second.ops->resolvers().empty()) &&
+            context_ != nullptr) {
+            if (const auto builtins = context_->importModule(""); builtins != nullptr) {
+                if (const auto entity =
+                        builtins->getNativeEntity(Reference(overloads->second.name));
+                    entity.has_value()) {
+                    gatherOverloads(*entity, overloads->second, false);
+                }
+            }
+            if (overloads->second.ops == nullptr || overloads->second.ops->resolvers().empty()) {
+                if (const auto entity = preludeEntity(overloads->second.name); entity.has_value()) {
+                    gatherOverloads(*entity, overloads->second, false);
+                }
+            }
+        }
         // An argument that is still a name gets its function value before the set is asked,
         // exactly as it does on the operator group's own path: a `with` argument of function
         // type that is a generic name has no type until a candidate settles it, and asking the
@@ -2252,12 +2272,17 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         if (operatorOverload == nullptr &&
             (resolution == nullptr ||
-             resolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided)) {
+             resolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided ||
+             resolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch)) {
             // A call the checker never walked (the plain operator a compound assignment is
             // rewritten to, and the compiler's own operator calls) still chooses among the
-            // program's operator bodies here. A native rule whose signature and own `when` both
-            // hold keeps the call for the group path, which answers the record's Undecided or
-            // missing rule; a rule whose condition is false is not a candidate for this call.
+            // program's operator bodies here. A NoMatch the checker could not settle from its
+            // candidate source (a generic operator of a module the builder imports, with a
+            // reference parameter or a condition over a type variable) is re-read over the
+            // builder's complete set; a native rule whose signature and own `when` both hold
+            // keeps the call for the group path, which answers the record's Undecided or missing
+            // rule; a rule whose condition is false is not a candidate for this call.
+            std::vector<std::string> fallbackUnmet;
             bool nativeTakes = false;
             if (set.ops != nullptr) {
                 std::vector<StaticArg> statics;
@@ -2309,7 +2334,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                                            normInputs,
                                            withInputTypes,
                                            normInputTypes,
-                                           nullptr)) {
+                                           &fallbackUnmet)) {
                     templates.push_back(tmpl);
                 }
             }
@@ -2345,6 +2370,30 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         throw BuildAbortException();
                     }
                 }
+            }
+            if (operatorOverload == nullptr && graphs.empty() && templates.empty() &&
+                !fallbackUnmet.empty() && !nativeTakes) {
+                // Every program candidate's parameters took the call and its own `when` refused
+                // it: the call reports the conditions it failed, as the old operator choice did,
+                // instead of going to the group path whose rule set does not hold the program
+                // operator (`edit` on a non-function).
+                const std::string fallbackDisplay =
+                    camel::core::displayNameOf(set.ops != nullptr ? set.ops->name() : set.name);
+                const std::string fallbackArgs = std::format(
+                    "<{}> ({})",
+                    strutil::join(withInputTypes, ", ", [](Type *t) { return t->toString(); }),
+                    strutil::join(normInputTypes, ", ", [](Type *t) { return t->toString(); }));
+                std::sort(fallbackUnmet.begin(), fallbackUnmet.end());
+                fallbackUnmet.erase(
+                    std::unique(fallbackUnmet.begin(), fallbackUnmet.end()),
+                    fallbackUnmet.end());
+                diags_->of(SemanticDiag::WhenConditionUnmet)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        fallbackDisplay,
+                        fallbackArgs,
+                        strutil::join(fallbackUnmet, "; ", [](const std::string &s) { return s; }));
+                throw BuildAbortException();
             }
         }
     }
@@ -2954,6 +3003,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             std::optional<oper_idx_ptr_t> res;
+            bool selectedUnresolved                       = false;
             const std::optional<ImplKernel> kernelOfGroup = implKernelOfGroup(ops);
             if (groupResolution != nullptr) {
                 // A selected rule is resolved as itself. A native declaration of a module (a
@@ -2980,6 +3030,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 const bool selectedImplBody =
                     selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function &&
                     selected.nativeUri.empty() && kernelOfGroup.has_value();
+                selectedUnresolved =
+                    groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+                    groupTyped != nullptr && !selectedRule && !selectedNative && !selectedImplBody;
                 // A pipe's record names the rule for the receiver's payload when no overload takes
                 // the tagged receiver as it is (`visitPipeLink`): the call built with the receiver
                 // as written is not that call, and the peeled arm is the one the record answers.
@@ -2990,18 +3043,30 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     throw PipeNoMatch();
                 }
                 if (groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
-                    groupTyped != nullptr && !selectedRule && !selectedNative &&
-                    !selectedImplBody) {
-                    reportInternalError(
-                        gct,
-                        std::format(
-                            "the overload record selected a body of kind {} for '{}' but the "
-                            "group path holds neither a rule identity nor a native URI",
-                            static_cast<int>(selected.kind),
-                            ops->name()));
-                }
-                if (groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
                     groupTyped != nullptr && (selectedRule || selectedNative || selectedImplBody)) {
+                    // A range in an array position reaches the selected rule through its
+                    // conversion, as the checker's range retry already read it: the checker picked
+                    // `stream`/`from_array` for a Range in an array parameter, and the builder
+                    // builds the same call by converting the operand. The selected signature is
+                    // the one the record names; a rule's own parameter is read again if it is not.
+                    if (selectedRule && selected.signature != nullptr) {
+                        for (size_t i = 0; i < normInputs.size(); ++i) {
+                            if (i >= selected.signature->normTypesCount()) {
+                                break;
+                            }
+                            Type *parameter = selected.signature->normTypeAt(i);
+                            Type *actual    = valueTypeOf(nodeTypeOf(normInputs[i].node));
+                            if (!rangeEntersArray(parameter, actual)) {
+                                continue;
+                            }
+                            if (node_handle_t entered =
+                                    checkValue(normInputs[i].node, parameter, normInputs[i].expr);
+                                entered != nullptr) {
+                                normInputs[i].node = entered;
+                                normInputTypes[i]  = parameter;
+                            }
+                        }
+                    }
                     GCT::TypedTree::ResolvedOperator operatorOfThisCall = selected.resolvedOperator;
                     if (operatorOfThisCall.uri.empty()) {
                         operatorOfThisCall.uri =
@@ -3034,16 +3099,18 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             if (!res.has_value() &&
                 (groupResolution == nullptr ||
                  groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided ||
-                 (groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch &&
-                  (groupResolution->candidateCount == 0 ||
-                   groupResolution->candidatesAllNative)))) {
+                 groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch ||
+                 selectedUnresolved)) {
                 // The checker left this call without a selected body: it never walked a
                 // compiler-made call, a candidate's type-layer condition is beyond its reading,
-                // or its candidate source had nothing at all (a body-less native group rule such
-                // as `graph::name`/`graph::exit`, whose name layer the checker's export row does
-                // not carry). The group's rules are the fallback until that reading reaches the
-                // checker; a record that selected, refused a collected candidate or found the
-                // call ambiguous is not re-answered here.
+                // its candidate source had nothing at all (a body-less native group rule such as
+                // `graph::name`/`graph::exit`, whose name layer the checker's export row does not
+                // carry), or a NoMatch still needs the group rules the checker's import/prelude
+                // rows do not carry at checking time. A Selected record whose body the group set
+                // holds neither as a rule nor as a native URI also comes here: a selected native
+                // declaration whose URI was not recorded is answered by the same rule identity
+                // instead of stopping the compiler. A record that selected a body the group set
+                // holds is not re-answered here.
                 res = resolveUnrecordedGroupedCall(
                     ops,
                     resolutionInputs.explicitTypes,
