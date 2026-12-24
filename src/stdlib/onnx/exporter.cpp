@@ -2835,7 +2835,8 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
 // starts as is *the same array* -- a state that starts empty and whose one use is the append is
 // not carried at all: the scan output is its final value. A declared loop state is given a
 // collection slot by `Builder::collectLoopAppends`; an outer `var` the loop grows is not part of
-// the loop's value (`repetition.cn.md` 2.1), so the export recognises that shape from the graph
+// the loop's value (`docs/design/release/reference/repetition.cn.md` section 2.1), so the export
+// recognises that shape from the graph
 // itself (see appendedArrayState) and makes the scan slot for it. A state that is not the
 // collection is carried as usual. A loop whose rounds a condition decides (`while`, `for ...
 // while`) collects the same way: the number of values is a run-time quantity, which is what an

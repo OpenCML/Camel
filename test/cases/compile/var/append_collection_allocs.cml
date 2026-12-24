@@ -1,0 +1,20 @@
+/**
+ * An outer `var` array that starts empty and is grown by `append` in a loop, read after it.
+ *
+ * The `std::mem::blocks()` window covers the loop alone: the element block the array grows into
+ * is created and resized inside it, so the delta states how much the loop's rounds allocate. The
+ * last two reads keep the array and its ends alive after the loop. The loop's value is not used,
+ * so this is the shape in which a carried outer `var` is not a component of the loop's value.
+ *
+ * Run: camel test/cases/compile/var/append_collection_allocs.cml --arg rounds=10000 std::fvm
+ */
+func main(rounds: int) sync {
+    var xs: int[] = []
+    let before = std::mem::blocks()
+    loop for i in 0 .. rounds do sync {
+        xs = xs->append<i>
+        i + 1
+    }
+    let after = std::mem::blocks()
+    println(after.allocs - before.allocs, after.bytes - before.bytes, len(xs), xs[0], xs[rounds - 1])
+}
