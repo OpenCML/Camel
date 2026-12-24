@@ -644,18 +644,13 @@ ExpandResult expandDefinition(
     const uint32_t attrs      = draft.nodeAttrs(node);
     const uint64_t origin     = draft.nodeOrigin(node);
     {
-        // The definition is one graph of a program of its own: the value the graph and its
-        // module's table make is the whole program the adoption takes in.
+        // The definition is one graph of a program of its own: the graph and the table its
+        // module's names resolve in are the whole program the adoption takes in.
         camel::core::mm::NoCollectionScope noCollection;
-        static const camel::core::type::TupleType *noClosure =
-            camel::core::type::TupleType::create();
-        ::Function *base = ::Function::create(
-            definition->program,
+        session.adoptProgram(
+            *definition->program,
             definition->graph,
-            noClosure,
-            camel::core::mm::autoSpace(),
             definition->program->tableForGraph(definition->graph));
-        session.adoptProgram(*base);
     }
     const gc_node_ref_t call = draft.addFuncNode(definition->graph->id(), resultType);
     draft.setNormInputs(call, arguments);
