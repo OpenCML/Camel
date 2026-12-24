@@ -9,8 +9,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { run, tick, gate, readPolicy } from './camel-auto-cleanup.mjs'
+import { run, tick, gate, readPolicy, gitMaintenance } from './camel-auto-cleanup.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cleanup-test-base-'))
@@ -105,4 +106,49 @@ const lines = fs.readFileSync(logFile, 'utf8').trim().split('\n').map((one) => J
 assert.equal(lines.length, 2, 'one line per pass')
 assert.ok(lines[1].time && lines[1].trigger && lines[1].deleted.count === 1 && lines[1].skipped.count > 0 && lines[1].durationMs >= 0)
 
-console.log(`cleanup-test: 12 checks, 0 failed (base ${base})`)
+// --- 3. additive git maintenance runs on the main repository in every pass -------------------
+const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cleanup-test-repo-'))
+process.on('exit', () => fs.rmSync(repo, { recursive: true, force: true }))
+function git(args) {
+    const result = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', timeout: 60_000 })
+    assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`)
+    return result.stdout
+}
+git(['init', '-q'])
+git(['config', 'user.email', 'cleanup-test@example.com'])
+git(['config', 'user.name', 'cleanup test'])
+fs.writeFileSync(path.join(repo, 'tracked.txt'), 'one\n')
+git(['add', 'tracked.txt'])
+git(['commit', '-q', '-m', 'initial'])
+const withRepo = run({ policyFile, stateFile, logFile, trigger: 'manual', noHost: true, base, apply: false, repo })
+const gitLine = withRepo.line.git
+assert.ok(gitLine && gitLine.commitGraph.ok, 'commit-graph write ran on the main repository')
+assert.ok(Number.isFinite(gitLine.forEachRef.beforeMs) && Number.isFinite(gitLine.forEachRef.afterMs), 'for-each-ref is timed before and after')
+assert.ok(gitLine.packs >= 0, 'the pack count is read')
+assert.ok(fs.existsSync(path.join(repo, '.git', 'objects', 'info', 'commit-graph')), 'the commit-graph file exists after the pass')
+assert.ok(fs.readFileSync(logFile, 'utf8').trim().split('\n').length === 3, 'the maintenance result is in the pass line')
+
+const commands = []
+const fakeGit = (dir, args) => {
+    commands.push(args.join(' '))
+    if (args[0] === 'for-each-ref') return { status: 0, stdout: 'refs/heads/main\nrefs/remotes/origin/integration\n' }
+    return { status: 0, stdout: '' }
+}
+const moreThanFifty = gitMaintenance('/fake-repo', { runGit: fakeGit, packCount: () => 51 })
+assert.ok(commands.includes('commit-graph write --reachable --changed-paths'), 'the commit-graph command is exact')
+assert.ok(commands.includes('multi-pack-index write'), 'more than fifty packs writes a multi-pack-index')
+assert.equal(moreThanFifty.multiPackIndex.ok, true, 'the multi-pack-index result is recorded')
+assert.ok(!commands.some((one) => /^(gc|repack|prune)\b/.test(one)), 'no gc, repack or prune command is ever run')
+assert.equal(moreThanFifty.forEachRef.beforeRefs, 2, 'the ref count is recorded')
+const fiftyCommands = []
+gitMaintenance('/fake-repo', {
+    runGit: (dir, args) => {
+        fiftyCommands.push(args.join(' '))
+        if (args[0] === 'for-each-ref') return { status: 0, stdout: '' }
+        return { status: 0, stdout: '' }
+    },
+    packCount: () => 50,
+})
+assert.ok(!fiftyCommands.includes('multi-pack-index write'), 'fifty packs is not more than fifty')
+
+console.log(`cleanup-test: all checks passed (base ${base})`)
