@@ -64,11 +64,6 @@ do = "C-646 gate 的 6 条 GPU 新红（adam 归 C-640；余 5 见交回）：�
 done = "6 条各判已红或新；四条循环同根；adam 归 C-640；仅超时认负载；读数 new=0。"
 
 [[card]]
-id = "C-1216-678"
-do = "5 条红（不在 347 表；milestone/slow，不挡 348）：perf.training_steps 的 dependency_chain.nvm/.fvm、mlp_step.nvm、transformer_step.nvm，opt.extract_after_saturate.spectral_norm.plain。先定因→修或规则 29。"
-done = "5 条定因并修或规则 29；读数 new=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-679"
 do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各成一段（今天体内节点全 inside_loop 被排除、没做；含 last_arr 无 lowering 的 C-643/C-649 族）。C-638 例改计次 loop 形后这条仍缺。"
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
