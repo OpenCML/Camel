@@ -113,15 +113,12 @@ JitBinaryDumpPass::apply(const camel::runtime::Program *program, std::ostream &o
             .instructionBoundaries = &instructionBoundaries,
             .enableDebugTrace      = true,
         };
-        // As at run time: with a frame-pool address the backend encodes self calls natively.
-        static uint64_t dummyPoolTop = 0;
         CompilationUnit unit{
             .runtimeGraph   = runtimeGraph,
             .bytecodes      = bcSpan,
             .entryPc        = entryPc,
             .graphLength    = graphLengths.contains(runtimeGraph) ? graphLengths.at(runtimeGraph)
                                                                   : static_cast<size_t>(0),
-            .poolTopAddr              = &dummyPoolTop,
             .debug                    = &debugOptions,
         };
 
