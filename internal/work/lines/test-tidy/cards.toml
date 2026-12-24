@@ -23,8 +23,3 @@ id = "C-1216-625"
 do = "D-1224-119 二(3) 续：按 C-608 交的分层清单，分批把 expect_stdout_exact（1666 条）/ verify_script 整段 out===（595 条）/ 图结构（约 596 条）里属内部打印或整段文字的断言改验语义；不改 tiles.plan.toml 那 3 条（等 C-606 落点）。"
 done = "逐批列 文件:条目 旧/新/依据；每批跑点名读数对最新红表 new=0；guards/AST/traces；不改 tile 3 条与 C-608 已改的 --trace 133 条。"
 after = ["C-1216-608"]
-
-[[card]]
-id = "C-1216-630"
-do = "快层瘦身（先于 C-609）：单例 ≤1s。race 11 条缩到 ≤1s 验同一语义（谁先到/只交一个/每次有答），改坏仍红，大轮数者慢层留一条；mandelbrot 两条 ≤1s 只验输出；axis 5 次 clang++ 改 -O0；static_methods 70 次 nm 合一次多文件；timeout 内层不每次 47 预检；cores 按实测（race 8→1），不动 runner。"
-done = "快层改前/后 CPU 秒 + 仍超 1s 名单；race 改坏仍红；cores 按实测；-Changed 对 346；guards/AST/traces；规则 29/30。"

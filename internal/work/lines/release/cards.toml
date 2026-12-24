@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-658"
-do = "promote.mjs 默认层缺 jobs：DEFAULT_LAYER（L172-173）不含 -Jobs {jobs}，--jobs 16 只记进 job.json、层仍按 8 跑（HOST_JOBS_REQUESTED=8），与 doc L93 不符；补 -Jobs {jobs} 并核层命令带 jobs 值（一行级修复，报 DM）。"
-done = "默认层含 -Jobs {jobs}；层命令带 jobs 值；doc 一致；自测。"
