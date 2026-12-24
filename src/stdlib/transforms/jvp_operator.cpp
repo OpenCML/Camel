@@ -290,14 +290,14 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     const camel::runtime::GraphId from = lifted->graph()->lineage();
     camel::runtime::GCGraph *code      = nullptr;
-    const camel::runtime::EnvTable *codeTable = nullptr;
+    const camel::runtime::EnvTable *sourceTable = nullptr;
     if (camel::runtime::isValid(from)) {
-        // The lifted value reaches the source graph through its own closure of graphs and tables;
-        // the program a value names is not read here.
+        // The lifted value reaches the source graph and its table through its own closure of
+        // graphs and tables; the program a value names is not read here.
         for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
             if (graph != nullptr && graph->id() == from) {
-                code      = graph;
-                codeTable = home;
+                code        = graph;
+                sourceTable = home;
                 break;
             }
         }
@@ -331,22 +331,14 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     camel::runtime::GraphDraftGroup closure(ctx.shared_from_this(), lifted);
     const camel::runtime::Program *closureProgram = closure.program();
-    // The source graph a transform made has no module entry of its own: its table is the one the
-    // value's closure reaches for it (the graph that holds it, else the value's own module),
-    // remapped into this closure's table set. A source that names no module keeps no table.
-    const camel::runtime::EnvTable *originalTable =
-        camel::runtime::enclosingTableOf(*closureProgram, code);
-    if (originalTable == nullptr) {
-        originalTable = codeTable;
-    }
-    if (originalTable == nullptr) {
-        originalTable = camel::runtime::closureRootTable(*lifted);
-    }
-    if (originalTable != nullptr && closureProgram->envTables() != nullptr) {
-        originalTable = closureProgram->envTables()->table(originalTable->moduleKey());
-    }
+    // The source graph and the table it is read in both come from the one walk over the value's
+    // closure: a graph a transform made has no module entry of its own, and no default table is
+    // guessed for it.
+    GUARD(
+        sourceTable != nullptr,
+        "the lifted transpose's source graph has no module table in the value's closure");
     ::Function *original =
-        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), originalTable);
+        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), sourceTable);
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
