@@ -59,11 +59,6 @@ do = "旧期望行转产品阻断：cc_backward_export.ort 旧 loop 值已正（
 done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-543"
-do = "debugger 4 条：新红 explain/explain_opened（340、147ca，exit 1；continue 后同线再停、无 Program finished）+ 慢条 dap_frames/cli_session 同族（next 落线错、bt/frames 错）；339 绿；疑 C-519（plan_regions.cpp 执行链次序）；定因修"
-done = "4 条转绿或归同因；对 340 红表 new=0；不改期望；guards/AST/traces"
-
-[[card]]
 id = "C-1216-570"
 do = "1224-17 后 runtime.held_function_values 新红 4 条（escaped_constant_keeps_program±count_mode、pool_constant_keeps_foreign_program count_mode/mark_sweep.nvm）：定是 C-198-s5b 语义该补期望还是缺陷；真缺陷修到绿。"
 done = "4 条绿，或按规则 29 逐条补期望并写依据行；changed 对 343 表 new=0；guards/AST/traces；来源归属写进交回。"
