@@ -6614,6 +6614,18 @@ install_lock_take() {   # install_lock_take <dir>: hold that install shared on d
 install_lock_drop() {   # a candidate that is not the install: let its lock go
     exec 5>&-
 }
+# A checkout can hold an install of its own from a build that ran in it, and a link cannot take the
+# place of a directory. One that is not of these sources goes, unless another run is reading it.
+# >>> clear_own_install
+clear_own_install() {   # clear_own_install <out/<tag>>: leave nothing there, or answer 1 with it untouched
+    local own="`$1" own_lock
+    if [ -L "`$own" ]; then rm -f "`$own"; return; fi
+    [ -e "`$own" ] || return 0
+    own_lock=`$(bash "`$install_lock_tool" install-lock-path "`$own") || return 1
+    ( flock -n -x 6 && rm -rf -- "`$own" ) 6>>"`$own_lock" || return 1
+    echo "[camel-remote] removed `$own: an install left by an earlier build in this checkout, not the one this run reads"
+}
+# <<< clear_own_install
 if [ '$NoBuild' = 'True' ]; then
     # --- which install this run reads ---------------------------------------
     # A ``-NoBuild`` run reads a build of *these sources*, and this tree's own out/<tag> is the first
@@ -6779,7 +6791,11 @@ if [ '$NoBuild' = 'True' ]; then
         # out/<tag>. One symlink is how one install answers every one of them, so no path in this run
         # reads a directory this run did not find.
         mkdir -p out
-        rm -f "out/$verifyTag"
+        if ! clear_own_install "out/$verifyTag"; then
+            echo "[camel-remote] -NoBuild refused: out/$verifyTag in this checkout is an install of other sources that another run is reading, so `$verify_dir cannot take its place"
+            echo '__CAMEL_REMOTE_STALE_BINARY__'
+            exit 4
+        fi
         ln -s "`$verify_dir" "out/$verifyTag"
         symlinked_install='True'
     else
@@ -6928,7 +6944,11 @@ fi
 plan_from_kept() {   # plan_from_kept <checkout> <kept install> <tag>: move this run there, or answer 1 with nothing changed
     local at="`$1" kept_at="`$2" tag="`$3" lock_file one
     [ -f "`$kept_at/build-info.json" ] && [ -d "`$kept_at.buildtree" ] || return 1
-    if [ -e "`$at/out/`$tag" ] && [ ! -L "`$at/out/`$tag" ]; then return 1; fi
+    # An install of the checkout's own stays when it is of these sources, or when its stamp gives no answer.
+    if [ -e "`$at/out/`$tag" ] && [ ! -L "`$at/out/`$tag" ]; then
+        node "`$at/scripts/build-info.js" check --install "`$at/out/`$tag" --root "`$at" >/dev/null 2>&1
+        [ "`$?" -eq 4 ] || return 1
+    fi
     lock_file=`$(bash "`$install_lock_tool" install-lock-path "`$kept_at") || return 1
     mkdir -p "`$at/out" "`$at/build" || return 1
     for one in "`$kept_at.buildtree"/*; do
@@ -6936,7 +6956,7 @@ plan_from_kept() {   # plan_from_kept <checkout> <kept install> <tag>: move this
         rm -rf "`$at/build/`$(basename -- "`$one")"
         cp -a -- "`$one" "`$at/build/" || return 1
     done
-    rm -f "`$at/out/`$tag"
+    clear_own_install "`$at/out/`$tag" || return 1
     ln -s "`$kept_at" "`$at/out/`$tag" || return 1
     # Descriptor 5 leaves the slot's install and takes the kept one. The slot is still held here, so
     # nothing writes the slot's install in between.
@@ -7515,7 +7535,7 @@ build_started_s=`$(date +%s)
     if [ -z "`$kept_now" ]; then slot_stays='no copy of this build was kept'
     elif [ -n '$slotCheckList' ]; then slot_stays='these checks read the build tree: $slotCheckList'
     elif [ '$Generate' = 'True' ]; then slot_stays='the generated-file step reads the build tree'
-    elif ! plan_from_kept "`$checkout_root" "`$kept_install" '$verifyTag'; then slot_stays="the checkout could not read `$kept_install (an install of its own in out/$verifyTag, no kept build products, or no lock)"
+    elif ! plan_from_kept "`$checkout_root" "`$kept_install" '$verifyTag'; then slot_stays="the checkout could not read `$kept_install (an install of these sources or one being read in out/$verifyTag, no kept build products, or no lock)"
     fi
     if [ -z "`$slot_stays" ]; then
         release_slot 7
