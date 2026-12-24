@@ -60,3 +60,4 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - D-157/158 收尾：`count-objects -v`（约 10 分钟）count 484975、in-pack 771575、packs 70、prune-packable 2119、garbage 19（4B）；`git multi-pack-index write` 2.3 s rc=0；此后 `for-each-ref` 1.84 s、`fetch` 17 s（网络）。`commit-graph write --reachable` 106 s（只增；无 gc/repack/prune）。
 - **C-650 开**（tools）：每日清理工具（C-604 那个）加两条只增不删 git 维护（单线程）：`git commit-graph write --reachable --changed-paths`；packs>50 时 `git multi-pack-index write`；不 gc/repack/prune；记前后 for-each-ref 耗时。
 - C-634 关（--commit b3d41a7dae）。
+## 2026-12-25T00:13+08:00 关卡 C-1216-660（e3d1af842a）：不用做：决策者已在 fsh-dev 改宽度（只 -Kind promote 到 16；合并位/车道仍 8；GPU 观测段最多 8），随 fsh-dev 快车道；本卡取消
