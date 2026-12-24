@@ -37,3 +37,6 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ### 2026-12-24T21:34 派工：C-628→p6-audit（tangent-tuple 树）、C-563→graph-fuse（C-544 交回后）、C-567→s3-fuse（s3-4-capture 树）；C-608 收下走快车道
 - D-147 C-628（变换交回函数值接到底）交 p6-audit；C-563 交 graph-fuse 候 C-544 交回；C-567 交 s3-fuse（S5f）。C-566 读数 46324c4c8b h8w4 267/15 全在 346 → 等 -Changed。C-554 fmt 读数 21:19 起（16608 运行）。C-564/565 已落已关。团队上限 16 满、不能 spawn（已报 DM）。
+
+### 2026-12-24T23:40 D-1224-162 一/二：C-566 续卡 C-651 开（不关 C-566）
+- ① rebindProgramFunctionValues 无表退 rootTable()→匿名函数图拿主程序表查错模块；先写用例（库返匿名函数、内层再套、按名调库私有函数且主程序同名、过变换再跑）；修：表沿持有关系下传、走不到报错无默认表（closureTableFor“不回退”同规则）。② 闭包漏直接调用目标应在 walkFunctionGraphs 补齐；vmap/jvp 同路；liftTranspose 只留闭包路；完成条件 program->graph(from) 0 命中未满足。派 nvm-residual（C-567 后）。

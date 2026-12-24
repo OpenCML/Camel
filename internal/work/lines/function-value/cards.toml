@@ -40,3 +40,8 @@ done = "17 条转绿或逐条归因；基上对照（回退 C-566 3 笔同 case�
 id = "C-1216-628"
 do = "C-565 身后：变换交回的函数值没接到底。applier 去根检查只剩判空、报错文字旧；流水线只取 producedFunction->program() 再按 root 跑 → 交回同型另一函数/捕获闭包时静默仍跑 main。定法：交回同型任何函数合法；图非程序根时用 holdClosureOf 作下一步程序；调用者捕获仅同图改写才克隆、自带捕获用自己的；报错文字一致。"
 done = "两条用例：流水线变换交回另一同型函数（跑它）、带捕获闭包（捕获值正确）；根函数路径不变；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-651"
+do = "C-566 续：rebindProgramFunctionValues 无表退 rootTable()→匿名函数图拿主程序表查错模块；用例（库返匿名函数、内层再套、按名调库私有函数且主程序同名、过变换再跑）；修：表沿持有关系下传、走不到报错无默认表；闭包漏直接调用目标在 walkFunctionGraphs 补齐，vmap/jvp 同路，liftTranspose 只留闭包路；C-566 不关。"
+done = "两处修齐；用例绿；program->graph(from) 0 命中；-Changed new=0；guards/AST/traces；规则 29/30。"

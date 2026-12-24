@@ -8,3 +8,8 @@ after = ["C-1216-515"]
 id = "C-1216-624"
 do = "下一张删旧卡（C-619 序 1）：泛型调用选路读检查器记录——builder_call.cpp:2417 不再调 chooseGenericOverload/genericCandidateBinds，删旧模板循环；不碰 operator 选路与记录形状；取体按 C-554。"
 done = "旧选路函数与调用点删净；view_node_count_builds 与 C-482 已绿探针不回归；图与诊断逐例比快照、不同逐条归因；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-657"
+do = "C-554 过渡遗留（D-164 二）：建图器自求 key 的访问由检查器补记录——匿名函数体、带守卫的泛型体、static for 轮次（清单以 C-554 交回为准）；求键与检查器合为一个函数；挂在 C-624 后；过渡可留但不得长期两处求键。"
+done = "三种情形检查器记录齐（或逐项写明仍由 builder 的原因与卡）；求键一处；C-554 过渡关闭；-Changed new=0；guards/AST/traces。"
