@@ -5,11 +5,12 @@ tags = ["feat", "compile", "casts"]
 desc = "Conversions with `as` that the type system decides by itself."
 
 [[tests]]
-name = "same_type.nvm"
+name = "same_type"
 desc = "Converting a value to its own type is legal and does nothing, for a primitive, a text, a complex number, an array, a tuple or a struct, written directly or through an alias, of a variable or of a literal; it used to be DynamicCastForbidden unless both sides were one type object (nvm)"
 kind = "behavior"
 case = "../../../cases/compile/casts/same_type.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -37,46 +38,15 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-[[tests]]
-name = "same_type.fvm"
-desc = "Converting a value to its own type is legal and does nothing, for a primitive, a text, a complex number, an array, a tuple or a struct, written directly or through an alias, of a variable or of a literal; it used to be DynamicCastForbidden unless both sides were one type object (fvm)"
-kind = "behavior"
-case = "../../../cases/compile/casts/same_type.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "[1, 2]",
-  "(1, x)",
-  "3 y",
-  "[4]",
-  "[5, 6]",
-  "2",
-  "x",
-  "y",
-  "3",
-  "true",
-  "1.5",
-  "1+2i",
-  "1-2i",
-  "3",
-  "1.5",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
 
 [[tests]]
-name = "same_type.jit"
+name = "same_type"
 tier = "slow"
 desc = "Converting a value to its own type is legal and does nothing, for a primitive, a text, a complex number, an array, a tuple or a struct, written directly or through an alias, of a variable or of a literal; it used to be DynamicCastForbidden unless both sides were one type object (jit)"
 kind = "behavior"
 case = "../../../cases/compile/casts/same_type.cml"
-args = ["${case}", "${run_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -104,85 +74,33 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
+
 [[tests]]
-name = "same_type.prl"
+name = "cast_ends_at_the_type"
+desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there"
+kind = "behavior"
+case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["5\n16"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+
+[[tests]]
+name = "cast_ends_at_the_type"
 tier = "slow"
-desc = "Converting a value to its own type is legal and does nothing, for a primitive, a text, a complex number, an array, a tuple or a struct, written directly or through an alias, of a variable or of a literal; it used to be DynamicCastForbidden unless both sides were one type object (prl)"
-kind = "behavior"
-case = "../../../cases/compile/casts/same_type.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "[1, 2]",
-  "(1, x)",
-  "3 y",
-  "[4]",
-  "[5, 6]",
-  "2",
-  "x",
-  "y",
-  "3",
-  "true",
-  "1.5",
-  "1+2i",
-  "1-2i",
-  "3",
-  "1.5",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
-
-[[tests]]
-name = "cast_ends_at_the_type.nvm"
-desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there (nvm)"
+desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there"
 kind = "behavior"
 case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["5\n16"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-[[tests]]
-name = "cast_ends_at_the_type.fvm"
-desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there (fvm)"
-kind = "behavior"
-case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["5\n16"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
-name = "cast_ends_at_the_type.jit"
-tier = "slow"
-desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there (jit)"
-kind = "behavior"
-case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
-expect_stdout_contains = ["5\n16"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
-name = "cast_ends_at_the_type.prl"
-tier = "slow"
-desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there (prl)"
-kind = "behavior"
-case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-expect_stdout_contains = ["5\n16"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "cast_target_type_expression.nvm"

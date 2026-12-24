@@ -7,44 +7,25 @@ The operator a `var` binding's copy calls is the language's, not a name in the p
 """
 
 [[tests]]
-name = "plain.nvm"
-desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of 'std:op/copy' resolved from the built-in group (nvm)"
+name = "plain"
+desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of 'std:op/copy' resolved from the built-in group"
 kind = "behavior"
 case = "../../../cases/compile/copy_identity/plain.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["42"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-[[tests]]
-name = "plain.fvm"
-desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of 'std:op/copy' resolved from the built-in group (fvm)"
-kind = "behavior"
-case = "../../../cases/compile/copy_identity/plain.cml"
-args = ["${case}", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["42"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
-name = "shadowed.nvm"
-desc = "The same copy with `let copy = 1` in scope first: the binding shadows the name for the program's own lookups and not for the call the compiler wrote, so the program still runs and still prints its own 'copy' (nvm). Before the built-in group was read directly, resolving this copy by name answered nothing and the call fell to a node with no operator identity (nvm)"
+name = "shadowed"
+desc = "The same copy with `let copy = 1` in scope first: the binding shadows the name for the program's own lookups and not for the call the compiler wrote, so the program still runs and still prints its own 'copy' (nvm). Before the built-in group was read directly, resolving this copy by name answered nothing and the call fell to a node with no operator identity / The same copy with `let copy = 1` in scope first: the binding shadows the name for the program's own lookups and not for the call the compiler wrote, so the program still runs and still prints its own 'copy'"
 kind = "behavior"
 case = "../../../cases/compile/copy_identity/shadowed.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["42", "1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
-name = "shadowed.fvm"
-desc = "The same copy with `let copy = 1` in scope first: the binding shadows the name for the program's own lookups and not for the call the compiler wrote, so the program still runs and still prints its own 'copy' (fvm)"
-kind = "behavior"
-case = "../../../cases/compile/copy_identity/shadowed.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["42", "1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
