@@ -1,0 +1,17 @@
+import { is_function } from types
+
+// The pass returns a function value that captures a heap array. The array lives on the heap and
+// the value keeps it only through its closure tuple; a collection between the pass and the
+// execution pass moves the array, and the running value must still read the same elements.
+func main() sync {
+    println(42)
+    0
+}
+
+export func wrap::<F>(f: F) => F! when is_function::<F>() sync {
+    let values: int[] = 7 .. 10
+    return func () => int sync {
+        'array sum={} len={}'->format<values[0] + values[1] + values[2], len(values)>->println
+        f()
+    }
+}

@@ -33,10 +33,12 @@
 #include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/formal_slot.h"
 #include "camel/utils/assert.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <memory>
 #include <utility>
 
@@ -425,6 +427,47 @@ inline void applyTailCallRowsForSlot(
     }
     const OperatorCallSite site = siteOfSlot(caller, result, planOf(caller));
     applyTailCallRows(site.plan, &site.frame, site.position, parallelChains);
+}
+
+/// Writes the captures an entry function value carries into the root frame of the graph it
+/// names. The value is its graph, its captured values and its environment table; the graph's
+/// closure nodes name where the body reads the captured values, and only the holder of the value
+/// has them. Every back end that can be the entry -- `std::nvm`, `std::fvm`, `std::jit` (the fast
+/// VM with the JIT enabled) and `std::prl` -- fills the frame here, so the capture rule is one:
+/// slot by slot from the value's tuple, narrowed to the declared type of the closure port.
+///
+/// The caller holds the value rooted and reads it through that root at the moment of the call:
+/// the function value lives on the heap and may move at any safepoint before this runs, and the
+/// root frame and the closure ports are the graph's, which do not move. A run that has only a
+/// program's root and no function value has no captures to bind and passes no value.
+inline void bindEntryFunctionCaptures(
+    const Function *function, const camel::runtime::GCGraph &graph,
+    camel::core::context::Frame &frame) {
+    if (function == nullptr) {
+        return;
+    }
+    const auto closureNodes = graph.closureNodes();
+    if (closureNodes.empty()) {
+        return;
+    }
+    const Tuple *closure = function->tuple();
+    GUARD(
+        closure != nullptr,
+        std::format("entry function '{}' has no closure tuple.", graph.name()));
+    GUARD(
+        closure->size() == closureNodes.size(),
+        std::format(
+            "entry function closure-arity mismatch for graph '{}': expected {}, got {}.",
+            graph.name(),
+            closureNodes.size(),
+            closure->size()));
+    for (size_t i = 0; i < closureNodes.size(); ++i) {
+        const auto *port = graph.node(closureNodes[i]);
+        GUARD(port != nullptr, "entry function closure port is null.");
+        frame.set(
+            port->dataIndex,
+            camel::runtime::formalSlotValue(port->dataType()->code(), closure->get<slot_t>(i)));
+    }
 }
 
 } // namespace camel::execute
