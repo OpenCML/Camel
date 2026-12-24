@@ -105,3 +105,5 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 ## 2026-12-24T17:11+08:00 关卡 C-1216-573（2231553674）：候选并一集 af4fbe03f4（prelude 注释+para.cml Range unordered_foreach）；收尾 2231553674（range_methods_module/in_module 用例+plan 条目+回改两处绕过）；点名 run 20261224_170710_47524_dyyv 16 计划 427/315/0/112，243 例重放 fail 0 → 345 表 new=0；guards 0、AST 0、traces 0
 
 ## 2026-12-24T17:17+08:00 关卡 C-1216-595（7559ddf09e）：安装预生成 std/hash 2 单位，空程序冷/热全命中；开/不开缓存输出一致；可写回 2/53（51 写不回记 C-597、prelude/entry 记 C-596）；changed 对 345 表 new=0；逐条耗时 345=2691.1s vs 改后 2578.1s（改后整快层未获负责人同意，引用为记录、不引用为验收）；guards/AST/traces 0；落点 914127d1b5
+
+## 2026-12-24T17:19+08:00 关卡 C-1216-522（ef857f7c99）：基 08d889480a run 20261224_164837_46388_1pf6 nojit-compile exit 1（undefined reference jitHelperIndexWriteInline/OperInline/IndexReadInline，x64 后端引用、trampoline 空函数清单漏 3 个）；修 ef857f7c99 后 run 20261224_170607_34184_gh73 exit 0：build 460.6s、smoke nvm/fvm 一致、ENABLE_FASTVM_JIT=OFF 可编；guards 0、AST 6273/0（20261224_171711_43484_ifi6）、traces 0；下次日终 CI mac 栏待 CI
