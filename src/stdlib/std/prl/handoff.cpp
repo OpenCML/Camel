@@ -263,17 +263,19 @@ void BytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain)
 BytecodeHandoff::ChainScope::ChainScope(
     BytecodeHandoff &owner, GcRegion &region, bool workerEntry, ctx::Frame *entryFrame,
     uint32_t entryChain)
-    : owner_(owner), region_(region) {
+    : owner_(owner), region_(region), uncaughtAtCtor_(std::uncaught_exceptions()) {
     if (workerEntry) {
         segments_.push_back(Segment{entryFrame, entryChain, true}); // the chain this entry runs
     }
 }
 
 BytecodeHandoff::ChainScope::~ChainScope() {
-    if (std::uncaught_exceptions() > 0) {
+    if (std::uncaught_exceptions() > uncaughtAtCtor_) {
         // An activation that leaves by an exception is unwinding: wait for every chain it offered
-        // while the frames are still there. A normal return is expected to have joined each chain
-        // at the join that owns it; a pending one is a scheduling fault and is asserted below.
+        // while the frames are still there. Only an exception thrown inside it raises the count
+        // above the one it was constructed with. A normal return is expected to have joined each
+        // chain at the join that owns it; a pending one is a scheduling fault and is asserted
+        // below.
         drain();
     } else {
         GUARD(
@@ -1130,9 +1132,12 @@ bool BytecodeHandoff::runEach(
     region.leave();
     chainPool_->join(run.group, true);
     region.enter();
-    // The range frames are released below. A chain the inline range offered on one of those
-    // frames must have reached its join first; a branch that left it unjoined waits here.
-    inlineChains.drain();
+    // The inline range's error was caught above, so no exception is unwinding here: that error
+    // path waits for the chains it offered before the range frames go back. A normal completion
+    // joined every offered chain, and the scope's destructor asserts that none is left unjoined.
+    if (first->error != nullptr) {
+        inlineChains.drain();
+    }
 
     const auto releaseFrames = [&] {
         for (EachRange *range : run.ranges) {

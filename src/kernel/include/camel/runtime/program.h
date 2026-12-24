@@ -320,7 +320,18 @@ class Program final : public camel::core::rtdata::Object {
     /// alone, src/kernel/execute/pass.cpp), a commit asks what the program *keeps* (`keptGraphs`,
     /// the entry and the program's declarations). Two implementations would make "kept but not run"
     /// a difference between two walks instead of a fact about the program.
-    std::vector<GCGraph *> reachableFrom(std::span<GCGraph *> roots) const {
+    ///
+    /// `followRules` chooses whether a reference to a rule-side graph is followed. With false the
+    /// walk skips every reference whose target is a rule's left, right or condition graph
+    /// (`GCGraph::ruleSide()` is not `None`), whatever roles the reference carries: a rule side is
+    /// not code a call or a function value reaches, and a program's declaration table also lists
+    /// rule sides as callee and static entries (`kGraphRefCallee | kGraphRefStatic`, no
+    /// `kGraphRefRule` bit), so a test of the rule role alone would follow them through the
+    /// declaration table. Other references are still followed as before: a static function value
+    /// or a graph a node holds is a way a function value is named outside the entry walk, and the
+    /// lowering needs those references to collect functions whose signatures it rewrites.
+    std::vector<GCGraph *>
+    reachableFrom(std::span<GCGraph *> roots, bool followRules = true) const {
         std::vector<GCGraph *> graphs;
         std::unordered_set<const GCGraph *> seen;
         std::vector<GCGraph *> worklist(roots.begin(), roots.end());
@@ -331,13 +342,27 @@ class Program final : public camel::core::rtdata::Object {
                 continue;
             }
             graphs.push_back(graph);
-            for (GCGraph *next : graph->refs()) {
-                if (next != nullptr) {
-                    worklist.push_back(next);
+            const auto refs = graph->refs();
+            for (size_t i = 0; i < refs.size(); ++i) {
+                GCGraph *next = refs[i];
+                if (next == nullptr) {
+                    continue;
                 }
+                const uint8_t roles = graph->refRoles(i);
+                if (!followRules) {
+                    if (next->ruleSide() != GraphRuleSide::None) {
+                        continue;
+                    }
+                    if ((roles & kGraphRefRule) != 0 && (roles & ~kGraphRefRule) == 0) {
+                        continue;
+                    }
+                }
+                worklist.push_back(next);
             }
-            for (GCGraph *rule : graph->ruleGraphs()) {
-                worklist.push_back(rule);
+            if (followRules) {
+                for (GCGraph *rule : graph->ruleGraphs()) {
+                    worklist.push_back(rule);
+                }
             }
             if (graph->hasNodePayload()) {
                 for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {

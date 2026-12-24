@@ -344,6 +344,10 @@ class BytecodeHandoff::ChainScope {
 
     BytecodeHandoff &owner_;
     GcRegion &region_;
+    /// The number of exceptions already unwinding when this scope was constructed. The scope
+    /// leaves by an exception only when that count has grown; a normal return made while an outer
+    /// exception is in flight is still a normal return and must assert on an unjoined chain.
+    int uncaughtAtCtor_ = 0;
     /// One marker per chain segment this thread runs itself: `entry` for the entry of a taken chain
     /// and `frame`/`chain` for the chain and activation it belongs to. A chain taken back at its
     /// own join pushes its own marker (entry false). An ENDCHAIN ends a segment only when both
