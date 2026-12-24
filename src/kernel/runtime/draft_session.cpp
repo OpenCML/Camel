@@ -343,17 +343,24 @@ slot_t cloneStaticSlot(
         //
         // A copy that names the same program and graph as the value it was made from keeps the
         // table the value was bound to: the value carries its own table, and a copy that still
-        // names the source's target must answer by-name calls the way the source does. Only a
-        // copy that names the committing program's graph takes that program's table for the graph.
+        // names the source's target must answer by-name calls the way the source does. A copy
+        // that names the committing program's graph takes that program's table for the graph; a
+        // graph the program has no table entry for yet (a graph the value brought with it) keeps
+        // the source table until the commit binds the version and rebinds the value's table.
         const Program *cloneProgram = inProgram != nullptr ? program : func->program();
         GCGraph *cloneGraph         = inProgram != nullptr ? inProgram : func->graph();
         const bool namesSource = cloneProgram == func->program() && cloneGraph == func->graph();
-        auto *cloned           = ::Function::createConstant(
+        const EnvTable *cloneTable =
+            namesSource ? func->envTable() : program->tableForGraph(cloneGraph);
+        if (cloneTable == nullptr) {
+            cloneTable = func->envTable();
+        }
+        auto *cloned = ::Function::createConstant(
             cloneProgram,
             cloneGraph,
             func->closureType(),
             mm::autoSpace(),
-            namesSource ? func->envTable() : nullptr);
+            cloneTable);
         objectCache.emplace(object, cloned);
 
         if (::Tuple *closure = func->tuple()) {
