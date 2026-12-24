@@ -419,8 +419,8 @@ std::optional<gc_node_ref_t> stateValueOf(
 ///   - the state's round value is one chain of updates -- an operator that has an in-place form --
 ///     whose last link is the state's next value and whose first is the state's port;
 ///   - every value on the chain has one reader besides the loop node's handback of the state's
-///     next value when the loop takes its state over, so no earlier value of the state is held
-///     anywhere else in the round;
+///     next value: the loop node's handback is the loop's own name for it, not a reader that keeps
+///     it, so no earlier value of the state is held anywhere else in the round;
 ///   - the port feeds nothing but that chain. A round that reads the state beside its update
 ///     answers "not in place": the update would write an array that read still sees, so the round
 ///     does not own it. That is a decision, not a refusal to answer, and it is the conservative
@@ -428,8 +428,9 @@ std::optional<gc_node_ref_t> stateValueOf(
 ///   - no reader of the loop's value reads the rounds as a sequence: the loop's value is the
 ///     sequence of its states, so a round that wrote in place would put the same array in every
 ///     position. A member read of the loop's value answers for one component of it -- for a state,
-///     the value it ended with, which is not a reader of the sequence; for a collecting slot, the
-///     rounds, and then what reads that component decides: a length or the last element of it looks
+///     the value it ended with, which is handed out after the rounds and is not a reader of them,
+///     and neither is what reads that value; for a collecting slot, the rounds, and then what reads
+///     that component decides: a length or the last element of it looks
 ///     no further back, a position that is not the last one reads the rounds as a sequence, and a
 ///     construction that puts the value into the arguments of a call is walked on to that call --
 ///     which is handed the rounds and decides what it reads of them on its own graph;
@@ -568,11 +569,10 @@ StateRead readLoopState(
         return view.shapeOf(node) == camel::ops::OperShape::Construction ||
                view.shapeOf(node) == camel::ops::OperShape::Access;
     };
-    // Whether the loop hands its state over: its first value is this graph's own update with no
-    // other reader. Only then is the loop node's handback of the state's next value the loop taking
-    // over the value it was handed, rather than another name of the state. A loop that has to make
-    // a second name of its first value leaves the loop's result as another name of the state, so
-    // its handback is a holder. The same facts are recorded for the reading's `initial=...` word.
+    // Whether the loop's first value is not its own: it is not this graph's own update, or that
+    // value has another reader. The same fact is recorded for the reading's `initial=...` word and
+    // decides how the entry starts the state; the loop node's handback of the state's next value is
+    // the loop's own name for it either way, not a holder.
     const gc_node_ref_t handed = loop.initialState(j);
     const GCNode *handedNode   = graph.node(handed);
     if (handedNode != nullptr && handedNode->kind == GCNodeKind::Oper) {
@@ -616,12 +616,11 @@ StateRead readLoopState(
             const gc_node_ref_t at = work.back();
             work.pop_back();
             for (const gc_node_ref_t reader : users.norm(at)) {
-                // The round's own result, the loop node handing the state's next value back when
-                // the loop takes its state over, or a reader already answered for. The loop node is
-                // the handback and not another holder only when the state is the loop's own; a loop
-                // that needs a copy of its first value has the loop's result as another name of
-                // the state.
-                if (reader == result || (reader == loopRef && !read.initialNeeded) ||
+                // The round's own result, the loop node handing the state's next value back, or a
+                // reader already answered for. The handback is the loop's own name for the next
+                // round, not another holder; a first value the loop does not own is kept by its
+                // owner and by the entry's copy, not by this handback.
+                if (reader == result || reader == loopRef ||
                     std::ranges::find(examined, reader) != examined.end()) {
                     continue;
                 }
@@ -635,7 +634,7 @@ StateRead readLoopState(
                 }
             }
             for (const gc_node_ref_t reader : users.with(at)) {
-                if (reader == result || (reader == loopRef && !read.initialNeeded) ||
+                if (reader == result || reader == loopRef ||
                     std::ranges::find(examined, reader) != examined.end()) {
                     continue;
                 }
@@ -742,72 +741,28 @@ StateRead readLoopState(
         loop.valueIsTuple() ||
         (loopValueType != nullptr && loopValueType->code() == camel::core::type::TypeCode::Stream);
     bool readsRounds = false;
-    // Whether a reader of a state's component reads the value that state ended the last round with
-    // and nothing that would keep it: a length, the emptiness or the last element read it and look
-    // no further; a read whose result is an element or a scalar takes a value out of the array and
-    // not the array; an update the table gives a form to builds the array it hands back. Anything
-    // else is handed the array itself -- an argument of a call, say -- and may keep it.
-    const auto readsTheLastRoundValue = [&](gc_node_ref_t at) {
-        if (camel::runtime::fact::readsOnlyTheEndOf(graph, at)) {
-            return true;
-        }
-        const GCNode *node = graph.node(at);
-        if (node == nullptr) {
-            return false;
-        }
-        if (node->kind == GCNodeKind::Oper) {
-            const GCOperBody *body = graph.nodeBodyAs<GCOperBody>(at);
-            if (body != nullptr && (table.inPlaceForm(body->uri()).has_value() ||
-                                    table.plainForm(body->uri()).has_value())) {
-                return true;
-            }
-        }
-        const camel::core::type::Type *out = view.typeOf(at);
-        return out != nullptr && out->code() != camel::core::type::TypeCode::Array &&
-               out->code() != camel::core::type::TypeCode::Tuple &&
-               out->code() != camel::core::type::TypeCode::Struct &&
-               out->code() != camel::core::type::TypeCode::Function &&
-               out->code() != camel::core::type::TypeCode::Void;
-    };
     const std::span<const gc_node_ref_t> loopValueReaders =
         valueHoldsRounds ? graph.uses().norm(loopRef) : std::span<const gc_node_ref_t>{};
     for (const gc_node_ref_t reader : loopValueReaders) {
         // A member read of the loop's value answers for one component of it -- for a state, the
-        // value it ended with, for a collecting slot, the rounds. What decides whether the rounds
-        // are read is what reads that component: a length or the last element of it looks no
-        // further back, and a position that is not the last one reads the rounds as a sequence. The
-        // member read of a state's own component is the one that ends the last round, and
-        // it is not a reader of the sequence either.
+        // value it ended with, for a collecting slot, the rounds. A state's own component is handed
+        // out after all the rounds and nothing writes it after the loop, so that read, and whatever
+        // reads what it hands out, are not readers of the rounds. A collecting slot's component
+        // holds the rounds themselves: a length or the last element looks no further back, a
+        // position that is not the last one reads the rounds as a sequence, and a construction that
+        // puts the value into the arguments of a call is walked on to that call.
         if (view.shapeOf(reader) == camel::ops::OperShape::Access) {
+            if (const auto member = memberReadOf(graph, reader);
+                member.has_value() && member->kind == MemberKind::TupleIndex &&
+                member->value == loopRef && member->place < loop.stateCount()) {
+                continue;
+            }
             bool looksBack = false;
             std::vector<gc_node_ref_t> work(
                 graph.uses().norm(reader).begin(),
                 graph.uses().norm(reader).end());
             for (const gc_node_ref_t beyond : graph.uses().with(reader)) {
                 work.push_back(beyond);
-            }
-            // A member read of the loop's value that takes a component holding a state's own value
-            // answers for the value that state ended the last round with: the rounds are behind it,
-            // and what reads that component decides whether they are read as a sequence. A read
-            // that takes a position, the length or the end of the array reads that last value and
-            // nothing else; an update that has a form of its own builds the array it hands back;
-            // anything else -- an argument of a call, say -- is handed the array itself and may
-            // keep it, and a round that wrote in place would then have put that one array in every
-            // position. A collecting slot's component holds the rounds themselves, and the walk
-            // below decides what a position read of it means.
-            if (const auto member = memberReadOf(graph, reader);
-                member.has_value() && member->kind == MemberKind::TupleIndex &&
-                member->value == loopRef && member->place < loop.stateCount()) {
-                for (const gc_node_ref_t at : work) {
-                    if (!readsTheLastRoundValue(at)) {
-                        looksBack = true;
-                        break;
-                    }
-                }
-                if (looksBack) {
-                    readsRounds = true;
-                }
-                continue;
             }
             std::vector<gc_node_ref_t> examined;
             while (!work.empty() && !looksBack) {
@@ -876,9 +831,9 @@ StateRead readLoopState(
     // The plan's answer: the round writes in place only where the chain can be written in place, no
     // earlier value of the state is kept, the round reads nothing else off the state, and no reader
     // of the loop's value reads the rounds as one array in every position. The first value's copy
-    // is a different fact -- an array another name holds is copied by the update that would write
-    // it, not before the loop -- so it is compared on its own by the caller and never turns this
-    // answer.
+    // is a different fact -- an array another name holds is copied once, at the entry or by the
+    // first update that would write it -- so it is compared on its own by the caller and never
+    // turns this answer.
     const bool writesInPlace = everyUpdateHasInPlaceForm && !held && !readsStateBesideItsUpdate &&
                                (!readsRounds || roundsAreReadThroughViews);
     read.plan = writesInPlace ? StateAnswer::InPlace : StateAnswer::Copy;
