@@ -769,12 +769,12 @@ fe024716c7c8454c ok src/stdlib/types.cml
 2275ad8f67a258c5 ok src/stdlib/vjp.cml
 3d7fc84abb0bcce9 ok src/stdlib/autodiff/signatures/autodiff.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
-b6daa65047d56d46 no src/stdlib/nn/signatures/nn.cml
+6ab6137d1efb4e2f no src/stdlib/nn/signatures/nn.cml
 2902973bf634a421 ok src/stdlib/rulesets/int8.cml
-91a927ed64792ee6 ok src/stdlib/rulesets/jvp.cml
+cc2aad2147a1b35a ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
-e3044ad1730ebfeb ok src/stdlib/rulesets/transpose.cml
+3afad3464e317a92 ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 ea1151f7383fedad ok src/stdlib/tiles/signatures/tiles.cml
@@ -4121,7 +4121,7 @@ b297a1e0560553ee ok test/cases/modules/autodiff/library_branch_tuple.cml
 3cde3b1980c9910a ok test/cases/modules/autodiff/library_captured_vars_three.cml
 599158afcc282251 ok test/cases/modules/autodiff/library_concat_both_legs.cml
 8573cfd3e6860c8f ok test/cases/modules/autodiff/library_constant_operators.cml
-2b35d3a3141bdbe4 ok test/cases/modules/autodiff/library_conv2d_both_legs.cml
+9cd6d3a4bea906d4 ok test/cases/modules/autodiff/library_conv2d_both_legs.cml
 d450e8b0cace9234 ok test/cases/modules/autodiff/library_data_dependent_loop.cml
 bb4c2b0e846f51c7 ok test/cases/modules/autodiff/library_data_parameter.cml
 8c025b582d9d0896 ok test/cases/modules/autodiff/library_discrete_result.cml
@@ -4510,8 +4510,8 @@ efa03abd779991e9 ok test/cases/modules/nn/checkpoint_interrupted.cml
 b5d835953bba5ece ok test/cases/modules/nn/conv2d_f64.cml
 a7809a4b68156431 ok test/cases/modules/nn/conv2d_grad_sanity.cml
 b5f83aa51bca30fe ok test/cases/modules/nn/conv2d_shape_error.cml
-d6a68d853d66e23d ok test/cases/modules/nn/conv2d_shaped_derived_extent.cml
-73fc81baec07aa16 ok test/cases/modules/nn/conv2d_stride2_transpose.cml
+30e0b57fd3c1c658 ok test/cases/modules/nn/conv2d_shaped_derived_extent.cml
+5ad71b342f70b8ab ok test/cases/modules/nn/conv2d_stride2_transpose.cml
 772040ab81e68db4 ok test/cases/modules/nn/conv2d_window_static.cml
 eac74868d7892a78 ok test/cases/modules/nn/embedding_grad_sanity.cml
 e711438e0848e935 ok test/cases/modules/nn/embedding_index_error.cml

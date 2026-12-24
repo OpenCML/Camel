@@ -45,7 +45,7 @@ import { print } from debug
 // modules on the same side of it. What a ruleset needs of the library is the operator's own name:
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
-import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, conv2d_stated, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
@@ -2452,19 +2452,43 @@ func conv2d_over::<T>(x: T[...], w: T[...], b: T[...], stride: int, padding: int
 /// The sums are `add_stated`, and what they are handed is the extents of the **output** -- which
 /// none of the operands' own shapes is. A tangent states no extents in its type (`float[...]`,
 /// design principles 5.4), so a sum over tangents has to be handed them as values, and this
-/// operator has no `_stated` form to read them off (`matmul_stated` is the one that does). Reading
-/// them costs a second call of the convolution over the **primals**, which is a residual of this
-/// law and reads no tangent: the law is correct and computes the forward value twice, and a
-/// `conv2d_stated` is the one change that would remove the four calls below.
+/// operator has no side that reads them off (`matmul_stated` is the one that does).
+///
+/// The three tangent convolutions are `conv2d_stated`, with the extents of the **primal** input and
+/// kernel beside them. A tangent states no extents, and the reverse law needs the answered operand's
+/// own extents to allocate its answer; the forward side knows them (`shape(x)`, `shape(w)`) and
+/// states them as values, so the reverse reads whole extents rather than inverting the output shape,
+/// which has a whole family of solutions when the window does not divide the travel. The primal
+/// convolution is read for the output extents the sums state.
 export rule jvp_conv2d::<T>(x: T[...], w: T[...], b: T[...], stride: int, padding: int) when is_float::<T>() {
     conv2d<stride, padding>(x, w, b) => func (dx: T[...], dw: T[...], db: T[...]) {
         add_stated(
             add_stated(
-                conv2d_over(dx, w, zeros_like(b), stride, padding),
-                conv2d_over(x, dw, zeros_like(b), stride, padding),
+                conv2d_stated(dx, w, zeros_like(b), shape(x), shape(w), stride, padding),
+                conv2d_stated(x, dw, zeros_like(b), shape(x), shape(w), stride, padding),
                 shape(conv2d_over(x, w, b, stride, padding)),
                 shape(conv2d_over(x, w, b, stride, padding))),
-            conv2d_over(zeros_like(x), zeros_like(w), db, stride, padding),
+            conv2d_stated(zeros_like(x), zeros_like(w), db, shape(x), shape(w), stride, padding),
+            shape(conv2d_over(x, w, b, stride, padding)),
+            shape(conv2d_over(x, w, b, stride, padding)))
+    }
+}
+
+/// `d(conv2d_stated(x, w, b, input_extents, kernel_extents, stride, padding))` is `jvp_conv2d`'s
+/// tangent with the extents the call states: the stated convolution is the primal convolution with
+/// its operands' extents beside it, so its tangent terms are the same three neutral convolutions,
+/// each stating the call's extents rather than `shape(x)` and `shape(w)`. The sum's extents are the
+/// primal output's, read from `conv2d_over`.
+export rule jvp_conv2d_stated::<T>(x: T[...], w: T[...], b: T[...], input_extents: int[], kernel_extents: int[], stride: int, padding: int)
+    when is_float::<T>() {
+    conv2d_stated(x, w, b, input_extents, kernel_extents, stride, padding) => func (dx: T[...], dw: T[...], db: T[...]) {
+        add_stated(
+            add_stated(
+                conv2d_stated(dx, w, zeros_like(b), input_extents, kernel_extents, stride, padding),
+                conv2d_stated(x, dw, zeros_like(b), input_extents, kernel_extents, stride, padding),
+                shape(conv2d_over(x, w, b, stride, padding)),
+                shape(conv2d_over(x, w, b, stride, padding))),
+            conv2d_stated(zeros_like(x), zeros_like(w), db, input_extents, kernel_extents, stride, padding),
             shape(conv2d_over(x, w, b, stride, padding)),
             shape(conv2d_over(x, w, b, stride, padding)))
     }

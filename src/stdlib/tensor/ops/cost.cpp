@@ -166,33 +166,6 @@ double conv2dBiasGradCost(const camel::ops::CostInputs &inputs) {
     return elementCountOf(inputs.result);
 }
 
-double conv2dShapedInputGradCost(const camel::ops::CostInputs &inputs) {
-    if (inputs.operands.size() < 2) {
-        return defaultProduct(7);
-    }
-    const std::optional<fact::TensorShape> kernel = shapeOf(inputs.operands[0]);
-    const std::optional<fact::TensorShape> dy     = shapeOf(inputs.operands[1]);
-    if (!kernel || !kernel->dims || kernel->dims->size() < 4 || !dy || !dy->dims ||
-        dy->dims->size() < 4) {
-        return defaultProduct(7);
-    }
-    const auto &k = *kernel->dims;
-    double work   = 1.0;
-    for (const std::optional<int64_t> extent : *dy->dims) {
-        work *= extentOf(extent);
-    }
-    return work * extentOf(k[1]) * extentOf(k[2]) * extentOf(k[3]);
-}
-
-double conv2dShapedKernelGradCost(const camel::ops::CostInputs &inputs) {
-    if (inputs.operands.size() < 2) {
-        return defaultProduct(7);
-    }
-    // `conv2d_kernel_grad_shaped(input, dy)`: the result is the kernel's shape, so the same
-    // product as the forward convolution answers from input, result and cotangent.
-    return convWork(inputs.operands[0], inputs.result, inputs.operands[1]);
-}
-
 double conv2dShapedBiasGradCost(const camel::ops::CostInputs &inputs) {
     return inputs.operands.empty() ? elementCountOf(inputs.result)
                                    : elementCountOf(inputs.operands[0]);

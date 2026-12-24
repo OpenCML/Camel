@@ -73,7 +73,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
 name = "conv2d_stride2_transpose"
-desc = "The transpose law of a convolution names the node's own window as its two last parameters and hands it to the shaped gradients, so `conv2d<2, 0>` reaches `conv2d_t`; it used to say `conv2d<1, 0>` and the program was refused for want of a law (`the law `conv2d_t` has no cotangent for `nn:conv2d``). A bare `transpose` of it is still refused, for the reason the pooling case below states: the law reads the kernel's value, the kernel is a parameter whose value the body reads, and `transpose(f)`'s type is written from the function's type and no body, so the operator has no port for it (`cause=parameter-value-not-promised`). The program must not answer a cotangent, which is what the marker pins."
+desc = "The transpose law of a convolution names the node's own window as its two last parameters and hands it to the shaped gradients as ordinary values, so `conv2d<2, 0>` reaches `conv2d_t` (a law fixed at `conv2d<1, 0>` would leave it without a cotangent). A bare `transpose` of it is refused, for the reason the pooling case below states: the law reads the kernel's value (and the input's, in the other branch), each is a parameter whose value the body reads, and `transpose(f)`'s type is written from the function's type and no body, so the operator has no port for it (`cause=parameter-value-not-promised`). The program must not answer a cotangent, which is what the marker pins."
 kind = "negative"
 case = "../../../cases/modules/nn/conv2d_stride2_transpose.cml"
 args = ["${case}", "${backend}"]

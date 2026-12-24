@@ -67,10 +67,6 @@ int64_t optInt(ArgsView &norm, size_t index, int64_t declared) {
     return hasArg(norm, index) ? intArg(norm, index) : declared;
 }
 
-std::optional<int64_t> optConstInt(const InferContext &ctx, size_t index, int64_t declared) {
-    return ctx.has(index) ? ctx.constInt(index) : std::optional<int64_t>(declared);
-}
-
 bool known(const std::optional<StaticShape> &shape) {
     if (!shape) {
         return false;
@@ -160,6 +156,62 @@ std::optional<Type *> conv2dInfer(const InferContext &ctx) {
     return tensorOf(elem, out);
 }
 
+/// `conv2d_stated(input, kernel, bias, input_extents, kernel_extents, stride?, padding?)`: the
+/// convolution, with the two operands' extents stated as values. The operation is `conv2d`; the
+/// extents are carried so a reverse law can read the answered operand's extents -- a tangent's type
+/// states none. The window is ordinary here (`stride?`, `padding?`), as in the shaped gradients, so
+/// a forward law writes it from its own parameters.
+///
+/// The two extent lists are checked against the tensors they describe, as `avg_pool2d_stated`
+/// checks its one extent list: a reverse over extents nobody compared would be a gradient of the
+/// wrong shape, which is a fault and not silently reshaped.
+std::optional<Type *> conv2dStatedInfer(const InferContext &ctx) {
+    const TensorFacts x = ctx.facts(0), w = ctx.facts(1);
+    const auto stride = ctx.constInt(5), pad = ctx.constInt(6);
+    if ((x.shape && x.shape->size() != 4) || (w.shape && w.shape->size() != 4)) {
+        return std::nullopt;
+    }
+    const TypeCode elem = elementTypeOf(x);
+    if (known(x.shape) && known(w.shape) && stride && pad) {
+        return tensorOf(
+            elem,
+            knownShape(
+                k::conv2dShape(kernelExtents(*x.shape), kernelExtents(*w.shape), *stride, *pad)));
+    }
+    StaticShape out(4, std::nullopt);
+    if (x.shape) {
+        out[0] = (*x.shape)[0];
+    }
+    if (w.shape) {
+        out[1] = (*w.shape)[0];
+    }
+    return tensorOf(elem, out);
+}
+
+slot_t conv2dStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
+    checkStatedExtents(
+        tensorArg(norm, 0),
+        intListArg(norm, 3, "conv2d_stated"),
+        0,
+        "conv2d_stated");
+    checkStatedExtents(
+        tensorArg(norm, 1),
+        intListArg(norm, 4, "conv2d_stated"),
+        0,
+        "conv2d_stated");
+    return runKernel("conv2d_stated", [&] {
+        return wrap(
+            norm.resultType(),
+            k::conv2d(
+                tensorArg(norm, 0),
+                tensorArg(norm, 1),
+                tensorArg(norm, 2),
+                optInt(norm, 5, 1),
+                optInt(norm, 6, 0),
+                resultAllocator()));
+    });
+}
+
 slot_t conv2dInputGradKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("conv2d_input_grad", [&] {
         return wrap(
@@ -205,90 +257,36 @@ InferFn shapedLike(size_t index) {
     };
 }
 
-// --------------------------------------- the gradients whose shape is derived from what they read
-
-/// The answer's extents of a gradient whose operand is not read, derived from the two tensors the
-/// gradient does read: the definition of the convolution's output shape, inverted. `nullopt` when
-/// either tensor states no extents -- the answer is then a rank-4 tensor with nothing known, which
-/// is still the right rank.
-std::optional<std::vector<int64_t>> derivedInputExtents(
-    const TensorFacts &kernel, const TensorFacts &dy, int64_t stride, int64_t padding) {
-    if (!known(kernel.shape) || !known(dy.shape)) {
-        return std::nullopt;
-    }
-    const StaticShape &k = *kernel.shape, &d = *dy.shape;
-    if (k.size() != 4 || d.size() != 4) {
-        return std::nullopt;
-    }
-    return std::vector<int64_t>{
-        *d[0],
-        *k[1],
-        (*d[2] - 1) * stride + *k[2] - 2 * padding,
-        (*d[3] - 1) * stride + *k[3] - 2 * padding};
-}
-
-std::optional<std::vector<int64_t>> derivedKernelExtents(
-    const TensorFacts &input, const TensorFacts &dy, int64_t stride, int64_t padding) {
-    if (!known(input.shape) || !known(dy.shape)) {
-        return std::nullopt;
-    }
-    const StaticShape &x = *input.shape, &d = *dy.shape;
-    if (x.size() != 4 || d.size() != 4) {
-        return std::nullopt;
-    }
-    return std::vector<int64_t>{
-        *d[1],
-        *x[1],
-        *x[2] + 2 * padding - (*d[2] - 1) * stride,
-        *x[3] + 2 * padding - (*d[3] - 1) * stride};
-}
-
-InferFn shapedLikeDerivedExtents(size_t first, size_t second, bool inputIsDerived) {
-    return [first, second, inputIsDerived](const InferContext &ctx) -> std::optional<Type *> {
-        const TensorFacts a = ctx.facts(first), b = ctx.facts(second);
-        const auto stride = optConstInt(ctx, 2, 1), pad = optConstInt(ctx, 3, 0);
-        const TypeCode elem = elementTypeOf(b);
-        if (stride && pad) {
-            const auto extents = inputIsDerived ? derivedInputExtents(a, b, *stride, *pad)
-                                                : derivedKernelExtents(a, b, *stride, *pad);
-            if (extents) {
-                return tensorOf(elem, knownShape(*extents));
-            }
-        }
-        return tensorOf(elem, StaticShape(4, std::nullopt));
-    };
-}
-
-/// `conv2d_input_grad_shaped(kernel, dy, stride?, padding?)`: the input's gradient with the input's
-/// extents derived from the kernel and `dy` (`kernels/conv.cpp#conv2dInputGradShaped`). The input's
-/// values are never read by that kernel, only the shape of the tensor it answers, so this is the
-/// same arithmetic -- and it is the spelling a reverse rule can use, where the input is a tangent
-/// that states no extents (design principles 5.4).
+/// `conv2d_input_grad_shaped(input, kernel, dy, stride?, padding?)`: the input's gradient with the
+/// window handed over as ordinary values. Its extents are the input's own, read from the input it
+/// is handed (`kernels/conv.cpp#conv2dInputGrad`); the window's declaration is optional here, so
+/// one reverse rule can hand on the window it bound.
 slot_t conv2dInputGradShapedKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("conv2d_input_grad_shaped", [&] {
         return wrap(
             norm.resultType(),
-            k::conv2dInputGradShaped(
+            k::conv2dInputGrad(
                 tensorArg(norm, 0),
                 tensorArg(norm, 1),
-                optInt(norm, 2, 1),
-                optInt(norm, 3, 0),
+                tensorArg(norm, 2),
+                optInt(norm, 3, 1),
+                optInt(norm, 4, 0),
                 resultAllocator()));
     });
 }
 
-/// `conv2d_kernel_grad_shaped(input, dy, stride?, padding?)`: the kernel's gradient with the
-/// kernel's extents derived from the input and `dy`. The kernel's values are never read by that
-/// kernel: `dw` is accumulated over every element and starts at zero.
+/// `conv2d_kernel_grad_shaped(input, kernel, dy, stride?, padding?)`: the kernel's gradient with
+/// the window handed over as ordinary values; its extents are the kernel's own.
 slot_t conv2dKernelGradShapedKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("conv2d_kernel_grad_shaped", [&] {
         return wrap(
             norm.resultType(),
-            k::conv2dKernelGradShaped(
+            k::conv2dKernelGrad(
                 tensorArg(norm, 0),
                 tensorArg(norm, 1),
-                optInt(norm, 2, 1),
-                optInt(norm, 3, 0),
+                tensorArg(norm, 2),
+                optInt(norm, 3, 1),
+                optInt(norm, 4, 0),
                 resultAllocator()));
     });
 }
@@ -808,6 +806,29 @@ void conv2dVjp(VjpBuilder &b, const VjpCall &call) {
         addTensorOper(b, "nn:conv2d_bias_grad", {call.inputs[2], *dy}));
 }
 
+/// `conv2d_stated` is `conv2d` with the operands' extents stated; its gradient is `conv2d`'s, with
+/// the window at the call's fifth and sixth arguments. The extents are integers and take no
+/// gradient; the gradient operators read the operands' own shapes, which the call checked against
+/// those extents.
+void conv2dStatedVjp(VjpBuilder &b, const VjpCall &call) {
+    requireVjpInputs(call, 5, 7);
+    auto dy = b.gradientOf(call.output);
+    if (!dy) {
+        return;
+    }
+    std::vector<vjp_node_t> gradInputs{call.inputs[0], call.inputs[1], *dy};
+    gradInputs.insert(gradInputs.end(), call.inputs.begin() + 5, call.inputs.end());
+    b.accumulateGradient(
+        call.inputs[0],
+        addTensorOperFor(b, call.inputs[0], "nn:conv2d_input_grad", gradInputs));
+    b.accumulateGradient(
+        call.inputs[1],
+        addTensorOperFor(b, call.inputs[1], "nn:conv2d_kernel_grad", gradInputs));
+    b.accumulateGradient(
+        call.inputs[2],
+        addTensorOper(b, "nn:conv2d_bias_grad", {call.inputs[2], *dy}));
+}
+
 /// batch_norm_train(x, gamma, beta, running_mean, running_var, momentum?, eps?)
 ///   -> (y, new_running_mean, new_running_var)
 /// Only y carries gradient: the running-statistics blend is a function of the batch and the old
@@ -881,6 +902,23 @@ std::vector<OpDef> nnTensorOps() {
             .ordinaryParams = 3});
     defs.push_back(
         OpDef{
+            .name    = "conv2d_stated",
+            .exports = {"conv2d_stated"},
+            .params =
+                {{"input", ParamKind::Tensor},
+                 {"kernel", ParamKind::Tensor},
+                 {"bias", ParamKind::Tensor},
+                 {"input_extents", ParamKind::IntArray},
+                 {"kernel_extents", ParamKind::IntArray},
+                 {"stride", ParamKind::Int, true},
+                 {"padding", ParamKind::Int, true}},
+            .resultDoc = "Tensor",
+            .infer     = conv2dStatedInfer,
+            .kernel    = &conv2dStatedKernel,
+            .traits    = kPure,
+            .cost      = &camel::tensor::ops::conv2dCost});
+    defs.push_back(
+        OpDef{
             .name           = "conv2d_input_grad",
             .exports        = {"conv2d_input_grad"},
             .params         = convParams("dy"),
@@ -918,29 +956,31 @@ std::vector<OpDef> nnTensorOps() {
             .name    = "conv2d_input_grad_shaped",
             .exports = {"conv2d_input_grad_shaped"},
             .params =
-                {{"kernel", ParamKind::Tensor},
+                {{"input", ParamKind::Tensor},
+                 {"kernel", ParamKind::Tensor},
                  {"dy", ParamKind::Tensor},
                  {"stride", ParamKind::Int, true},
                  {"padding", ParamKind::Int, true}},
             .resultDoc = "Tensor",
-            .infer     = shapedLikeDerivedExtents(0, 1, true),
+            .infer     = shapedLike(0),
             .kernel    = &conv2dInputGradShapedKernel,
             .traits    = kPure,
-            .cost      = &camel::tensor::ops::conv2dShapedInputGradCost});
+            .cost      = &camel::tensor::ops::conv2dGradCost});
     defs.push_back(
         OpDef{
             .name    = "conv2d_kernel_grad_shaped",
             .exports = {"conv2d_kernel_grad_shaped"},
             .params =
                 {{"input", ParamKind::Tensor},
+                 {"kernel", ParamKind::Tensor},
                  {"dy", ParamKind::Tensor},
                  {"stride", ParamKind::Int, true},
                  {"padding", ParamKind::Int, true}},
             .resultDoc = "Tensor",
-            .infer     = shapedLikeDerivedExtents(0, 1, false),
+            .infer     = shapedLike(1),
             .kernel    = &conv2dKernelGradShapedKernel,
             .traits    = kPure,
-            .cost      = &camel::tensor::ops::conv2dShapedKernelGradCost});
+            .cost      = &camel::tensor::ops::conv2dGradCost});
     defs.push_back(
         OpDef{
             .name      = "conv2d_bias_grad_shaped",
@@ -1145,6 +1185,7 @@ std::vector<OpDef> nnTensorOps() {
             .traits    = kPure,
             .semantics = classLabelLossSemantics(true)});
     setVjp(defs, "conv2d", &conv2dVjp);
+    setVjp(defs, "conv2d_stated", &conv2dStatedVjp);
     setVjp(defs, "batch_norm_train", &batchNormTrainVjp);
     setVjp(defs, "max_pool2d", &pool2dVjp<kMaxPoolGradUri>);
     setVjp(defs, "avg_pool2d", &pool2dVjp<kAvgPoolGradUri>);

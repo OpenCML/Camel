@@ -568,35 +568,33 @@ rejection reason. That resolver extension is part of step 2.
   (`conv2d<len(x) / 3, 0>`) is **not** refused when the call is compiled -- the result
   type states no extents and the kernel faults at run time -- so "the shape is in the
   type" holds for a literal window only.
-- **A law names one window.** A rule's right side can only pass angle-bracket
-  arguments that are constants of the rule's own graph: `transforms/rule_expand.cpp`
-  refuses a right side that passes a context argument the rule does not carry ("the
-  rule's right side passes a context argument it does not carry"). Every law that
-  mentions a convolution or a pooling therefore fixes its window -- `conv2d<1, 0>`
-  for `jvp_conv2d` and `conv2d_t`, `max_pool2d<2, 2, 0>` (and likewise
-  `avg_pool2d`) for the pooling laws -- and a call with any other window has no law at
-  all. What a reader sees then depends on whether the law can be built at the call:
-  `conv2d_t` names four type parameters and is asked for six once the call's two window
-  arguments are among them, so it does not instantiate and the refusal names the law
-  (`test/cases/modules/nn/conv2d_stride2_transpose.cml` pins that sentence); a pooling
-  law instantiates -- its right side is `max_pool2d_grad<2, 2, 0>(x, ct)` -- and the
-  walk then stops one step later, on the **value** that gradient reads
-  (`skip=law-reads-a-value`, "the rule's right side reads a value the transposed
-  function is not handed", `test/cases/modules/nn/max_pool2d_window_transpose.cml` pins
-  that one). The second refusal is not about the window: a law is chosen on the
-  operands' types (`transforms/transpose/rules.cpp#chooseTransposedRule`) and the node's
-  `with` arguments are not compared when it is chosen, so every pooling window is
-  refused for the same reason, the library's own included. Two changes would widen the
-  coverage, and both are owed: the shaped gradients of `conv2d` take the window as a
-  parameter (`conv2d_input_grad_shaped<stride, padding>(kernel, dy)`, which lets the
-  law's angle brackets be the law's own), and the transform can carry a matched node's
-  `with` argument into a rule's right side. A third is owed before a window can be
-  *enforced* rather than merely documented: choosing a law on the operands' types alone
-  means a law written for one window would be applied to any window whose operands have
-  the same types, so the values a law's right side reads are what keeps that from
-  happening today. Until then the library stays narrow on
-  purpose: a law that quietly answered for the wrong window is the defect the refusal
-  prevents.
+- **A pooling law names one window; the convolution law names the node's own.** A rule's
+  right side can only pass angle-bracket arguments that are constants of the rule's own
+  graph: `transforms/rule_expand.cpp` refuses a right side that passes a context
+  argument the rule does not carry ("the rule's right side passes a context argument it
+  does not carry"). Every law that mentions a pooling therefore fixes its window
+  (`max_pool2d<2, 2, 0>` and `avg_pool2d_t`) and a call with any other window has no law
+  at all; a pooling law instantiates -- its right side is `max_pool2d_grad<2, 2, 0>(x,
+  ct)` -- and the walk then stops one step later, on the **value** that gradient reads
+  (`test/cases/modules/nn/max_pool2d_window_transpose.cml` pins that one). The refusal is
+  not about the window: a law is chosen on the operands' types
+  (`transforms/transpose/rules.cpp#chooseTransposedRule`) and the node's `with` arguments
+  are not compared when it is chosen, so every pooling window is refused for the same
+  reason, the library's own included.
+  The convolution has a law of its own shape: `jvp_conv2d` and `conv2d_t` name the
+  node's `<>` pair as their two last parameters and hand it to the shaped gradients as
+  ordinary values (`conv2d_input_grad_shaped(x, w, dy, stride, padding)`), so
+  `conv2d<2, 0>` reaches its laws (`test/cases/modules/nn/conv2d_stride2_transpose.cml`).
+  A gradient's extents are the extents of the operand whose gradient it is; a tangent
+  states no extents in its type, so the forward law writes the tangent convolutions as
+  `conv2d_stated` with `shape(x)` and `shape(w)` beside them, and `conv2d_stated_t`
+  reads those extents. `conv2d_t` hands the shaped gradients a zero array of `shape(x)`
+  or `shape(w)` for the operand it answers and the other operand's value for the one it
+  reads: a gradient reads the other operand's values, and no operation recovers the
+  operand's extents by inverting the output shape, which loses the remainder when the
+  window does not divide the travel. A bare `transpose` of a function whose law reads a
+  parameter's value is refused by name (`cause=parameter-value-not-promised`, same
+  test), because `Transpose<F>` promises the cotangent alone.
 - `tensor.load_npy::<T>` / `tensor.save_npy` read and write NumPy files; the load declares the
   element type of the array it reads and faults at the call when the file's is another.
 

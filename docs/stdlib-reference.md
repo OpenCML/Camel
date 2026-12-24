@@ -9753,6 +9753,23 @@ window that does not fit, is refused when the call is compiled.
 - Pure.
 - Example: `conv2d<1, 0>(input, kernel, bias)` gives `[N, O, OH, OW]`
 
+#### `conv2d_stated`
+
+```camel
+conv2d_stated: (input: f32[...], kernel: f32[...], bias: f32[...], input_extents: int[], kernel_extents: int[], stride?: int, padding?: int) => f32[...] pure
+```
+
+`conv2d`, with the extents of `input` and `kernel` stated as values beside the operands. The
+operation and its result are `conv2d`'s; a tangent's type states no extents, so a forward law hands
+the extents here (`rulesets.jvp#jvp_conv2d`) and the reverse law reads them
+(`rulesets.transpose#conv2d_stated_t`) instead of inverting the output shape, which loses the
+remainder when the window does not divide the travel. The window is ordinary, as in the shaped
+gradients, so a forward law writes it from its own parameters.
+
+- Pure.
+- Failure: fault `RuntimeError` when either extent list disagrees with its tensor's shape.
+- Example: `conv2d_stated(input, kernel, bias, [1, 1, 6, 6], [1, 1, 3, 3], 2, 0)`
+
 #### `conv2d_input_grad`
 
 ```camel
@@ -9790,36 +9807,35 @@ spatial axes, shaped like `bias`.
 - Pure.
 - Example: `conv2d_bias_grad(bias, dy)` gives `like b`
 
-### The stated twins of the three gradients
+### The three gradients with the window written as ordinary values
 
 #### `conv2d_input_grad_shaped`
 
 ```camel
-conv2d_input_grad_shaped: (kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
+conv2d_input_grad_shaped: (input: f32[...], kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
 ```
 
-`conv2d_input_grad` with the input's extents **derived** from the kernel and `dy`: the answer is
-the tensor those two imply, because `OH = (H + 2*padding - KH) / stride + 1` read backwards gives
-`H`. The input's values are never read -- the kernel writes every element of the answer from the
-geometry -- so a caller that holds the shape and not the tensor can still ask this. It exists for
-the reverse rule of `conv2d` (`src/stdlib/rulesets/transpose.cml#conv2d_t`), which is handed the
-cotangent of one operand and no value of it.
+`conv2d_input_grad` with the window handed over as ordinary values (`stride?`, `padding?`). It
+answers a tensor shaped like the input it is handed; it reads the input's extents, the kernel's
+extents and values, and `dy`'s values -- not the input's values. It exists for the reverse rule
+of `conv2d`, which binds the node's window as its two last parameters and cannot write an
+angle-bracket position on its right side.
 
 - Pure.
-- Example: `conv2d_input_grad_shaped(kernel, dy, 1, 0)` gives `the shape dy and the kernel imply`
+- Example: `conv2d_input_grad_shaped(input, kernel, dy, 1, 0)` gives `like input`
 
 #### `conv2d_kernel_grad_shaped`
 
 ```camel
-conv2d_kernel_grad_shaped: (input: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
+conv2d_kernel_grad_shaped: (input: f32[...], kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
 ```
 
-`conv2d_kernel_grad` with the kernel's extents **derived** from the input and `dy`, the same
-inversion the input's twin makes. The kernel's values are never read -- `dw` is accumulated over
-every element and starts at zero -- so the shape is all this needs of it.
+`conv2d_kernel_grad` with the window handed over as ordinary values; the answer is shaped like the
+kernel it is handed, and it reads the input's values, the kernel's extents, and `dy`'s values --
+not the kernel's values.
 
 - Pure.
-- Example: `conv2d_kernel_grad_shaped(input, dy, 1, 0)` gives `the shape input and dy imply`
+- Example: `conv2d_kernel_grad_shaped(input, kernel, dy, 1, 0)` gives `like kernel`
 
 #### `conv2d_bias_grad_shaped`
 
