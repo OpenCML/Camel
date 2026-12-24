@@ -120,3 +120,9 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 2026-12-24T21:34+08:00 关卡 C-1216-627（f423102416）：D-140 ASan 那遍完结：36d8（C-600 枝）与 707b（C-600 落点前尖）两树 ASan -t4/-t8 各 20+20 全 0/40，无 UAF/断言/fastbin；ASan 静态链接 --version 两戳齐；读数落 history f423102416。无真崩不开卡。
 
 ### 2026-12-24T21:50 C-627 关（f423102416）；C-631 开（D-149 四）；C-627 结论改记
+
+### 2026-12-24T22:20 C-631 结果：300 次 4 崩（rc=134）；开 C-1216-633；C-627 由“没有复现”改为“复现了”
+
+- C-631（loop-delivery，D-149 四）：Release 安装 `/home/zjwei/retained/merge-seat-2-2708786034/latest`（`Camel v0.2.52 (Build f14989905c59_promotion/145_11484_g9418b107b2)`，源码指纹同 `980ad437fb`；9418→980ad 仅 test/docs/work），`batch_norm_train_both_legs.prl`、`prl -t 4`、`MALLOC_CHECK_=3 MALLOC_PERTURB_=165`、300 次 8 路并行，22:08:38→22:09:15，load 起前 25.07（1m），跑后 30.05/32.90/50.35。**4/300 崩**（run 126/130/235/296，rc=134，296/300 rc=0）。
+- 四条同栈（仅 ASLR）：首行 `malloc_consolidate(): unaligned fastbin chunk detected`，`[crash backtrace] signal=SIGABRT`；libc `free+0x73` → `camel::compile::gir::Builder::ProgramState::~ProgramState()+0x89` → `Builder::~Builder()+0x9fd` → `core::context::Context::~Context()+0x2b7` → `_Sp_counted_ptr<Context>::_M_dispose()+0x12` → main。4 条 `.out` 均 1085 字节、正常打印到末行 `batch_norm_train both_legs ok=true`，崩在退出期析构。原文 `D:\Temp\c631-tip980ad-crash\run-126.err` 等 4 份。
+- 判：**C-627 的“没有复现”被推翻：Release 下 4/300 复现，是真实堆损坏**（`MALLOC_CHECK_` 抓到；ASan 在池/时序下没见，不等于没有）。**新卡 C-1216-633**（prl 线）：找写坏堆的源并修；300 次 0 崩为准。C-631 卡关（`--commit`=本节落点）。

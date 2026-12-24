@@ -53,3 +53,8 @@ after = ["C-1216-627"]
 id = "C-1216-631"
 do = "C-627 补（D-149 四）：结论=没有复现，不是没有问题（Release 崩、内存自池分、ASan 看不见池内越界、时序也变）。Release 安装、同例 batch_norm_train_both_legs.prl、prl -t 4，MALLOC_CHECK_=3 MALLOC_PERTURB_=165 跑 300 次、8 路并行，报崩几次与栈；仍 0 次记下次数收卡，再出现按栈开卡。"
 done = "300 次 8 路读数（崩几次+栈 或 0 次记次数）；guards；规则 29/30 写 0。"
+
+[[card]]
+id = "C-1216-633"
+do = "崩复现（C-631 4/300）：MALLOC_CHECK_=3 MALLOC_PERTURB_=165、prl -t 4、batch_norm_train_both_legs；malloc_consolidate unaligned fastbin chunk；栈 free→~ProgramState→~Builder→~Context→main。找写坏堆的源并修。"
+done = "300 次 0 崩；根因+修（写坏堆处）；changed 对当时表 new=0；guards/AST/traces；规则 29/30。"
