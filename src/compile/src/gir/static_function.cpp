@@ -39,6 +39,9 @@ StaticFunction *StaticFunction::create(
 
     auto *fn     = new (mem) StaticFunction(graph, tt, camel::rt::memorySourceOf(allocator));
     fn->closure_ = ::Tuple::create(tt->size(), allocator);
+    if (GraphArena *arena = GraphArena::arenaOf(allocator); arena != nullptr) {
+        arena->trackDestructor(fn);
+    }
     return fn;
 }
 
@@ -80,6 +83,9 @@ camel::core::rtdata::Object *StaticFunction::clone(
     if (closure_) {
         const type::TupleType *tupleTypePtr = tupleType();
         fnNew->closure_ = static_cast<::Tuple *>(closure_->clone(allocator, tupleTypePtr, deep));
+    }
+    if (GraphArena *arena = GraphArena::arenaOf(allocator); arena != nullptr) {
+        arena->trackDestructor(fnNew);
     }
     return reinterpret_cast<camel::core::rtdata::Object *>(fnNew);
 }
