@@ -1398,7 +1398,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.consumer_compiled.jit"
-desc = "A graph whose loop consumes a stream is compiled: the graph that delivers the stream is declined, while the consumer runs machine code and prints the paired loop's value. The compile log names the consumer as compiled with the loop's runtime helper, and the refusal count names the producer. The refusal count is carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
+desc = "A graph whose loop consumes a stream is compiled: the count graph that delivers a stream is declined, while the library `collect` loop consuming the paired loop's delivered stream is compiled with the loop's runtime helper. The paired loop's space has a stream component, so it delivers its states as a stream and the graph that holds it (`main`) is declined as a delivering graph too; the refusal count names both delivering graphs. The paired loop still prints `[13, 35]`. The count is carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
@@ -1412,19 +1412,19 @@ verify_script = '''
 ({ input, assert }) => {
   const err = input.normalized.stderr
   const declined = [...err.matchAll(/JIT declined graph '([^']+)'/g)].map((m) => m[1])
-  assert(declined.length === 1 && declined[0] === 'count', `declined graphs are ${JSON.stringify(declined)}`)
+  assert(declined.length === 2 && declined.includes('main') && declined.includes('count'), `declined graphs are ${JSON.stringify(declined)}`)
   const compiled = [...err.matchAll(/compiled & cached graph '([^']+)' as (?:framed|frameless) code/g)].map((m) => m[1])
-  assert(compiled.length === 1 && compiled[0] === 'main', `compiled graphs are ${JSON.stringify(compiled)}`)
-  assert(err.includes("compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence\n"), `the consumer's loop is not a runtime helper: ${err}`)
+  assert(compiled.length === 1 && compiled[0] === 'prelude::collect<int, pure>', `compiled graphs are ${JSON.stringify(compiled)}`)
+  assert(err.includes("compiled & cached graph 'prelude::collect<int, pure>' as framed code; loop rounds: helper: the round takes the next element of a sequence\n"), `the consumer's loop is not a runtime helper: ${err}`)
   const refusals = /fvm_jit_stream_refusals=([0-9]+)/.exec(err)
   assert(refusals !== null, `no stream refusal count in stderr: ${err}`)
-  assert(Number(refusals[1]) === 1, `the JIT stream rule refused ${refusals[1]} attempts`)
+  assert(Number(refusals[1]) === 2, `the JIT stream rule refused ${refusals[1]} attempts`)
 }
 '''
 
 [[tests]]
 name = "stream.consumer_own_path.fvm"
-desc = "The fast VM runs the stream consumer in its own activity: the run opens one region, pulls the producer twice, never hands the program to the node VM, and prints the paired loop's value. The three counts are carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
+desc = "The fast VM opens the two region consumptions the program has: the paired loop pulls the producer `count`'s stream in one activity (two pulls, one per round), and the library `collect` loop pulls the paired loop's delivered stream in a second (three pulls: two elements and the final pull that learns the end). Across the two activities the five producer pulls are 2 + 3, the program never hands to the node VM, and it prints the paired loop's value. The three counts are carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
@@ -1441,8 +1441,8 @@ verify_script = '''
     assert(m !== null, `no ${name} in stderr: ${err}`)
     return Number(m[1])
   }
-  assert(one('fvm_stream_region_opens') === 1, `the fast VM opened ${one('fvm_stream_region_opens')} region consumptions`)
-  assert(one('fvm_stream_producer_pulls') === 2, `the fast VM pulled the producer ${one('fvm_stream_producer_pulls')} times`)
+  assert(one('fvm_stream_region_opens') === 2, `the fast VM opened ${one('fvm_stream_region_opens')} region consumptions`)
+  assert(one('fvm_stream_producer_pulls') === 5, `the fast VM pulled the producer ${one('fvm_stream_producer_pulls')} times`)
   assert(one('fvm_nodevm_fallbacks') === 0, `the program fell back to the node VM ${one('fvm_nodevm_fallbacks')} times`)
 }
 '''
