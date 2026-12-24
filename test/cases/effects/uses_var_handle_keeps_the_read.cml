@@ -1,0 +1,36 @@
+/**
+ * A `var` on a handle parameter says the call writes the box; it does not say the call reads
+ * nothing before that write. The body may only write the box -- the declared call below does --
+ * and the caller still counts the read that may come before its write. A write that faults
+ * before either call must therefore stop both calls through that read; neither box is bumped,
+ * and both keep their value.
+ */
+import state
+
+func bump(c: int&) => int {
+    state::set(c, state::get(c) + 1)
+    return state::get(c)
+}
+
+func bump_declared(c: int&) => int uses var c {
+    state::set(c, 99)
+    return 0
+}
+
+func main() sync {
+    let inferred_box = state::ref::<int>(10)
+    let declared_box = state::ref::<int>(20)
+    let zero = 0
+    let _ = try {
+        state::set(inferred_box, 10 / zero)
+        bump(inferred_box)
+        0
+    }
+    let _ = try {
+        state::set(declared_box, 10 / zero)
+        bump_declared(declared_box)
+        0
+    }
+    println('inferred', state::get(inferred_box))
+    println('declared', state::get(declared_box))
+}

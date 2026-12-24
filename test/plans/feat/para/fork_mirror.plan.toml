@@ -52,3 +52,38 @@ const graph = lines.find((line) => line.startsWith('MIRROR graph=') && line.incl
 assert(graph !== undefined, `no graph names one lock and one unlock: ${input.normalized.stdout.slice(0, 3000)}`)
 }
 """
+
+[[tests]]
+name = "prl.fork_mirror.second_call_at_first_call_head"
+kind = "behavior"
+desc = "The two recursive calls of `mergesort` are independent: the chain holding the second call is emitted at the head of the chain holding the first, so a FORK at that head names the second call's chain. The test asserts that one pair and does not count the graph's FORK instructions."
+case = "../../../cases/para/core/merge_sort_small.cml"
+args = ["${case}", "test::fork_mirror", "std::nop"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const field = (line, name) => {
+const start = line.indexOf(' ' + name + '=')
+if (start < 0) return ''
+const rest = line.slice(start + name.length + 2)
+const end = rest.indexOf(' ')
+return end < 0 ? rest : rest.slice(0, end)
+}
+const calls = []
+for (const line of lines.filter((line) => line.startsWith('MIRROR chain graph=mergesort '))) {
+const refs = field(line, 'calls').split(',').filter((ref) => ref !== '')
+const callees = field(line, 'callees').split(';')
+for (let i = 0; i < refs.length; ++i) {
+if (callees[i] === 'mergesort') calls.push({ ref: Number(refs[i]), chain: Number(field(line, 'column')) })
+}
+}
+calls.sort((a, b) => a.ref - b.ref)
+assert(calls.length === 2, `expected two recursive calls of mergesort, got ${calls.length}: ${input.normalized.stdout.slice(0, 4000)}`)
+const first = calls[0], second = calls[1]
+const fork = lines.find((line) => line.startsWith('MIRROR fork graph=mergesort ') &&
+line.includes(' head=' + first.chain + ' ') && line.endsWith(' target=' + second.chain))
+assert(fork !== undefined, `second call chain ${second.chain} is not emitted at first call chain ${first.chain} head: ${input.normalized.stdout.slice(0, 4000)}`)
+}
+"""
