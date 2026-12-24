@@ -770,7 +770,7 @@ fe024716c7c8454c ok src/stdlib/types.cml
 3d7fc84abb0bcce9 ok src/stdlib/autodiff/signatures/autodiff.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
 b6daa65047d56d46 no src/stdlib/nn/signatures/nn.cml
-b0dc97f5d4531381 ok src/stdlib/rulesets/int8.cml
+2902973bf634a421 ok src/stdlib/rulesets/int8.cml
 91a927ed64792ee6 ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
@@ -2372,8 +2372,8 @@ ade2a1daae10faf6 ok test/cases/compile/static_expansion/typeof_inferred_not_eval
 a0f60762483c81d3 ok test/cases/compile/static_expansion/typeof_same_number.cml
 0f4bf56ca34dd43e ok test/cases/compile/static_expansion/typeof_same_number_first.cml
 90f438e143047538 ok test/cases/compile/static_expansion/typeof_same_number_second.cml
-bf766db36bc1299f ok test/cases/compile/static_expansion/typeof_static_key_forms.cml
-a3a444dd27248914 ok test/cases/compile/static_expansion/typeof_static_key_not_constant.cml
+a9415233be78f950 ok test/cases/compile/static_expansion/typeof_static_key_forms.cml
+f1ef8a162b7f67d8 ok test/cases/compile/static_expansion/typeof_static_key_not_constant.cml
 0dd50dbb3f27bbc8 ok test/cases/compile/static_expansion/typeof_static_rounds.cml
 2b0160c957bfa0af ok test/cases/compile/static_expansion/typeof_type.cml
 789c39c15402c759 ok test/cases/compile/static_expansion/typeof_void.cml

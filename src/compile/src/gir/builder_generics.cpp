@@ -4527,146 +4527,6 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     return graph;
 }
 
-Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
-    if (expression == nullptr) {
-        return nullptr;
-    }
-    // The graph `e` is built in: it stands inside the one the type is used in, so the names it
-    // reads resolve where they are written, and it is nobody's subgraph, so nothing of it is
-    // reached from the program.
-    //
-    // Three things make that graph safe to drop, and all three have to hold before this is
-    // changed. (1) Its diagnostics go to a sink of its own: nothing the inference says about `e`
-    // reaches the program's diagnostics, because `e` is checked where it is evaluated; the one
-    // report the caller gets is the replay further down, for an `e` written nowhere else.
-    // (2) The graph, the tail of the chain and the four scope pointers are
-    // restored as a whole afterwards (the guard below), so an inference that stops halfway
-    // leaves nothing of itself behind and the next statement is built as if it had not happened.
-    // (3) The entries this builder keeps keyed by a graph's address -- `capturedValues_`,
-    // `valueUsedGraphs_` -- are erased with the graph, and the graph is not registered as a body
-    // of the unit, so no pass over the built bodies ever judges it.
-    const compile_graph_ptr_t savedGraph = currGraph_;
-    // Resolving a declaration's result type happens before its body has inserted the parameter
-    // names. In that one case the scratch graph takes the signature too, so the expression reads
-    // the same parameter ports the body will have. Inside a body the enclosing scope already
-    // provides them and the scratch graph stays without a signature, as before.
-    const bool signatureScope =
-        savedGraph != nullptr && savedGraph->funcType() != nullptr &&
-        savedGraph->funcType()->withTypesCount() + savedGraph->funcType()->normTypesCount() > 0 &&
-        !bodyStates_.contains(savedGraph.get());
-    FunctionType *scratchSignature =
-        signatureScope ? OpenFunctionType::copyOf(savedGraph->funcType()) : FunctionType::create();
-    const compile_graph_ptr_t scratch = createCompileGraph(
-        draftOwners(),
-        *context_->sourceContext(),
-        context_->graphIds().allocate(),
-        scratchSignature,
-        nullptr,
-        "__typeof__",
-        {},
-        false);
-    scratch->setOuterGraph(currGraph_);
-    std::erase_if(currentUnit()->builtBodies, [&](const compile_graph_ptr_t &known) {
-        return known.get() == scratch.get();
-    });
-
-    const node_handle_t savedSynced            = lastSyncedNode_;
-    const bool savedSyncedFlag                 = synced_;
-    const bool savedVaried                     = varied_;
-    const bool savedDeclares                   = declaresVariable_;
-    const node_scope_ptr_t savedNodes          = nodeScope_;
-    const graph_scope_ptr_t savedGraphs        = graphScope_;
-    const decorated_scope_ptr_t savedDecorated = decoratedScope_;
-    const template_scope_ptr_t savedTemplate   = templateScope_;
-    const diagnostics_ptr_t savedDiags         = diags_;
-    // What the inference says about `e` is nobody's business: `e` is checked where it is
-    // evaluated. The sink is what tells "nothing to report" apart from "the expression is not a
-    // value", the way a speculative instantiation keeps what it learns about the bodies it tries.
-    auto sink = std::make_shared<Diagnostics>(
-        diags_->moduleName(),
-        diags_->modulePath(),
-        diags_->sourceContext());
-
-    // The scopes and the chain of the graph the type is used in are restored as a whole: an
-    // inference that stops halfway leaves nothing of itself behind in either.
-    struct Restore {
-        Builder &self;
-        compile_graph_ptr_t graph;
-        node_handle_t synced;
-        bool syncedFlag;
-        bool varied;
-        bool declares;
-        node_scope_ptr_t nodes;
-        graph_scope_ptr_t graphs;
-        decorated_scope_ptr_t decorated;
-        template_scope_ptr_t templ;
-        diagnostics_ptr_t diags;
-        DraftGraphBuilder *scratch;
-        ~Restore() {
-            self.nodeScope_        = nodes;
-            self.graphScope_       = graphs;
-            self.decoratedScope_   = decorated;
-            self.templateScope_    = templ;
-            self.currGraph_        = graph;
-            self.lastSyncedNode_   = synced;
-            self.synced_           = syncedFlag;
-            self.varied_           = varied;
-            self.declaresVariable_ = declares;
-            self.diags_            = diags;
-            // The entries are keyed by the address of the graph that is going away, and another
-            // graph may take that address, so they go with it.
-            self.capturedValues_.erase(scratch);
-            self.valueUsedGraphs_.erase(scratch);
-        }
-    } restore{
-        *this,
-        savedGraph,
-        savedSynced,
-        savedSyncedFlag,
-        savedVaried,
-        savedDeclares,
-        savedNodes,
-        savedGraphs,
-        savedDecorated,
-        savedTemplate,
-        savedDiags,
-        scratch.get()};
-
-
-    diags_ = sink;
-    enterGraphScope(scratch, "__typeof__");
-    if (signatureScope) {
-        const auto withPorts = scratch->view().withPorts();
-        for (size_t i = 0; i < withPorts.size(); ++i) {
-            const node_handle_t port = scratch->view().ref(withPorts[i]);
-            insertNode(scratch->nodePortName(port), port);
-        }
-        const auto normPorts = scratch->view().normPorts();
-        for (size_t i = 0; i < normPorts.size(); ++i) {
-            const node_handle_t port = scratch->view().ref(normPorts[i]);
-            insertNode(scratch->nodePortName(port), port);
-        }
-    }
-    lastSyncedNode_ = {};
-    Type *type = nullptr;
-    try {
-        const std::any result = visit(expression);
-        if (result.type() == typeid(StaticTuple)) {
-            type = any_cast<const StaticTuple &>(result).type;
-        } else if (node_handle_t value = valueNodeOf(result)) {
-            type = valueTypeOf(nodeTypeOf(value));
-        }
-    } catch (const BuildAbortException &) {
-        type = nullptr;
-    }
-    if (type == nullptr && !sink->errors().empty()) {
-        // The first thing `e` said is why there is no type. `e` written only inside a `typeof` is
-        // checked nowhere else, so it is reported here, once, at the `typeof` that kept it.
-        savedDiags->add(Diagnostic(*sink->errors().front()));
-        throw BuildAbortException();
-    }
-    return type;
-}
 
 Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
     if (type == nullptr) {
@@ -4698,18 +4558,14 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
     // `typeof e`: the type of the value `e` would have. A build-time tuple is taken without a
     // FILL, as `indices` and `...` take one. The type checker answers for a written type, in the
     // current static expansion round path (`typeofRoundTypes`), or outside any round from the
-    // ordinary record (`typeofTypes`). The old inference remains for one case: an operand whose
-    // type waits on a static access key that needs a call, an operator or a static sequence; that
-    // one goes when the evaluator is shared. It never reports `TypeOfNotAValue`. A call or
-    // operator the checker reported as no matching overload aborts silently; any other missing
-    // operand type is the builder's internal error.
+    // ordinary record (`typeofTypes`). It never reports `TypeOfNotAValue`. A refusal the checker
+    // stated -- no matching overload, or a static access key that is not constant -- aborts
+    // silently; any other missing operand type is the builder's internal error.
     const auto resolvePlaceholder = [&](Type *held) -> Type * {
         GCT::node_ptr_t expression = operandOf(held);
         GUARD(expression != nullptr, "typeof holds the expression it was made with.");
         const auto *variable   = tt::as_ptr<TypeVarType>(held);
         const std::string name = variable != nullptr ? variable->name() : std::string();
-        using Fallback         = GCT::TypedTree::TypedNode::TypeOfFallback;
-        Fallback fallback      = Fallback::None;
         if (const GCT::TypedTree::TypedNode *record = at != nullptr ? typedRecordOf(at) : nullptr;
             record != nullptr) {
             // Static expansion records are keyed by the round path the checker walked; an exact
@@ -4743,7 +4599,12 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
             }
             if (const auto reason = record->typeofFallbacks.find(name);
                 reason != record->typeofFallbacks.end()) {
-                fallback = reason->second;
+                if (reason->second ==
+                    GCT::TypedTree::TypedNode::TypeOfFallback::ReportedNoMatching) {
+                    // The checker stated the refusal at the operand; the build aborts without a
+                    // second report and without inferring a type for it.
+                    throw BuildAbortException();
+                }
             }
         }
         const auto reportMissingType = [&]() {
@@ -4755,22 +4616,6 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
                     ") has no type: the checker recorded neither a type nor a refusal for it");
             throw BuildAbortException();
         };
-        if (fallback == Fallback::ReportedNoMatching) {
-            // The checker reported this call or operator's refusal at the operand; the build
-            // aborts without a second report and without inferring a type for it.
-            throw BuildAbortException();
-        }
-        if (fallback == Fallback::StaticKeyNeedsEvaluation) {
-            // The checker recorded no type and reported nothing for a static key it cannot
-            // evaluate (a call, an operator or a static sequence computes it). The builder
-            // settles the operand here; this is the one fallback left until the compile-time
-            // evaluator is shared with the checker.
-            Type *valueType = inferTypeOf(expression);
-            if (valueType == nullptr || valueType->code() == TypeCode::Void) {
-                reportMissingType();
-            }
-            return boundType(valueType);
-        }
         reportMissingType();
         return nullptr;
     };

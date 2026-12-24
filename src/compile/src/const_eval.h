@@ -28,6 +28,8 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/literal.h"
 #include "camel/utils/phase_timer.h"
+#include "const_eval_call.h"
+#include "const_eval_kernel.h"
 #include "const_eval_scope.h"
 #include "const_eval_sequence.h"
 #include "gct/const_value.h"
@@ -105,21 +107,6 @@ struct EvalComposite {
     std::vector<data_ptr_t> values;
 };
 
-using EvalDataResolver = std::function<data_ptr_t(const std::string &)>;
-using EvalCallResolver = std::function<data_ptr_t(
-    const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee,
-    const std::vector<data_ptr_t> &arguments,
-    const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-    const camel::core::type::type_bindings_t &vars, size_t depth)>;
-/// The runtime kernel of an operator the evaluator met on a concrete-type value, called with the
-/// constants the call gives. The evaluator holds no runtime context of its own: `ConstEvalRuntime`
-/// names the context whose executor holds the kernel, and a call that has no resolved identity
-/// does not use this path. A kernel that cannot run over these constants is refused through
-/// `EvalFailure`.
-data_ptr_t invokeOperatorKernel(
-    const GCT::TypedTree::ResolvedOperator &identity, const std::vector<data_ptr_t> &arguments,
-    const ConstEvalRuntime &runtime);
-
 /// A known function value the evaluator met while walking a body: a `func` literal or a name bound
 /// to one. It is not a constant kind of its own: the names the closure reads are the environment
 /// where the lambda was written, and its body is walked again when `map` applies it or when a call
@@ -129,17 +116,16 @@ class ClosureData : public Data {
   public:
     ClosureData(
         GCT::node_ptr_t func, type_bindings_t vars, std::unordered_map<std::string, data_ptr_t> env,
-        std::unordered_map<std::string, Type *> typeEnv, EvalDataResolver dataResolver,
-        EvalCallResolver callResolver, ConstEvalRuntime runtime, size_t depth)
+        std::unordered_map<std::string, Type *> typeEnv,
+        std::shared_ptr<const ConstEvalScope> scope, ConstEvalRuntime runtime, size_t depth)
         : Data(func != nullptr && func->size() > 0 ? func->at(0)->dataType() : nullptr),
           func(std::move(func)), vars(std::move(vars)), env(std::move(env)),
-          typeEnv(std::move(typeEnv)), dataResolver(std::move(dataResolver)),
-          callResolver(std::move(callResolver)), runtime(std::move(runtime)), depth(depth) {}
+          typeEnv(std::move(typeEnv)), scope(std::move(scope)), runtime(std::move(runtime)),
+          depth(depth) {}
 
     bool equals(const data_ptr_t &other) const override { return other.get() == this; }
     data_ptr_t clone(bool) const override {
-        return std::make_shared<
-            ClosureData>(func, vars, env, typeEnv, dataResolver, callResolver, runtime, depth);
+        return std::make_shared<ClosureData>(func, vars, env, typeEnv, scope, runtime, depth);
     }
     const std::string toString() const override { return "<closure>"; }
     data_ptr_t convertTo(Type *type) override {
@@ -150,8 +136,8 @@ class ClosureData : public Data {
     type_bindings_t vars;
     std::unordered_map<std::string, data_ptr_t> env;
     std::unordered_map<std::string, Type *> typeEnv;
-    EvalDataResolver dataResolver;
-    EvalCallResolver callResolver;
+    /// The stage's scope: the records, names and local constants the closure's body reads.
+    std::shared_ptr<const ConstEvalScope> scope;
     ConstEvalRuntime runtime;
     size_t depth = 0;
 };
@@ -180,6 +166,10 @@ bool isConstantArrayValue(const data_ptr_t &data);
 /// The exact value of a typed constant, and the text of a string constant.
 std::optional<literal::Value> literalOf(const data_ptr_t &data);
 std::optional<std::string> stringOf(const data_ptr_t &data);
+/// The text a compile-time key of a static access names its member by: the digits of an
+/// integer or the characters of a string. One reading for the checker, the graph builder's
+/// static access and its enum variant path.
+std::optional<std::string> keyTextOfData(const data_ptr_t &data);
 
 /// The shapes of a `match type` case that a type has besides struct and tuple: the shape bits of
 /// `GCT::typeCaseBit` for an array, a function, a `T?`, a `T!`, a map and a set (an ordinary tuple
@@ -243,18 +233,21 @@ class ConstantEvaluator {
 
     /// Evaluates the body of `func` with its parameters bound: `args` are the ordinary
     /// parameters (`constas` values included, in written order), `withArgs` the `with` ones.
+    /// The stage's own scope holds the names and records it already has; a call is read from its
+    /// `ResolutionRecord` and checked body.
+    /// Evaluates `func` with the stage's own scope: the names and records the stage already holds,
+    /// the checker's selected calls and checked bodies. No builder callback is asked; a call is
+    /// read from its `ResolutionRecord` and checked body.
     static data_ptr_t runFunction(
         const GCT::node_ptr_t &func, const camel::core::type::type_bindings_t &vars,
         const std::vector<data_ptr_t> &args, const std::vector<data_ptr_t> &withArgs,
-        EvalDataResolver dataResolver, EvalCallResolver callResolver, size_t depth,
-        const ConstEvalRuntime *runtime = nullptr) {
+        const ConstEvalScope &scope, size_t depth, const ConstEvalRuntime *runtime = nullptr) {
         ConstantEvaluator evaluator(func->at(1), vars);
-        evaluator.dataResolver_     = std::move(dataResolver);
-        evaluator.callResolver_     = std::move(callResolver);
-        evaluator.runtime_          = runtime != nullptr ? *runtime : ConstEvalRuntime{};
-        evaluator.depth_            = depth;
-        FunctionType *type          = asFunctionType(func->at(0)->dataType());
-        const size_t withCount      = type->withTypesCount();
+        evaluator.scope_       = std::make_shared<ConstEvalScope>(scope);
+        evaluator.runtime_     = runtime != nullptr ? *runtime : ConstEvalRuntime{};
+        evaluator.depth_       = depth;
+        FunctionType *type     = asFunctionType(func->at(0)->dataType());
+        const size_t withCount = type->withTypesCount();
         for (size_t i = 0; i < withCount && i < withArgs.size(); ++i) {
             if (withArgs[i] != nullptr) {
                 evaluator.env_[std::string(type->argNameAt(i))] = withArgs[i];
@@ -262,9 +255,6 @@ class ConstantEvaluator {
         }
         for (size_t i = 0; i < type->normTypesCount() && i < args.size(); ++i) {
             if (args[i] != nullptr) {
-                // A value passed at a position whose type is written there takes that type: an
-                // empty literal is a value of no element type until the position gives it one,
-                // and the body reads the parameter as the type it was declared with.
                 data_ptr_t value = args[i];
                 Type *formal     = camel::core::type::substituteTypeVars(type->normTypeAt(i), vars);
                 if (formal != nullptr && !containsTypeVar(formal) && value->type() != nullptr &&
@@ -293,8 +283,7 @@ class ConstantEvaluator {
         ConstantEvaluator evaluator(closure->func->at(1), closure->vars);
         evaluator.env_              = closure->env;
         evaluator.typeEnv_          = closure->typeEnv;
-        evaluator.dataResolver_     = closure->dataResolver;
-        evaluator.callResolver_     = closure->callResolver;
+        evaluator.scope_            = closure->scope;
         evaluator.runtime_          = closure->runtime;
         evaluator.depth_            = closure->depth + 1;
         FunctionType *type          = asFunctionType(closure->func->at(0)->dataType());
@@ -327,17 +316,15 @@ class ConstantEvaluator {
         return evaluator.run();
     }
 
-    /// Evaluates one expression: the argument of a call being folded, or a `when` condition's
-    /// value.
+    /// Evaluates one expression with the stage's own scope: the same names, records, selected
+    /// calls and checked bodies the stage hands an evaluation it starts.
     static data_ptr_t runExpression(
         const GCT::node_ptr_t &expression, const camel::core::type::type_bindings_t &vars,
-        EvalDataResolver dataResolver, EvalCallResolver callResolver, size_t depth,
-        const ConstEvalRuntime *runtime = nullptr) {
+        const ConstEvalScope &scope, size_t depth, const ConstEvalRuntime *runtime = nullptr) {
         ConstantEvaluator evaluator(expression, vars);
-        evaluator.dataResolver_ = std::move(dataResolver);
-        evaluator.callResolver_ = std::move(callResolver);
-        evaluator.runtime_      = runtime != nullptr ? *runtime : ConstEvalRuntime{};
-        evaluator.depth_        = depth;
+        evaluator.scope_   = std::make_shared<ConstEvalScope>(scope);
+        evaluator.runtime_ = runtime != nullptr ? *runtime : ConstEvalRuntime{};
+        evaluator.depth_   = depth;
         return evaluator.run();
     }
 
@@ -354,6 +341,22 @@ class ConstantEvaluator {
   private:
     [[noreturn]] static void fail(EvalProblem kind, std::string call, std::string why) {
         throw EvalFailure{kind, std::move(call), std::move(why)};
+    }
+
+    /// The value the stage's own view gives a name, when the evaluation was started with one.
+    data_ptr_t scopeValueNamed(const std::string &name) {
+        if (scope_ == nullptr || scope_->view == nullptr) {
+            return nullptr;
+        }
+        return scope_->view->valueNamed(name);
+    }
+
+    /// The value the stage's view gives a name node (`constas` frames and the like).
+    data_ptr_t scopeValueOf(const GCT::node_ptr_t &node) {
+        if (scope_ == nullptr || scope_->view == nullptr || node == nullptr) {
+            return nullptr;
+        }
+        return scope_->view->valueOf(node);
     }
 
     Type *bound(Type *type) const {
@@ -398,12 +401,10 @@ class ConstantEvaluator {
                 return resolveData(found->second);
             }
             // An array or tuple literal at a call argument is not inside an execution node that
-            // binds its computed elements: the caller's resolver answers the names the literal
+            // binds its computed elements: the stage's scope answers the names the literal
             // wrote, like it answers any other name the argument reads.
-            if (dataResolver_ != nullptr) {
-                if (data_ptr_t resolved = dataResolver_(ref->ref())) {
-                    return resolveData(resolved);
-                }
+            if (data_ptr_t resolved = scopeValueNamed(ref->ref())) {
+                return resolveData(resolved);
             }
             fail(
                 EvalProblem::NameNotConstant,
@@ -688,10 +689,11 @@ class ConstantEvaluator {
             if (found != env_.end()) {
                 return found->second;
             }
-            if (dataResolver_ != nullptr) {
-                if (data_ptr_t data = dataResolver_(node->name())) {
-                    return data;
-                }
+            if (data_ptr_t data = scopeValueOf(node)) {
+                return data;
+            }
+            if (data_ptr_t data = scopeValueNamed(node->name())) {
+                return data;
             }
             fail(
                 EvalProblem::NameNotConstant,
@@ -748,6 +750,43 @@ class ConstantEvaluator {
             return evalComprehension(node);
         case Kind::COMPREHENSION:
             return evalEach(node);
+        case Kind::ACCS: {
+            data_ptr_t base = eval(node->size() > 0 ? node->at(0) : nullptr);
+            if (base == nullptr) {
+                fail(EvalProblem::Construct, {}, "it reads a member of a value that is not known");
+            }
+            if (node->accessByIndex()) {
+                const size_t index = node->accessIndex();
+                if (const auto tuple = std::dynamic_pointer_cast<TupleData>(base)) {
+                    if (index >= tuple->size()) {
+                        fail(EvalProblem::Construct, {}, "the index of the access is out of range");
+                    }
+                    return tuple->get(index);
+                }
+                if (const auto array = std::dynamic_pointer_cast<ArrayData>(base)) {
+                    const std::vector<data_ptr_t> &items = array->raw();
+                    if (index >= items.size()) {
+                        fail(EvalProblem::Construct, {}, "the index of the access is out of range");
+                    }
+                    return items[index];
+                }
+                fail(
+                    EvalProblem::Construct,
+                    {},
+                    "it indexes a value whose elements are not laid out by position");
+            }
+            const std::string &key = node->accessKey();
+            if (const auto object = std::dynamic_pointer_cast<StructData>(base)) {
+                if (!object->has(key)) {
+                    fail(
+                        EvalProblem::Construct,
+                        {},
+                        "it reads a field '" + key + "' the value does not have");
+                }
+                return object->get(key);
+            }
+            fail(EvalProblem::Construct, {}, "it reads a field of a value that is not a struct");
+        }
         case Kind::LINK:
             return evalCall(node);
         case Kind::TAPP:
@@ -755,16 +794,17 @@ class ConstantEvaluator {
                 EvalProblem::Construct,
                 {},
                 "it applies type arguments to a function outside a call");
-        case Kind::FUNC:
-            return std::make_shared<ClosureData>(
+        case Kind::FUNC: {
+            auto closure = std::make_shared<ClosureData>(
                 node,
                 vars_,
                 env_,
                 typeEnv_,
-                dataResolver_,
-                callResolver_,
+                scope_,
                 runtime_,
                 depth_);
+            return closure;
+        }
         default:
             fail(
                 EvalProblem::Construct,
@@ -1144,14 +1184,24 @@ class ConstantEvaluator {
                 throw;
             }
         }
-        if (callResolver_ != nullptr) {
-            return callResolver_(
+        if (scope_ != nullptr) {
+            std::vector<data_ptr_t> withArgs;
+            for (GCT::node_ptr_t at = callee; at != nullptr && at->type() == GCT::NodeKind::WITH;
+                 at                 = at->at(0)) {
+                for (size_t i = 1; i < at->size(); ++i) {
+                    withArgs.push_back(eval(at->at(i)));
+                }
+            }
+            return evaluateCall(
                 node,
                 callee,
                 args,
-                [this](const GCT::node_ptr_t &expression) { return eval(expression); },
+                withArgs,
+                *scope_,
                 effectiveBindings(),
-                depth_);
+                depth_,
+                runtime_,
+                scope_->allowComposite);
         }
         fail(
             EvalProblem::Construct,
@@ -1464,8 +1514,8 @@ class ConstantEvaluator {
     camel::core::type::type_bindings_t vars_;
     std::unordered_map<std::string, data_ptr_t> env_;
     std::unordered_map<std::string, Type *> typeEnv_;
-    EvalDataResolver dataResolver_;
-    EvalCallResolver callResolver_;
+    /// The stage's scope: the names, local constants and records the stage already holds.
+    std::shared_ptr<const ConstEvalScope> scope_;
     /// The runtime context whose executor holds an operator's kernel; null when this evaluation
     /// has no runtime context, and then an operator call is not read.
     ConstEvalRuntime runtime_;
@@ -1492,10 +1542,8 @@ ConstantEvaluator::SequenceAdapter::constantNamed(const std::string &name) {
     if (at != evaluator_.env_.end()) {
         return at->second != nullptr ? std::optional<data_ptr_t>(at->second) : std::nullopt;
     }
-    if (evaluator_.dataResolver_) {
-        if (data_ptr_t value = evaluator_.dataResolver_(name)) {
-            return value;
-        }
+    if (data_ptr_t value = evaluator_.scopeValueNamed(name)) {
+        return value;
     }
     return std::nullopt;
 }

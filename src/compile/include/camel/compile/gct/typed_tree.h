@@ -141,6 +141,17 @@ class TypedTree {
         const void *selectedNode                                       = nullptr;
         const void *selectedTemplate                                   = nullptr;
         const camel::core::type::FunctionType *selectedSourceSignature = nullptr;
+        /// The checked body the selection names and the facts a later stage needs to evaluate it
+        /// without selecting again: the instance key, its concrete type, the compile-time values
+        /// its own and enclosing bodies hold, and the checked copy. An ordinary selected function
+        /// has its body here and an empty key. A generic selection fills these when the checker
+        /// has made its checked copy; a stage that reads them does not compute a key or ask the
+        /// builder's tables.
+        std::string instanceKey;
+        camel::core::type::Type *instanceType = nullptr;
+        std::map<std::string, camel::core::data::data_ptr_t> constas;
+        std::map<std::string, camel::core::data::data_ptr_t> enclosingConstas;
+        const Node *checkedBody = nullptr;
     };
 
     /// A name use's binding: the declaration that bound the name, how it was bound, and whether
@@ -319,13 +330,34 @@ class TypedTree {
         /// cannot count contributes one record with `kAnyRound` in that round's place.
         std::map<std::string, std::map<TypeOfRoundPath, Type *>> typeofRoundTypes;
         /// Why a written `typeof` has no operand type, by the placeholder's name: a call or
-        /// operator the checker found no overload for and reported; or a `typeof` whose operand's
-        /// type waits on a static access key that needs a call, an operator or a static sequence
-        /// to compute its value. A reported refusal is not a fallback to infer: the builder aborts
-        /// silently. The static-key case lets the builder infer the operand's type until a shared
-        /// compile-time evaluator reaches this stage.
-        enum class TypeOfFallback : uint8_t { None, ReportedNoMatching, StaticKeyNeedsEvaluation };
+        /// operator the checker found no overload for and reported, or a static access whose key
+        /// the checker reported as not constant. A reported refusal is not a fallback to infer:
+        /// the builder aborts silently.
+        enum class TypeOfFallback : uint8_t { None, ReportedNoMatching };
         std::map<std::string, TypeOfFallback> typeofFallbacks;
+        /// The key a static access names its member by, computed once by the checker with the
+        /// shared evaluator. A refused key is one the checker has already reported
+        /// `StaticAccessNotConstant` for; the graph builder stops silently on it.
+        std::optional<std::string> staticAccessKey;
+        bool staticAccessKeyRefused = false;
+        /// A key written as a call whose fold refused: the checker ran the one evaluation and
+        /// recorded what the builder reports, so the call is named by its own `FoldCall*`
+        /// diagnostic at the access rather than as an anonymous non-constant expression.
+        enum class StaticKeyFoldRefusal : uint8_t {
+            None,
+            ArgumentNotConstant,
+            HasEffects,
+            TooDeep,
+            ResultNotConstantKind,
+            NotEvaluable,
+        };
+        StaticKeyFoldRefusal staticAccessFoldRefusal = StaticKeyFoldRefusal::None;
+        std::string staticAccessFoldCall;
+        std::string staticAccessFoldReason;
+        /// The same key when the access stands in a static expansion round and the key differs
+        /// from round to round (`for n in fields T do t.[n]`), by the round path the checker
+        /// walked. An empty value is a key the checker reported as not constant in that round.
+        std::map<TypeOfRoundPath, std::optional<std::string>> staticAccessRoundKeys;
     };
 
     const TypedNode *find(NodeId id) const;

@@ -299,6 +299,37 @@ std::optional<std::string> stringOf(const data_ptr_t &data) {
     return std::dynamic_pointer_cast<StringData>(data)->data();
 }
 
+std::optional<std::string> keyTextOfData(const data_ptr_t &data) {
+    if (data == nullptr || data->type() == nullptr) {
+        return std::nullopt;
+    }
+    if (const auto text = std::dynamic_pointer_cast<StringData>(data)) {
+        return text->data();
+    }
+    switch (data->type()->code()) {
+    case TypeCode::Int8:
+        return std::to_string(static_cast<int>(std::dynamic_pointer_cast<Int8Data>(data)->data()));
+    case TypeCode::Int16:
+        return std::to_string(static_cast<int>(std::dynamic_pointer_cast<Int16Data>(data)->data()));
+    case TypeCode::Int32:
+        return std::to_string(std::dynamic_pointer_cast<IntData>(data)->data());
+    case TypeCode::Int64:
+        return std::to_string(std::dynamic_pointer_cast<LongData>(data)->data());
+    case TypeCode::UInt8:
+        return std::to_string(
+            static_cast<unsigned>(std::dynamic_pointer_cast<UInt8Data>(data)->data()));
+    case TypeCode::UInt16:
+        return std::to_string(
+            static_cast<unsigned>(std::dynamic_pointer_cast<UInt16Data>(data)->data()));
+    case TypeCode::UInt32:
+        return std::to_string(std::dynamic_pointer_cast<UInt32Data>(data)->data());
+    case TypeCode::UInt64:
+        return std::to_string(std::dynamic_pointer_cast<UInt64Data>(data)->data());
+    default:
+        return std::nullopt;
+    }
+}
+
 uint16_t extraTypeShapes(const Type *type) {
     using TypeCode = camel::core::type::TypeCode;
     using Kind     = GCT::TypeCaseKind;

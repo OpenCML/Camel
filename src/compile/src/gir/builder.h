@@ -20,6 +20,7 @@
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
+#include "const_eval_scope.h"
 #include "const_eval_sequence.h"
 
 #include <map>
@@ -3185,21 +3186,32 @@ class Builder {
         std::string call;
         std::string reason;
     };
+    /// Where a build-time evaluation reads the names it meets: no names, the declaring module's
+    /// top-level constants, the call site's known values, the local constants of an extent, or
+    /// the names a static access key reads (the round and field names of an expansion plus those
+    /// of the call site).
+    enum class EvalNameSource {
+        None,
+        Declaring,
+        Caller,
+        Extent,
+        Key,
+    };
+    class EvalView;
     /// How many nested calls a build-time evaluation follows before it says the call is not a
     /// constant here (`FoldCallTooDeep`). A recursion that reaches its base case in fewer steps
     /// folds; one that does not is reported where a constant is required.
     static constexpr size_t kMaxFoldedCallDepth = 64;
     /// Evaluates `call` as a constant when it is a call of a pure function whose arguments are
     /// constants. A composite result (a tuple or struct of constants) is read when
-    /// `allowComposite` says the position takes one. `dataResolver` answers the names the body
-    /// reads; `argumentResolver`, when given, answers the arguments the call writes (a value the
+    /// `allowComposite` says the position takes one. `dataNames` answers the names the body
+    /// reads; `argumentNames`, when given, answers the arguments the call writes (a value the
     /// build knows where the call stands, which the body's own scope does not hold); `lexicalScope`
     /// reads the body's names in the module that declared the function it belongs to.
     FoldedCall foldConstantCall(
         const GCT::node_ptr_t &call, bool allowComposite = false,
-        const std::function<data_ptr_t(const std::string &)> &dataResolver     = {},
-        bool lexicalScope                                                      = false,
-        const std::function<data_ptr_t(const std::string &)> &argumentResolver = {});
+        EvalNameSource dataNames = EvalNameSource::None, bool lexicalScope = false,
+        EvalNameSource argumentNames = EvalNameSource::None);
     /// Settles a call the program marked `static` while the graph is built. A pure call whose
     /// arguments are all compile-time constants becomes a constant node; a call that keeps an
     /// effect, or has an argument the build does not know, keeps its ordinary build (the
@@ -3224,9 +3236,8 @@ class Builder {
         const std::vector<data_ptr_t> &arguments,
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
         const camel::core::type::type_bindings_t &vars, size_t depth, bool buildFirst,
-        bool allowComposite                                                = false,
-        const std::function<data_ptr_t(const std::string &)> &dataResolver = {},
-        bool lexicalScope                                                  = false);
+        bool allowComposite = false, EvalNameSource dataNames = EvalNameSource::None,
+        bool lexicalScope = false, const std::vector<data_ptr_t> *preEvaluatedWith = nullptr);
     // ---- evaluateCallAtBuildTime, in the steps it is made of ----
     /// The callee of a call, once its `with` applications are taken off.
     struct FoldRequest {
@@ -3239,14 +3250,17 @@ class Builder {
         const GCT::TypedTree::ResolvedOperator *identity = nullptr;
         const std::vector<data_ptr_t> *arguments = nullptr;
         std::vector<data_ptr_t> withArguments;
+        /// The `with` arguments an evaluation already computed, when it reaches this stage through
+        /// its view; null when the callee's written `with` terms are evaluated from `evalArgument`.
+        const std::vector<data_ptr_t> *preEvaluatedWith = nullptr;
         const camel::core::type::type_bindings_t *vars = nullptr;
         size_t depth                                   = 0;
         bool buildFirst                                = false;
         /// A tag argument may be a composite compile-time value (a struct or a tuple), and may
-        /// read the top-level constants named by `dataResolver`. Both are off for the ordinary
+        /// read the top-level constants named by `dataNames`. Both are off for the ordinary
         /// folds a `when` condition and an extent call make.
-        bool allowComposite                                                = false;
-        const std::function<data_ptr_t(const std::string &)> *dataResolver = nullptr;
+        bool allowComposite      = false;
+        EvalNameSource dataNames = EvalNameSource::None;
         /// A fold that resolves top-level names reads each body's names in the module that
         /// declared the function, not in the module the call is written in.
         bool lexicalScope = false;
@@ -3297,21 +3311,15 @@ class Builder {
     bool isKnownMapClosure(const FoldTarget &target, const FoldRequest &request);
     data_ptr_t evaluateMapClosure(const FoldTarget &target, const FoldRequest &request);
     void foldRunBody(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
-    /// The functions whose body reported errors when it was built for a fold: not folded again.
-    /// evaluateCallAtBuildTime for a call inside a body being evaluated: a refusal becomes an
-    /// exception carrying the matching problem.
-    data_ptr_t evaluateCallInsideBody(
-        const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee,
-        const std::vector<data_ptr_t> &arguments,
-        const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-        const camel::core::type::type_bindings_t &vars, size_t depth, bool allowComposite = false,
-        const std::function<data_ptr_t(const std::string &)> &dataResolver = {},
-        bool lexicalScope                                                  = false);
-    /// The value of an expression the compiler can compute at build time. Throws when it cannot
-    /// (the evaluator's failure type is internal to builder_when.cpp).
+    /// The view and scope of this builder's state for one evaluation, and the value of an
+    /// expression the compiler can compute at build time. Throws when the expression has no
+    /// compile-time value.
+    const_eval::ConstEvalScope
+    scopeFor(EvalNameSource names, const camel::core::type::ExtentValues *extent = nullptr);
     data_ptr_t compileTimeExpression(
         const GCT::node_ptr_t &expression, bool allowComposite = false,
-        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
+        EvalNameSource dataNames                      = EvalNameSource::None,
+        const camel::core::type::ExtentValues *extent = nullptr);
     /// The value of a tag argument written as an expression: the closed set of compile-time
     /// values (a struct or a tuple included) plus the top-level constants a tag argument may
     /// name. Null when the expression is not such a value.
@@ -4058,8 +4066,8 @@ class Builder {
     Type *visitTypeNode(const GCT::node_ptr_t &gct);
     /**
      * The type a type expression denotes once its `typeof` placeholders are resolved: the type of
-     * the value the expression would have, inferred without evaluating it (see `inferTypeOf`).
-     * Any other type is bound by `boundType`. A placeholder nested inside a larger type is
+     * the value the expression has, read from the checker's node records. Any other type is bound
+     * by `boundType`. A placeholder nested inside a larger type is
      * refused: `typeof` stands for a whole type.
      *
      * A placeholder is a type variable the front end made, named `typeof#<n>`; the expression it
@@ -4067,15 +4075,6 @@ class Builder {
      * through `at`, the node the type was written at. The type layer holds no part of it.
      */
     Type *resolveTypeNode(Type *type, const GCT::node_ptr_t &at);
-    /**
-     * The type `e` would have, with nothing of `e` left behind: `typeof e` reads a type and does
-     * not evaluate a value (design principles 5.4), so `e` is built in a graph of its own that is
-     * dropped with it -- no node of the graph the type is used in, no effect in its chain. What
-     * the inference says about `e` is kept in a sink of its own: `e` is checked where it is
-     * evaluated, so an inference that fails reports nothing and an `e` written only inside a
-     * `typeof` reports its first error here.
-     */
-    Type *inferTypeOf(const GCT::node_ptr_t &expression);
     node_handle_t visitNRefNode(const GCT::node_ptr_t &gct);
     /// A name: its value node, or the build-time tuple a rest parameter names (no node).
     std::any visitDRefNode(const GCT::node_ptr_t &gct);
