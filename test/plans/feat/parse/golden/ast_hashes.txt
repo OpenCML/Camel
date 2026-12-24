@@ -2449,6 +2449,8 @@ dcd994656817b763 ok test/cases/compile/stream/probe_unwrap_nullable.cml
 3c1a101e7929cb8d ok test/cases/compile/stream/probe_var_null.cml
 d9b0317e72e43426 ok test/cases/compile/stream/pull_order.cml
 1762f99c5220aa8e ok test/cases/compile/stream/range_count_find.cml
+ba2e3221e9ec28f3 ok test/cases/compile/stream/range_methods_in_module.cml
+104eb9709f79252c ok test/cases/compile/stream/range_methods_module.cml
 cb419a3e6428a395 ok test/cases/compile/stream/range_step.cml
 3765b71c6baee529 ok test/cases/compile/stream/range_step_consumed.cml
 1e0171c95da5d6fe ok test/cases/compile/stream/range_step_runtime.cml
@@ -4724,7 +4726,7 @@ fb208806b2e2254b ok test/cases/modules/random/kernel_call.cml
 840e0e04bedd8914 ok test/cases/modules/random/permutation_non_positive.cml
 e9b1b318fe21f448 ok test/cases/modules/random/philox_reference.cml
 0340135f33ae8232 ok test/cases/modules/random/random_independence.cml
-4d5a23804845d042 ok test/cases/modules/random/shuffle_kernels.cml
+24cadf957485d784 ok test/cases/modules/random/shuffle_kernels.cml
 5a481f90aa7a0496 ok test/cases/modules/rename/env_identity.cml
 bf7ec62d53da73e0 ok test/cases/modules/rename/env_new.cml
 d0faf84740eb9b7b ok test/cases/modules/rename/env_old.cml
@@ -5839,7 +5841,7 @@ fca0b3a8c23fb8cc ok test/cases/para/core/map_effects_reach_every_round.cml
 da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 5f0c69b5dbc4fc05 ok test/cases/para/core/map_result_order.cml
 1bcc2824bb9a8952 ok test/cases/para/core/merge_sort.cml
-5e3be18062125f96 ok test/cases/para/core/merge_sort_small.cml
+d1f7348c1b23d670 ok test/cases/para/core/merge_sort_small.cml
 f967225a9f5faab6 ok test/cases/para/core/monte_carlo_pi.cml
 6a8d5d412e6f2022 ok test/cases/para/core/monte_carlo_pi_small.cml
 02b7c6a78946062f ok test/cases/para/core/ordered_operators_inline.cml

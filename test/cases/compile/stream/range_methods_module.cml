@@ -1,0 +1,36 @@
+// A module that is not the program's entry: the shape every module of the standard library has.
+// A Range's `map`, `filter` and `fold` are the prelude's declarations of those names beside the
+// array rules, so a function written without an import reaches them by the call form here, as the
+// entry module does.
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+func even(x: int) => bool {
+    return x % 2 == 0
+}
+
+func add(acc: int, x: int) => int {
+    return acc + x
+}
+
+/// The doubled integers of `0 .. 3` by the call form of `map`.
+export func mapped() => int[] {
+    return (0 .. 3)->map<twice>
+}
+
+/// The even integers of `0 .. 5` by the call form of `filter`.
+export func filtered() => int[] {
+    return (0 .. 5)->filter<even>
+}
+
+/// The sum of `0 .. 4` by the call form of `fold`.
+export func folded() => int {
+    return (0 .. 4)->fold<add, 0>
+}
+
+/// A comprehension over the same interval, each round doubled.
+export func comprehended() => int[] {
+    return [x * 2 for x in 0 .. 3]
+}

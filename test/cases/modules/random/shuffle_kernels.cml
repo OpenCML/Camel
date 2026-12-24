@@ -23,7 +23,7 @@ func main() sync {
     let one: int[] = [7]
     println('small', shuffle<k>(e_l), shuffle<k>(one))
     println('input', a_i, a_l, a_f, a_d)
-    let big: int[] = to_array(0 .. 5000)
+    let big: int[] = [i for i in 0 .. 5000]
     let s = shuffle<k>(big)
     let b = big[permutation(k, 5000)]
     // The checksum is the sum of the shuffled elements: a loop's value is one element per round --
