@@ -10,11 +10,6 @@ done = "resolvePlaceholder 回退与 inferTypeOf 都归零；同一表达式不�
 after = ["C-1216-515"]
 
 [[card]]
-id = "C-1216-619"
-do = "按 line.next 列出 gir/ 里仍在推断的函数：各写明由检查器的哪条记录回答，按最容易让两边答案不一致排序。"
-done = "清单进 history；下一张删旧卡按序。"
-
-[[card]]
 id = "C-1216-624"
 do = "下一张删旧卡（C-619 序 1）：泛型调用选路读检查器记录——builder_call.cpp:2417 不再调 chooseGenericOverload/genericCandidateBinds，删旧模板循环；不碰 operator 选路与记录形状；取体按 C-554。"
 done = "旧选路函数与调用点删净；view_node_count_builds 与 C-482 已绿探针不回归；图与诊断逐例比快照、不同逐条归因；guards/AST/traces。"

@@ -200,3 +200,10 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-24T17:37+08:00 关卡 C-1216-532（702dc2a645）：Windows 4/4 PASS：dup_protocol_is_refused 358ms、node_body_of_a_node_without_one_is_refused 842ms、no_value_return_is_not_zero 843ms、selfchecks.abort_signal 223ms；不再误报 SIGABRT（win1224-c532）
 
 ## 2026-12-24T17:38+08:00 关卡 C-1216-536（80114c42ce）：Windows SKIP 带因：static-check link map 只在 non-Apple UNIX 生成（win32 无 build/camel-staticcheck.map，探针同句）；Linux 宿主 20261224_093357_38824_3tbm 2/2 PASS 21.88s（win1224-c536）
+
+### 2026-12-24T20:46 D-141：空槽补 red-tests（2 条）
+- 12:26 空槽 3（非 5）；按次序：loop-delivery 留 C-1216-589（prl）；**frontend-typing→C-1216-526**（Windows 栈保留/栈大小）；**p6-audit→C-1216-533**（exp/tanh/erfc ULP）；C-594/C-597 收回 backlog。工作树池 0 空（20 of 20 busy）→ 第 3 条 red-tests 与 architecture C-569 待下一空槽（交回车道顶上）。每张先读最新红表与失败原文定病因；在飞枝覆盖的写明哪条枝并收卡。
+
+### 2026-12-24T21:06 C-526/C-533 进展
+- frontend-typing C-526 定因：Windows `/STACK` 32MiB 被 15/16 保留吃剩约 2MiB（`recursion_depth_limit.nvm` 490 层栈满、`nativeStackNearlyExhausted` 提前报 448）；Python 两红在 1MiB 主线程（15/16 剩 64KiB）→ 计划 `/STACK` 32→192MiB、Windows 上 <16MiB 栈至少留 1MiB 可用（1MiB 宿主留 128KiB）、Linux 分支完全不动；**Windows 读数走本机 Windows Release**（win1224-c526，照 reds-448 先例），只跑目标小集合。
+- p6-audit C-533 改 4 条（`4a3c86b851`，基 f966；verify_script+ulp；边界 desc 推导 tuple 16、rnn_varlen 64、residual 16、erf/erfc 4；tanh 声明上界 4）→ host 四点名在等 slot；C-523 的 Windows 实际串已过。
