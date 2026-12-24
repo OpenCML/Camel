@@ -1086,7 +1086,7 @@ node_handle_t Builder::inlineRestCall(
         template_scope_ptr_t templateScope;
         type_bindings_t bindings;
         bool synced, varied, declaresVariable, calleeAllowed;
-        node_handle_t lastSynced;
+        node_handle_t chainTail;
         const GCT::Node *syncedOverride, *unused;
         std::pair<GCT::node_ptr_t, node_handle_t> lastBlock;
         StaticBodyScope *staticBody;
@@ -1101,17 +1101,16 @@ node_handle_t Builder::inlineRestCall(
         ExpansionState(Builder &b)
             : self(b), graph(b.currGraph_), nodeScope(b.nodeScope_), graphScope(b.graphScope_),
               decoratedScope(b.decoratedScope_), templateScope(b.templateScope_),
-              bindings(b.typeBindings_), synced(b.synced_),
-              varied(b.varied_), declaresVariable(b.declaresVariable_),
-              calleeAllowed(b.genericCalleeAllowed_), lastSynced(b.lastSyncedNode_),
-              syncedOverride(b.syncedBlockOverride_),
+              bindings(b.typeBindings_), synced(b.synced_), varied(b.varied_),
+              declaresVariable(b.declaresVariable_), calleeAllowed(b.genericCalleeAllowed_),
+              chainTail(b.lastSyncedNode_), syncedOverride(b.syncedBlockOverride_),
               unused(b.unusedStatement_), lastBlock(b.lastBlockStatement_),
               staticBody(std::exchange(b.activeStaticBody_, nullptr)),
               staticDepth(std::exchange(b.staticDepth_, 0)),
               restBody(std::exchange(b.activeRestBody_, nullptr)),
               restCount(b.restBindings_.size()), staticValueCount(b.staticValueScopes_.size()),
-              expected(b.expectedValueType_),
-              module(b.module_), namespacePath(b.namespacePath_), usingFrames(b.usingFrames_) {
+              expected(b.expectedValueType_), module(b.module_), namespacePath(b.namespacePath_),
+              usingFrames(b.usingFrames_) {
             ++self.instantiationDepth_;
         }
         ~ExpansionState() {
@@ -1126,7 +1125,7 @@ node_handle_t Builder::inlineRestCall(
             self.varied_               = varied;
             self.declaresVariable_     = declaresVariable;
             self.genericCalleeAllowed_ = calleeAllowed;
-            self.lastSyncedNode_       = lastSynced;
+            self.lastSyncedNode_       = chainTail;
             self.syncedBlockOverride_  = syncedOverride;
             self.unusedStatement_      = unused;
             self.lastBlockStatement_   = lastBlock;
@@ -1229,6 +1228,12 @@ node_handle_t Builder::inlineRestCall(
         }
         node_handle_t bodyResult = visitExecNode(
             tmpl->func->at(1), exitType != nullptr ? exitType : expectedResult);
+        // The statements of a rest body expanded into a sync block are statements of the
+        // caller's chain. The chain continues from the last one the body built; restoring the
+        // caller's earlier tail would let the next statement follow the same node as the
+        // body's last statement and fork the chain. An expansion that built no statement leaves
+        // the tail where it was.
+        state.chainTail = lastSyncedNode_;
         if (bodyScope.returned) {
             bodyResult = bodyScope.value;
         }
