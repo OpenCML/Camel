@@ -739,17 +739,17 @@ timeout_ms = 30000
 # changed: `^COPIES .* updates [0-9]+ in-place [0-9]+ by-count [0-9]+ declared [0-9]+ copied 0 undecided 0$` (this
 # entry's pattern before) was satisfied by that line, so a program that lost its update altogether --
 # printed the same values from a `let`, say -- still read green. The two numbers that make the row the
-# reading, one update and `by-count`, are only in `main`'s line.
+# reading, one update and `in-place`, are only in `main`'s line.
 [[tests]]
 name = "var.loop_carry_append_copies_verdict"
-desc = "`camel inspect --copies` on the append-in-a-loop program: the verdict for the append, pinned on the `main` graph's own row -- `updates 1 in-place 0 by-count 0 declared 0 copied 1`. The value is the loop head's state and the body appends to it. The row states what the plan decided for that update, and a decision of 'copy' names the copying form; `by-count` counts the updates a decision leaves to the array's own count, and this case has none of those. Every number in the row counts rows: `updates` the update rows of the graph, `in-place`, `by-count` and `copied` how many of them each form names, `declared` the decisions written down rather than computed from a round. The pattern cannot be satisfied by the `__root__` graph's line, which reads `updates 0` and `copied 0` for every program: a pattern that accepts any graph's line is green on a program that has no update at all."
+desc = "`camel inspect --copies` on the append-in-a-loop program: the verdict for the append, pinned on the `main` graph's own row -- `updates 1 in-place 1 by-count 0 declared 0 copied 0 undecided 0`. The value is the loop head's state and the body appends to it. The row states what the plan decided for that update: the loop's handback of the next state is the loop's own name, not another holder, so the plan hands the update its storage and `in-place` counts it; `by-count` counts the updates a decision leaves to the array's own count, and this case has none of those. Every number in the row counts rows: `updates` the update rows of the graph, `in-place`, `by-count`, `copied` and `undecided` how many of them each form names, `declared` the decisions written down rather than computed from a round. The pattern cannot be satisfied by the `__root__` graph's line, which reads `updates 0` and `copied 0` for every program: a pattern that accepts any graph's line is green on a program that has no update at all."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/compile/var/loop_append_copies.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0$"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 1 by-count 0 declared 0 copied 0 undecided 0$"]
 timeout_ms = 30000
 # The state a `loop` starts a `var` from is the `var` as it stands where the loop is written, not the
 # value its declaration gave it: the last write before the loop is the version the head is entered
@@ -777,15 +777,15 @@ timeout_ms = 30000
 # one holder and may write in place (design principles 10.5; the criterion in
 # camel/runtime/storage_reuse.h is "not `copied`").
 #
-# The reading, taken on both spellings of the same update: the body's row is `by-count` -- the
-# loop-state form `:struct/append_arr_owned`, which asks the array whether it is the only holder --
-# and the arm's row is `copied` -- the copying form, which allocates by construction. So the arm costs
-# a copy the body does not, and that is the defect this case reproduces.
+# The reading, taken on both spellings of the same update: the body's row is `in-place` -- the loop's
+# handback of the next state is the loop's own name, not another holder, so the plan hands the update
+# its storage -- and the arm's row is `copied` -- the copying form, which allocates by construction. So
+# the arm costs a copy the body does not, and that is the defect this case reproduces.
 #
 # The pins below name the `main` graph's row exactly, and not a pattern ending in `copied 0`: the
 # `__root__` graph has no update at all, so a loose pattern is satisfied by a program that reads
-# nothing. A fix moves the arm's row to `by-count 1` and this line changes with it, which is the fix's
-# own evidence.
+# nothing. A fix moves the arm's row to `in-place 1` or `by-count 1` and this line changes with it,
+# which is the fix's own evidence.
 [[tests]]
 name = "var.append_in_arm_values"
 desc = "A loop-carried `var acc: int[] = []` appended to inside an `if` arm (`if i < 2 then { acc = acc->append<i> }`) and read after the loop: `2 [0, 1]`. The arm's update is the old value's last use, which is the shape the storage-reuse plan applies in place."
@@ -799,7 +799,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_in_arm_copies_verdict"
-desc = "`camel inspect --copies` on the append-in-an-arm program, read off the `main` graph's row: `updates 1 in-place 0 by-count 0 declared 0 copied 1`. The value is the loop head's state and the arm's update is the old value's last use. The same update written in the body (`var.append_in_body_copies_verdict_is_the_state`) reads the same row: with the plan holding the decision for each update, a decision of 'copy' names the copying form in both spellings, so the pair no longer parts on this reading, and this row keeps the arm's answer pinned on its own. The row counts rows the way the reading does: one update, none in place, none left to the array's count, one copying."
+desc = "`camel inspect --copies` on the append-in-an-arm program, read off the `main` graph's row: `updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0`. The value is the loop head's state and the arm's update is the old value's last use. The same update written in the body (`var.append_in_body_copies_verdict_is_the_state`) reads `in-place 1`: the loop's handback of the next state is the loop's own name, not another holder, while the arm's update still reads the copying form. The pair parts on this reading, and this row keeps the arm's answer pinned on its own. The row counts rows the way the reading does: one update, none in place, none left to the array's count, one copying."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/compile/var/append_in_arm.cml"
@@ -811,14 +811,14 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_in_body_copies_verdict_is_the_state"
-desc = "The body-spelled control (`loop_append_copies.cml`) read the same way, off the `main` graph's row and not by a pattern any graph satisfies: `updates 1 in-place 0 by-count 0 declared 0 copied 1` -- the plan answers 'copy' for this update and the copying form is what that decision names; the form that asks the array at run time is named by a decision the plan makes, not by a form name in the graph. The arm's row reads the same, and the two entries differ in the program they read. The numbers are the row's counts: one update, none in place, none left to the array's own count, one copying."
+desc = "The body-spelled control (`loop_append_copies.cml`) read the same way, off the `main` graph's row and not by a pattern any graph satisfies: `updates 1 in-place 1 by-count 0 declared 0 copied 0 undecided 0` -- the loop's handback of the next state is the loop's own name, not another holder, so the plan proves the old value has no other holder and hands the update its storage; `in-place` names that decision. The arm's row reads `copied 1` instead, and the two entries differ in the program they read. The numbers are the row's counts: one update, one in place, none left to the array's own count, none copying."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/compile/var/loop_append_copies.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0$"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 1 by-count 0 declared 0 copied 0 undecided 0$"]
 timeout_ms = 30000
 
 [[tests]]
@@ -933,19 +933,19 @@ assert(only('std:struct/append_arr_owned').length === 0,
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
-# A loop whose body grows an outer `var` by append must not make that `var` a position of the
-# loop's value: the ordinary graph carries it as a state, copies the array each round, and runs
-# three bytecodes a round. These two readings pin that shape from both ends: the allocation
-# window and the executed bytecodes, and the graph's loop-body and loop-value types. The same
-# shape is what the ONNX export reads the append out of.
+# A one-state loop whose body grows an outer `var` by append must not make that `var` a position of
+# the loop's value: the ordinary graph carries it as a state, copies the array once at the loop entry,
+# writes it in place each round, and runs three bytecodes a round. These two readings pin that shape
+# from both ends: the allocation window and the executed bytecodes, and the graph's loop-body and
+# loop-value types. The same shape is what the ONNX export reads the append out of.
 [[tests]]
 name = "var.append_collection_allocs"
-desc = "`var xs: int[] = []; loop for i in 0 .. 1000 do { xs = xs->append<i>; i + 1 }` allocates once per round and runs three bytecodes a round. With the loop's value unused, the carried `var` is still the state the loop hands back: the ordinary graph does not turn it into a collected value, and `std::mem::blocks()` sees the copying append."
+desc = "`var xs: int[] = []; loop for i in 0 .. 1000 do { xs = xs->append<i>; i + 1 }` copies the array once at the loop entry and appends in place each round, still running three bytecodes a round. With the loop's value unused, the carried `var` is still the state the loop hands back: the ordinary graph does not turn it into a collected value, and `std::mem::blocks()` measures one allocation of 16384 bytes over a thousand rounds."
 kind = "behavior"
 case = "../../../cases/compile/var/append_collection_allocs.cml"
 args = ["${case}", "--arg", "rounds=1000", "std::fvm", "stats=${test_tmp}/stats.json"]
 expect_exit = 0
-expect_stdout_exact = "1000 4004000 1000 0 999\n"
+expect_stdout_exact = "1 16384 1000 0 999\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {
@@ -962,14 +962,14 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_collection_allocs.copies"
-desc = "The copies reading of the same shape: the append of the outer `var` is the copying form (`append copied`) and the `main` graph's row is `updates 1 in-place 0 by-count 0 declared 0 copied 1`, so the ordinary graph does not use the collecting slot's in-place form."
+desc = "The copies reading of the same shape: the append of the outer `var` is the in-place form (`append in-place`) and the `main` graph's row is `updates 1 in-place 1 by-count 0 declared 0 copied 0 undecided 0`, so the plan hands the update its storage; the array is copied once at the loop entry and the rounds append in place."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/compile/var/append_collection_allocs.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES .*append copied$", "^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0$"]
+expect_stdout_matches = ["^COPIES .*append in-place$", "^COPIES main updates 1 in-place 1 by-count 0 declared 0 copied 0 undecided 0$"]
 timeout_ms = 30000
 
 [[tests]]

@@ -6,6 +6,7 @@
 #include "camel/execute/function_call.h"
 #include "camel/execute/loop_frame.h"
 #include "handoff.h"
+#include "resident_stream.h"
 
 #include "camel/core/arrival_table.h"
 #include "camel/core/effect_trace.h"
@@ -472,6 +473,9 @@ PrlSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
             return fallback.apply(program, os);
         }
     }
+    // Every stream producer this run opens is a segment with a bounded queue between it and the
+    // consumer; the producer's rounds stay inside the activity the bytecode interpreter opened.
+    camel::execute::ResidentStreamScope residentStreams;
     if (camel::profile::enabled()) {
         camel::profile::setBackend("std::prl");
     }

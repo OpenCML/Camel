@@ -7,6 +7,7 @@
 #include "program.h"
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 class Function;
@@ -33,6 +34,10 @@ std::vector<GCGraph *> collectReachableGraphs(const Function &function);
 /// table the graph was reached with. Unlike `collectReachableGraphs(const Function &)` the walk
 /// takes no graph merely because a table names it: a graph no call reaches is not walked.
 std::vector<GCGraph *> collectUsedGraphs(const Function &function);
+/// The graphs `collectReachableGraphs(const Function &)` visits, each paired with the table its
+/// by-name calls resolve in: the table that owns the graph as an entry, else the table the graph
+/// was reached with. The value's graph comes first; a graph no table answers for has a null table.
+std::vector<std::pair<GCGraph *, const EnvTable *>> reachableGraphTables(const Function &function);
 /// The graph a call node of `graph` names, resolved the way the function value resolves its names:
 /// a by-value reference holds its graph, and a by-name one is looked up in the table that owns
 /// `graph` among the value's tables, or in the table the value's graph was reached with. Null when

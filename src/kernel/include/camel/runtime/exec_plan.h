@@ -254,6 +254,12 @@ struct ExecLoop {
     /// struct, nothing -- is not one, so the field is read off the type alone and no reader of it
     /// has to ask what form the value holds.
     bool delivers = false;
+    /// Whether one round of this delivering repetition may run before the consumer asks for its
+    /// element (`streams note 2.3`): asked once here of the whole repetition with
+    /// `camel::facts::nodeIsFreelyArrangeable`, and read by a scheduler that prefetches a stream.
+    /// A producer whose rounds can write, reach outside the program, fault where they are written
+    /// or are not known to end keeps this false and is pulled only when the consumer asks.
+    bool producerMayRunFirst = false;
     /// Who returns the own reference of the round's result. One answer per loop, fixed where the
     /// plan is built; the handover (`takeLoopRound`), the round rows
     /// (`applyRefEntriesForLoopRound`) and the loop-owned state table

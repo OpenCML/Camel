@@ -343,17 +343,24 @@ slot_t cloneStaticSlot(
         //
         // A copy that names the same program and graph as the value it was made from keeps the
         // table the value was bound to: the value carries its own table, and a copy that still
-        // names the source's target must answer by-name calls the way the source does. Only a
-        // copy that names the committing program's graph takes that program's table for the graph.
+        // names the source's target must answer by-name calls the way the source does. A copy
+        // that names the committing program's graph takes that program's table for the graph; a
+        // graph the program has no table entry for yet (a graph the value brought with it) keeps
+        // the source table until the commit binds the version and rebinds the value's table.
         const Program *cloneProgram = inProgram != nullptr ? program : func->program();
         GCGraph *cloneGraph         = inProgram != nullptr ? inProgram : func->graph();
         const bool namesSource = cloneProgram == func->program() && cloneGraph == func->graph();
-        auto *cloned           = ::Function::createConstant(
+        const EnvTable *cloneTable =
+            namesSource ? func->envTable() : program->tableForGraph(cloneGraph);
+        if (cloneTable == nullptr) {
+            cloneTable = func->envTable();
+        }
+        auto *cloned = ::Function::createConstant(
             cloneProgram,
             cloneGraph,
             func->closureType(),
             mm::autoSpace(),
-            namesSource ? func->envTable() : nullptr);
+            cloneTable);
         objectCache.emplace(object, cloned);
 
         if (::Tuple *closure = func->tuple()) {
@@ -1486,6 +1493,38 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
         runtimeRoot_->name()));
     // Installed once, on the first session: a safepoint before there is a session has no draft
     // to check. A Release build has neither the observer nor the call (debug_hook.h).
+    static const bool draftRootCheckInstalled = [] {
+        mm::setSafepointObserver(&checkDraftRootsAtSafepoint);
+        return true;
+    }();
+    (void)draftRootCheckInstalled;
+#endif
+}
+
+RuntimeGraphDraftSession::RuntimeGraphDraftSession(
+    const camel::core::context::context_ptr_t &context, const Function &function,
+    std::source_location location)
+    : RuntimeGraphDraftSession(context, function, function.graph(), location) {}
+
+RuntimeGraphDraftSession::RuntimeGraphDraftSession(
+    const camel::core::context::context_ptr_t &context, const Function &function,
+    GCGraph *runtimeRoot, [[maybe_unused]] std::source_location location)
+    : context_(context), runtimeRoot_(runtimeRoot) {
+    ASSERT(context_ != nullptr, "Runtime graph draft session requires a valid context.");
+    ASSERT(runtimeRoot_ != nullptr, "Runtime graph draft session requires a runtime root graph.");
+    program_ = ProgramHold(*context_, context_->reserveProgram());
+    program_->holdClosureOf(function);
+    program_->setContext(context_->handle());
+    work_  = ProgramHold(*context_, context_->reserveProgram());
+    *work_ = *program_;
+    work_->adoptEnvironmentTables(*program_);
+#ifndef NDEBUG
+    debugRoots_                               = std::make_unique<DraftRootsDebug>(std::format(
+        "session #{} opened at {}:{} over program root '{}'",
+        nextDraftRootSessionId(),
+        location.file_name(),
+        location.line(),
+        runtimeRoot_->name()));
     static const bool draftRootCheckInstalled = [] {
         mm::setSafepointObserver(&checkDraftRootsAtSafepoint);
         return true;
@@ -3326,7 +3365,25 @@ GraphDraftGroup::GraphDraftGroup(
 
 GraphDraftGroup::GraphDraftGroup(
     const camel::core::context::context_ptr_t &context, const Function *base)
-    : GraphDraftGroup(context, base != nullptr ? base->program() : nullptr) {}
+    : context_(context) {
+    ASSERT(context_ != nullptr, "Graph draft group requires a valid context.");
+    ASSERT(base != nullptr, "Graph draft group requires the function value it is made over.");
+    program_ = ProgramHold(*context_, context_->reserveProgram());
+    program_->holdClosureOf(*base);
+    program_->setContext(context_->handle());
+    // A group is made over the function value an earlier transform of the same pass handed on --
+    // the cut of a lifted function, the transpose of a cut -- and the graphs a commit made carry
+    // the record on themselves (`GCGraph::madeByPass`). A value carries no program record of its
+    // own, so the group carries the record when one of the closure's graphs is a graph a commit
+    // made: the graphs stay the pass's own edits one step later, as they did when the group
+    // copied the record off the base program.
+    for (GCGraph *graph : collectReachableGraphs(*base)) {
+        if (graph != nullptr && graph->madeByPass()) {
+            program_->recordMadeCommit();
+            break;
+        }
+    }
+}
 
 GraphDraftGroup::~GraphDraftGroup() = default;
 

@@ -1,0 +1,13 @@
+// A Range's `map`, `filter`, `fold` and a comprehension over it are reached from a module that is
+// not the entry and imports no name of the prelude: the same names the array's rules carry, and
+// the prelude's own declarations beside them, are one set of candidates wherever the call is
+// written.
+
+import { mapped, filtered, folded, comprehended } from range_methods_module
+
+func main() sync {
+    println(mapped())
+    println(filtered())
+    println(folded())
+    println(comprehended())
+}

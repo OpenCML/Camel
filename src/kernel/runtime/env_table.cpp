@@ -461,4 +461,48 @@ EnvTableSet *remapEnvTableGraphs(
     return builder.build();
 }
 
+EnvTableSet *copyEnvTableClosure(
+    const EnvTable *root, const std::unordered_map<const GCGraph *, GCGraph *> &fresh) {
+    if (root == nullptr) {
+        return nullptr;
+    }
+    std::vector<const EnvTable *> tables;
+    std::unordered_set<const EnvTable *> seen;
+    const auto addTable = [&](const EnvTable *table) {
+        if (table != nullptr && seen.insert(table).second) {
+            tables.push_back(table);
+        }
+    };
+    addTable(root);
+    for (size_t i = 0; i < tables.size(); ++i) {
+        for (const auto &[target, targetTable] : tables[i]->imports()) {
+            (void)target;
+            addTable(targetTable);
+        }
+    }
+    EnvTableSetBuilder builder;
+    for (const EnvTable *table : tables) {
+        builder.addModule(table->moduleKey());
+    }
+    for (const EnvTable *table : tables) {
+        for (const EnvEntry &entry : table->entries()) {
+            GCGraph *graph = entry.graph;
+            if (const auto mapped = fresh.find(graph); mapped != fresh.end()) {
+                graph = mapped->second;
+            }
+            builder.addEntry(entry.key, graph);
+        }
+        for (const auto &[target, targetTable] : table->imports()) {
+            (void)targetTable;
+            builder.addImport(table->moduleKey(), target);
+        }
+    }
+    EnvTableSet *set = builder.build();
+    if (set == nullptr) {
+        throw std::runtime_error(
+            "the table set of a function value could not be rebuilt: " + builder.error());
+    }
+    return set;
+}
+
 } // namespace camel::runtime

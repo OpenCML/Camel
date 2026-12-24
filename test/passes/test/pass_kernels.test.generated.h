@@ -128,6 +128,7 @@ void camelRegisterPass_planForkWritesKernel(); // test/passes/test/plan_fork_wri
 void camelRegisterPass_planRefsKernel(); // test/passes/test/plan_refs.cpp
 void camelRegisterPass_poolCaptureCycleKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_poolCaptureExternalKernel(); // test/passes/test/pool_roots.cpp
+void camelRegisterPass_poolCaptureReleaseKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_poolFunctionsInArrayKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_programIdentityKernel(); // test/passes/test/program_identity.cpp
 void camelRegisterPass_recalleeArityKernel(); // test/passes/test/fault.cpp
@@ -170,7 +171,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 146; }
+constexpr std::size_t kernelCount() { return 147; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.
