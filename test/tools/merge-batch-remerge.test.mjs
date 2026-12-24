@@ -17,6 +17,8 @@
  *                       was skipped and the link check ran.
  *   a build arrival    the run stops at once with the files named in the message; nothing is pushed.
  *                       A batch no build reads is merged over it and pushed: it had no build to lose.
+ *   a file both made    the arrival and the batch each rewrote one generated file: it is made again on
+ *                       the merged tree, and the batch lands.
  *   a tip that keeps   the push hook moves integration before every push; after five re-merges the
  *   moving             run stops, says how many times the tip moved, and pushes nothing.
  *
@@ -222,6 +224,13 @@ check(
     apart.out,
 )
 check('a build-input arrival is not re-merged', !built.out.includes('after the re-merge'), built.out)
+
+const bothMade = scenario('both-made', RECORD)
+check(
+    'an arrival that rewrote the same generated file: the file is made again on the merged tree and the batch lands',
+    bothMade.status === 0 && isAncestor(bothMade.remote, bothMade.arrived, 'integration') && git(bothMade.remote, ['show', `integration:${RECORD}`]) === 'from 2' && bothMade.out.includes('conflicts only in generated files'),
+    bothMade.out,
+)
 
 const moving = scenario('moving', null, false, 6)
 check(
