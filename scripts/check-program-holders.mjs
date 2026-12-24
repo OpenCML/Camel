@@ -64,6 +64,7 @@ import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
 import { parseOptions } from './lib/args.mjs'
 import { printGuardCount } from './lib/guard-count.mjs'
+import { withoutCommentsAndStrings } from './lib/cpp-text.mjs'
 
 const NAME = 'check-program-holders'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -104,43 +105,6 @@ const KEYWORDS = new Set([
     'protected', 'friend', 'virtual', 'override', 'final', 'noexcept', 'nullptr', 'true', 'false',
     'Program', 'std', 'vector', 'shared_ptr', 'unique_ptr', 'weak_ptr', 'const_cast', 'optional',
 ])
-
-/** Replaces comments and string/character literals with spaces, so offsets and lines survive. */
-function stripCommentsAndStrings(text) {
-    const out = text.split('')
-    let index = 0
-    while (index < out.length) {
-        const two = text.slice(index, index + 2)
-        if (two === '//') {
-            while (index < out.length && text[index] !== '\n') out[index++] = ' '
-        } else if (two === '/*') {
-            out[index++] = ' '
-            out[index++] = ' '
-            while (index < out.length && text.slice(index, index + 2) !== '*/') {
-                if (text[index] !== '\n') out[index] = ' '
-                index += 1
-            }
-            if (index < out.length) {
-                out[index++] = ' '
-                out[index++] = ' '
-            }
-        } else if (text[index] === '"' || text[index] === "'") {
-            const quote = text[index]
-            out[index++] = ' '
-            while (index < out.length && text[index] !== quote) {
-                if (text[index] === '\\') out[index++] = ' '
-                if (index < out.length) {
-                    if (text[index] !== '\n') out[index] = ' '
-                    index += 1
-                }
-            }
-            if (index < out.length) out[index++] = ' '
-        } else {
-            index += 1
-        }
-    }
-    return out.join('')
-}
 
 /**
  * The name a class/namespace header gives, when the text between the last `;`/`{`/`}` and the
@@ -288,7 +252,7 @@ function declarationLine(statement, frameStart, lineAt) {
 /** Every class member of `file` whose type holds a Program, with the class that declares it. */
 function holdersIn(file) {
     const raw = fs.readFileSync(file, 'utf8')
-    const text = stripCommentsAndStrings(raw)
+    const text = withoutCommentsAndStrings(raw)
     const rawLines = raw.split('\n')
     const lineAt = (offset) => text.slice(0, offset).split('\n').length
     // Brace frames: a class body is the only scope a member lives in. Every other `{` (a function

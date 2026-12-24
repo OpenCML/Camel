@@ -192,7 +192,7 @@ export function compareToTip(count, before, baseline) {
     return count < before ? 'fell' : 'same'
 }
 
-function runGuard(script, args = []) {
+export function runGuard(script, args = []) {
     const run = spawnSync(process.execPath, [path.join(HERE, `${script}.mjs`), ...args], {
         encoding: 'utf8',
         maxBuffer: 256 * 1024 * 1024,
@@ -201,7 +201,8 @@ function runGuard(script, args = []) {
     return { status: run.status, output: `${run.stdout ?? ''}${run.stderr ?? ''}` }
 }
 
-function main(argv) {
+/** `read` runs one guard; a caller that asks several questions of one tree passes a reader that keeps its answers. */
+export function main(argv, read = runGuard) {
     let enforce = false
     let update = false
     let json = false
@@ -263,7 +264,7 @@ function main(argv) {
     const overCap = []
     for (const [name, measures, script] of GUARDS) {
         if (capsOnly && !caps.has(name)) continue
-        const { status, output } = runGuard(script ?? name, capsOnly ? ['--rev', capsAt] : [])
+        const { status, output } = read(script ?? name, capsOnly ? ['--rev', capsAt] : [])
         const count = parseCount(name, output)
         if (status !== 0 || count === null) {
             unreadable.push(name)
