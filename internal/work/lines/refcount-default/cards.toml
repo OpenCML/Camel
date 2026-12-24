@@ -57,8 +57,8 @@ done = "返回协议写明并落地；该点 leak 归零或转绿；changed new=
 
 [[card]]
 id = "C-1216-548"
-do = "根图 kept 规则（D-1224-131）：删 programRootValuesKept 与整图标记，根图同别的图在末次使用后归还；需活到最后的值由持有者自拿计数（模块顶层值 topLevelValues_ 建时留一份、Context 销毁还；捕获本计数）。先关整图标记点名验证（四后端、计数、ASan）：归还后按槽读它的读者逐个列文件行并让它自拿计数。"
-done = "site leak 归零；归还后按槽读的读者清单与自持计数；-Changed [NEW]=0；guards/AST/traces；C-544 后换底。"
+do = "按 D-1224-133 一（撤回运行期持有者）：只删 programRootValuesKept、整图标记、isStaticHold、isProgramRoot 整条链；顶层图与别的图同规则（末次使用交还或移交，出口值交调用者）；不加持有者、不改 Frame、不改四后端出口。"
+done = "let top=format 泄漏归零；gru_lite 归零；四后端+计数+ASan 点名绿；读者逐条列行自持；[NEW]=0；guards/AST/traces；C-544 后换底。"
 
 [[card]]
 id = "C-1216-549"
