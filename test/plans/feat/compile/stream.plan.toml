@@ -1626,7 +1626,7 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const loop = matches(/^RESOURCES node main (\d+) LOOP: read ambient fs; result unknown; external$/)
 assert(loop.length === 1, `expected one loop consumer in main reading fs, got ${loop.map((m) => m[0]).join(' | ')}`)
-const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; external$/)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; result unknown; external$/)
 assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
 assert(
     lines.includes(`RESOURCES order main ${touch[0][1]} ${loop[0][1]} resource ordered by control`),
@@ -1716,7 +1716,7 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const each = matches(/^RESOURCES node main (\d+) EACH: read ambient fs; external$/)
 assert(each.length === 1, `expected one each consumer in main reading fs, got ${each.map((m) => m[0]).join(' | ')}`)
-const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; external$/)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; result unknown; external$/)
 assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
 assert(
     lines.includes(`RESOURCES order main ${touch[0][1]} ${each[0][1]} resource ordered by control`),

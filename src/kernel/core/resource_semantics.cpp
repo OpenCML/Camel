@@ -503,11 +503,9 @@ std::string toString(const ResourceSpec &spec) {
 
 ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
     ResourceSignature sig;
-    sig.mode      = ResourceSignature::Mode::Concrete;
-    sig.result    = spec.result;
-    sig.allocates = spec.allocates;
-    sig.external  = spec.externalEffect;
-    sig.spelling  = spec.spelling;
+    sig.mode     = ResourceSignature::Mode::Concrete;
+    sig.external = spec.externalEffect;
+    sig.spelling = spec.spelling;
     for (const ResourceAccess &access : spec.accesses) {
         // An `observed` resource is only written, and in the semantics the write is nothing at all
         // (design principles 3.1, "程序输出与调试观察分开"): it does not enter the signature -- not
@@ -644,10 +642,6 @@ bool writesSomething(const ResourceSignature &signature) {
     // call because a closure holding it was handed out: nothing here proves a read, so it is read
     // the way an undeclared operator is.
     if (!signature.anyOf.empty()) {
-        return true;
-    }
-    if (signature.allocates) {
-        // A new resource handed to the caller: what it is filled with is written after the call.
         return true;
     }
     // An external effect with no ambient resource to explain it: the write an operator that
@@ -800,12 +794,6 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
             return false;
         }
     }
-    if (source.allocates && !target.allocates) {
-        return false;
-    }
-    if (source.allocates && target.allocates && !(*source.allocates == *target.allocates)) {
-        return false;
-    }
     if (source.external && !target.external) {
         return false;
     }
@@ -879,14 +867,6 @@ ResourceSignature both(const ResourceSignature &left, const ResourceSignature &r
     std::sort(united.ambient.begin(), united.ambient.end(), [](const auto &a, const auto &b) {
         return a.name < b.name;
     });
-    if (!(left.result == right.result)) {
-        united.result = ResultAlias{ResultAlias::Kind::Unknown, 0xFF};
-    } else {
-        united.result = left.result;
-    }
-    if (left.allocates == right.allocates) {
-        united.allocates = left.allocates;
-    }
     united.external = left.external || right.external;
     united.spelling = left.spelling || right.spelling;
     if (left.onlySet || right.onlySet) {
