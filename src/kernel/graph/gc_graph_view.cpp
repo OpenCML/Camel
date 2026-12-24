@@ -123,6 +123,20 @@ NodeRef FrozenGraphAdapter::exit() const {
     return static_cast<NodeRef>(ref);
 }
 
+std::size_t FrozenGraphAdapter::captureCount() const { return graph_.captureNames().size(); }
+
+NodeRef FrozenGraphAdapter::returnValue() const {
+    if (graph_.returnKind() == camel::runtime::GCReturnKind::None) {
+        return kNoNode;
+    }
+    const camel::runtime::gc_node_ref_t ref = graph_.returnNodeRef();
+    if (ref == camel::runtime::kInvalidNodeRef || ref >= nodeSlotCount() ||
+        graph_.node(ref) == nullptr) {
+        return kNoNode;
+    }
+    return static_cast<NodeRef>(ref);
+}
+
 std::string_view FrozenGraphAdapter::name() const { return graph_.name(); }
 
 bool FrozenGraphAdapter::nameComesFromSource() const { return graph_.nameComesFromSource(); }

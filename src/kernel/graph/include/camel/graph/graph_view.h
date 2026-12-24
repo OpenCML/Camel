@@ -375,6 +375,10 @@ class GraphView {
     /// list. The tuple the captures are read out of is the types of these ports, so `captureType()`
     /// is not a query either (interface review).
     virtual std::vector<NodeRef> ports(PortGroup group) const = 0;
+    /// How many of the graph's `with` ports are captures rather than declared parameters: the
+    /// capture table the graph keeps beside the ports. Empty zero. A graph whose captures are
+    /// closure ports answers zero for this count and names them in `ports(Capture)`.
+    virtual std::size_t captureCount() const = 0;
     // The graph's static area is not a query of this face (interface review): a span of
     // raw slots hands a reader the representation of values and makes it index one, which is the
     // execution plan's business and not the graph's content. A constant is asked of the DATA node
@@ -383,6 +387,10 @@ class GraphView {
     /// `exitNodeRef`/`exitRefOf`; a frozen graph stores it, a draft names the node it holds, and
     /// which of the two is a field is the adapter's business and not a reader's.
     virtual NodeRef exit() const = 0;
+    /// The value the graph returns, `kNoNode` when it returns none. Unlike `exit`, which names
+    /// the node execution leaves through, this is the value of the `return` the graph wrote; a
+    /// graph that returns nothing answers none even when its exit node holds a statement's value.
+    virtual NodeRef returnValue() const = 0;
     /// The graph's name: the label a debugger, a dump and a diagnostic print, empty when it has
     /// none. Compile and debug metadata, not content -- the same kind of reading as `originOf` --
     /// and not the `GraphId` a callee is stored as (see `CalleeRef`; that one is a number this

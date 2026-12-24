@@ -484,6 +484,48 @@ inline std::optional<MemberRead> memberReadOf(const Reader &graph, runtime::gc_n
     return read;
 }
 
+/// The same reading over `GraphView`, which answers a node's kind, operator, inputs and constant
+/// without handing out the record those are stored in.
+inline std::optional<MemberRead>
+memberReadOf(const camel::graph::GraphView &view, runtime::gc_node_ref_t ref) {
+    if (!view.contains(ref) || view.kindOf(ref) != camel::graph::NodeKind::Oper ||
+        !view.isOperRecord(ref)) {
+        return std::nullopt;
+    }
+    const camel::core::OperId oper = view.operatorOf(ref);
+    const auto &known              = camel::core::constructedOperators();
+    const bool byKey               = oper == known.accessKey;
+    if (!byKey && oper != known.access) {
+        return std::nullopt;
+    }
+    const auto norm   = view.inputs(ref, camel::graph::PortGroup::Normal);
+    const auto member = view.inputs(ref, camel::graph::PortGroup::Context);
+    if (norm.size() != 1 || member.size() != 1) {
+        return std::nullopt;
+    }
+    const std::optional<::slot_t> constant = view.constantOf(member.front());
+    if (!constant.has_value()) {
+        return std::nullopt;
+    }
+    MemberRead read{
+        .kind  = byKey ? runtime::MemberKind::StructKey : runtime::MemberKind::TupleIndex,
+        .value = norm.front()};
+    if (byKey) {
+        const auto *text = camel::core::rtdata::fromSlot<::String *>(*constant);
+        if (text == nullptr) {
+            return std::nullopt;
+        }
+        read.key = text->toString();
+    } else {
+        const int64_t place = camel::core::rtdata::fromSlot<int64_t>(*constant);
+        if (place < 0) {
+            return std::nullopt;
+        }
+        read.place = static_cast<uint32_t>(place);
+    }
+    return read;
+}
+
 /// The shape a frame-running back end runs **inline**, by its own fast path, instead of through the
 /// operator's implementation: an OPER node that is a construction or
 /// a member read **in the shape its declaration states** (`fillPayloadOf`, `memberReadOf`) -- a

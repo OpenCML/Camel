@@ -160,6 +160,20 @@ NodeRef DraftGraphAdapter::exit() const {
     return mapped != kNoNode && holdsPlace(mapped) ? mapped : kNoNode;
 }
 
+std::size_t DraftGraphAdapter::captureCount() const { return graph_->captureNames().size(); }
+
+NodeRef DraftGraphAdapter::returnValue() const {
+    if (graph_->returnKind() == camel::runtime::GCReturnKind::None) {
+        return kNoNode;
+    }
+    const NodeRef returned = graph_->returnNode();
+    if (returned == camel::runtime::kInvalidNodeRef) {
+        return kNoNode;
+    }
+    const NodeRef mapped = viewIdOf(returned);
+    return mapped != kNoNode && holdsPlace(mapped) ? mapped : kNoNode;
+}
+
 std::string_view DraftGraphAdapter::name() const {
     // A draft is not named until it is encoded, and the name is the argument of `encode`
     // (`draft.h`). Empty is the honest answer, and `originOf` answering 0 is the precedent for it.
