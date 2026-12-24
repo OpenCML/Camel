@@ -187,6 +187,21 @@ std::vector<GCGraph *> collectUsedGraphs(const Function &function) {
     return walkFunctionGraphs(function, root, false).graphs;
 }
 
+std::vector<std::pair<GCGraph *, const EnvTable *>> reachableGraphTables(const Function &function) {
+    std::vector<std::pair<GCGraph *, const EnvTable *>> tables;
+    GCGraph *root = function.graph();
+    if (root == nullptr) {
+        return tables;
+    }
+    const FunctionGraphWalk walk = walkFunctionGraphs(function, root, true);
+    tables.reserve(walk.graphs.size());
+    for (GCGraph *graph : walk.graphs) {
+        const auto home = walk.home.find(graph);
+        tables.emplace_back(graph, home != walk.home.end() ? home->second : nullptr);
+    }
+    return tables;
+}
+
 GCGraph *calleeOf(const Function &function, const GCGraph &graph, gc_node_ref_t ref) {
     const camel::core::SymId name = graph.calleeNameOf(ref);
     if (name == camel::core::kEmptySym) {

@@ -21,6 +21,7 @@
 
 #include "camel/runtime/program.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/reachable.h"
 #include "runtime/graph_build.h" // GCGraphDebugRecord, which freeGraph deletes
 
 #include "camel/core/context/context.h"
@@ -217,6 +218,33 @@ void GCGraphManager::freeGraph(GCGraph *graph) {
 void GCGraphManager::freeProgram(Program *program) {
     program->~Program();
     mm::graphSpace().free(program, sizeof(Program));
+}
+
+void Program::holdClosureOf(const Function &function) {
+    GCGraph *root = function.graph();
+    if (root == nullptr) {
+        return;
+    }
+    makeSatellite();
+    const std::vector<std::pair<GCGraph *, const EnvTable *>> reachable =
+        reachableGraphTables(function);
+    const EnvTable *rootTable = function.envTable();
+    const EnvTableSet *tables = rootTable != nullptr ? copyEnvTableClosure(rootTable) : nullptr;
+    if (tables != nullptr) {
+        setEnvTables(tables);
+    }
+    for (const auto &[graph, home] : reachable) {
+        if (graph == nullptr) {
+            continue;
+        }
+        bind(graph->id(), graph);
+        if (tables != nullptr && home != nullptr) {
+            if (const EnvTable *mapped = tables->table(home->moduleKey())) {
+                graphTables_[graph->id()] = mapped;
+            }
+        }
+    }
+    setRoot(root);
 }
 
 const Program *makeProgram(
