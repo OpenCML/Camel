@@ -31,6 +31,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -65,23 +66,30 @@ class Program final : public camel::core::rtdata::Object {
           envTables_(other.envTables_), graphTables_(other.graphTables_) {}
     /// Assigning replaces the table and keeps whose program this is.
     Program &operator=(const Program &other) {
-        byId_            = other.byId_;
-        own_             = other.own_;
-        satellite_       = other.satellite_;
-        version_         = other.version_ + 1;
-        count_           = other.count_;
-        root_            = other.root_;
-        specializations_ = other.specializations_;
-        context_         = other.context_;
-        // The tables belong to the load that made the other program; an assigned copy is a
-        // different program and attaches its own when (if) it is loaded.
-        envTables_ = nullptr;
-        graphTables_.clear();
-        // A copy is a new program and made nothing itself: the commit that produces one records
-        // that it recorded made graphs (`recordMadeCommit`). Carrying the source's record would let
-        // a work table or a satellite claim graphs it did not make. What the graphs themselves
-        // carry (`GCGraph::madeByPass`) is the graph value's own and stays with them.
-        madeRecorded_ = false;
+        {
+            std::unique_lock<std::recursive_mutex> lock;
+            if (manager_ != nullptr) {
+                lock = std::unique_lock<std::recursive_mutex>(manager_->mutex_);
+            }
+            byId_            = other.byId_;
+            own_             = other.own_;
+            satellite_       = other.satellite_;
+            version_         = other.version_ + 1;
+            count_           = other.count_;
+            root_            = other.root_;
+            specializations_ = other.specializations_;
+            context_         = other.context_;
+            // The tables belong to the load that made the other program; an assigned copy is a
+            // different program and attaches its own when (if) it is loaded.
+            envTables_ = nullptr;
+            graphTables_.clear();
+            // A copy is a new program and made nothing itself: the commit that produces one records
+            // that it recorded made graphs (`recordMadeCommit`). Carrying the source's record would
+            // let a work table or a satellite claim graphs it did not make. What the graphs
+            // themselves carry (`GCGraph::madeByPass`) is the graph value's own and stays with
+            // them.
+            madeRecorded_ = false;
+        }
         if (manager_ != nullptr) {
             noteAll();
         }
@@ -562,10 +570,19 @@ class Program final : public camel::core::rtdata::Object {
         GUARD(
             isValid(id),
             "A graph was bound under GraphId::Invalid (0); a bind needs an allocated graph id.");
-        ++version_;
         if (manager_ != nullptr && graph != nullptr) {
             note(graph, id);
         }
+        // The manager hands this program to a reader of another thread (`programOf`) while the
+        // program is still being built: a rewrite's group or a session's work table binds into a
+        // program the manager already lists. The table is read under the manager's lock there, so
+        // a write to it takes the same lock; the note above runs before it, since telling the
+        // facts store about a graph takes that store's lock and may wait on a reader of this table.
+        std::unique_lock<std::recursive_mutex> lock;
+        if (manager_ != nullptr) {
+            lock = std::unique_lock<std::recursive_mutex>(manager_->mutex_);
+        }
+        ++version_;
         const size_t index = toValue(id);
         if (index >= byId_.size()) {
             byId_.resize(index + 1, nullptr);
