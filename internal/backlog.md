@@ -5905,3 +5905,32 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 | C-1224-2 | 日终 CI 复跑（D-1224-10③） | Linux 多出 5 条在构建机对 337 树（17691a9caa）点名跑：**5/5 PASS**（run `20261224_020516_49688_ansg`，5 pass/0 fail，RUN_EXIT=0，日志 D:\Temp\d1224-10-337-rerun.log）→ 判 CI 环境/负载/计时差、不开卡：`atomic.nested…`（CI expected exit 1 got 0，win CI 同条也红）、`model_run_mlp`（CI stdout 多一行）、`runner.timeout…`（cpu_ms 220.487 vs child 2007.3，仅超阈值约 9.8%）、`selfchecks.lib_args`（CI 缺 origin/integration refs）、`selfchecks.review_tools`（CI 23 checks 3 failed、日志未留失败名，本机全过） | lane-stream-s3-fuse（树 s3-4-capture） | 已收（5/5 绿；无卡） | 12-24 02:25 | run 20261224_020516_49688_ansg |
 | C-1210-1455 | 归类并入 | C-1210-1184 的 11 行改挂 C-1455（另 C 类 2 行，共 13 行；open-shape extents） | — | 在册（归属改挂） | 12-24 02:35 | — |
 | C-1216-500 | 红-tests | （已归 C-502 枝 3e33319374） | — | 已关 | 12-24 02:00 | 3e33319374 |
+
+## 12-24 10:00 追记（06:00–10:00；落点见报点页）
+
+| 编号 | 来源 | 内容 | 车道 | 状态 | 更新时间 | 完成提交 |
+|---|---|---|---|---|---|---|
+| C-1216-542 | 红线 | 引用计数规则第一步：算子结果/流结果无自有 | lane-graph-fuse | 已落 1224-11 `6215a1b506`；4 条计数新红归 C-544（stream.unfold/unfold_sequence）与 C-345（each.nested，each.atomic 待定）；第二步 C-1216-560、状态读取规则 C-1216-559 | 12-24 10:00 | 6215a1b506 |
+| C-1216-560 | 红-tests | 复用计划第二步：循环与流交出语义（`v=f(v)` 引用交被调者、调用者槽调用时清空、返回写回重新持有、prl 各链结束交还、非 var 形参计数如实） | 待派 | todo | 12-24 10:00 | — |
+| C-1216-559 | 红-tests | `storage_reuse.cpp` readLoopState：循环节点读下一状态一律算交回（初值不归循环只在入口复制一次）；成员读只影响所读状态；删 `readsTheLastRoundValue`；先找反例 | lane-moved-witness | 在做 | 12-24 10:00 | — |
+| C-1216-561 | defects | debug-only JIT 6 条 SIGABRT：`retainBorrowedGraphReturn` 对 tail branch 无条件读 `choiceSlot`，JIT frameless 帧未写该槽（`9d7a392686` 引入） | 待派 | todo | 12-24 10:00 | — |
+| C-1216-544 | refcount-default | 流/循环交出结果的自有与交还（消费端口自加一；stream LOOP 状态另取 state base） | lane-graph-fuse | 在做（枝 `lane/C-1216-544-fold-handback`；与 a27e 同批） | 12-24 10:00 | — |
+| C-1216-545 | refcount-default | `-Changed` 撞 30 分钟 cap（Debug 整套）→ Release 重跑 changed + Debug 34/9 逐条归类；D-1224-65/66 | lane-fact-layer | 在做（Release 重跑中） | 12-24 10:00 | — |
+| C-1216-522 | 缺陷（D-1224-10①） | 关 JIT 构建检查：`scripts/check-nojit-compile.mjs` | lane-exec-unify | 已落 1224-15（`6dfabfd510`）；mac CI 项仍开 | 12-24 10:00 | 6dfabfd510 |
+| C-1216-525 | 前端去重 | 字段标签事实一处登记、检查器与 GIR 共用结构类型函数；inferTypeOf 归零移 C-554 | lane-frontend-typing / lane-fmt | 静循环 typeof 落 1224-12；字段标签登记交回 `97ee3f7137`，排 1224-15 | 12-24 10:00 | 97ee3f7137 |
+| C-1216-541 | defects | sync 块内 rest 展开体里泛型调用挂错链（builder sync 链分叉） | lane-p6-audit | 已交回 `53bd41d839`（基 bc37444076，changed 对当时红表 new=0），排 1224-15 | 12-24 10:00 | 53bd41d839 |
+| C-1216-532 | 红-tests | Windows 中止退出码 3/0xC0000409 在 `expect_signal` 读作 SIGABRT；新自测 | lane-fmt | 已交回 `b11d479552`，排 1224-15；Windows 三条负例真机未跑 | 12-24 10:00 | b11d479552 |
+| C-1216-536 | 红-tests | 静态检查 link map 只在非 Apple UNIX 生成：Windows/macOS 以因跳过、Linux 照读 | lane-fmt | 已交回 `fb74bb2822`（target 2/2、changed 7/7、new=0），排 1224-16；Windows skip 原因真机未跑 | 12-24 10:00 | fb74bb2822 |
+| C-1216-543 | 红-tests | 调试器停点顺序：ready 链按计划序号排序；MIRROR fork head 按 plan.topo 取 | lane-prl-each | 已交回 `96fc6a3a9e`（结构 3/3、changed 761=735/7/19 new=0、47① 表接受），排 1224-16 | 12-24 10:00 | 96fc6a3a9e |
+| C-1216-538 | 红-tests | `uses var` 句柄只写；回改：`state::set` 保留只写，`uses var` 写句柄不再一律只写（只写体用例+无子句对照） | lane-p6-audit | 已落 1224-13 `8a7a91d884`；回改交回 `2cefd0f1bf`（9/9、changed 5308=3375/18/1915 new=0），排 1224-16 | 12-24 10:00 | 2cefd0f1bf |
+| C-1216-517 | defects | 槽类型资源与顺序边 | lane-rule-engine-b 等 | 落 1224-13 `8a7a91d884`（槽类型资源）、1224-14 `6f7e520cd7`（顺序边） | 12-24 10:00 | 6f7e520cd7 |
+| C-1216-464 | refcount-default | 转换张量实参一个属主持到核结束（c2） | lane-graph-fuse | 已落 1224-13 `8a7a91d884` | 12-24 10:00 | 8a7a91d884 |
+| C-1216-537 | 红-tests | onnx append 导出（从图识别 append） | lane-moved-witness | 已落 1224-12 `bc37444076` | 12-24 10:00 | bc37444076 |
+| C-1216-553 | 红-tests | 故障断言 | lane-reds-448 | 已落 1224-12 `bc37444076` | 12-24 10:00 | bc37444076 |
+| C-1216-539 | 红-tests | 内联计数闸 | lane-rule-engine-b | 已落 1224-12 `bc37444076` | 12-24 10:00 | bc37444076 |
+| C-1216-198 | 函数值 | S5 消残留（s5-cont 落 1224-12；s5b 交回 `1f777ca804`：doc 行修、named new=7 全 slow、2 条做改前读数） | lane-nvm-residual | 交回待落（1224-16） | 12-24 10:00 | 1f777ca804 |
+| C-1216-515 | 前端去重 | checker 记 operand 诊断；pending 泛型结果型实例化时定下；删 resolvePlaceholder 窄回退 | lane-frontend-typing | 在做（r6 10/10；换底+AST+changed） | 12-24 10:00 | — |
+| C-1216-482 | 前端去重 | 算子选路删除旧路：残余 932 红（327 新红=ask 收窄已复；pow `enterArguments=false`；defaults→nullopt；`static_map_closure` 补 `dataOfConstantSlot` Struct 分支） | lane-kernel-tidy | 在做（预检4；pin 10:30–11:00） | 12-24 10:00 | — |
+| C-1216-345 | refcount-default | 循环交出 range 持有链：`range_nth` 的 `releaseHeldCounts` 在 count=-1 时放 callee base；错轮多 1 个 giveback（worker branch 竞态） | lane-loop-delivery | 在做（ASan 中；each.nested 归此卡） | 12-24 10:00 | — |
+| C-1216-555 | 红-tests | `attempt.macro.marked_call` debug 读未初始化槽（`Frame::get(idx=2)`） | lane-stream-s3-fuse | 在做（修 `1fb29e09d5`；changed/AST 中；6 条 debug-only JIT 红另开 C-1216-561） | 12-24 10:00 | — |
+| C-1216-527/528/534 | defects | Windows 红类 N2/N10/... 工具修复 | lane-exec-unify | 本地提交（527 `ca5a2ca5b2`、528 `dd0321b764`+`bd6cbdb2a8`、534 `9a36e8d711`），等落点换底验 | 12-24 10:00 | — |
