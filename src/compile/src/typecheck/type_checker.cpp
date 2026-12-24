@@ -54,6 +54,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/ref.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"
@@ -85,9 +86,11 @@
 #include "overload.h"
 #include "overload_binding.h"
 #include "overload_resolver.h"
+#include "report.h"
 #include "type_oracle.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cstdint>
 #include <functional>
@@ -268,6 +271,44 @@ bool functionIsGeneric(const gct::Node *func, const gct::Tree *tree) {
            camel::core::type::containsTypeVar(type);
 }
 
+/// Answers a `match type` guard that is a `constas` bool parameter of the instance being checked.
+/// A result type the declaration writes with such a guard (`ShapeOf<T, const pair>`) waits for
+/// the value the call binds; the builder already folds that guard with its scope, and this gives
+/// the checker the same answer while it settles the result type, without running a function.
+class ConstasGuardScope {
+  public:
+    explicit ConstasGuardScope(const std::map<std::string, camel::core::type::TypeValue> &values)
+        : previous_(camel::core::type::typeCaseGuardEvaluator()) {
+        camel::core::type::typeCaseGuardEvaluator() =
+            [&values, previous = previous_](
+                const std::shared_ptr<const camel::core::type::TypeCaseGuard> &guard,
+                camel::core::type::Type *subject,
+                const camel::core::type::type_bindings_t &bindings) -> std::optional<bool> {
+            if (guard != nullptr) {
+                std::string_view text(guard->text);
+                while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) {
+                    text.remove_prefix(1);
+                }
+                while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
+                    text.remove_suffix(1);
+                }
+                const auto found = values.find(std::string(text));
+                if (found != values.end() &&
+                    found->second.kind == camel::core::type::TypeValue::Kind::Bool) {
+                    return found->second.truth;
+                }
+            }
+            return previous ? previous(guard, subject, bindings) : std::nullopt;
+        };
+    }
+    ~ConstasGuardScope() { camel::core::type::typeCaseGuardEvaluator() = std::move(previous_); }
+    ConstasGuardScope(const ConstasGuardScope &)            = delete;
+    ConstasGuardScope &operator=(const ConstasGuardScope &) = delete;
+
+  private:
+    camel::core::type::TypeCaseGuardEvaluator previous_;
+};
+
 } // namespace
 
 struct TypeChecker::Impl {
@@ -421,6 +462,16 @@ struct TypeChecker::Impl {
     /// walked for a rest/with-rest call) are open: a `typeof` resolved inside one is recorded in
     /// `typeofRoundTypes`, not in the ordinary `typeofTypes`.
     size_t staticTypeWalk_ = 0;
+    /// Static accesses whose key needs a call, an operator or a static sequence to compute its
+    /// value. The checker records no type and reports nothing for them; the graph builder settles
+    /// them. The calls whose checked instance is undecided for that reason are kept separately so
+    /// a `typeof` over the call can name the one fallback that still lets the builder infer.
+    std::unordered_set<const gct::Node *> staticKeyNeedsEvaluation_;
+    std::unordered_set<const gct::Node *> staticKeyCalls_;
+    /// How many `typeof` fallbacks named the static-key case. An instance check compares it
+    /// across the resolution of the declared exit type: a `typeof` written there is not in the
+    /// instance's copied body, and the call it settles still needs the flag the body scan sets.
+    size_t staticKeyFallbacks_ = 0;
     /// While a static round asks for the type of a `typeof` operand again, its walk writes the
     /// current round's types over any older record: the operand's nodes can have one type in one
     /// round and another in the next.
@@ -437,6 +488,16 @@ struct TypeChecker::Impl {
         ~TypeOfRoundScope() { self.typeOfRounds_.pop_back(); }
         Impl &self;
     };
+    /// What a call or operator the checker found no overload for would report, kept until an
+    /// expression written only in a `typeof` operand is the one asking: the ordinary walk leaves
+    /// the refusal to the graph builder, while the operand walk reports it here.
+    struct NoMatchingReport {
+        std::string argumentTypes;
+        std::string overloads;
+    };
+    std::unordered_map<const gct::Node *, NoMatchingReport> noMatchingReports_;
+    std::unordered_set<const gct::Node *> reportedNoMatching_;
+    size_t operandNoMatchingReports_ = 0;
 
     /// Where a node stands: the graph builder's expected-type channel (`expectedValueType_`), the
     /// block it is written in, and whether anything takes its value.
@@ -728,7 +789,7 @@ struct TypeChecker::Impl {
     /// owning tree is never written again by an overlay walk: the tree's record wins and the
     /// overlay fills only nodes the tree has no record for. A node of another tree is never
     /// written in that tree at all.
-    gct::TypedTree::TypedNode *writableRecord(const gct::node_ptr_t &node) {
+    gct::TypedTree::TypedNode *writableRecord(const gct::Node *node) {
         if (node == nullptr) {
             return nullptr;
         }
@@ -790,7 +851,7 @@ struct TypeChecker::Impl {
         return nullptr;
     }
 
-    void recordType(const gct::node_ptr_t &node, Type *type) {
+    void recordType(const gct::Node *node, Type *type) {
         if (node == nullptr || type == nullptr) {
             return;
         }
@@ -894,7 +955,7 @@ struct TypeChecker::Impl {
         return true;
     }
 
-    void recordPending(const gct::node_ptr_t &node, bool pending) {
+    void recordPending(const gct::Node *node, bool pending) {
         if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
             record->pending = pending;
         }
@@ -1439,8 +1500,59 @@ struct TypeChecker::Impl {
         return resolveOverload(site, env);
     }
 
-    void
-    recordResolution(const gct::node_ptr_t &node, UseSiteKind kind, const Resolution &resolution) {
+    /// The report the graph builder would give for this call or operator, kept on the checker so
+    /// an expression written only in a `typeof` operand can report the refusal itself.
+    void rememberNoMatching(
+        const gct::node_ptr_t &node, const UseSite &site, const Resolution &resolution) {
+        if (node == nullptr || noMatchingReports_.contains(node)) {
+            return;
+        }
+        const auto types = [](const std::vector<ArgView> &args) {
+            std::string text;
+            for (size_t i = 0; i < args.size(); ++i) {
+                if (i != 0) {
+                    text += ", ";
+                }
+                Type *type = args[i].type;
+                text += type != nullptr ? type->toString() : std::string("?");
+            }
+            return text;
+        };
+        NoMatchingReport report;
+        report.argumentTypes = "<" + types(site.withArgs) + "> (" + types(site.normArgs) + ")";
+        if (site.kind == UseSiteKind::Operator) {
+            if (const char *symbol = camel::core::operatorSymbolOf(site.name)) {
+                report.argumentTypes += "; operator '";
+                report.argumentTypes += symbol;
+                report.argumentTypes += "' is not defined for these operand types";
+            }
+        }
+        report.overloads = "\n    ";
+        for (const Candidate &candidate : resolution.candidates) {
+            std::string label = candidate.ruleUri;
+            if (label.empty() && candidate.declaration != nullptr) {
+                label = candidate.declaration->name;
+            } else if (label.empty() && candidate.node != nullptr) {
+                label = candidate.node->name();
+            }
+            if (!candidate.moduleName.empty() && !label.empty()) {
+                label = candidate.moduleName + "::" + label;
+            }
+            if (candidate.signature == nullptr) {
+                continue;
+            }
+            if (!label.empty()) {
+                report.overloads += label + ": ";
+            }
+            report.overloads += candidate.signature->toString() + "\n    ";
+        }
+        report.overloads += "\n";
+        noMatchingReports_.emplace(node, std::move(report));
+    }
+
+    void recordResolution(
+        const gct::node_ptr_t &node, const UseSite &site, const Resolution &resolution) {
+        const UseSiteKind kind = site.kind;
         ++resolverSites_;
         resolverCandidates_ += resolution.candidates.size();
         switch (kind) {
@@ -1536,6 +1648,7 @@ struct TypeChecker::Impl {
             (kind == UseSiteKind::Call || kind == UseSiteKind::Operator ||
              kind == UseSiteKind::Predicate || kind == UseSiteKind::ExplicitTypeApplication)) {
             recordNoMatching(node, true);
+            rememberNoMatching(node, site, resolution);
         }
         // A selected call records the result type this stage can state; a condition's predicate
         // call records its selection only, in the private overlay.
@@ -1826,14 +1939,27 @@ struct TypeChecker::Impl {
                 }
             }
             if (!boundFromExpected) {
-                if (restCall) {
-                    camel::utils::phase::count("typecheck.rest.skip.pending", 1);
-                } else {
-                    skip("pending");
+                // The arguments have bound every type parameter; only the result type is still
+                // open. The instance can be checked now and its exit type recorded at the call.
+                bool allBound = true;
+                for (Type *bound : resolution.typeBindings) {
+                    if (!isConcrete(bound)) {
+                        allBound = false;
+                        break;
+                    }
                 }
-                return;
+                if (!allBound) {
+                    if (restCall) {
+                        camel::utils::phase::count("typecheck.rest.skip.pending", 1);
+                    } else {
+                        skip("pending");
+                    }
+                    return;
+                }
+                camel::utils::phase::count("typecheck.instance.pending_result", 1);
+            } else {
+                camel::utils::phase::count("typecheck.instance.expected_result", 1);
             }
-            camel::utils::phase::count("typecheck.instance.expected_result", 1);
         }
         // A template declared inside an instance carries the bindings in force where it was
         // written: an inner instance is still concrete when its own type variables are fixed
@@ -1918,7 +2044,26 @@ struct TypeChecker::Impl {
         }
         auto *instanceType =
             camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
-        if (instanceType == nullptr || !isConcrete(instanceType)) {
+        // The parameters must be concrete before the body can be checked; the result type may
+        // still be a `typeof` placeholder, a `match type` waiting for a value, or a result the
+        // body is the one to settle. `instanceFunction` computes it from the checked copy.
+        const auto parametersConcrete = [](camel::core::type::FunctionType *type) {
+            if (type == nullptr) {
+                return false;
+            }
+            for (size_t i = 0; i < type->withTypesCount(); ++i) {
+                if (!isConcrete(type->withTypeAt(i))) {
+                    return false;
+                }
+            }
+            for (size_t i = 0; i < type->normTypesCount(); ++i) {
+                if (!isConcrete(type->normTypeAt(i))) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!parametersConcrete(instanceType)) {
             skip("type");
             return;
         }
@@ -2015,6 +2160,27 @@ struct TypeChecker::Impl {
             }
         } catch (...) {
             camel::utils::phase::count("typecheck.instance.trigger.failed", 1);
+        }
+        // The instance settled the result from its concrete type and its checked copy: record it
+        // on the call so the rest of this walk -- a binding's type, a `typeof` of the call or of
+        // the name bound to it -- reads one answer instead of inferring one.
+        if (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator) {
+            const InstanceRecord *settled = table.find(key.text);
+            if (settled != nullptr && settled->state == InstanceRecord::State::Checked &&
+                settled->body != nullptr && settled->resultType != nullptr &&
+                isConcrete(settled->resultType)) {
+                recordType(site.node, settled->resultType);
+                recordPending(site.node, false);
+            } else if (
+                site.node != nullptr && settled != nullptr &&
+                settled->state == InstanceRecord::State::Checked &&
+                settled->staticKeyNeedsEvaluation &&
+                (settled->resultType == nullptr || !isConcrete(settled->resultType))) {
+                // The call's result waits on a static key this stage did not evaluate. The
+                // builder settles the call; a `typeof` over it keeps the one fallback left,
+                // which goes when the checker shares the compile-time evaluator.
+                staticKeyCalls_.insert(site.node);
+            }
         }
     }
 
@@ -2421,6 +2587,8 @@ struct TypeChecker::Impl {
         record->bindings     = bindings;
         record->instanceType = funcType;
         record->state        = InstanceRecord::State::Checking;
+        record->resultType               = nullptr;
+        record->staticKeyNeedsEvaluation = false;
         record->failure.clear();
         camel::utils::phase::count(std::string("typecheck.instance.started.") + side, 1);
         const auto recordCounts = [&]() {
@@ -2433,6 +2601,9 @@ struct TypeChecker::Impl {
         const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
         const auto outerBindings = typeBindings_;
+        // A `typeof` in the declared exit type is not a node of the copied body; the fallback
+        // its resolution records still makes this instance wait on a static key.
+        bool staticKeyOnExit = false;
         try {
             typeBindings_      = bindings;
             // A body checked on demand is checked outside the walk of the body it is written in:
@@ -2456,18 +2627,63 @@ struct TypeChecker::Impl {
             Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
                                      ? funcType->exitType()
                                      : nullptr;
-            if (funcType->hasExitType() && gct::hasTypeOfPlaceholder(funcType->exitType())) {
-                // A result type may name a parameter (`=> Tangent<Pair<P, typeof(q)>>`): the
-                // operand resolves with the instance's parameters bound, on the checked copy,
-                // and the map is written on the copy's function node for the builder.
-                ScopeGuard resultScope(*this);
-                bindParameters(funcType, copy);
-                bindTupleParameters(copy, funcType);
-                if (Type *resolvedExit = resolveTypeOf(funcType->exitType(), copy);
-                    resolvedExit != nullptr && isConcrete(resolvedExit)) {
-                    declaredExit = resolvedExit;
+            if (funcType->hasExitType()) {
+                // A result type may wait for a compile-time parameter (`Pick<T, const flag>`) or
+                // name a parameter (`=> Tangent<Pair<P, typeof(q)>>`). The values this instance
+                // binds, then the instance's parameters on the checked copy, settle it here so
+                // the checked record carries the answer the call and the builder read.
+                Type *exitType = funcType->exitType();
+                std::map<std::string, camel::core::type::TypeValue> constasValues;
+                if (constas != nullptr && !constas->empty()) {
+                    for (const auto &[name, data] : *constas) {
+                        if (data == nullptr) {
+                            continue;
+                        }
+                        if (auto flag =
+                                std::dynamic_pointer_cast<camel::core::data::PrimaryData<bool>>(
+                                    data)) {
+                            constasValues[name] =
+                                camel::core::type::TypeValue::ofBool(flag->data());
+                        } else if (
+                            auto integer =
+                                std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(
+                                    data)) {
+                            constasValues[name] =
+                                camel::core::type::TypeValue::ofInt(integer->data());
+                        } else if (
+                            auto integer =
+                                std::dynamic_pointer_cast<camel::core::data::PrimaryData<int32_t>>(
+                                    data)) {
+                            constasValues[name] =
+                                camel::core::type::TypeValue::ofInt(integer->data());
+                        }
+                    }
+                }
+                std::optional<ConstasGuardScope> guardScope;
+                if (!constasValues.empty()) {
+                    guardScope.emplace(constasValues);
+                    if (Type *substituted =
+                            camel::core::type::substituteTypeValues(exitType, constasValues);
+                        substituted != nullptr) {
+                        exitType = substituted;
+                    }
+                }
+                if (exitType != nullptr && !isConcrete(exitType)) {
+                    ScopeGuard resultScope(*this);
+                    bindParameters(funcType, copy);
+                    bindTupleParameters(copy, funcType);
+                    const size_t keyFallbacksBefore = staticKeyFallbacks_;
+                    Type *resolvedExit              = resolveTypeOf(exitType, copy);
+                    staticKeyOnExit                 = staticKeyFallbacks_ != keyFallbacksBefore;
+                    if (resolvedExit != nullptr && isConcrete(resolvedExit)) {
+                        exitType = resolvedExit;
+                    }
+                }
+                if (exitType != nullptr && isConcrete(exitType)) {
+                    declaredExit = exitType;
                 }
             }
+            record->resultType = declaredExit;
             walkFunctionBody(
                 copy,
                 funcType,
@@ -2477,6 +2693,19 @@ struct TypeChecker::Impl {
                 copy,
                 checkerTriggered,
                 constas);
+            // A signature that leaves its result open states it by the checked body: the selected
+            // arm of a value `match type`, or the body's direct return. An open or differing body
+            // leaves the result unknown here rather than guessing one.
+            if (declaredExit == nullptr && !funcType->hasExitType()) {
+                Type *inferred    = nullptr;
+                bool inconclusive = false;
+                bool openExit     = false;
+                inferExitType(copy, inferred, inconclusive, openExit, false);
+                if (!inconclusive && isConcrete(inferred)) {
+                    declaredExit = inferred;
+                }
+            }
+            record->resultType = declaredExit;
         } catch (...) {
             typeBindings_ = outerBindings;
             record->state = InstanceRecord::State::Failed;
@@ -2524,6 +2753,17 @@ struct TypeChecker::Impl {
         record->bodyId    = copyBegin;
         record->bodyBegin = copyBegin;
         record->bodyEnd   = copyEnd;
+        record->staticKeyNeedsEvaluation = staticKeyOnExit;
+        for (const gct::Node *keyed : staticKeyNeedsEvaluation_) {
+            if (keyed == nullptr || gct::Tree::of(keyed) != &tree) {
+                continue;
+            }
+            const gct::Tree::NodeId id = tree.idOf(keyed);
+            if (id >= copyBegin && id < copyEnd) {
+                record->staticKeyNeedsEvaluation = true;
+                break;
+            }
+        }
         record->state     = InstanceRecord::State::Checked;
         return copy;
     }
@@ -2776,23 +3016,39 @@ struct TypeChecker::Impl {
                 if (operand == nullptr) {
                     return nullptr;
                 }
-                Type *resolved = typeOfExpression(operand, true);
+                const size_t reportsBefore = operandNoMatchingReports_;
+                Type *resolved             = typeOfExpression(operand, true);
                 if (resolved == nullptr) {
-                    // The operand did not type here. A pending generic call and a call or
-                    // operator with no matching overload still go to the graph builder's old
-                    // inference. Nothing else may fall through as if it were one of these.
-                    using Fallback  = gct::TypedTree::TypedNode::TypeOfFallback;
-                    Fallback reason = Fallback::None;
-                    if (const gct::TypedTree::TypedNode *operandRecord = findRecord(operand);
-                        operandRecord != nullptr) {
-                        if (operandRecord->pending) {
-                            reason = Fallback::PendingGeneric;
-                        } else if (operandRecord->noMatching) {
-                            reason = Fallback::NoMatching;
-                        }
+                    // The operand has no type. When this walk reported a call or operator with no
+                    // matching overload, the builder is told that the refusal is already stated
+                    // and must not infer a type for the operand; every other missing type is the
+                    // builder's internal error naming the `typeof`. Only a written `typeof` reports
+                    // the refusal here: the type oracle asks for the type of other expressions too
+                    // while overloads are still being chosen.
+                    if (const auto found = noMatchingReports_.find(operand);
+                        found != noMatchingReports_.end() &&
+                        reportedNoMatching_.insert(operand).second) {
+                        reportNoMatchingFunction(
+                            *rootDiagnostics_,
+                            operand->origin(),
+                            found->second.argumentTypes,
+                            found->second.overloads);
+                        ++operandNoMatchingReports_;
                     }
-                    if (reason != Fallback::None) {
-                        recordTypeOfFallback(writtenAt, name, reason);
+                    using Fallback              = gct::TypedTree::TypedNode::TypeOfFallback;
+                    const bool reported         = operandNoMatchingReports_ != reportsBefore ||
+                                                  reportedNoMatching_.contains(operand);
+                    const bool waitsOnStaticKey = staticKeyCalls_.contains(operand) ||
+                                                  staticKeyNeedsEvaluation_.contains(operand);
+                    if (reported) {
+                        recordTypeOfFallback(writtenAt, name, Fallback::ReportedNoMatching);
+                    } else if (waitsOnStaticKey) {
+                        // A static access key that needs a call, an operator or a static sequence
+                        // is not decided by this stage: no type, no report, no guess. The graph
+                        // builder settles the operand; this fallback goes when the evaluator is
+                        // shared with the checker.
+                        ++staticKeyFallbacks_;
+                        recordTypeOfFallback(writtenAt, name, Fallback::StaticKeyNeedsEvaluation);
                     }
                     return nullptr;
                 }
@@ -4091,7 +4347,9 @@ struct TypeChecker::Impl {
 
     /// A static access `t.[key]`: its target and key are read as ordinary expressions, and its
     /// type is the member the key names. Nothing is recorded when the target or the key is not
-    /// yet known; the graph builder reads the access in the round it is built in.
+    /// yet known; the graph builder reads the access in the round it is built in. A key that
+    /// needs a call, an operator or a static sequence is such a case, and is noted so a `typeof`
+    /// over the result lets the builder settle it until the evaluator is shared.
     void walkStaticAccess(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -4110,6 +4368,11 @@ struct TypeChecker::Impl {
         }
         const std::optional<std::string> keyText = staticAccessKeyText(key);
         if (!keyText.has_value()) {
+            // The checker does not decide the key's value here: it records no type, reports
+            // nothing and does not guess. The graph builder settles the access and the call whose
+            // result depends on it. This is the one fallback left until the compile-time evaluator
+            // is shared with this stage.
+            staticKeyNeedsEvaluation_.insert(node);
             return;
         }
         Type *member = nullptr;
@@ -4376,7 +4639,7 @@ struct TypeChecker::Impl {
         site.normArgs.push_back(argumentView(target, std::nullopt));
         site.normArgs.push_back(argumentView(written, std::nullopt));
         const Resolution resolution = resolveSite(site);
-        recordResolution(node, UseSiteKind::Operator, resolution);
+        recordResolution(node, site, resolution);
         if (rootType != nullptr) {
             recordType(node, rootType);
         }
@@ -5262,7 +5525,7 @@ struct TypeChecker::Impl {
                 }
             }
         }
-        recordResolution(node, site.kind, resolution);
+        recordResolution(node, site, resolution);
         if (site.kind == UseSiteKind::Call) {
             completeDeferredLambdaArguments(node, withNode, resolution);
             reportVarArgWrites(site, resolution);
@@ -5329,7 +5592,7 @@ struct TypeChecker::Impl {
             site.withArgs.push_back(argumentView(node->at(i), written));
         }
         const Resolution resolution = resolveSite(site);
-        recordResolution(node, UseSiteKind::Value, resolution);
+        recordResolution(node, site, resolution);
         requestInstanceAtUse(site, resolution);
     }
 
@@ -5374,7 +5637,7 @@ struct TypeChecker::Impl {
             site.subscriptRead = camel::core::isSubscriptOperatorGroup(name);
             fillExplicitTypes(node, site.explicitTypes);
             const Resolution resolution = resolveSite(site);
-            recordResolution(node, site.kind, resolution);
+            recordResolution(node, site, resolution);
             requestInstanceAtUse(site, resolution);
             return;
         }
@@ -5390,7 +5653,7 @@ struct TypeChecker::Impl {
         site.whenOwner  = conditionOwner_;
         fillExplicitTypes(node, site.explicitTypes);
         const Resolution resolution = resolveSite(site);
-        recordResolution(node, site.kind, resolution);
+        recordResolution(node, site, resolution);
         requestInstanceAtUse(site, resolution);
     }
 
@@ -5633,7 +5896,7 @@ struct TypeChecker::Impl {
             site.expected               = place.expected;
             site.expectedAt             = node;
             const Resolution resolution = resolveSite(site);
-            recordResolution(node, site.kind, resolution);
+            recordResolution(node, site, resolution);
             requestInstanceAtUse(site, resolution);
         }
     }
@@ -7672,9 +7935,163 @@ struct TypeChecker::Impl {
         recordJoinType(node, place);
     }
 
+    /// The id of the tag `written` names, read in `from`'s tags: a local declaration, a
+    /// qualified name through the module registry, or a core tag.
+    std::optional<camel::core::tag::TagId>
+    writtenTagId(const camel::core::module::Module &from, const std::string &written) const {
+        if (const auto local = from.declaredTag(written); local.has_value()) {
+            return *local;
+        }
+        if (const size_t sep = written.rfind("::"); sep != std::string::npos) {
+            return camel::core::tag::find(
+                std::string_view(written).substr(0, sep),
+                std::string_view(written).substr(sep + 2));
+        }
+        return camel::core::tag::find(written);
+    }
+
+    /// Whether a type's declaration carries the tag `written` names as this module writes it. A
+    /// local or core tag is read from the declarations' facts directly, and before the build
+    /// attaches those facts, from the tag uses written on the declaration in its module's
+    /// construction tree. A tag this module cannot name is left to the build's tag answer when
+    /// one is installed, and is open otherwise.
+    std::optional<bool> tagAnswerForType(const std::string &written, Type *subject) const {
+        if (subject == nullptr) {
+            return std::nullopt;
+        }
+        std::optional<camel::core::tag::TagId> tagId;
+        if (const auto local = module.declaredTag(written); local.has_value()) {
+            tagId = *local;
+        } else {
+            tagId = writtenTagId(module, written);
+        }
+        if (!tagId.has_value()) {
+            const camel::core::type::TypeCaseTagEvaluator &ask =
+                camel::core::type::typeCaseTagEvaluator();
+            if (ask) {
+                return ask(written, subject);
+            }
+            return std::nullopt;
+        }
+        const camel::core::tag::Decl *tag = camel::core::tag::get(*tagId);
+        if (tag == nullptr || tag->key == camel::core::attr::kNoKey) {
+            return false;
+        }
+        const camel::core::module::Module *declaring = nullptr;
+        const std::string *name                      = nullptr;
+        if (subject->code() == TypeCode::Struct) {
+            if (const camel::core::type::StructDecl *decl =
+                    static_cast<const StructType *>(subject)->decl();
+                decl != nullptr) {
+                declaring = decl->module();
+                name      = &decl->name();
+            }
+        } else if (
+            const EnumType *enumType = camel::core::type::asEnumType(subject);
+            enumType != nullptr) {
+            if (const EnumDecl *decl = enumType->decl(); decl != nullptr) {
+                declaring = decl->module();
+                name      = &decl->name();
+            }
+        }
+        if (declaring == nullptr || name == nullptr) {
+            return false;
+        }
+        const camel::core::attr::AttrSetId facts =
+            camel::core::tag::ofDeclaration(*declaring, Reference(*name));
+        if (facts != camel::core::attr::kNoAttrs &&
+            camel::core::attr::valueOf(facts, tag->key) != camel::core::attr::kNoValue) {
+            return true;
+        }
+        // The graph builder attaches declaration tags when it declares the module, after this
+        // stage walks the module. Before that, the tag uses written on the declaration are the
+        // answer the build will attach.
+        if (const camel::compile::name::ModuleNames *named = names.find(declaring);
+            named != nullptr && named->tree != nullptr) {
+            for (const auto &entry : named->declarations) {
+                if (entry == nullptr) {
+                    continue;
+                }
+                const camel::compile::name::Declaration &decl = *entry;
+                if (decl.kind != camel::compile::NameKind::Type || decl.name != *name ||
+                    decl.node == nullptr) {
+                    continue;
+                }
+                const auto *uses = named->tree->tagUsesOf(decl.node);
+                if (uses == nullptr) {
+                    continue;
+                }
+                for (const gct::TagUse &use : *uses) {
+                    if (const auto used = writtenTagId(*declaring, use.name);
+                        used.has_value() && *used == *tagId) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /// The case a value-level `match type` selects for a concrete subject. Returns null when the
+    /// subject is still open or a case this reading cannot answer (a value guard, a tag whose
+    /// answer is absent) leaves the selection open: an open selection records no type rather
+    /// than guessing one. Shape and identity patterns are the type layer's; pack and array
+    /// patterns this reading does not spell and leave no case selected.
+    const gct::Node *selectedTypeMatchCase(const gct::node_ptr_t &node) {
+        if (node == nullptr || node->size() < 2 || node->at(0) == nullptr) {
+            return nullptr;
+        }
+        Type *subject = resolveTypeOf(node->at(0)->dataType(), node->at(0));
+        if (subject == nullptr || containsTypeVar(subject) || !isConcrete(subject)) {
+            return nullptr;
+        }
+        const uint16_t shapes = camel::core::type::typeShapeBits(subject);
+        for (size_t i = 1; i < node->size(); ++i) {
+            const gct::node_ptr_t &caseNode = node->at(i);
+            if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
+                continue;
+            }
+            bool selected = (caseNode->typeCasePatterns() & shapes) != 0;
+            if (!selected) {
+                for (size_t tag = 0; tag < caseNode->typeCaseTagCount(); ++tag) {
+                    const std::optional<bool> answer =
+                        tagAnswerForType(caseNode->typeCaseTagAt(tag), subject);
+                    if (!answer.has_value()) {
+                        return nullptr;
+                    }
+                    if (*answer) {
+                        selected = true;
+                        break;
+                    }
+                }
+            }
+            if (!selected) {
+                for (size_t identity = 0; identity < caseNode->typeCaseTypeCount(); ++identity) {
+                    Type *pattern =
+                        substituteTypeVars(caseNode->typeCaseTypeAt(identity), typeBindings_);
+                    if (pattern != nullptr && !containsTypeVar(pattern) &&
+                        subject->equals(pattern)) {
+                        selected = true;
+                        break;
+                    }
+                }
+            }
+            if (!selected) {
+                continue;
+            }
+            if (tree.caseGuardOf(caseNode) != nullptr) {
+                return nullptr;
+            }
+            return caseNode;
+        }
+        return nullptr;
+    }
+
     /// `match type T { case ... => ... }`: the arms' values are the static forms the normal pass
     /// leaves to the builder, so they are read with the instance's type variables bound and only
-    /// their operator identities are kept. The subject is a type, not an expression.
+    /// their operator identities are kept. The subject is a type, not an expression. When the
+    /// subject and the selected case are known, the value's type is the selected arm's type, so
+    /// an omitted function result whose body is this value can be read from the checked copy.
     void walkTypeMatch(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
         // A `typeof` written in the subject type is answered here, under the static expansion
@@ -7685,6 +8102,7 @@ struct TypeChecker::Impl {
             StaticTypeWalkScope typeWalk(*this);
             (void)resolveTypeOf(node->at(0)->dataType(), node->at(0));
         }
+        const gct::Node *selected = selectedTypeMatchCase(node);
         for (size_t i = 1; i < node->size(); ++i) {
             const gct::node_ptr_t &caseNode = node->at(i);
             if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
@@ -7698,6 +8116,11 @@ struct TypeChecker::Impl {
             }
             if (caseNode->size() > 0) {
                 walk(caseNode->at(0), place);
+            }
+        }
+        if (selected != nullptr && selected->size() > 0) {
+            if (Type *result = recordedTypeOf(selected->at(0)); isConcrete(result)) {
+                recordType(node, result);
             }
         }
     }

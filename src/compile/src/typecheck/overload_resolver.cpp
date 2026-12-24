@@ -1603,10 +1603,12 @@ Resolution resolveStage(
             BoundArguments bound;
             if (!completeForCandidate(*plan, effectiveSite, candidate, bound)) {
                 // A rule with no written signature (a native rule whose result follows its
-                // arguments) has no parameter list to bind names or defaults against. It keeps the
-                // site it had: the fit reads its names and arity as it did before binding. A
-                // signature that exists but cannot place the call is the binding's decision.
-                if (candidate.signature == nullptr) {
+                // arguments) has no parameter list to bind names or defaults against. A generic
+                // whose result is inferred from its body has a signature but no declared exit
+                // yet, and completion does not place a call it cannot state the result of; its
+                // parameters still fit, so it keeps the written site like a rule. Only a
+                // signature that places the call but fails to complete it is a binding refusal.
+                if (candidate.signature == nullptr || !candidate.signature->hasExitType()) {
                     // Keep the original site for this candidate.
                 } else {
                     fits.push_back(Fit{});
@@ -1797,7 +1799,17 @@ Resolution resolveStage(
             resolution.instanceBindings   = fit.bindings;
             const FunctionType *signature = signatureOf(candidate);
             if (signature != nullptr) {
-                const ConstantBindings known = knownFor(candidate, fit, effectiveSite, env);
+                // The selected candidate's constas values include the defaults the binding plan
+                // completes; the raw call site does not carry them yet.
+                UseSite constSite = effectiveSite;
+                if (plan != nullptr && plan->applies && !plan->unresolved) {
+                    BoundArguments bound;
+                    if (completeForCandidate(*plan, effectiveSite, candidate, bound)) {
+                        constSite.withArgs = std::move(bound.withArgs);
+                        constSite.normArgs = std::move(bound.normArgs);
+                    }
+                }
+                const ConstantBindings known = knownFor(candidate, fit, constSite, env);
                 for (const uint16_t index : signature->constasIndices()) {
                     const std::string name(signature->argNameAt(index));
                     if (name.empty()) {

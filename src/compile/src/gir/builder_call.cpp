@@ -13,6 +13,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "typecheck/report.h"
 
 #include "camel/compile/gct/argument_entering.h"
 #include "camel/compile/gct/value_type_functions.h"
@@ -2491,9 +2492,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                             return g->name() + ": " + signatureOf(g)->toString();
                         }) +
                     "\n";
-                diags_->of(SemanticDiag::NoMatchingFunction)
-                    .atOrigin(gct->origin())
-                    .commit(argTypesStr, overloadsStr);
+                camel::compile::typecheck::reportNoMatchingFunction(
+                    *diags_,
+                    gct->origin(),
+                    argTypesStr,
+                    overloadsStr);
                 throw BuildAbortException();
             }
             if (chosenDecorated) {
@@ -3127,9 +3130,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                                         tmpl->funcType->toString() + "\n";
                     }
                 }
-                diags_->of(SemanticDiag::NoMatchingFunction)
-                    .atOrigin(gct->origin())
-                    .commit(argTypesStr, overloadsStr);
+                camel::compile::typecheck::reportNoMatchingFunction(
+                    *diags_,
+                    gct->origin(),
+                    argTypesStr,
+                    overloadsStr);
                 throw BuildAbortException();
             }
             targetOperator = *res;
@@ -3249,9 +3254,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                                                     ? targetOperator->funcType()->toString()
                                                     : std::string("?")) +
                                                "\n";
-                    diags_->of(SemanticDiag::NoMatchingFunction)
-                        .atOrigin(gct->origin())
-                        .commit(argumentTypes(), overloadsStr);
+                    camel::compile::typecheck::reportNoMatchingFunction(
+                        *diags_,
+                        gct->origin(),
+                        argumentTypes(),
+                        overloadsStr);
                     throw BuildAbortException();
                 }
             }

@@ -1397,6 +1397,78 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "typeof.static_key_forms"
+desc = "A generic function's result is the `typeof` of a static access, and the access key is written as a literal, a constant name, a pure function call, or a nested static fold. The literal, call and fold forms are called with the type argument implicit and explicit; the constant-name form is a `constas` parameter and is called directly, because a declaration with a `constas` parameter has no function value. Each call gives the member's value, and `is_same` reads the result type the front end settled for the call: the checker answers the literal-key form, and the graph builder settles the constant-name, call and fold forms where the checker recorded the fallback."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1 1\n1\n1 1\n1 1\ntrue true\ntrue\ntrue true\ntrue true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "typeof.static_key_forms_graph"
+desc = "The graph half of the same reading: each key form has one checked instance, and that instance takes only the value parameter `t` (the constant-name key is a compile-time value, not a port). The implicit call is a direct call of the instance; where the key form also has an explicit-type call, that call applies the instance's function value. Every call has the member's type `int`."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const main = doc.graphs.find((g) => g.name === 'main')
+assert(main, 'main is missing from the graph document')
+const names = ['literal_key', 'name_key', 'call_key', 'fold_key']
+for (const name of names) {
+  const found = doc.graphs.filter((g) => g.name.includes(name + '<'))
+  assert(found.length === 1, `${name}: expected one instance graph, got ${found.map((g) => g.name).join(', ')}`)
+  const instance = found[0]
+  assert(instance.normalPorts.length === 1, `${instance.name} has ${instance.normalPorts.length} normal ports`)
+  const port = instance.nodes.find((n) => n.id === instance.normalPorts[0])
+  assert(port && port.parameter && port.parameter.name === 't', `${instance.name} must take t, got ${JSON.stringify(port && port.parameter)}`)
+  const direct = main.nodes.filter((n) => n.kind === 'FUNC' && n.callee === instance.id)
+  assert(direct.length === 1, `${instance.name}: expected one direct call in main, got ${direct.length}`)
+  assert(direct[0].outputType === 'int', `${instance.name}: the direct call has type ${direct[0].outputType}`)
+  if (name === 'name_key') {
+    assert(!main.nodes.some((n) => n.kind === 'DATA' && n.function && n.function.graph === instance.id), `${instance.name}: the constas-key form is called directly, so it has no function value in main`)
+  } else {
+    const value = main.nodes.find((n) => n.kind === 'DATA' && n.function && n.function.graph === instance.id)
+    assert(value, `${instance.name}: the explicit-type call reads the instance's function value`)
+    const applied = main.edges.find((e) => e.kind === 'context' && e.source === value.id)
+    assert(applied, `${instance.name}: the explicit-type call applies the instance's function value`)
+    const call = main.nodes.find((n) => n.id === applied.target)
+    assert(call && call.kind === 'CALL', `${instance.name}: the applied value is called, got ${call && call.kind}`)
+    assert(call.outputType === 'int', `${instance.name}: the explicit-type call has type ${call.outputType}`)
+  }
+}
+assert(main.nodes.every((n) => !((n.outputType || '').includes('typeof'))), 'main keeps a typeof placeholder as a node type')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "typeof.static_key_not_constant"
+desc = "The negative case: a key that is a runtime parameter is not a constant. Even when the access is written only in a `typeof`, the checker records no type and reports nothing; the graph builder reports `StaticAccessNotConstant` once, at the access."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/typeof_static_key_not_constant.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticAccessNotConstant"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 45
+expect_stderr_contains = ["The key 'k' of a 't.[...]' access is not known when the function is compiled.", "A run-time value (a 'var', a parameter) cannot choose a field, because only the selected field is built into the graph."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const errors = (input.normalized.stderr.match(/\[Error\]/g) || []).length
+assert(errors === 1, `${errors} errors are reported, not one`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
 name = "static_call_settled"
 desc = "A `static` call over constants is done while the graph is built and gives the value the same function gives at run time: integer quotient and remainder (negative operands included), a float quotient, a comparison and a power. A `static` call with an argument the build does not know is expanded at the call: the argument stays the code that computes it, the body is built there, and the program gives the same value it gives at run time (design principles 6.5)."
 kind = "behavior"

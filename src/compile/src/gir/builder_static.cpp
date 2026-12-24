@@ -1913,6 +1913,13 @@ std::optional<data_ptr_t> Builder::compileTimeKeyData(const GCT::node_ptr_t &key
             if (const auto value = staticValueNamed(keyNode->name()); value.has_value()) {
                 return std::make_shared<StringData>(*value);
             }
+            // A declaration's result type is resolved before its body binds the instance's
+            // `constas` values as static names; the value a call gave the parameter is already
+            // on this instance, and it is the key the access selects.
+            if (const auto constant = constasBindings_.find(keyNode->name());
+                constant != constasBindings_.end() && constant->second.data != nullptr) {
+                return constant->second.data;
+            }
         } else if (!nameIsSsa(keyNode->name())) {
             // A `let` bound to a value the compiler knows is a constant too: the binding is
             // immutable, and `first_leaf` in the library names the first field once this way.
