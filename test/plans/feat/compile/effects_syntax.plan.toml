@@ -48,7 +48,7 @@ expect_output_not_contains = ["PassBoundaryResources", "PassBoundaryNodes", "Pas
 
 [[tests]]
 name = "source.declared_resources"
-desc = "Two calls of `consume` write the same handle (the value they are given) and are ordered by control, two calls of `tick` touch the group's `db` and the console and are visible outside the program -- naming an ambient resource in a clause promises the effect that comes with it -- and two calls of `bump` pass a `var` argument: the body writes the parameter its list declares and hands the value back, so they reach no resource, and the second call takes the first one's result, which is the order between them. The program's own output is the handle and the cell after both calls."
+desc = "Two calls of `consume` touch the same handle (the value they are given) and are ordered by control, two calls of `tick` touch the group's `db` and the console and are visible outside the program -- naming an ambient resource in a clause promises the effect that comes with it -- and two calls of `bump` pass a `var` argument: the body writes the parameter its list declares and hands the value back, so they reach no resource, and the second call takes the first one's result, which is the order between them. The program's own output is the handle and the cell after both calls."
 kind = "behavior"
 case = "../../../cases/effects/declared.cml"
 args = ["${case}", "test::resources"]
@@ -65,7 +65,7 @@ const pair = (label, found) => {
   assert(ordered(found[0][1], found[1][1]), `${label}: the two calls are not ordered by control: ${found.map((m) => m[0]).join(' | ')}; orders: ${orders.map((m) => m[0]).join(' | ')}`)
 }
 
-const handles = nodes(/^RESOURCES node \S+ (\d+) FUNC consume: write handle \S+::Stream \(node (\d+)\)$/)
+const handles = nodes(/^RESOURCES node \S+ (\d+) FUNC consume: rmw handle \S+::Stream \(node (\d+)\)$/)
 pair('consume', handles)
 assert(handles[0][2] === handles[1][2], `consume: the two calls name different values: ${handles[0][0]} | ${handles[1][0]}`)
 

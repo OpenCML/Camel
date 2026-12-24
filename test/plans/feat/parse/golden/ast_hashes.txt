@@ -3631,6 +3631,7 @@ c431ae2cfd02949e ok test/cases/effects/uses_bracket_entries.cml
 da91f8af882205fa ok test/cases/effects/uses_function_entries.cml
 55fb0a67396d43bb ok test/cases/effects/uses_only_fs.cml
 76ebb75f82d1f322 ok test/cases/effects/uses_only_selectors.cml
+146e2aa12ca78c0c ok test/cases/effects/uses_var_handle_keeps_the_read.cml
 24044b8ebf15b760 ok test/cases/effects/var_parameter_write_outside_sync.cml
 f48d3799af823ada ok test/cases/effects/virtual_clock_past_and_negative_sleep.cml
 594817be1a228001 ok test/cases/effects/virtual_clock_reads_its_own_moments.cml
