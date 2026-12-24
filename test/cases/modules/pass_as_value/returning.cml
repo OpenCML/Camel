@@ -1,0 +1,14 @@
+import { is_function } from types
+
+func offset() => int {
+    return 5
+}
+
+// A pass returns a closure of its own: the lambda captures a value the pass computed while it ran.
+// That capture is the result's own, not the capture of the function the pass call was applied to.
+export func wrapped::<F>(f: F) => F! when is_function::<F>() {
+    let add = offset()
+    return func (x: int) => int {
+        return x + add
+    }
+}

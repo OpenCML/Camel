@@ -1,0 +1,18 @@
+import returning
+
+// The subject the pass call is applied to has a capture of its own (`k = 100`). The pass answers
+// with a closure of its own, capturing a value it computed while it ran (`add = offset()` = 5) and
+// returning `x + add`. The result must run with its own capture: the subject's capture is not the
+// result's, so `g(1)` is 6, not 101.
+func make(k: int) => (x: int) => int {
+    return func (x: int) => int {
+        return x + k
+    }
+}
+
+func main() sync {
+    let subject = make(100)
+    let p: (f: (x: int) => int) => ((x: int) => int)! = returning::wrapped
+    let g = p(subject) !! subject
+    println(g(1))
+}

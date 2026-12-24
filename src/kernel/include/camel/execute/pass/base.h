@@ -27,10 +27,11 @@ class GraphIRPass {
     virtual ~GraphIRPass() = default;
 
     // Compile finishes before pass execution starts. A pass works over a program -- the closure
-    // of a function value when it is applied to one -- and produces a function value: the root
-    // function of the program it made, with the closure the next pass reads. It returns the
-    // function over the program it was given when it did not rewrite, nullptr when it consumed
-    // the program.
+    // of a function value when it is applied to one -- and produces a function value of its type:
+    // a C++ pass returns `passResultFunction` (the root function of the program it made), and a
+    // pass written in Camel returns the function value its body produced, which may be any
+    // function of that type, with its own captures. It returns the function over the program it
+    // was given when it did not rewrite, nullptr when it consumed the program.
     virtual const Function *apply(const camel::runtime::Program *program, std::ostream &os) = 0;
 
     // A pass is `(f: F) => F!` (design principles 9.1): it can fail, and its failure is an error
@@ -100,8 +101,9 @@ class GraphIRPass {
 
 /// The function value a pass hands on for the program it made: the root function of `program`
 /// with an empty closure. A pass that keeps the program it was given returns the function over
-/// that program; the driver keeps the closure the pass was applied to when the graph did not
-/// change and reattaches it when it did.
+/// that program; a result over the same function graph is the caller's function rewritten, so the
+/// driver keeps the closure the pass was applied to, while another graph or a value with captures
+/// of its own is used as it is.
 const Function *passResultFunction(const camel::runtime::Program *program);
 
 using PassFactory =
@@ -305,7 +307,8 @@ PassRunResult applyRegisteredPass(
     const camel::runtime::GCGraph *entry = nullptr);
 /// The same applied to the function value a pass call names: its graph is the execution entry
 /// and its closure (`Program::holdClosureOf`) is the program base the pass is given. The answer is
-/// the function value the pass produced, with the closure the call names carried onto it.
+/// the function value the pass produced: a rewrite of the named function graph keeps the call's
+/// closure, while another function graph or a value with captures of its own answers with its own.
 PassRunResult applyRegisteredPass(
     const Function *function, const std::string &spec,
     const camel::core::context::context_ptr_t &ctx, std::ostream &os,

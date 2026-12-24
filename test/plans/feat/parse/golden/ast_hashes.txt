@@ -4382,6 +4382,7 @@ ba0c567c6fa335dc ok test/cases/modules/graph_pass/probes.cml
 5eb083713973a9ee ok test/cases/modules/graph_pass/read_edit_read.cml
 5b26035ccf441ea2 ok test/cases/modules/graph_pass/region_target.cml
 48606e26d96976eb ok test/cases/modules/graph_pass/regionprobe.cml
+3565892944036e98 ok test/cases/modules/graph_pass/returning.cml
 7d8852dc77d0b91f ok test/cases/modules/graph_pass/seconduser.cml
 5af18d0f5af45e0b ok test/cases/modules/graph_pass/shared_target.cml
 e0c9341cf4dd6898 ok test/cases/modules/graph_pass/sharedvals.cml
@@ -4711,9 +4712,11 @@ a45e497f0bee295a ok test/cases/modules/optim/pass_imported_name.cml
 dff8026a6da83c18 ok test/cases/modules/optim/unknown_optimizer.cml
 4b7cd39eaf2cbe2d ok test/cases/modules/optim/unknown_optimizer_update.cml
 501fcc325a3ac9e8 ok test/cases/modules/optim/written_dtype_exact.cml
+97c8ce38017adaa7 ok test/cases/modules/pass_as_value/captured_closure.cml
 a10ee7e9cb0a575a ok test/cases/modules/pass_as_value/churn.cse_after_allocations.cml
 f8e0e394f5d6d795 ok test/cases/modules/pass_as_value/cse_call.cml
 f03a89b747f53e98 ok test/cases/modules/pass_as_value/cse_call_cli.cml
+6e5e56dee223a61e ok test/cases/modules/pass_as_value/returning.cml
 c513f4d9ce862327 ok test/cases/modules/pass_as_value/take_cse.cml
 b8ae0413a7d539e6 ok test/cases/modules/pass_as_value/take_module_pass.cml
 8ec3196fb83fc951 ok test/cases/modules/pass_as_value/take_opt_by_named_import.cml
