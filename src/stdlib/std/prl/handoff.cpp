@@ -29,7 +29,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cstdlib>
 #include <format>
 #include <iostream>
 #include <limits>
@@ -210,7 +209,7 @@ void BytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain)
 BytecodeHandoff::ChainScope::ChainScope(
     BytecodeHandoff &owner, GcRegion &region, bool workerEntry, ctx::Frame *entryFrame,
     uint32_t entryChain)
-    : owner_(owner), region_(region) {
+    : frameReturnWait_(&onFrameReturn, this), owner_(owner), region_(region) {
     if (workerEntry) {
         segments_.push_back(Segment{entryFrame, entryChain, true}); // the chain this entry runs
     }
@@ -219,6 +218,38 @@ BytecodeHandoff::ChainScope::ChainScope(
 BytecodeHandoff::ChainScope::~ChainScope() {
     drain();
     atomic_.reset();
+}
+
+void BytecodeHandoff::ChainScope::onFrameReturn(void *host, ctx::Frame *frame) noexcept {
+    auto &scope = *static_cast<ChainScope *>(host);
+    try {
+        scope.waitForFrame(frame);
+    } catch (...) {
+        // A chain's fault is reported at the join that owns it. This is the frame's return, which
+        // cannot throw; the chains have finished, and their error is not this frame's to rethrow.
+    }
+}
+
+void BytecodeHandoff::ChainScope::waitForFrame(ctx::Frame *frame) {
+    if (frame == nullptr || forkCount() == 0) {
+        return;
+    }
+    for (;;) {
+        ChainTask *pending = nullptr;
+        for (std::size_t index = forkCount(); index-- > 0;) {
+            ChainTask *candidate = forkAt(index);
+            if (candidate->frame == frame) {
+                pending = candidate;
+                break;
+            }
+        }
+        if (pending == nullptr) {
+            return;
+        }
+        // Join the chain on this frame before the frame gives its counts back. A chain that was
+        // taken by a worker is waited for; one still in the pool is run here.
+        (void)onJoin(this, frame, UINT32_MAX);
+    }
 }
 
 BytecodeHandoff::ChainTask *BytecodeHandoff::ChainScope::acquireTask() {
@@ -666,7 +697,9 @@ void BytecodeHandoff::runEachRange(EachRun &run, EachRange &range, FastVmEachHoo
     auto &loop               = run.loop;
     if (range.frame == nullptr) {
         // The range's own frame: the values its rounds read from outside are copied in once the
-        // parent has marked them, and a collecting join starts a value of its own.
+        // parent has marked them, and a collecting join starts a value of its own. The frame is a
+        // copy, not a new owner: the base and copies the parent holds for those slots stay the
+        // parent's to give back, and the child gives back only what its own rounds make.
         ctx::Frame *child = run.frames.acquire(graph->frameLayout());
         // A frame the pool hands back may carry the fault an earlier repetition recorded on it:
         // that fault was caught by its caller and is not this range's. Read only what this range
@@ -674,6 +707,7 @@ void BytecodeHandoff::runEachRange(EachRun &run, EachRange &range, FastVmEachHoo
         child->clearFaultState();
         for (const auto slot : run.carriedSlots) {
             child->set(slot, run.frame.get<slot_t>(slot));
+            child->markSlotBorrowed(slot);
         }
         if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
             // A LOOP the hook may split carries no state; what its rounds collect is its own
@@ -683,18 +717,22 @@ void BytecodeHandoff::runEachRange(EachRun &run, EachRange &range, FastVmEachHoo
             camel::execute::detail::LoopFrameHost host{*child, loop};
             camel::execute::startLoopState(camel::execute::detail::loopShapeOf(loop), host);
         } else {
-            if (!run.givesNothing && loop.stateSlot > 0 &&
+            if (!run.collects && !run.givesNothing && loop.stateSlot > 0 &&
                 loop.stateSlot < static_cast<camel::runtime::gc_data_idx_t>(
                                      child->runtimeDataLayout()->size())) {
-                // The repetition's value crosses into the range frame for every EACH that answers
-                // one: the slot is the plan's state, not an edge a loop node reads, so gathering
-                // the loop's inputs does not carry it. Whether the elements are GC-traced does not
+                // The repetition's value crosses into the range frame for a by-position EACH:
+                // the slot is the plan's state, not an edge a loop node reads, so gathering the
+                // loop's inputs does not carry it. Whether the elements are GC-traced does not
                 // decide the copy -- a compact `int[]` is a by-position value too. Only a void EACH
                 // has no value to copy (`eachGivesNothing`), and its slot keeps the null the merge
-                // leaves.
+                // leaves. The array stays the parent's; the child writes positions into it but does
+                // not own the base.
                 child->set(loop.stateSlot, run.frame.get<slot_t>(loop.stateSlot));
+                child->markSlotBorrowed(loop.stateSlot);
             }
             if (run.collects && !run.givesNothing && loop.stateSlot > 0) {
+                // A collecting join grows a value of its own; the parent's value is not copied, so
+                // replacing this slot in the child cannot give the parent's base back.
                 auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
                 child->set(
                     loop.stateSlot,
@@ -977,8 +1015,58 @@ bool BytecodeHandoff::runEach(
         }
     }
 
+    // The range frames read the parent's values through borrowed slots. The parent's plan may
+    // release its own reference at the repetition's boundary, in the same frame that runs the
+    // host, before every range has finished; the borrowed copy names a value nobody then owns.
+    // Keep one reference in the parent for each copied value until every range is released, so
+    // the base the plan gave back is still held for the whole repetition. The extra reference is
+    // the parent's own, not the ranges': the range frames still copy and borrow as before, and
+    // the value goes back once after `releaseFrames` below, whatever the ranges did with it.
+    struct CarriedReferences {
+        std::vector<camel::core::rtdata::Object *> objects;
+        ~CarriedReferences() {
+            for (auto *object : objects) {
+                if (object != nullptr) {
+                    camel::core::rtdata::giveBackTracedCount(object);
+                }
+            }
+        }
+    } carriedReferences;
+    const bool copiesLoopState = loop.join != camel::runtime::ExecLoop::Join::Loop && !collects &&
+                                 !givesNothing && loop.stateSlot > 0 && loop.stateSlot < slotCount;
+    if (frame.holdsCounts()) {
+        const auto holdForRanges = [&](camel::runtime::gc_data_idx_t slot) {
+            if (slot <= 0 || static_cast<size_t>(slot) >= slotCount) {
+                return;
+            }
+            const auto *type = frame.typeAt<camel::core::type::Type>(slot);
+            if (type == nullptr || !camel::runtime::isCountedType(type)) {
+                return;
+            }
+            auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(
+                frame.get<slot_t>(slot));
+            if (object == nullptr) {
+                return;
+            }
+            camel::core::rtdata::retainTracedCount(object);
+            carriedReferences.objects.push_back(object);
+        };
+        for (const auto slot : run.carriedSlots) {
+            holdForRanges(slot);
+        }
+        if (copiesLoopState) {
+            holdForRanges(loop.stateSlot);
+        }
+    }
+
     EachRange *first = run.add(0, rounds);
     chainPool_->fork(run.group, [this, &run, first] { runEachSnatch(run, *first); });
+    // A chain a round of this range offers while the range runs on the calling thread belongs
+    // to a scope of its own, not to the caller's: the caller would join it only at its own
+    // activation's end, after the range's frame and the loop's values have gone back. The scope
+    // outlives the range run so that its chains can be joined before the range frames go back.
+    ChainScope inlineChains(*this, region, /*workerEntry=*/false);
+    FastVmChainScope inlineHooks(inlineChains.hook());
     try {
         runEachRange(run, *first, eachHook);
     } catch (...) {
@@ -992,6 +1080,9 @@ bool BytecodeHandoff::runEach(
     region.leave();
     chainPool_->join(run.group, true);
     region.enter();
+    // The range frames are released below. A chain the inline range offered on one of those
+    // frames must have reached its join first; a branch that left it unjoined waits here.
+    inlineChains.drain();
 
     const auto releaseFrames = [&] {
         for (EachRange *range : run.ranges) {
@@ -1067,6 +1158,12 @@ bool BytecodeHandoff::runEach(
                 }
             }
         }
+        // The ranges' tapes were theirs until the merge: the parent now holds the same elements
+        // the ranges' frames are about to give back, so mark the merged value once before those
+        // frames go. Marking each range would walk the same array once per range.
+        camel::prl::handed_over::markSlotHandedOver(
+            camel::core::rtdata::toSlot(value),
+            loop.valueType);
     } else if (collects && !givesNothing) {
         auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
         ::Array *value  = frame.get<::Array *>(loop.stateSlot);
@@ -1121,6 +1218,10 @@ bool BytecodeHandoff::runEach(
                 }
             }
         }
+        // The ranges' kept elements were theirs until the merge: the parent now holds the same
+        // values the ranges' frames are about to give back, so mark the merged array once before
+        // those frames go. Marking each range's array would walk the value once per range.
+        camel::prl::handed_over::markSlotHandedOver(camel::core::rtdata::toSlot(value), arrayType);
     }
     releaseFrames();
     frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{-1}));

@@ -28,8 +28,8 @@
  * disagreement stops the run and names both numbers, because a plan can only pin a number that
  * something refuses to let differ.
  *
- * Prints `FRAME_BYTES graph=<name> slots=<n> size=<n> frame_bytes_of_layout=<n> cached=<n>` per
- * graph, then `FRAME_BYTES checked=<n> agree=yes`.
+ * Prints `FRAME_BYTES graph=<name> slots=<n> size=<n> frame_bytes_of_layout=<n> cached=<n>
+ * borrowed=<yes|no> loop_owned=<n>` per graph, then `FRAME_BYTES checked=<n> agree=yes`.
  */
 
 #include "camel/passes/test/frame_bytes.h"
@@ -89,7 +89,9 @@ FrameBytesTestPass::apply(const camel::runtime::Program *program, std::ostream &
                 layout->name,
                 graphBytes));
         os << "FRAME_BYTES graph=" << layout->name << " slots=" << slots << " size=" << graphBytes
-           << " frame_bytes_of_layout=" << storeBytes << " cached=" << cached << "\n";
+           << " frame_bytes_of_layout=" << storeBytes << " cached=" << cached
+           << " borrowed=" << (layout->loopBorrowedFlags ? "yes" : "no")
+           << " loop_owned=" << layout->loopOwnedSlots << "\n";
         ++checked;
     }
     GUARD(

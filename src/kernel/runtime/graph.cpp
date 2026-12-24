@@ -3075,8 +3075,11 @@ namespace {
 /// created before the plan is built. A loop that hands its state over by round
 /// (`loopHandsStateOverByRound`) is one candidate base; a delivering loop or a join hands its
 /// region recipe captures to a frame of its own, which borrows the slots the recipe puts back.
-/// The plan's own count is never larger than this candidate count; a graph without either shape
-/// keeps the base frame size.
+/// A repetition's round can also run in a range frame that copies the values its round reads from
+/// the parent, and those slots are borrowed from the parent rather than owned by the range; every
+/// repetition therefore needs the marks, while the contract that join and stream frames already
+/// rely on uses them too. The plan's own count is never larger than this candidate count; a graph
+/// without either shape keeps the base frame size.
 struct FrameOwnershipShape {
     uint32_t loopOwnedSlots = 0;
     bool loopBorrowedFlags  = false;
@@ -3098,10 +3101,10 @@ FrameOwnershipShape frameOwnershipShapeOf(const GCGraph &graph) {
         if (kind != camel::graph::NodeKind::Loop && kind != camel::graph::NodeKind::Each) {
             continue;
         }
-        const camel::core::type::Type *valueType = view.typeOf(ref);
-        if (valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Stream) {
-            shape.loopBorrowedFlags = true;
-        }
+        // A repetition copies the values a round reads from the parent into a range frame and
+        // marks those slots borrowed there; the marks have to fit every repetition, including one
+        // over an array or a range. The loops that hand out a stream already relied on them too.
+        shape.loopBorrowedFlags = true;
         if (kind != camel::graph::NodeKind::Loop) {
             continue;
         }

@@ -16,6 +16,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/context/frame_activities.h"
+#include "camel/core/context/unreturned_copies.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/exec/stream_activity.h"
 #include "camel/core/mm.h"
@@ -1367,7 +1368,10 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
                         }
                     }
                     if (!holdsBase) {
-                        frame.retainUnreturnedCopies(slot, 1);
+                        camel::core::context::retainUnreturnedCopies(
+                            frame,
+                            static_cast<::data_idx_t>(slot),
+                            1);
                     }
                 }
             }

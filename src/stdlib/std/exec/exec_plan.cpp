@@ -16,6 +16,7 @@
 #include "camel/execute/fork_points.h"
 
 #include "camel/core/context/frame.h"
+#include "camel/core/context/unreturned_copies.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
@@ -4030,15 +4031,20 @@ void applyRefActionsImpl(
             }
             continue;
         }
+        const bool sharedByChains = ParallelChains && object->countIsShared();
         if (ParallelChains && plan != nullptr && frameSlot && action.releasesSlot &&
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
-            !borrowed && !loopOwned && valueIsForkShared(*plan, action.value)) {
+            !borrowed && !loopOwned &&
+            (valueIsForkShared(*plan, action.value) || sharedByChains)) {
             // A fork group's chains share this value and this run is running them on other threads:
             // keep the frame's reference in the slot until the frame ends, so no chain empties the
             // slot while another of the group can read it. A run whose chains stay on this thread
             // (nvm, fvm, jit) never reaches this: nothing else reads the slot, and its row returns
             // the value at its last use as any other row does.
+            // A value shared by a callee's own chains carries the shared count in its header, while
+            // the caller's plan names only the caller's fork groups: the header is the record that
+            // the value was handed out, so the caller keeps its base until its frame ends too.
             // This holds for a producing value, an incoming formal and a further holder alike; what
             // `releaseHeldCounts` returns at the end is the base or the copy the plan took. A
             // hand-off still gives the callee a reference of its own; the frame's own is the one
@@ -4080,9 +4086,9 @@ void applyRefActionsImpl(
                         frame->set(action.slot, produced);
                     }
                 }
-                frame->retainUnreturnedCopies(action.slot, action.count);
+                camel::core::context::retainUnreturnedCopies(*frame, action.slot, action.count);
             } else if (!action.returnsBase) {
-                frame->consumeUnreturnedCopies(action.slot, action.count);
+                camel::core::context::consumeUnreturnedCopies(*frame, action.slot, action.count);
             }
         }
         for (uint32_t taken = 0; taken < action.count; ++taken) {
@@ -4115,7 +4121,7 @@ void applyRefActionsImpl(
             // The slot the row empties still holds the frame's copies of the value that is not
             // back yet: once the slot is empty the frame's end has no object to give them to.
             // They are the emptied value's, so they come back here with it.
-            uint32_t leftCopies = frame->takeUnreturnedCopies(action.slot);
+            uint32_t leftCopies = camel::core::context::takeUnreturnedCopies(*frame, action.slot);
             // A handoff row the plan marks as returning the base moves the slot's own reference to
             // the callee. A further holder has no base of its own: the slot's own reference is one
             // of the copies this frame took, and that copy is the one handed off, not an extra copy
