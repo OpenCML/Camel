@@ -35,9 +35,9 @@ expect_exit = 0
 # The reading itself: two nodes of this program sit in a graph's static area and both answer a
 # type through the face, no node answers none, and a draft of every graph answers the same type node
 # by node. The counts are the point, so they are pinned: a run that read fewer nodes cannot pass.
-# The program holds 13 graphs: the 4 the root reaches (the last is `main`, index 12) and the 9
+# The program holds 12 graphs: the 4 the root reaches (the last is `main`, index 11) and the 8
 # declared functions of the prelude, which a built unit's output carries beside what is reached.
-expect_output_contains = ["[VT] graph 0 nodes=2 static=1 static-untyped=0 typed=2", "[VT] graph 12 nodes=5 static=1 static-untyped=0 typed=5", "[VT] draft graph=12 nodes=5 differ=0", "[VT] agree=1 graphs=13 nodes=22 static=2 untyped=0 typed=22 draft-nodes=22 draft-differ=0"]
+expect_output_contains = ["[VT] graph 0 nodes=2 static=1 static-untyped=0 typed=2", "[VT] graph 11 nodes=5 static=1 static-untyped=0 typed=5", "[VT] draft graph=11 nodes=5 differ=0", "[VT] agree=1 graphs=12 nodes=20 static=2 untyped=0 typed=20 draft-nodes=20 draft-differ=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -49,12 +49,12 @@ case = "../../../cases/opt/generic/graph_identity.cml"
 args = ["${case}", "test::program_identity", "std::nvm"]
 
 expect_exit = 0
-# The reading itself: this program holds all thirteen of its graphs and the context names it for
+# The reading itself: this program holds all twelve of its graphs and the context names it for
 # each; its three call sites each answer a callee and the two routes name one value; a ref asked of
 # another graph where it is not a call answers none; two places in the source named `twice` and both
 # answered the same graph (`shared=2`); a draft of the root -- the same nodes, another identity --
 # is held by no program and named by none; and the totals say the readings were taken on a program
-# with calls. Index 12 is `main` (the 4 the root reaches plus the prelude's 9 declared functions).
-expect_output_contains = ["[PI] graph 12 holds=1 program=1 nodes=5", "[PI] call graph=12 ref=2 answer=1 routes=1", "[PI] cross graph=12 ref=2 other=0 answer=none", "[PI] foreign draft=1 holds=0 program=0", "[PI] sameness callees=2 sites=3 shared=2", "[PI] agree=1 graphs=13 calls=3 crossed=0 routes=3 retained=2 foreign=1"]
+# with calls. Index 11 is `main` (the 4 the root reaches plus the prelude's 8 declared functions).
+expect_output_contains = ["[PI] graph 11 holds=1 program=1 nodes=5", "[PI] call graph=11 ref=2 answer=1 routes=1", "[PI] cross graph=11 ref=2 other=0 answer=none", "[PI] foreign draft=1 holds=0 program=0", "[PI] sameness callees=2 sites=3 shared=2", "[PI] agree=1 graphs=12 calls=3 crossed=0 routes=3 retained=2 foreign=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

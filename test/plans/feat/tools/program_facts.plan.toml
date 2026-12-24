@@ -36,6 +36,8 @@ const setOf = (v) => {
 assert(targets.length === 10, `expected the ten function-typed nodes of the program, got ${targets.length}: ${targets.map(f => f.anchors[0].graph + ':' + f.anchors[0].node).join(' ')}`)
 assert(calls.length === 6, `expected six functions in the scope, got ${calls.length}: ${calls.map(f => f.anchors[0].graph).join(' ')}`)
 const byGraph = (kind, graph) => facts.filter(f => f.kind === kind && f.anchors[0].graph === graph)
+const applyGraph = 'apply<(x: int) => int pure>'
+const pickGraph = 'pick<(x: int) => int pure, (x: int) => int pure>'
 const callOf = (graph) => {
   const found = byGraph('core.calls', graph)
   assert(found.length === 1, `expected one call fact for ${graph}, got ${found.length}`)
@@ -43,20 +45,20 @@ const callOf = (graph) => {
 }
 assert(callOf('__root__') === 'sites=0 exact=no recursive=no', `the entry graph: ${callOf('__root__')}`)
 assert(callOf('main') === 'sites=1 exact=yes recursive=no', `main: ${callOf('main')}`)
-assert(callOf('apply') === 'sites=2 exact=yes recursive=no', `apply: ${callOf('apply')}`)
-assert(callOf('pick') === 'sites=1 exact=yes recursive=no', `pick: ${callOf('pick')}`)
+assert(callOf(applyGraph) === 'sites=2 exact=yes recursive=no', `apply: ${callOf(applyGraph)}`)
+assert(callOf(pickGraph) === 'sites=1 exact=yes recursive=no', `pick: ${callOf(pickGraph)}`)
 assert(callOf('twice') === 'sites=2 exact=yes recursive=no', `twice: ${callOf('twice')}`)
 assert(callOf('quad') === 'sites=2 exact=yes recursive=no', `quad: ${callOf('quad')}`)
 
 const targetSizes = (graph) => byGraph('core.targets', graph).map(f => sizes(f.value)).sort((a, b) => a - b)
 assert(JSON.stringify(targetSizes('__root__')) === JSON.stringify([1]), `entry targets: ${targetSizes('__root__')}`)
 assert(JSON.stringify(targetSizes('main')) === JSON.stringify([1, 1, 1, 1, 2]), `main targets: ${targetSizes('main')}`)
-assert(JSON.stringify(targetSizes('apply')) === JSON.stringify([2]), `apply targets: ${targetSizes('apply')}`)
-assert(JSON.stringify(targetSizes('pick')) === JSON.stringify([1, 1, 2]), `pick targets: ${targetSizes('pick')}`)
+assert(JSON.stringify(targetSizes(applyGraph)) === JSON.stringify([2]), `apply targets: ${targetSizes(applyGraph)}`)
+assert(JSON.stringify(targetSizes(pickGraph)) === JSON.stringify([1, 1, 2]), `pick targets: ${targetSizes(pickGraph)}`)
 assert(byGraph('core.targets', 'twice').length === 0 && byGraph('core.targets', 'quad').length === 0,
   'a function with no function-typed node has a targets fact')
 
-const pickSets = byGraph('core.targets', 'pick').map(f => [sizes(f.value), setOf(f.value)])
+const pickSets = byGraph('core.targets', pickGraph).map(f => [sizes(f.value), setOf(f.value)])
 const pickSingles = pickSets.filter(([size]) => size === 1).map(([, set]) => set)
 const pickJoined = pickSets.find(([size]) => size === 2)[1]
 assert(pickSingles.length === 2, 'pick does not hold two single-target function parameters')
@@ -65,7 +67,7 @@ assert(pickJoined.size === 2 && [...pickJoined].every(x => pickSingles[0].has(x)
 const pickUnion = [...pickSingles[0], ...pickSingles[1]].sort((a, b) => a - b)
 assert(JSON.stringify([...pickJoined].sort((a, b) => a - b)) === JSON.stringify(pickUnion),
   'pick returns a target that no parameter receives')
-const applySet = setOf(byGraph('core.targets', 'apply')[0].value)
+const applySet = setOf(byGraph('core.targets', applyGraph)[0].value)
 assert(applySet.size === 2 && [...applySet].every(x => pickJoined.has(x)),
   'apply does not hold the two functions its call sites pass it')
 const mainSets = byGraph('core.targets', 'main').map(f => setOf(f.value))

@@ -3568,6 +3568,30 @@ void Builder::settleGenericOperatorArguments(
         // operator's own diagnostic says what does not fit.
         node_handle_t refused{};
         Type *refusedType = nullptr;
+        // A resource-generic function value whose open callback is a `with` parameter has no type
+        // variable for the candidates below to settle. The position leaves that callback open, as
+        // a generic call does at an open type-variable position, so the declared function type is
+        // what the rule is asked about; a rule that refuses it then says why in its own words.
+        if (signature->withTypesCount() > 0 && names.empty() && tmpl->decl != nullptr &&
+            camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+            std::string why;
+            compile_graph_ptr_t instance = instantiateGenericAs(tmpl, signature, arg.expr, why);
+            if (instance != nullptr) {
+                node_handle_t value = createFuncDataNode(instance, true, false);
+                Type *openType      = valueTypeOf(nodeTypeOf(value));
+                Type *saved         = type;
+                type                = openType;
+                if (accepted()) {
+                    arg.node = value;
+                    return;
+                }
+                if (refused == nullptr) {
+                    refused     = value;
+                    refusedType = openType;
+                }
+                type = saved;
+            }
+        }
         if (signature->withTypesCount() == 0 && params > 0 && !candidates.empty()) {
             // Every choice of candidate types for the parameters, the first candidates first.
             const size_t limit = 256;
@@ -4353,19 +4377,23 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         const bool topLevelInstance = !checkOnly && atTopLevel();
         const compile_graph_ptr_t instanceOuter =
             checkOnly ? nullptr : (topLevelInstance ? program_->rootGraph_ : currGraph_);
-        graph = tmpl->name.empty() ? createCompileGraph(
-                                         draftOwners(),
-                                         *context_->sourceContext(),
-                                         graphId,
-                                         funcType,
-                                         instanceOuter)
-                                   : createCompileGraph(
-                                         draftOwners(),
-                                         *context_->sourceContext(),
-                                         graphId,
-                                         funcType,
-                                         instanceOuter,
-                                         instanceName);
+        const auto instancePortOrigins = parameterPortOrigins(context_, tmpl->func);
+        graph                          = tmpl->name.empty() ? createCompileGraph(
+                                                                  draftOwners(),
+                                                                  *context_->sourceContext(),
+                                                                  graphId,
+                                                                  funcType,
+                                                                  instanceOuter,
+                                                                  "",
+                                                                  instancePortOrigins)
+                                                            : createCompileGraph(
+                                                                  draftOwners(),
+                                                                  *context_->sourceContext(),
+                                                                  graphId,
+                                                                  funcType,
+                                                                  instanceOuter,
+                                                                  instanceName,
+                                                                  instancePortOrigins);
         if (checkOnly) {
             // A check graph is detached from the program: no subgraph link, no owner and no
             // manifest row. Its graph is kept for the effect pass and reported through the
