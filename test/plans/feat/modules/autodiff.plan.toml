@@ -1554,8 +1554,9 @@ case = "../../../cases/modules/autodiff/stream_param_call_refused.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
-expect_diagnostic_line = 17
+expect_diagnostic_line = 14
 expect_output_contains = ["cannot differentiate through this call of '", "stream of 'float'", "no derivative rule", "dropped without a diagnostic"]
+expect_stdout_not_contains = ["loss "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
