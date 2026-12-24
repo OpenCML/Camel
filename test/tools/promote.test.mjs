@@ -133,8 +133,8 @@ write(
 const tableTip = commitAll(tableRepo, 'the explicit card table')
 
 // The gpu observation's cases, as the record names them: one row per case, keyed by case name. A
-// summary that carries them is what a run on a host with a device writes; the promotion does not read
-// them (the observation's own gate does).
+// summary that carries them is what a run on a host with a device writes; the promotion lists them and
+// does not judge by them.
 const GPU_CASE_NAMES = ['gpu_case_a', 'gpu_case_b', 'gpu_case_c', 'gpu_case_d', 'gpu_case_e', 'gpu_case_f']
 const gpuReadingRecord = (names) => ({ cases: 'whole', reds: names.map((test) => ({ plan: 'gpu', test, plan_path: null })) })
 
@@ -151,7 +151,7 @@ write(
         GPU_CASE_NAMES.map((name) => `gpu\t${name}\tgpu\tgpu observation`).join('\n') +
         '\n',
 )
-write(path.join(gpuRepo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first, pushed_develop_sha: first }))
+write(path.join(gpuRepo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first, pushed_develop_sha: first, gpu: { read: true, reds: [...GPU_CASE_NAMES, 'gpu_gone'] } }))
 const gpuTip = commitAll(gpuRepo, 'reports of promotion 5, which carries the gpu cases')
 
 // Two repositories whose previous promotions read different back ends. Promotion 5 read fvm alone and
@@ -239,10 +239,10 @@ const summary = (name, rows) => {
     fs.mkdirSync(fetched + '/' + name, { recursive: true })
     // \`reading_record\` is the run's own record of what it read: the plan's reds are in
     // \`test_timings\`, and the gpu observation's are rows of this field (\`plan\`, \`test\`,
-    // \`plan_path\`), one per case. The promotion reads the first and not the second.
+    // \`plan_path\`), one per case. The verdict is the first's; the second is listed in the record.
     fs.writeFileSync(
         fetched + '/' + name + '/summary.json',
-        JSON.stringify({ tier: scenario.tier ?? 'fast', build: scenario.build ?? 'release', test_timings: rows, ...(scenario.record ? { reading_record: scenario.record } : {}) }),
+        JSON.stringify({ tier: scenario.tier ?? 'fast', build: scenario.build ?? 'release', test_timings: rows, ...(scenario.record ? { reading_record: scenario.record } : {}), ...(scenario.checks ? { checks: scenario.checks } : {}) }),
     )
 }
 if (!scenario.noSummary) summary(runName, scenario.rows)
@@ -500,7 +500,7 @@ async function judged(s, extra = []) {
         fetch: !words.includes('--no-fetch'),
     }
     createJob(work, id, { kind: 'promotion', tip: at.tip, phase: 'measure', worker: null, children: [], config, paths: { root: work, dir, tree, compileTree: path.join(work, 'tree-debug-info') }, compile: { exit: 0, seconds: 0 } })
-    write(summaryFile, JSON.stringify({ tier: doc.tier ?? 'fast', build: doc.build ?? 'release', test_timings: doc.rows, ...(doc.record ? { reading_record: doc.record } : {}) }))
+    write(summaryFile, JSON.stringify({ tier: doc.tier ?? 'fast', build: doc.build ?? 'release', test_timings: doc.rows, ...(doc.record ? { reading_record: doc.record } : {}), ...(doc.checks ? { checks: doc.checks } : {}) }))
     let publishes = false
     try {
         const answer = await judgeAndRecord({
@@ -917,6 +917,11 @@ const byCard = (job, files) => {
         `${JSON.stringify(job.newReds)} ${JSON.stringify(record.comparison)}`,
     )
     check(
+        'the record names the gpu reds, and says there was no earlier reading to compare them with',
+        record.gpu?.read === true && record.gpu.reds.join() === GPU_CASE_NAMES.join() && record.gpu.new_reds === null,
+        JSON.stringify(record.gpu),
+    )
+    check(
         'the table holds no gpu row: the observation is not written into it',
         !reds.split('\n').some((line) => line.startsWith('gpu\t')) && !/gpu observation/.test(reds),
         reds,
@@ -926,6 +931,14 @@ const byCard = (job, files) => {
 // observation's, judged by its own gate; read here they would make the layer's reading say it lost
 // six reds that were never the layer's. A table written before this rule holds them, and they are
 // skipped: the six are neither known nor vanished, and the seventh case the record names is not news.
+{
+    // A sweep that got no slot is not a sweep that found nothing.
+    const s = scenario({ rows: BASE_ROWS, checks: [{ name: 'gpu-plans', plan: 'gpu', status: 'skipped', excerpt: ['not run (state=noslot)'] }] })
+    const { job } = await judged(s)
+    const files = reportsOf(job)
+    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+    check('a gpu sweep that did not run is recorded as not read, with its reason', record.gpu?.read === false && /noslot/.test(record.gpu.why), JSON.stringify(record.gpu))
+}
 {
     // A gpu red beside a layer red in one reading: the observation's row is skipped and the layer's red
     // is still refused -- skipping one is not a wider door for the other.
@@ -953,6 +966,11 @@ const byCard = (job, files) => {
     const { job } = await judged(s)
     const files = reportsOf(job)
     const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : { comparison: {} }
+    check(
+        'the gpu red the last promotion that read them did not have is named, with the one that is no longer red',
+        record.gpu?.against === 5 && record.gpu.new_reds.join() === 'gpu_case_g' && record.gpu.no_longer_red.join() === 'gpu_gone',
+        JSON.stringify(record.gpu),
+    )
     check(
         'a gpu row of an older table is neither known nor vanished, and its cases are not news',
         job.verdict === 'no new red' &&
