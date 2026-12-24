@@ -15,7 +15,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { tempDir, cleanupTempDirs } from './temp-dir.mjs'
+import { tempDir, cleanupTempDirs, tempRegistryDir } from './temp-dir.mjs'
 import { tempDirExitProbe } from './temp-dir-probe.mjs'
 
 const checks = []
@@ -24,7 +24,36 @@ const check = (name, holds, detail = '') => checks.push({ name, holds: Boolean(h
 // --- 1. the direct contract: a fresh directory, removed by the same module -------------------------
 const direct = tempDir('temp-dir-direct-')
 check('tempDir makes a new directory named by its prefix', fs.existsSync(direct) && path.basename(direct).startsWith('temp-dir-direct-'), direct)
-check('cleanupTempDirs removes the directories it created', cleanupTempDirs() >= 1 && !fs.existsSync(direct), direct)
+
+// --- 1b. the creation record names the creator, time, purpose and PID -------------------------------
+const registryBase = tempDir('temp-dir-registry-')
+const recorded = tempDir('temp-dir-record-', { base: registryBase, creator: 'temp-dir-test', purpose: 'check the creation record' })
+const registryFiles = fs.existsSync(tempRegistryDir(registryBase))
+    ? fs.readdirSync(tempRegistryDir(registryBase)).filter((name) => name.endsWith('.json'))
+    : []
+const records = registryFiles
+    .map((name) => JSON.parse(fs.readFileSync(path.join(tempRegistryDir(registryBase), name), 'utf8')))
+    .filter((one) => one.dir === recorded)
+check(
+    'tempDir records the directory, creator, purpose and PID at creation',
+    records.length === 1 &&
+        records[0].creator === 'temp-dir-test' &&
+        records[0].purpose === 'check the creation record' &&
+        records[0].pid === process.pid &&
+        Number.isFinite(Date.parse(records[0].createdAt)),
+    JSON.stringify(records),
+)
+const recordBeforeCleanup = records.length === 1 ? registryFiles.find((name) => {
+    const one = JSON.parse(fs.readFileSync(path.join(tempRegistryDir(registryBase), name), 'utf8'))
+    return one.dir === recorded
+}) : null
+check('cleanupTempDirs removes the directories it created', cleanupTempDirs() >= 1 && !fs.existsSync(direct) && !fs.existsSync(recorded), direct)
+check(
+    'the creation record is removed with its directory',
+    recordBeforeCleanup !== null && !fs.existsSync(path.join(tempRegistryDir(registryBase), recordBeforeCleanup)),
+    recordBeforeCleanup ?? '',
+)
+fs.rmSync(registryBase, { recursive: true, force: true })
 
 // --- 2. a child that ends normally removes its directory -------------------------------------------
 const normal = tempDirExitProbe({ fail: 0 })
