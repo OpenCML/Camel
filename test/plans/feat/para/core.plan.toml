@@ -218,6 +218,23 @@ assert(out === '[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 22
 timeout_ms = 20000
 
 [[tests]]
+name = "map_result_order.prl_sixteen_threads"
+tier = "slow"
+desc = "The result of map and filter is in element order with sixteen workers, also when the element functions run concurrently and finish out of order: every position of the map's result and every kept position of the filter's result is the one its input element gives."
+kind = "behavior"
+case = "../../../cases/para/core/map_result_order.cml"
+args = ["-t", "16", "${case}", "${run_prl}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
+assert(out === '[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521] | [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]', `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
 name = "keep_keeps_every_round"
 desc = "`each for i in 0 .. n if c do i` keeps, in round order, the result of every round whose condition holds, also when the rounds run concurrently: the kept results of neighbouring rounds must not overwrite each other. Forty repetitions over 3000 rounds, most of them kept; the count and the sum of what was kept are both checked."
 kind = "behavior"
@@ -236,6 +253,17 @@ desc = "The same kept repetition with two workers: the rounds run in parallel ra
 kind = "behavior"
 case = "../../../cases/para/core/keep_keeps_every_round.cml"
 args = ["-t", "2", "${case}", "${run_prl}"]
+expect_exit = 0
+expect_stdout_exact = "keep_keeps_every_round total=80119959000\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "keep_keeps_every_round.sixteen_threads"
+desc = "The same kept repetition with sixteen workers: the rounds run in parallel ranges handed out to sixteen threads, and the kept results are still exactly the rounds whose condition holds, in round order."
+kind = "behavior"
+case = "../../../cases/para/core/keep_keeps_every_round.cml"
+args = ["-t", "16", "${case}", "${run_prl}"]
 expect_exit = 0
 expect_stdout_exact = "keep_keeps_every_round total=80119959000\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
