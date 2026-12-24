@@ -527,6 +527,28 @@ JvpGraph buildJvpGraphInGroup(
     camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
     std::string_view name, camel::runtime::GraphId self, std::ostream &os, bool movingCaptures,
     const camel::core::RuleFamily &family) {
+    // The shapes the forward transform refuses by name before the walk reaches a primitive it has
+    // no rule for: `each arrived`, a `->first` read and a stream (`named_refusals.h`). A stream
+    // still delivered by its own construct, or a loop/EACH whose iteration space is a stream, is
+    // refused at its producer with the pass that removes it named (`opt::fuse` or `std::opt`,
+    // streams note 2.10/R7): the entry does not run the pass, and a loop whose delivered sequence
+    // is read only by terminal readers is not such a construct -- its rounds reach the cut as the
+    // final state, which the lift's loop-value rule reads.
+    if (const auto named = firstNamedRefusal(
+            function,
+            program,
+            &context->factsStore(),
+            StreamQuestion::Derivative);
+        named.has_value()) {
+        return JvpGraph{camel::runtime::ProgramHold{}, nullptr, *named};
+    }
+    FunctionType *signature = jvpSignature(function.funcType());
+    if (signature == nullptr) {
+        os << "REINTERP jvp function=" << name
+           << " skip=" << refusalCauseName(RefusalCause::Signature) << '\n';
+        noteRefusal(RefusalReading("jvp", name, RefusalCause::Signature));
+        return JvpGraph{};
+    }
     const GraphId member = group.reserve(
         "jvp_of_" + std::string(name),
         "jvp_of_" + std::string(name),
@@ -590,41 +612,13 @@ JvpGraph buildJvpGraph(
     if (function == nullptr || program == nullptr) {
         return JvpGraph{};
     }
-    // The shapes the forward transform refuses by name before the walk reaches a primitive it has
-    // no rule for: `each arrived`, a `->first` read and a stream (`named_refusals.h`). A stream
-    // still delivered by its own construct, or a loop/EACH whose iteration space is a stream, is
-    // refused at its producer with the pass that removes it named (`opt::fuse` or `std::opt`,
-    // streams note 2.10/R7): the entry does not run the pass, and a loop whose delivered sequence
-    // is read only by terminal readers is not such a construct -- its rounds reach the cut as the
-    // final state, which the lift's loop-value rule reads.
-    if (const auto named = firstNamedRefusal(
-            *function,
-            program,
-            &context->factsStore(),
-            StreamQuestion::Derivative);
-        named.has_value()) {
-        return JvpGraph{camel::runtime::ProgramHold{}, nullptr, *named};
-    }
-    const std::string_view name = function->name();
-    FunctionType *signature     = jvpSignature(function->funcType());
-    if (signature == nullptr) {
-        os << "REINTERP jvp function=" << name
-           << " skip=" << refusalCauseName(RefusalCause::Signature) << '\n';
-        noteRefusal(RefusalReading("jvp", name, RefusalCause::Signature));
-        return JvpGraph{};
-    }
-    // A function of any number of `float` parameters: every one of them becomes a pair, so the
-    // lifted signature is `(v1, d1, ..., vn, dn) => (value, tangent)`. The tangent of the result is
-    // the sum of the directions the caller seeded -- one run reads one direction, and a caller that
-    // wants `df/dx` and `df/dy` separately runs it twice with (1, 0) and (0, 1).
-
     camel::runtime::GraphDraftGroup group(context, program);
     return buildJvpGraphInGroup(
         context,
         program,
         group,
         *function,
-        name,
+        function->name(),
         function->id(),
         os,
         movingCaptures,
@@ -6334,13 +6328,20 @@ bool liftGraph(
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures) {
-    return buildJvpGraph(
+    if (function == nullptr || function->graph() == nullptr) {
+        return JvpGraph{};
+    }
+    camel::runtime::GraphDraftGroup group(context, function);
+    return buildJvpGraphInGroup(
         context,
-        function != nullptr ? function->program() : nullptr,
-        function != nullptr ? function->graph() : nullptr,
+        group.program(),
+        group,
+        *function->graph(),
+        function->graph()->name(),
+        function->graph()->id(),
         os,
-        family,
-        movingCaptures);
+        movingCaptures,
+        family);
 }
 
 } // namespace camel::transforms

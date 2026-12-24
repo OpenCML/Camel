@@ -74,3 +74,12 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 枝 \ca108cdb55\ run \20261224_162030_58476_stvb\ 与基 e11 run \20261224_172350_57896_jmz9\：各 148 例 108/24/16/1 超时，两侧各 24 红；对称差=基 \prl.nested_depth_three\、枝 \para.handoff/fault_after_caught.prl\。
 - 站点（按含该站点的用例数）：applyRefActions(exec_plan.cpp) 22、giveBackTracedCount(rtdata::Object) 18–19、retainTracedCount(rtdata::Object) 15–16、markSlotHandedOver/handed_over 1–2；均不在 C-579 13 文件内。
 - 最可能来源=refcount 持有者规则改动 \6e1f32a7ab\（12-24 05:17），线索、非定论；C-579 其余判据（changed new=0、7 份 jit 35/0/2、指令数 −0.2949%/−0.0272%、guards/doc-links/traces 0）全达。
+
+## 2026-12-24T17:50+08:00 C-1216-588 落点
+- 快车道落点 `d93d7b679a`（17:50:27，base `88b4dc5f31`；p1 `fb4dda968b Merge lane/C-1216-588-each-joins-t16 into integration`、p2 `704c729eaf` 生成物；`cafac5c0f5e6` in-tip）；no compile、builds 0、5 文件 +1014/−750（4 test 文件 + coverage-table.json 重生成）；guards 全 0；关卡见 15:42 行。
+## 2026-12-24T18:14+08:00 关卡 C-1216-579（ca108cdb55）：1224-24 落点 99c0be4740（18:10:56；C-579 ca108cdb55→合点 b8d89370a2，与 C-566 同批）；compile 25/26、BUILD_EXIT=0/RUN_EXIT=0、build 337.8 s、regen 532.7 s；345 表无此红；347 对 346 表复核。
+
+## 2026-12-24T18:10+08:00 C-1216-579 落点（1224-24）
+- 枝 `lane/C-1216-579-prl-jit-framepool` @ `ca108cdb55` → 合点 `b8d89370a2` → 落点 `99c0be4740`（18:10:56，pin `d93d7b679a`；与 C-566 同批装两枝）。
+- compile 25/26 进构建；BUILD_EXIT=0/RUN_EXIT=0；build 337.8 s；regen 532.7 s；total 1192.2 s；skipped=[]。
+- 卡销：C-1216-579（在 origin）；345/346 表无此红；347 对 346 表复核。

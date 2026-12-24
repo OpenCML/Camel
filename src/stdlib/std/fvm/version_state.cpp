@@ -29,6 +29,11 @@ std::mutex &engineStateFillMutex() {
 
 } // namespace
 
+std::mutex &jitCompileMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 /// The state of `graph`'s version: made on the first ask and kept in the version's own frame record
 /// (`FrameLayout::engineState` and the owner beside it), which `GCGraph` makes with the graph,
 /// frees in `~GCGraph`, and a collection never moves (camel/core/frame_layout.h).

@@ -34,7 +34,7 @@ import {
     verdictOf,
 } from '../../scripts/lib/known-reds.mjs'
 import { formatReadRecord, measuredAtOf } from '../../scripts/lib/read-record.mjs'
-import { mergeReadingKnownCounts } from './run-tests.mjs'
+import { mergeReadingKnownCounts, newRedLines } from './run-tests.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 /** The rows of a red table as plan and case, skipping its `#` lines. */
@@ -427,6 +427,32 @@ check(
 )
 console.log(`consumer: 1 red the entry held -> known ${heldByWindow.known}, new ${heldByWindow.new}, off an entry ${heldByWindow.detached}`)
 delete process.env.CAMEL_READING_MODE
+
+// A narrowed reading names its new reds by the promotion's rule: a red the table lists is not one, a
+// red a standing statement owns is not one, and a statement the baseline has used up answers for nothing.
+{
+    const tables = {
+        HEAD: 'nowhere.plan\tused_up\tC-1\nnowhere.plan\towned\tC-2\n',
+        baseline: 'nowhere.plan\tused_up\tC-1\n',
+    }
+    const reports = path.join(smallTree, 'internal', 'reports')
+    const recordFile = fs.readdirSync(reports).filter((name) => /-promotion-\d+\.record\.json$/.test(name)).sort().at(-1)
+    const doc = JSON.parse(fs.readFileSync(path.join(reports, recordFile), 'utf8'))
+    fs.writeFileSync(path.join(reports, recordFile), JSON.stringify({ ...doc, tip: 'baseline' }))
+    const runGit = ([verb, ...rest]) => {
+        const at = rest.at(-1).split(':')[0]
+        return verb === 'ls-tree' ? '2026-01-01-promotion-reds-cards.tsv\n' : tables[at] ?? null
+    }
+    const lines = newRedLines(
+        [cardRow, ...['used_up.jit', 'owned.jit', 'plain'].map((test) => ({ plan: 'nowhere.plan', test }))].map((row) => ({ tier: 'fast', ...row })),
+        { root: smallTree, runGit, isBackEnd: (name) => name === 'jit' },
+    )
+    check(
+        'a narrowed reading names the reds a promotion would refuse, and a used-up statement does not own one',
+        lines.length === 3 && lines[0] === '[NEW] nowhere.plan plain' && /used_up\.jit \(the statement of C-1 is used up/.test(lines[1]) && /^\[NEW\] 2 new red\(s\).*, 1 more owned/.test(lines[2]),
+        lines.join('\n'),
+    )
+}
 fs.rmSync(fixtureTree, { recursive: true, force: true })
 
 const failed = checks.filter((one) => !one.holds)
