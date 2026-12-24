@@ -202,3 +202,4 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **同类一次过完**：src 里其余 `Function::create` 逐处看去向：交调用者或进槽的不动；只在本函数当中间物用完就丢的同样没人还。先看 `autodiff/rules.cpp:32`/`:48`、`pullback.cpp:1087`/`:5540`、`transforms/vmap.cpp:720`/`:813`、`rewrite/module.cpp:1648`、`std/macro/eval.cpp:838`/`:1007`；结果写进卡（哪几处是、哪几处不是）；是的同卡修（“不造”或归还，不加标记）。
 - **不必等 C-694 计划自检**（站点已证与计划行无关）：三条 graph、27 条点名、`-Changed` 齐了即交。
 - **取+调用组修前 ~1 program、16.5 versions/轮；修后 N 与 4N 再报一次，应持平**；不平说明第二条还有一处。C-700 done 已改写。
+## 2026-12-25T05:02+08:00 关卡 C-1216-548（d29874bfcb）：string-return ownership per C-548; Count 27/27, Release 27/27, ASan 27/27; -Changed 7438/7307/93/38 NEW=0; smoke+rulesets 123/71/0/52; MarkSweep 62/556 PASS; library_gradients 5039 -> C-700; rule 29 no expectation change; root retention removed in one place (exec_plan.cpp)
