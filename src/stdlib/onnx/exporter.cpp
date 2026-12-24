@@ -2905,6 +2905,27 @@ struct SyntheticCollection {
     type::Type *elementType = nullptr;
 };
 
+/// Whether the element a round collects into a slot splits into tensors the model can state, the
+/// same leaves `scanColumns` walks: a value with a leaf that is no tensor (a function, for one)
+/// makes the loop one the export cannot lower through scans.
+bool collectionScansAsTensors(type::Type *element) {
+    if (element == nullptr) {
+        return false;
+    }
+    Value standIn = standingInFor(element);
+    std::vector<Value> leaves;
+    flattenValue(standIn, leaves);
+    if (leaves.empty()) {
+        return false;
+    }
+    for (const Value &leaf : leaves) {
+        if (leaf.ty == nullptr || !tensor::tensorFactsOf(leaf.ty).dtype) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::optional<AppendedArrayState> appendedArrayState(
     const GCGraph &g, const camel::runtime::LoopView &loop,
     const std::vector<gc_node_ref_t> &components, const std::vector<Value> &init, size_t j) {
@@ -3145,8 +3166,18 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     // builder makes no collection slot for it: the export recognises that shape from the graph
     // and gives it a scan slot of its own, after the loop's own collection slots. The scan's
     // output is the state's value after the loop, exactly as for a declared collection.
+    // A loop that collects a value no scan output can carry is refused whichever way a state
+    // overlaps its collection; leave that overlap to `sequenceCarried` below, which names it,
+    // rather than resolving it here and failing later at the collected value.
+    bool everyCollectionScans = true;
+    for (size_t c = 0; c < scans; ++c) {
+        if (!collectionScansAsTensors(loop.collectionElemType(c))) {
+            everyCollectionScans = false;
+            break;
+        }
+    }
     std::vector<SyntheticCollection> synthetic;
-    if (!components.empty()) {
+    if (!components.empty() && everyCollectionScans) {
         for (size_t j = 0; j < states; ++j) {
             if (fromScan[j].has_value()) {
                 continue;
