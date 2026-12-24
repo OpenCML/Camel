@@ -1,0 +1,31 @@
+// Where a call's result comes from and what it allocates are facts of the callee's graph, not of
+// the function type: a written `pure` function returns the handle it was handed, and a call of it
+// is read as the same handle even though its type says only `pure`. Two calls of `same` therefore
+// reach one handle and keep their order. A call of `make` allocates the handle its body makes, and
+// that allocation reaches the caller's call node with the summary.
+import state
+
+func same(r: int&) => int& pure {
+    return r
+}
+
+func make() => int& {
+    return state::ref(0)
+}
+
+func probe(r: int&) sync {
+    state::set(same(r), state::get(same(r)) + 1)
+}
+
+func caller() sync {
+    let r = make()
+    println(state::get(r))
+    println(state::get(r))
+}
+
+func main() sync {
+    let r = state::ref(0)
+    probe(r)
+    caller()
+    println(state::get(r))
+}

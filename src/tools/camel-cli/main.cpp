@@ -1443,8 +1443,9 @@ int main(int argc, char *argv[]) {
     const std::size_t commandStackBytes =
         debugCommandStackBytes(requestedMaxRecursionDepth(remaining));
 #endif
-    Run::noCache  = cacheOptions.noCache;
-    Run::cacheDir = cacheOptions.cacheDir;
+    Run::noCache       = cacheOptions.noCache;
+    Run::cacheDir      = cacheOptions.cacheDir;
+    Run::cacheRootOnly = cacheOptions.rootOnly;
     std::vector<char *> args;
     for (size_t i = 0; i < remaining.size(); ++i) {
         std::string &arg = remaining[i];

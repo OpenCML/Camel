@@ -185,15 +185,6 @@ bool encodeResourceBytes(
     for (const auto cls : resources.anyOf) {
         appendByte(out, static_cast<std::uint8_t>(cls));
     }
-    appendByte(out, static_cast<std::uint8_t>(resources.result.kind));
-    appendByte(out, resources.result.operand);
-    appendByte(out, resources.allocates ? 1 : 0);
-    if (resources.allocates) {
-        appendByte(out, static_cast<std::uint8_t>(resources.allocates->cls));
-        if (!appendText(out, resources.allocates->name, detail)) {
-            return false;
-        }
-    }
     appendByte(out, resources.external ? 1 : 0);
     appendByte(out, resources.spelling ? 1 : 0);
     appendByte(out, resources.onlySet ? 1 : 0);
@@ -216,7 +207,6 @@ bool decodeResourceBytes(
     std::string_view bytes, ResourceSignature &resources, std::string &detail) {
     using AccessMode    = camel::core::sem::AccessMode;
     using ResourceClass = camel::core::sem::ResourceClass;
-    using ResultAlias   = camel::core::sem::ResultAlias;
     resources           = ResourceSignature{};
     std::string_view in = bytes;
     std::uint8_t mode   = 0;
@@ -287,31 +277,6 @@ bool decodeResourceBytes(
             return false;
         }
         resources.anyOf.push_back(static_cast<ResourceClass>(cls));
-    }
-    std::uint8_t kind    = 0;
-    std::uint8_t operand = 0;
-    if (!takeByte(in, kind) || !takeByte(in, operand) ||
-        kind > static_cast<std::uint8_t>(ResultAlias::Kind::Unknown)) {
-        detail = "a result alias is not one this encoding writes";
-        return false;
-    }
-    resources.result.kind    = static_cast<ResultAlias::Kind>(kind);
-    resources.result.operand = operand;
-    std::uint8_t allocates   = 0;
-    if (!takeByte(in, allocates) || allocates > 1) {
-        detail = "the allocation flag is not one this encoding writes";
-        return false;
-    }
-    if (allocates != 0) {
-        std::uint8_t cls = 0;
-        camel::core::sem::Resource resource;
-        if (!takeByte(in, cls) || !takeText(in, resource.name, detail) ||
-            cls > static_cast<std::uint8_t>(ResourceClass::Handle)) {
-            detail = "an allocated resource is not one this encoding writes";
-            return false;
-        }
-        resource.cls        = static_cast<ResourceClass>(cls);
-        resources.allocates = std::move(resource);
     }
     std::uint8_t external = 0;
     std::uint8_t spelling = 0;

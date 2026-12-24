@@ -71,8 +71,10 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// so a body names an operator by the URI it was declared under rather than by a process-local
 /// id. The loader of a body reads a block's operator nodes through those indices whatever the table
 /// holds: an empty table names no operator, so a block that names an operator node is refused. No
-/// body carries a top-level segment yet.
-inline constexpr std::uint32_t kBodyVersion = 8;
+/// body carries a top-level segment yet. Version 9 removes the result alias and the allocated
+/// resource from a function or stream type's stable resources, since both are facts of the graph
+/// and not of the type.
+inline constexpr std::uint32_t kBodyVersion = 9;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///

@@ -70,12 +70,11 @@ using sem::ResourceClass;
 using sem::ResourceSignature;
 
 // The bottom of a measurement: a body recorded as reaching nothing. Every body starts here, and no
-// body is ever below it. What a call answers about its result stays the conservative one: the walk
-// says which resources a body reaches, not what its result aliases.
+// body is ever below it. The walk says which resources a body reaches; where its result comes
+// from and what it allocates are facts the graph summary carries, not the type.
 ResourceSignature emptyReach() {
     ResourceSignature reach;
-    reach.mode   = ResourceSignature::Mode::Concrete;
-    reach.result = sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown};
+    reach.mode = ResourceSignature::Mode::Concrete;
     return reach;
 }
 
@@ -156,10 +155,6 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
     }
     united.captures.insert(united.captures.end(), b.captures.begin(), b.captures.end());
     united.anyOf.insert(united.anyOf.end(), b.anyOf.begin(), b.anyOf.end());
-    united.result = b.result;
-    if (!united.allocates && b.allocates.has_value()) {
-        united.allocates = b.allocates;
-    }
     united.external = united.external || b.external;
     // The capability is united the way `external` is: a reading of the body that reaches the
     // spelling makes the whole body reach it, whichever round found it (design principles 9.5).
@@ -437,9 +432,6 @@ void Builder::EffectAnalysis::addFunctionArgumentReach(
     for (sem::ResourceClass cls : sig.anyOf) {
         walk.reach.anyOf.push_back(cls);
     }
-    if (sig.allocates) {
-        walk.reach.allocates = sig.allocates;
-    }
     walk.reach.external = walk.reach.external || sig.external;
     walk.reach.spelling = walk.reach.spelling || sig.spelling;
 }
@@ -663,9 +655,6 @@ bool Builder::EffectAnalysis::readCalleeSignature(
         walk.unknown.push_back(
             {.node = id, .what = "a call that reaches resources it cannot name"});
     }
-    if (sig.allocates) {
-        walk.reach.allocates = sig.allocates;
-    }
     walk.reach.external = walk.reach.external || sig.external;
     // A call reads the spelling exactly when the callee may: the capability is the signature's, and
     // a caller that does not write it is refused (design principles 9.5).
@@ -806,9 +795,6 @@ void Builder::EffectAnalysis::mergeKnownClosureReach(
     for (sem::ResourceClass cls : measured.anyOf) {
         walk.reach.anyOf.push_back(cls);
     }
-    if (measured.allocates) {
-        walk.reach.allocates = measured.allocates;
-    }
     walk.reach.external = walk.reach.external || measured.external;
     walk.reach.spelling = walk.reach.spelling || measured.spelling;
 }
@@ -842,9 +828,11 @@ void Builder::EffectAnalysis::readUnknownValue(BodyReach &walk) {
 std::optional<sem::ResultAlias> Builder::EffectAnalysis::resultAliasOf(
     DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, draft_node_ref_t id) {
     // How a node's result relates to its operands, read from what the node names: an operator's
-    // declaration, a callee's signature (the clause it wrote, or what its body was measured to
-    // reach), or the signature of the function value a call goes through. `nullopt` for a node
-    // that runs nothing -- a port, a gate, a constant -- whose value is simply its own.
+    // declaration. A function type's signature says which resources a call promises to touch, not
+    // where the result comes from or what it allocates; those are facts of the callee's graph
+    // summary, which this walk does not read. A call through a value has no graph in hand: its
+    // result is unknown and it may allocate. `nullopt` for a node that runs nothing -- a port, a
+    // gate, a constant -- whose value is simply its own.
     const auto &draft = transaction.graph();
     const auto kind   = nodeKindOf(draft.ref(id));
     if (kind == runtime::GCNodeKind::Oper) {
@@ -868,22 +856,14 @@ std::optional<sem::ResultAlias> Builder::EffectAnalysis::resultAliasOf(
         if (callee == nullptr || callee->funcType() == nullptr) {
             return std::nullopt;
         }
-        if (inferredSignatures_.contains(callee.get())) {
-            const auto inferred = inferredResources_.find(callee.get());
-            if (inferred != inferredResources_.end()) {
-                return inferred->second.result;
-            }
-        }
-        const ResourceSignature &sig = callee->funcType()->resources();
-        if (sig.mode != ResourceSignature::Mode::Concrete) {
-            return sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown};
-        }
-        return sig.result;
+        // A function type no longer carries where its result comes from or what it allocates:
+        // those facts belong to the callee's graph summary, which this walk does not measure.
+        // Keep the unknown reading; an allocation may be one.
+        return sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown};
     }
     if (kind == runtime::GCNodeKind::Call) {
-        // The result a call through a value names, read off the same value the builder's one
-        // operand lookup finds (`functionValueAt`), so this answer and the clause answer come from
-        // one place.
+        // A call through a value has no graph in hand, so it has no result fact to read: the
+        // result is unknown and it may allocate.
         const auto at = functionValueAt(
             transaction,
             id,
@@ -891,10 +871,7 @@ std::optional<sem::ResultAlias> Builder::EffectAnalysis::resultAliasOf(
         if (!at.has_value()) {
             return std::nullopt;
         }
-        if (!at->site.clause.has_value()) {
-            return sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown};
-        }
-        return at->site.clause->result;
+        return sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown};
     }
     return std::nullopt;
 }
@@ -1581,9 +1558,6 @@ bool Builder::EffectAnalysis::reachOfIterable(
         for (sem::ResourceClass cls : sig.anyOf) {
             walk.reach.anyOf.push_back(cls);
         }
-        if (sig.allocates) {
-            walk.reach.allocates = sig.allocates;
-        }
         walk.reach.external = walk.reach.external || sig.external;
         walk.reach.spelling = walk.reach.spelling || sig.spelling;
     });
@@ -1626,10 +1600,6 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
     const auto &draft                            = transaction.graph();
     BodyReach walk;
     walk.reach.mode = ResourceSignature::Mode::Concrete;
-    // The result part is the conservative answer, not the default a `Fresh` result would claim: the
-    // runtime reads this on the type once the measurement is published there, and a body that
-    // returns the caller's cell is not a body whose result nothing else refers to.
-    walk.reach.result = sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown};
     numberBodyPorts(walk, graph, transaction, *type);
     // One node's own reach, asked for by the report of a violation or by the ordering of the
     // effects on one resource, is one node's walk: nothing else of the body is looked at.
@@ -1869,8 +1839,7 @@ void Builder::EffectAnalysis::resolveOpenReturnStream(const compile_graph_ptr_t 
     const sem::ResourceSignature &declared = open->resources();
     if (declared.mode != sem::ResourceSignature::Mode::Generic || !declared.params.empty() ||
         !declared.captures.empty() || !declared.ambient.empty() || !declared.anyOf.empty() ||
-        declared.allocates.has_value() || declared.external || declared.spelling ||
-        containsTypeVar(open->elemType())) {
+        declared.external || declared.spelling || containsTypeVar(open->elemType())) {
         return;
     }
     const auto &view                      = graph->view();
@@ -1920,8 +1889,7 @@ void Builder::EffectAnalysis::resolveOpenReturnStream(const compile_graph_ptr_t 
             const bool throughOpenCallee = measuredThroughOpenCallee_;
             measuredThroughOpenCallee_   = outer;
             if (throughOpenCallee || !measured.has_value() || !measured->params.empty() ||
-                !measured->captures.empty() || !measured->anyOf.empty() ||
-                measured->allocates.has_value()) {
+                !measured->captures.empty() || !measured->anyOf.empty()) {
                 return std::nullopt;
             }
             sem::ResourceSignature resources;
@@ -2524,13 +2492,13 @@ bool Builder::EffectAnalysis::writesOutsideAtLoad(DraftGraphBuilder *graph, node
     // move into a function. So the answer for an operator is the kernel's own "is this a write a
     // region owes" (`sem::writesForTheRegion`, resource_semantics.h): a write of a resource that
     // reaches outside the program or of a `Handle`, and neither a read nor the allocation of a
-    // fresh resource -- `signatureOf` keeps `allocates` beside the accesses rather than in them
-    // (resource_semantics.cpp, `signatureOf`), so `state::ref` passes as the shape of the rule and
-    // not as an exception to it. A call asks the same write question of the signature it runs: a
-    // callee that only reads an ambient resource -- a pass reading the graph it is told about, for
-    // one -- is a value the top level may build, although the wider effect question
-    // (`isEffectNode`) answers that it has an effect. The effect orders the call; a write is what
-    // the top level cannot run at load. A loop or a branch keeps the wider answer.
+    // fresh resource -- allocation is a graph fact beside the accesses, not an access in the
+    // signature (resource_semantics.h, `ResourceSignature`), so `state::ref` passes as the shape
+    // of the rule and not as an exception to it. A call asks the same write question of the
+    // signature it runs: a callee that only reads an ambient resource -- a pass reading the graph
+    // it is told about, for one -- is a value the top level may build, although the wider effect
+    // question (`isEffectNode`) answers that it has an effect. The effect orders the call; a write
+    // is what the top level cannot run at load. A loop or a branch keeps the wider answer.
     const runtime::GCNodeKind kind = nodeKindOf(node);
     if (kind == runtime::GCNodeKind::Func) {
         const compile_graph_ptr_t callee = graph->funcTarget(node);

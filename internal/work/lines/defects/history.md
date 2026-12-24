@@ -101,3 +101,5 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 ## 2026-12-24T16:37+08:00 关卡 C-1216-576（0a0b718738）：收成一处：walkmachinery.cpp:995-1021 唯一 sumOfCotangents，loop.cpp:403-416 与 memberJoinOf 调同一对 split/add；两例与数值差分绿；changed 45 红 44 在 343 表 + 1 基漂移 node_kinds（→C-1216-590）、本枝 new=0；guards/traces 0；无 .cml/AST
 
 ## 2026-12-24T16:59+08:00 关卡 C-1216-541（26a801a2d8）：修 53bd41d839（inlineRestCall 保留体建出的链尾）+ 26a801a2d8（coverage-table 重生成）；最小复现 5 跑（nvm/fvm/jit/prl/默认）rc=0 stdout 0/1、无 fork；相邻 sync/泛型/rest 216 例全 PASS；点名 run 20261224_164813_37176_22qi 8 目标 3311 例：5195/3286/18/1891，18 红对 345 表 18/18 在表 new=0；guards 0、AST 0、traces 0
+
+## 2026-12-24T17:11+08:00 关卡 C-1216-573（2231553674）：候选并一集 af4fbe03f4（prelude 注释+para.cml Range unordered_foreach）；收尾 2231553674（range_methods_module/in_module 用例+plan 条目+回改两处绕过）；点名 run 20261224_170710_47524_dyyv 16 计划 427/315/0/112，243 例重放 fail 0 → 345 表 new=0；guards 0、AST 0、traces 0

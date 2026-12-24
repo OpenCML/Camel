@@ -477,8 +477,9 @@ describeResources(const camel::core::sem::ResourceSignature &signature, const Fu
     return camel::core::sem::toString(signature, text);
 }
 
-/// The spec a published signature was made from: the record an operator's own declaration states,
-/// read back from the `uses` clause the signature carries. `signatureOf` is the direction a spec
+/// The spec a published signature's accesses were made from: read back from the `uses` clause the
+/// signature carries. Result origin and allocation stay with the operator's record; the signature
+/// publishes only the accesses and the capability flags. `signatureOf` is the direction a spec
 /// takes to a type; this is the one reader that has the type and needs the record -- the general
 /// pass call entry, which has no clause of its own and takes the pass's (design principles 9.1,
 /// 9.3: a pass is a value through its operator, and the declaration is what that value carries).
@@ -486,8 +487,6 @@ camel::core::sem::ResourceSpec resourcesOfSignature(
     const camel::core::sem::ResourceSignature &signature, const std::string &module,
     size_t withCount) {
     camel::core::sem::ResourceSpec spec;
-    spec.result         = signature.result;
-    spec.allocates      = signature.allocates;
     spec.externalEffect = signature.external;
     spec.spelling       = signature.spelling;
     // A clause writes a resource of its own module bare (`uses driver`), and the record names it

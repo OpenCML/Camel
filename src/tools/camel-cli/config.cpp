@@ -386,11 +386,12 @@ bool timeitEnabled              = false;
 string dumpAfterEachPassDir     = "";
 vector<string> entryArgs        = {};
 
-bool profile      = false;
-bool noCache      = false;
-string cacheDir   = ""; // --cache-dir <path>; "" = __cmc__ beside each source
-bool semanticOnly = false;
-int maxThreads    = -1; // -1 means use the maximum number of threads
+bool profile       = false;
+bool noCache       = false;
+string cacheDir    = "";    // --cache-dir <path>; "" = __cmc__ beside each source
+bool cacheRootOnly = false; // --cache-root-only: read only the cache root, never beside a source
+bool semanticOnly  = false;
+int maxThreads     = -1; // -1 means use the maximum number of threads
 
 string maxRecursionDepthOpt = ""; // raw --max-recursion-depth
 string maxMacroDepthOpt     = ""; // raw --max-macro-depth
@@ -841,7 +842,9 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "is written",
          option("--no-cache").set(noCache) % "do not use cache",
          (option("--cache-dir") & value("path", cacheDir)) %
-             "where the module cache writes (default: __cmc__ beside each source)",
+             "where the module cache writes and looks first (default: __cmc__ beside each source)",
+         option("--cache-root-only").set(cacheRootOnly) %
+             "read and write the cache only under --cache-dir (needs --cache-dir)",
          (option("-I", "--include") & values("include dir", includeDirs)) % "add include directory",
          (option("-L", "--stdlib") & value("stdlib path", stdLibPath)) % "add stdlib path",
          diagOps,
