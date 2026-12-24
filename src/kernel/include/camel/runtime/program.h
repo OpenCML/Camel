@@ -179,8 +179,22 @@ class Program final : public camel::core::rtdata::Object {
         return tableForGraph(dynamic_cast<const GCGraph *>(&graph));
     }
     /// The table of the program's root graph. A value made for the root and a generated graph
-    /// whose caller is the root function take this table; the holder carries it from there.
-    const EnvTable *rootTable() const { return tableForGraph(root_); }
+    /// whose caller is the root function take this table; the holder carries it from there. A
+    /// module root is no entry of its own table, so its declarations name the table it resolves
+    /// on: they are entries of the module's table, and the root is their caller.
+    const EnvTable *rootTable() const {
+        if (const EnvTable *table = tableForGraph(root_)) {
+            return table;
+        }
+        if (root_ != nullptr) {
+            for (GCGraph *declared : subGraphs(*root_)) {
+                if (const EnvTable *table = tableForGraph(declared)) {
+                    return table;
+                }
+            }
+        }
+        return nullptr;
+    }
     /// The graph a by-name callee names: looked up in the environment table the caller holds by
     /// the encoded key the reference stores. A miss answers nullptr; it is never guessed from a
     /// name. The table comes from the holder function value; a caller without one -- a generated

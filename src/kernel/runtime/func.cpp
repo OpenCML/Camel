@@ -217,8 +217,15 @@ Function *Function::createImpl(
     target.graph.graph   = graph;
     // The value holds its table from the moment it is made; a caller that has the table passes
     // it, and a factory called before the load attached the tables takes the module table once
-    // from the program version's graph index and keeps it.
-    target.graph.envTable = envTable != nullptr ? envTable : program->tableForGraph(graph);
+    // from the program version's graph index and keeps it. A root graph is no table entry of its
+    // own: a value made for it takes the root table, the side of the program the root's names
+    // resolve on, instead of being made without a table.
+    const camel::runtime::EnvTable *table =
+        envTable != nullptr ? envTable : program->tableForGraph(graph);
+    if (table == nullptr) {
+        table = program->rootTable();
+    }
+    target.graph.envTable = table;
     return camel::rt::makeSizedAt<Function>(
         site,
         sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(tt->size()),
