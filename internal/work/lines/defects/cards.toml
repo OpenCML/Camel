@@ -22,3 +22,13 @@ done = "C-509 目标与 346 新红转绿；真捕获 float 的闭包流进 use �
 id = "C-1216-648"
 do = "Debug stdlib 编译断言失败（42784 起；e670 绿）：gct/node.h(845) Node::check(NodeKind) kind_==expected，栈 walkConditionOf←walkLink←checkPreludeDeclarations；47 stdlib 不编译。找引入提交并修；验收 Debug 全 stdlib 过、counts 可跑。"
 done = "根因+修；Debug 全 stdlib 编译过；27 counts 可跑；点名读数；guards/AST/traces；规则 30。"
+
+[[card]]
+id = "C-1216-652"
+do = "C-617 续：defunctionalize 的 mentionsFamily 与 mentions 近同段、深度>8 返“不含”、都不看结构体/枚举里的函数字段 → 签名改一半。合成一个函数，用类型替换同套遍历答“替换后变不变”，去深度上限；加用例：结构体字段带函数类型的参数。"
+done = "合一处、去深度上限；新用例绿；-Changed new=0；guards/AST/traces；规则 30。"
+
+[[card]]
+id = "C-1216-653"
+do = "C-526 续：Windows 小栈留 2 MiB 可用、1 MiB 栈只留 128 KiB 底，理由“宿主主线程不会被递归顶到底”无依据（Python 主线程跑无限递归 Camel 函数能顶到）。Windows 补用例：1 MiB 与 8 MiB 各一，要得到递归过深报错而非进程崩；崩了把底加到够异常逐层展开。"
+done = "两条 Windows 用例；递归过深报错非崩；崩则底加够；-Changed new=0；guards/AST/traces。"

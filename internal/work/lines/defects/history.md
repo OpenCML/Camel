@@ -287,3 +287,9 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 
 - C-590 落 `368d984725`（23:21:44；1 file test/plan +7/−2；第二父 c5a1f505af）关单。**教训**：fast-lane watcher 候选只认 origin 上 `fsh-dev` 或带 `Fast-Lane: yes` trailer 的枝；本地 lane 枝（如 C-590）它落不了，走 seat-1 手动 merge-batch。watcher 23:07:58 那趟 25 行无 590 行即因此。
 - **C-648 开**：Debug 构建 stdlib 编译断言回归（integration 42784 起；`gct/node.h(845) Node::check(NodeKind) kind_==expected`，栈 walkConditionOf←walkLink←checkPreludeDeclarations；47 stdlib 不编译）——moved-witness/reds-448 在 50535 Debug 上发现；100bdf(e670) 全绿。moved-witness 定位：`895a389ec8`（C-482 operator selection cut，合 177ab）是 42784 祖先、不是 100bdf 祖先 → 疑 482 Debug-only 回归。派 p6-audit。
+
+### 2026-12-24T23:40 D-1224-162：C-617 续卡 C-652、C-526 续卡 C-653 开
+
+- C-652（defects）：defunctionalize `mentionsFamily` 与 `mentions` 近同段、深度>8 返“不含”、都不看结构体/枚举里的函数字段 → 合一个函数、用类型替换同套遍历答“替换后变不变”、去深度上限；用例：结构体字段带函数类型的参数。派 rule-engine-b（C-557 后）。
+- C-653（defects）：C-526 续——Windows 小栈 2 MiB 可用/1 MiB 栈 128 KiB 底理由无依据（Python 主线程无限递归能顶到）；补 1 MiB、8 MiB 两条用例，要“递归过深”报错非崩；崩则把底加到够异常展开。派 reds-448（C-548 后）。
+- C-617、C-526 卡待续卡落点后关。
