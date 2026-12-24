@@ -13,6 +13,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/extent.h"
+#include "camel/core/type/native.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
 
@@ -378,6 +379,10 @@ enum class Tag : std::uint8_t {
     /// A named reference type: its qualified name, its content (if stated) and its owner (if
     /// derived). Anonymous `T&` keeps `Ref`, so its description is unchanged.
     RefNamed = 34,
+    /// A type a C++ module registered by its module and name (`registerNativeType`): its
+    /// declaration is outside a module, so the pair is the only identity it has. A reader resolves
+    /// the pair in its own process and gets the type that module registered.
+    Native = 35,
 };
 
 std::optional<Tag> primitiveTag(TypeCode code) {
@@ -678,6 +683,20 @@ bool decodeResourceBlob(std::string_view &in, ResourceSignature &resources, std:
     return decodeResourceBytes(bytes, resources, detail);
 }
 
+// A type a C++ module registered is named by its module and name: its declaration says nothing
+// about a module (an enum prototype, a handle class, a module's own type), so the registration is
+// the one identity a reader can resolve. Answers false, with `out` unchanged, when the type is not
+// one a module registered.
+bool encodeNativeType(const Type *type, std::string &out, std::string &detail) {
+    std::string module;
+    std::string name;
+    if (!findNativeTypeName(type, module, name)) {
+        return false;
+    }
+    appendByte(out, static_cast<std::uint8_t>(Tag::Native));
+    return appendText(out, module, detail) && appendText(out, name, detail);
+}
+
 bool encodeType(const Type *type, std::string &out, std::string &detail, int depth) {
     if (depth > kMaxTypeDepth) {
         detail = "a type nests deeper than a stable type description may carry";
@@ -854,6 +873,9 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
         if (structType->named()) {
             const StructDecl *decl = structType->decl();
             if (decl == nullptr || decl->module() == nullptr) {
+                if (encodeNativeType(type, out, detail)) {
+                    return true;
+                }
                 detail = "a named struct has no declaration in a module";
                 return false;
             }
@@ -890,6 +912,9 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
     if (const auto *enumType = asEnumType(type)) {
         const EnumDecl *decl = enumType->decl();
         if (decl == nullptr || decl->module() == nullptr) {
+            if (encodeNativeType(type, out, detail)) {
+                return true;
+            }
             detail = "an enum has no declaration in a module";
             return false;
         }
@@ -952,20 +977,23 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
     if (isOtherType(type->code())) {
         const auto *other          = static_cast<const OtherType *>(type);
         const std::string typeName = other->typeName();
-        appendByte(out, static_cast<std::uint8_t>(Tag::Other));
-        if (!appendText(out, typeName, detail)) {
-            return false;
-        }
-        std::string payload;
         StableOtherTypeHooks hooks;
-        if (!findHooks(typeName, hooks) || !hooks.encode) {
-            detail = std::format("the type '{}' has no stable description registered", typeName);
-            return false;
+        if (findHooks(typeName, hooks) && hooks.encode) {
+            appendByte(out, static_cast<std::uint8_t>(Tag::Other));
+            if (!appendText(out, typeName, detail)) {
+                return false;
+            }
+            std::string payload;
+            if (!hooks.encode(*other, payload, detail)) {
+                return false;
+            }
+            return appendText(out, payload, detail);
         }
-        if (!hooks.encode(*other, payload, detail)) {
-            return false;
+        if (encodeNativeType(type, out, detail)) {
+            return true;
         }
-        return appendText(out, payload, detail);
+        detail = std::format("the type '{}' has no stable description registered", typeName);
+        return false;
     }
     detail = std::format(
         "the type '{}' (code {}) is not part of the stable description",
@@ -1432,6 +1460,22 @@ bool decodeType(
         if (!payloadIn.empty()) {
             detail =
                 std::format("the description of '{}' has bytes after its last field", typeName);
+            return false;
+        }
+        return true;
+    }
+    case Tag::Native: {
+        std::string module;
+        std::string name;
+        if (!takeText(in, module, detail) || !takeText(in, name, detail)) {
+            return false;
+        }
+        type = findNativeType(module, name);
+        if (type == nullptr) {
+            detail = std::format(
+                "the native type '{}::{}' is not registered in this program",
+                module,
+                name);
             return false;
         }
         return true;

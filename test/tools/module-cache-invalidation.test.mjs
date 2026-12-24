@@ -33,6 +33,10 @@
  * the library's value itself; the other has it call a library function that reads the value, so
  * the cached caller hands the value to that callee as a With argument.
  *
+ * One last check is not an invalidation row: a unit that declares no function graph (a module of a
+ * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
+ * record says it holds none, and a warm run reads it back and builds the value from its declaration.
+ *
  * Run with `node test/tools/module-cache-invalidation.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
  * built the tree has measured nothing and a check that answers nothing must not read as a pass.
@@ -534,6 +538,36 @@ for (const row of ROWS) {
             again.stdout === row.after &&
             row.units.every((unit) => fateOf(again.stderr, unit) === 'cache.hit'),
         `exit ${again.status}, stdout ${JSON.stringify(again.stdout)}, rows ${describe(cacheRows(again.stderr))}`
+    )
+}
+
+// A unit that declares no function graph -- a module of declarations only, here a type alias and a
+// top-level value -- is an ordinary unit: its body carries no graph and the hit builds nothing of it,
+// but its declarations are what the cache holds and the next run reads it back. The record says the
+// unit holds no function graph, and the value it exports is built from the declaration on the hit.
+{
+    const dir = path.join(work, 'declarations_only')
+    writeFiles(dir, {
+        lib: 'export type Mark = int\n\nexport let base: int = 7\n',
+        main: 'import { base } from lib\n\nfunc main() sync {\n    println(base + 1)\n}\n',
+    })
+    const cold = runIn(dir, ['--time-phases'])
+    const coldRecord = fs.existsSync(cacheFileOf(dir, 'lib'))
+        ? recordOf(cacheText(dir, 'lib')).record
+        : null
+    check(
+        '没有函数图的单位（只有声明）也写缓存：容器写出，记录说它没有函数图',
+        cold.status === 0 &&
+            cold.stdout === '8\n' &&
+            coldRecord !== null &&
+            coldRecord['function-graphs'] === '0',
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, record ${JSON.stringify(coldRecord)}, rows ${describe(cacheRows(cold.stderr))}`
+    )
+    const warm = runIn(dir, ['--time-phases'])
+    check(
+        '没有函数图的单位：热运行命中，输出不变',
+        warm.status === 0 && warm.stdout === '8\n' && fateOf(warm.stderr, 'lib') === 'cache.hit',
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(cacheRows(warm.stderr))}`
     )
 }
 

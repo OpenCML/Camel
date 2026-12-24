@@ -638,7 +638,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
     }
     const std::uint32_t first = declared.empty() ? 0 : graphNumber(declared.front());
-    bool contiguous           = !declared.empty();
+    // A unit that declares no function graph (a module of native declarations only, or a module
+    // with no declarations at all) has no graphs to be in a stretch: the empty list is its own
+    // shape, and its body carries no function graph either.
+    bool contiguous = true;
     for (std::size_t i = 0; i < declared.size(); ++i) {
         contiguous = contiguous && graphNumber(declared[i]) == first + i;
     }
@@ -688,14 +691,12 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             why = "the container carries no record and body";
         } else if (reading.body.unit != unit.module->name()) {
             why = "the body names unit '" + reading.body.unit + "'";
-        } else if (reading.body.segmentCount != 1) {
+        } else if (reading.body.segmentCount != (reading.body.graphs.empty() ? 0u : 1u)) {
             why = "the body holds " + std::to_string(reading.body.segmentCount) +
                   " top-level segment(s), and this slice carries only function graphs";
         } else if (reading.body.graphs.size() != declared.size()) {
             why = "the body holds " + std::to_string(reading.body.graphs.size()) +
                   " graph(s) and the unit declares " + std::to_string(declared.size());
-        } else if (declared.empty()) {
-            why = "the unit declares no function graph";
         } else if (!reading.record.warnings.empty()) {
             why = "the cached unit recorded warnings this slice does not replay";
         } else if (
@@ -741,13 +742,17 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                                                                  ? program_->rootGraph_->graphId()
                                                                  : camel::runtime::kInvalidGraphId;
                     std::string preflightWhy;
+                    // A body with no graph has nothing to try into the program: it is the body a
+                    // unit of declarations only records, and the unit's graphs are its declarations
+                    // themselves.
                     const bool trialAccepted =
-                        camel::runtime::isValid(unitRoot) && trialLoadCachedBody(
-                                                                 reading.body,
-                                                                 declared.front(),
-                                                                 unitRoot,
-                                                                 bodyCaptures,
-                                                                 preflightWhy);
+                        reading.body.graphs.empty() ||
+                        (camel::runtime::isValid(unitRoot) && trialLoadCachedBody(
+                                                                  reading.body,
+                                                                  declared.front(),
+                                                                  unitRoot,
+                                                                  bodyCaptures,
+                                                                  preflightWhy));
                     if (!trialAccepted) {
                         if (preflightWhy.empty()) {
                             preflightWhy = "the program has no root graph for the cached body";
@@ -960,7 +965,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
     }
     const std::uint32_t first = declared.empty() ? 0 : graphNumber(declared.front());
-    bool contiguous           = !declared.empty();
+    bool contiguous           = true;
     for (std::size_t i = 0; i < declared.size(); ++i) {
         contiguous = contiguous && graphNumber(declared[i]) == first + i;
     }
@@ -976,7 +981,27 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
                                      ? "an imported unit's interface is not known yet"
                                      : info.declaredDetail;
         } else if (!info.graphShape) {
-            info.effectsDetail = "its graphs are not its declared function graphs in one stretch";
+            const auto listOf = [](const auto &ids) -> std::string {
+                std::string text;
+                for (const auto id : ids) {
+                    if (!text.empty()) {
+                        text += ", ";
+                    }
+                    text += std::to_string(graphNumber(id));
+                }
+                return "[" + text + "]";
+            };
+            std::vector<camel::runtime::GraphId> ownedIds;
+            ownedIds.reserve(owned.size());
+            for (const DraftGraphBuilder *graph : owned) {
+                if (graph != nullptr) {
+                    ownedIds.push_back(graph->graphId());
+                }
+            }
+            info.effectsDetail = "its graphs are not its declared function graphs in one stretch "
+                                 "(it owns " +
+                                 listOf(ownedIds) + ", its declarations name " + listOf(declared) +
+                                 ")";
         } else {
             info.effectsDetail =
                 "it does not declare an exit type for each of its declared function graphs";
@@ -1174,9 +1199,16 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
             auto &info                                          = found->second;
             const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
             if (declared.empty()) {
-                failLoad(
-                    unit->module->name(),
-                    "a cached unit has no declared function graph: " + unit->module->name());
+                // A unit that declares no function graph has no body to load: its declarations are
+                // the whole of what it holds, and the body a hit takes carries no graph.
+                if (!info.body.graphs.empty()) {
+                    failLoad(
+                        unit->module->name(),
+                        "a cached unit has no declared function graph: " + unit->module->name());
+                }
+                info.loaded = true;
+                fillUnitManifest(*unit);
+                continue;
             }
             const std::uint32_t first = graphNumber(declared.front());
             for (std::size_t i = 0; i < declared.size(); ++i) {
@@ -1393,12 +1425,26 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             continue;
         }
         if (!camel::core::ruleHeads(unit->module->name()).empty()) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: the unit declares rules, whose indexing a cache hit "
+                "does not replay.",
+                unit->module->name());
             continue;
         }
         if (unit->diags != nullptr && !unit->diags->warnings().empty()) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: the unit compiled with warnings, and a cache hit does "
+                "not replay them.",
+                unit->module->name());
             continue;
         }
         if (unit->failed) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: the unit is in error.",
+                unit->module->name());
             continue;
         }
         if (!info.interfaceReady) {
@@ -1430,12 +1476,12 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
         const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(*unit);
-        bool same = owned.size() == declared.size() && !declared.empty();
+        bool same                                           = owned.size() == declared.size();
         for (std::size_t i = 0; same && i < declared.size(); ++i) {
             same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
         }
         const std::uint32_t first = declared.empty() ? 0 : graphNumber(declared.front());
-        bool contiguous           = !declared.empty();
+        bool contiguous           = true;
         for (std::size_t i = 0; i < declared.size(); ++i) {
             contiguous = contiguous && graphNumber(declared[i]) == first + i;
         }
@@ -1554,7 +1600,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         camel::compile::cache::UnitBody body;
         body.unit           = unit->module->name();
         body.interfaceBytes = info.interfaceBytes;
-        body.segmentCount   = 1;
+        // A unit with no function graph records no segment: its body is its interface and nothing
+        // else. A unit with graphs records the one segment its declared function graphs are in.
+        body.segmentCount   = declared.empty() ? 0u : 1u;
         bool encodedAll     = true;
         for (std::size_t i = 0; i < graphs.size(); ++i) {
             if (graphs[i]->isMacro() || graphs[i]->isImplBody()) {

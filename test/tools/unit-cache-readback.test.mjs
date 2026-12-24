@@ -10,8 +10,12 @@
  * from source and misses. A unit with a top-level value is written and taken the same way: the
  * body holds its function graphs, the hit builds the values from their declarations, and the
  * captures the body recorded are handed to the cached graphs by their callers, so the warm run
- * prints the bytes the cold one prints. A unit that holds a graph its body cannot carry, such as a
- * lambda inside a top-level value, still misses and compiles from source. A body whose operator
+ * prints the bytes the cold one prints. A unit whose graph names a native type a module registered
+ * is written and taken the same way, under a cache root of the run's own so the containers such a
+ * program writes for the standard library's generic-only units stay out of the shared install: the
+ * type's stable description is the module and name the module registered the type under. A unit
+ * that holds a graph its body cannot carry, such as a lambda inside a top-level value, still misses
+ * and compiles from source. A body whose operator
  * table is emptied while its blocks still name operators is refused by the trial load and the unit
  * compiles from source, with nothing said on a default run. The run's own output does not move
  * between cold, warm and `--no-cache`.
@@ -1178,33 +1182,40 @@ check(
     `exit ${stale.status}, stdout ${JSON.stringify(stale.stdout)} vs ${JSON.stringify(cold.stdout)}`
 )
 
-// --- a unit whose graph names a type with no stable description is not written ------------------
+// --- a unit whose graph names a native type a module registered is written and read back ---------
 
-clearCache()
-const rule = run(['--time-phases'], 'rule_main.cml')
+// The program imports `rules`, which imports `tensor` and `array`: a run with no cache root writes
+// a container beside every unit it caches, and those would land in the standard library this
+// install shares with every other run. A root of the test's own keeps the containers beside the
+// work it owns; a unit the root holds no container for is still read from the container beside
+// its source.
+const ruleRoot = path.join(work, 'rule-cache')
+fs.rmSync(ruleRoot, { recursive: true, force: true })
+const ruleContainers = () =>
+    fs.existsSync(ruleRoot)
+        ? fs.readdirSync(ruleRoot).filter((name) => /^rule_lib-[0-9a-f]{8}\.cmc$/.test(name))
+        : []
+const rule = run([`--cache-dir=${ruleRoot}`, '--time-phases'], 'rule_main.cml')
 const ruleRows = cacheRows(rule.stderr)
 check(
-    'a unit whose graph names a type with no stable description runs and is not cached',
+    'a unit whose graph names a native type a module registered runs and writes its container',
     rule.status === 0 &&
         rule.stdout === RULE_STDOUT &&
         !rule.stderr.includes('internal error') &&
+        ruleContainers().length === 1 &&
         !fs.existsSync(cacheFile('rule_lib')) &&
-        ruleRows.some(
-            (row) =>
-                row.name === 'cache.miss' &&
-                row.detail.includes('rule_lib') &&
-                row.detail.includes('rewrite::Rule') &&
-                row.detail.includes('stable description')
-        ),
-    `exit ${rule.status}, stdout ${JSON.stringify(rule.stdout)}, stdout/no-container ${!fs.existsSync(cacheFile('rule_lib'))}, rows ${describe(ruleRows)}`
+        ruleRows.some((row) => row.name === 'cache.miss' && row.detail.startsWith('rule_lib')),
+    `exit ${rule.status}, stdout ${JSON.stringify(rule.stdout)}, root ${JSON.stringify(ruleContainers())}, rows ${describe(ruleRows)}`
 )
-const ruleAgain = run([], 'rule_main.cml')
+const ruleAgain = run([`--cache-dir=${ruleRoot}`, '--time-phases'], 'rule_main.cml')
+const ruleAgainRows = cacheRows(ruleAgain.stderr)
 check(
-    'the unit is compiled from source again on the next run and still prints its answer',
+    'a warm run takes the rule-naming unit from its body and still prints its answer',
     ruleAgain.status === 0 &&
         ruleAgain.stdout === RULE_STDOUT &&
-        !fs.existsSync(cacheFile('rule_lib')),
-    `exit ${ruleAgain.status}, stdout ${JSON.stringify(ruleAgain.stdout)}`
+        ruleAgainRows.some((row) => row.name === 'cache.hit' && row.detail.startsWith('rule_lib')) &&
+        !phaseRows(ruleAgain.stderr).some((row) => row.name === 'gir' && row.detail === 'rule_lib'),
+    `exit ${ruleAgain.status}, stdout ${JSON.stringify(ruleAgain.stdout)}, rows ${describe(ruleAgainRows)}`
 )
 
 // --- --cache-dir: a run names the root, and --no-cache still touches no cache -------------------
