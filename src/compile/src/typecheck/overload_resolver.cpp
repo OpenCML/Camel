@@ -16,6 +16,7 @@
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/core/data/composite/composite.h"
+#include "camel/core/data/primary.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
@@ -30,6 +31,7 @@
 #include "camel/utils/phase_timer.h"
 
 #include <algorithm>
+#include <bit>
 #include <format>
 #include <string>
 #include <utility>
@@ -46,6 +48,76 @@ namespace sem = camel::core::sem;
 const camel::compile::gct::Node *explicitTypeWrittenAt(const UseSite &site, size_t index) {
     return index < site.explicitTypes.writtenAt.size() ? site.explicitTypes.writtenAt[index]
                                                        : site.callee;
+}
+
+// Whether two function types stand for the same call shape: parameter counts, rest/constas
+// flags and parameter types, ignoring parameter names and the written purity (a declaration and
+// the group rule implementing it spell those differently).
+bool sameSignatureShape(
+    const camel::core::type::FunctionType *a, const camel::core::type::FunctionType *b) {
+    if (a == nullptr || b == nullptr) {
+        return true;
+    }
+    if (a->withTypesCount() != b->withTypesCount() || a->normTypesCount() != b->normTypesCount() ||
+        a->hasRest() != b->hasRest() || a->hasWithRest() != b->hasWithRest() ||
+        a->hasConstas() != b->hasConstas()) {
+        return false;
+    }
+    for (size_t i = 0; i < a->withTypesCount(); ++i) {
+        // The pack position is compared by its element type below: the rule and the declaration
+        // spell the pack's own flags differently (`with <...slots>` beside `with <...slots:
+        // int>`), and the pack is the same parameters on both sides.
+        const bool pack = a->hasWithRest() && i + 1 == a->withTypesCount();
+        if (!pack && (a->withIsVarAt(i) != b->withIsVarAt(i) ||
+                      a->withIsConstasAt(i) != b->withIsConstasAt(i))) {
+            return false;
+        }
+        camel::core::type::Type *left  = a->withTypeAt(i);
+        camel::core::type::Type *right = b->withTypeAt(i);
+        if ((left == nullptr) != (right == nullptr)) {
+            // A pack's element type may be left out of the rule's written signature (the pack
+            // takes its element type from the declaration it implements, as `fill`'s
+            // `with <...slots>` beside `with <...slots: int>`); that omission is the same shape.
+            if (a->hasWithRest() && i + 1 == a->withTypesCount()) {
+                continue;
+            }
+            return false;
+        }
+        if (left != nullptr && !left->equals(right)) {
+            // A rule's signature is built under its own type-variable objects; the declaration's
+            // variables of the same names are another set. Equality of the written shape is what
+            // this test is for, so two variable-bearing types that print the same are the same
+            // shape.
+            if (!((camel::core::type::containsTypeVar(left) ||
+                   camel::core::type::containsTypeVar(right)) &&
+                  left->toString() == right->toString())) {
+                return false;
+            }
+        }
+    }
+    for (size_t i = 0; i < a->normTypesCount(); ++i) {
+        const bool pack = a->hasRest() && i + 1 == a->normTypesCount();
+        if (!pack && (a->normIsVarAt(i) != b->normIsVarAt(i) ||
+                      a->normIsConstasAt(i) != b->normIsConstasAt(i))) {
+            return false;
+        }
+        camel::core::type::Type *left  = a->normTypeAt(i);
+        camel::core::type::Type *right = b->normTypeAt(i);
+        if ((left == nullptr) != (right == nullptr)) {
+            if (a->hasRest() && i + 1 == a->normTypesCount()) {
+                continue;
+            }
+            return false;
+        }
+        if (left != nullptr && !left->equals(right)) {
+            if (!((camel::core::type::containsTypeVar(left) ||
+                   camel::core::type::containsTypeVar(right)) &&
+                  left->toString() == right->toString())) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 using camel::compile::name::Declaration;
@@ -231,7 +303,8 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
             (candidate.form == Candidate::Form::OperatorRule ||
              candidate.form == Candidate::Form::OperatorGroup)) {
             // Operator candidates are the Operator use site's business; the ordinary paths never
-            // take one.
+            // take one. A native module function whose declaration layer is empty is added as a
+            // rule by the one overlay below, after the ordinary row has been built.
             return;
         }
         if (candidate.node == nullptr && candidate.declaration == nullptr &&
@@ -272,11 +345,139 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
         for (const gct::Node *node : site.localCandidates) {
             add(candidateFromNode(node, env, 0));
         }
+        if (site.localCandidates.empty() && !camel::core::isOverloadableOperatorGroup(site.name) &&
+            !camel::core::isInequalityOperatorGroup(site.name)) {
+            // A native group name like `len` is also an ordinary name: the prelude's and
+            // imports' ordinary declarations of it (`len(r: Range)`, a module's generic `sum`)
+            // are candidates of the call just as the group's rules are. A local declaration of
+            // the name shadows that row, as it does for an ordinary call. A written operator
+            // group's declarations already come from the group's rules and overloads; adding
+            // its row declarations as well would list the same rule twice and make the call
+            // ambiguous.
+            for (const Declaration *declaration : site.row.declarations) {
+                if (declaration != nullptr) {
+                    add(candidateFromDeclaration(*declaration, env, 0));
+                }
+            }
+        }
         if (env.candidates != nullptr && env.user != nullptr) {
-            for (Candidate &candidate : env.candidates->operatorCandidates(*env.user, site.name)) {
+            camel::core::type::type_vec_t withTypes;
+            withTypes.reserve(site.withArgs.size());
+            for (const ArgView &arg : site.withArgs) {
+                withTypes.push_back(arg.type);
+            }
+            camel::core::type::type_vec_t normTypes;
+            normTypes.reserve(site.normArgs.size());
+            for (const ArgView &arg : site.normArgs) {
+                normTypes.push_back(arg.type);
+            }
+            for (Candidate &candidate : env.candidates->operatorCandidates(
+                     *env.user,
+                     site.name,
+                     withTypes,
+                     normTypes,
+                     env.declaringModules,
+                     site.operatorRef)) {
                 add(std::move(candidate));
             }
         }
+        // A body-less native declaration and the group rule that implements it are one candidate
+        // reached two ways: the declaration carries the written signature and `when`, the rule
+        // the operator identity and the rule layer that answers whether it applies. Keep the
+        // rule; the graph builder resolves its URI, and a declaration without a rule under it
+        // stays. Two shapes for one operator would read as two applicable candidates.
+        // Read what the rules say before anything is moved out of `out`: a candidate moved into
+        // `merged` no longer carries the URI an earlier candidate is matched against.
+        std::vector<std::string> ruleUris;
+        std::vector<const FunctionType *> ruleSignatures;
+        std::vector<std::pair<std::string, const FunctionType *>> ruleShapes;
+        for (const Candidate &kept : out) {
+            if (kept.form != Candidate::Form::OperatorRule) {
+                continue;
+            }
+            if (!kept.ruleUri.empty()) {
+                ruleUris.push_back(kept.ruleUri);
+                ruleShapes.emplace_back(kept.ruleUri, kept.signature);
+            }
+            if (!kept.nativeUri.empty()) {
+                ruleUris.push_back(kept.nativeUri);
+                ruleShapes.emplace_back(kept.nativeUri, kept.signature);
+            }
+            if (kept.signature != nullptr) {
+                ruleSignatures.push_back(kept.signature);
+            }
+        }
+        // The rule is the candidate that stays, but its omitted `with` arguments take their
+        // defaults from the written declaration the rule implements (`rewrite<rules>` omits nine
+        // of them): move that reading to the rule before any candidate is moved into the merge.
+        for (const Candidate &declaration : out) {
+            if (declaration.form == Candidate::Form::OperatorRule || !declaration.native ||
+                declaration.node == nullptr || !declaration.node->nativeDeclaration() ||
+                declaration.defaults == nullptr) {
+                continue;
+            }
+            for (Candidate &rule : out) {
+                if (rule.form != Candidate::Form::OperatorRule || rule.defaults != nullptr) {
+                    continue;
+                }
+                const bool same =
+                    !declaration.nativeUri.empty()
+                        ? (rule.ruleUri == declaration.nativeUri ||
+                           rule.nativeUri == declaration.nativeUri)
+                        : (rule.signature != nullptr && declaration.signature != nullptr &&
+                           rule.signature->toString() == declaration.signature->toString());
+                if (same) {
+                    rule.defaults = declaration.defaults;
+                    break;
+                }
+            }
+        }
+        std::vector<Candidate> merged;
+        merged.reserve(out.size());
+        for (Candidate &candidate : out) {
+            if (candidate.form != Candidate::Form::OperatorRule && candidate.native &&
+                candidate.node != nullptr && candidate.node->nativeDeclaration()) {
+                const std::string &uri = candidate.nativeUri;
+                const bool ruleHeld    = [&] {
+                    if (!uri.empty()) {
+                        // One native URI can publish several written overloads (`slice` has a
+                        // four- and a five-argument form under `std:op/slice_sub`). A rule and a
+                        // declaration are one candidate only when they also state the same
+                        // signature; a differently shaped declaration is another overload and
+                        // stays, even though the rule shares its URI.
+                        return std::any_of(
+                            ruleShapes.begin(),
+                            ruleShapes.end(),
+                            [&](const auto &shape) {
+                                if (shape.first != uri) {
+                                    return false;
+                                }
+                                if (shape.second == nullptr || candidate.signature == nullptr) {
+                                    return true;
+                                }
+                                return sameSignatureShape(shape.second, candidate.signature);
+                            });
+                    }
+                    // A declaration read from an imported module's fallback map can stand
+                    // without its written `from` URI; its written signature is then what names
+                    // the group rule that implements it.
+                    if (candidate.signature == nullptr) {
+                        return false;
+                    }
+                    return std::any_of(
+                        ruleSignatures.begin(),
+                        ruleSignatures.end(),
+                        [&](const FunctionType *sig) {
+                            return sameSignatureShape(sig, candidate.signature);
+                        });
+                }();
+                if (ruleHeld) {
+                    continue;
+                }
+            }
+            merged.push_back(std::move(candidate));
+        }
+        out = std::move(merged);
         return out;
     }
 
@@ -296,14 +497,60 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
     // a native entity of the module or a later import layer is not a candidate then.
     if (site.localCandidates.empty() && env.candidates != nullptr && env.user != nullptr &&
         !site.name.empty()) {
-        const bool askImported = site.row.imported;
-        const bool askBuiltin  = site.row.builtin;
-        const bool askOwn      = site.row.own;
+        bool askImported  = site.row.imported;
+        bool askBuiltin   = site.row.builtin;
+        const bool askOwn = site.row.own;
+        // A name the row table does not hold can still be an import or a built-in the graph
+        // builder finds through an entity (a native generic such as `ones`, `sum`). So can a name
+        // opened by `using namespace`: the opened row holds it without saying which module, and
+        // the built-in layer still answers when no opened namespace declares it.
+        if (!site.row.held || site.row.opened || (!askImported && !askBuiltin && !askOwn)) {
+            askImported = true;
+            askBuiltin  = true;
+        }
         if (askImported || askBuiltin || askOwn) {
             for (Candidate &candidate :
                  env.candidates->nameCandidates(*env.user, site.name, askImported, askBuiltin)) {
                 add(std::move(candidate));
             }
+        }
+    }
+    // The ordinary row found nothing, and a native module function (`graph::name` on the Graph of
+    // a view, `graph::exit` on a Draft) is read from the name layer of the module that declares
+    // its argument types. At checking time the call's own imports/prelude rows need not carry
+    // that module's native layer (the graph builder reaches it later from its gathered operator
+    // set), so add those declaring modules' own name candidates here. Only when the ordinary row
+    // is empty, and only those modules' own layer: adding them beside a row that already answered
+    // (`println` in the prelude) made the call ambiguous.
+    if (out.empty() && site.kind == UseSiteKind::Call && !site.operatorSite &&
+        env.candidates != nullptr && env.user != nullptr && site.name != "") {
+        camel::core::type::type_vec_t withTypes;
+        withTypes.reserve(site.withArgs.size());
+        for (const ArgView &arg : site.withArgs) {
+            withTypes.push_back(arg.type);
+        }
+        camel::core::type::type_vec_t normTypes;
+        normTypes.reserve(site.normArgs.size());
+        for (const ArgView &arg : site.normArgs) {
+            normTypes.push_back(arg.type);
+        }
+        // The row is empty: this overlay is the one place that turns to the declaring modules'
+        // own name layer. A module whose name layer states a declaration keeps it; a body-less
+        // native rule (`graph::name`, `graph::exit`) joins only when no declaration answered,
+        // which is why an ordinary `println` (its declaration row is not empty) never sees the
+        // group rule beside it. `add` still rejects operator rules for ordinary sites.
+        std::vector<Candidate> declared =
+            env.candidates->declaringModuleNameCandidates(site.name, withTypes, normTypes);
+        const bool hasOrdinary =
+            std::any_of(declared.begin(), declared.end(), [](const Candidate &c) {
+                return c.form != Candidate::Form::OperatorRule;
+            });
+        for (Candidate &candidate : declared) {
+            if (candidate.form == Candidate::Form::OperatorGroup ||
+                (hasOrdinary && candidate.form == Candidate::Form::OperatorRule)) {
+                continue;
+            }
+            out.push_back(std::move(candidate));
         }
     }
     return out;
@@ -567,9 +814,52 @@ bool argumentFitsParameter(
 Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &env) {
     Fit fit;
     fit.generic = candidate.isGeneric();
+    // An operator's written arguments can be untyped while the checker walks a generic or
+    // lambda body: a receiver parameter (`y + 1`, `v * 2`) has no type until the call supplies
+    // it, and the graph builder reads the call with the concrete types. A `void` operand is not
+    // a type the call wrote: this fit cannot decide, so the builder's own reading answers it.
+    if (site.kind == UseSiteKind::Operator) {
+        const auto untyped = [](Type *type) {
+            return type == nullptr || type->code() == TypeCode::Void;
+        };
+        for (const ArgView &arg : site.normArgs) {
+            if (!arg.fromDefault && untyped(arg.type)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+        }
+        for (const ArgView &arg : site.withArgs) {
+            if (!arg.fromDefault && untyped(arg.type)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+        }
+    }
     if (candidate.decorated || candidate.form == Candidate::Form::OperatorGroup ||
         (candidate.form == Candidate::Form::OperatorRule && site.kind != UseSiteKind::Operator &&
          !site.operatorSite)) {
+        // A group reached by an ordinary call may take parameters the call leaves to a default
+        // the builder completes (`debug::print(5)`'s `place`, `error(kind)`'s `message`,
+        // `slice(...)`'s `step`). A native rule's defaults are known only to the builder's rule
+        // table, not to `candidate.defaults`; leave a short native call undecided instead of
+        // refusing it here. A program rule's defaults are in the tree. A group with no default
+        // to fill is still not a candidate of an ordinary call.
+        if (candidate.form == Candidate::Form::OperatorRule &&
+            (candidate.defaults != nullptr || candidate.nativeRule != nullptr ||
+             candidate.native)) {
+            if (const FunctionType *asked = signatureOf(candidate); asked != nullptr) {
+                const size_t normCount = asked->normTypesCount();
+                const size_t fixedNorm =
+                    asked->hasRest() && normCount > 0 ? normCount - 1 : normCount;
+                const size_t withCount = asked->withTypesCount();
+                const size_t fixedWith =
+                    asked->hasWithRest() && withCount > 0 ? withCount - 1 : withCount;
+                if (site.normArgs.size() < fixedNorm || site.withArgs.size() < fixedWith) {
+                    fit.state = Fit::State::Undecided;
+                    return fit;
+                }
+            }
+        }
         return fit;
     }
     FunctionType *signature = signatureOf(candidate);
@@ -585,9 +875,17 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                parameter->code() == TypeCode::Array && actual->code() == TypeCode::Array &&
                isUntypedArrayType(actual);
     };
+    // A `var` argument is a variable cell; a parameter reads the value the cell holds
+    // (`valueTypeOf`), as the rule resolvers and the builder's generic path do. Binding a
+    // type variable to the cell instead (`T` = `int[3]&` for `commit(r: T&, v: T)`) makes the
+    // ordinary position of the same call fail to match the same `T`.
+    const auto valueOfArg    = [](const ArgView &arg) { return valueTypeOf(arg.type); };
     const auto fitsParameter = [&](Type *parameter, Type *actual) {
         return (parameter != nullptr && parameter->assignableFrom(actual)) ||
                untypedArrayFits(parameter, actual);
+    };
+    const auto fitsArg = [&](Type *parameter, const ArgView &arg) {
+        return fitsParameter(parameter, valueOfArg(arg));
     };
     const auto argumentForCheck = [&](Type *parameter, Type *actual) -> Type * {
         return untypedArrayFits(parameter, actual) ? parameter : actual;
@@ -600,8 +898,10 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     const bool withPack    = signature->hasWithRest();
     const bool hasRest     = signature->hasRest();
     const size_t fixedWith = withPack && withCount > 0 ? withCount - 1 : withCount;
-    const size_t fixedNorm =
-        withPack ? normCount : (hasRest && normCount > 0 ? normCount - 1 : normCount);
+    // A signature may have both a `with` pack and an ordinary rest (`fill::<T, ...F>(template: T,
+    // ...fields: ...F)`): each pack takes its own side's arguments, so an ordinary rest keeps
+    // its last parameter out of the fixed count even when the `with` side also has a pack.
+    const size_t fixedNorm = hasRest && normCount > 0 ? normCount - 1 : normCount;
     for (const ArgView &arg : site.normArgs) {
         if (arg.name.has_value() || (!arg.fromDefault && (arg.left || arg.missing))) {
             fit.state = Fit::State::Undecided;
@@ -636,26 +936,34 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
         }
         if (allDefaulted) {
             fit.state = Fit::State::Undecided;
+        } else {
+            // The compiler itself fills some `with` parameters (`place` at `debug::print`, and the
+            // form a native declaration selects), and the builder is the one that knows which;
+            // a missing one is not a reason for the checker to say the call has no candidate.
+            fit.state = Fit::State::Undecided;
         }
         return fit;
     }
     if (!hasRest && !withPack) {
         if (site.normArgs.size() != normCount) {
-            if (site.normArgs.size() < normCount && candidate.defaults != nullptr &&
-                !candidate.defaults->norm.empty()) {
+            if (site.normArgs.size() < normCount &&
+                ((candidate.defaults != nullptr && !candidate.defaults->norm.empty()) ||
+                 candidate.nativeRule != nullptr || candidate.native)) {
                 fit.state = Fit::State::Undecided;
             }
             return fit;
         }
     } else {
         if (site.normArgs.size() < fixedNorm) {
-            if (candidate.defaults != nullptr && !candidate.defaults->norm.empty()) {
+            if ((candidate.defaults != nullptr && !candidate.defaults->norm.empty()) ||
+                candidate.nativeRule != nullptr || candidate.native) {
                 fit.state = Fit::State::Undecided;
             }
             return fit;
         }
-        if (site.normArgs.size() > fixedNorm && withPack) {
-            // With a `with` rest the variable tail is the `with` pack; no extra ordinary arguments.
+        if (site.normArgs.size() > fixedNorm && withPack && !hasRest) {
+            // With only a `with` rest the variable tail is the `with` pack; no extra ordinary
+            // arguments. A signature with its own ordinary rest takes them there instead.
             return fit;
         }
     }
@@ -663,44 +971,65 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     // A default-completed argument takes its declaration's parameter type and does not take part
     // in inference: its type is the pattern, not an argument type the call wrote.
     if (fit.generic && site.explicitTypes.types.empty()) {
-        for (size_t i = 0; i < fixedWith; ++i) {
-            const ArgView &arg = *orderedWith[i];
-            if (arg.fromDefault) {
-                continue;
+        // A written literal or composite argument takes its type from the position it enters; it
+        // must not decide a template variable another argument already fixes (`append<4.0>(xs)`
+        // with `xs: f32[]` is `T = f32`, and the literal enters that type). Arguments whose type
+        // the call wrote bind the variables first; a written form then binds only what is still
+        // free, and a conflict with an existing binding leaves the binding to the fit check.
+        const auto writtenForm = [&](const ArgView &arg) {
+            return arg.value.known || arg.literalData ||
+                   (arg.node != nullptr && arg.node->type() == gct::NodeKind::DATA);
+        };
+        for (int pass = 0; pass < 2; ++pass) {
+            const bool writtenPass = pass == 1;
+            const auto bindOne     = [&](const ArgView &arg, Type *pattern) {
+                if (arg.fromDefault || pattern == nullptr || !containsTypeVar(pattern)) {
+                    return true;
+                }
+                if (writtenForm(arg) != writtenPass) {
+                    return true;
+                }
+                const auto before = fit.bindings;
+                if (!bindTypeVars(pattern, valueOfArg(arg), fit.bindings)) {
+                    if (writtenPass) {
+                        fit.bindings = before;
+                        return true;
+                    }
+                    return false;
+                }
+                return true;
+            };
+            for (size_t i = 0; i < fixedWith; ++i) {
+                const ArgView &arg = *orderedWith[i];
+                if (!arg.fromDefault && !isConcrete(arg.type)) {
+                    fit.state = Fit::State::Undecided;
+                    return fit;
+                }
+                if (signature->withIsConstasAt(i) || !bindOne(arg, signature->withTypeAt(i))) {
+                    if (!signature->withIsConstasAt(i)) {
+                        return fit;
+                    }
+                }
             }
-            if (!isConcrete(arg.type)) {
-                fit.state = Fit::State::Undecided;
-                return fit;
-            }
-            Type *pattern = signature->withTypeAt(i);
-            if (signature->withIsConstasAt(i) || !containsTypeVar(pattern)) {
-                continue;
-            }
-            if (!bindTypeVars(pattern, arg.type, fit.bindings)) {
-                return fit;
+            for (size_t i = 0; i < fixedNorm; ++i) {
+                const ArgView &arg = site.normArgs[i];
+                if (!arg.fromDefault && !isConcrete(arg.type)) {
+                    fit.state = Fit::State::Undecided;
+                    return fit;
+                }
+                if (signature->normIsConstasAt(i) || !bindOne(arg, signature->normTypeAt(i))) {
+                    if (!signature->normIsConstasAt(i)) {
+                        return fit;
+                    }
+                }
             }
         }
-        for (size_t i = 0; i < fixedNorm; ++i) {
-            const ArgView &arg = site.normArgs[i];
-            if (arg.fromDefault) {
-                continue;
-            }
-            if (!isConcrete(arg.type)) {
-                fit.state = Fit::State::Undecided;
-                return fit;
-            }
-            Type *pattern = signature->normTypeAt(i);
-            if (signature->normIsConstasAt(i) || !containsTypeVar(pattern)) {
-                continue;
-            }
-            if (!bindTypeVars(pattern, arg.type, fit.bindings)) {
-                return fit;
-            }
-        }
-        // A type pack variable takes the pack of the arguments past the fixed positions.
+        // A type pack variable takes the pack of the arguments past the fixed positions. The
+        // ordinary rest's pack is read from the ordinary arguments, whichever side also carries
+        // a `with` pack.
         if (Type *pack = signature->restPack()) {
-            const std::vector<ArgView> &packArgs = withPack ? site.withArgs : site.normArgs;
-            const size_t packStart               = withPack ? fixedWith : fixedNorm;
+            const std::vector<ArgView> &packArgs = hasRest ? site.normArgs : site.withArgs;
+            const size_t packStart               = hasRest ? fixedNorm : fixedWith;
             type_vec_t packTypes;
             for (size_t i = packStart; i < packArgs.size(); ++i) {
                 if (!isConcrete(packArgs[i].type)) {
@@ -716,26 +1045,33 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     }
     for (size_t i = 0; i < fixedWith; ++i) {
         const ArgView &arg = *orderedWith[i];
-        if (!arg.fromDefault && !isConcrete(arg.type)) {
+        if (!arg.fromDefault && !isConcrete(arg.type) && !fitsArg(signature->withTypeAt(i), arg)) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
     }
     for (size_t i = 0; i < fixedNorm; ++i) {
         const ArgView &arg = site.normArgs[i];
-        if (!arg.fromDefault && !isConcrete(arg.type)) {
+        if (!arg.fromDefault && !isConcrete(arg.type) && !fitsArg(signature->normTypeAt(i), arg)) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
     }
     if (hasRest || withPack) {
-        const std::vector<ArgView> &packArgs = withPack ? site.withArgs : site.normArgs;
-        const size_t packStart               = withPack ? fixedWith : fixedNorm;
-        for (size_t i = packStart; i < packArgs.size(); ++i) {
-            if (!isConcrete(packArgs[i].type)) {
-                fit.state = Fit::State::Undecided;
-                return fit;
+        const auto checkPack = [&](const std::vector<ArgView> &packArgs, size_t packStart) {
+            for (size_t i = packStart; i < packArgs.size(); ++i) {
+                if (!isConcrete(packArgs[i].type)) {
+                    fit.state = Fit::State::Undecided;
+                    return false;
+                }
             }
+            return true;
+        };
+        if (hasRest && !checkPack(site.normArgs, fixedNorm)) {
+            return fit;
+        }
+        if (withPack && !checkPack(site.withArgs, fixedWith)) {
+            return fit;
         }
     }
     FunctionType *resolved = signature;
@@ -766,7 +1102,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsParameter(parameter, arg.type)) {
+            if (!fitsArg(parameter, arg)) {
                 return fit;
             }
         }
@@ -782,7 +1118,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsParameter(parameter, arg.type)) {
+            if (!fitsArg(parameter, arg)) {
                 return fit;
             }
         }
@@ -793,8 +1129,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                 if (arg.fromDefault) {
                     continue;
                 }
-                if (!fitsParameter(element, arg.type) &&
-                    !argumentFitsParameter(element, arg, env, true)) {
+                if (!fitsArg(element, arg) && !argumentFitsParameter(element, arg, env, true)) {
                     return fit;
                 }
             }
@@ -812,7 +1147,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsParameter(parameter, arg.type) && !valueFitsParameter(parameter, arg.type)) {
+            if (!fitsArg(parameter, arg) && !valueFitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -828,7 +1163,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsParameter(parameter, arg.type) && !valueFitsParameter(parameter, arg.type)) {
+            if (!fitsArg(parameter, arg) && !valueFitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -845,7 +1180,51 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
             actual.push_back(argumentForCheck(resolved->normTypeAt(i), site.normArgs[i].type));
         }
         if (!StaticFuncTypeResolver(resolved).resolve(withActual, actual).has_value()) {
-            return fit;
+            // The builder tries the call a second time with the arguments that enter their
+            // parameter by their written form: a literal at the parameter's numeric type, a
+            // composite literal at the stated array, an array at a stream position. The type
+            // relation above sees none of those, so a candidate that only fits after entering
+            // is still a candidate here. Only the written evidence enters (`valueFitsParameter`
+            // alone would admit a variable of another numeric type, which the language refuses).
+            const auto enters = [&](Type *parameter, const ArgView &arg) {
+                if (arg.fromDefault) {
+                    return true;
+                }
+                if (parameter->assignableFrom(arg.type)) {
+                    return true;
+                }
+                const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env);
+                if (evidence.literalValue) {
+                    if (const std::optional<literal::Value> value = evidence.literalValue();
+                        value.has_value() && literal::kindEnters(*value, parameter)) {
+                        return true;
+                    }
+                }
+                return evidence.compositeEnters && evidence.compositeEnters(parameter, arg.type);
+            };
+            bool entered = true;
+            for (size_t i = 0; i < withCount && entered; ++i) {
+                entered = enters(resolved->withTypeAt(i), *orderedWith[i]);
+            }
+            // A group rule's ordinary arguments reach its resolver as written; only a `with`
+            // argument that enters its parameter is retried, as the resolver itself does. Entering
+            // an ordinary argument here would select a rule the builder then cannot build for it
+            // (`f32(0)` choosing `itof` for the int literal); program operator overloads keep the
+            // entering pass their own path has.
+            const bool operatorRuleSite = site.kind == UseSiteKind::Operator &&
+                                          (candidate.form == Candidate::Form::OperatorRule ||
+                                           candidate.form == Candidate::Form::OperatorGroup);
+            for (size_t i = 0; i < normCount && entered; ++i) {
+                if (operatorRuleSite) {
+                    entered = resolved->normTypeAt(i) != nullptr &&
+                              resolved->normTypeAt(i)->assignableFrom(site.normArgs[i].type);
+                } else {
+                    entered = enters(resolved->normTypeAt(i), site.normArgs[i]);
+                }
+            }
+            if (!entered) {
+                return fit;
+            }
         }
     }
     const ConditionAnswer answer =
@@ -887,6 +1266,71 @@ bool exactFunctionType(const FunctionType *signature, const FunctionType *expect
     return signature->exitType()->equals(expected->exitType());
 }
 
+/// The compile-time slot of a literal argument, in the type the rule is asked with. The builder
+/// hands a rule the constant slot of every literal (`staticArgOf`); a rule such as `tensor`'s
+/// arithmetic reads it to tell a literal scalar from a value whose type is its own, so a rule
+/// asked without the slots refuses a call the builder accepts (`(bool[] === x) * 1.0`). A value
+/// that is not a scalar literal has no slot here: its argument stays statics-free, as it does
+/// when a pass builds the call.
+std::optional<slot_t> staticSlotOf(const ConstValue &value, Type *type) {
+    if (!value.known || value.value == nullptr || type == nullptr) {
+        return std::nullopt;
+    }
+    std::optional<double> number;
+    std::optional<int64_t> integer;
+    std::optional<bool> boolean;
+    if (const auto d = std::dynamic_pointer_cast<camel::core::data::DoubleData>(value.value)) {
+        number  = d->data();
+        integer = static_cast<int64_t>(d->data());
+    } else if (
+        const auto f = std::dynamic_pointer_cast<camel::core::data::FloatData>(value.value)) {
+        number  = static_cast<double>(f->data());
+        integer = static_cast<int64_t>(f->data());
+    } else if (const auto i = std::dynamic_pointer_cast<camel::core::data::IntData>(value.value)) {
+        integer = i->data();
+        number  = static_cast<double>(i->data());
+    } else if (const auto l = std::dynamic_pointer_cast<camel::core::data::LongData>(value.value)) {
+        integer = l->data();
+        number  = static_cast<double>(l->data());
+    } else if (
+        const auto u = std::dynamic_pointer_cast<camel::core::data::UInt32Data>(value.value)) {
+        integer = static_cast<int64_t>(u->data());
+        number  = static_cast<double>(u->data());
+    } else if (
+        const auto u = std::dynamic_pointer_cast<camel::core::data::UInt64Data>(value.value)) {
+        integer = static_cast<int64_t>(u->data());
+        number  = static_cast<double>(u->data());
+    } else if (const auto b = std::dynamic_pointer_cast<camel::core::data::BoolData>(value.value)) {
+        boolean = b->data();
+        integer = b->data() ? 1 : 0;
+        number  = b->data() ? 1.0 : 0.0;
+    } else {
+        return std::nullopt;
+    }
+    switch (type->code()) {
+    case TypeCode::Float32:
+        return number ? std::optional<slot_t>(std::bit_cast<uint32_t>(static_cast<float>(*number)))
+                      : std::nullopt;
+    case TypeCode::Float64:
+        return number ? std::optional<slot_t>(std::bit_cast<uint64_t>(*number)) : std::nullopt;
+    case TypeCode::Int32:
+        return integer
+                   ? std::optional<slot_t>(static_cast<uint32_t>(static_cast<int32_t>(*integer)))
+                   : std::nullopt;
+    case TypeCode::Int64:
+        return integer ? std::optional<slot_t>(static_cast<uint64_t>(*integer)) : std::nullopt;
+    case TypeCode::UInt32:
+        return integer ? std::optional<slot_t>(static_cast<uint32_t>(*integer)) : std::nullopt;
+    case TypeCode::UInt64:
+        return integer ? std::optional<slot_t>(static_cast<uint64_t>(*integer)) : std::nullopt;
+    case TypeCode::Bool:
+        return boolean ? std::optional<slot_t>(*boolean ? 1u : 0u)
+                       : (integer ? std::optional<slot_t>(*integer != 0 ? 1u : 0u) : std::nullopt);
+    default:
+        return std::nullopt;
+    }
+}
+
 /// Stage-0 applicability of an operator candidate. A program operator is an ordinary function
 /// or generic template and follows the call path. A native rule with a fixed signature follows
 /// that path as well; a rule whose result the type layer computes is asked directly with the
@@ -898,11 +1342,177 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     if (candidate.nativeRule == nullptr || candidate.operGroup == nullptr) {
         return Fit{};
     }
+    const auto *resolver =
+        static_cast<const camel::core::type::FuncTypeResolver *>(candidate.nativeRule);
+    // A rule whose own layer computes its signature (no fixed one) cannot be judged by the
+    // written signature alone: the written form can accept a type the rule itself refuses
+    // (`operator ==::<T>` is written over one `T` but takes only arrays, tuples and structs of
+    // comparable parts). Ask the rule itself with the concrete arguments; no answer means the
+    // arguments are not concrete enough to ask. `std::nullopt` is "not askable", false "refused".
+    const auto askRuleResolver = [&](Fit &target,
+                                     const Fit *written  = nullptr,
+                                     bool enterArguments = true) -> std::optional<bool> {
+        // A call whose written arguments omit a default is completed by the builder before its
+        // rules see it (`debug::print(5)`'s `place`, `error(kind)`'s `message`, `slice`'s
+        // `end`/`step`): a rule asked with the written arguments alone refuses, and a refusal
+        // recorded here would stop the builder from making the call the default completes. Leave
+        // such a candidate undecided; the builder's own reading answers it.
+        if (candidate.defaults != nullptr || candidate.native) {
+            const FunctionType *asked =
+                candidate.signature != nullptr ? candidate.signature : signatureOf(candidate);
+            if (asked != nullptr) {
+                const size_t withCount = asked->withTypesCount();
+                const size_t normCount = asked->normTypesCount();
+                const size_t fixedWith =
+                    asked->hasWithRest() && withCount > 0 ? withCount - 1 : withCount;
+                const size_t fixedNorm =
+                    asked->hasRest() && normCount > 0 ? normCount - 1 : normCount;
+                if (site.withArgs.size() < fixedWith || site.normArgs.size() < fixedNorm) {
+                    return std::nullopt;
+                }
+            } else if (candidate.defaults != nullptr) {
+                // A native resolver that computes its signature has no written parameter list
+                // here, so the declaration's own default table is the only statement of which
+                // arguments the call may leave out (`error(kind)`'s message).
+                for (size_t i = site.withArgs.size(); i < candidate.defaults->with.size(); ++i) {
+                    if (candidate.defaults->with[i].expr != nullptr) {
+                        return std::nullopt;
+                    }
+                }
+                for (size_t i = site.normArgs.size(); i < candidate.defaults->norm.size(); ++i) {
+                    if (candidate.defaults->norm[i].expr != nullptr) {
+                        return std::nullopt;
+                    }
+                }
+            }
+        }
+        for (const ArgView &arg : site.normArgs) {
+            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type) ||
+                (arg.type != nullptr && arg.type->code() == TypeCode::Void)) {
+                return std::nullopt;
+            }
+        }
+        for (const ArgView &arg : site.withArgs) {
+            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type) ||
+                (arg.type != nullptr && arg.type->code() == TypeCode::Void)) {
+                return std::nullopt;
+            }
+        }
+        // A written signature that fit after a literal or composite entered its position asks
+        // the rule with that entered type: `append<4.0>(xs: f32[])` is asked as `(f32[], f32)`,
+        // the call the builder's literal retry makes, not as `(f32[], float)`, which the rule
+        // rightly refuses.
+        FunctionType *writtenResolved = nullptr;
+        if (written != nullptr && signatureOf(candidate) != nullptr) {
+            writtenResolved = substituteFunctionType(signatureOf(candidate), written->bindings);
+        }
+        const auto enteredType = [&](const ArgView &arg, Type *parameter) -> Type * {
+            if (!enterArguments || parameter == nullptr || arg.type == nullptr ||
+                parameter->assignableFrom(arg.type)) {
+                return arg.type;
+            }
+            const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env);
+            if (evidence.literalValue) {
+                if (const std::optional<literal::Value> value = evidence.literalValue();
+                    value.has_value() && literal::kindEnters(*value, parameter)) {
+                    return parameter;
+                }
+            }
+            if (evidence.compositeEnters && evidence.compositeEnters(parameter, arg.type)) {
+                return parameter;
+            }
+            return arg.type;
+        };
+        type_vec_t withActual;
+        withActual.reserve(site.withArgs.size());
+        for (size_t i = 0; i < site.withArgs.size(); ++i) {
+            Type *parameter = writtenResolved != nullptr && i < writtenResolved->withTypesCount()
+                                  ? writtenResolved->withTypeAt(i)
+                                  : nullptr;
+            withActual.push_back(enteredType(site.withArgs[i], parameter));
+        }
+        type_vec_t normActual;
+        normActual.reserve(site.normArgs.size());
+        for (size_t i = 0; i < site.normArgs.size(); ++i) {
+            Type *parameter = writtenResolved != nullptr && i < writtenResolved->normTypesCount()
+                                  ? writtenResolved->normTypeAt(i)
+                                  : nullptr;
+            normActual.push_back(enteredType(site.normArgs[i], parameter));
+        }
+        type_vec_t explicitTypes;
+        for (Type *written : site.explicitTypes.types) {
+            Type *resolved =
+                env.types != nullptr ? env.types->resolveType(written, site.callee) : written;
+            if (!isConcrete(resolved)) {
+                return std::nullopt;
+            }
+            explicitTypes.push_back(resolved);
+        }
+        // The rule reads the constant arguments the builder reads: without their slots a rule
+        // such as `tensor:multiply` sees `1.0` as a value whose type is its own and refuses a
+        // call the builder accepts. Each slot is written in the type the rule is asked with
+        // (a literal that entered an `f32` position has an `f32` slot, as the builder's literal
+        // retry makes it).
+        std::vector<camel::core::type::StaticArg> statics;
+        statics.reserve(site.normArgs.size());
+        for (size_t i = 0; i < site.normArgs.size(); ++i) {
+            Type *asked = i < normActual.size() ? normActual[i] : site.normArgs[i].type;
+            if (const std::optional<slot_t> slot = staticSlotOf(site.normArgs[i].value, asked);
+                slot.has_value()) {
+                statics.emplace_back(*slot);
+            } else {
+                statics.emplace_back();
+            }
+        }
+        // The `with` arguments' compile-time values follow the ordinary ones, the order the
+        // builder's call statics use: a native operator's result inference reads its axis and
+        // `keepdims` there (`sum<axis, true>` keeps the operand's extents).
+        for (size_t i = 0; i < site.withArgs.size(); ++i) {
+            Type *asked = i < withActual.size() ? withActual[i] : site.withArgs[i].type;
+            if (const std::optional<slot_t> slot = staticSlotOf(site.withArgs[i].value, asked);
+                slot.has_value()) {
+                statics.emplace_back(*slot);
+            } else {
+                statics.emplace_back();
+            }
+        }
+        const auto resolved =
+            resolver->resolveForCall(explicitTypes, site.expected, withActual, normActual, statics);
+        if (!resolved.has_value() || *resolved == nullptr) {
+            return false;
+        }
+        target.nativeSignature = *resolved;
+        target.nativeResult    = (*resolved)->hasExitType() ? (*resolved)->exitType() : nullptr;
+        return true;
+    };
     if (signatureOf(candidate) != nullptr) {
-        return fitCall(site, candidate, env);
+        Fit bySignature = fitCall(site, candidate, env);
+        if (bySignature.conditionFailed || bySignature.conditionUnknown) {
+            // The written signature fit and the rule's `when` decided the call; a resolver that
+            // would refuse the concrete arguments after the condition already failed must not
+            // turn the unmet condition into a plain no-match (`edit d from 5`).
+            return bySignature;
+        }
+        if (bySignature.state != Fit::State::No) {
+            if (bySignature.state == Fit::State::Yes && candidate.genericTemplate) {
+                // The written form binds a generic rule's variables; whether the rule itself
+                // takes these concrete arguments is the rule's answer, and a rule that refuses
+                // them is not a candidate even when its written form fits.
+                const std::optional<bool> accepted = askRuleResolver(bySignature, &bySignature);
+                if (accepted.has_value() && !*accepted) {
+                    return Fit{};
+                }
+            }
+            return bySignature;
+        }
+        // A native rule's declared signature can still carry the type variables its resolver
+        // computes from the actual arguments (`ones::<T>(shape: int[]) => T[...]`, `sum`). The
+        // ordinary signature match does not bind those as a generic call's; the resolver below
+        // answers with the concrete signature when it can, and a condition it cannot read
+        // leaves the candidate undecided rather than rejected.
     }
     Fit fit;
-    if (candidate.decorated || site.explicitTypes.named || !site.explicitTypes.withTypes.empty()) {
+    if (candidate.decorated || !site.explicitTypes.withTypes.empty()) {
         fit.state = Fit::State::Undecided;
         return fit;
     }
@@ -918,15 +1528,6 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             return fit;
         }
     }
-    type_vec_t withActual;
-    for (const ArgView &arg : site.withArgs) {
-        withActual.push_back(arg.type);
-    }
-    type_vec_t normActual;
-    for (const ArgView &arg : site.normArgs) {
-        normActual.push_back(arg.type);
-    }
-    type_vec_t explicitTypes;
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
         Type *written  = site.explicitTypes.types[i];
         Type *resolved = env.types != nullptr
@@ -936,22 +1537,25 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             fit.state = Fit::State::Undecided;
             return fit;
         }
-        explicitTypes.push_back(resolved);
     }
-    const auto *resolver =
-        static_cast<const camel::core::type::FuncTypeResolver *>(candidate.nativeRule);
-    const auto resolved = resolver->resolveForCall(
-        explicitTypes,
-        site.expected,
-        withActual,
-        normActual,
-        camel::core::type::static_args_t{});
-    if (!resolved.has_value() || *resolved == nullptr) {
+    const std::optional<bool> accepted = askRuleResolver(fit);
+    if (!accepted.has_value()) {
+        fit.state = Fit::State::Undecided;
         return fit;
     }
-    fit.state           = Fit::State::Yes;
-    fit.nativeSignature = *resolved;
-    fit.nativeResult    = (*resolved)->hasExitType() ? (*resolved)->exitType() : nullptr;
+    if (!*accepted) {
+        return fit;
+    }
+    const ConditionAnswer answer =
+        checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
+    if (answer == ConditionAnswer::Fails) {
+        return fit;
+    }
+    if (answer == ConditionAnswer::Unknown) {
+        fit.state = Fit::State::Undecided;
+        return fit;
+    }
+    fit.state = Fit::State::Yes;
     return fit;
 }
 
@@ -1464,8 +2068,7 @@ void enterCallCandidate(
     }
     const size_t normCount = signature->normTypesCount();
     const bool hasRest     = signature->hasRest();
-    const size_t fixedNorm =
-        withPack ? normCount : (hasRest && normCount > 0 ? normCount - 1 : normCount);
+    const size_t fixedNorm   = hasRest && normCount > 0 ? normCount - 1 : normCount;
     const size_t enteredNorm = std::min(site.normArgs.size(), fixedNorm);
     for (size_t i = 0; i < enteredNorm; ++i) {
         ArgView &arg = enteredSite.normArgs[i];
@@ -1509,7 +2112,8 @@ OperandAdaptation adaptOperatorOperands(
     for (const ArgView &arg : args) {
         gct::LiteralOperand operand;
         operand.type = arg.type;
-        if (arg.value.known && arg.value.data != nullptr && env.tree != nullptr) {
+        if (arg.literalData && arg.value.known && arg.value.data != nullptr &&
+            env.tree != nullptr) {
             if (const literal::Value *value = env.tree->literalValueOf(arg.value.data);
                 value != nullptr) {
                 operand.value = *value;
@@ -1532,9 +2136,9 @@ bool sameOperandTypes(const type_vec_t &a, const type_vec_t &b) {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin());
 }
 
-// The pure type part of Builder::enteredFormTypes: a parameter that writes `T?` / `T!` states the
-// form its payload enters, from the signatures of the operator group's rules. A position that
-// wrote a constant keeps the type it wrote, as it does in the builder.
+// The form entrance of an operator call: a parameter that writes `T?` / `T!` states the form its
+// payload enters, from the signatures of the operator group's rules. A position that wrote a
+// constant keeps the type it wrote, as it does in the builder.
 bool enterOperatorForms(
     const Resolution &resolution, const std::vector<ArgView> &args, type_vec_t &entered) {
     entered.clear();
@@ -1597,6 +2201,7 @@ Resolution resolveStage(
 
     std::vector<Fit> fits;
     fits.reserve(resolution.candidates.size());
+    bool unmetProgram = false;
     for (const Candidate &candidate : resolution.candidates) {
         UseSite candidateSite = effectiveSite;
         if (plan != nullptr && plan->applies && !plan->unresolved) {
@@ -1608,7 +2213,14 @@ Resolution resolveStage(
                 // yet, and completion does not place a call it cannot state the result of; its
                 // parameters still fit, so it keeps the written site like a rule. Only a
                 // signature that places the call but fails to complete it is a binding refusal.
-                if (candidate.signature == nullptr || !candidate.signature->hasExitType()) {
+                // The binding plan only places arguments the call wrote. A rule whose ordinary
+                // defaults live with its declaration (a native rule's, kept by the builder under
+                // its URI, not in the tree) cannot be completed here: the fit below must read the
+                // written call and leave the short call to the builder, not reject it as a
+                // mismatch. A candidate with no signature to bind keeps its site for the same
+                // reason (the fit reads names and arity as it did before binding).
+                if (candidate.signature == nullptr || !candidate.signature->hasExitType() ||
+                    candidate.native || candidate.defaults != nullptr) {
                     // Keep the original site for this candidate.
                 } else {
                     fits.push_back(Fit{});
@@ -1619,7 +2231,8 @@ Resolution resolveStage(
                 candidateSite.normArgs = std::move(bound.normArgs);
             }
         }
-        if (stage != 0 && effectiveSite.kind == UseSiteKind::Call) {
+        if (stage != 0 && (effectiveSite.kind == UseSiteKind::Call ||
+                           effectiveSite.kind == UseSiteKind::Operator)) {
             UseSite entered;
             enterCallCandidate(candidateSite, candidate, env, stage, entered);
             candidateSite = std::move(entered);
@@ -1631,15 +2244,58 @@ Resolution resolveStage(
             fit = fitTypeApplication(effectiveSite, candidate, env);
         } else if (effectiveSite.kind == UseSiteKind::Predicate) {
             fit = fitPredicate(effectiveSite, candidate, env);
-        } else if (effectiveSite.kind == UseSiteKind::Operator) {
+        } else if (
+            effectiveSite.kind == UseSiteKind::Operator || effectiveSite.operatorSite ||
+            (candidate.form == Candidate::Form::OperatorRule && candidate.native)) {
+            // A native module function declared as its module's operator group (`graph::exit`,
+            // `graph::name`, `array::append_arr`) is an ordinary call as well as a group rule;
+            // the rule's own resolver answers it, as the builder's group path always did.
             fit = fitOperator(candidateSite, candidate, env);
         } else {
             fit = fitCall(candidateSite, candidate, env);
         }
         if (fit.conditionFailed) {
-            resolution.unmetConditions.push_back(
-                fit.conditionText.empty() && candidate.when != nullptr ? candidate.when->text
-                                                                       : fit.conditionText);
+            const std::string text = fit.conditionText.empty() && candidate.when != nullptr
+                                         ? candidate.when->text
+                                         : fit.conditionText;
+            // A failed condition is recorded as the candidate the report names and the condition
+            // it wrote, never as one joined display string. The graph builder's program and group
+            // paths both read these two fields; the generic call path reads them the same way.
+            FunctionType *declared = fit.nativeSignature != nullptr
+                                         ? fit.nativeSignature
+                                         : (candidate.signature != nullptr
+                                                ? const_cast<FunctionType *>(candidate.signature)
+                                                : nullptr);
+            const std::string signature =
+                declared != nullptr
+                    ? declared->toString()
+                    : (candidate.ruleUri.empty() ? candidate.nativeUri : candidate.ruleUri);
+            std::string name = candidate.node != nullptr ? candidate.node->name() : "";
+            if (name.empty() && candidate.declaration != nullptr) {
+                name = candidate.declaration->name;
+            }
+            std::string candidateText;
+            if (name.empty()) {
+                candidateText = signature;
+            } else if (signature.empty()) {
+                candidateText = name;
+            } else {
+                candidateText = name + ": " + signature;
+            }
+            if (effectiveSite.kind == UseSiteKind::Operator) {
+                // The graph builder names a failed operator condition by the declaration that
+                // wrote it: the rule's signature and its condition, or a generic candidate's name,
+                // signature and condition. The program path carries the latter; the group path
+                // the former.
+                if (candidate.form != Candidate::Form::OperatorRule) {
+                    unmetProgram = true;
+                    resolution.unmetConditions.emplace_back(std::move(candidateText), text);
+                } else {
+                    resolution.unmetConditions.emplace_back(signature, text);
+                }
+            } else {
+                resolution.unmetConditions.emplace_back(std::move(candidateText), text);
+            }
         }
         if (fit.state == Fit::State::Undecided) {
             resolution.undecided.push_back(fits.size());
@@ -1694,9 +2350,9 @@ Resolution resolveStage(
     // An operator group's rules are one candidate to the call: a built-in or C++ group answers
     // with one rule, and the rules of all such groups are merged into one set (Builder::
     // operatorOverloadsOf). A program overload exactly matching the arguments wins over a built-in
-    // or generic one when no built-in rule is exact, and a built-in exact rule is not displaced
-    // (Builder::chooseOperatorOverload). This only sharpens which declaration a record names; a
-    // choice the rules above leave unclear stays ambiguous or undecided.
+    // or generic one when no built-in rule is exact, and a built-in exact rule is not displaced.
+    // This is now the one operator choice; a choice the rules above leave unclear stays ambiguous
+    // or undecided.
     const auto exactForSignature = [&](const FunctionType *signature) {
         if (signature == nullptr || signature->normTypesCount() != effectiveSite.normArgs.size()) {
             return false;
@@ -1709,6 +2365,8 @@ Resolution resolveStage(
         return true;
     };
     std::vector<size_t> logical = applicable;
+    bool operatorProgram        = false;
+    bool groupRuleAmbiguity     = false;
     if (effectiveSite.kind == UseSiteKind::Operator && applicable.size() > 1) {
         std::vector<size_t> rules;
         std::vector<size_t> others;
@@ -1720,51 +2378,191 @@ Resolution resolveStage(
             }
         }
         if (!rules.empty()) {
-            bool builtinExact = false;
-            for (size_t index : rules) {
-                const Candidate &candidate = resolution.candidates[index];
-                if (candidate.signature != nullptr && exactForSignature(candidate.signature)) {
-                    builtinExact = true;
+            if (others.empty()) {
+                // The group's own rules: the first rule that fits takes the call unless more than
+                // one of them writes a `when` that holds. That is the one case the graph
+                // builder's grouped path reports as ambiguous; two rules without conditions are
+                // settled by their order, not reported.
+                const size_t conditional = std::ranges::count_if(rules, [&](size_t index) {
+                    return resolution.candidates[index].when != nullptr;
+                });
+                if (conditional > 1) {
+                    logical            = applicable;
+                    groupRuleAmbiguity = true;
+                } else {
+                    logical = {rules.front()};
                 }
-            }
-            logical = others;
-            logical.push_back(rules.front());
-            std::ranges::sort(logical);
-            if (!builtinExact) {
-                std::vector<size_t> exact;
-                for (size_t index : logical) {
+            } else {
+                bool builtinExact = false;
+                for (size_t index : rules) {
                     const Candidate &candidate = resolution.candidates[index];
-                    if (candidate.form != Candidate::Form::OperatorRule && !candidate.isGeneric() &&
-                        exactForSignature(candidate.signature)) {
-                        exact.push_back(index);
+                    if (candidate.signature != nullptr && exactForSignature(candidate.signature)) {
+                        builtinExact = true;
                     }
                 }
-                if (exact.size() == 1) {
-                    logical = std::move(exact);
+                logical = others;
+                logical.push_back(rules.front());
+                std::ranges::sort(logical);
+                if (!builtinExact) {
+                    std::vector<size_t> exact;
+                    for (size_t index : logical) {
+                        const Candidate &candidate = resolution.candidates[index];
+                        if (candidate.form != Candidate::Form::OperatorRule &&
+                            !candidate.isGeneric() && exactForSignature(candidate.signature)) {
+                            exact.push_back(index);
+                        }
+                    }
+                    if (exact.size() == 1) {
+                        logical = std::move(exact);
+                    }
                 }
             }
         }
     }
     if (logical.size() > 1) {
-        resolution.status = Resolution::Status::Ambiguous;
-        for (size_t index : logical) {
-            const Candidate &candidate = resolution.candidates[index];
-            std::string label          = candidate.ruleUri;
-            if (label.empty() && candidate.declaration != nullptr) {
-                label = candidate.declaration->name;
-            } else if (label.empty() && candidate.node != nullptr) {
-                label = candidate.node->name();
+        // A function whose written parameter types are exactly the arguments is more specific
+        // than a generic or rest form of the same name (`print(r: Range)` beside
+        // `print::<T>(x: T, ...rest)`); the exact one is called, as the language's overload rule
+        // says. Group rules keep their own order-based rule above.
+        const bool hasGroupRule = std::ranges::any_of(logical, [&](size_t index) {
+            return resolution.candidates[index].form == Candidate::Form::OperatorRule;
+        });
+        if (!hasGroupRule) {
+            std::vector<size_t> exact;
+            for (size_t index : logical) {
+                const Candidate &candidate = resolution.candidates[index];
+                if (!candidate.isGeneric() && exactForSignature(candidate.signature)) {
+                    exact.push_back(index);
+                }
             }
-            if (!candidate.moduleName.empty() && !label.empty()) {
-                label = candidate.moduleName + "::" + label;
+            if (exact.size() == 1) {
+                logical = std::move(exact);
             }
-            resolution.ambiguity.push_back(std::move(label));
         }
-    } else if (logical.size() == 1 && resolution.undecided.empty()) {
+    }
+    if (logical.size() > 1 && effectiveSite.kind != UseSiteKind::Operator) {
+        // A name's layers are not merged (design principles 10.2): a declaration of this module
+        // (`print` in `debug`) shadows the ambient prelude's several forms. Choose among the
+        // nearest layer that offers a fitting declaration; only two in that one layer remain an
+        // ambiguity.
+        int nearest = resolution.candidates[logical.front()].layer;
+        for (size_t index : logical) {
+            nearest = std::min(nearest, resolution.candidates[index].layer);
+        }
+        std::vector<size_t> atNearest;
+        for (size_t index : logical) {
+            if (resolution.candidates[index].layer == nearest) {
+                atNearest.push_back(index);
+            }
+        }
+        if (atNearest.size() == 1) {
+            logical = std::move(atNearest);
+        }
+    }
+    if (!logical.empty() && !resolution.undecided.empty()) {
+        // A nearer layer's declaration whose fit the type layer leaves open is the one the name
+        // means: a prelude form that fits is not selected past the module's own `print`, whose
+        // `with` form the checker cannot settle. Leaving the call Undecided hands it to the
+        // builder's group resolution, which resolves that nearer rule.
+        int nearestApplicable = resolution.candidates[logical.front()].layer;
+        for (size_t index : logical) {
+            nearestApplicable = std::min(nearestApplicable, resolution.candidates[index].layer);
+        }
+        int nearestUndecided = resolution.candidates[resolution.undecided.front()].layer;
+        for (size_t index : resolution.undecided) {
+            nearestUndecided = std::min(nearestUndecided, resolution.candidates[index].layer);
+        }
+        if (nearestUndecided < nearestApplicable) {
+            logical.clear();
+        }
+    }
+    if (logical.size() > 1) {
+        resolution.status = Resolution::Status::Ambiguous;
+        if (effectiveSite.kind == UseSiteKind::Operator) {
+            bool programPath = false;
+            if (!groupRuleAmbiguity) {
+                for (size_t index : logical) {
+                    if (resolution.candidates[index].form != Candidate::Form::OperatorRule) {
+                        programPath = true;
+                        break;
+                    }
+                }
+            }
+            operatorProgram            = programPath;
+            std::vector<size_t> listed = logical;
+            if (programPath) {
+                // The program path lists every built-in rule whose condition held, not only the
+                // first of them; the group is one candidate to the count but every rule to the
+                // report.
+                for (size_t index : applicable) {
+                    if (resolution.candidates[index].form == Candidate::Form::OperatorRule &&
+                        std::ranges::find(listed, index) == listed.end()) {
+                        listed.push_back(index);
+                    }
+                }
+                std::ranges::sort(listed);
+            }
+            for (size_t index : listed) {
+                const Candidate &candidate    = resolution.candidates[index];
+                const FunctionType *signature = fits[index].nativeSignature != nullptr
+                                                    ? fits[index].nativeSignature
+                                                    : candidate.signature;
+                if (programPath) {
+                    if (candidate.form == Candidate::Form::OperatorRule) {
+                        resolution.ambiguity.push_back(
+                            std::format(
+                                "the built-in or module operator <{}>: {}",
+                                candidate.ruleUri,
+                                signature != nullptr ? signature->toString() : std::string()));
+                    } else {
+                        const bool own = env.user != nullptr && candidate.module == env.user;
+                        const std::string where =
+                            candidate.moduleName.empty() || own
+                                ? std::string(" (this module)")
+                                : std::format(" (module '{}')", candidate.moduleName);
+                        resolution.ambiguity.push_back(
+                            std::format(
+                                "{}: {}{}",
+                                camel::core::displayNameOf(effectiveSite.name),
+                                signature != nullptr ? signature->toString() : std::string(),
+                                where));
+                    }
+                } else {
+                    resolution.ambiguity.push_back(
+                        std::format(
+                            "{} — when {}",
+                            signature != nullptr ? signature->toString() : std::string(),
+                            candidate.when != nullptr ? candidate.when->text : std::string()));
+                }
+            }
+            if (!programPath) {
+                std::ranges::sort(resolution.ambiguity);
+                resolution.ambiguity.erase(
+                    std::unique(resolution.ambiguity.begin(), resolution.ambiguity.end()),
+                    resolution.ambiguity.end());
+            }
+        } else {
+            for (size_t index : logical) {
+                const Candidate &candidate = resolution.candidates[index];
+                std::string label          = candidate.ruleUri;
+                if (label.empty() && candidate.declaration != nullptr) {
+                    label = candidate.declaration->name;
+                } else if (label.empty() && candidate.node != nullptr) {
+                    label = candidate.node->name();
+                }
+                if (!candidate.moduleName.empty() && !label.empty()) {
+                    label = candidate.moduleName + "::" + label;
+                }
+                resolution.ambiguity.push_back(std::move(label));
+            }
+        }
+    } else if (logical.size() == 1) {
+        // One candidate is definitely applicable. Another candidate whose condition the type
+        // layer cannot decide does not make the call undecided: the builder selected the
+        // applicable one before (`name(Graph)` beside the condition-guarded `name::<F>(f)`).
+        // Undecided stays for the call with no applicable candidate whose fit is still open.
         resolution.status   = Resolution::Status::Selected;
         resolution.selected = static_cast<int>(logical.front());
-    } else if (logical.size() == 1 && !resolution.undecided.empty()) {
-        resolution.status = Resolution::Status::Undecided;
     } else if (
         logical.empty() && resolution.undecided.empty() && resolution.unmetConditions.empty()) {
         resolution.status = Resolution::Status::NoMatch;
@@ -1855,30 +2653,103 @@ Resolution resolveStage(
             resolution.resultType = provisionalResult;
         }
     }
+    // A program overload somewhere in the set makes the graph builder take its program-overload
+    // path: when the arguments fit only built-in rules whose conditions all failed, that path is
+    // what reports the unmet conditions (its wording names the rule, not the grouped call). The
+    // ambiguity of two conditional group rules is the one report the grouped path keeps, so it
+    // is not marked here.
+    if (resolution.status == Resolution::Status::UnmetCondition) {
+        for (const Candidate &candidate : resolution.candidates) {
+            if (candidate.form != Candidate::Form::OperatorRule &&
+                candidate.form != Candidate::Form::OperatorGroup) {
+                resolution.operatorProgram = true;
+                break;
+            }
+        }
+    }
+    resolution.operatorProgram = resolution.operatorProgram || operatorProgram || unmetProgram;
     return resolution;
 }
 
 namespace {
 
-bool operatorRangeCouldEnter(const Resolution &resolution, const std::vector<ArgView> &args) {
-    // The range's own type is read by the graph builder from the prelude declaration it converts
-    // through; this stage has no pure query for it. A rule that writes an array position for an
-    // argument that is a struct could be that entrance, so the form retry after it is left for
-    // the stage that has that reading rather than guessing the form answer in its place.
-    for (const Candidate &candidate : resolution.candidates) {
-        FunctionType *signature = signatureOf(candidate);
-        if (signature == nullptr) {
+bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArray) {
+    if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
+        param->code() != TypeCode::Array || !value->equals(rangeValue)) {
+        return false;
+    }
+    if (param->assignableFrom(rangeArray)) {
+        return true;
+    }
+    // `xs: T[]`: an array whose element the declaration leaves to a type variable writes the
+    // same position. A fixed length, a fixed rank or another element type is a different
+    // entrance and not this one.
+    const auto *array = dynamic_cast<const camel::core::type::ArrayType *>(param);
+    if (array == nullptr || array->anyRank() || array->rank() > 1) {
+        return false;
+    }
+    if (array->rank() == 1 && !array->extents().front().isUnknown()) {
+        return false;
+    }
+    Type *element = array->elemType();
+    return element != nullptr && element->code() == TypeCode::TypeVar;
+}
+
+type_vec_t operatorRangeRetryTypes(
+    const Resolution &resolution, const std::vector<ArgView> &args, Type *rangeValue,
+    Type *rangeArray) {
+    // The group's own rules are asked, as the graph builder's range retry asks them: a program
+    // overload of the name is not part of this entrance. A declared array position whose element
+    // is left open takes the array the range converts to; a body-less rule with no typed
+    // declaration (the index/slice forms) states the same by its subscript form.
+    if (rangeValue == nullptr || rangeArray == nullptr) {
+        return {};
+    }
+    type_vec_t entered;
+    bool changed = false;
+    for (size_t i = 0; i < args.size(); ++i) {
+        Type *type = args[i].type;
+        entered.push_back(type);
+        if (type == nullptr || !type->equals(rangeValue)) {
             continue;
         }
-        for (size_t i = 0; i < args.size() && i < signature->normTypesCount(); ++i) {
-            Type *param = signature->normTypeAt(i);
-            if (param != nullptr && param->code() == TypeCode::Array && args[i].type != nullptr &&
-                args[i].type->code() == TypeCode::Struct) {
-                return true;
+        for (const Candidate &candidate : resolution.candidates) {
+            if (candidate.form != Candidate::Form::OperatorRule) {
+                continue;
+            }
+            const FunctionType *declared = signatureOf(candidate);
+            const auto *resolver =
+                static_cast<const camel::core::type::FuncTypeResolver *>(candidate.nativeRule);
+            if (declared == nullptr && resolver != nullptr) {
+                declared = resolver->declaredSignature();
+            }
+            if (declared == nullptr || i >= declared->normTypesCount()) {
+                if (i != 0 || candidate.operGroup == nullptr) {
+                    continue;
+                }
+                const std::optional<camel::core::OperId> rule =
+                    camel::core::OperatorTable::instance().lookup(candidate.ruleUri);
+                if (!rule.has_value()) {
+                    continue;
+                }
+                const camel::ops::SubscriptForm form =
+                    camel::core::OperatorTable::instance().subscriptFormOf(*rule);
+                if (form == camel::ops::SubscriptForm::Index ||
+                    form == camel::ops::SubscriptForm::Slice) {
+                    entered[i] = rangeArray;
+                    changed    = true;
+                    break;
+                }
+                continue;
+            }
+            if (rangeEntersArray(declared->normTypeAt(i), type, rangeValue, rangeArray)) {
+                entered[i] = rangeArray;
+                changed    = true;
+                break;
             }
         }
     }
-    return false;
+    return changed ? entered : type_vec_t{};
 }
 
 } // namespace
@@ -1924,6 +2795,13 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
     }
     const std::vector<Candidate> candidates = collectCandidates(collectSite, env);
     BindingPlan plan                        = planBinding(site, candidates);
+    // A name reached through `using namespace` has no declaration list here: the row is the
+    // namespace row, and which module supplies the name is the graph builder's lookup. With no
+    // candidates the checker has not answered the call, not answered "no match"; that stays
+    // Undecided so the builder's own lookup resolves it.
+    if (candidates.empty() && site.row.opened) {
+        return undecidedResolution(candidates, 0);
+    }
     if (plan.applies && plan.unresolved) {
         camel::utils::phase::count("typecheck.overload.undecided_binding", 1);
         return undecidedResolution(candidates, 0);
@@ -1973,7 +2851,12 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
         OperandAdaptation initial = adaptOperatorOperands(site.normArgs, env, false);
         if (initial.applicable) {
             if (initial.rejected) {
-                return undecidedResolution(resolution.candidates, 0);
+                // The builder repeats the adaptation to report the literal refusal, so the
+                // record says the adaptation is this call's reading even though no candidate
+                // could be selected.
+                Resolution rejected     = undecidedResolution(resolution.candidates, 0);
+                rejected.initialAdapted = true;
+                return rejected;
             }
             if (!sameOperandTypes(initial.types, [&]() {
                     type_vec_t current;
@@ -1990,13 +2873,25 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
             }
         }
     }
+    resolution.initialAdapted = initialChanged;
     if (resolution.status == Resolution::Status::Selected) {
-        resolution.initialAdapted = initialChanged;
         return resolution;
     }
     if (resolution.status != Resolution::Status::NoMatch &&
         resolution.status != Resolution::Status::UnmetCondition) {
         return resolution;
+    }
+
+    // Entering an operator's arguments into the parameter positions the same way a call's are:
+    // after the written types leave a definite no-match (`len('abc')`, `reinterp<...>(f)` where
+    // the literal or the generic argument enters a parameter). The builder's old operator
+    // selection tried the same entering pass for program overloads before its literal retry.
+    for (const int stage : {1, 2}) {
+        Resolution entered     = resolveStage(workingSite, env, stage, &candidates, &plan);
+        entered.initialAdapted = initialChanged;
+        if (entered.status != Resolution::Status::NoMatch) {
+            return entered;
+        }
     }
 
     // A failed operator call is asked again with a literal operand in the other operand's type.
@@ -2006,7 +2901,10 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
     OperandAdaptation retriedLiteral = adaptOperatorOperands(literalSite.normArgs, env, true);
     if (retriedLiteral.applicable) {
         if (retriedLiteral.rejected) {
-            return undecidedResolution(resolution.candidates, 0);
+            Resolution rejected          = undecidedResolution(resolution.candidates, 0);
+            rejected.initialAdapted      = initialChanged;
+            rejected.literalRetryAdapted = true;
+            return rejected;
         }
         type_vec_t current;
         for (const ArgView &arg : literalSite.normArgs) {
@@ -2019,16 +2917,37 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
             Resolution retried = resolveStage(literalSite, env, 0, &candidates, &plan);
             if (retried.status != Resolution::Status::NoMatch &&
                 retried.status != Resolution::Status::UnmetCondition) {
+                // Only a selected answer moves the builder's argument types with the retry: an
+                // ambiguity reports the arguments the call wrote, as the builder's retry did.
+                if (retried.status == Resolution::Status::Selected) {
+                    retried.literalRetryAdapted = true;
+                }
+                retried.initialAdapted = initialChanged;
                 return retried;
             }
         }
     }
 
-    // A range position is tried by the builder before a form position. This stage cannot read
-    // the range's type yet, so where that entrance may apply the form retry is left undecided
-    // rather than answered as if the range entrance had not happened.
-    if (operatorRangeCouldEnter(resolution, workingSite.normArgs)) {
-        return resolution;
+    // A range in a position a rule writes as an array reaches that rule through the range's
+    // conversion, after the literal retry and before the form retry, as the graph builder asks
+    // it. The range's value and array types come from the prelude's own declarations through
+    // the candidate source; the rules asked here are the operator group's, not a program
+    // overload of the name.
+    Type *rangeValue = env.candidates != nullptr ? env.candidates->rangeValueType() : nullptr;
+    Type *rangeArray = env.candidates != nullptr ? env.candidates->rangeArrayType() : nullptr;
+    type_vec_t rangeTypes =
+        operatorRangeRetryTypes(resolution, workingSite.normArgs, rangeValue, rangeArray);
+    if (!rangeTypes.empty()) {
+        UseSite rangeSite = workingSite;
+        for (size_t i = 0; i < rangeTypes.size(); ++i) {
+            rangeSite.normArgs[i].type = rangeTypes[i];
+        }
+        Resolution retried = resolveStage(rangeSite, env, 0, &candidates, &plan);
+        if (retried.status != Resolution::Status::NoMatch &&
+            retried.status != Resolution::Status::UnmetCondition) {
+            retried.initialAdapted = initialChanged;
+            return retried;
+        }
     }
     type_vec_t formTypes;
     if (enterOperatorForms(resolution, workingSite.normArgs, formTypes)) {
@@ -2039,6 +2958,7 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
         Resolution retried = resolveStage(formSite, env, 0, &candidates, &plan);
         if (retried.status != Resolution::Status::NoMatch &&
             retried.status != Resolution::Status::UnmetCondition) {
+            retried.initialAdapted = initialChanged;
             return retried;
         }
     }

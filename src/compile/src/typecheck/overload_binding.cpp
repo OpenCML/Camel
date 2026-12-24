@@ -395,7 +395,7 @@ bool completeForCandidate(
     // The rest pack (`..xs: ..A` or `with ..ws: ..A`) is not a fixed parameter: the fixed counts
     // and the pack positions follow builder_rest's inlineRestCall.
     const std::size_t fixedWith     = withPack ? withCount - 1 : withCount;
-    const std::size_t fixedNorm     = withPack ? normCount : (hasRest ? normCount - 1 : normCount);
+    const std::size_t fixedNorm     = hasRest ? normCount - 1 : normCount;
     const std::size_t fixedOrdinary = fixedNorm;
     const bool constasOnly          = hasRest || withPack;
 
@@ -441,11 +441,7 @@ bool completeForCandidate(
         if (plan.normSlots[p].source < 0) {
             return false;
         }
-        if (withPack && hasRest) {
-            // A `with` pack takes the variable tail; there are no ordinary pack arguments.
-            return false;
-        }
-        if (!hasRest || withPack) {
+        if (!hasRest) {
             return false;
         }
         const std::size_t source = static_cast<std::size_t>(plan.normSlots[p].source);

@@ -4012,7 +4012,7 @@ ee407bffb3363d2a ok test/cases/modules/graph_handles_compare.cml
 f081a3ea5e18853f ok test/cases/modules/graph_read.cml
 403c8302ab455ca1 ok test/cases/modules/graph_tags_value.cml
 6a1cc1e619ff48ed ok test/cases/modules/graph_types.cml
-11f6ec77a17e89d2 ok test/cases/modules/graph_view_node_count.cml
+76321188a31c8a32 ok test/cases/modules/graph_view_node_count.cml
 1586bc554ecef2aa ok test/cases/modules/host_array_access.cml
 5e3212f50f16964e ok test/cases/modules/operator_faults.cml
 0869c6a75d9aa6e9 ok test/cases/modules/struct_predicates.cml
