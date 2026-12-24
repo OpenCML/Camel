@@ -46,7 +46,6 @@ struct CompilationUnit {
     std::span<const Bytecode> bytecodes;
     size_t entryPc = 0;
     size_t graphLength                   = 0;
-    void *poolTopAddr                    = nullptr; // &FramePool::top_ for inline frame mgmt
     // The byte that is not zero while the collector waits for a safepoint: framed code polls
     // it where the interpreter polls (a self tail call, which is a jump in compiled code).
     const void *safepointFlagAddr = nullptr;

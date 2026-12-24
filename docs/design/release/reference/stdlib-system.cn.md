@@ -369,7 +369,7 @@ export type Interval<T> = { lo: T, hi: T }
 | `nodes_before_edits(d) => Node[]` | 草稿打开时那张图的节点，按那张图的规范顺序 |
 | `graphs(d) => Graph[]` | 草稿里的全部图，`d` 在内：这个函数直接或间接调用的每一张图 |
 | `params(d) => Node[]` | 参数端口，按声明的次序 |
-| `exit(d) => Node` | 图交出值的节点 |
+| `exit(d) => Node?` | 图交出值的节点；交出 `void` 的图没有这样的节点，给出 `null` |
 | `size(g: Graph) => int` | 图的节点数（整个函数体） |
 | `recursive(g: Graph) => bool`；`recursive(n: Node) => bool` | 图（或调用、函数节点的被调函数的图）能不能到达它自己 |
 | `effects(g) => Effects` | 运行一次这张图除了算出值还做什么（外部访问、写变量等） |

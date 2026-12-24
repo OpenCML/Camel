@@ -1031,13 +1031,11 @@ VmapGraph buildVmapGraph(
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family) {
-    return buildVmapGraph(
-        context,
-        function != nullptr ? function->program() : nullptr,
-        function != nullptr ? function->graph() : nullptr,
-        captured,
-        os,
-        family);
+    if (function == nullptr || function->graph() == nullptr) {
+        return VmapGraph{};
+    }
+    camel::runtime::GraphDraftGroup closure(context, function);
+    return buildVmapGraph(context, closure.program(), function->graph(), captured, os, family);
 }
 
 } // namespace camel::transforms

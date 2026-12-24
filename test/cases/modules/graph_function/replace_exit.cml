@@ -1,4 +1,4 @@
-// `replace(exit(d), v)`: what the function gives becomes `v`, the exit that hands it out stays, and
+// `replace(exit(d)!, v)`: what the function gives becomes `v`, the exit that hands it out stays, and
 // the node that was the result before is still a node of the graph. A replacement of an anchor
 // re-points the read the anchor is -- the graph naming which node it hands out is a reader of that
 // node -- and it does not take the anchor away, because the anchor is the graph's, not the value's.
@@ -14,7 +14,7 @@ func subject() => int sync {
 
 // The node the graph hands its value out of (design 15.2), and what it hands out.
 func exitOf(g: Graph) => Node spelling {
-    return exit(g)   // 出口读出来就是那个节点
+    return exit(g)!   // 出口读出来是 Node?，显式解包
 }
 
 func handedOut(g: Graph) => Node[] spelling {

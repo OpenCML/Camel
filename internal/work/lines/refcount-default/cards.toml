@@ -25,12 +25,6 @@ done = "默认模式整层没有新增红灯；旧回收器代码为 0"
 after = ["C-1216-345", "C-1216-467"]
 
 [[card]]
-id = "C-1216-505"
-do = "counts/stress 既有未归还：cast.cpp:572 enter-cast Result 元组、rewrite/module.cpp:3535 Ok 元组、struct.cpp:920 __concat_arr__ 数组持续 premature，stdlib 少量暂态 leak（creation_ops:63 等）；查多还/漏还并修"
-done = "这些 site 在 --gc-stress safepoint=1 的 counts 报告不再 premature、真例 leak 0；changed/guards/AST"
-after = ["C-1216-467"]
-
-[[card]]
 id = "C-1216-518"
 do = "旧回收器退场 S1：默认/唯一 Count。删 MarkSweep 模式与 --gc kind=mark-sweep；gen.cpp 图空间只 markPhase(false)+sweepers、去值侧 markPhase(true)；release 常真；program.cpp 外根无条件；--gc-mode 迁走；--gc-check counts 保留可用"
 done = "MarkSweep 模式/collectorMode()/kind=mark-sweep/--gc-mode 双模式在 src、test/tools 为 0；默认即 Count；--gc-check counts 在 Count 下可用；gc-mode、value_allocation、graph_space 点名绿；default 层无新增红；guards/AST/traces"
@@ -55,11 +49,6 @@ done = "默认模式新红 0；计数模式整层泄漏与 premature 只减不�
 id = "C-1216-545"
 do = "`src/stdlib/tiles/src/graph_values.cpp:87` packGraphAggregate（Tuple，leak 1）：empty 交给 draft.materializeStaticValue 进静态槽；先定 draft 静态槽的 retain 规则再改，不在站点释放"
 done = "静态槽 retain 规则定并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces"
-
-[[card]]
-id = "C-1216-546"
-do = "`src/stdlib/tiles/src/region_outline.cpp:1116`（Function，leak 5）：fn 经 facts/compiled-template 多处持有再 materialize 进 draft；多处持有与初始计数一起对账"
-done = "持有者对账写清并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces"
 
 [[card]]
 id = "C-1216-547"
@@ -87,6 +76,6 @@ do = "`src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）：可失
 done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔D-1224-43：并入 C-1216-544，随 544 一起验；原定位 `src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）〕"
 
 [[card]]
-id = "C-1216-578"
-do = "count 模式两条新红（`mm.graph_space` 两 count_mode 例）：`~GCGraph` 池计数归零走 `release()`→`autoSpace().free()` 锁 `mutex_`，持锁的 `collectGraphSpace`/`majorGCUnlocked` 调清扫→自锁。修：归零入 `mm/deferred.cpp` 队列、解锁后跑；不换递归锁、不挪析构。"
-done = "两条 count_mode 用例不再挂（给 run）；计数模式下同一次回收里“图死、它池里的值归零、那个值又持有别的值”的用例一条；两种模式各过一遍 ASan；named 不回退；changed 对当时红表 new=0；guards/AST/traces"
+id = "C-1216-601"
+do = "慢层 `compile.ref/ref.fold_takes_its_initial.prl` 在基 `9d7153d6fe` 红（PRL counts `found=0 missing=1`；读数见 history）；fvm/jit 绿；非 C-544 引入；4ee 慢层未读数。"
+done = "定因（疑 anchor 在 PRL handoff image 下 pc→node/entryPc 未对，`noteCountedCreationAt`；与 C-328 同类）并修；该条四后端 counts 对齐转绿或说明；规则 29/30 如有改列出。"

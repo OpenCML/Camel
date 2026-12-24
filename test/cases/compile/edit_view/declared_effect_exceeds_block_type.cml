@@ -39,7 +39,7 @@ func narrowed(f: (x: float) => float uses var fs) => ((x: float) => float uses v
     // writes no type (design 2, section 15). It names `console`, and the function that is opened
     // reaches `fs`: one clause is not a wide enough promise for the other's body.
     let g: ((x: float) => float uses var console)! = edit d from f {
-        let out = exit(d)
+        let out = exit(d)!
         out
     }
     return g

@@ -183,3 +183,20 @@ C-1216-511 已随批 35a9ada3ae0b 并于 4976788891（03:28；lane-frontend-typi
 
 ## 2026-12-24T14:52+08:00 C-1216-543 关账（定因基内已修）
 lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0ed3`（= 当时集成尖，**0 笔**，树净）。定因：C-519 `73b4d0d27e` 把顶层 region 执行链按层级排，`explain` 的 `&&` 左式链（行 24）被排到 `pick` arm（18/19）前；修复 **`fb2316dbe7`**（`plan_regions.cpp` +107/−23，只把第二次调用的准备链前移，按计划链号），收尾 `b612937a3d`，均在 `a5a57d0ed3` 内。读数：target 4/4 PASS（`20261224_145121_26096_cjd2`，fresh build `b9e79e68acab`）、`tools.debugger` 18/18 PASS reds 0（`20261224_144037_33584_bhph`）；对 340 表（`4156fd6f5f`，121 行）debugger 2 行 fixed=2/new=0；`ast-hashes` 0、guards 0/0/0/0、traces 0、doc-links 0；无 `.cml`/期望改动（规则 29 无）、规则 30 不涉；0 笔枝已删。**四红是已修待读数（同 C-511/C-516 形态）**。
+## 2026-12-24T16:27+08:00 关卡 C-1216-592（0c3687ec92）：4 条在基 0c3687ec92 全绿（C-559 63118d3275 行为 + 期望 b3a195ad75 同枝落基）；目标 run 20261224_161037_55112_6d2y 4/4、反例 2/2、AST 0 stale、guards/traces 0；0 笔枝。
+
+## 2026-12-24T16:38+08:00 关卡 C-1216-570（34fa7f5307）：34fa7f5307；changed 20261224_135619_58392_7d7d 101 红对 343 表无主 new=0，8 新名全有卡；表绑定修后 table=1 read=1；4 条 held_function_values 随 345 放行/绿
+
+## 2026-12-24T17:36+08:00 Windows 五卡读数（C-527/529/530/532/536；lane-reds-448，树 fn-values-r2 @ c6114859dd clean，本机 Release）
+- C-527 绿：trans.macro/function_constant 3.74 s、recursive_captures 2.02 s、para.core/console_file_whole_writes.prl 4.31 s（win1224-c527）；selfchecks.child_cpu 4.54 s（win1224-527b）；child-cpu.test 10 pass/2 skip(linux-only)/0 fail，>1MiB 用例绿。backlog C-1216-312 已补 child-cpu 句。
+- C-529 3/4：facts.self_check、tools.unitcache.body_bytes_survive_a_write_and_a_read、op_record PASS；record_survives FAIL 是 unitcache 自检消息 Windows 实参求值顺序（main.cpp:1673-1677 同一 check 调用先拼消息后填 why，冒号后空），非 0xC06D007E；新卡 C-1216-611（tools 线一行修），修后只重跑这 4 例。
+- C-530 绿 18/18（index_lookup 1.50 s、dap_stepping 9.84 s 等）；C-532 绿 4/4；C-536 Windows SKIP 带因（link map 只在 non-Apple UNIX 生成；Linux 宿主 20261224_093357_38824_3tbm 2/2 PASS 21.88 s）。
+- 同窗 TSan 基 e11 归因 run 20261224_172350_57896_jmz9 在跑。
+
+## 2026-12-24T17:37+08:00 关卡 C-1216-527（45624b6dd4）：Windows 三条 PASS：function_constant 3.74s、recursive_captures 2.02s、console_file_whole_writes.prl 4.31s（win1224-c527）；selfchecks.child_cpu 4.54s（win1224-527b）；child-cpu.test 10 pass/2 skip(linux-only)/0 fail，>1MiB 用例绿；backlog C-1216-312 已补 child-cpu 句
+
+## 2026-12-24T17:37+08:00 关卡 C-1216-530（9da78db980）：Windows debugger 18/18 PASS（index_lookup 1.50s、dap_stepping 9.84s、dap_protocol 5.98s 等）；无 60s launch 超时、无 0xC06D007E（win1224-c530）
+
+## 2026-12-24T17:37+08:00 关卡 C-1216-532（702dc2a645）：Windows 4/4 PASS：dup_protocol_is_refused 358ms、node_body_of_a_node_without_one_is_refused 842ms、no_value_return_is_not_zero 843ms、selfchecks.abort_signal 223ms；不再误报 SIGABRT（win1224-c532）
+
+## 2026-12-24T17:38+08:00 关卡 C-1216-536（80114c42ce）：Windows SKIP 带因：static-check link map 只在 non-Apple UNIX 生成（win32 无 build/camel-staticcheck.map，探针同句）；Linux 宿主 20261224_093357_38824_3tbm 2/2 PASS 21.88s（win1224-c536）

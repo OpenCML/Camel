@@ -15,9 +15,9 @@ func logBody(y: float) => float sync {
     return y
 }
 
-// 出口的那个节点；没有出口就退回第一个节点，和 `replace_exit.cml` 的解包写法一致。
+// 出口的那个节点；出口读出来是 `Node?`，显式解包后再用。
 func exitNode(g: Graph) => Node spelling {
-    return exit(g)   // 出口读出来就是那个节点
+    return exit(g)!   // 出口读出来是 Node?，显式解包
 }
 
 func main() spelling sync {

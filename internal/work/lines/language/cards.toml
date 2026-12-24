@@ -5,11 +5,6 @@ done = "等设计页定下图编辑里怎么把一段节点变成函数再写"
 hold = "等图编辑的设计定下"
 
 [[card]]
-id = "C-1216-509"
-do = "规则两侧结果类型不等时打印的两个函数类型可能字面全同（差在资源结果别名 Fresh/Unknown 不打印）：诊断要显示差别，或统一写出与推断类型里结果别名的身份口径"
-done = "两侧字面不同，或诊断点明差异；原 case 说明与期望同步；changed 对当时表无新红"
-
-[[card]]
 id = "C-1216-557"
 do = "没写子句的函数类型按资源实例化、每实例按具体资源建图排序（C-1216-517 落地后；先交一页设计再写码）：判定放哪（`isGenericHere` 多调用处、只一处答案）、实例键怎样带资源、同资源回调是否共用实例、标准库多出多少实例（计数）。第一段只做直接函数形参；字段/Map 值/返回类型见 C-1216-571（after C-557）。"
 done = "设计页经决策者看过；每实例图排序精确到具体句柄、unknown 消失；回调只读不加写边；四后端/图断言/标准库实例计数；changed 对当时红表 new=0；guards/AST/traces"
@@ -33,11 +28,6 @@ done = "C++ module 导出生成可调用的对外包装；宿主传回调调用�
 id = "C-1216-577"
 do = "C-571 页 v2 点名的同族缺口（after C-571；复用 C-571 的 `forEachTypeMember`）：`containsTypeVar`/`isGenericHere` 对命名结构体只走 `typeArgs()`、enum 只走类型实参，漏字段与变体载荷（`typevar.cpp:807-811`）；统一成员走查用一处，不在两处各写一份。"
 done = "type-var 判定经统一成员接口；enum 载荷与命名结构体字段里的类型变量被认出；两例（enum 载荷、命名结构体字段）绿；changed 对当时红表 new=0；guards/AST/traces。"
-
-[[card]]
-id = "C-1216-591"
-do = "图的出口读出来是 Node?：graph::exit 按设计返回可空节点，void 图得 null，不再报故障；调用处显式解包；参考页 stdlib-system 与设计页 graph-editing 写成一致"
-done = "有值图与 void 图各一例；库与用例的调用处全部解包；参考页、设计页、库注释三处同一说法；changed 对当时红表 new=0"
 
 [[card]]
 id = "C-1216-593"

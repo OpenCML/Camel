@@ -2,5 +2,5 @@ title = "多线程执行"
 kind  = "normal"
 rank  = 3
 done  = ["常驻执行可用", "多线程执行只有一条路径"]
-next  = "写出 P7、P8 的切法：常驻执行怎么接在新任务池上"
+next  = "C-1216-600 prl handoff：waitForFrame 丢 onJoin 返回值、onFrameReturn 吞错（D-1224-109，排第一）"
 pause = ""

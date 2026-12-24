@@ -80,6 +80,13 @@ void Function::rebind(
     // program through the value's trace (mark-sweep) and through the external-holder rule (count).
     target_->graph.program = program;
     target_->graph.graph   = graph;
+    // A root graph is no entry of the module table, so a value rebound to the program's root has
+    // no table of its own to pass here. It must still carry the table its names resolve on -- the
+    // program's root table -- rather than keep the table of the function value it was cloned from,
+    // which named the graph versions before the commit that made this root.
+    if (envTable == nullptr && graph == program->root()) {
+        envTable = program->rootTable();
+    }
     if (envTable != nullptr) {
         target_->graph.envTable = envTable;
     }

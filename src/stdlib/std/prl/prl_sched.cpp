@@ -532,6 +532,9 @@ PrlSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (handoff_ != nullptr) {
         handoff_->setChainPool(chainPool.pool.get(), fanOutAll_);
     }
+    // Prefetch marks go into the same pool as the fork tokens; at P = 1 there is no pool and a
+    // segment keeps to the consumer's pull.
+    residentStreams.attach(handoff_.get(), chainPool.pool.get());
     // The bytecode side of the run, on the line after the collector's.
     const auto reportHandoff = [this]() {
         if (handoff_) {

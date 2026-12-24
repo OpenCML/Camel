@@ -224,7 +224,9 @@ export function cardOfBranch(ids, branch) {
 /// not hold, its branches not on integration yet, and whether one of its branches is. `isOpen(id)` says whether another card is open.
 export function cardState(card, facts, isOpen) {
     if (card.hold) return '搁置'
-    if (card.after.some(isOpen)) return '等前面的'
+    // Work already going on is what the card is doing, whether or not the one before it has closed.
+    const taken = facts.hands > 0 || facts.open.some((branch) => branch.handedBack)
+    if (!taken && card.after.some(isOpen)) return '等前面的'
     if (facts.landed && facts.open.length === 0 && facts.hands === 0) return '已合入'
     if (facts.open.some((branch) => branch.handedBack)) return '已交回'
     if (facts.hands > 0) return '在做'
@@ -331,7 +333,10 @@ const LAND = '；刚开的卡先走快车道合进集成分支'
 /// hand from a normal line, so it never lifts the refusal that protects a standing line.
 export function bindProblem(lines, rows, { agent, card, blocks = '' }) {
     const to = card === null ? null : findCard(lines, card)
-    if (card !== null && !to) return `没有这张卡：${card ?? '（没写卡号）'}${LAND}`
+    if (card !== null && !to) {
+        const hint = /[\\/]/.test(card ?? '') ? '；card 填卡号，如 C-1216-542，不填文件路径或分支' : LAND
+        return `没有这张卡：${card ?? '（没写卡号）'}${hint}`
+    }
     const others = rows.filter((row) => row.agent !== agent)
     const held = rows.find((row) => row.agent === agent)
     const from = held ? findCard(lines, held.card)?.line : null
@@ -420,7 +425,7 @@ function verdict(data, why, force) {
 /// or an unbinding (slot null), only gives one up.
 export function judgeBind(data, hands, request) {
     const working = request.slot === 'dev' || request.slot === 'misc'
-    if (working && !request.card) return { ...verdict(data, '绑定要写卡号（card）', request.force), line: null }
+    if (working && !request.card) return { ...verdict(data, '绑定要写卡号：参数 card，如 C-1216-542', request.force), line: null }
     const why = bindProblem(data.lines, hands, { agent: request.agent, card: working ? request.card : null, blocks: request.blocks })
     const held = hands.find((row) => row.agent === request.agent)
     return { ...verdict(data, why, request.force), line: findCard(data.lines, working ? request.card : held?.card)?.line.id ?? null }

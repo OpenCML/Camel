@@ -25,7 +25,7 @@ tags = ["feat", "compile", "effects", "hof", "higher_order"]
 #     the instance's own.
 [[tests]]
 name = "map.runtime_footprint"
-desc = "The runtime's resource footprint reads the same clause: the call of `map` over a callback that writes `stdout` carries that write, the one over a callback that writes nothing carries nothing, and neither is read as touching nothing."
+desc = "The runtime's resource footprint reads the same clause: the call of `map` over a callback that writes `stdout` carries that write and the one over a callback that writes nothing carries no access; both call nodes also name the callback's possible allocation, so the one over the pure callback is listed now, while its footprint line still prints `none` because the footprint printer does not show allocation yet. Neither call is read as touching nothing."
 case = "../../../cases/effects/hof_callback_effect_footprint.cml"
 kind = "behavior"
 args = ["${case}", "test::resources"]
@@ -35,10 +35,14 @@ verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
     const nodes = out.split('\n').filter((l) => l.startsWith('RESOURCES node main ') && l.includes(' FUNC prelude::map<'))
-    assert(nodes.length === 1,
-        `expected one call of map in main to touch something, got ${nodes.length}: ${nodes.join(' | ')}`)
-    assert(/ uses var console>: rmw ambient console; result unknown; external$/.test(nodes[0]),
-        `the map over a printing callback does not carry its write: ${nodes[0]}`)
+    assert(nodes.length === 2,
+        `expected both calls of map in main, got ${nodes.length}: ${nodes.join(' | ')}`)
+    const writes = nodes.find((l) => l.includes(' uses var console>'))
+    const pureCall = nodes.find((l) => l.includes(' pure>'))
+    assert(writes && / uses var console>: rmw ambient console; result unknown; allocates unknown; external$/.test(writes),
+        `the map over a printing callback does not carry its write and possible allocation: ${writes}`)
+    assert(pureCall && / pure>: result unknown; allocates unknown$/.test(pureCall),
+        `the map over the pure callback does not say the callback may allocate: ${pureCall}`)
     const pure = out.split('\n').filter((l) => /^RESOURCES footprint prelude::map<.* pure> none$/.test(l))
     assert(pure.length === 1, `the instance made for the callback that writes nothing touches something: ${out}`)
     const footprint = out.split('\n').filter((l) => l.startsWith('RESOURCES footprint main '))

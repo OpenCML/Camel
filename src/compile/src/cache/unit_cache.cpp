@@ -78,6 +78,15 @@ std::string &cacheRoot() {
     return root;
 }
 
+/// The cache root, never the cache beside a source (`--cache-root-only`): a run under it starts
+/// with no cache anywhere, which is what a test that must watch a cold unit write its container
+/// names. Off unless that option is given; the write path never goes beside a source under a root
+/// anyway.
+std::atomic<bool> &rootOnlySwitch() {
+    static std::atomic<bool> on{false};
+    return on;
+}
+
 /// `path`, as the filesystem sees it, or an empty path when the text names none.
 std::filesystem::path asPath(const std::string &text) {
     return text.empty() ? std::filesystem::path() : camel::utils::pathFromUtf8(text);
@@ -407,24 +416,42 @@ void setEnabled(bool enabled) { cacheSwitch().store(enabled, std::memory_order_r
 
 bool enabled() { return cacheSwitch().load(std::memory_order_acquire); }
 
-std::string unitCachePath(const std::string &source) {
+void setCacheRootOnly(bool on) { rootOnlySwitch().store(on, std::memory_order_release); }
+
+bool cacheRootOnly() { return rootOnlySwitch().load(std::memory_order_acquire); }
+
+namespace {
+/// The container beside `source`: `__cmc__/<stem>.cmc` in its directory, whatever `--cache-dir`
+/// names. An install pre-generates its standard library's caches here, so a run under a cache root
+/// reads this one on a miss there; the name does not depend on the root, and the keys do not name
+/// the source path, so the same container answers for any copy of the same bytes.
+std::string besideSourceCachePath(const std::string &source) {
     const std::filesystem::path path = asPath(source);
     if (path.empty() || path.filename().empty()) {
         return std::string();
-    }
-    const std::string stem = path.stem().string();
-    if (!cacheRoot().empty()) {
-        // Two units with the same stem in different directories get two files; the suffix is taken
-        // from the source path the run named, so the path is stable across runs that name it the
-        // same way.
-        const std::string suffix = camel::utils::sha256Hex(source).substr(0, 8);
-        return camel::utils::pathToUtf8(asPath(cacheRoot()) / (stem + "-" + suffix + ".cmc"));
     }
     std::filesystem::path directory = path.parent_path();
     if (directory.empty()) {
         directory = std::filesystem::path(".");
     }
-    return camel::utils::pathToUtf8(directory / "__cmc__" / (stem + ".cmc"));
+    return camel::utils::pathToUtf8(directory / "__cmc__" / (path.stem().string() + ".cmc"));
+}
+} // namespace
+
+std::string unitCachePath(const std::string &source) {
+    const std::filesystem::path path = asPath(source);
+    if (path.empty() || path.filename().empty()) {
+        return std::string();
+    }
+    if (!cacheRoot().empty()) {
+        // Two units with the same stem in different directories get two files; the suffix is taken
+        // from the source path the run named, so the path is stable across runs that name it the
+        // same way.
+        const std::string stem   = path.stem().string();
+        const std::string suffix = camel::utils::sha256Hex(source).substr(0, 8);
+        return camel::utils::pathToUtf8(asPath(cacheRoot()) / (stem + "-" + suffix + ".cmc"));
+    }
+    return besideSourceCachePath(source);
 }
 
 void setCacheDirectory(const std::string &directory) { cacheRoot() = directory; }
@@ -471,13 +498,35 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
     if (!enabled()) {
         return miss(UnitCacheOutcome::Disabled, "the switch is off");
     }
-    const std::string path = unitCachePath(keys.source);
+    std::string path = unitCachePath(keys.source);
     if (path.empty()) {
         return miss(UnitCacheOutcome::NoFile, "the unit has no source path to cache beside");
     }
+    const bool underRoot = !cacheRoot().empty();
+    const bool rootOnly  = underRoot && rootOnlySwitch().load(std::memory_order_acquire);
     std::error_code error;
-    if (!std::filesystem::exists(camel::utils::pathFromUtf8(path), error) || error) {
-        return miss(UnitCacheOutcome::NoFile, "no cache file beside the source");
+    bool found = std::filesystem::exists(camel::utils::pathFromUtf8(path), error) && !error;
+    if (!found && underRoot && !rootOnly) {
+        // A miss under the cache root reads the container beside the source, and only reads it: an
+        // install pre-generates its standard library's caches there and the root stays the one
+        // place this run writes. Every key is checked the same way whichever file answered, so a
+        // container another build wrote is a miss and the unit is compiled and written under the
+        // root.
+        const std::string beside = besideSourceCachePath(keys.source);
+        std::error_code besideError;
+        if (!beside.empty() && beside != path &&
+            std::filesystem::exists(camel::utils::pathFromUtf8(beside), besideError) &&
+            !besideError) {
+            path  = beside;
+            found = true;
+        }
+    }
+    if (!found) {
+        return miss(
+            UnitCacheOutcome::NoFile,
+            !underRoot ? "no cache file beside the source"
+            : rootOnly ? "no cache file in the cache directory"
+                       : "no cache file in the cache directory or beside the source");
     }
     std::ifstream input(camel::utils::pathFromUtf8(path), std::ios::binary);
     if (!input.good()) {

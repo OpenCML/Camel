@@ -53,3 +53,33 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 2026-12-24T15:42+08:00 关卡 C-1216-587（bf42cd713a）：交回 2026-12-24：Release 132×20 全 pass（148 中 16 条 build 跳过）；stdout 掩码后 122/132 同、10 条 plan 允许差异逐条列；stderr 3 条同类；-t16 代表 4 条×20 同（merge_sort 0 SIGSEGV）；口径按 plan verify 记（prl history）。
 
 ## 2026-12-24T15:42+08:00 关卡 C-1216-588（9e6f253e40）：交回 2026-12-24：cafac5c0f5（基 4ee235cb96，2 笔）；13 条 -t16/同形条目全绿（run 20261224_152844_41664_xmgf，total 108/13 pass/0 fail）；fault_after_caught 20 跑同最小下标 Index 105；新 node driver；规则 29 无改旧期望；guards/AST 0；进 1224-22。
+
+## 2026-12-24T15:58+08:00 C-1216-582 交回（lane-p6-audit，P8b）
+- 枝 `lane/C-1216-582-stream-segments-threads` @ `f1f8e0e528`（未推/未合）；9 源文件 + 2 计划文件 +871/−90。
+- 机制：记号 `src/stdlib/std/exec/include/camel/execute/stream_runtime.h:31 ResidentStreamPrefetcher`、`:73 beginPrefetch`；`stream_runtime.cpp:146/230/292`；仅当 `producerMayRunFirst && prefetcher && available()`（P>1 且计划事实为可自由安排）才启用队列/预取；`resume` 每次取走元素后压 W=4 记号；`pull_order` 等带效应生产者事实 false、不压记号；`resident_stream.cpp:20/108/133/175`、`prl_sched.cpp:537`（`setChainPool` 后 attach，`ResidentStreamScope` 先于 `ChainPool` 析构）、`handoff.cpp:42/45/47`、`handoff.h:93/113`、`fastvm.h`/`gotovm.cpp`；worker 用独立 region/safepoints/fault isolation，队列与已交付元素由段外部 root 追踪（`stream_runtime.cpp:102`）；严格单线程（running mark + `ProducerMark`，结束/异常/故障先清 running 再回答排队元素）。
+- 读数（host tangshan88，负载 22–97 时间不可比静机）：`-t16` 全量流探针 run `20261224_153938_24176_xnfc` **264/264**（132 项×nvm/prl）；`-t1` 同 run `20261224_154950_57236_zkjj` **264/264**；changed Release run `20261224_154122_55500_zl1o` **999 tests / 971 pass / 7 fail / 21 skip**（19 skipped by build）、65 plans、构建 75.6 s、测试 60.8 s，7 红全为 344 红表已有行（`loops.hof_compact_element_view.{nvm,fvm}`、`loops.discrete_loop_state`、`loops.collect.shapes.{nvm,fvm}`、`trans.cpp::narrow_argmax`、`runtime.block_scheduler.the_block_answers_through_a_scheduler`），**newReds=0**，gone 3 为本次未选中的 jit/prl 副本；定向 run `20261224_154826_57660_ly5m` `stream_fuse.take_effects.backends_threads` 四后端 **4/4**；checks 7 项 exit 0（headers 仅 report-only 既有 8 非规范+2 未定）；guards 0 above/0 over/0 unreadable；traces 1 commit/0 traces。
+- 规则 29（新增 5 条，无改旧期望/描述）：`test/plans/feat/compile/stream.plan.toml` 的 `stream.while_effects_prl_threads`、`stream.pull_order_prl_threads`、`stream.fanout_effects_prl_threads`、`stream.take_terminates_prl_threads`（`-t16`、nvm/prl、精确输出同对应旧条目；据 spec §2.3 L256-260、§2.6 L273-279）；`test/plans/feat/opt/stream_fuse.plan.toml` 的 `stream_fuse.take_effects.backends_threads`（`-t16` 四后端；据 §2.3/§2.6 与 P8 判据 L474-479）。规则 30 不适用。
+- “带 println 生产者先跑计数=0”：未加永久计数；由 `-t16` 带效应生产者逐字节输出、`pull_order`/`while_effects` 读取顺序、只有可自由安排事实才压记号 共同证明；`yield_after_effects` 一类在 changed/流探针中照旧。
+- 排 **1224-22**；卡收。
+## 2026-12-24T15:58+08:00 关卡 C-1216-582（324a65c651）：交回 2026-12-24：f1f8e0e528（9 源 + 2 计划 +871/−90）；-t16 264/264、-t1 264/264、changed 999/971/7 红全为 344 表已有/newReds=0、定向四后端 4/4；规则 29 新增 5 条、无改旧期望；guards 0、traces 0；排 1224-22。
+
+## 2026-12-24T16:10+08:00 C-1216-461 B2 交回（lane-exec-unify；A1 撤、onFork 不批）
+- B2 枝 `lane/C-1216-461-b2-activity` @ `b8ee583a7a`（父 `c92be`）：`src/kernel/include/camel/core/context/frame.h` +5/−3；只改 `FramePool::acquireImpl`：`activityTable.load(relaxed)`，值变才 `store(release)`；`FramePool::acquire`/`EachFramePool::acquire` 两处冷写不动；进 **1224-22**。
+- 写次数（D-1224-105，用写次数；临时探针已撤净）：fib(30) t1 base 2,692,539 → B2 实际 store 3；map_heavy t1 base 5,368,356 → 6（run `20261224_155353_12908_kupb`，原文 `[prl] activity: try=... store=...`）。
+- 墙钟/CPU（pin 0-15、runs=7、正反序、同机；load 正序 8.67/10.12/6.74、反序 8.14/7.05/6.67，均“不可比”）：t2 起墙钟两序降；t16 CPU fib −50%/−47%、map −51%/−57%；t1 不变慢（fib −1.7%/−2.3%、map +0.1%/+1.0%，CPU 在噪声内）；t2/t1 CPU fib 1.19/1.23、map 1.39/1.33；fvm 对照基本不动；等价 fib=same、map=same。
+- 检查：guards 0/0；AST exit 0；traces 0；规则 29 无改；规则 30 `activityTable` 仍单点发布。TSan/changed 不另跑（落点后晋级整层核）。A1 `41718ea69b` 留档不进批（指令数 fib −17,341 −0.00019%、map +91,318 +0.00051%，无稳定下降）；onFork 不批。
+## 2026-12-24T16:38+08:00 关卡 C-1216-581（b442d8c08b）：lane/C-1216-581-stream-segments @ b442d8c08b；changed 20261224_135234_17872_o37x（基 4db9，-Tier fast -Backends all）1605/1566/14/25，11/14 表内、3 表外有卡（C-578/C-390）、P8a 新红 0；规则 29 未改期望；guards/traces 0
+
+## 2026-12-24T17:50+08:00 C-579 TSan 归因 → C-1216-585（para 组 TSan 24 红）
+- 枝 \ca108cdb55\ run \20261224_162030_58476_stvb\ 与基 e11 run \20261224_172350_57896_jmz9\：各 148 例 108/24/16/1 超时，两侧各 24 红；对称差=基 \prl.nested_depth_three\、枝 \para.handoff/fault_after_caught.prl\。
+- 站点（按含该站点的用例数）：applyRefActions(exec_plan.cpp) 22、giveBackTracedCount(rtdata::Object) 18–19、retainTracedCount(rtdata::Object) 15–16、markSlotHandedOver/handed_over 1–2；均不在 C-579 13 文件内。
+- 最可能来源=refcount 持有者规则改动 \6e1f32a7ab\（12-24 05:17），线索、非定论；C-579 其余判据（changed new=0、7 份 jit 35/0/2、指令数 −0.2949%/−0.0272%、guards/doc-links/traces 0）全达。
+
+## 2026-12-24T17:50+08:00 C-1216-588 落点
+- 快车道落点 `d93d7b679a`（17:50:27，base `88b4dc5f31`；p1 `fb4dda968b Merge lane/C-1216-588-each-joins-t16 into integration`、p2 `704c729eaf` 生成物；`cafac5c0f5e6` in-tip）；no compile、builds 0、5 文件 +1014/−750（4 test 文件 + coverage-table.json 重生成）；guards 全 0；关卡见 15:42 行。
+## 2026-12-24T18:14+08:00 关卡 C-1216-579（ca108cdb55）：1224-24 落点 99c0be4740（18:10:56；C-579 ca108cdb55→合点 b8d89370a2，与 C-566 同批）；compile 25/26、BUILD_EXIT=0/RUN_EXIT=0、build 337.8 s、regen 532.7 s；345 表无此红；347 对 346 表复核。
+
+## 2026-12-24T18:10+08:00 C-1216-579 落点（1224-24）
+- 枝 `lane/C-1216-579-prl-jit-framepool` @ `ca108cdb55` → 合点 `b8d89370a2` → 落点 `99c0be4740`（18:10:56，pin `d93d7b679a`；与 C-566 同批装两枝）。
+- compile 25/26 进构建；BUILD_EXIT=0/RUN_EXIT=0；build 337.8 s；regen 532.7 s；total 1192.2 s；skipped=[]。
+- 卡销：C-1216-579（在 origin）；345/346 表无此红；347 对 346 表复核。

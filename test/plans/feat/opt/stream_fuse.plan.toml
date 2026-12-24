@@ -350,6 +350,17 @@ expect_exit = 0
 expect_stdout_exact = "m2\nm3\nm4\n[2, 5, 9]\n0\n"
 
 [[tests]]
+name = "stream_fuse.take_effects.backends_threads"
+desc = "The fused effect pair on the four execution back ends at `-t 16`: the consumer's prints and `take<3>` stay the node VM's bytes while the pure producer segment is allowed to run ahead on idle threads, and nvm, fvm, jit and prl agree on exit and output."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
+args = ["-t", "16", "${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "m2\nm3\nm4\n[2, 5, 9]\n0\n"
+
+[[tests]]
 name = "stream_fuse.take_effects.graph"
 desc = "`opt::fuse` on the stateful loop pair leaves one fused loop and one EACH projecting the consumer's state; the producer and consumer loops are both gone."
 kind = "behavior"

@@ -13,7 +13,7 @@ func count_of(g: Graph) => int {
 }
 
 func exit_of(g: Graph) => Node {
-    return exit(g)
+    return exit(g)!
 }
 
 func main() sync {

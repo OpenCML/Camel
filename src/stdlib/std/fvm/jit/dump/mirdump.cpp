@@ -72,14 +72,12 @@ static const camel::runtime::Program *applyMirDump(
             .mirSymbolNames   = &mirSymbolNames,
             .mirSlotNames     = nullptr,
         };
-        static uint64_t dummyPoolTop = 0;
         CompilationUnit unit{
             .runtimeGraph   = runtimeGraph,
             .bytecodes      = bcSpan,
             .entryPc        = entryPc,
             .graphLength    = graphLengths.contains(runtimeGraph) ? graphLengths.at(runtimeGraph)
                                                                   : static_cast<size_t>(0),
-            .poolTopAddr              = &dummyPoolTop,
             .debug                    = &debugOptions,
         };
 

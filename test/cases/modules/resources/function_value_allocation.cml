@@ -1,0 +1,19 @@
+// Two calls through a function value with no graph in hand each make a box: reading one after
+// writing the other must not see the write. A `pure` parameter type says the call accesses no
+// resource; it does not say the call allocates nothing.
+import state
+
+func make() => int& pure {
+    return state::ref(0)
+}
+
+func two(f: () => int& pure) => int sync {
+    let a = f()
+    let b = f()
+    state::set(a, 1)
+    return state::get(b)
+}
+
+func main() sync {
+    'b={}'->format<two(make)>->println
+}

@@ -28,7 +28,7 @@ func widened(f: (x: float) => float) => ((x: float) => float uses var console)! 
     // writes no type (design 2, section 15). It names `console`, and the function that is opened
     // reaches nothing: a body with fewer resources is the one a wider declaration takes.
     let g: ((x: float) => float uses var console)! = edit d from f {
-        let out = exit(d)
+        let out = exit(d)!
         out
     }
     return g

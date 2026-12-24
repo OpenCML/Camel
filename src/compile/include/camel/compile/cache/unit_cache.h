@@ -176,10 +176,10 @@ struct UnitCacheWrite {
     std::string detail;
 };
 
-/// Writes the container for `keys`, `record` and the unit's own bytes: `__cmc__/<stem>.cmc` beside
-/// the source, through a temporary file renamed over the old one, so that a reader never sees a
-/// half-written container and two processes writing the same unit cannot corrupt it. Called on a
-/// miss only.
+/// Writes the container for `keys`, `record` and the unit's own bytes at `unitCachePath`: under the
+/// cache root when one was named, `__cmc__/<stem>.cmc` beside the source otherwise, through a
+/// temporary file renamed over the old one, so that a reader never sees a half-written container
+/// and two processes writing the same unit cannot corrupt it. Called on a miss only.
 ///
 /// `body` is the unit body as `unit_body.h` formats it, and it is written after the record; an
 /// empty one writes `payload 0`, which is a container with a record and no unit. A body that is not
@@ -216,7 +216,7 @@ enum class UnitCacheOutcome {
     RecordOnly,
     /// The switch is off: neither read nor written.
     Disabled,
-    /// No cache file beside the source: the ordinary first compile.
+    /// No cache file where this read looked: the ordinary first compile.
     NoFile,
     /// The file is there and cannot be opened or read.
     Unreadable,
@@ -266,10 +266,19 @@ bool enabled();
 
 /// The root `--cache-dir` names: empty keeps `__cmc__/<stem>.cmc` beside each source; a directory
 /// named here puts every unit's container at `<root>/<stem>-<eight hex digits of the source
-/// path>.cmc`, so two units with the same stem do not share a file. Set once, before the first
-/// unit is asked about; a run that must touch no cache at all does not set it (see `--no-cache`).
+/// path>.cmc`, so two units with the same stem do not share a file. A run under a root reads there
+/// first and, when there is no container there for the unit, reads the one beside the source and
+/// never writes beside it. Set once, before the first unit is asked about; a run that must touch no
+/// cache at all does not set it (see `--no-cache`).
 void setCacheDirectory(const std::string &directory);
 const std::string &cacheDirectory();
+
+/// Makes a run under a cache root read only that root (`--cache-root-only`): a miss there is not
+/// followed by a read of the container beside the source. Off by default. The switch a test that
+/// must watch a cold unit write its container names, because an install pre-generates its standard
+/// library's caches beside the installed sources and a run under a root reads them on a miss.
+void setCacheRootOnly(bool on);
+bool cacheRootOnly();
 
 /// Makes the named cache directory and proves it can be written (a probe file is written and
 /// removed), so a path that cannot be used is an error before the first unit is looked at rather
@@ -281,9 +290,12 @@ bool prepareCacheDirectory(const std::string &directory, std::string &detail);
 /// Empty for a source path that is empty.
 std::string unitCachePath(const std::string &source);
 
-/// Reads the cache file beside `keys.source` and decides. It never throws and never reports an
-/// error: a cache file that cannot be understood is a miss, because the compile that follows
-/// produces the right answer anyway, and a run may not fail over an optimization's bookkeeping.
+/// Reads the unit's container and decides. Without a cache root that is the file beside
+/// `keys.source`; under a root it is the one under the root first and, when there is none there,
+/// the one beside the source, which is read and never written (`setCacheRootOnly` turns that second
+/// read off). It never throws and never reports an error: a cache file that cannot be understood is
+/// a miss, because the compile that follows produces the right answer anyway, and a run may not
+/// fail over an optimization's bookkeeping.
 UnitCacheReading readUnitCache(const UnitCacheKeys &keys);
 
 /// The graph format's version both the key and the body are under: `graph_block.h`'s major and

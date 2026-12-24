@@ -232,6 +232,7 @@ constexpr int32_t kJitCtxExitKindOffset        = 40;
 constexpr int32_t kJitCtxExitPcOffset          = 44;
 constexpr int32_t kJitCtxResumeAddrOffset      = 48;
 constexpr int32_t kJitCtxInlineRcCounterOffset = 56;
+constexpr int32_t kJitCtxPoolTopOffset         = 64;
 
 // A native self call puts a frame of the graph on the machine stack, up to the interpreter's
 // recursion limit deep. A graph whose frame is larger than this is left to the interpreter, so

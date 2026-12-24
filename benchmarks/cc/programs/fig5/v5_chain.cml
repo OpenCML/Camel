@@ -15,7 +15,7 @@ func train(n: int) => int sync {
 
 export func instrument(f: (n: int) => int uses var console) => ((n: int) => int uses var console)! {
     return edit d from f {
-        let at = sync_inputs(exit(d))[0]
+        let at = sync_inputs(exit(d)!)[0]
         let placed = inline(at, log_step)
     }
 }

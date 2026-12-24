@@ -13,7 +13,7 @@ func loud(x: float) => float {
 func narrowed(f: (x: float) => float uses var console) => ((x: float) => float uses var console)! {
     let g: ((x: float) => float uses var console)! =
         edit d from f => ((x: float) => float pure) {
-            let out = exit(d)
+            let out = exit(d)!
             out
         }
     return g
