@@ -41,11 +41,6 @@ done = "默认模式无新增红、计数模式红数只减不增；递归追加
 after = ["C-1216-542"]
 
 [[card]]
-id = "C-1216-544"
-do = "算子返回值归属一件：删 `exec_plan.cpp` 的 `takesTheReferenceForItsValue` 猜测与 `handsOnOperandValue`/`refTakesAt` 列；结果一律自有、最后使用处交还；C-505 `makesItsValue` 等与 `takesTheReferenceForItsValue` 删到 0；并入 C-548/547/550/551。"
-done = "默认模式新红 0；计数模式整层泄漏与 premature 只减不增；`--copies` 期望一条不变；`ref.fold_takes_its_initial` 与 `path_assigned.allocs` 仍绿；清单交回；并入点归零/转绿；等 C-542 第一步落点后在其上做；changed 对 341 表 new=0；guards/AST/traces；规则 29 表"
-
-[[card]]
 id = "C-1216-545"
 do = "`src/stdlib/tiles/src/graph_values.cpp:87` packGraphAggregate（Tuple，leak 1）：empty 交给 draft.materializeStaticValue 进静态槽；先定 draft 静态槽的 retain 规则再改，不在站点释放"
 done = "静态槽 retain 规则定并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces"
