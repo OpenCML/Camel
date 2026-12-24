@@ -24,11 +24,6 @@ do = "onnx 导出：循环动态 trip count/loaded weights 的可变长数组按
 done = "上述条目打印 worst 行并转绿、known_fail 摘除即关卡。"
 
 [[card]]
-id = "C-1216-665"
-do = "perf onnx：宿主 ORT CPU provider 缺 ConvTranspose(11)（float64）与 MaxUnpool 核；给出可跑路径（换 provider/内核/模型 dtype）。条目：pass_export_equals_export_model（perf onnx）。"
-done = "上述条目输出 onnx::export_model equiv: PASS 并转绿、known_fail 摘除即关卡。"
-
-[[card]]
 id = "C-1216-666"
 do = "conv2d shaped：derivedInputExtents 与 conv2dInputGradShaped 各去掉余数、两处同因；核清后统一公式或按真实输入形状读。条目：conv2d_shaped.derived_input_states_the_input_extents、conv2d_shaped.kernel_builds_what_it_derived。"
 done = "上述两条打印 derived dx=[1, 1, 6, 6] dw=[1, 1, 3, 3] 与 value dx=6x6 dw=3x3 numel=36,9 并转绿、known_fail 摘除即关卡。"
