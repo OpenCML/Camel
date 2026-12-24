@@ -899,7 +899,7 @@ timeout_ms = 60000
 [[tests]]
 name = "closure_capture_gives_its_box_back"
 tier = "slow"
-desc = "A box a closure carries, in a program that keeps nothing else: `test/cases/para/core/closure_capture_gives_its_box_back.cml` makes the box, captures it, reads it twice through the closure, and drops the closure when `main` returns. In this value representation the closure holds a count on the reference it captured, so the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`); the plan's give-backs end the reads' holds, not the closure's. This is the reading of `test/probe/refleak/fill_carries.cml` put where a gate reads it: the probe tier is named by no plan a lane reports. It read `released=0 live=1 disposed=1` on `std::prl` and `released=1 live=0 disposed=0` on the other three when it was written."
+desc = "A box a closure carries, in a program that keeps nothing else: `test/cases/para/core/closure_capture_gives_its_box_back.cml` makes the box, captures it, reads it twice through the closure, and drops the closure when `main` returns. In this value representation the closure holds a count on the reference it captured, so the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`); the plan's give-backs end the reads' holds, not the closure's. The four back ends agree on the count."
 kind = "behavior"
 case = "../../../cases/para/core/closure_capture_gives_its_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -918,6 +918,198 @@ const counts = Object.fromEntries(
 assert(counts.created === 1 && counts.counted === 1, 'the one box the program made was counted: ' + line)
 assert(counts.released === 0 && counts.live === 1, 'the closure still held the box while the program ran: ' + line)
 assert(counts.disposed === 1, 'the exit disposed the box the closure held: ' + line)
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "call_box_gives_its_boxes_back"
+tier = "slow"
+desc = "Under `--gc kind=count`, ten boxes a call makes on the rounds of a list comprehension, each read once: every box's count returns after its read, so the run reads created=10, released=10, live=0 and the comprehension still prints 10."
+kind = "behavior"
+case = "../../../cases/para/core/call_box_gives_its_boxes_back.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+  .filter(l => !l.startsWith('FOREIGN_RESOURCES '))
+assert(said.join(' | ') === '10', 'the comprehension has ten values: ' + said.join(' | '))
+const line = input.normalized.output.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+assert(line !== undefined, 'the run asked for the counted resources and reported none')
+const counts = Object.fromEntries(
+  line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+assert(counts.created === 10, 'ten boxes were made: ' + line)
+assert(counts.released === 10, 'and every one of them gave its count back: ' + line)
+assert(counts.live === 0, 'nothing is still counted when the program ends: ' + line)
+assert(counts.missing === 0, 'the plan claims every box the anchor saw: ' + line)
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "call_box_before_loop_gives_its_box_back"
+tier = "slow"
+desc = "Under `--gc kind=count`, a box a call makes before a loop, read on every round and by nothing after the loop: its give-back waits at the loop's exit, so the three rounds print box 0 and the count reads created=1, released=1, live=0."
+kind = "behavior"
+case = "../../../cases/para/core/call_box_before_loop_gives_its_box_back.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+  .filter(l => !l.startsWith('FOREIGN_RESOURCES '))
+assert(said.join(' | ') === 'box 0 | box 0 | box 0', 'the three rounds read the box: ' + said.join(' | '))
+const line = input.normalized.output.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+assert(line !== undefined, 'the run asked for the counted resources and reported none')
+const counts = Object.fromEntries(
+  line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+assert(counts.created === 1, 'one box was made: ' + line)
+assert(counts.released === 1, 'the loop exit gave its count back: ' + line)
+assert(counts.live === 0, 'nothing is still counted when the program ends: ' + line)
+assert(counts.missing === 0, 'the plan claims the box the anchor saw: ' + line)
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_exit_gives_its_box_back"
+tier = "slow"
+desc = "Under `--gc kind=count`, a box made before a loop and read on every round, with no read after the loop: the count's give-back waits at the loop's exit and runs once there, so the three rounds print box 0 and the run reads created=1, released=1, live=0."
+kind = "behavior"
+case = "../../../cases/para/core/loop_exit_gives_its_box_back.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+  .filter(l => !l.startsWith('FOREIGN_RESOURCES '))
+assert(said.join(' | ') === 'box 0 | box 0 | box 0', 'the three rounds read the box: ' + said.join(' | '))
+const line = input.normalized.output.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+assert(line !== undefined, 'the run asked for the counted resources and reported none')
+const counts = Object.fromEntries(
+  line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+assert(counts.created === 1, 'one box was made: ' + line)
+assert(counts.released === 1, 'the loop exit gave its count back: ' + line)
+assert(counts.live === 0, 'nothing is still counted when the program ends: ' + line)
+assert(counts.missing === 0, 'the plan claims the box the anchor saw: ' + line)
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "nested_loop_exit_gives_its_box_back_once"
+tier = "slow"
+desc = "Under `--gc kind=count`, a box read inside an inner loop and by nothing after either loop: its give-back belongs to the outer loop's exit, so it runs once after the last round that can read the value; the rounds print nothing and the run reads created=1, released=1, live=0."
+kind = "behavior"
+case = "../../../cases/para/core/nested_loop_exit_gives_its_box_back_once.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+  .filter(l => !l.startsWith('FOREIGN_RESOURCES '))
+assert(said.join(' | ') === '', 'the rounds print nothing: ' + said.join(' | '))
+const line = input.normalized.output.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+assert(line !== undefined, 'the run asked for the counted resources and reported none')
+const counts = Object.fromEntries(
+  line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+assert(counts.created === 1, 'one box was made: ' + line)
+assert(counts.released === 1, 'the count came back once, at the outer loop exit: ' + line)
+assert(counts.live === 0, 'nothing is still counted when the program ends: ' + line)
+assert(counts.missing === 0, 'the plan claims the box the anchor saw: ' + line)
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "box_read_after_nested_loops_gives_its_box_back"
+tier = "slow"
+desc = "Under `--gc kind=count`, a box read from inside two nested loops and again after both: the give-back belongs to the outer loop's exit, the read after the loops finds the box and prints 4, and the run reads created=1, released=1, live=0."
+kind = "behavior"
+case = "../../../cases/para/core/box_read_after_nested_loops_gives_its_box_back.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+  .filter(l => !l.startsWith('FOREIGN_RESOURCES '))
+assert(said.join(' | ') === '4', 'the read after the loops finds the box: ' + said.join(' | '))
+const line = input.normalized.output.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+assert(line !== undefined, 'the run asked for the counted resources and reported none')
+const counts = Object.fromEntries(
+  line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+assert(counts.created === 1, 'one box was made: ' + line)
+assert(counts.released === 1, 'the count came back once: ' + line)
+assert(counts.live === 0, 'nothing is still counted when the program ends: ' + line)
+assert(counts.missing === 0, 'the plan claims the box the anchor saw: ' + line)
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_fault_gives_its_box_back"
+tier = "slow"
+desc = "Under `--gc kind=count`, the give-back at a loop's exit on the path that leaves the loop by a fault inside a round: the box is made before the loop, read on every round and by nothing after it, and the third round divides by zero after the read. The fault path must give its count back before the run exits: created=1, released=1, live=0, disposed=0."
+kind = "behavior"
+case = "../../../cases/para/core/loop_fault_gives_its_box_back.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+verify_script = """
+({ input, assert }) => {
+const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+  .filter(l => !l.startsWith('FOREIGN_RESOURCES '))
+assert(input.exit_code === 1, 'the division by zero ends the run: exit ' + input.exit_code)
+const reads = said.filter(l => l === 'box 0').length
+assert(reads === 3, 'the three rounds before the fault read the box: ' + said.join(' | '))
+const line = input.normalized.output.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+assert(line !== undefined, 'the run asked for the counted resources and reported none')
+const counts = Object.fromEntries(
+  line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+assert(counts.created === 1, 'one box was made: ' + line)
+assert(counts.released === 1, 'the fault path gave the count back: ' + line)
+assert(counts.live === 0, 'nothing is still counted when the program ends: ' + line)
+assert(counts.disposed === 0, 'the exit did not have to dispose the box: ' + line)
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "box_of_a_round_gives_each_box_back"
+tier = "slow"
+desc = "Under `--gc kind=count`, a box a call makes inside each round of a loop, the cell keeping the newest and the read after the loop taking it: one box is made before the loop and one in each of three rounds, every one gives its count back, the read after the loop prints 2, and the run reads created=4, released=4, live=0."
+kind = "behavior"
+case = "../../../cases/para/core/box_of_a_round_gives_each_box_back.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+  .filter(l => !l.startsWith('FOREIGN_RESOURCES '))
+assert(input.exit_code === 0, 'the program runs to its end: exit ' + input.exit_code)
+assert(said.join(' | ') === '2', 'the read after the loop finds the last round box: ' + said.join(' | '))
+const line = input.normalized.output.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+assert(line !== undefined, 'the run asked for the counted resources and reported none')
+const counts = Object.fromEntries(
+  line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+assert(counts.created === 4, 'four boxes were made: ' + line)
+assert(counts.released === 4, 'and every one of them gave its count back: ' + line)
+assert(counts.live === 0, 'nothing is still counted when the program ends: ' + line)
+assert(counts.missing === 0, 'the plan claims every box the anchor saw: ' + line)
 }
 """
 timeout_ms = 60000

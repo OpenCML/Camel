@@ -1,476 +1,2836 @@
+# One suite for Camel's runtime faults: integer division and modulo by zero, out-of-range indexes,
+# slices, tuple and struct access, integer/float conversions, string-to-number parsing, `end`, `zip`
+# and the stdlib argument checks. It holds the four suites that each read a part of this ground:
+# the consistency faults (base and std::opt variants), the stdlib faults and the linear faults,
+# including their inline-JIT, hot-threshold, compiled and PRL forms. The std::opt entries keep the
+# `opt.` name prefix so they do not collide with the unoptimized entries of the same name.
+#
+# The four suites' entries are written out here with their defaults resolved; no [defaults] table
+# applies to them, so the two back-end-argument forms and the single-run forms are read exactly as
+# the four former plans read them. The five `*.tf` entries of the linear suite were byte-identical
+# in command and assertions to the `std::prl` run of the entry named beside them (or to the `.prl`
+# entry) and were dropped; every other case and assertion is kept.
 id = "consistency.faults"
 order = 351
 tier = "fast"
-tags = ["feat", "consistency", "runtime", "negative"]
-desc = "Run-time faults on the four back ends: the same output, exit code and located diagnostic"
-
-# Every case runs on std::nvm, std::fvm, std::jit and std::prl. Unless an entry says otherwise the
-# four must agree on the exit code, on standard output (the program's output and, after it, the
-# diagnostic as printed) and on the name, code, line and column of the diagnostic. A fault stops
-# the program with one located diagnostic (design principles 3.9); what was printed before it is
-# on standard output, complete and in order (expect_stdout_starts_with).
-
-[defaults]
-kind = "negative"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 1
-expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-# --- division and modulo by zero, at every kind of place -----------------------------------
-
+tags = ["feat", "consistency", "linear", "modules", "runtime", "faults", "negative"]
+desc = "Runtime faults -- division and modulo by zero, out-of-range indexes and slices, conversions, parsing, ends, zip and stdlib argument checks -- at every place a program can reach them, on every back end and with and without std::opt: the same exit code, output and located diagnostic."
+# merged
 [[tests]]
 name = "fault.div_zero_top"
 desc = "Integer division by zero written in main."
+kind = "negative"
 case = "../../../cases/consistency/faults/div_zero_top.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 15
-expect_stdout_starts_with = "before\n"
-
-# --- an index out of range on the right of a path assignment ---------------------------------
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.element_assigned_out_of_range"
 desc = "A path assignment whose index is past the end of the array: a fault, as reading past the end is (design principles 3.9, 6.11). The element store it lowers to reports it, located at the index."
+kind = "negative"
 case = "../../../cases/consistency/faults/element_assigned_out_of_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 7
-expect_stdout_starts_with = "before\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.mod_zero_in_function"
 desc = "Modulo by zero in a called function."
+kind = "negative"
 case = "../../../cases/consistency/faults/mod_zero_in_function.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 14
-expect_stdout_starts_with = "2\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''2
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.div_zero_in_arm"
 desc = "Division by zero in the arm of a branch that is taken."
+kind = "negative"
 case = "../../../cases/consistency/faults/div_zero_in_arm.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 41
-expect_stdout_starts_with = "1\n"
-
-# The floating-point division by zero is not a fault (design principles 7.1): the case reads as
-# a value on the four back ends, in `values.plan.toml`
-# (`value.float_div_zero`). The integer division by zero is still the fault the entries around this
-# one pin.
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''1
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.top_level"
 desc = "A fault while a module-level value is computed: nothing of main has run."
+kind = "negative"
 case = "../../../cases/consistency/faults/top_level_fault.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 14
-verify_script = """
-assert(!input.normalized.stdout.startsWith('before'), 'main ran before the fault')
-"""
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+verify_script = '''assert(!input.normalized.stdout.startsWith('before'), 'main ran before the fault')
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_closure"
 desc = "A fault in a closure called through a function value."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_closure.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 11
-expect_stdout_starts_with = "5\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_tail_round"
 desc = "A fault in round 501 of a tail-recursive loop."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_tail_round.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 61
-expect_stdout_starts_with = "1437\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''1437
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_sync_call"
 desc = "A fault in a sync call that has already written its var parameter."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_sync_call.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 11
-expect_stdout_starts_with = "5\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.after_output"
 desc = "A fault in a sync function after four lines of output from two sync blocks: all four are there, in order, before the diagnostic."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_after_output.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 15
-expect_stdout_starts_with = "main 1\nmain 2\nwork 1\nwork 2\n"
-
-# --- faults in the element function of a higher-order operator ------------------------------
-# One element faults. The other elements of a map or filter may or may not have run on a
-# scheduler that runs them concurrently; they have no output here, so nothing shows it.
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''main 1
+main 2
+work 1
+work 2
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_map"
 desc = "One element function of a map faults."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_map.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 15
-expect_stdout_starts_with = "before\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_filter"
 desc = "One element function of a filter faults."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_filter.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 15
-expect_stdout_starts_with = "before\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_fold"
 desc = "The function of a fold faults at its fourth step."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_fold.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 21
-expect_stdout_starts_with = "before\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_foreach"
 desc = "The function of a foreach faults at element 2: foreach runs in element order, so the lines of elements 0 and 1 are there and no other."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_foreach.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 16
-expect_stdout_starts_with = "before\n-30\n-60\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+-30
+-60
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_foreach_closure"
 desc = "A loop body that faults at its fourth element: the three writes before it are printed, and the report names the division."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_foreach_closure.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 11
 expect_diagnostic_column = 28
-expect_stdout_starts_with = "4\n10\n22\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''4
+10
+22
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_nested_map"
 desc = "A fault in one element of a map nested in a map."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_in_nested_map.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 13
-expect_stdout_starts_with = "before\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.after_map_output"
 desc = "Twenty lines written by a foreach and one by main before a fault in a later map: all of them, in order."
+kind = "negative"
 case = "../../../cases/consistency/faults/fault_after_map_output.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 15
-expect_stdout_starts_with = "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nbefore the map\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''line 0
+line 1
+line 2
+line 3
+line 4
+line 5
+line 6
+line 7
+line 8
+line 9
+line 10
+line 11
+line 12
+line 13
+line 14
+line 15
+line 16
+line 17
+line 18
+line 19
+before the map
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_map_many"
 desc = "Every element function of a map faults, at one of two lines. Which fault is reported when several happen under a concurrent scheduler is not laid down (a question for the language author): the run stops with exactly one located DivisionByZero, exit code 1, on every back end; the position is not compared."
+kind = "negative"
 case = "../../../cases/consistency/faults/faults_in_map_many.cml"
-skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_stdout_starts_with = "before\n"
-verify_script = """
-assert(input.diagnostics.length === 1, `one diagnostic expected, got ${input.diagnostics.length}`)
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+verify_script = '''assert(input.diagnostics.length === 1, `one diagnostic expected, got ${input.diagnostics.length}`)
 assert([8].includes(input.diagnostics[0].line), `line ${input.diagnostics[0].line}`)
-"""
-
-# --- indexing -----------------------------------------------------------------------------
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.index_out_of_range"
 desc = "Reading past the end of an array."
+kind = "negative"
 case = "../../../cases/consistency/faults/index_out_of_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 14
-expect_stdout_starts_with = "30\n"
 expect_output_contains = ["Index 3 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''30
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.negative_index"
 desc = "A negative index computed at run time."
+kind = "negative"
 case = "../../../cases/consistency/faults/negative_index.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 14
-expect_stdout_starts_with = "10\n"
 expect_output_contains = ["Index -1 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''10
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.array_index_constant"
-backends = ["fvm"]
 desc = "A constant index past the end of an array literal is a compile-time rejection by the subscript operator: the literal's length is part of its type, so nothing runs (design principles 3.9, 5.4)."
+kind = "negative"
 case = "../../../cases/consistency/faults/array_index_static.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
-expect_output_contains = ["index 5 is outside axis 0 of extent 3"]
 expect_diagnostic_line = 8
 expect_diagnostic_column = 15
+expect_output_contains = ["index 5 is outside axis 0 of extent 3"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.slice_out_of_range"
 desc = "A slice whose end is past the end of the array, bounds only known at run time: a fault, as an index out of range is (design principles 3.9). It was cut to the array on all four back ends."
+kind = "negative"
 case = "../../../cases/consistency/faults/slice_out_of_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::SliceOutOfRange"
 expect_diagnostic_code = "0x04000052"
 expect_diagnostic_line = 6
-expect_stdout_starts_with = "[10, 20]\n"
 expect_output_contains = ["The range 0 to 7 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''[10, 20]
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.slice_negative_bound"
 desc = "A negative bound of a slice is a fault like a negative index; it used to count from the end."
+kind = "negative"
 case = "../../../cases/consistency/faults/slice_negative_bound.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::SliceOutOfRange"
 expect_diagnostic_line = 7
-expect_stdout_starts_with = "[20, 30]\n"
 expect_output_contains = ["The range -2 to 3 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''[20, 30]
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.tuple_index_static"
-backends = ["fvm"]
 desc = "A tuple index past the end is a compile-time error: nothing runs."
+kind = "negative"
 case = "../../../cases/consistency/faults/tuple_index_static.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidAccessIndex"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 13
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.struct_field_static"
-backends = ["fvm"]
 desc = "A field the struct does not have is a compile-time error: nothing runs."
+kind = "negative"
 case = "../../../cases/consistency/faults/struct_field_static.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidAccessIndex"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 13
-
-# --- conversions --------------------------------------------------------------------------
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.int_text_trailing"
 desc = "int('12abc') is a fault: the whole string must be one number (design principles 5.1). It gave 12."
+kind = "negative"
 case = "../../../cases/consistency/faults/int_text_trailing.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 12
-expect_stdout_starts_with = "12\n"
 expect_output_contains = ["Cannot convert the string '12abc' to int."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''12
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.int_text_blank"
 desc = "int(' 7') is a fault: blanks are not part of a number. It gave 7."
+kind = "negative"
 case = "../../../cases/consistency/faults/int_text_blank.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
 expect_diagnostic_line = 6
-expect_stdout_starts_with = "7\n"
 expect_output_contains = ["Cannot convert the string ' 7' to int."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''7
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.float_to_int_range"
 desc = "int(1e30): a float beyond the range of int is a fault with a code of its own, the value and the target type in the message. (It gave what the hardware conversion gives.)"
+kind = "negative"
 case = "../../../cases/consistency/faults/float_to_int_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_code = "0x04000050"
 expect_diagnostic_line = 6
-expect_stdout_starts_with = "before\n9000000000000000000\n"
 expect_output_contains = ["Cannot convert 1e+30 to int: the value is outside the range of int (-9223372036854775808 to 9223372036854775807)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+9000000000000000000
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.float_nan_to_int"
 desc = "int(nan) is a fault."
+kind = "negative"
 case = "../../../cases/consistency/faults/float_nan_to_int.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 6
-expect_stdout_starts_with = "2\n"
 expect_output_contains = ["Cannot convert nan to int: NaN is not a number an integer can hold."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''2
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.i32_out_of_range"
 desc = "i32(5000000000): an int beyond i32 is a fault. It wrapped to 705032704."
+kind = "negative"
 case = "../../../cases/consistency/faults/i32_out_of_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 6
-expect_stdout_starts_with = "5\n"
 expect_output_contains = ["Cannot convert 5000000000 to i32: the value is outside the range of i32 (-2147483648 to 2147483647)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.int_text_out_of_range"
 desc = "int('99999999999999999999') is a fault of its own cause: it is a number, and int cannot hold it, so the message says out of range and gives the range instead of 'not a number'."
+kind = "negative"
 case = "../../../cases/consistency/faults/int_text_out_of_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 12
-expect_stdout_starts_with = "42\n"
 expect_output_contains = ["Cannot convert '99999999999999999999' to int: the value is outside the range of int (-9223372036854775808 to 9223372036854775807)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''42
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.float_text_overflow"
 desc = "float('1e999') is a fault of its own cause: it is a number, and float cannot hold it, so the message says out of range and gives the range instead of 'not a number'."
+kind = "negative"
 case = "../../../cases/consistency/faults/float_text_overflow.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 12
-expect_stdout_starts_with = "1.5\n"
 expect_output_contains = ["Cannot convert '1e999' to float: the value is outside the range of float (at most about 1.8e308 in magnitude)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''1.5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.float_text_underflow"
 desc = "float('1e-9999') is the same out-of-range cause: a number too small for float, said as out of range rather than 'not a number'."
+kind = "negative"
 case = "../../../cases/consistency/faults/float_text_underflow.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 12
-expect_stdout_starts_with = "1.5\n"
 expect_output_contains = ["Cannot convert '1e-9999' to float: the value is outside the range of float (at most about 1.8e308 in magnitude)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''1.5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.parse_int"
 desc = "int('abc') stops the program at the conversion (int() of a string is a fault; parse_int returns an error value). The name of the diagnostic is left to the agreement check."
+kind = "negative"
 case = "../../../cases/consistency/faults/parse_int_fault.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_line = 6
 expect_diagnostic_column = 12
-expect_stdout_starts_with = "42\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''42
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.as_shape"
 desc = "`as` into a tensor type whose shape the value does not have: a fault at the conversion, reported with the array's own type text and wording."
+kind = "negative"
 case = "../../../cases/consistency/faults/as_shape_fault.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_line = 15
 expect_diagnostic_column = 13
-expect_stdout_starts_with = "before\n"
 expect_output_contains = ["conversion to 'f32[2, 3]' failed: the array has shape [3, 2]"]
-
-# --- faults that do not happen ---------------------------------------------------------------
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.in_unused"
 desc = "A faulting expression whose result nothing uses, outside a sync block, never runs (design principles 3.1): no fault."
 kind = "snapshot"
+case = "../../../cases/consistency/faults/fault_in_unused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "golden/fault_in_unused.txt"
-case = "../../../cases/consistency/faults/fault_in_unused.cml"
-skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 
 [[tests]]
 name = "fault.in_untaken_arm"
 desc = "A faulting expression in the arm that is not taken never runs."
 kind = "snapshot"
+case = "../../../cases/consistency/faults/fault_in_untaken_arm.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "golden/fault_in_untaken_arm.txt"
-case = "../../../cases/consistency/faults/fault_in_untaken_arm.cml"
-skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
-
-# --- how a program ends --------------------------------------------------------------------
 
 [[tests]]
 name = "end.main_returns_code"
 desc = "`main` returns 7 -- the value of an ordinary function, not the exit code (design principles 9.8): the run prints `done` and ends 0."
 kind = "behavior"
 case = "../../../cases/consistency/faults/main_returns_code.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_exit = 0
-expect_stdout_starts_with = "done\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''done
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "end.exit_code"
 desc = "exit(3) from process in a function: the output before it is there, nothing after it runs, the exit code is 3, and there is no diagnostic."
 kind = "behavior"
 case = "../../../cases/consistency/faults/exit_code.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_exit = 3
-expect_stdout_starts_with = "before\nstopping\n"
-verify_script = """
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+stopping
+'''
+verify_script = '''
 assert(input.normalized.stdout === 'before\nstopping\n', JSON.stringify(input.normalized.stdout))
 assert(input.diagnostics.length === 0, 'no diagnostic expected')
-"""
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "end.sleep_seconds"
-tier = "slow"
 desc = "sleep takes a number of seconds as a float: a fraction of a second waits and the program goes on."
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/consistency/faults/sleep_seconds.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_exit = 0
-expect_stdout_starts_with = "before\nafter\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+after
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "end.error_reaches_main"
 desc = "An error value nobody handled is what main returns: UnhandledError on standard error at the place the error was made, exit code 1 (design principles 3.9; consistency.entry has the other forms)."
 kind = "behavior"
 case = "../../../cases/consistency/faults/error_reaches_main.cml"
-skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
 expect_stderr_contains = ["DivByZero: the divisor is zero"]
-verify_script = """
+verify_script = '''
 assert(input.normalized.stdout === 'before\n', JSON.stringify(input.normalized.stdout))
-"""
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.parallel_lowest_index"
 desc = "Every element of a map faults and nothing isolates it: the program ends with the fault of element 0 (Index 10), on the four back ends alike."
+kind = "negative"
 case = "../../../cases/consistency/faults/parallel_lowest_index.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_line = 10
-expect_stdout_starts_with = "before\n"
 expect_output_contains = ["Index 10 is out of range for an array of length 3."]
-
-# --- the first element of an empty array -----------------------------------------------------
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "fault.head_empty"
 desc = "The first element of an empty array, `xs[0]`, is a fault (a zero value was once returned)."
+kind = "negative"
 case = "../../../cases/consistency/faults/head_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 14
-expect_stdout_starts_with = "7\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''7
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
 
 [[tests]]
 name = "zip.shortest_ends"
 desc = "`zip` pairs the arrays by position and ends with the shortest of them: arrays of 2, 2 and 1 elements give one tuple, arrays of 2 and 3 give two pairs, and the longer array's third element is neither paired nor a fault."
-case = "../../../cases/consistency/faults/zip_many_lengths.cml"
 kind = "behavior"
+case = "../../../cases/consistency/faults/zip_many_lengths.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
-expect_stdout_starts_with = "true\ntrue\nfalse\n"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''true
+true
+false
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.div_zero_top"
+desc = "Integer division by zero written in main."
+kind = "negative"
+case = "../../../cases/consistency/faults/div_zero_top.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 15
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.element_assigned_out_of_range"
+desc = "A path assignment whose index is past the end of the array: a fault, as reading past the end is (design principles 3.9, 6.11). The element store it lowers to reports it, located at the index."
+kind = "negative"
+case = "../../../cases/consistency/faults/element_assigned_out_of_range.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 7
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.mod_zero_in_function"
+desc = "Modulo by zero in a called function."
+kind = "negative"
+case = "../../../cases/consistency/faults/mod_zero_in_function.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 14
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''2
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.div_zero_in_arm"
+desc = "Division by zero in the arm of a branch that is taken."
+kind = "negative"
+case = "../../../cases/consistency/faults/div_zero_in_arm.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 41
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''1
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.top_level"
+desc = "A fault while a module-level value is computed: nothing of main has run."
+kind = "negative"
+case = "../../../cases/consistency/faults/top_level_fault.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 14
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+verify_script = '''assert(!input.normalized.stdout.startsWith('before'), 'main ran before the fault')
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_closure"
+desc = "A fault in a closure called through a function value."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_closure.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 11
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_tail_round"
+desc = "A fault in round 501 of a tail-recursive loop."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_tail_round.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 61
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''1437
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_sync_call"
+desc = "A fault in a sync call that has already written its var parameter."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_sync_call.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 11
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.after_output"
+desc = "A fault in a sync function after four lines of output from two sync blocks: all four are there, in order, before the diagnostic."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_after_output.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 15
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''main 1
+main 2
+work 1
+work 2
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_map"
+desc = "One element function of a map faults."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_map.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 15
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_filter"
+desc = "One element function of a filter faults."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_filter.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 15
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_fold"
+desc = "The function of a fold faults at its fourth step."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_fold.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 21
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_foreach"
+desc = "The function of a foreach faults at element 2: foreach runs in element order, so the lines of elements 0 and 1 are there and no other."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_foreach.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 16
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+-30
+-60
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_foreach_closure"
+desc = "A loop body that faults at its fourth element: the three writes before it are printed, and the report names the division."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_foreach_closure.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 11
+expect_diagnostic_column = 28
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''4
+10
+22
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_nested_map"
+desc = "A fault in one element of a map nested in a map."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_in_nested_map.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 13
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.after_map_output"
+desc = "Twenty lines written by a foreach and one by main before a fault in a later map: all of them, in order."
+kind = "negative"
+case = "../../../cases/consistency/faults/fault_after_map_output.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 15
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''line 0
+line 1
+line 2
+line 3
+line 4
+line 5
+line 6
+line 7
+line 8
+line 9
+line 10
+line 11
+line 12
+line 13
+line 14
+line 15
+line 16
+line 17
+line 18
+line 19
+before the map
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_map_many"
+desc = "Every element function of a map faults, at one of two lines. Which fault is reported when several happen under a concurrent scheduler is not laid down (a question for the language author): the run stops with exactly one located DivisionByZero, exit code 1, on every back end; the position is not compared."
+kind = "negative"
+case = "../../../cases/consistency/faults/faults_in_map_many.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+verify_script = '''// the fold pass adds ConstantExpressionFaults warnings; only the run-time fault is counted
+const faults = input.diagnostics.filter((d) => d.name.startsWith('RuntimeDiag::') && d.name !== 'RuntimeDiag::ConstantExpressionFaults')
+assert(faults.length === 1, `one fault expected, got ${faults.length}`)
+assert([8].includes(faults[0].line), `line ${faults[0].line}`)
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.index_out_of_range"
+desc = "Reading past the end of an array."
+kind = "negative"
+case = "../../../cases/consistency/faults/index_out_of_range.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 14
+expect_output_contains = ["Index 3 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''30
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.negative_index"
+desc = "A negative index computed at run time."
+kind = "negative"
+case = "../../../cases/consistency/faults/negative_index.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 14
+expect_output_contains = ["Index -1 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''10
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.array_index_constant"
+desc = "A constant index past the end of an array literal is a compile-time rejection by the subscript operator: the literal's length is part of its type, so nothing runs (design principles 3.9, 5.4)."
+kind = "negative"
+case = "../../../cases/consistency/faults/array_index_static.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 15
+expect_output_contains = ["index 5 is outside axis 0 of extent 3"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.slice_out_of_range"
+desc = "A slice whose end is past the end of the array, bounds only known at run time: a fault, as an index out of range is (design principles 3.9). It was cut to the array on all four back ends."
+kind = "negative"
+case = "../../../cases/consistency/faults/slice_out_of_range.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SliceOutOfRange"
+expect_diagnostic_code = "0x04000052"
+expect_diagnostic_line = 6
+expect_output_contains = ["The range 0 to 7 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''[10, 20]
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.slice_negative_bound"
+desc = "A negative bound of a slice is a fault like a negative index; it does not count from the end."
+kind = "negative"
+case = "../../../cases/consistency/faults/slice_negative_bound.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SliceOutOfRange"
+expect_diagnostic_line = 7
+expect_output_contains = ["The range -2 to 3 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''[20, 30]
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.tuple_index_static"
+desc = "A tuple index past the end is a compile-time error: nothing runs."
+kind = "negative"
+case = "../../../cases/consistency/faults/tuple_index_static.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAccessIndex"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 13
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.struct_field_static"
+desc = "A field the struct does not have is a compile-time error: nothing runs."
+kind = "negative"
+case = "../../../cases/consistency/faults/struct_field_static.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAccessIndex"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 13
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.int_text_trailing"
+desc = "int('12abc') is a fault: the whole string must be one number (design principles 5.1). It gave 12."
+kind = "negative"
+case = "../../../cases/consistency/faults/int_text_trailing.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 12
+expect_output_contains = ["Cannot convert the string '12abc' to int."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''12
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.int_text_blank"
+desc = "int(' 7') is a fault: blanks are not part of a number. It gave 7."
+kind = "negative"
+case = "../../../cases/consistency/faults/int_text_blank.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
+expect_diagnostic_line = 6
+expect_output_contains = ["Cannot convert the string ' 7' to int."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''7
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.float_to_int_range"
+desc = "int(1e30): a float beyond the range of int is a fault with a code of its own, the value and the target type in the message. (It gave what the hardware conversion gives.)"
+kind = "negative"
+case = "../../../cases/consistency/faults/float_to_int_range.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_code = "0x04000050"
+expect_diagnostic_line = 6
+expect_output_contains = ["Cannot convert 1e+30 to int: the value is outside the range of int (-9223372036854775808 to 9223372036854775807)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+9000000000000000000
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.float_nan_to_int"
+desc = "int(nan) is a fault."
+kind = "negative"
+case = "../../../cases/consistency/faults/float_nan_to_int.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 6
+expect_output_contains = ["Cannot convert nan to int: NaN is not a number an integer can hold."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''2
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.i32_out_of_range"
+desc = "i32(5000000000): an int beyond i32 is a fault. It wrapped to 705032704."
+kind = "negative"
+case = "../../../cases/consistency/faults/i32_out_of_range.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 6
+expect_output_contains = ["Cannot convert 5000000000 to i32: the value is outside the range of i32 (-2147483648 to 2147483647)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.int_text_out_of_range"
+desc = "int('99999999999999999999') is a fault of its own cause: it is a number, and int cannot hold it, so the message says out of range and gives the range instead of 'not a number'."
+kind = "negative"
+case = "../../../cases/consistency/faults/int_text_out_of_range.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 12
+expect_output_contains = ["Cannot convert '99999999999999999999' to int: the value is outside the range of int (-9223372036854775808 to 9223372036854775807)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''42
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.float_text_overflow"
+desc = "float('1e999') is a fault of its own cause: it is a number, and float cannot hold it, so the message says out of range and gives the range instead of 'not a number'."
+kind = "negative"
+case = "../../../cases/consistency/faults/float_text_overflow.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 12
+expect_output_contains = ["Cannot convert '1e999' to float: the value is outside the range of float (at most about 1.8e308 in magnitude)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''1.5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.float_text_underflow"
+desc = "float('1e-9999') is the same out-of-range cause: a number too small for float, said as out of range rather than 'not a number'."
+kind = "negative"
+case = "../../../cases/consistency/faults/float_text_underflow.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 12
+expect_output_contains = ["Cannot convert '1e-9999' to float: the value is outside the range of float (at most about 1.8e308 in magnitude)."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''1.5
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.parse_int"
+desc = "int('abc') stops the program at the conversion (int() of a string is a fault; parse_int returns an error value). The name of the diagnostic is left to the agreement check."
+kind = "negative"
+case = "../../../cases/consistency/faults/parse_int_fault.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_line = 6
+expect_diagnostic_column = 12
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''42
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.as_shape"
+desc = "`as` into a tensor type whose shape the value does not have: a fault at the conversion, reported with the array's own type text and wording."
+kind = "negative"
+case = "../../../cases/consistency/faults/as_shape_fault.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_line = 15
+expect_diagnostic_column = 13
+expect_output_contains = ["conversion to 'f32[2, 3]' failed: the array has shape [3, 2]"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.in_unused"
+desc = "A faulting expression whose result nothing uses, outside a sync block, never runs (design principles 3.1): no fault."
+kind = "snapshot"
+case = "../../../cases/consistency/faults/fault_in_unused.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "golden/fault_in_unused.txt"
+
+[[tests]]
+name = "opt.fault.in_untaken_arm"
+desc = "A faulting expression in the arm that is not taken never runs."
+kind = "snapshot"
+case = "../../../cases/consistency/faults/fault_in_untaken_arm.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "golden/fault_in_untaken_arm.txt"
+
+[[tests]]
+name = "opt.end.main_returns_code"
+desc = "`main` returns 7 -- the value of an ordinary function, not the exit code (design principles 9.8): the run prints `done` and ends 0."
+kind = "behavior"
+case = "../../../cases/consistency/faults/main_returns_code.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''done
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.end.exit_code"
+desc = "exit(3) from process in a function: the output before it is there, nothing after it runs, the exit code is 3, and there is no diagnostic."
+kind = "behavior"
+case = "../../../cases/consistency/faults/exit_code.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 3
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+stopping
+'''
+verify_script = '''
+assert(input.normalized.stdout === 'before\nstopping\n', JSON.stringify(input.normalized.stdout))
+assert(input.diagnostics.length === 0, 'no diagnostic expected')
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.end.sleep_seconds"
+desc = "sleep takes a number of seconds as a float: a fraction of a second waits and the program goes on."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/consistency/faults/sleep_seconds.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+after
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.end.error_reaches_main"
+desc = "An error value nobody handled is what main returns: UnhandledError on standard error at the place the error was made, exit code 1 (design principles 3.9; consistency.entry has the other forms)."
+kind = "behavior"
+case = "../../../cases/consistency/faults/error_reaches_main.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stderr_contains = ["DivByZero: the divisor is zero"]
+verify_script = '''
+assert(input.normalized.stdout === 'before\n', JSON.stringify(input.normalized.stdout))
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.parallel_lowest_index"
+desc = "Every element of a map faults and nothing isolates it: the program ends with the fault of element 0 (Index 10), on the four back ends alike."
+kind = "negative"
+case = "../../../cases/consistency/faults/parallel_lowest_index.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 10
+expect_output_contains = ["Index 10 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.head_empty"
+desc = "The first element of an empty array, `xs[0]`, is a fault (a zero value was once returned)."
+kind = "negative"
+case = "../../../cases/consistency/faults/head_empty.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 14
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''7
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.zip.shortest_ends"
+desc = "The same through std::opt: `zip` pairs by position and ends with the shortest array, and the longer array's extra element is neither paired nor a fault."
+kind = "behavior"
+case = "../../../cases/consistency/faults/zip_many_lengths.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''true
+true
+false
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.index"
+desc = "A string indexed at its length."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_index.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 6
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.index.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_index.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 6
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.index_negative"
+desc = "A string indexed with a negative number."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_index_negative.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 6
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.index_negative.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_index_negative.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 6
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.index_empty"
+desc = "An empty string indexed at 0."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_index_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 6
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.index_empty.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_index_empty.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 6
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.repeat_huge"
+desc = "repeat whose result would be longer than a string can be: refused before anything is allocated."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_repeat_huge.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 5
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.repeat_huge.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_repeat_huge.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 5
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.index_char"
+desc = "A string index past the last character (counted in code points, not bytes)."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_string_index.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 3
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.shl_width"
+desc = "shl by the width of the integer."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_shl_width.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 5
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.shl_width.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_shl_width.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 5
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.shr_negative"
+desc = "shr by a negative count."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_shr_negative.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 5
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.shr_negative.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_shr_negative.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 5
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.shl_i32"
+desc = "shl of an i32 by 32."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_shl_i32.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 5
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.shl_i32.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_shl_i32.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 5
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.clamp_bounds"
+desc = "clamp whose lower bound is above the upper one: the fault of `clamp`, located in the library at its `fail` in stdlib/math.cml."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_clamp_bounds.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/math.cml"
+expect_output_contains = ["clamp needs lo <= hi"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.clamp_bounds.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_clamp_bounds.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/math.cml"
+expect_output_contains = ["clamp needs lo <= hi"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.clamp_nan"
+desc = "clamp with a NaN bound: the fault of `clamp`, located in the library at its `fail` in stdlib/math.cml."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_clamp_nan.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/math.cml"
+expect_output_contains = ["clamp needs lo <= hi"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.clamp_nan.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_clamp_nan.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/math.cml"
+expect_output_contains = ["clamp needs lo <= hi"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.gcd_overflow"
+desc = "gcd of the smallest integer, which has no positive counterpart: the fault of `gcd`, located in the library at its `fail` in stdlib/math.cml."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_gcd_overflow.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/math.cml"
+expect_output_contains = ["gcd does not accept the smallest integer"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.gcd_overflow.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_gcd_overflow.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/math.cml"
+expect_output_contains = ["gcd does not accept the smallest integer"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.lcm_overflow"
+desc = "lcm that does not fit the integer type: the fault of `lcm`, located in the library at its `fail` in stdlib/math.cml."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_lcm_overflow.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/math.cml"
+expect_output_contains = ["lcm does not fit the type"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.lcm_overflow.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_lcm_overflow.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/math.cml"
+expect_output_contains = ["lcm does not fit the type"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.quantile_range"
+desc = "quantile outside 0..1: located in the library."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_quantile_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/statistics.cml"
+expect_output_contains = ["a quantile is between 0 and 1"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.quantile_range.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_quantile_range.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/statistics.cml"
+expect_output_contains = ["a quantile is between 0 and 1"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.variance_short"
+desc = "The variance of one element: a fault, located in the library."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_variance_short.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/statistics.cml"
+expect_output_contains = ["a variance needs at least two elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.variance_short.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_variance_short.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/statistics.cml"
+expect_output_contains = ["a variance needs at least two elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.stdev_short"
+desc = "The standard deviation of one element: the variance underneath faults."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_stdev_short.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/statistics.cml"
+expect_output_contains = ["a variance needs at least two elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.stdev_short.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_stdev_short.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/statistics.cml"
+expect_output_contains = ["a variance needs at least two elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.median_empty"
+desc = "The median of no element: the quantile underneath faults."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_median_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/statistics.cml"
+expect_output_contains = ["the quantile of no elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.median_empty.opt"
+desc = "The same through std::opt."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_median_empty.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/statistics.cml"
+expect_output_contains = ["the quantile of no elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.zip_with.shortest_ends"
+desc = "zip_with on arrays of different lengths combines the positions both have and leaves the longer array's extra element out: the library pairs through zip, which ends with the shorter array, and the difference in length is not a fault."
+kind = "behavior"
+case = "../../../cases/modules/stdlib/fault_zip_with.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''true
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.zip_with.shortest_ends.opt"
+desc = "The same through std::opt."
+kind = "behavior"
+case = "../../../cases/modules/stdlib/fault_zip_with.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+backends = false
+expect_exit = 0
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''true
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.min_empty"
+desc = "min of an empty int[]: the kernel faults at the call, `InvalidArgument`."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_array_min_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 6
+expect_output_contains = ["a reduction over no elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.max_empty"
+desc = "max of an empty int[]: the kernel faults at the call, `InvalidArgument`."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_array_max_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_line = 6
+expect_output_contains = ["a reduction over no elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.min_empty_string"
+desc = "min of an empty string[]: no kernel, so the body faults, located in the library at the `fail` of `some_elements` in stdlib/array.cml."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_array_min_empty_string.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/array.cml"
+expect_output_contains = ["a reduction over no elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.mean_empty"
+desc = "mean of an empty float[]: the fault of `some_elements`, located in the library."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_array_mean_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/array.cml"
+expect_output_contains = ["a reduction over no elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.argmax_empty"
+desc = "argmax of an empty int[]: the fault of `some_elements`, located in the library."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_array_argmax_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/array.cml"
+expect_output_contains = ["a reduction over no elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.argmin_empty"
+desc = "argmin of an empty int[]: the fault of `some_elements`, located in the library."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_array_argmin_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/array.cml"
+expect_output_contains = ["a reduction over no elements"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stdlib.fault.chunks_zero"
+desc = "chunks<0>: a chunk holds at least one element, `InvalidArgument` located at the `fail` of `chunks` in stdlib/array.cml."
+kind = "negative"
+case = "../../../cases/modules/stdlib/fault_array_chunks_zero.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_diagnostic_file = "stdlib/array.cml"
+expect_output_contains = ["a chunk holds at least one element"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "divide_by_zero_hot"
+desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE"
+kind = "negative"
+case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 28
+expect_output_contains = ["145", "Attempted division by zero."]
+expect_output_not_contains = ["not reached", "Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "modulo_by_zero"
+desc = "Modulo by zero is DivisionByZero at the operator (not the catch-all RuntimeError), the same position on every back end (nvm)."
+kind = "negative"
+case = "../../../cases/linear/faults/modulo_by_zero.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 28
+expect_output_contains = ["87", "Attempted division by zero."]
+expect_output_not_contains = ["not reached", "Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_index_out_of_range"
+desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it is not reported as the catch-all RuntimeError at the start of the function (nvm)."
+kind = "negative"
+case = "../../../cases/linear/faults/array_index_out_of_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 14
+expect_output_contains = ["Index 5 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_index_negative"
+desc = "A negative array index is IndexOutOfRange with the index as written"
+kind = "negative"
+case = "../../../cases/linear/faults/array_index_negative.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 14
+expect_output_contains = ["Index -1 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_by_zero"
+desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end"
+kind = "negative"
+case = "../../../cases/linear/runtime/divide_by_zero.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 16
+expect_output_contains = ["Attempted division by zero."]
+expect_output_not_contains = ["Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_by_zero_hot"
+desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE"
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 28
+expect_output_contains = ["145", "Attempted division by zero."]
+expect_output_not_contains = ["not reached", "Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "modulo_by_zero"
+desc = "Modulo by zero is DivisionByZero at the operator (not the catch-all RuntimeError), the same position on every back end (jit)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/modulo_by_zero.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 28
+expect_output_contains = ["87", "Attempted division by zero."]
+expect_output_not_contains = ["not reached", "Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_index_out_of_range"
+desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it is not reported as the catch-all RuntimeError at the start of the function (jit)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/array_index_out_of_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 14
+expect_output_contains = ["Index 5 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_index_negative"
+desc = "A negative array index is IndexOutOfRange with the index as written"
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/array_index_negative.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 14
+expect_output_contains = ["Index -1 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_by_zero.inline_jit"
+desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (inline_jit)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/runtime/divide_by_zero.cml"
+args = ["${case}", "${run_inline_jit}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 16
+expect_output_contains = ["Attempted division by zero."]
+expect_output_not_contains = ["Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_by_zero_hot.inline_jit"
+desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (inline_jit)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
+args = ["${case}", "${run_inline_jit}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 28
+expect_output_contains = ["145", "Attempted division by zero."]
+expect_output_not_contains = ["not reached", "Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "modulo_by_zero.inline_jit"
+desc = "Modulo by zero is DivisionByZero at the operator (not the catch-all RuntimeError), the same position on every back end (inline_jit)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/modulo_by_zero.cml"
+args = ["${case}", "${run_inline_jit}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 28
+expect_output_contains = ["87", "Attempted division by zero."]
+expect_output_not_contains = ["not reached", "Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_index_out_of_range.inline_jit"
+desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it is not reported as the catch-all RuntimeError at the start of the function (inline_jit)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/array_index_out_of_range.cml"
+args = ["${case}", "${run_inline_jit}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 14
+expect_output_contains = ["Index 5 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "array_index_negative.inline_jit"
+desc = "A negative array index is IndexOutOfRange with the index as written (inline_jit)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/array_index_negative.cml"
+args = ["${case}", "${run_inline_jit}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 14
+expect_output_contains = ["Index -1 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_by_zero.prl"
+desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (prl)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/runtime/divide_by_zero.cml"
+args = ["${case}", "${run_prl}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_code = "0x04000001"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 16
+expect_output_contains = ["Attempted division by zero."]
+expect_output_not_contains = ["Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "float_divide_by_zero_hot"
+desc = "Float division by zero in a function the interpreters run (arithmetic and self recursion, already run once with a nonzero divisor): the quotient 1.0/0.0 is the IEEE `inf` the definition gives, the program prints `after` and exits 0 -- not the located DivisionByZero (nvm)."
+kind = "behavior"
+case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
+expect_stdout_exact = '''0.5
+inf
+after
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "float_divide_by_zero_hot.prl"
+desc = "Float division by zero in a function the parallel scheduler runs (arithmetic and self recursion, already run once with a nonzero divisor): the quotient is `inf`, the program prints `after` and exits 0 -- not the located DivisionByZero (prl)."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
+args = ["${case}", "${run_prl}"]
+expect_exit = 0
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
+expect_stdout_exact = '''0.5
+inf
+after
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "float_divide_by_zero_hot.inline_fvm"
+desc = "Float division by zero in a function std::cxx::inline has inlined into its caller, run on the bytecode VM: the quotient is `inf`, the program prints `after` and exits 0 -- not the located DivisionByZero (inline_fvm)."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
+args = ["${case}", "${run_inline_fvm}"]
+expect_exit = 0
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
+expect_stdout_exact = '''0.5
+inf
+after
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "float_divide_by_zero_hot.inline_jit"
+desc = "Float division by zero in a function std::cxx::inline has inlined into its caller, run on the JIT: the quotient is `inf`, the program prints `after` and exits 0 -- not the located DivisionByZero (inline_jit)."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
+args = ["${case}", "${run_inline_jit}"]
+expect_exit = 0
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
+expect_stdout_exact = '''0.5
+inf
+after
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "float_divide_by_zero_hot.jit_hot"
+desc = "Float division by zero in a function the JIT compiles on the first call (`hot_threshold=0`), so the division runs as a native round: the machine division has no divisor check to take, the quotient is `inf`, the program prints `after` and exits 0 -- there is no divisor check and no located DivisionByZero here (jit)."
+kind = "behavior"
+case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
+args = ["${case}", "${run_jit_hot_threshold0}"]
+expect_exit = 0
+expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
+expect_stdout_exact = '''0.5
+inf
+after
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_min_by_minus_one"
+desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it"
+kind = "behavior"
+case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
+expect_output_not_contains = ["Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_min_by_minus_one.prl"
+desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (prl)."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
+args = ["${case}", "${run_prl}"]
+expect_exit = 0
+expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
+expect_output_not_contains = ["Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_min_by_minus_one.inline_fvm"
+desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (inline_fvm)."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
+args = ["${case}", "${run_inline_fvm}"]
+expect_exit = 0
+expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
+expect_output_not_contains = ["Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_min_by_minus_one.inline_jit"
+desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (inline_jit)."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
+args = ["${case}", "${run_inline_jit}"]
+expect_exit = 0
+expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
+expect_output_not_contains = ["Floating point exception"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "recursion_depth_hot.fvm"
+desc = "A recursion one call deeper than the default limit of 1000, in a function the JIT compiles after std::cxx::inline: MaxRecursionDepthExceeded at the call that goes too deep, at the same call as the bytecode VM, not a stack overflow; a tail recursion of a million calls passes (fvm)."
+kind = "negative"
+case = "../../../cases/linear/faults/recursion_depth_hot.cml"
+args = ["${case}", "${run_fvm}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
+expect_diagnostic_code = "0x04000004"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 34
+expect_output_contains = ["loop 500000500000", "down 999", "tree 1000", "Maximum recursion depth (1000) exceeded"]
+expect_output_not_contains = ["not reached", "Segmentation fault"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "recursion_depth_hot.inline_fvm"
+desc = "A recursion one call deeper than the default limit of 1000, in a function the JIT compiles after std::cxx::inline: MaxRecursionDepthExceeded at the call that goes too deep, at the same call as the bytecode VM, not a stack overflow; a tail recursion of a million calls passes (inline_fvm)."
+kind = "negative"
+case = "../../../cases/linear/faults/recursion_depth_hot.cml"
+args = ["${case}", "${run_inline_fvm}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
+expect_diagnostic_code = "0x04000004"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 34
+expect_output_contains = ["loop 500000500000", "down 999", "tree 1000", "Maximum recursion depth (1000) exceeded"]
+expect_output_not_contains = ["not reached", "Segmentation fault"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "recursion_depth_hot.inline_jit"
+desc = "A recursion one call deeper than the default limit of 1000, in a function the JIT compiles after std::cxx::inline: MaxRecursionDepthExceeded at the call that goes too deep, at the same call as the bytecode VM, not a stack overflow; a tail recursion of a million calls passes (inline_jit)."
+tier = "slow"
+kind = "negative"
+case = "../../../cases/linear/faults/recursion_depth_hot.cml"
+args = ["${case}", "${run_inline_jit}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
+expect_diagnostic_code = "0x04000004"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 34
+expect_output_contains = ["loop 500000500000", "down 999", "tree 1000", "Maximum recursion depth (1000) exceeded"]
+expect_output_not_contains = ["not reached", "Segmentation fault"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "divide_by_zero_hot.inline_jit.compiled"
+desc = "The function with the variable divisor is compiled by the JIT after std::cxx::inline (the -vv log names it) for its run with a nonzero divisor."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
+args = ["-vv", "${case}", "${run_inline_jit}"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_output_contains = ["compiled & cached graph 'f'", "145"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "recursion_depth_hot.inline_jit.compiled"
+desc = "The three recursive functions are compiled by the JIT after std::cxx::inline (the -vv log names them)."
+tier = "slow"
+kind = "behavior"
+case = "../../../cases/linear/faults/recursion_depth_hot.cml"
+args = ["-vv", "${case}", "${run_inline_jit}"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_output_contains = ["compiled & cached graph 'spin'", "compiled & cached graph 'down'", "compiled & cached graph 'tree'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

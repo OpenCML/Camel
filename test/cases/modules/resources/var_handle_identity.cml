@@ -11,7 +11,7 @@
 //
 // This program prints the two signatures and runs nothing else: the reads and writes the two
 // helpers declare are in their own graphs, and calling one of them here would run them (the box's
-// give-back is `test/plans/feat/probe/refleak.plan.toml`'s subject, not this one).
+// give-back is `test/plans/feat/para/core.plan.toml`'s subject, not this one).
 
 import state
 
