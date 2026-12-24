@@ -2,7 +2,7 @@ id = "effects.function_value_clause"
 order = 991
 tier = "fast"
 tags = ["feat", "effects", "compile", "resources"]
-desc = "A function value whose type writes no resource clause enters a position that writes one: the position fixes the variable (design principles 3.3). `pure` is the position that writes nothing, and it does not fix the variable -- a value that writes a resource is refused there. A name annotated with a function type is such a position as well: the name carries the clause the annotation writes, and a call through it reads its callback arguments at the callback slot."
+desc = "A function value whose type writes no resource clause enters a position that writes one: the position fixes the variable (design principles 3.3). `pure` is the position that writes nothing, and it does not fix the variable -- a value that writes a resource is refused there. A name annotated with a function type is such a position as well: the name carries the clause the annotation writes, and a call through it reads its callback arguments at the callback slot. In a body that is not `sync`, two calls through a name with conflicting callback accesses are ordered by the existing rules: `uses f` takes the callback's console writes and orders the two calls with an order edge, while `uses var console` writes the clause and orders their read-modify-write console accesses with a sync edge; the callback lines print in the order the calls are written."
 
 [defaults]
 kind = "behavior"
@@ -63,3 +63,71 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
 expect_output_contains = ["err_slot_type_uses_f.cml:16:1", "does not keep its resource promise: console", "at 18:5"]
+
+[[tests]]
+name = "function_value_clause.order_slot_type_uses_f"
+desc = "Implicit through the callback slot: the name writes `uses f`, and the two calls in a body that is not `sync` print through callbacks on `console`. The writes the calls reach conflict, the builder orders the earlier call before the later one, and both `nvm` and `prl` print the two lines in the written order."
+case = "../../../cases/effects/function_value_clause/order_slot_type_uses_f.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = """order 1
+order 2
+2
+"""
+
+[[tests]]
+name = "function_value_clause.order_slot_type_uses_f.edges"
+desc = "The graph of `order_slot_type_uses_f`: the two calls through the name in `two` are joined by an order edge, and no sync edge joins them. That edge is the whole order between the two console writes."
+case = "../../../cases/effects/function_value_clause/order_slot_type_uses_f.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'two')
+    assert(graph, 'the graph two is missing')
+    const calls = (graph.nodes || []).filter(n => n.kind === 'CALL').map(n => n.id)
+    assert(calls.length === 2, `expected two calls, got ${calls.length}`)
+    const [first, second] = calls
+    const between = (graph.edges || []).filter(e => e.source === first && e.target === second)
+    assert(between.some(e => e.kind === 'order'), `no order edge between the calls: ${JSON.stringify(between)}`)
+    assert(!between.some(e => e.kind === 'sync'), `unexpected sync edge between the calls: ${JSON.stringify(between)}`)
+}
+"""
+
+[[tests]]
+name = "function_value_clause.order_slot_type_carries_clause"
+desc = "Explicit on the name: the name writes `uses var console`, and the two calls in a body that is not `sync` print through callbacks on `console`. Both calls reach a read-modify-write console access, the read-after-write rule orders them, and both `nvm` and `prl` print the two lines in the written order."
+case = "../../../cases/effects/function_value_clause/order_slot_type_carries_clause.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = """order 1
+order 2
+2
+"""
+
+[[tests]]
+name = "function_value_clause.order_slot_type_carries_clause.edges"
+desc = "The graph of `order_slot_type_carries_clause`: both calls in `two` reach a read-modify-write console access, and the earlier call is joined to the later one by an ordering edge (the read-after-write rule makes it a sync edge). No other edge, and no lack of one, says which line comes first."
+case = "../../../cases/effects/function_value_clause/order_slot_type_carries_clause.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'two')
+    assert(graph, 'the graph two is missing')
+    const calls = (graph.nodes || []).filter(n => n.kind === 'CALL')
+    assert(calls.length === 2, `expected two calls, got ${calls.length}`)
+    for (const call of calls) {
+        const consoleWrite = (call.accesses || []).some(a =>
+            a.class === 'ambient' && a.resource === 'console' && a.mode === 'rmw')
+        assert(consoleWrite, `call ${call.id} does not reach a read-modify-write console access: ${JSON.stringify(call.accesses)}`)
+    }
+    const [first, second] = calls.map(c => c.id)
+    const between = (graph.edges || []).filter(e => e.source === first && e.target === second)
+    assert(between.some(e => e.kind === 'order' || e.kind === 'sync'), `no ordering edge between the calls: ${JSON.stringify(between)}`)
+}
+"""

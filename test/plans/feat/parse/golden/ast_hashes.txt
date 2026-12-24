@@ -3638,6 +3638,8 @@ f48d3799af823ada ok test/cases/effects/virtual_clock_past_and_negative_sleep.cml
 c3fabd104dc89a0b ok test/cases/effects/function_value_clause/err_slot_type_carries_clause.cml
 4c7366b798612c8d ok test/cases/effects/function_value_clause/err_slot_type_uses_f.cml
 56b6d012c5884fff ok test/cases/effects/function_value_clause/opens_into_clause.cml
+86d7fa8522ac0bdd ok test/cases/effects/function_value_clause/order_slot_type_carries_clause.cml
+ab487744cd74f1fe ok test/cases/effects/function_value_clause/order_slot_type_uses_f.cml
 5eb4b835d83f9aa3 ok test/cases/effects/function_value_clause/pure_refuses_writer.cml
 af23a8c6b9c9b1ac ok test/cases/effects/function_value_clause/slot_type_carries_clause.cml
 aadeb52187eb8a06 ok test/cases/effects/function_value_clause/slot_type_uses_f.cml
