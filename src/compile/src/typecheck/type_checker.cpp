@@ -5266,9 +5266,10 @@ struct TypeChecker::Impl {
     /// A rule's two sides are two writings of one value, so an ordinary rule's sides answer one
     /// result type. A side written as one operator or one call is the left side a rule can be
     /// filed under; a left side of any other shape is the graph builder's `RuleLeftIsNotAnOperator`
-    /// to report, so the result-type check does not stand in front of that answer. The result of a
-    /// side with a `#ruleset` module's rule is the transform's lift and its derivative, two types
-    /// by design; the module's tag is the only thing that says so.
+    /// to report, so the result-type check does not stand in front of that answer. A rule set's
+    /// ordinary rule answers the transform's lift and its derivative, two types by design; the
+    /// module's tag is the only thing that says so. An action rule's block answers a node there as
+    /// it does anywhere else.
     ///
     /// The maker's side arguments are references to the generated side functions, so the check is
     /// made after the module's functions have been read, when both side results are known. A
@@ -5276,9 +5277,6 @@ struct TypeChecker::Impl {
     /// recognized by the marks on the functions it references, and the instantiated maker skips
     /// this declaration check.
     void checkRuleDeclarations() {
-        if (moduleIsRuleSet_) {
-            return;
-        }
         const gct::node_ptr_t root = tree.root();
         if (root == nullptr) {
             return;
@@ -5380,6 +5378,9 @@ struct TypeChecker::Impl {
             }
             if (action) {
                 checkActionRuleAnswer(maker.right, ruleName, node->origin());
+                continue;
+            }
+            if (moduleIsRuleSet_) {
                 continue;
             }
             const gct::Node *leftExpression = sideResultExpression(maker.left);
