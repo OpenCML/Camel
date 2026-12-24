@@ -23,3 +23,5 @@
 - **七条改法 7/7 已做并随 637a783d23 落**：① 删 `wakeMutex_`/`wakeCv_`/`epoch_` 与 500 µs 轮询、原子停车位+parked 位图/searching；② 压记号；③ `JoinGroup` 单原子字；④ 空队列 `overflowCount`；⑤ per-worker 计数；⑥ 起 P−1 线程；⑦ `ChainTask`/fork 复用。落点读数：fib T1 .478/T16 .237、map_heavy .902/.409（CPU 2.797/5.500、忙 73.8%/84.0%），t1 不变慢；D-1223-29：bench 7 ns 放行、t2 CPU 1.40/1.42× 未达留后续刀。
 - **更正**：P4–P6 审计引的「-t16 0.59–0.63」是 C-444 落前读数，不是现在；C-461 落点 -t16 已快于 -t1（2.0×/2.2×）。
 - **派回 lane-exec-unify**（原车道，等 C-544 pin 期间空闲）：先按 C-444 同法重读当前尖 `-t1/2/4/8/16`（fib/map 墙钟+CPU），再按 06:19 采样（top2=callBorrowed+faultSkipAtPc；fork 共享元数据/帧池 42–52%；WorkPool pushToken+popIf 1–4%）报改法+前两名给决策者过目（D-1223-38），改法定了再动码；之后接 C-586（own/help/idle + CPU ≤1.1×(own+help)）。P8a 不停；P7a 继续（lane-reds-448）。
+## 2026-12-24T14:10+08:00 C-461 起枝（lane-exec-unify）
+树 `D:\Projects\Camel-wt\refcount-base`（原 clean @ `2cefd0f1bf`；从 `c92be01991` 起枝 `lane/C-1216-461-t2-cpu`，未跟踪、tree clean，已自绑 dev/item C-1216-461/card C-1216-461）。正在工作站按 C-444 同法重读 fib/map_heavy `-t1/2/4/8/16` 墙钟+CPU（绑大核/不绑分开），并只读核 `callBorrowed`+`faultSkipAtPc` 与 fork 共享元数据/帧池两处，**只报改法+前两名给决策者（D-1223-38），不改码**；C-544 pin 到即报并优先切回 C-547。
