@@ -355,7 +355,7 @@ void rebindFunctionValuesInSlot(
                 // which table its names resolve in. A graph no chain and no holder reaches takes
                 // the holder's table, and a value no table reaches is refused below.
                 if (table == nullptr) {
-                    table = enclosingTableOf(program, version);
+                    table = tableReachedByGraph(program, version);
                 }
                 if (table == nullptr) {
                     table = enclosingTable;
@@ -548,6 +548,9 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
     const auto processGraph = [&](GCGraph *graph) {
         const auto tableIt   = graphTables.find(graph);
         const EnvTable *home = tableIt != graphTables.end() ? tableIt->second : nullptr;
+        if (home == nullptr) {
+            home = tableReachedByGraph(program, graph);
+        }
         const camel::core::type::TupleType *staticType = graph->staticDataType();
         const auto slots                               = graph->staticSlots();
         if (staticType != nullptr) {
@@ -595,7 +598,7 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
         if (graph == nullptr || processed.contains(graph)) {
             continue;
         }
-        offer(graph, enclosingTableOf(program, graph));
+        offer(graph, tableReachedByGraph(program, graph));
     }
     drain();
     // What no holder reaches is walked as it is: values that carry their own module table still
