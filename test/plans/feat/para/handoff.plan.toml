@@ -498,7 +498,7 @@ assert(Number(m[5]) >= 1, `the runtime gradient graph was not appended to the im
 name = "commit_made_no_append"
 tier = "slow"
 build = ["profile"]
-desc = "The negative control for `runtime_graph_appended`: `test::commit_made_order` makes and publishes two graphs before the run, and no call of the program reaches the published one. With one worker `std::prl` builds the image for the program the pass hands on: the entry wrapper, `main` and the three functions it calls -- five entries, none of them the made graph. The entry wrapper holds a function value of `main` that names the program before the commit, so when the run calls `main` through it the image appends that program's four called graphs (`main` and the three functions), one image entry per program. Per-program entries are the rule: a graph version held by more than one program has one entry per program, because a by-name callee is read in the running program's table. The negative control is therefore that the appended count is exactly those four prior-program graphs and the image keeps its five entries: a made or otherwise uncalled graph appended for the program would raise one of the two numbers. A run that appended a graph it never enters, rather than the old program's called graphs, would fail this reading."
+desc = "The negative control for `runtime_graph_appended`: `test::commit_made_order` makes and publishes two graphs before the run, and no call of the program reaches the published one. With one worker `std::prl` builds the image for the program the pass hands on: the entry wrapper, `main` and the three functions it calls -- five entries, none of them the made graph. The entry wrapper holds a function value of `main` that names the program before the commit, so when the run calls `main` through it the image appends that program's four called graphs (`main` and the three functions), one image entry per program. Per-program entries are the rule: a graph version held by more than one program has one entry per program, because a by-name callee is read in the running program's table. The negative control is therefore that the appended count is exactly those four prior-program graphs and the image keeps its five entries: a made or otherwise uncalled graph appended for the program would raise one of the two numbers. A run that appended a graph it never enters, rather than the old program's called graphs, would fail this reading. Those four are the old program's called graphs compiled a second time, because no graph the run calls was edited; C-682's function-value table-origin cleanup should make the appended count return to 0 for this made-graph-only program. A graph the commit really edits is entered through the new program instead: `commit_made_then_edit_takes_int` reads 43 where the old program returns 42, with nothing appended."
 case = "../../../cases/opt/commit_checks/port_type.cml"
 args = ["-t", "1", "${case}", "test::commit_made_order", "${run_prl_gc_stats1}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -512,6 +512,33 @@ const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpret
 assert(m !== null, `no hand-off statistics line: ${stderr}`)
 assert(Number(m[1]) === 5, `the image has entries beyond the five graphs the run reaches: ${stderr}`)
 assert(Number(m[5]) === 4, `the appended count is not the prior program's four called graphs: ${stderr}`)
+}
+"""
+
+# --- the control for the negative control: edit a graph the run really calls ---------------------
+#
+# `commit_made_no_append` publishes a made graph, then runs a program that reaches none of it, and
+# the entry wrapper's function value for `main` names the prior program. That says nothing about
+# whether an edited, called graph is entered through the old or the new program. This entry edits
+# the really-called `takes_int` after the same made-graph commit and reads the value the run writes
+# with `-o`: the new body returns 43 where the program before the edit returns 42. An old value
+# would be the prior program's graph running, not a duplicate compile. (Editing `main` itself was
+# read the same way out of plan: it returns 41, so an edited entry graph also runs the new copy.)
+
+[[tests]]
+name = "commit_made_then_edit_takes_int"
+desc = "`test::commit_made_order` publishes a made graph, then `test::commit_edit_takes_int` changes the constant in the body of the called `takes_int` from 1 to 2 and commits. The value the program returns is 43 only if the run enters the edited `takes_int` through the new program; 42 is the prior program's copy executing."
+case = "../../../cases/opt/commit_checks/port_type.cml"
+args = ["-t", "1", "-o", "${test_tmp}/entry.txt", "${case}", "test::commit_made_order", "test::commit_edit_takes_int", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+expect_stdout_contains = ["commit_edit_takes_int: the commit published the edited graph"]
+verify_script = """
+async ({ input, assert }) => {
+const fs = await import('node:fs')
+const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
+assert(value === '43', `the edited takes_int body did not run (the old program returns 42): ${value}`)
 }
 """
 

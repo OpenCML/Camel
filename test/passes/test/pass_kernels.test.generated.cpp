@@ -30,6 +30,7 @@ std::size_t installAll() {
     camelRegisterPass_commitAncestorKernel();
     camelRegisterPass_commitCycleKernel();
     camelRegisterPass_commitDanglingInputKernel();
+    camelRegisterPass_commitEditTakesIntKernel();
     camelRegisterPass_commitEffectKernel();
     camelRegisterPass_commitExitRegionKernel();
     camelRegisterPass_commitInPlaceKernel();
