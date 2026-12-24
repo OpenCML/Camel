@@ -76,35 +76,56 @@ const LANE_BRANCH = /^lane\//
 const DELIVERY_BRANCH = /^(lane|dm)\//
 
 // This file is loaded as a single copy and cannot import its neighbours, so the one implementation of
-// the arrival class (scripts/lib/reading-scope.mjs, with scripts/common.js it imports) is taken from the pushed line the way the plugin
+// the arrival class (scripts/lib/reading-scope.mjs, with the files it imports) is taken from the pushed line the way the plugin
 // takes its own files: `git show`, written under the hot directory by blob hash, imported from there.
 // A blob already imported is not fetched again. When it cannot be had the reason is returned, not thrown.
 // common.js reads `cmake/components.json` at import; that table is brought along too, and a line that
 // has no table is read as having no component table rather than failing the reading.
-const SCOPE_FILES = ['scripts/lib/reading-scope.mjs', 'scripts/common.js'] // the module and what it imports
+const SCOPE_FILE = 'scripts/lib/reading-scope.mjs'
 const SCOPE_COMPONENTS = 'cmake/components.json'
 const SCOPE_MODULES = new Map() // the blobs' names -> arrivalClass
+
+const TEXTS = new Map() // a blob's name -> its text
+/// The blob of `entry` at `line` and of every file it reaches through relative imports, by path. They are
+/// found by reading the imports, so a file that gains one needs no change here.
+async function moduleFiles(git, line, entry) {
+    const found = new Map()
+    for (const todo = [entry]; todo.length; ) {
+        const file = todo.shift()
+        if (found.has(file)) continue
+        const blob = (await git(['rev-parse', `${line}:${file}`])).trim()
+        if (!TEXTS.has(blob)) TEXTS.set(blob, await git(['show', blob]))
+        found.set(file, blob)
+        for (const [, name] of TEXTS.get(blob).matchAll(/^\s*(?:(?:import|export)\s[^'"]*?from\s*|import\s*)['"](\.[^'"]+)['"]/gm)) {
+            todo.push(path.posix.join(path.posix.dirname(file), name))
+        }
+    }
+    return found
+}
+/// Writes those files under `dir` at their own places, as modules; the entry is written last, so a
+/// directory that has it has all of them.
+function writeModuleFiles(files, dir) {
+    for (const [file, blob] of [['package.json', null], ...[...files].reverse()]) {
+        mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+        writeFileSync(path.join(dir, file), blob === null ? '{"type":"module"}\n' : TEXTS.get(blob))
+    }
+}
+
 async function readingScope(git, line) {
     try {
-        const blobs = []
-        for (const file of SCOPE_FILES) blobs.push((await git(['rev-parse', `${line}:${file}`])).trim())
+        const files = await moduleFiles(git, line, SCOPE_FILE)
+        const blobs = [...files.values()]
         const componentsBlob = await git(['rev-parse', `${line}:${SCOPE_COMPONENTS}`]).then(
             (blob) => blob.trim(),
             () => null,
         )
         const key = [...blobs.map((blob) => blob.slice(0, 12)), componentsBlob ? componentsBlob.slice(0, 12) : 'no-components'].join('-')
         if (!SCOPE_MODULES.has(key)) {
-            // The two files keep their relative places under one directory named by their blobs; the
+            // The files keep their relative places under one directory named by their blobs; the
             // directory is a module scope of its own, so common.js is read as a module there.
             const dir = path.join(os.homedir(), '.camel-oversight', 'hot', `reading-scope-${key}`)
-            const entry = path.join(dir, SCOPE_FILES[0])
-            if (!existsSync(entry)) {
-                for (const file of SCOPE_FILES) {
-                    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
-                    writeFileSync(path.join(dir, file), await git(['show', `${line}:${file}`]))
-                }
-                writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n')
-            }
+            const entry = path.join(dir, SCOPE_FILE)
+            if (!existsSync(entry)) writeModuleFiles(files, dir)
             const components = path.join(dir, SCOPE_COMPONENTS)
             if (!existsSync(components)) {
                 mkdirSync(path.dirname(components), { recursive: true })
@@ -126,23 +147,16 @@ async function readingScope(git, line) {
 /// and the promotion cannot disagree on which case a card owns. A back end is what the runner's
 /// vocabulary says: the top-level `run_<name>` keys of test/vars.toml (`isBackEndName` in
 /// test/tools/run-tests.mjs reads the same keys). Answers `{ owns(plan, test), file }`, or `{ error }`.
-const CARD_FILES = ['scripts/lib/promotion-cards.mjs', 'scripts/lib/case-name-parts.mjs'] // the module and what it imports
+const CARD_FILE = 'scripts/lib/promotion-cards.mjs'
 const CARD_MODULES = new Map() // the blobs' names -> the module
 async function cardsAtTip(git, line, dir) {
     try {
-        const blobs = []
-        for (const file of CARD_FILES) blobs.push(await git(['rev-parse', `${line}:${file}`]))
-        const key = blobs.map((blob) => blob.slice(0, 12)).join('-')
+        const modules = await moduleFiles(git, line, CARD_FILE)
+        const key = [...modules.values()].map((blob) => blob.slice(0, 12)).join('-')
         if (!CARD_MODULES.has(key)) {
             const root = path.join(os.homedir(), '.camel-oversight', 'hot', `promotion-cards-${key}`)
-            const entry = path.join(root, CARD_FILES[0])
-            if (!existsSync(entry)) {
-                for (const file of CARD_FILES) {
-                    mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-                    writeFileSync(path.join(root, file), await git(['show', `${line}:${file}`]))
-                }
-                writeFileSync(path.join(root, 'package.json'), '{"type":"module"}\n')
-            }
+            const entry = path.join(root, CARD_FILE)
+            if (!existsSync(entry)) writeModuleFiles(modules, root)
             CARD_MODULES.set(key, await import(pathToFileURL(entry).href))
         }
         const cards = CARD_MODULES.get(key)
