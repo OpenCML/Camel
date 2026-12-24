@@ -2,19 +2,6 @@
 #
 # Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
 # (a C-... card), never a decision number.
-modules.autodiff	grad_function_value_recursion.default	C-1216-674
-modules.autodiff	grad_function_value_recursion.macro	C-1216-674
-modules.autodiff	grad_refuse_function	C-1216-674
-modules.autodiff_library_reverse	autodiff.function_value_recursion_is_refused_by_name	C-1216-674
-modules.graph_facts	rewrite_inline	C-1216-674
-modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	C-1216-674
-lit2.graph_identity	graph_identity.program	C-1216-674
-lit2.graph_identity	graph_identity.types	C-1216-674
-opt.operator_records	operator_records.branch_graph	C-1216-674
-opt.operator_records	operator_records.constructions	C-1216-674
-opt.operator_records	operator_records.conversions	C-1216-674
-opt.operator_records	operator_records.member_reads	C-1216-674
-tools.program_facts	program_facts.known_targets	C-1216-674
 transforms	vjp_api.the_two_tables_are_compared	C-1216-682
 modules.autodiff	benchmark_gradients_vs_torch	C-1216-682
 modules.autodiff	loop_residual_grad.tape	C-1216-685
