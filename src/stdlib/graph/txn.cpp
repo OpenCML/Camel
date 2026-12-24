@@ -93,21 +93,25 @@ namespace err = camel::core::error;
 
 struct TxnState {
     TxnState(const context_ptr_t &context, const Program *base)
-        : base(base), session(context, base), roots(session) {}
+        : session(context, base), base(base), roots(session) {}
     /// A transaction over one function and what it reaches, committed to a Program of its own
     /// that is not the context's (the running program is left as it is). The function value is
-    /// the transaction's base: the Program it names holds the graph and table the session starts
-    /// from, and another function value may be adopted later through its own closure.
+    /// the transaction's base: the session's program is a satellite over the value's closure (its
+    /// graph and the tables its names resolve in), and another function value may be adopted later
+    /// through its own closure.
     TxnState(const context_ptr_t &context, ::Function *function, Type *functionType)
-        : base(function->program()), session(context, function->program(), function->graph()),
+        : session(context, *function, function->graph()), base(session.program()),
           function(function), functionType(functionType), roots(session) {}
 
+    // The session comes first: a transaction over a function value takes its base program from
+    // the session's closure program. The Program the transaction was opened on is kept alive by
+    // the session's ProgramHold and by the descriptor trace below.
+    RuntimeGraphDraftSession session;
     /// The Program the transaction was opened on. The transaction keeps it alive (the foreign
     /// resource traces it) until the transaction is released.
     // program-holder-exempt: heap-self-tracking -- the transaction's descriptor trace relocates
     // base as the Txn slot "program", so the collector follows it.
     const Program *base;
-    RuntimeGraphDraftSession session;
     bool done     = false;
     /// The function the transaction was opened on, and its type: the function `commit` makes is
     /// this one over the committed graphs, with the values it captured.

@@ -179,8 +179,22 @@ class Program final : public camel::core::rtdata::Object {
         return tableForGraph(dynamic_cast<const GCGraph *>(&graph));
     }
     /// The table of the program's root graph. A value made for the root and a generated graph
-    /// whose caller is the root function take this table; the holder carries it from there.
-    const EnvTable *rootTable() const { return tableForGraph(root_); }
+    /// whose caller is the root function take this table; the holder carries it from there. A
+    /// module root is no entry of its own table, so its declarations name the table it resolves
+    /// on: they are entries of the module's table, and the root is their caller.
+    const EnvTable *rootTable() const {
+        if (const EnvTable *table = tableForGraph(root_)) {
+            return table;
+        }
+        if (root_ != nullptr) {
+            for (GCGraph *declared : subGraphs(*root_)) {
+                if (const EnvTable *table = tableForGraph(declared)) {
+                    return table;
+                }
+            }
+        }
+        return nullptr;
+    }
     /// The graph a by-name callee names: looked up in the environment table the caller holds by
     /// the encoded key the reference stores. A miss answers nullptr; it is never guessed from a
     /// name. The table comes from the holder function value; a caller without one -- a generated
@@ -607,6 +621,15 @@ class Program final : public camel::core::rtdata::Object {
         envTables_   = other.envTables_;
         graphTables_ = other.graphTables_;
     }
+
+    /// Makes this a satellite over the closure of a function value: the value's graph is the
+    /// root, every graph the value reaches through its graph and its table is held, and the tables
+    /// its names resolve in are rebuilt from the value's table as a table set of this program's
+    /// own (`copyEnvTableClosure`) and indexed by graph. A graph the value reaches through a
+    /// by-name call resolves in the table that owns it as an entry, else in the table it was
+    /// reached with. The graphs are the versions held by the value's own program; this program
+    /// holds them and takes none in. The value's program is neither read nor held.
+    void holdClosureOf(const Function &function);
 
     /// The graph to module-table index of this program version. It selects the table a caller
     /// without a holder function value resolves through; the lookup itself is `EnvTable::lookup`.

@@ -1005,6 +1005,20 @@ expect_exit = 0
 expect_stdout_contains = ["[2, 4, 6]\n[0, 2, 4, 6]\n642"]
 timeout_ms = 20000
 
+# The same names called from a module that is not the entry, in the call form (`x->map<f>`): a
+# Range's `map`, `filter` and `fold` are the prelude's declarations beside the array's rules, and
+# the module writes no import for them.
+[[tests]]
+name = "stream.range_methods_from_module"
+desc = "A Range's `map`, `filter`, `fold` and a comprehension over it are reached from a module that is not the entry and imports no prelude name: `(0 .. 3)->map<twice>` is `[0, 2, 4]`, `(0 .. 5)->filter<even>` is `[0, 2, 4]`, `(0 .. 4)->fold<add, 0>` is `6`, and `[x * 2 for x in 0 .. 3]` is `[0, 2, 4]`."
+kind = "behavior"
+case = "../../../cases/compile/stream/range_methods_in_module.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[0, 2, 4]\n[0, 2, 4]\n6\n[0, 2, 4]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
 # Design `docs/design/release/structures/delivery.cn.md` 3.3: a finite range is a finite iteration
 # space and the repetition hands out the array; the rounds are `(b - a + step - 1) / step`, which
 # the compiler has from the two ends, so the counted form is what it writes

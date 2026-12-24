@@ -35,6 +35,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/mm.h"
+#include "camel/core/mm/deferred.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
@@ -4240,6 +4241,18 @@ void setNodeFactSlotOf(
     }
 }
 
+namespace {
+
+/// Gives back one count a graph's pool held for a heap value. In the count mode the drop that
+/// reaches zero frees the value and the chain it holds, which takes the allocator's lock; the
+/// graph sweeper already runs under that lock, so that drop is queued for the thread that reached
+/// the collection to run once the collection is over (`camel/core/mm/deferred.h`).
+void releasePooledValueCount(void *context) noexcept {
+    static_cast<Object *>(context)->releaseCount();
+}
+
+} // namespace
+
 GCGraph::~GCGraph() {
     // The frame's view of this graph goes with it (camel/core/frame_layout.h): it outlived every
     // frame that read it, so nothing points at it by now.
@@ -4254,7 +4267,10 @@ GCGraph::~GCGraph() {
     // top-level static slot that holds a counted heap value gives one count back here. A value
     // nested in another is held by the value around it and goes with that value's count. A
     // compiler graph's pool holds no counts of its own and has the flag off: its constants live
-    // in static storage and a value a rule made in the heap is held by the builder.
+    // in static storage and a value a rule made in the heap is held by the builder. Under the
+    // count mode that count is the value's lifetime, so the drop is queued rather than taken:
+    // this runs inside the graph sweep, with the allocator's lock held, and the drop would free
+    // the value and take the same lock again.
     if (poolOwnsCounts_ && staticArea_ != nullptr && staticDataType_ != nullptr) {
         const std::span<const slot_t> slots = staticSlots();
         const size_t count                  = std::min(slots.size(), staticDataType_->size());
@@ -4267,7 +4283,11 @@ GCGraph::~GCGraph() {
                 continue;
             }
             if (Object *object = fromSlot<Object *>(slots[i])) {
-                object->releaseCount();
+                if (camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count) {
+                    camel::core::mm::deferRelease(&releasePooledValueCount, object);
+                } else {
+                    object->releaseCount();
+                }
             }
         }
     }

@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-511"
-do = "337 新红 2 条：runtime.exit_type 两条被规则两侧结果类型检查（0x03000252）在编译期先拒，原期望 RuntimeDiag::ExitTypeMismatch；两例改 edit 换出口、断言块错误值；并做 ExitTypeMismatch 退役（检查并入 graph_edges 普通违规、删 GraphExitTypeMismatch 与 pass.cpp 特例）"
-done = "两条红绿（edit 换出口、块错误值含图名+两类型）；改期望列 文件:条目 原文/新文/依据；ExitTypeMismatch 引用 0（代码/registry/examples/生成件），检查仍一处、旧号按退役写法不复用；changed 对 337 表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-526"
 do = "Windows 原生栈保留/栈大小：核 src/kernel/execute/limits.cpp#stackReserve 的 15/16 与 src/tools/libcamel_tool.cmake 的 32MiB /STACK，只剩约 2MiB；给同时容纳 1000 递归、长表达式与 SEH 展开余量的值，不改语言上限；与 C-1216-300 互相引用"
 done = "Windows Release：recursion_depth_limit.nvm 报 1000、static_call_recursion 报 128、var_chain_200、var_chain_448_terms、rules 与 python 长表达式全绿；Linux 的 1000 与 448 不变"
@@ -62,11 +57,6 @@ done = "Windows 该行 skip 且原因明确（或带真图读数通过）；Linu
 id = "C-1216-537"
 do = "旧期望行转产品阻断：cc_backward_export.ort 旧 loop 值已正（C-498 批次 1）；缺的是数组 append 的 ONNX 导出降级（src/stdlib/onnx/exporter.cpp:4861）；与 C-1210-1076 互相引用；查根因修或立归属"
 done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 new=0；guards/AST/traces"
-
-[[card]]
-id = "C-1216-543"
-do = "debugger 4 条：新红 explain/explain_opened（340、147ca，exit 1；continue 后同线再停、无 Program finished）+ 慢条 dap_frames/cli_session 同族（next 落线错、bt/frames 错）；339 绿；疑 C-519（plan_regions.cpp 执行链次序）；定因修"
-done = "4 条转绿或归同因；对 340 红表 new=0；不改期望；guards/AST/traces"
 
 [[card]]
 id = "C-1216-570"
