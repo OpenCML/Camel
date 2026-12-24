@@ -1403,12 +1403,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_function_as_value_function"
-desc = "A function with a `var` parameter passed where a function type without `var` is expected. It is a compile-time error."
+desc = "A function with a `var` parameter passed where a function type without `var` is expected. It is a compile-time error; the callee takes an open callback, so the refusal is a generic-call argument mismatch."
 kind = "negative"
 case = "../../../cases/linear/byref/var_function_as_value_function.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "var_function_as_value_function.cml:17:17"]
+expect_output_contains = ["SemanticDiag::GenericArgumentsMismatch", "var_function_as_value_function.cml:17:17"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

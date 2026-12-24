@@ -1,0 +1,12 @@
+/**
+ * A type error in the body of a resource-generic function is reported once, at its declaration,
+ * even when nothing calls the function: the checker checks the declaration body once, and the
+ * detached declaration-check graph does not report the same error again.
+ */
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x, x)
+}
+
+func main() sync {
+}

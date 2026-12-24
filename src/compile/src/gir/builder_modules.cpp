@@ -1439,7 +1439,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
             // types are known (adoptImplKernel; one operator, per-type executors). An
             // instance no rule accepts has no executor and runs the body, which is the
             // semantics, so the result is the same.
-            const bool generic = isGenericHere(funcType);
+            const bool generic = isGenericHere(funcType, child);
             generic_ref_t genericTemplate;
             if (generic) {
                 if (templateScope_ == nullptr) {
@@ -1809,6 +1809,13 @@ void Builder::exportDeclarations(bool decorated) {
                 for (const generic_template_ptr_t &tmpl : *group) {
                     if (tmpl != nullptr && tmpl->decl != nullptr) {
                         templates.push_back(tmpl->decl);
+                    }
+                    if (decorated && tmpl != nullptr && tmpl->decl != nullptr &&
+                        camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+                        // The host cannot inspect a callback value: the exported function keeps a
+                        // real instance whose open callbacks reach every resource, so a host call
+                        // enters a graph the export table can name.
+                        ensureGlobalResourceTemplateInstance(tmpl);
                     }
                 }
             }

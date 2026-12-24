@@ -781,10 +781,8 @@ struct NodeVMSchedPass::NodePolicy {
 
     CAMEL_ALWAYS_INLINE NodeOutcome onShaped() {
         // The shaped fast path writes the node's slot itself, so it has to hand its value to the
-        // count's rows the way every other operator does: a member read is a further holder of
-        // what it read, and the plan holds it at this node's position
-        // (`takesTheReferenceForItsValue`). Run outside the hook, the hold never ran and the
-        // give-back at the reader released a box a second read still named.
+        // count's rows the way every other operator does: the operator answers a value of its own
+        // (retaining the member it read), and the plan's rows run at this node's position.
         (void)camel::execute::callOperator(
             {*walk.plan, *walk.frame, nodeRef, static_cast<uint32_t>(i)},
             [&] { return camel::execute::runShapedOperator(*walk.runtimeGraph, en, *walk.frame); },

@@ -122,11 +122,11 @@ std::string passSpecOfCall(
 /// way the same word on a command line runs; an execution pass runs the graph the call is about
 /// instead, because the program's entry holds the driver's own `main` and running that again from
 /// inside it is the recursion the call must not make. A pass hands back a function value, not a
-/// program; the driver reattaches the call's closure to that value's graph and table. When the
-/// graph did not change, the answer is the value the call named; when it did, the answer is a copy
-/// of that value bound to the result graph and table. No program is looked up by graph id, and the
-/// function the caller still holds is unchanged, so a function the result does not reach is left as
-/// it is -- a pass is over a program, not over a graph on its own.
+/// program. A result over the same function graph (the same graph id) is a rewrite of the value the
+/// call named and keeps that value's closure; a result over another graph, or a value carrying
+/// captures of its own, keeps its own. The function the caller still holds is unchanged, so a
+/// function the result does not reach is left as it is -- a pass is over a program, not over a
+/// graph on its own.
 ///
 /// Then the word the command line would have written is what runs: `applyRegisteredPass` resolves
 /// the pass, builds it with the declaration's parameters, runs it, and asks the boundary checks it
@@ -199,8 +199,8 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
                 "the pass failed without an error value and the call it was made from has none to "
                 "hand back");
     }
-    // The answer is the function value the pass handed on, already carrying the call's closure
-    // over the graph and table of the result (`applyRegisteredPass` reattaches it). It is rooted
+    // The answer is the function value the pass handed on, already carrying its closure (the
+    // call's own for a rewrite of the same function graph, the value's own otherwise). It is rooted
     // by `run.functionRoot` while `run` lives, so the Ok made below may run a safepoint.
     // The call's own answer is fallible (`(f: F) => F!`): an Ok carrying the function value, on the
     // type the call was written with, which is where `makeOk` reads the tag it sets. Handing the

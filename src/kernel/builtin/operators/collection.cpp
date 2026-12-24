@@ -12,6 +12,7 @@
 #include "collection.h"
 #include "camel/core/context/context.h"
 #include "camel/core/rtdata/collection.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/resolver.h"
@@ -48,6 +49,7 @@ slot_t lookup(const Table *table, slot_t key, const MapType *type) {
         return NullSlot;
     }
     if (!type->lookupBoxes()) {
+        camel::core::rtdata::retainReturnedValue(value);
         return value;
     }
     return makeSomeAt(
@@ -62,6 +64,15 @@ slot_t lookup(const Table *table, slot_t key, const MapType *type) {
 /// the collection.
 slot_t configArg(ArgsView &with, ArgsView &norm, size_t index) {
     return with.size() > 0 ? with.slot(index) : norm.slot(index + 1);
+}
+
+/// A table the operator answers: a new table already carries its own reference, while a table it
+/// answers unchanged is one an operand holds and is retained for the answer.
+slot_t ownTableAnswer(Table *result, const Table *a, const Table *b = nullptr) {
+    if (result == a || result == b) {
+        camel::core::rtdata::retainReturnedValue(toSlot(result));
+    }
+    return toSlot(result);
 }
 
 } // namespace
@@ -81,25 +92,28 @@ slot_t __coll_map_get_or__(ArgsView &with, ArgsView &norm, Context &ctx) {
         configArg(with, norm, 0),
         mapTypeOf(norm, 0)->keyType(),
         value);
-    return found ? value : configArg(with, norm, 1);
+    const slot_t answer = found ? value : configArg(with, norm, 1);
+    camel::core::rtdata::retainReturnedValue(answer);
+    return answer;
 }
 
 slot_t __coll_map_put__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot(
-        table::put(
-            norm.get<Table *>(0),
-            configArg(with, norm, 0),
-            configArg(with, norm, 1),
-            mapTypeOf(norm, 0)));
+    const Table *input = norm.get<Table *>(0);
+    Table *result =
+        table::put(input, configArg(with, norm, 0), configArg(with, norm, 1), mapTypeOf(norm, 0));
+    return ownTableAnswer(result, input);
 }
 
 slot_t __coll_set_add__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot(table::add(norm.get<Table *>(0), configArg(with, norm, 0), setTypeOf(norm, 0)));
+    const Table *input = norm.get<Table *>(0);
+    Table *result      = table::add(input, configArg(with, norm, 0), setTypeOf(norm, 0));
+    return ownTableAnswer(result, input);
 }
 
 slot_t __coll_remove__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot(
-        table::remove(norm.get<Table *>(0), configArg(with, norm, 0), collTypeOf(norm, 0)));
+    const Table *input = norm.get<Table *>(0);
+    Table *result      = table::remove(input, configArg(with, norm, 0), collTypeOf(norm, 0));
+    return ownTableAnswer(result, input);
 }
 
 slot_t __coll_has__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -124,16 +138,24 @@ slot_t __coll_map_items__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t __coll_merge__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot(table::merge(norm.get<Table *>(0), norm.get<Table *>(1), collTypeOf(norm, 0)));
+    (void)with;
+    const Table *a = norm.get<Table *>(0);
+    const Table *b = norm.get<Table *>(1);
+    return ownTableAnswer(table::merge(a, b, collTypeOf(norm, 0)), a, b);
 }
 
 slot_t __coll_set_intersect__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot(table::intersect(norm.get<Table *>(0), norm.get<Table *>(1), setTypeOf(norm, 0)));
+    (void)with;
+    const Table *a = norm.get<Table *>(0);
+    const Table *b = norm.get<Table *>(1);
+    return ownTableAnswer(table::intersect(a, b, setTypeOf(norm, 0)), a, b);
 }
 
 slot_t __coll_set_difference__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    return toSlot(
-        table::difference(norm.get<Table *>(0), norm.get<Table *>(1), setTypeOf(norm, 0)));
+    (void)with;
+    const Table *a = norm.get<Table *>(0);
+    const Table *b = norm.get<Table *>(1);
+    return ownTableAnswer(table::difference(a, b, setTypeOf(norm, 0)), a, b);
 }
 
 slot_t __coll_set_is_subset__(ArgsView &with, ArgsView &norm, Context &ctx) {

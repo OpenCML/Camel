@@ -46,6 +46,13 @@ export func energy_f16(xs: f16[]) => float {
     return xs->fold<func (total, v) { total + float(v) * float(v) }, 0.0>
 }
 
+/// A resource-generic export: the function takes an open callback and the host has no Python
+/// function to pass for it. The export is still a real function at the boundary (the loader does
+/// not refuse it as a generic template); the argument conversion is what refuses the Python value.
+export func callback_sum(f: (x: int) => int, x: int) => int {
+    return f(x) + f(x)
+}
+
 /// An error value: a negative factor gives a Python exception whose file, line and column are
 /// the position the error value records (design principles 3.9).
 export func checked_scale(xs: f32[], k: f32) => f32[]! {

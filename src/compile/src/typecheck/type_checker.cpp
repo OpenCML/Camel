@@ -44,6 +44,7 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/compile/gir/ruleset_tag.h"
+#include "camel/compile/template.h"
 #include "camel/core/context/context.h"
 #include "camel/core/data/composite/composite.h"
 #include "camel/core/data/primary.h"
@@ -252,9 +253,10 @@ std::vector<std::string> pathOfName(const std::string &name) {
 }
 
 /// Whether a function node is a generic template: the same reading the name table gives the
-/// declaration (a type parameter at its head, a signature that keeps a type variable, or a rest /
-/// constas / `with`-pack function). A generic function's body is checked when it is instantiated;
-/// the body this stage pairs with a declaration is the ordinary one.
+/// declaration (a type parameter at its head, a signature that keeps a type variable, a rest /
+/// constas / `with`-pack function, or a resource-generic function with an open callback
+/// parameter). A generic function's body is checked when it is instantiated; the body this stage
+/// pairs with a declaration is the ordinary one.
 bool functionIsGeneric(const gct::Node *func, const gct::Tree *tree) {
     if (func == nullptr || func->type() != gct::NodeKind::FUNC || tree == nullptr) {
         return false;
@@ -267,8 +269,13 @@ bool functionIsGeneric(const gct::Node *func, const gct::Tree *tree) {
     if (signature == nullptr) {
         return false;
     }
-    return signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
-           camel::core::type::containsTypeVar(type);
+    if (signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
+        camel::core::type::containsTypeVar(type)) {
+        return true;
+    }
+    return !func->name().empty() && !func->nativeDeclaration() && !func->ruleBinding() &&
+           func->ruleSide() == gct::RuleSide::None &&
+           camel::core::type::functionTypeHasOpenFunctionSlot(signature);
 }
 
 /// Answers a `match type` guard that is a `constas` bool parameter of the instance being checked.
@@ -1992,6 +1999,13 @@ struct TypeChecker::Impl {
             return;
         }
         const camel::compile::Template *tmpl = candidate->templateDecl;
+        if (camel::compile::isResourceGenericTemplate(*tmpl)) {
+            // The checker checks the declaration's body once; the graph builder builds the
+            // per-resource instances, and the concrete callback's resources are not part of the
+            // type-checked instance.
+            skip("resource");
+            return;
+        }
         const bool restCall = candidate->restParams || candidate->withRest ||
                               (tmpl->funcType != nullptr &&
                                (tmpl->funcType->hasRest() || tmpl->funcType->hasWithRest()));

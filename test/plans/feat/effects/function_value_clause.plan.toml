@@ -131,3 +131,169 @@ verify_script = """
     assert(between.some(e => e.kind === 'order' || e.kind === 'sync'), `no ordering edge between the calls: ${JSON.stringify(between)}`)
 }
 """
+
+[[tests]]
+name = "function_value_clause.callback_resources_order"
+desc = "The same higher-order function `twice` builds one instance for the pure callback and one for the printing callback. Each instance's body is ordered by the callback it was built for: the pure instance prints its two lines without an order edge to the callback call, while the printing instance's three console writes run in written order, `before`, `callback`, `after`. All back ends agree."
+case = "../../../cases/effects/function_value_clause/callback_resources_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = """before
+after
+before
+callback
+after
+2 1
+"""
+
+[[tests]]
+name = "function_value_clause.callback_resources_order.edges"
+desc = "The graph reading of the two `twice` instances: the pure instance's callback call has no order edge to either print, while the printing instance's callback call reaches the console write and the before print, the call and the after print are joined in written order by order or sync edges."
+case = "../../../cases/effects/function_value_clause/callback_resources_order.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const instances = (doc.graphs || []).filter(g => (g.name || '').startsWith('twice<'))
+    assert(instances.length === 2, `expected two twice instances, got ${instances.map(g => g.name).join(', ')}`)
+    const callbackType = g => ((g.nodes || []).find(n => n.kind === 'PORT' && n.label === 'f') || {}).outputType || ''
+    const pure = instances.find(g => callbackType(g).includes('pure'))
+    const loud = instances.find(g => callbackType(g).includes('uses var console'))
+    assert(pure && loud, `the instances are not distinguished by their callback type: ${instances.map(g => g.name + ' ' + callbackType(g)).join(' | ')}`)
+    const edge = (g, a, b, kinds) => (g.edges || []).some(e => kinds.includes(e.kind) &&
+        ((e.source === a && e.target === b) || (e.source === b && e.target === a)))
+    const pureCall = (pure.nodes || []).find(n => n.kind === 'CALL')
+    const purePrints = (pure.nodes || []).filter(n => n.kind === 'OPER' && n.label === 'std:io/println')
+    assert(pureCall && purePrints.length === 2, `the pure instance has no call or prints: ${JSON.stringify((pure.nodes || []).map(n => n.label))}`)
+    for (const print of purePrints) {
+        assert(!edge(pure, pureCall.id, print.id, ['order']),
+            `the pure instance orders the callback call against a print: ${JSON.stringify(pure.edges || [])}`)
+    }
+    const loudCall = (loud.nodes || []).find(n => n.kind === 'CALL')
+    const loudPrints = (loud.nodes || []).filter(n => n.kind === 'OPER' && n.label === 'std:io/println')
+    assert(loudCall && loudPrints.length === 2, `the printing instance has no call or prints: ${JSON.stringify((loud.nodes || []).map(n => n.label))}`)
+    assert((loudCall.accesses || []).some(a => a.class === 'ambient' && a.resource === 'console' && a.mode !== 'read'),
+        `the printing instance's callback call does not reach the console: ${JSON.stringify(loudCall.accesses || [])}`)
+    const order = (loud.nodes || []).map(n => n.id)
+    const before = loudPrints.find(n => order.indexOf(n.id) < order.indexOf(loudCall.id))
+    const after = loudPrints.find(n => order.indexOf(n.id) > order.indexOf(loudCall.id))
+    assert(before && after, `the printing instance does not write the prints around its callback: ${JSON.stringify(order)}`)
+    assert(edge(loud, before.id, loudCall.id, ['order', 'sync']),
+        `the before print is not ordered before the callback call: ${JSON.stringify(loud.edges || [])}`)
+    assert(edge(loud, loudCall.id, after.id, ['order', 'sync']),
+        `the callback call is not ordered before the after print: ${JSON.stringify(loud.edges || [])}`)
+}
+"""
+
+[[tests]]
+name = "function_value_clause.stored_resource_callback"
+desc = "A resource-generic function value stored in a name whose function type fixes the callback's resources: `keep` enters the position of `pure_keep` and is instantiated for the pure callback, so the stored value runs and answers 5."
+case = "../../../cases/effects/function_value_clause/stored_resource_callback.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "5\n"
+
+[[tests]]
+name = "function_value_clause.passed_resource_callback"
+desc = "A resource-generic function value passed as an argument to a position whose function type fixes the callback's resources: `keep` is instantiated for the pure callback from `apply_to_inc`'s parameter type, and the call through `g` answers 5."
+case = "../../../cases/effects/function_value_clause/passed_resource_callback.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "5\n"
+
+[[tests]]
+name = "function_value_clause.stored_resource_callback.edges"
+desc = "The graph reading of the stored value: the stored `keep` is the instance whose callback port is the pure function type, and its call through the callback writes nothing."
+case = "../../../cases/effects/function_value_clause/stored_resource_callback.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => (g.name || '').startsWith('keep<'))
+    assert(graph, `the keep instance is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const callbackPort = (graph.nodes || []).find(n => n.kind === 'PORT' && n.label === 'f')
+    assert(callbackPort && callbackPort.outputType.includes('pure'),
+        `the stored keep instance keeps its callback open: ${JSON.stringify(callbackPort && callbackPort.outputType)}`)
+    assert(graph.name.includes('pure'), `the stored keep instance is not named for the pure callback: ${graph.name}`)
+    const call = (graph.nodes || []).find(n => n.kind === 'CALL')
+    assert(call && !(call.accesses || []).some(a => a.anyValue === true || a.class === 'ambient'),
+        `the pure stored callback call reaches an access: ${JSON.stringify(call && call.accesses)}`)
+}
+"""
+
+[[tests]]
+name = "function_value_clause.passed_resource_callback.edges"
+desc = "The graph reading of the passed value: the argument position fixes `keep`'s callback to pure, and `apply_to_inc` is instantiated for that pure function value, so both the `keep` instance and the applying instance name the pure callback."
+case = "../../../cases/effects/function_value_clause/passed_resource_callback.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const keep = (doc.graphs || []).find(g => (g.name || '').startsWith('keep<'))
+    assert(keep, `the keep instance is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const callbackPort = (keep.nodes || []).find(n => n.kind === 'PORT' && n.label === 'f')
+    assert(callbackPort && callbackPort.outputType.includes('pure'),
+        `the passed keep instance keeps its callback open: ${JSON.stringify(callbackPort && callbackPort.outputType)}`)
+    const apply = (doc.graphs || []).find(g => (g.name || '').startsWith('apply_to_inc<'))
+    assert(apply, `the apply_to_inc instance is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const gPort = (apply.nodes || []).find(n => n.kind === 'PORT' && n.label === 'g')
+    assert(gPort && gPort.outputType.includes('pure'),
+        `the applying instance does not take the pure function value: ${JSON.stringify(gPort && gPort.outputType)}`)
+}
+"""
+
+[[tests]]
+name = "function_value_clause.open_expected_stays_open"
+desc = "A resource-generic function value stored in a name whose function type leaves the callback's resources open: the position fixes nothing, so the callback slot stays open and the stored value is not specialized; it still runs and answers 5."
+case = "../../../cases/effects/function_value_clause/open_expected_stays_open.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "5\n"
+
+[[tests]]
+name = "function_value_clause.open_expected_stays_open.edges"
+desc = "The graph reading of the open position: the stored `keep` instance keeps the callback port open (no `pure` and no `uses`), its call through the callback reaches an unknown handle write, and the position did not fill a callback resource."
+case = "../../../cases/effects/function_value_clause/open_expected_stays_open.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => (g.name || '').startsWith('keep<'))
+    assert(graph, `the keep instance is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const callbackPort = (graph.nodes || []).find(n => n.kind === 'PORT' && n.label === 'f')
+    assert(callbackPort && callbackPort.outputType === '(x: int) => int',
+        `the open position filled the callback: ${JSON.stringify(callbackPort && callbackPort.outputType)}`)
+    assert(graph.name === 'keep<>', `the open position named a specialized instance: ${graph.name}`)
+    const call = (graph.nodes || []).find(n => n.kind === 'CALL')
+    assert(call && (call.accesses || []).some(a => a.anyValue === true),
+        `the open callback call is not conservative: ${JSON.stringify(call && call.accesses)}`)
+}
+"""
+
+[[tests]]
+name = "function_value_clause.uses_clause_callback_only"
+desc = "A `uses fs` declaration whose body reaches other resources only through an open callback is not refused: the open callback is an unknown class the caller counts, and the declaration's own direct accesses stay within `fs`. The function is uncalled; the declaration check still runs and reports nothing."
+case = "../../../cases/effects/unnamed_uses_clause_callback_only.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = ""
+expect_output_not_contains = ["UsesPromiseViolated", "UsesOnlyViolated"]
+
+[[tests]]
+name = "function_value_clause.uncalled_hof_type_error_once"
+desc = "A type error in the body of a resource-generic function is reported once at its declaration even when the function is never called: the checker checks the declaration body once, and the detached declaration-check graph does not repeat the error."
+kind = "negative"
+case = "../../../cases/effects/uncalled_hof_type_error_once.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsMismatch"
+expect_output_contains = ["cannot be called with argument types"]
+verify_script = """
+({ input, assert }) => {
+    const err = input.normalized.stderr
+    const count = (err.match(/SemanticDiag::ArgumentsMismatch/g) || []).length
+    assert(count === 1, `expected one ArgumentsMismatch diagnostic, got ${count}: ${err}`)
+}
+"""

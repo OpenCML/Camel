@@ -16,8 +16,10 @@
 #include "camel/runtime/node_operator.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/fill.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
@@ -64,6 +66,19 @@ slot_t runConversion(
     camel::core::type::Type *tgtType = node.node->dataType();
     const slot_t value               = frame.get<slot_t>(srcIndex);
     const slot_t result              = tgtType->castSlotFrom(value, srcType);
+    // A conversion that answers its operand, or the element a rank-zero array holds, returns a
+    // value the input already owns: the answer takes a reference of its own. A conversion that
+    // makes a value answers the one reference it was made with.
+    if (result == value) {
+        camel::core::rtdata::retainReturnedValue(result);
+    } else if (
+        srcType->code() == camel::core::type::TypeCode::Array &&
+        tgtType->code() != camel::core::type::TypeCode::Array) {
+        const auto *array = camel::core::rtdata::fromSlot<const Array *>(value);
+        if (array != nullptr && array->rank() == 0 && array->getSlot(0) == result) {
+            camel::core::rtdata::retainReturnedValue(result);
+        }
+    }
     frame.set(node.node->dataIndex, result);
     return result;
 }
@@ -159,6 +174,7 @@ slot_t runAccess(const GCGraph &graph, const camel::runtime::ExecNode &node, Fra
             place >= 0 && static_cast<size_t>(place) < tuple->size(),
             "an access's tuple index is out of bounds.");
         const slot_t value = tuple->get<slot_t>(static_cast<size_t>(place));
+        camel::core::rtdata::retainReturnedValue(value);
         frame.set(node.node->dataIndex, value);
         return value;
     }
@@ -169,6 +185,7 @@ slot_t runAccess(const GCGraph &graph, const camel::runtime::ExecNode &node, Fra
     GUARD(object != nullptr, "an access's struct value is null.");
     auto *structType   = frame.typeAt<camel::core::type::Type>(srcIndex);
     const slot_t value = object->get<slot_t>(key, structType);
+    camel::core::rtdata::retainReturnedValue(value);
     frame.set(node.node->dataIndex, value);
     return value;
 }

@@ -135,6 +135,22 @@ void Builder::buildEntryCall() {
                 }
             }
         }
+    } else if (!libraryEntryFunction_.empty() && libraryEntryExpected_ == nullptr) {
+        // A resource-generic function exported to a host has one instance whose callbacks may reach
+        // any resource; the host supplies the callback value and the entry calls that instance.
+        if (auto group = genericAt(entryName); group.has_value()) {
+            if (GenericGroup *templates = genericGroupOf(group.value()); templates != nullptr) {
+                for (const generic_template_ptr_t &tmpl : *templates) {
+                    if (tmpl != nullptr && tmpl->decl != nullptr &&
+                        camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+                        entryGraph = ensureGlobalResourceTemplateInstance(tmpl);
+                        if (entryGraph) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
     }
     if (entryGraph) {
         // The entry graph stands for the entry function where a diagnostic is about the

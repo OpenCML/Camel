@@ -816,39 +816,18 @@ class OperatorTable {
     // beside the table. A reader that holds the operator id asks by id and does not spell the name
     // again. The entry keeps a handle, not a copy: the descriptor is made once, at registration.
 
-    // ---- What the result is, when it is not a value of the operator's own ---------------------
+    // ---- What the result is, when the operator makes a reference of its own -------------------
     //
-    // The operator's result is a value one of its operands already holds instead of a value the
-    // operator makes: the element read answers the slot the array holds (`__index_arr__`), and the
-    // field read answers the slot the variant holds (`__enum_field__`). It is therefore a carrier
-    // of that operand's value, as a merge, a GATE and a port are carriers of theirs -- it makes no
-    // reference of its own, and the reference of the value it hands on is the holder's. Declared
-    // where the operator is registered, beside `declareReusesOperand`, and read by the plan --
-    // `forwardsItsValue` (src/stdlib/std/exec/exec_plan.cpp) -- so there is one fact and one place
-    // to write it.
+    // An operator's answer is owned: the value it returns carries the reference the caller's slot
+    // receives, whether the operator made a new value or retained an operand it answers. Declared
+    // where the operator is registered; a reader asks the table rather than the operator's name.
 
-    /// Declares that `uri` answers a value an operand already holds; `onlyOutsideArrays` restricts
-    /// that to the results that are not arrays (a row of a higher-rank value is its own).
-    void declareHandsOnOperandValue(std::string_view uri, bool onlyOutsideArrays = false);
+    /// Declares that `uri` answers an owned value: the returned slot carries a reference of its
+    /// own, either a fresh value or an operand the operator retained.
+    void declareAnswersOwned(std::string_view uri, bool owned = true);
 
-    /// Whether the operator `uri` declares it, and whether it holds only for a result that is not
-    /// an array. False for an operator nobody declared.
-    bool handsOnOperandValue(std::string_view uri) const;
-    bool handsOnOnlyOutsideArrays(std::string_view uri) const;
-
-    /// Declares that `uri` makes the value it answers from the values it reads, instead of
-    /// answering a value an operand already holds -- two strings joined into a new one, two
-    /// arrays concatenated into a new one, a new table with a key put into it, a variant built
-    /// from its fields. Such an operator may take an operand of the type it answers, and the
-    /// plan's same-type reading of a counted result would call it a further holder of a value
-    /// that is new: declared here, beside the operator, the way `declareHandsOnOperandValue`
-    /// states the other answer. Both are about the operator's operands and result, not a
-    /// release of its semantics.
-    void declareMakesItsValue(std::string_view uri);
-
-    /// Whether the operator `uri` declares that it makes the value it answers. False for an
-    /// operator nobody declared.
-    bool makesItsValue(std::string_view uri) const;
+    /// Whether the operator `uri` declares it. False for an operator nobody declared.
+    bool answersOwned(std::string_view uri) const;
 
     // ---- Conversions (the fact a rule's key is read from) -----------------------------------
     //
@@ -1258,15 +1237,10 @@ class OperatorTable {
         /// The operator carries no tangent for any of its inputs (declareNoTangentInputs): every
         /// input is discrete, so there is no input position to differentiate with respect to.
         bool noTangentInputs = false;
-        /// The operator answers a value an operand already holds (declareHandsOnOperandValue):
-        /// the element read hands on the slot the array holds. `handsOnOnlyOutsideArrays` says
-        /// that holds only when the result is not an array -- a row of a higher-rank value is a
-        /// value of its own. Guarded by mutex_, written at module load time only.
-        bool handsOnOperandValue      = false;
-        bool handsOnOnlyOutsideArrays = false;
-        /// The operator makes the value it answers instead of answering one an operand holds
-        /// (declareMakesItsValue). Guarded by mutex_, written at module load time only.
-        bool makesItsValue = false;
+        /// The operator answers an owned value (declareAnswersOwned): the returned slot carries a
+        /// reference of its own, fresh or retained from an operand. Guarded by mutex_, written at
+        /// module load time only.
+        bool answersOwned = false;
         /// The types this operator converts between (declareConversion), or nullopt when it is
         /// not a conversion. Guarded by mutex_, written at module load time only.
         std::optional<ConversionTypes> conversion;

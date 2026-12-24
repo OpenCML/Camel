@@ -66,6 +66,15 @@ std::vector<std::shared_ptr<void>> makeTemplatePayload(const std::vector<Templat
 /// entity that is not a generic template.
 std::vector<TemplatePtr> templatesOfEntity(const camel::core::module::Entity &entity);
 
+/// Whether a template is a resource-generic function: a named, non-native, non-rule function
+/// with no type parameters or type variables, no rest, `constas` or `with`-pack parameter, and
+/// an open function value in a direct `with` or ordinary parameter. Its instances differ by the
+/// resources of the function values they are given, not by types. A rule's generated side
+/// functions are not such a declaration: the rule machinery holds and applies them as function
+/// values. A function type stored in a field, mapped over, or returned is a later stage and may
+/// also make a declaration qualify.
+bool isResourceGenericTemplate(const Template &tmpl);
+
 /// The declaration templates one program has made, by the function node they were declared as.
 /// The store keeps them alive for the name tables and the program's graph builder.
 class TemplateStore {

@@ -406,25 +406,6 @@ void mergeRecord(Record &into, const Record &from) {
 
     mergeItem(
         uri,
-        "handsOn",
-        into.handsOn,
-        from.handsOn,
-        std::optional<HandsOnValue>{},
-        [](const std::optional<HandsOnValue> &a, const std::optional<HandsOnValue> &b) {
-            if (a.has_value() != b.has_value()) {
-                return false;
-            }
-            return !a.has_value() || a->onlyOutsideArrays == b->onlyOutsideArrays;
-        },
-        [](const std::optional<HandsOnValue> &v) {
-            return v.has_value() ? std::string(
-                                       v->onlyOutsideArrays ? "outside arrays only"
-                                                            : "a value an operand holds")
-                                 : std::string("none");
-        });
-
-    mergeItem(
-        uri,
         "conversion",
         into.conversion,
         from.conversion,

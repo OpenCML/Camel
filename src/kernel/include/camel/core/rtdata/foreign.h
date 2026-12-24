@@ -202,14 +202,37 @@ class ForeignResourceObject final : public Object {
 // back end has just run at (`camel/runtime/exec_plan.h`); its own caller is
 // `camel::execute::callOperator` (`camel/execute/operator_call.h`), the one place a back end calls
 // an operator. Nothing else calls them except `Frame::releaseHeldCounts`, which returns the slots
-// a leaving frame still holds, and the JIT's inline count path, which calls one of them only for a
-// row that cannot take the inline step (a shared or zero count, a foreign value, or the last
-// reference). A count applied in more than one place is a count whose balance no single table can
-// be read against.
+// a leaving frame still holds, `retainReturnedValue` (below), which an operator whose answer is a
+// value an operand holds calls once for that answer, and the JIT's inline count path, which calls
+// one of them only for a row that cannot take the inline step (a shared or zero count, a foreign
+// value, or the last reference). A count applied in more than one place is a count whose balance
+// no single table can be read against.
 bool retainCountNow(Object *value) noexcept;
 bool giveBackCountNow(Object *value) noexcept;
 bool retainTracedCount(Object *value) noexcept;
 bool giveBackTracedCount(Object *value) noexcept;
+
+/// Takes one reference for an operator whose answer is a value it did not make: `:op/idx_arr`,
+/// `:enum/field`, the tagged reads, `last_arr` and their kind answer a slot an operand holds and
+/// retain it here. The plan reads every operator result as owned, so the operator returns that
+/// value with a reference of its own. The mode decides the pair: a frame that holds counts counts
+/// every traced value, a marking frame counts only the values its rows count.
+bool retainReturnedValue(slot_t value) noexcept;
+
+/// Whether the operator call now running belongs to a frame that holds counts. `runNode` and
+/// `runNodeWithoutRows` set it for the operator call, so `retainReturnedValue` counts a returned
+/// operand with the pair the frame's rows use: a frame that holds counts counts every traced
+/// value, even in a marking collector, and the rows that run at the result then give it back.
+class ReturnedValueFrameScope {
+  public:
+    explicit ReturnedValueFrameScope(bool holdsCounts) noexcept;
+    ~ReturnedValueFrameScope();
+    ReturnedValueFrameScope(const ReturnedValueFrameScope &)            = delete;
+    ReturnedValueFrameScope &operator=(const ReturnedValueFrameScope &) = delete;
+
+  private:
+    bool previous_;
+};
 
 /// ---- The anchor: a box that was made has to be a value the plan counts -----------------------
 //

@@ -925,28 +925,20 @@ class ExecPlan {
     // holds, and a `GiveBack` row subtracts its holds unless it returns the slot's base reference.
     // "Which row is that" is the plan's static answer: a produced value's last give-back
     // (`RefAction::releasesSlot`) for a value the program does not keep; `RefAction::returnsBase`
-    // records it, and `frameHeldBase` records the same producing-or-taken fact per held slot for
+    // records it, and `frameHeldBase` records the same producing fact per held slot for
     // the unwind. An unwind returns `frameHeldBase + unreturnedCopies` for every held slot; an
     // activation that reached a normal end and keeps the value leaves one transferred reference and
-    // returns the rest. A further holder's own reference is among its copies, so all its give-backs
-    // subtract.
+    // returns the rest. A value whose base another owner holds has its own reference among its
+    // copies, so all its give-backs subtract.
     //
     // A node that only forwards a value (a merge hands on the arm's value, a GATE passes its input
     // through, a port hands on what it was given) produces nothing of its own: its uses are the
     // uses of the values it carries, so the arm whose value the merge hands on is the one whose
     // reference comes back, whichever arm runs.
     //
-    // A node whose value is an object one of its operands already holds makes that value a *further
-    // holder* of it, and its operator takes no reference for it. The count is the number of holders
-    // (design principles 10.5), so the reference is the plan's to take: one hold at the node's
-    // position, given back where that value is last read, with every other producer's rows
-    // (`refTakesAt`). An element read of a counted value is such a shape: it is a further
-    // holder, so the plan retains there and no run-time skip is needed. `fold` is the other one
-    // -- it returns its accumulator, so a `state::Ref` as its `initial` makes the node's value the
-    // initial's box.
-    //
-    // Whether a node's value is a further holder is the plan's answer and not a run-time object
-    // comparison, so `applyRefEntriesAtPosition` skips nothing.
+    // An operator's answer is a value of its own: the operator returns it with a reference of its
+    // own, fresh or retained from an operand it answers. The plan reads every counted operator
+    // result as produced and gives that one reference back at its last use.
     //
     // A use that *packs* the value into another value -- a FILL builds a closure tuple or an
     // aggregate out of the values it is given -- does not end when the FILL has run: the packing
@@ -994,14 +986,13 @@ class ExecPlan {
     /// By topo index: the node makes the value the plan counts (it is neither a port, nor a
     /// constant, nor a node that only forwards).
     std::vector<uint8_t> refProducedAt;
-    /// By topo index: the node makes a value that is a *further holder* of an object an operand
-    /// already holds, and its operator took no reference for it -- so the plan takes that reference
-    /// at this node's position (`takesTheReferenceForItsValue`, src/stdlib/std/exec/exec_plan.cpp).
-    /// The An element read of a counted value is a further holder, so the plan retains there. It is
-    /// a column of its own and not `refProducedAt` because the two say different things about the
-    /// count: a value made this way is not born with a reference of its own, so it is not one of
-    /// the `1 + copies` the balance is read from, while it does have rows a back end runs.
-    std::vector<uint8_t> refTakesAt;
+    /// By topo index: the node is an update whose answer takes the reference of the value it
+    /// updates over. The plan gives that operand's base to the node (StorageReuse::Input or
+    /// ByArrayCount) or the node runs the in-place form of its operator; the kernel answers the
+    /// operand without taking a second reference, so the operand's base row at this position is
+    /// skipped while the operand and the answer are the same value. A runtime copy answers a new
+    /// value and the operand's row returns its base as usual.
+    std::vector<uint8_t> refTransfersOperandAt;
     /// By topo index: how many holds a back end takes when this node has run -- keyed the way an
     /// instruction is, as `refGiveBackAt` is for the references that come back, so that these two
     /// columns are the whole schedule a back end reads. The holds are always taken at the node that
@@ -1145,7 +1136,8 @@ class ExecPlan {
         // This give-back returns the slot's own producing reference: the value is produced and
         // the program does not keep it, and this is its last give-back (`releasesSlot`). That
         // reference is not one of the prefetched copies, so the action does not subtract from
-        // the count. Every other give-back, including a further holder's `releasesSlot`, subtracts.
+        // the count. Every other give-back, including a value without a base in the frame,
+        // subtracts.
         bool returnsBase = false;
         /// This row runs before the call at its position (a call-site retain or a handoff), not
         /// after the node.
@@ -1181,9 +1173,9 @@ class ExecPlan {
             armReleaseActions.data() + armReleaseOffsets[at],
             armReleaseOffsets[at + 1] - armReleaseOffsets[at]};
     }
-    /// The dynamic slots whose hold is the frame's: each names a value this graph makes (or a
-    /// further holder the plan takes at its producing node). The hold is the reference the plan
-    /// gives back at the value's last use; until then it lives in the frame slot, and a frame that
+    /// The dynamic slots whose hold is the frame's: each names a value this graph makes. The hold
+    /// is the reference the plan gives back at the value's last use; until then it lives in the
+    /// frame slot, and a frame that
     /// leaves before that row runs gives it back here together with the unreturned copies its count
     /// tail records (`Frame::unreturnedCopiesAt`). Built with the rows.
     std::vector<gc_data_idx_t> refFrameHeldSlots;
@@ -1194,7 +1186,7 @@ class ExecPlan {
     std::vector<uint8_t> refFrameHeldKept;
     std::span<const uint8_t> frameHeldKept() const { return refFrameHeldKept; }
     /// By entry of `refFrameHeldSlots`: 1 when that slot's own reference is the value's producing
-    /// reference, 0 when it is a reference the plan took at a further holder. The plan's last
+    /// reference, 0 when it is a copy another owner holds. The plan's last
     /// give-back for a value the program does not keep returns that base reference
     /// (`RefAction::returnsBase`); every other give-back returns a prefetched copy. An unwind adds
     /// the still-unreturned copies to this base before giving the slot's references back. One
@@ -1497,7 +1489,7 @@ constexpr PositionValue positionValueAt(GCNodeKind kind, ExecStep step) noexcept
 /// itself says only which values are shared; whether this run holds them is the executor's.
 void applyRefEntriesAtPosition(
     const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position, slot_t produced,
-    bool parallelChains) noexcept;
+    bool parallelChains, const camel::core::rtdata::Object *transferredProduced = nullptr) noexcept;
 
 /// The rows of a call position that run before the call: the retains that take a copy for a
 /// constant, a capture or a per-round argument, and the handoffs that move references into the
@@ -1564,7 +1556,7 @@ void applyRefEntriesForLoopExit(
 /// leaves, so its rows stay there.
 void applyRefEntriesForLoopRound(
     const ExecPlan &plan, camel::core::context::Frame *frame, const camel::runtime::ExecLoop &loop,
-    bool parallelChains) noexcept;
+    bool parallelChains, const camel::core::rtdata::Object *handedOverBase = nullptr) noexcept;
 
 /// The same rows, run for a construct that delivers its sequence as a stream, at the moment its
 /// recipe is written into the construct's value slot (`writeRegionRecipe`, stream_recipe.cpp).

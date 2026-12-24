@@ -15,6 +15,7 @@
 #include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/types.h"
+#include "camel/compile/template.h"
 #include "camel/core/data/composite/composite.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/module/module.h"
@@ -159,8 +160,22 @@ bool genericNode(const gct::Node *node, const gct::Tree *tree, FunctionType *sig
     if (tree != nullptr && tree->headTypeParamsOf(node) != nullptr) {
         return true;
     }
-    return signature != nullptr && (signature->hasRest() || signature->hasConstas() ||
-                                    signature->hasWithRest() || containsTypeVar(signature));
+    if (signature == nullptr) {
+        return false;
+    }
+    if (signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
+        containsTypeVar(signature)) {
+        return true;
+    }
+    if (node->type() != gct::NodeKind::FUNC && node->type() != gct::NodeKind::DECL) {
+        return false;
+    }
+    if (node->name().empty() || node->nativeDeclaration() ||
+        (node->type() == gct::NodeKind::FUNC &&
+         (node->ruleBinding() || node->ruleSide() != gct::RuleSide::None))) {
+        return false;
+    }
+    return camel::core::type::functionTypeHasOpenFunctionSlot(signature);
 }
 
 std::vector<std::string> typeParametersOf(const Candidate &candidate, FunctionType *signature) {
@@ -1771,6 +1786,32 @@ Fit fitValue(
         if (resolved == nullptr || containsTypeVar(resolved)) {
             fit.state = Fit::State::Undecided;
             return fit;
+        }
+        if (candidate.templateDecl != nullptr &&
+            camel::compile::isResourceGenericTemplate(*candidate.templateDecl)) {
+            // A resource-generic function value takes the callback resources of the position it
+            // enters. The binding name is the one the direct call fills, so the builder specializes
+            // the same instance from a stored or passed value.
+            FunctionType *filled =
+                camel::core::type::fillOpenFunctionParameters(resolved, expected);
+            if (filled != resolved) {
+                const size_t count = resolved->withTypesCount() + resolved->normTypesCount();
+                for (size_t i = 0; i < count; ++i) {
+                    const size_t withCount = resolved->withTypesCount();
+                    Type *before           = i < withCount ? resolved->withTypeAt(i)
+                                                           : resolved->normTypeAt(i - withCount);
+                    Type *after =
+                        i < withCount ? filled->withTypeAt(i) : filled->normTypeAt(i - withCount);
+                    if (before == after) {
+                        continue;
+                    }
+                    const std::string name(resolved->argNameAt(i));
+                    if (!name.empty()) {
+                        fit.bindings.emplace_back("$resources:" + name, after);
+                    }
+                }
+                resolved = filled;
+            }
         }
         if (!exactFunctionType(resolved, expected)) {
             return fit;

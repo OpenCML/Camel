@@ -11,6 +11,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/rtdata/tuple.h"
 
@@ -25,6 +26,14 @@ namespace {
 
 /// The cell a compound assignment writes (`acc += x`), the same one the f32 forms use.
 Tuple *variableOf(ArgsView &norm) { return norm.get<Tuple *>(0); }
+
+/// A write's answer is the variable's own cell, which an operand already holds, so the answer
+/// takes a reference to it of its own.
+slot_t ownCell(Tuple *cell) {
+    const slot_t answer = toSlot(cell);
+    retainReturnedValue(answer);
+    return answer;
+}
 
 template <typename Half> float operand(ArgsView &norm, size_t index) {
     return halfToFloat<Half>(norm.slot(index));
@@ -50,7 +59,7 @@ slot_t assign(ArgsView &norm, const std::function<float(float, float)> &op) {
     const float rhs     = operand<Half>(norm, 1);
     const slot_t result = halfFromFloat<Half>(op(lhs, rhs));
     cell->set<slot_t>(0, result);
-    return toSlot(cell);
+    return ownCell(cell);
 }
 
 } // namespace

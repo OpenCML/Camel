@@ -8,6 +8,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/array.h"
@@ -164,7 +165,9 @@ slot_t __builtin__set_index__(ArgsView &with, ArgsView &norm, Context &) {
 // The in-place form. The memory plan decided, for the node that names it, whether the old value
 // has an observer it can see: where it could not prove that (docs/design/arrays-memory/README.cn.md
 // 4.3.1), the array itself answers -- `writableInPlace` is true when the storage the write would
-// reach is this value's alone (array.h) -- and the update copies when it is not.
+// reach is this value's alone (array.h) -- and the update copies when it is not. The argument is
+// transferred: the array's reference is the answer's reference, so the kernel takes no second
+// reference; a copy answers a value of its own and the plan returns the old one's reference.
 slot_t __builtin__set_index_in_place__(ArgsView &with, ArgsView &norm, Context &) {
     (void)with;
     auto *array           = norm.get<Array *>(0);

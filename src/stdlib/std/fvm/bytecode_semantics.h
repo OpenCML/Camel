@@ -21,6 +21,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/fill.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/operator_call.h"
 
@@ -53,11 +54,27 @@ inline std::runtime_error noHandler(std::string_view where, const char *what) {
 } // namespace detail
 
 /// CAST: the value in the source slot, read as its source type and made into the target type.
+/// A conversion that hands back the operand, or the element a rank-zero array holds, answers a
+/// value an operand already owns and takes a reference of its own; a conversion that makes a
+/// value answers the one reference it was made with.
 inline slot_t castOf(camel::core::context::Frame &frame, const Bytecode &bc) {
     Type *targetType        = bc.extra()->pType;
     const data_idx_t srcIdx = bc.fastop[0];
     Type *srcType           = frame.typeAt<Type>(srcIdx);
-    return targetType->castSlotFrom(frame.get<slot_t>(srcIdx), srcType);
+    const slot_t operand    = frame.get<slot_t>(srcIdx);
+    const slot_t answer     = targetType->castSlotFrom(operand, srcType);
+    if (answer == operand) {
+        camel::core::rtdata::retainReturnedValue(answer);
+        return answer;
+    }
+    if (srcType->code() == camel::core::type::TypeCode::Array &&
+        targetType->code() != camel::core::type::TypeCode::Array) {
+        const auto *array = fromSlot<const Array *>(operand);
+        if (array != nullptr && array->rank() == 0 && array->getSlot(0) == answer) {
+            camel::core::rtdata::retainReturnedValue(answer);
+        }
+    }
+    return answer;
 }
 
 /// COPY: a value a reader may write separately. A traced value is cloned; anything else is a slot
@@ -109,7 +126,9 @@ inline slot_t accsOf(camel::core::context::Frame &frame, const Bytecode &bc, con
             throw detail::noHandler(where, emptyAggregate("tuple").c_str());
         }
         GUARD(index < tuple->size(), "Tuple access index out of range.");
-        return tuple->get<slot_t>(index);
+        const slot_t member = tuple->get<slot_t>(index);
+        camel::core::rtdata::retainReturnedValue(member);
+        return member;
     }
     if (srcCode == TypeCode::Struct) {
         Struct *structure = frame.get<Struct *>(bc.fastop[0]);
@@ -117,7 +136,9 @@ inline slot_t accsOf(camel::core::context::Frame &frame, const Bytecode &bc, con
             throw detail::noHandler(where, emptyAggregate("struct").c_str());
         }
         GUARD(index < structure->size(), "Struct access index out of range.");
-        return structure->get<slot_t>(index);
+        const slot_t member = structure->get<slot_t>(index);
+        camel::core::rtdata::retainReturnedValue(member);
+        return member;
     }
     throw detail::noHandler(where, "ACCS opcode unsupported source type");
 }

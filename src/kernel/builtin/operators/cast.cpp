@@ -8,7 +8,9 @@
 #include "camel/core/numeric_convert_half.h"
 #include "camel/core/numeric_convert_slot.h"
 #include "camel/core/rt/make.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/complex.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/type/base.h"
 #include "camel/utils/assert.h"
@@ -150,7 +152,11 @@ slot_t __dtos__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return toSlot(s);
 }
 
-slot_t __stos__(ArgsView &with, ArgsView &norm, Context &ctx) { return norm.slot(0); }
+slot_t __stos__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    const slot_t value = norm.slot(0);
+    retainReturnedValue(value);
+    return value;
+}
 
 // `string(x)` for a value of any type the overloads above do not take (bool, array, tuple,
 // struct, function, ...): the text `println` writes for it. The slot is not read as a
@@ -220,7 +226,11 @@ slot_t __ftoc__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __dtoc__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return realToComplex<Float64>(norm, camel::core::type::TypeCode::Complex64);
 }
-slot_t __ctoc__(ArgsView &with, ArgsView &norm, Context &ctx) { return norm.slot(0); }
+slot_t __ctoc__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    const slot_t value = norm.slot(0);
+    retainReturnedValue(value);
+    return value;
+}
 
 slot_t __ztoc__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const Complex *value = norm.get<Complex *>(0);
@@ -255,7 +265,11 @@ slot_t __ctoz__(ArgsView &with, ArgsView &norm, Context &ctx) {
             camel::core::type::TypeCode::Complex128,
             camel::rt::detail::valueAllocator()));
 }
-slot_t __ztoz__(ArgsView &with, ArgsView &norm, Context &ctx) { return norm.slot(0); }
+slot_t __ztoz__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    const slot_t value = norm.slot(0);
+    retainReturnedValue(value);
+    return value;
+}
 
 // A written conversion into bf16 or f16 (design principles 7.3): the type the program wrote is
 // the precision it asked for, so there is no permission to check, and the narrowing rounds to
@@ -467,7 +481,9 @@ template <typename Half> slot_t safeHalf(ArgsView &norm, camel::core::type::Type
 slot_t __same_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
-    return norm.slot(0);
+    const slot_t value = norm.slot(0);
+    retainReturnedValue(value);
+    return value;
 }
 
 slot_t __convert_safe__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -476,7 +492,9 @@ slot_t __convert_safe__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const camel::core::type::TypeCode target = norm.resultType()->code();
     const camel::core::type::TypeCode source = norm.code(0);
     if (target == source) {
-        return norm.slot(0);
+        const slot_t value = norm.slot(0);
+        retainReturnedValue(value);
+        return value;
     }
     switch (target) {
     case camel::core::type::TypeCode::Int8:
@@ -503,8 +521,11 @@ slot_t __convert_safe__(ArgsView &with, ArgsView &norm, Context &ctx) {
         return safeHalf<BFloat16>(norm, source);
     case camel::core::type::TypeCode::Float16:
         return safeHalf<Float16>(norm, source);
-    default:
-        return norm.slot(0);
+    default: {
+        const slot_t value = norm.slot(0);
+        retainReturnedValue(value);
+        return value;
+    }
     }
 }
 
@@ -512,6 +533,24 @@ slot_t __convert_checked__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
     return camel::core::convertScalarSlot(norm.resultType()->code(), norm.code(0), norm.slot(0));
+}
+
+// The answer a conversion makes is its own value, except when the type gives back the operand it
+// was handed (a conversion that changes nothing) or the element an operand array holds (a rank-zero
+// array read as its element). Those two answers are already owned by an operand and take a
+// reference of their own; a value the conversion made carries the reference it was made with.
+static bool castAnswerComesFromOperand(
+    slot_t answer, slot_t operand, const camel::core::type::Type *source,
+    const camel::core::type::Type *target) {
+    if (answer == operand) {
+        return true;
+    }
+    if (source->code() != camel::core::type::TypeCode::Array ||
+        target->code() == camel::core::type::TypeCode::Array) {
+        return false;
+    }
+    const auto *array = fromSlot<const Array *>(operand);
+    return array != nullptr && array->rank() == 0 && array->getSlot(0) == answer;
 }
 
 // A conversion as an ordinary operator (`cast::<T, U>` of `lib/std/prelude.cml`; plan 2.3,
@@ -544,7 +583,12 @@ slot_t __cast_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // outright, and no program reaches one through `as` or `cast`: a pair with no conversion is
     // refused where the program is read (`DynamicCastForbidden`), and a primitive pair is refused
     // by the graph's own edge check.
-    return target->castSlotFrom(norm.slot(0), source);
+    const slot_t operand = norm.slot(0);
+    const slot_t value   = target->castSlotFrom(operand, source);
+    if (castAnswerComesFromOperand(value, operand, source, target)) {
+        retainReturnedValue(value);
+    }
+    return value;
 }
 
 // Entering, as an operator of its own (`enter::<T, U>` of `lib/std/prelude.cml`; design principles
@@ -569,5 +613,10 @@ slot_t __enter_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     GUARD(
         target->castEntersFrom(source),
         "'std:op/enter' is written only where the step cannot fail");
-    return target->castSlotFrom(norm.slot(0), source);
+    const slot_t operand = norm.slot(0);
+    const slot_t value   = target->castSlotFrom(operand, source);
+    if (castAnswerComesFromOperand(value, operand, source, target)) {
+        retainReturnedValue(value);
+    }
+    return value;
 }

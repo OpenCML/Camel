@@ -28,6 +28,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/execute/fault_inputs.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
@@ -323,13 +324,22 @@ slot_t runNode(const OperatorCallSite &site, Run &&run, bool parallelChains) {
             parallelChains);
         return failed->second;
     }
+    camel::core::rtdata::ReturnedValueFrameScope counts(site.frame.holdsCounts());
     const slot_t produced = std::forward<Run>(run)();
+    const camel::core::rtdata::Object *transferred = nullptr;
+    if (site.position < site.plan.refTransfersOperandAt.size() &&
+        site.plan.refTransfersOperandAt[site.position] != 0 &&
+        camel::core::rtdata::contentOfSlot(produced).form ==
+            camel::core::rtdata::SlotContent::Form::Object) {
+        transferred = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(produced);
+    }
     camel::runtime::applyRefEntriesAtPosition(
         site.plan,
         &site.frame,
         site.position,
         produced,
-        parallelChains);
+        parallelChains,
+        transferred);
     return produced;
 }
 
@@ -342,6 +352,7 @@ template <typename Run> slot_t runNodeWithoutRows(const OperatorCallSite &site, 
         site.frame.set(failed->first, failed->second);
         return failed->second;
     }
+    camel::core::rtdata::ReturnedValueFrameScope counts(site.frame.holdsCounts());
     return std::forward<Run>(run)();
 }
 

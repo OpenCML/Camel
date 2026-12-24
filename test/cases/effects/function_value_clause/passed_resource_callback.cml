@@ -1,0 +1,21 @@
+/**
+ * A resource-generic function value passed as an argument to a position whose function type fixes
+ * the callback's resources. The argument position fills the open callback slot, so `keep` is
+ * instantiated for the pure callback `inc` before the call through `g`.
+ */
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func keep(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func apply_to_inc(g: (f: (x: int) => int pure, x: int) => int) => int {
+    return g(inc, 4)
+}
+
+func main() sync {
+    println(apply_to_inc(keep))
+}

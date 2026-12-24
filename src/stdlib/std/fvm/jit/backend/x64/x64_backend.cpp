@@ -869,6 +869,14 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         if (position == camel::runtime::ExecPlan::kNotInPlan) {
             return false;
         }
+        // An update that reuses its operand's storage answers that operand's own value: the
+        // operand's base is the result's, so the row walk skips the operand's give-back when
+        // the produced object is the operand. Compiled rows have no transfer to consult and
+        // would return the base twice; the position keeps to the helper, which runs the rows.
+        if (position < plan.refTransfersOperandAt.size() &&
+            plan.refTransfersOperandAt[position] != 0) {
+            return false;
+        }
         std::vector<uint32_t> closedSlots;
         bool any = false;
         for (const camel::runtime::ExecPlan::RefAction &action : plan.refActionsAt(position)) {

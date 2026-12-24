@@ -1322,40 +1322,6 @@ void registerBuiltinOperatorTraits() {
     // The check is here, where the module's operators are registered and once, so a new one that
     // leaves its accesses out stops the load rather than being read two ways forever.
     requireDeclaredBuiltinAccesses(names);
-    // What two of those operators answer when the value is not one of their own: the element read
-    // hands on the slot the array holds, the field read the slot the variant holds and the member
-    // read the slot the tuple or the struct holds, so the plan
-    // counts them as carriers instead of reading a list of their names
-    // (src/stdlib/std/exec/exec_plan.cpp, `forwardsItsValue`). Declared here, where the operators
-    // are registered, and at no second place.
-    registry.declareHandsOnOperandValue("std:enum/field");
-    registry.declareHandsOnOperandValue("std:op/idx_arr", /*onlyOutsideArrays=*/true);
-    registry.declareHandsOnOperandValue("std:op/access");
-    registry.declareHandsOnOperandValue("std:op/access_key");
-    // The last element is the array's own slot, as the element read above is, and the tagged
-    // forms answer the payload or error slot the variant holds: the plan must take the reference
-    // for these reads instead of treating the answer as a producer's own value.
-    registry.declareHandsOnOperandValue("std:struct/last_arr");
-    registry.declareHandsOnOperandValue("std:tangent/last_arr");
-    registry.declareHandsOnOperandValue("std:op/tag_null_value");
-    registry.declareHandsOnOperandValue("std:op/tag_unwrap");
-    registry.declareHandsOnOperandValue("std:op/tag_error_value");
-    registry.declareHandsOnOperandValue("std:op/tag_error_info");
-    // And the operators that answer a value they make out of the values they read, where an
-    // operand is of the type the result has: a string joined onto a string, the string a format
-    // or a join builds, the array two arrays are concatenated into, the variant an enum's fields
-    // are put into. None of these answers the operand it was given, so the plan must not read its
-    // same-type operand as a second holder of a value that is new -- the reference it took for one
-    // would never come back. (An operator that answers its operand in one case and a new value in
-    // another is not one of these: `std:coll/set_add` of an element it already holds gives the
-    // table it was handed back, and the plan's same-type reading is what counts that result.)
-    // The plan reads this beside `handsOnOperandValue` (src/stdlib/std/exec/exec_plan.cpp,
-    // `takesTheReferenceForItsValue`).
-    registry.declareMakesItsValue("std:op/add_s");
-    registry.declareMakesItsValue("std:str/format");
-    registry.declareMakesItsValue("std:str/join");
-    registry.declareMakesItsValue("std:struct/concat_arr");
-    registry.declareMakesItsValue("std:enum/make");
 }
 
 BasicBuiltinExecutor::BasicBuiltinExecutor(context_ptr_t ctx) : Executor(ctx, getOpsImplMap()) {}

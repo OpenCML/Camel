@@ -174,14 +174,6 @@ CppRegistration &CppRegistration::reusesOperand(bool reuses) {
     return *this;
 }
 
-CppRegistration &CppRegistration::handsOnOperandValue(bool onlyOutsideArrays) {
-    if (record_.handsOn.has_value()) {
-        refuseSecondStatement(record_.key.uri(), "handsOn");
-    }
-    record_.handsOn = HandsOnValue{onlyOutsideArrays};
-    return *this;
-}
-
 CppRegistration &CppRegistration::conversion(ConversionTypes types) {
     if (record_.conversion.has_value()) {
         refuseSecondStatement(record_.key.uri(), "conversion");

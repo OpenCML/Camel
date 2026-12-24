@@ -29,6 +29,9 @@ void Builder::checkAtomicBlocks() {
         if (block.unit != currentUnit() || block.region == 0) {
             continue;
         }
+        if (isDeclarationCheckGraph(block.graph)) {
+            continue;
+        }
         // A body that did not build is not one this check can read; its error is reported already.
         const bool built = std::any_of(
             currentUnit()->builtBodies.begin(),
