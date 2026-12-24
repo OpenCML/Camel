@@ -9,11 +9,6 @@ do = "C-569 后两段：删编译 walk 只留一份。先补四类视图输入�
 done = "四类输入经 GraphView 可读；段二/段三段各一枝、旧路真删；草稿与冻结图同视图同读数；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-690"
-do = "同读数：opt.writings opt.writings.greedy_fusion_reads_no_writing：profile 构建下 `greedy::fuse` 拒 `its library 'greedy' does not compile`（用例其余步骤 PASS）。查 profile 构建（RelWithDebInfo）下 greedy 库为何编不过。"
-done = "该例 profile 下 PASS；greedy 库在 profile 下编译通过（或按规则 29 写明期望依据）；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-691"
 do = "同读数：runtime.cost_probes_profile 两条 commit_counts_*：probe 退 1，stderr `jit::compile` 拒 “some values of it have several writings”；all 276/276、tiered asked 24。查 jit::compile 前提。"
 done = "两例 profile 下 PASS（或按规则 29 写明期望依据）；-Changed NEW=0；guards/AST/traces。"
