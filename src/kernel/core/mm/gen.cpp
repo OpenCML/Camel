@@ -216,11 +216,17 @@ void GenerationalAllocatorWithGC::unregisterGraphSweeper(const void *owner) {
 }
 
 void GenerationalAllocatorWithGC::collectGraphSpace() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    markPhase(collectorMode() != CollectorMode::Count);
-    for (const auto &entry : graphSweepers_) {
-        entry.sweeper();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        markPhase(collectorMode() != CollectorMode::Count);
+        for (const auto &entry : graphSweepers_) {
+            entry.sweeper();
+        }
     }
+    // The collection is over and the allocator unlocked: what the sweepers queued to run after
+    // it (a graph's pool giving its counts back under the count mode, where the drop that reaches
+    // zero frees the value) runs here, as it does after the safepoint and manual collections.
+    runDeferredReleases();
 }
 
 void GenerationalAllocatorWithGC::requestMajorCollection(std::string_view reason) {
