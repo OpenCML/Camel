@@ -117,10 +117,24 @@ expect_stdout_matches = ["^228$", "^Pfannkuchen\\(7\\) = 16$"]
 
 [[tests]]
 name = "benchmarks.rq3.rnn_varlen"
-desc = "rq3 rnn_varlen in reading mode: the forward value, and the same value from the engine's differentiated graph, and the effect the body writes is written once by the library's gradient and once by the engine's."
+desc = "rq3 rnn_varlen in reading mode: the forward value, and the same value from the engine's differentiated graph, and the effect the body writes is written once by the library's gradient and once by the engine's. The value is the sum of three squared residuals; the longest sequence takes five recurrence `tanh` steps and one output `tanh`, each bounded at 4 ulp (six times 4 = 24), the square doubles the relative error (48), and the subtractions and the three-term sum add their roundings: declared 64 ulp. The values are checked within that bound rather than bit for bit; the write effect stays exact."
 case = "../../../../benchmarks/rq3/autodiff/rnn_varlen.cml"
 args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
-expect_stdout_matches = ["^VALUE 0\\.680604028025147$", "^ENGINE_VALUE 0\\.680604028025147$", "^EFFECT library_writes=1 engine_writes=1$"]
+expect_exit = 0
+verify_script = """
+const text = input.normalized.stdout
+const value = match(/^VALUE ([^ ]+)$/m, text)
+const engine = match(/^ENGINE_VALUE ([^ ]+)$/m, text)
+for (const [name, found] of [['VALUE', value], ['ENGINE_VALUE', engine]]) {
+    const actual = Number(found[1])
+    assert(Number.isFinite(actual), `${name} is not a finite number: ${found[1]}`)
+    assert(
+        ulp(actual, 0.680604028025147, 64),
+        `${name} is ${actual}, declared 0.680604028025147: ${ulpDistance(actual, 0.680604028025147).toExponential(3)} ulp apart (bound 64, derived in this entry's desc)`
+    )
+}
+assert(/^EFFECT library_writes=1 engine_writes=1$/m.test(text), 'the write effect is not written once by each side: ' + text)
+"""
 
 [[tests]]
 name = "benchmarks.rq3.adaptive_ode"
@@ -157,13 +171,30 @@ expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUA
 # program computes, and that the forward-only run holds none (`live_blocks=0 bytes=0`).
 [[tests]]
 name = "benchmarks.rq3.rnn_residual_one_round"
-desc = "rq3 rnn_residual at n=1, the smallest sequence the program admits: the same residuals read as at n=10, each after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back -- and `churn(1)` leaves one round of a 40,000-element array as garbage for that collection to take back. One round is the size at which the path that keeps the tape's prefix for the pullback either advances or does not -- a path that stops advancing writes no line at all, so the reading here is the three lines below within the bound, not how long the program takes. The forward-only control holds nothing at every size, so it reads 0 blocks and 0 bytes, and it keeps the forward call's inputs (`m`, `h0`, `seq`) in use past its two readings, so its delta is what the call's own result keeps, not the inputs leaving at their last use; it also keeps the pullback closure in use past those readings, so the delta is not the release of the earlier cut's tape. The n=1 numbers are a reading of this program on a Release installation of this tree."
+desc = "rq3 rnn_residual at n=1, the smallest sequence the program admits: the same residuals read as at n=10, each after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back -- and `churn(1)` leaves one round of a 40,000-element array as garbage for that collection to take back. One round is the size at which the path that keeps the tape's prefix for the pullback either advances or does not -- a path that stops advancing writes no line at all, so the reading here is the three lines below within the bound, not how long the program takes. The forward-only control holds nothing at every size, so it reads 0 blocks and 0 bytes, and it keeps the forward call's inputs (`m`, `h0`, `seq`) in use past its two readings, so its delta is what the call's own result keeps, not the inputs leaving at their last use; it also keeps the pullback closure in use past those readings, so the delta is not the release of the earlier cut's tape. The n=1 numbers are a reading of this program on a Release installation of this tree. Both printed numbers pass through the one recurrence `tanh` and the output `tanh`, each bounded at 4 ulp; the cotangent passes back through both, with the products and their cancellation, so both are checked within 16 ulp of their declared values -- twice 4 for the two `tanh` steps and the arithmetic's own roundings. The block counts and the forward-only line stay exact."
 case = "../../../../benchmarks/rq3/autodiff/rnn_residual.cml"
 args = ["--gc", "large_budget_mb=4,growth_percent=100", "${case}", "std::profile", "gc_stats=1", "report=false", "hints=false", "${backend}", "--arg", "n=1"]
 backends = ["fvm", "nvm", "jit", "prl"]
 tier = "fast"
 timeout_ms = 240000
-expect_stdout_matches = ["^RESIDUAL n=1 live_blocks=7 bytes=3584$", "^RESIDUAL pullback_read value=-0\\.0025599931733579114 cotangent_wo0=-0\\.0019999946666858664$", "^RESIDUAL forward_only live_blocks=0 bytes=0$"]
+expect_exit = 0
+verify_script = """
+const text = input.normalized.stdout
+assert(/^RESIDUAL n=1 live_blocks=7 bytes=3584$/m.test(text), 'the n=1 pullback reading changed: ' + text)
+assert(/^RESIDUAL forward_only live_blocks=0 bytes=0$/m.test(text), 'the forward-only control changed: ' + text)
+const pull = match(/^RESIDUAL pullback_read value=([^ ]+) cotangent_wo0=([^ ]+)$/m, text)
+for (const [name, token, declared] of [
+    ['value', pull[1], -0.0025599931733579114],
+    ['cotangent_wo0', pull[2], -0.0019999946666858664],
+]) {
+    const actual = Number(token)
+    assert(Number.isFinite(actual), `${name} is not a finite number: ${token}`)
+    assert(
+        ulp(actual, declared, 16),
+        `${name} is ${actual}, declared ${declared}: ${ulpDistance(actual, declared).toExponential(3)} ulp apart (bound 16, derived in this entry's desc)`
+    )
+}
+"""
 
 [[tests]]
 name = "benchmarks.rq3.helper_call_in_recursion"

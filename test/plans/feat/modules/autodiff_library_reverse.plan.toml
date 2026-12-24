@@ -949,14 +949,24 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.tuple_state_while_write"
-desc = "A `while` loop whose state is a tensor and a counter and whose condition reads the data through the counter (`seq[i]`), in a function that also writes a module variable, under the library against a central difference: the write is made once, and the gradient agrees. A statement that waits for the loop itself belongs to the half that runs the loop."
+desc = "A `while` loop whose state is a tensor and a counter and whose condition reads the data through the counter (`seq[i]`), in a function that also writes a module variable, under the library against a central difference: the write is made once, and the gradient agrees. A statement that waits for the loop itself belongs to the half that runs the loop. The printed value is the two-element sum after three `tanh` steps, each bounded at 4 ulp (`tanh` is one of the bounded functions of the standard library), with the loop's arithmetic and the sum's own roundings rounded up: declared 16 ulp. `nvm` and `fvm` may differ inside that bound, so each is checked against the declared value rather than against the other back end's bytes; they still agree on the exit code, and `fd_agrees=true` and the write count stay exact."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_tuple_state_while_write.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-backends_agree = ["exit_code", "stdout_normalized"]
+backends_agree = ["exit_code"]
 expect_exit = 0
-expect_stdout_contains = ["tuple_state value=0.8332879857347203 fd_agrees=true writes library=1"]
+verify_script = """
+const lines = input.normalized.stdout.trimEnd().split(String.fromCharCode(10))
+assert(lines.length === 1, `expected one line, got ${lines.length}: ${JSON.stringify(lines)}`)
+const line = match(/^tuple_state value=([^ ]+) fd_agrees=true writes library=1$/, lines[0])
+const value = Number(line[1])
+assert(Number.isFinite(value), `the value is not a finite number: ${line[1]}`)
+assert(
+    ulp(value, 0.8332879857347203, 16),
+    `the value is ${value}, declared 0.8332879857347203: ${ulpDistance(value, 0.8332879857347203).toExponential(3)} ulp apart (bound 16, derived in this entry's desc)`
+)
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
