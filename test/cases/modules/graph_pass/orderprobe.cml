@@ -89,8 +89,8 @@ func exitText(n: Node) => string {
 export func exit_shape::<F>(p: F) => F! spelling sync {
     view d = p {
         let g = mainGraph(d)
-        println(exitText(exit(g)))
-        println(exit(g) == outerAddOf(g))
+        println(exitText(exit(g)!))
+        println(exit(g)! == outerAddOf(g))
     }
     return p
 }

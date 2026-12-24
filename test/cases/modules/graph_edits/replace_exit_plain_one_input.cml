@@ -8,10 +8,10 @@ func subject(x: int) => int { -x }
 
 func main() sync {
     let made = edit d from subject {
-        let old = exit(d)
+        let old = exit(d)!
         let seven = add_constant::<int>(d, 7)
-        replace(exit(d), seven)
-        println(`[edit] old_alive=${alive(old)} old_users=${len(value_users(old))} old_anchor=${is_anchor(old)} exit_is_new=${exit(d) == seven}`)
+        replace(exit(d)!, seven)
+        println(`[edit] old_alive=${alive(old)} old_users=${len(value_users(old))} old_anchor=${is_anchor(old)} exit_is_new=${exit(d)! == seven}`)
     }
     let edited = made !! subject
     println(edited(3))

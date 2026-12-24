@@ -21,7 +21,7 @@ func add_one(x: float) => float {
 
 func log_result(f: (x: float) => float) => float sync {
     let g = edit d from f {
-        let out = exit(d)
+        let out = exit(d)!
         let w = inline(out, func (y: float) sync { println(`result = ${y}`); y }, 0.0)
     }
     return match g {

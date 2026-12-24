@@ -9,7 +9,7 @@ import { is_function } from types
 
 func relabel::<F>(f: F) => F! when is_function::<F>() sync {
     return edit d from f {
-        let out = exit(d)
+        let out = exit(d)!
         out
     }
 }

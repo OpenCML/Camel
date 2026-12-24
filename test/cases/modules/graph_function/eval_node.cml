@@ -16,7 +16,7 @@ func subject() => int sync {
 }
 
 func exitOf(g: Graph) => Node spelling {
-    return exit(g)   // 出口读出来就是那个节点
+    return exit(g)!   // 出口读出来是 Node?，显式解包
 }
 
 // The operator a node names, as the graph writes it.
