@@ -290,21 +290,15 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     const camel::runtime::GraphId from = lifted->graph()->lineage();
     camel::runtime::GCGraph *code      = nullptr;
+    const camel::runtime::EnvTable *sourceTable = nullptr;
     if (camel::runtime::isValid(from)) {
-        // The lifted value's program holds the source graph: the lift was built over the
-        // closure of the function it lifted. A value that reaches here through another
-        // program's closure still reaches the source through its own tables, so both
-        // readings are asked before the lineage is declared missing.
-        if (const camel::runtime::Program *program = lifted->program(); program != nullptr) {
-            code = program->graph(from);
-        }
-        if (code == nullptr) {
-            for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
-                (void)home;
-                if (graph != nullptr && graph->id() == from) {
-                    code = graph;
-                    break;
-                }
+        // The lifted value reaches the source graph and its table through its own closure of
+        // graphs and tables; the program a value names is not read here.
+        for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
+            if (graph != nullptr && graph->id() == from) {
+                code        = graph;
+                sourceTable = home;
+                break;
             }
         }
     }
@@ -337,12 +331,14 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     camel::runtime::GraphDraftGroup closure(ctx.shared_from_this(), lifted);
     const camel::runtime::Program *closureProgram = closure.program();
-    const camel::runtime::EnvTable *originalTable = closureProgram->tableForGraph(code);
+    // The source graph and the table it is read in both come from the one walk over the value's
+    // closure: a graph a transform made has no module entry of its own, and no default table is
+    // guessed for it.
     GUARD(
-        originalTable != nullptr,
-        "the lifted transpose's source graph has no module table in the program it was made in");
+        sourceTable != nullptr,
+        "the lifted transpose's source graph has no module table in the value's closure");
     ::Function *original =
-        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), originalTable);
+        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), sourceTable);
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }

@@ -4317,6 +4317,8 @@ a3d372c4bd6d36c5 ok test/cases/modules/dpack/dpack_dots_ok.cml
 8927fe1d274101df no test/cases/modules/dpack5/dpack3_rank.cml
 e37ac86646c39740 no test/cases/modules/dpack5/dpack4_functype.cml
 1385b42962df72ce ok test/cases/modules/dpack5/dpack5_spread_by_signature.cml
+b16f329b87169e21 ok test/cases/modules/function_value_closure/lib.cml
+bd3bbb2e7f837338 ok test/cases/modules/function_value_closure/main.cml
 497a8be2a68b4c71 ok test/cases/modules/graph_edits/replace_exit_parameter.cml
 bb0ce1e54f000ead ok test/cases/modules/graph_edits/replace_exit_plain_one_input.cml
 c9a646161e34e4a9 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs.cml

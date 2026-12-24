@@ -313,11 +313,15 @@ namespace {
 /// shared by two slots. `enclosingTable` is the table the graph holding `slot` resolves its names
 /// in: a function value over a graph that is no module-table entry (a lambda, a graph a transform
 /// built beside its caller) has no table of its own from the graph index, and its names resolve in
-/// the table of the graph it was written in.
+/// the table of the graph it was written in. The graph the value names joins `graphTables` and
+/// `pending` so the rebind carries that same table into its slots and on to the values they hold.
 void rebindFunctionValuesInSlot(
     Program &program, camel::core::type::Type *type, slot_t slot,
     std::unordered_set<const camel::core::rtdata::Object *> &visited,
-    const EnvTable *enclosingTable) {
+    const EnvTable *enclosingTable,
+    std::unordered_map<const GCGraph *, const EnvTable *> &graphTables,
+    std::vector<GCGraph *> &pending, const std::unordered_set<const GCGraph *> &allowed,
+    const std::unordered_set<const GCGraph *> &processed, const GCGraph *holder) {
     using namespace camel::core;
     if (type == nullptr || slot == NullSlot || !shouldTraverseStaticSlotType(type)) {
         return;
@@ -346,10 +350,39 @@ void rebindFunctionValuesInSlot(
                     program.envTables() != nullptr) {
                     table = program.envTables()->table(function->envTable()->moduleKey());
                 }
+                // The graph the value names may reach a module table through the graph that
+                // holds it; when that graph was reached before its holder the chain still says
+                // which table its names resolve in. A graph no chain and no holder reaches takes
+                // the holder's table, and a value no table reaches is refused below.
+                if (table == nullptr) {
+                    table = tableReachedByGraph(program, version);
+                }
                 if (table == nullptr) {
                     table = enclosingTable;
                 }
+                // The tables are attached after a cached body's graphs are installed; until then
+                // there is no table to bind and the value keeps the one it carried. Once a table
+                // set exists, a value no table reaches is refused rather than given a default.
+                const auto label = [](const GCGraph *graph) {
+                    return graph == nullptr
+                               ? std::string("<none>")
+                               : graph->name() + "#" + std::to_string(toValue(graph->id()));
+                };
+                GUARD(
+                    table != nullptr || program.envTables() == nullptr,
+                    "Runtime function value in graph '" + label(holder) + "' names graph '" +
+                        label(version) +
+                        "', which no table reaches: a value a transform made takes the table of "
+                        "the graph that holds it, and this graph is held by none");
                 function->rebind(&program, version, table);
+                if (table != nullptr && allowed.contains(version) && !processed.contains(version)) {
+                    auto [it, inserted] = graphTables.emplace(version, table);
+                    if (!inserted) {
+                        it->second = table;
+                    } else {
+                        pending.push_back(version);
+                    }
+                }
             }
         }
         ::Tuple *closure                   = function->tuple();
@@ -364,7 +397,12 @@ void rebindFunctionValuesInSlot(
                 closureType->typeAt(i),
                 closure->get<slot_t>(i),
                 visited,
-                closureTable);
+                closureTable,
+                graphTables,
+                pending,
+                allowed,
+                processed,
+                holder);
         }
         return;
     }
@@ -380,7 +418,12 @@ void rebindFunctionValuesInSlot(
                 tupleType->typeAt(i),
                 tuple->get<slot_t>(i),
                 visited,
-                enclosingTable);
+                enclosingTable,
+                graphTables,
+                pending,
+                allowed,
+                processed,
+                holder);
         }
         return;
     }
@@ -396,7 +439,12 @@ void rebindFunctionValuesInSlot(
                 arrayType->elemType(),
                 array->get<slot_t>(i),
                 visited,
-                enclosingTable);
+                enclosingTable,
+                graphTables,
+                pending,
+                allowed,
+                processed,
+                holder);
         }
         return;
     }
@@ -412,7 +460,12 @@ void rebindFunctionValuesInSlot(
                 structType->typeAt(i),
                 st->get<slot_t>(i),
                 visited,
-                enclosingTable);
+                enclosingTable,
+                graphTables,
+                pending,
+                allowed,
+                processed,
+                holder);
         }
         return;
     }
@@ -422,7 +475,17 @@ void rebindFunctionValuesInSlot(
                 rtdata::fromSlot<rtdata::Table *>(slot),
                 coll,
                 [&](slot_t inner, type::Type *innerType) {
-                    rebindFunctionValuesInSlot(program, innerType, inner, visited, enclosingTable);
+                    rebindFunctionValuesInSlot(
+                        program,
+                        innerType,
+                        inner,
+                        visited,
+                        enclosingTable,
+                        graphTables,
+                        pending,
+                        allowed,
+                        processed,
+                        holder);
                 });
         }
         return;
@@ -433,32 +496,123 @@ void rebindFunctionValuesInSlot(
 
 void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> graphs) {
     std::unordered_set<const camel::core::rtdata::Object *> visited;
+    std::unordered_set<const GCGraph *> allowed;
+    for (GCGraph *graph : graphs) {
+        if (graph != nullptr) {
+            allowed.insert(graph);
+        }
+    }
+    // The table a graph resolves its names in is carried from the graph that holds it into the
+    // graph its function values name, and on to the values those graphs hold: a graph a transform
+    // made has no module entry of its own. A graph no table reaches has none; no default is
+    // guessed for it.
+    std::unordered_map<const GCGraph *, const EnvTable *> graphTables;
+    std::vector<GCGraph *> pending;
+    std::unordered_set<const GCGraph *> processed;
+    const auto offer = [&](GCGraph *graph, const EnvTable *table) {
+        if (graph == nullptr || table == nullptr || !allowed.contains(graph) ||
+            processed.contains(graph)) {
+            return;
+        }
+        auto [it, inserted] = graphTables.emplace(graph, table);
+        if (!inserted) {
+            it->second = table;
+        } else {
+            pending.push_back(graph);
+        }
+    };
+    const auto propagate = [&](GCGraph *graph, const EnvTable *home) {
+        const auto push = [&](GCGraph *next) {
+            if (next == nullptr || !allowed.contains(next) || processed.contains(next)) {
+                return;
+            }
+            const EnvTable *table = program.tableForGraph(next);
+            if (table == nullptr && next == program.root()) {
+                table = program.rootTable();
+            }
+            if (table == nullptr) {
+                table = home;
+            }
+            offer(next, table);
+        };
+        for (GCGraph *next : graph->refs()) {
+            push(next);
+        }
+        for (GCGraph *next : graph->ruleGraphs()) {
+            push(next);
+        }
+        for (const GraphId lineage : graph->lineageRefs()) {
+            push(program.graph(lineage));
+        }
+    };
+    const auto processGraph = [&](GCGraph *graph) {
+        const auto tableIt   = graphTables.find(graph);
+        const EnvTable *home = tableIt != graphTables.end() ? tableIt->second : nullptr;
+        if (home == nullptr) {
+            home = tableReachedByGraph(program, graph);
+        }
+        const camel::core::type::TupleType *staticType = graph->staticDataType();
+        const auto slots                               = graph->staticSlots();
+        if (staticType != nullptr) {
+            // Slot 0 is the reserved place and is never read.
+            for (size_t i = 1; i < slots.size() && i < staticType->size(); ++i) {
+                rebindFunctionValuesInSlot(
+                    program,
+                    staticType->typeAt(i),
+                    slots[i],
+                    visited,
+                    home,
+                    graphTables,
+                    pending,
+                    allowed,
+                    processed,
+                    graph);
+            }
+        }
+        propagate(graph, home);
+    };
+    const auto drain = [&]() {
+        while (!pending.empty()) {
+            GCGraph *graph = pending.back();
+            pending.pop_back();
+            if (graph == nullptr || !allowed.contains(graph) || !processed.insert(graph).second) {
+                continue;
+            }
+            processGraph(graph);
+        }
+    };
+    // A graph that owns a module table starts the walk; the root starts from its table.
     for (GCGraph *graph : graphs) {
         if (graph == nullptr) {
             continue;
         }
-        const camel::core::type::TupleType *staticType = graph->staticDataType();
-        const auto slots                               = graph->staticSlots();
-        if (staticType == nullptr) {
+        const EnvTable *table = program.tableForGraph(graph);
+        if (table == nullptr && graph == program.root()) {
+            table = program.rootTable();
+        }
+        offer(graph, table);
+    }
+    drain();
+    // A graph no table entry names still takes its holder graph's table.
+    for (GCGraph *graph : graphs) {
+        if (graph == nullptr || processed.contains(graph)) {
             continue;
         }
-        // A value the slot holds whose graph has no table entry of its own resolves its names in
-        // the table of the graph that holds the slot: this is the table a lambda defined in that
-        // graph reads its by-name calls through.
-        const EnvTable *enclosingTable = program.tableForGraph(graph);
-        if (enclosingTable == nullptr) {
-            enclosingTable = program.rootTable();
-        }
-        // Slot 0 is the reserved place and is never read.
-        for (size_t i = 1; i < slots.size() && i < staticType->size(); ++i) {
-            rebindFunctionValuesInSlot(
-                program,
-                staticType->typeAt(i),
-                slots[i],
-                visited,
-                enclosingTable);
-        }
+        offer(graph, tableReachedByGraph(program, graph));
     }
+    drain();
+    // What no holder reaches is walked as it is: values that carry their own module table still
+    // bind; a value over a graph no table reaches is refused rather than given a default table.
+    for (GCGraph *graph : graphs) {
+        if (graph == nullptr || processed.contains(graph)) {
+            continue;
+        }
+        if (!allowed.contains(graph) || !processed.insert(graph).second) {
+            continue;
+        }
+        processGraph(graph);
+    }
+    drain();
 }
 
 void rebindProgramFunctionValues(Program &program) {
