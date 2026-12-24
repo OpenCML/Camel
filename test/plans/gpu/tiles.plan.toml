@@ -1341,7 +1341,7 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_diagnostic_line = 36
 expect_diagnostic_column = 14
-expect_stderr_contains = ["GpuScopeUnsupported", "`#on(tiles::gpu(0))` scope 'step'", "operator 'autodiff:with_grad'", "needs a function known at compile time"]
+expect_stderr_contains = ["GpuScopeUnsupported", "`#on(tiles::gpu(0))` scope 'step<pure>'", "operator 'autodiff:with_grad'", "needs a function known at compile time"]
 timeout_ms = 30000
 
 [[tests]]
