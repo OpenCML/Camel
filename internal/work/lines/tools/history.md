@@ -17,3 +17,10 @@
 - 枝 `lane/C-1216-604-auto-cleanup` @ `53b0c179f8`（基 130c；10 文件 +1102/−20：camel-auto-cleanup.mjs/.test、camel-cleanup-policy.json、camel-log-archive.mjs/.test、camel-oversight/{cleanup,index}.js、package.json、camel-remote.ps1、selfchecks.plan.toml；无编译文件）；`camel-remote.ps1` 新增独占 `-CleanupOnly`（跳过 Publish-Run/Set-Holder、不取 checkout/build/test slot、复用 host sweeps；临时 .sh 经 scp 送 host 跑后删），`camel-auto-cleanup.mjs` 在 apply 时调用并把 `hostCleanup` 写进记录，report-only 记 `{skipped:'report-only'}`。host `-CleanupOnly` 实测 exit 0（244 s；staging refs 2570/removed 1/kept 2569、scratch 578/0、readings 回收 4 目录 14 MB+1 文件 2 MB、无 checkout 被删）。本地：auto-cleanup 12/0、log-archive 12/0、cleanup guard 105/0（78 skip）、remote-args 175/0、oversight self-check 12 files 0 failed、guards 0 above baseline。已知限制：先过 staging sync/push（~82 s）；idle checkout reclaim 仍只在低空间分支；expiredArchives 90 天未单测。
 - 与 C-605-tmp 同改 `camel-remote.ps1`、并集 rc=0 → 同批快车道（seat-1 起，改该文件先最小运行）；C-604 已按 misc/tools 重绑。
 - C-611 `f2b038671b` 交回已接受（四个用例 4/4；`-Changed` `0t8w` 2/2 `[NEW] 0`；规则 29 无期望改动）→ 1224-26 编译批候选。
+
+## 2026-12-24T21:12+08:00 关卡 C-1216-604（f4a3a30606）：快车道落 integration 70985250a4（21:09）；自测 5 项+最小 host 运行 exit 0；-CleanupOnly host 实测 244s；guards 0；C-605-tmp 同批
+
+## 2026-12-24T21:19+08:00 关卡 C-1216-611（078a7c015e）：1224-26 批落 177ab30b5a；读数为 [NEW] 0
+
+### 2026-12-24T21:18 1224-26 批落 177ab30b5a；C-604 已关
+- C-611（078a7c015e46）、C-604（f4a3a306064d）已合；两卡已关。C-604 卡关 --commit f4a3a306064d。

@@ -134,3 +134,8 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 ### 2026-12-24T20:46 C-619 关、C-624 开工（kernel-tidy）
 - C-619 只读清单已入 history，卡已关（`--commit 81daef766b`）。
 - C-624（kernel-tidy）本地提交 `65b820190a`（`refactor: read generic call overloads from the resolution record`；4 文件 +171/−456）：`builder_call.cpp#visitLinkNode` 泛型分支读 `ResolutionRecord`；删 `chooseGenericOverload`/`reportCollectedBodies`/`instantiateForCall`/`preludeOperatorOverloadsOf` 重试；`genericCandidateBinds` 只留 operator 回退一处；`overload_resolver.cpp` 泛型歧义文字改 `name: signature — when …`。待读数（排 348 后，换底到 `2e7bc2560a`；8 笔超限先整理）。
+
+## 2026-12-24T21:19+08:00 关卡 C-1216-482（895a389ec8）：1224-26 批落 177ab30b5a（21:15，build 344.5s，skipped 0）；6 条批之一，读数为 [NEW] 0
+
+### 2026-12-24T21:18 1224-26 批落 177ab30b5a（21:17:05）
+- 批：482→895a389ec88c、606→412b4f1ca5a7、600→ed98007abc0b、564→3a9f2bfc14bf、611→078a7c015e46、565→9418b107b240；6/6 merged、skipped 0、build 344.5 s、pushed yes；到达时尖从 09e8616000 移至 707bbe4b9b3d（11 commit 无 build 输入、重 merg 不重编）；host regen 5 文件 current；guards 全过；moved-entries 9178→8986（119 added/334 removed，C-606 去后辍）。C-482/C-618 已关（--commit 895a389ec88c）。
