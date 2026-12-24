@@ -5,22 +5,15 @@
 
 #pragma once
 #include "camel/core/rtdata.h"
-#include "camel/runtime/graph.h"
 #include <functional>
 #include <span>
 class Function;
-namespace camel::runtime {
-class Program;
-}
 namespace camel::core::context {
 class Context;
 }
 namespace camel::execute {
-/// Calls a graph function value in the closure named by the call's caller. The closure is the
-/// whole-program program made from the value's graph and tables (`Program::holdClosureOf`); the
-/// invoker reads callee graphs, entries and tables from it rather than from the value's maker.
-using FunctionInvoker = std::function<slot_t(
-    Function *, const camel::runtime::Program *, std::span<const slot_t>, std::span<const slot_t>)>;
+using FunctionInvoker =
+    std::function<slot_t(Function *, std::span<const slot_t>, std::span<const slot_t>)>;
 class FunctionCallScope {
   public:
     // An empty invoker masks an outer scope for an operator without callsGraphs.
@@ -41,11 +34,6 @@ class FunctionCallScope {
 /// leave the install out: with none, `invokeFunction` refuses with the same fault the empty scope
 /// makes it refuse with (function_call.cpp).
 bool hasCallScope();
-/// Builds the whole-program closure of `function`'s graph and tables (`Program::holdClosureOf`)
-/// and roots it for the returned handle's life. `function` is updated to where the collector put
-/// the value while the closure was built. The caller that keeps the closure for a run notes its
-/// program in `RunPrograms`.
-camel::runtime::ProgramHold holdClosure(core::context::Context &context, Function *&function);
 // Inputs must remain rooted until binding: they are borrowed, the callee is given one reference
 // per counted formal by the entry (`applyBorrowedIncomingFormals`), and the caller's stay its own.
 // Store/root the result before a safepoint.
