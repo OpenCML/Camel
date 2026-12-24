@@ -27,6 +27,7 @@
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
+#include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
@@ -482,33 +483,37 @@ class Compiler {
   public:
     Program program;
     camel::facts::Store &facts;
-    /// The program the graphs being compiled are of; null for a compiler that reads no graph.
-    // program-holder-exempt: borrow-or-foreign-type -- the graphs compiled are of a program the
-    // caller holds for the compile.
-    const rt::Program *runtimeProgram;
-    /// The function value the compiler was opened on, when the caller held one: its graph and
-    /// environment table are the base the graphs are compiled in, and a nested compiler keeps it.
-    // program-holder-exempt: borrow-or-foreign-type -- the function value is a caller's value,
-    // live for the compile.
-    const ::Function *runtimeFunction = nullptr;
+    /// The closure program of the function value the compiler was opened on: the graphs and
+    /// tables the compile reads are the value's own closure, not its source program.
+    camel::runtime::ProgramHold runtimeClosure_;
     /// The context whose rules the core answers with: a rule's signature names the nominal types
     /// the declarations of that context wrote, so the type a region's call gets is read from this
     /// context, never from the process's operator table. Null for a compiler that only binds
     /// arguments and asks no rule.
     std::shared_ptr<camel::core::context::Context> context_;
+    /// The program the graphs being compiled are of; null for a compiler that reads no graph.
+    // program-holder-exempt: borrow-or-foreign-type -- the graphs compiled are of a program the
+    // caller holds for the compile, or of the closure this compiler roots.
+    const rt::Program *runtimeBase_ = nullptr;
     Compiler(
         camel::facts::Store &store, const rt::Program *graphs, const ::Function *function,
         const std::shared_ptr<camel::core::context::Context> &context)
-        : facts(store), runtimeProgram(graphs), runtimeFunction(function), context_(context) {}
+        : facts(store), context_(context), runtimeBase_(graphs) {
+        if (function != nullptr && function->graph() != nullptr && context != nullptr) {
+            runtimeClosure_ = camel::runtime::ProgramHold(*context, context->reserveProgram());
+            runtimeClosure_->holdClosureOf(*function);
+            runtimeClosure_->setContext(context->handle());
+            runtimeBase_ = runtimeClosure_.get();
+        }
+    }
     Compiler(
         camel::facts::Store &store, const rt::Program *graphs,
         const std::shared_ptr<camel::core::context::Context> &context)
         : Compiler(store, graphs, nullptr, context) {}
-    /// A compiler opened on a function value: the Program it names and the context that Program
-    /// belongs to are the base, and the value itself is carried for a nested compiler.
+    /// A compiler opened on a function value: the closure the value reaches is the base.
     Compiler(camel::facts::Store &store, const ::Function *function)
         : Compiler(
-              store, function != nullptr ? function->program() : nullptr, function,
+              store, nullptr, function,
               function != nullptr && function->program() != nullptr ? function->program()->context()
                                                                     : nullptr) {}
     std::unordered_set<rt::GCGraph *> active;
@@ -888,9 +893,9 @@ class Compiler {
             // scope opened; the pointer itself is borrowed.
             const rt::Program *saved;
             ~HomeScope() { current = saved; }
-        } homeScope{runtimeProgram, runtimeProgram};
+        } homeScope{runtimeBase_, runtimeBase_};
         if (home)
-            runtimeProgram = home;
+            runtimeBase_ = home;
         if (!g || active.contains(g) || active.size() >= 64)
             throw UnsupportedComputation(
                 "recursive or excessively deep calls are not supported by tiles yet");
@@ -919,12 +924,23 @@ class Compiler {
         active.erase(g);
         return value;
     }
-    /// A call through a function value: the value names the graph and the table its by-name
-    /// callees resolve in, which is the Program its home is read from.
+    /// A call through a function value: the graph and the table its by-name callees resolve in
+    /// are the closure the value reaches, opened for the length of this call.
     Value call(
         rt::GCGraph *g, const std::vector<Value> &with, const std::vector<Value> &norm,
         const std::vector<Value> &captures, const ::Function *home) {
-        return call(g, with, norm, captures, home != nullptr ? home->program() : nullptr);
+        if (home == nullptr) {
+            return call(g, with, norm, captures, static_cast<const rt::Program *>(nullptr));
+        }
+        const auto context =
+            context_ != nullptr
+                ? context_
+                : (home->program() != nullptr ? home->program()->context() : nullptr);
+        if (context == nullptr) {
+            throw std::runtime_error("tiles: a function value call needs its closure context");
+        }
+        camel::runtime::GraphDraftGroup closure(context, home);
+        return call(g, with, norm, captures, closure.program());
     }
 
     Value placeholder(ty::Type *type) {
@@ -1063,7 +1079,7 @@ class Compiler {
         // The body's effects are the `core.regionEffects` fact at the loop that owns the region: a
         // region is not an anchor of its own, and this must not compute a copy of the answer.
         const rt::fact::RegionEffects regions =
-            rt::fact::regionEffectsOf(facts, *runtimeProgram, *frame.graph, id);
+            rt::fact::regionEffectsOf(facts, *runtimeBase_, *frame.graph, id);
         const auto counted = countedWhileOf(*frame.graph, view);
         if ((view.kind() != core::LoopKind::For && !counted) || view.stateCount() == 0 ||
             view.collectionCount() || !regions.body.pure() || (counted && !regions.cond.pure()))
@@ -1088,7 +1104,7 @@ class Compiler {
             if (region->domain.size() != static_cast<size_t>(*domain->extent))
                 throw std::runtime_error("core loop domain disagrees with static array");
         }
-        Compiler nested(facts, runtimeProgram, runtimeFunction, context_);
+        Compiler nested(facts, runtimeBase_, context_);
         nested.active = active;
         std::vector<Value> initials, states, captures;
         std::vector<size_t> inputs;
@@ -1277,22 +1293,21 @@ class Compiler {
                 for (auto in : ins)
                     norm.push_back(eval(f, in));
                 out = call(
-                    runtimeProgram->calleeOf(runtimeProgram->tableForGraph(*g), *g, id),
+                    runtimeBase_->calleeOf(runtimeBase_->tableForGraph(*g), *g, id),
                     with,
                     norm);
                 break;
             }
             case rt::GCNodeKind::Bind: {
                 const auto bound = rt::bindOf(*g, id);
-                auto *target =
-                    bound && runtimeProgram ? runtimeProgram->graph(bound->target) : nullptr;
+                auto *target = bound && runtimeBase_ ? runtimeBase_->graph(bound->target) : nullptr;
                 if (!target || node->dataType()->code() != ty::TypeCode::Function ||
                     bound->captures.size() != target->closureNodes().size())
                     throw std::runtime_error("invalid closure binding");
                 out = Value{
                     .type            = node->dataType(),
                     .function        = target,
-                    .functionProgram = runtimeProgram};
+                    .functionProgram = runtimeBase_};
                 out.fields.reserve(bound->captures.size());
                 for (auto capture : bound->captures)
                     out.fields.push_back(eval(f, capture));
@@ -1512,9 +1527,8 @@ class Compiler {
         // The node's faulty term, read at the graph node once: `core.operatorEffects` is the same
         // reading `core.arrangeable`'s fault term takes (`runtime::nodeMayFault`), so a conversion
         // is answered by the pair of types the graph node converts between.
-        const bool mayFault =
-            runtimeProgram != nullptr &&
-            rt::fact::operatorEffectsOf(facts, *runtimeProgram, graph, id).mayFault;
+        const bool mayFault = runtimeBase_ != nullptr &&
+                              rt::fact::operatorEffectsOf(facts, *runtimeBase_, graph, id).mayFault;
         for (size_t i = first; i < program.nodes.size(); ++i) {
             auto &node       = program.nodes[i];
             node.permissions = recipe && recipe->kind == LoweringKind::Softmax
