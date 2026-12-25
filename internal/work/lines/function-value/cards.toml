@@ -25,11 +25,6 @@ after = ["C-1216-565", "C-1216-566", "C-1216-567"]
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-675"
-do = "C-567 重开（f8d243283e 已 revert）：闭包程序由（图版本，环境表）唯一确定，同一对只做一次、随图版本一起活一起死，运行期不另留清单；不许只加一层缓存。"
-done = "同一函数值调用 1 万次，做出的 Program 与编译次数都不随次数涨；mm.graph_space 整份计划含 slow 绿且三上限未动；读数对 348 基 new=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-703"
 do = "EACH 体里有计算的（非直接交出本轮元素）切向：C-685 只认结构恒等体、其余点名拒绝；本卡按 docs/design/release/transforms/skeleton.cn.md:79、:120 做全；挂函数值线，排 C-701 之后。"
 done = "EACH 一般体的转置/回传规则做全（含计算体）；原被拒绝的用例转绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
