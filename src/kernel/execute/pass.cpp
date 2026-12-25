@@ -1276,13 +1276,12 @@ bool programContentChanged(
 /// the tree's one judgement of it; a second reading of the operator table here would be a second
 /// model to keep in step with that one.
 bool nodeHasEffect(
-    camel::facts::Store &facts, const camel::runtime::Program &program, const GCGraph &graph,
-    camel::runtime::gc_node_ref_t ref) {
+    camel::facts::Store &facts, const GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
     const camel::runtime::GCNode *node = graph.node(ref);
     if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
         return false;
     }
-    return !camel::runtime::fact::nodeEffects(facts, program, graph, ref).pure();
+    return !camel::runtime::fact::nodeEffects(facts, graph, ref).pure();
 }
 
 /// The call whose body a node was copied into, when a pass inlined one around it: the source origin
@@ -1520,7 +1519,7 @@ ProgramEffects collectEffects(camel::facts::Store &facts, const camel::runtime::
         }
         for (size_t position = 0; position < order.nodes.size(); ++position) {
             const gc_node_ref_t ref = order.nodes[position];
-            if (!nodeHasEffect(facts, program, *graph, ref)) {
+            if (!nodeHasEffect(facts, *graph, ref)) {
                 continue;
             }
             EffectSite site;
@@ -1997,7 +1996,7 @@ std::vector<std::string> portDeclarationViolation(const camel::runtime::Program 
 bool nodeRunsForItsEffect(
     camel::facts::Store &facts, const camel::runtime::Program &program,
     const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
-    if (!nodeHasEffect(facts, program, graph, ref)) {
+    if (!nodeHasEffect(facts, graph, ref)) {
         return false;
     }
     const camel::runtime::NodeResources resources =

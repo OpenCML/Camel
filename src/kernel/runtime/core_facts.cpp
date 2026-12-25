@@ -16,6 +16,7 @@
 #include "camel/graph/oper_shape.h"
 
 #include "effect_walk.h"
+#include "effect_walk_detail.h"
 
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/array.h"
@@ -186,29 +187,79 @@ std::optional<EffectSummary> decodeEffects(std::string_view text) {
 
 // ---- Graph binding and frozen graph conversion -----------------------------------------------
 
-/// The runtime program and frozen graph an anchor names, through the owner's opaque binding. A
-/// draft, a test store, or an owner without the binding has no program: the computation reports
-/// the read uncovered and answers nothing rather than dereferencing a null state.
-struct BoundAnchor {
-    const Program *program = nullptr;
-    const GCGraph *graph   = nullptr;
-};
-
-BoundAnchor
-bindAnchor(const facts::Anchor &anchor, const facts::GraphAccess &graphs, facts::ReadLog &log) {
+/// The frozen graph an anchor names. The graph itself carries its content; what it reaches through
+/// a call or a function value is the store's `GraphAccess` (the reader below), not a program held
+/// by the computation.
+const GCGraph *bindGraph(const facts::Anchor &anchor, facts::ReadLog &log) {
     if (anchor.graph == nullptr) {
         log.uncovered();
-        return {};
+        return nullptr;
     }
     const GCGraph *graph = dynamic_cast<const GCGraph *>(anchor.graph);
-    const facts::FunctionBinding binding =
-        graphs.functionBinding ? graphs.functionBinding(*anchor.graph) : facts::FunctionBinding{};
-    const Program *program = static_cast<const Program *>(binding.state);
-    if (graph == nullptr || program == nullptr) {
+    if (graph == nullptr) {
         log.uncovered();
-        return {};
     }
-    return BoundAnchor{program, graph};
+    return graph;
+}
+
+/// The effect walk's reader over the store's graph access: every question about another graph is
+/// the owner's answer for the graph it is asked about, the same answer `ResourceOwner` reads.
+struct GraphAccessReader {
+    using Graph = GCGraph;
+    using Node  = gc_node_ref_t;
+
+    const facts::GraphAccess *graphs = nullptr;
+
+    uint32_t nodeCount(const Graph *graph) const { return graph->nodeCount(); }
+    bool hasNode(const Graph *graph, gc_node_ref_t ref) const {
+        return graph->node(ref) != nullptr;
+    }
+    GCNodeKind nodeKind(const Graph *graph, gc_node_ref_t ref) const {
+        return graph->node(ref)->kind;
+    }
+    uint32_t nodeRegion(const Graph *graph, gc_node_ref_t ref) const {
+        return graph->nodeRegion(ref);
+    }
+    std::optional<uint32_t> regionParent(const Graph *graph, uint32_t region) const {
+        const auto *found = graph->region(region);
+        if (found == nullptr) {
+            return std::nullopt;
+        }
+        return found->parent;
+    }
+    EffectSummary operatorEffect(const Graph *graph, gc_node_ref_t ref) const {
+        return effectSummaryOfOperator(graph->nodeBodyAs<GCOperBody>(ref)->oper, graph, ref);
+    }
+    const GCGraph *calleeOf(const Graph &graph, gc_node_ref_t ref) const {
+        if (graphs == nullptr || !graphs->callee) {
+            return nullptr;
+        }
+        return dynamic_cast<const GCGraph *>(
+            graphs->callee(graph, static_cast<facts::NodeId>(ref)));
+    }
+    effectwalk::detail::OperandClause callClauseOf(const Graph &graph, gc_node_ref_t ref) const {
+        return effectwalk::detail::callClause(graph, ref);
+    }
+};
+
+/// The resource walk's owner over the store's graph access: calls and function values resolve by
+/// graph, and the facts store keeps the answers. The owner has no program and no footprint cache of
+/// its own; a cached footprint is the caller's, never the fact's.
+ResourceOwner resourceOwnerOf(const facts::GraphAccess &graphs) {
+    ResourceOwner owner;
+    owner.callee = [&graphs](
+                       const camel::graph::Graph &graph,
+                       gc_node_ref_t node) -> const camel::graph::Graph * {
+        return graphs.callee ? graphs.callee(graph, static_cast<facts::NodeId>(node)) : nullptr;
+    };
+    owner.functionTarget = [&graphs](
+                               const camel::graph::Graph &graph,
+                               gc_node_ref_t node) -> const camel::graph::Graph * {
+        return graphs.functionTarget
+                   ? graphs.functionTarget(graph, static_cast<facts::NodeId>(node))
+                   : nullptr;
+    };
+    return owner;
 }
 
 const GCGraph *frozenGraphOf(const graph::Graph &graph, facts::ReadLog &log) {
@@ -225,11 +276,11 @@ std::optional<EffectSummary> computeGraphEffects(
         log.uncovered();
         return std::nullopt;
     }
-    const BoundAnchor bound = bindAnchor(anchors[0], graphs, log);
-    if (bound.program == nullptr) {
+    const GCGraph *graph = bindGraph(anchors[0], log);
+    if (graph == nullptr) {
         return std::nullopt;
     }
-    return effectwalk::ofGraph(*bound.program, bound.graph);
+    return effectwalk::ofGraph(GraphAccessReader{&graphs}, graph);
 }
 
 // ---- core.nodeEffects, core.regionEffects, core.operatorEffects -------------------------------
@@ -240,13 +291,13 @@ std::optional<EffectSummary> computeNodeEffects(
         log.uncovered();
         return std::nullopt;
     }
-    const BoundAnchor bound = bindAnchor(anchors[0], graphs, log);
-    if (bound.program == nullptr) {
+    const GCGraph *graph = bindGraph(anchors[0], log);
+    if (graph == nullptr) {
         return std::nullopt;
     }
     return effectwalk::ofNode(
-        *bound.program,
-        bound.graph,
+        GraphAccessReader{&graphs},
+        graph,
         static_cast<gc_node_ref_t>(anchors[0].node));
 }
 
@@ -261,13 +312,13 @@ std::optional<RegionEffects> computeRegionEffects(
         log.uncovered();
         return std::nullopt;
     }
-    const BoundAnchor bound = bindAnchor(anchors[0], graphs, log);
-    if (bound.program == nullptr) {
+    const GCGraph *bound = bindGraph(anchors[0], log);
+    if (bound == nullptr) {
         return std::nullopt;
     }
-    const Program &program   = *bound.program;
-    const GCGraph &graph     = *bound.graph;
+    const GCGraph &graph     = *bound;
     const gc_node_ref_t node = static_cast<gc_node_ref_t>(anchors[0].node);
+    const GraphAccessReader reader{&graphs};
     // The view answers "is this a node of this graph" and "which kind it is": a removed record is
     // not a node of the view (`contains`), and the dispatch below asks the same face, so this read
     // does not touch the record's `kind` column at all.
@@ -279,15 +330,15 @@ std::optional<RegionEffects> computeRegionEffects(
     case camel::graph::NodeKind::Pick: {
         for (const uint32_t arm : ControlRegions(graph).armsOf(node)) {
             if (arm != 0) {
-                effects.arms |= effectwalk::ofRegion(program, &graph, arm);
+                effects.arms |= effectwalk::ofRegion(reader, &graph, arm);
             }
         }
         return effects;
     }
     case camel::graph::NodeKind::Loop: {
         const LoopView view(graph, node);
-        effects.body = effectwalk::ofRegion(program, &graph, view.bodyRegion());
-        effects.cond = effectwalk::ofRegion(program, &graph, view.condRegion());
+        effects.body = effectwalk::ofRegion(reader, &graph, view.bodyRegion());
+        effects.cond = effectwalk::ofRegion(reader, &graph, view.condRegion());
         return effects;
     }
     case camel::graph::NodeKind::Each: {
@@ -299,10 +350,10 @@ std::optional<RegionEffects> computeRegionEffects(
         const uint32_t body = control.eachBodyOf(node);
         const uint32_t cond = control.eachCondOf(node);
         if (body != 0) {
-            effects.body = effectwalk::ofRegion(program, &graph, body);
+            effects.body = effectwalk::ofRegion(reader, &graph, body);
         }
         if (cond != 0) {
-            effects.cond = effectwalk::ofRegion(program, &graph, cond);
+            effects.cond = effectwalk::ofRegion(reader, &graph, cond);
         }
         return effects;
     }
@@ -312,7 +363,7 @@ std::optional<RegionEffects> computeRegionEffects(
         // union of a sequence of regions fills.
         for (const uint32_t segment : graph.view().regionsOwnedBy(node)) {
             if (segment != 0) {
-                effects.body |= effectwalk::ofRegion(program, &graph, segment);
+                effects.body |= effectwalk::ofRegion(reader, &graph, segment);
             }
         }
         return effects;
@@ -339,11 +390,11 @@ std::optional<EffectSummary> computeOperatorEffects(
         log.uncovered();
         return std::nullopt;
     }
-    const BoundAnchor bound = bindAnchor(anchors[0], graphs, log);
-    if (bound.program == nullptr) {
+    const GCGraph *bound = bindGraph(anchors[0], log);
+    if (bound == nullptr) {
         return std::nullopt;
     }
-    const GCGraph &graph     = *bound.graph;
+    const GCGraph &graph     = *bound;
     const gc_node_ref_t node = static_cast<gc_node_ref_t>(anchors[0].node);
     // Whether the place is a node and whether it is an OPER are both the view's answers.
     if (!graph.view().contains(node) || graph.view().kindOf(node) != camel::graph::NodeKind::Oper) {
@@ -506,27 +557,25 @@ std::optional<NodeResources> computeResources(
         log.uncovered();
         return std::nullopt;
     }
-    const BoundAnchor bound = bindAnchor(anchors[0], graphs, log);
-    if (bound.program == nullptr) {
+    const GCGraph *graph = bindGraph(anchors[0], log);
+    if (graph == nullptr) {
         return std::nullopt;
     }
     NodeResources r =
-        resourcesOf(*bound.program, *bound.graph, static_cast<gc_node_ref_t>(anchors[0].node));
+        resourcesOf(resourceOwnerOf(graphs), *graph, static_cast<gc_node_ref_t>(anchors[0].node));
     return r.none() ? std::nullopt : std::optional<NodeResources>(std::move(r));
 }
 
 std::vector<std::vector<facts::Anchor>>
 resourcesAnchors(const graph::Graph &graphArg, const facts::GraphAccess &graphs) {
     const auto *graph = dynamic_cast<const GCGraph *>(&graphArg);
-    const facts::FunctionBinding binding =
-        graphs.functionBinding ? graphs.functionBinding(graphArg) : facts::FunctionBinding{};
-    const Program *program = static_cast<const Program *>(binding.state);
-    if (graph == nullptr || program == nullptr) {
+    if (graph == nullptr) {
         return {};
     }
+    const ResourceOwner owner = resourceOwnerOf(graphs);
     std::vector<std::vector<facts::Anchor>> all;
     for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
-        if (!resourcesOf(*program, *graph, ref).none()) {
+        if (!resourcesOf(owner, *graph, ref).none()) {
             all.push_back({facts::Anchor{&graphArg, static_cast<facts::NodeId>(ref)}});
         }
     }
@@ -573,7 +622,7 @@ namespace {
 
 } // namespace
 
-EffectSummary graphEffects(facts::Store &facts, const Program &, const GCGraph *graph) {
+EffectSummary graphEffects(facts::Store &facts, const GCGraph *graph) {
     if (graph == nullptr) {
         return {};
     }
@@ -587,8 +636,7 @@ EffectSummary graphEffects(facts::Store &facts, const Program &, const GCGraph *
     return *summary;
 }
 
-EffectSummary
-nodeEffects(facts::Store &facts, const Program &, const GCGraph &graph, gc_node_ref_t node) {
+EffectSummary nodeEffects(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
     const auto summary = facts.obtain<EffectSummary>(facts::nodeEffectsKind(), anchor);
     if (!summary) {
@@ -598,14 +646,13 @@ nodeEffects(facts::Store &facts, const Program &, const GCGraph &graph, gc_node_
 }
 
 std::optional<NodeResources>
-nodeResourcesOf(facts::Store &facts, const Program &, const GCGraph &graph, gc_node_ref_t node) {
+nodeResourcesOf(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
     const auto resources = facts.obtain<NodeResources>(facts::resourcesKind(), anchor);
     return resources ? std::optional<NodeResources>(*resources) : std::nullopt;
 }
 
-RegionEffects
-regionEffectsOf(facts::Store &facts, const Program &, const GCGraph &graph, gc_node_ref_t node) {
+RegionEffects regionEffectsOf(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
     const auto effects = facts.obtain<RegionEffects>(facts::regionEffectsKind(), anchor);
     if (!effects) {
@@ -614,8 +661,7 @@ regionEffectsOf(facts::Store &facts, const Program &, const GCGraph &graph, gc_n
     return *effects;
 }
 
-EffectSummary
-operatorEffectsOf(facts::Store &facts, const Program &, const GCGraph &graph, gc_node_ref_t node) {
+EffectSummary operatorEffectsOf(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
     const auto summary = facts.obtain<EffectSummary>(facts::operatorEffectsKind(), anchor);
     if (!summary) {
@@ -624,8 +670,7 @@ operatorEffectsOf(facts::Store &facts, const Program &, const GCGraph &graph, gc
     return *summary;
 }
 
-bool portNeedsWholeSequence(
-    facts::Store &facts, const Program &, const GCGraph &graph, gc_node_ref_t port) {
+bool portNeedsWholeSequence(facts::Store &facts, const GCGraph &graph, gc_node_ref_t port) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(port)};
     const auto whole = facts.obtain<bool>(facts::portNeedsWholeSequenceKind(), anchor);
     return whole ? *whole : true;

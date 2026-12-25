@@ -53,7 +53,7 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
                     continue;
                 }
                 os << "REGION-FX kg=" << kindName(node->kind) << " "
-                   << fact::toString(fact::regionEffectsOf(store, *program, *graph, ref));
+                   << fact::toString(fact::regionEffectsOf(store, *graph, ref));
                 if (node->kind == GCNodeKind::Each) {
                     // A condition region that is not there and one that is there with no effects
                     // both print `cond(none)`. Naming the region says which: an each without an

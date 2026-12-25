@@ -1078,8 +1078,7 @@ class Compiler {
         const rt::LoopView view(*frame.graph, id);
         // The body's effects are the `core.regionEffects` fact at the loop that owns the region: a
         // region is not an anchor of its own, and this must not compute a copy of the answer.
-        const rt::fact::RegionEffects regions =
-            rt::fact::regionEffectsOf(facts, *runtimeBase_, *frame.graph, id);
+        const rt::fact::RegionEffects regions = rt::fact::regionEffectsOf(facts, *frame.graph, id);
         const auto counted = countedWhileOf(*frame.graph, view);
         if ((view.kind() != core::LoopKind::For && !counted) || view.stateCount() == 0 ||
             view.collectionCount() || !regions.body.pure() || (counted && !regions.cond.pure()))
@@ -1527,8 +1526,8 @@ class Compiler {
         // The node's faulty term, read at the graph node once: `core.operatorEffects` is the same
         // reading `core.arrangeable`'s fault term takes (`runtime::nodeMayFault`), so a conversion
         // is answered by the pair of types the graph node converts between.
-        const bool mayFault = runtimeBase_ != nullptr &&
-                              rt::fact::operatorEffectsOf(facts, *runtimeBase_, graph, id).mayFault;
+        const bool mayFault =
+            runtimeBase_ != nullptr && rt::fact::operatorEffectsOf(facts, graph, id).mayFault;
         for (size_t i = first; i < program.nodes.size(); ++i) {
             auto &node       = program.nodes[i];
             node.permissions = recipe && recipe->kind == LoweringKind::Softmax
