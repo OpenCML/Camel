@@ -1484,6 +1484,36 @@ function planFieldsAdded(baseSha, files) {
 }
 
 /**
+ * Refuses the batch when the merged tree `tip` has plan-field findings the starting tip does not. The
+ * check reads the plans alone and no later step writes one, so it is asked before the build: a plan the
+ * layer would refuse costs no build.
+ */
+function judgePlanFields(baseSha, tip, merged) {
+    const changedAt = (sha) => git(['diff', '--name-only', baseSha, sha]).out.split('\n').filter(Boolean)
+    const addedAt = (sha) => {
+        git(['checkout', '--quiet', '--force', '--detach', sha])
+        return planFieldsAdded(baseSha, changedAt(sha))
+    }
+    const added = addedAt(tip)
+    if (added === null) return
+    process.stdout.write(`merge-batch: check ${PLAN_FIELDS_CHECK}: ${added.length} finding(s) the batch adds\n`)
+    if (added.length === 0) return
+    const found = attributeFailure({
+        label: PLAN_FIELDS_CHECK,
+        chain: merged,
+        holdsAt: (k) => {
+            const sha = k === 0 ? baseSha : merged[k - 1].sha
+            // A prefix that changes no plan adds no finding; only a check that cannot run answers null.
+            if (!changedAt(sha).some((file) => file.startsWith('test/plans/'))) return true
+            const here = addedAt(sha)
+            return here === null ? null : here.length === 0
+        },
+        restore: () => git(['checkout', '--quiet', '--force', '--detach', tip]),
+    })
+    splitOrFail(2, `the plan-field check found ${added.length} entr${added.length === 1 ? 'y' : 'ies'} the batch adds (the tip's own are not counted):\n  ${added.slice(0, 8).join('\n  ')}\nnothing was built or pushed`, found)
+}
+
+/**
  * Stop the batch when a lane's added files are missing from the merged result. A lane's added files
  * are those in `git diff --diff-filter=A <fork>...<lane>`, where the fork is the newest commit on the
  * first-parent line of the integration tip the batch started from that the lane descends from. That is
@@ -2142,6 +2172,7 @@ function main() {
     // The doc links too: a page the batch or the tip under it broke is known from the sources, and found
     // after the build it costs the build. They are read again on the tree the push sends.
     if (merged.length > 0) judgeDocLinks(merged[merged.length - 1].sha, 'the merged tree, before the build')
+    if (merged.length > 0) judgePlanFields(baseSha, merged[merged.length - 1].sha, merged)
     stopIfAsked('the build')
     // Formatting is part of making the tree the batch measures: a source file the batch left unformatted
     // is one the build reads in a shape nobody committed to, and a formatting commit written after the
@@ -2247,26 +2278,6 @@ function main() {
     }
 
     stopIfAsked('the checks')
-    if (merged.length > 0) {
-        const added = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
-        if (added !== null) {
-            process.stdout.write(`merge-batch: check ${PLAN_FIELDS_CHECK}: ${added.length} finding(s) the batch adds\n`)
-            if (added.length > 0) {
-                const treeOf = (k) => (k === 0 ? baseSha : merged[k - 1].sha)
-                const found = attributeFailure({
-                    label: PLAN_FIELDS_CHECK,
-                    chain: merged,
-                    holdsAt: (k) => {
-                        git(['checkout', '--quiet', '--force', '--detach', treeOf(k)])
-                        const here = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, treeOf(k)]).out.split('\n').filter(Boolean))
-                        return here === null ? null : here.length === 0
-                    },
-                    restore: () => git(['checkout', '--quiet', '--force', '--detach', tip]),
-                })
-                splitOrFail(2, `the plan-field check found ${added.length} entr${added.length === 1 ? 'y' : 'ies'} the batch adds (the tip's own are not counted):\n  ${added.slice(0, 8).join('\n  ')}\nnothing was read or pushed`, found)
-            }
-        }
-    }
     if (args.noBuild && merged.length > 0) {
         const why = checkChangedTools(batchFiles, args.hostCheck)
         if (why) fail(2, `${why}\nnothing was pushed`)

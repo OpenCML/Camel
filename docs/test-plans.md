@@ -22,7 +22,7 @@ this section is the filing rules the tree is held to.
 
 | Kind | Judges | Directory | Read by |
 |---|---|---|---|
-| functional | outputs, refusals and diagnostics match what the language and libraries specify | `test/plans/feat/**` | the build host: a merge reads what it touches, a promotion reads the whole layer |
+| functional | outputs, refusals and diagnostics match what the language and libraries specify | `test/plans/feat/**` | the build host: a lane reads what it touches, a promotion reads the whole layer |
 | regression | one fixed defect has not come back | `test/plans/regress/**` | the build host, under the same layer rules as functional |
 | performance | time, CPU, memory, scaling | `test/plans/perf/**` | only the workstation measurement line; never the build host |
 | stress | the collector and the allocator hold up under a long, heavy run (soaks, forced-collection modes, large live sets) | `test/plans/stress/**` | nothing automatic: only someone who names the plan, while working on the module it presses on |
@@ -52,7 +52,7 @@ The rules, each one enforced where it is cheap to:
   and `test/plans/repo/**`. They are not part of the language suite: `test/plans`, `all`, `npm run
   test` and every release gate layer leave them out, and a run reads them only when it names the
   directory or a plan under it. Their `tier` lines stay as written, because `--changed` still selects
-  them: the merge gate reads the fast entries of a repo plan a change selected, and leaves its slow
+  them: a `--changed` run reads the fast entries of a repo plan a change selected, and leaves its slow
   ones alone; `node scripts/test.js test/plans/repo --tier all` reads the whole repo suite.
 - **`regress/` and `stress/` mirror the tree they came from.** The regression plan of
   `feat/<path>/<stem>.plan.toml` is `regress/<path>/<stem>.plan.toml`; a stress plan moved out of
@@ -1234,18 +1234,14 @@ fast layer's cases, so a reading names a set of back ends and says why:
   number is `skip` (the case ran) and neither is `back end not selected` (that counts copies the list
   chose away from); without them a green narrow reading would read as "the back end that was asked for
   carried this case".
-- A **`--changed` run** with no `--backends` reads what its change touches, by the same answer a merge
-  asks for: every back end when a changed path is one a back end is implemented in, the default one
+- A **`--changed` run** with no `--backends` reads what its change touches, by the selection
+  `--list-backends` prints: every back end when a changed path is one a back end is implemented in, the default one
   otherwise. A reading taken on the way, where one back end is enough, says so with `--backends fvm`, and
   its header line then says `asked on the command line`.
-- A **merge** reads what its batch touches: the plans `node scripts/test.js --changed --list` names for
-  the batch (whether or not the batch changes the build's inputs), and the back ends
-  `node scripts/test.js --changed --list-backends` names -- the default back end alone when the batch
-  touches no path a back end is implemented in, every back end when it touches one. There is no third
-  case: the back ends are compared against each other, so an edit inside one of them is an edit to the
-  thing they are compared on. The reading record (`<git common dir>/camel-read/<sha>`) says
-  `scope=selected`, the plans and the back ends. `node scripts/merge-batch.mjs --whole` reads the whole
-  fast layer on the same back ends and writes `scope=whole`.
+- A **merge** builds and reads no plan. The checks that need no install -- the guards, the process
+  traces, the doc links and the plan fields -- are asked of the merged tree before the build, and a red
+  one refuses the batch without a build. What a lane's change does to the tests is read by the lane
+  before it hands in, with `--changed`, and by the promotion afterwards.
 - A **promotion** reads the whole fast layer on the same rule, over its own range (the develop tip to the
   tip it promotes): the default back end alone when the range touches no back end's sources, every back
   end when it does. It counts the layer's entries that declare several back ends and reports the copies
