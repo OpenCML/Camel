@@ -10,11 +10,19 @@
  * with a body gets it from its own graph as the program fact `core.sequenceUse`. Nothing is read
  * from the function's name.
  *
- * The answer is one function shared by the JVP lift and the stream refusal: a loop is terminal-read
- * when every use of every sequence component it delivers is a terminal reader (possibly behind a
- * gate or a member read that selects the component). A use that returns the sequence whole, passes
- * it to a loop or EACH, stores it, or calls a function that is not a terminal reader keeps it a
- * whole sequence.
+ * The answer is one function shared by the JVP lift, the stream refusal and the reverse pass's
+ * seed: a loop is terminal-read when every use of every sequence component it delivers is a
+ * terminal reader (possibly behind a gate or a member read that selects the component). A use
+ * that returns the sequence whole, passes it to a loop or EACH, stores it, or calls a function
+ * that is not a terminal reader keeps it a whole sequence.
+ *
+ * The walk is over a graph reader, not `GCGraph` alone: it asks for `node`, `nodeCount`,
+ * `normInputsOf`, `withInputsOf`, the graph's exit (`exitNodeRef`), the collection slots of a
+ * loop's value (`loopCollectionCountOf`), the static area (`staticSlots`) and a node's payload
+ * (through `payload_detail` in node_operator.h). A frozen graph answers all of them and a draft
+ * answers them too (`DraftGateReader`, draft.h), so the question is asked in the graph the loop
+ * and its readers are in -- for a pass that works on a draft, that is the draft, not the graph
+ * the draft was decoded from.
  *
  * The same question is asked with a narrower set of reader questions by a pass that carries the
  * final state: the reverse pass seeds a loop's state at the run's last round, where `last` and
@@ -76,13 +84,14 @@ class SequenceFactReader {
 /// states its question on the operator record; a function with a body gets it from its graph
 /// (`core.sequenceUse`). `calleeOf(graph, ref)` answers the graph a function call node names: the
 /// Program's table for the reader that has one, the function value's own tables for the reader
-/// that holds a value.
-template <typename CalleeOf>
+/// that holds a value. `graph` is any graph reader the walk answers for (a frozen graph or a
+/// draft; see the file comment).
+template <typename Graph, typename CalleeOf>
 inline camel::core::SequenceUse sequenceQuestionWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
+    const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
     gc_node_ref_t value) {
-    const GCNode *node = graph.node(ref);
-    if (node == nullptr || node->kind == GCNodeKind::Dead) {
+    const auto *node = graph.node(ref);
+    if (node == nullptr || payload_detail::kindOf(node) == GCNodeKind::Dead) {
         return camel::core::SequenceUse::None;
     }
     const auto norm = graph.normInputsOf(ref);
@@ -94,20 +103,20 @@ inline camel::core::SequenceUse sequenceQuestionWith(
             return camel::core::SequenceUse::None;
         }
     }
-    if (node->kind == GCNodeKind::Oper) {
+    if (payload_detail::kindOf(node) == GCNodeKind::Oper) {
         const camel::core::OperId oper = payload_detail::operOf(graph, ref);
         return camel::core::OperatorTable::instance().sequenceUseOf(oper);
     }
-    if (node->kind == GCNodeKind::Func) {
+    if (payload_detail::kindOf(node) == GCNodeKind::Func) {
         const GCGraph *calleeGraph = calleeOf(graph, ref);
         return calleeGraph != nullptr ? facts.of(*calleeGraph) : camel::core::SequenceUse::None;
     }
     return camel::core::SequenceUse::None;
 }
 
-template <typename CalleeOf>
+template <typename Graph, typename CalleeOf>
 inline bool readsSequenceTerminallyWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
+    const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
     gc_node_ref_t value) {
     return sequenceQuestionWith(graph, calleeOf, facts, ref, value) !=
            camel::core::SequenceUse::None;
@@ -155,9 +164,9 @@ inline constexpr std::uint8_t kLastRoundQuestions =
 /// `sawReader` false, so the caller says whether a delivered sequence without a reader counts.
 /// `asked`, when given, collects the questions of the readers seen: the bool answer is "every
 /// reader asks one of these", and `asked` answers "which questions were asked at all".
-template <typename CalleeOf>
+template <typename Graph, typename CalleeOf>
 inline bool usesOfSequenceAreInWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t value,
+    const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t value,
     std::uint8_t questions, bool &sawReader, unsigned depth, std::uint8_t *asked = nullptr) {
     if (depth > 64 || value == kInvalidNodeRef) {
         return false;
@@ -169,8 +178,8 @@ inline bool usesOfSequenceAreInWith(
         return false;
     }
     for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
-        const GCNode *node = graph.node(ref);
-        if (node == nullptr || node->kind == GCNodeKind::Dead) {
+        const auto *node = graph.node(ref);
+        if (node == nullptr || payload_detail::kindOf(node) == GCNodeKind::Dead) {
             continue;
         }
         const auto norm      = graph.normInputsOf(ref);
@@ -196,7 +205,7 @@ inline bool usesOfSequenceAreInWith(
         // A gate forwards its input; a member read that selects a stream component of a tuple
         // forwards that component. Everything else (a branch, a loop or EACH input, a cast, a
         // call, a closure or an arithmetic use) consumes the sequence as a value.
-        if (node->kind == GCNodeKind::Gate) {
+        if (payload_detail::kindOf(node) == GCNodeKind::Gate) {
             if (!usesOfSequenceAreInWith(
                     graph,
                     calleeOf,
@@ -233,9 +242,9 @@ inline bool usesOfSequenceAreInWith(
 /// Every use of `value` is a terminal reader, and at least one is: no use at all is not a
 /// terminal read (a producer whose value nobody reads is still a delivered stream a derivative
 /// has no rule for).
-template <typename CalleeOf>
+template <typename Graph, typename CalleeOf>
 inline bool usesOfSequenceAreTerminalWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t value,
+    const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t value,
     bool &sawReader, unsigned depth) {
     return usesOfSequenceAreInWith(
                graph,
@@ -268,15 +277,16 @@ inline bool usesOfSequenceAreTerminal(
 /// collection slots and stream components decide. `requireReader` says whether a delivered
 /// sequence nobody reads counts as terminal-read: for a pass that needs a reader it is not, for
 /// one that carries nothing it is.
-template <typename CalleeOf>
+template <typename Graph, typename CalleeOf>
 inline bool loopDeliveredSequenceIsReadWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
+    const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
     std::uint8_t questions, bool requireReader, std::uint8_t *asked = nullptr) {
-    const GCNode *loop = graph.node(ref);
-    if (loop == nullptr || loop->kind != GCNodeKind::Loop || loop->dataType() == nullptr) {
+    const auto *loop = graph.node(ref);
+    if (loop == nullptr || payload_detail::kindOf(loop) != GCNodeKind::Loop ||
+        payload_detail::dataTypeOf(loop) == nullptr) {
         return false;
     }
-    const camel::core::type::Type *const valueType = loop->dataType();
+    const camel::core::type::Type *const valueType = payload_detail::dataTypeOf(loop);
     if (valueType->code() != camel::core::type::TypeCode::Tuple) {
         // A loop that delivers a stream has the stream as its value itself. Every use is a use of
         // the sequence; state reads after the loop are not a use of this value.
@@ -310,8 +320,8 @@ inline bool loopDeliveredSequenceIsReadWith(
     bool sawReader      = false;
     bool hasSequenceUse = false;
     for (gc_node_ref_t user = 0; user < graph.nodeCount(); ++user) {
-        const GCNode *node = graph.node(user);
-        if (node == nullptr || node->kind == GCNodeKind::Dead) {
+        const auto *node = graph.node(user);
+        if (node == nullptr || payload_detail::kindOf(node) == GCNodeKind::Dead) {
             continue;
         }
         const auto norm      = graph.normInputsOf(user);
@@ -357,9 +367,9 @@ inline bool loopDeliveredSequenceIsReadWith(
 
 /// Whether the loop `ref` is one whose delivered sequence is read only by terminal readers. Its
 /// state components may be read freely; only the collection slots and stream components decide.
-template <typename CalleeOf>
+template <typename Graph, typename CalleeOf>
 inline bool loopDeliveredSequenceIsTerminalWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref) {
+    const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref) {
     return loopDeliveredSequenceIsReadWith(
         graph,
         calleeOf,
@@ -389,9 +399,9 @@ inline bool loopDeliveredSequenceIsTerminal(
 /// belongs at the first round, which the seed at the last round does not read: it is not one of
 /// these questions, so a loop a reader of the first round reads is not last-round-read. A
 /// delivered sequence nobody reads asks nothing and is last-round-read: there is nothing to carry.
-template <typename CalleeOf>
+template <typename Graph, typename CalleeOf>
 inline bool loopDeliveredSequenceAsksLastOrCountWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref) {
+    const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref) {
     return loopDeliveredSequenceIsReadWith(
         graph,
         calleeOf,
@@ -422,9 +432,9 @@ inline bool loopDeliveredSequenceAsksLastOrCount(
 /// gives the seed a last round to read -- taking one anyway would read the last element of a run
 /// of no rounds, and fault for a gradient nobody asked for. The answer is whether a reader asks
 /// a last-round question; a reader that asks something else still answers none.
-template <typename CalleeOf>
+template <typename Graph, typename CalleeOf>
 inline bool loopDeliveredSequenceIsReadAtLastWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref) {
+    const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref) {
     std::uint8_t asked  = 0;
     const bool terminal = loopDeliveredSequenceIsReadWith(
         graph,

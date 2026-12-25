@@ -1126,39 +1126,6 @@ RunRecord runRecordOf(
     return record;
 }
 
-/// Names what the reverse pass can carry out of a loop's delivered sequence: the questions whose
-/// answer the seed at the run's last round can carry -- `last` and `last_or` put the cotangent at
-/// the last round, the round count has none to place. A `First` reader is a terminal reader too,
-/// but its cotangent belongs at the first round, which this seed does not read; a reader of the
-/// rounds whole, or of a round in the middle, is not terminal at all. Both are refused where the
-/// loop is written (`terminal_readers.h` answers the question).
-bool loopRoundsAreReadAtTheLastOrCount(
-    const GCGraph &graph, const rt::Program *program, camel::facts::Store *store,
-    gc_node_ref_t loop) {
-    const rt::terminal_readers_detail::SequenceFactReader facts(&graph, program, store);
-    return rt::terminal_readers_detail::loopDeliveredSequenceAsksLastOrCount(
-        graph,
-        program,
-        facts,
-        loop);
-}
-
-/// Whether a reader of the loop's delivered sequence reads its last round (`last`, `last_or`):
-/// the question the seed asks before it takes the last round's cotangent. A count reader places
-/// no cotangent on the rounds, and a sequence nobody reads has none either, so neither gives the
-/// seed a last round to read; the last of a run of no rounds is not there to read, and taking it
-/// for a reader the loop does not have would fault on a gradient nobody asked for.
-bool loopRoundsAreReadAtTheLast(
-    const GCGraph &graph, const rt::Program *program, camel::facts::Store *store,
-    gc_node_ref_t loop) {
-    const rt::terminal_readers_detail::SequenceFactReader facts(&graph, program, store);
-    return rt::terminal_readers_detail::loopDeliveredSequenceIsReadAtLast(
-        graph,
-        program,
-        facts,
-        loop);
-}
-
 // ---------------------------------------------------------------- forward rewrite
 
 /// Rewrites a graph so that each differentiable call also returns its pullback.
@@ -1343,6 +1310,20 @@ class ForwardRewrite {
     void split(
         gc_node_ref_t node, const PullbackPlan &plan, std::vector<gc_node_ref_t> inputs,
         size_t versions = 0);
+    /// What the reverse pass's seed can read of a loop's delivered sequence: whether every reader
+    /// of the rounds asks the last round or the round count (`last`, `last_or`, the count), and
+    /// whether any reader reads the last round at all -- the two questions the seed at the run's
+    /// last round asks (`terminal_readers.h`). A count reader answers from the round count and
+    /// places no cotangent on the rounds, and a sequence nobody reads places none either, so
+    /// neither gives the seed a last round to read; taking one anyway would read the last element
+    /// of a run of no rounds and fault for a gradient nobody asked for.
+    struct LoopReaders {
+        bool lastRoundOrCount = true; // every reader asks the last round or the round count
+        bool readsLastRound   = true; // some reader reads the last round (`last`, `last_or`)
+    };
+    /// Asks the reader question of every loop this pass rewrites, in the draft before any call is
+    /// rewritten (`askLoopReaders`).
+    void askLoopReaders();
     /// Gives a LOOP node collection slots for what its body's pullback reads, and records it as a
     /// call site whose pullback is the synthesized reverse loop (design principles 3.10, 9.9).
     void rewriteLoop(gc_node_ref_t loop);
@@ -1374,6 +1355,7 @@ class ForwardRewrite {
     const GraphScope &scope_;
     uint32_t part_;
     std::unordered_map<gc_node_ref_t, CallSite> sites_;
+    std::unordered_map<gc_node_ref_t, LoopReaders> loopReaders_; // see askLoopReaders
     std::unordered_set<gc_node_ref_t> untaped_;
     std::unordered_set<gc_node_ref_t> reach_; // see dependsOnTangentPort
     bool reachComputed_ = false;
@@ -2187,9 +2169,56 @@ void ForwardRewrite::expandKernelBodies() {
     // for a direct call of a function the program always had.
 }
 
+/// The reader question of the reverse pass's seed, asked once for each loop of this pass's part:
+/// in the draft, which is the graph the loops and their readers are in -- the loop may have come
+/// into the draft with an inlined function value, whose readers are the draft's and not the
+/// decoded graph's -- after the calls that carry a function value are inlined (so a reader a
+/// closure reads is a reader of this draft) and before any call is rewritten (a rewritten call
+/// names the forward half this derivation built, which is not the function whose
+/// `core.sequenceUse` the program's facts state). The facts are scoped from the graph the draft
+/// was decoded from, or from the function being derived: those are the graphs whose callee edges
+/// reach the reader functions. Without either graph the question cannot be asked, and the seed
+/// reads the last round as it did before the question existed.
+void ForwardRewrite::askLoopReaders() {
+    const GCGraph *factsRoot =
+        draft().baseGraph() != nullptr ? draft().baseGraph() : engine_.function();
+    std::optional<rt::terminal_readers_detail::SequenceFactReader> facts;
+    if (factsRoot != nullptr) {
+        facts.emplace(factsRoot, engine_.program(), &engine_.context()->factsStore());
+    }
+    const rt::DraftGateReader readers{&draft()};
+    const auto calleeOf =
+        [&draft = draft()](const rt::DraftGateReader &, gc_node_ref_t call) -> const GCGraph * {
+        return draft.calleeGraphOf(call);
+    };
+    for (gc_node_ref_t loop = 0; loop < draft().nodeSlotCount(); ++loop) {
+        if (!draft().alive(loop) || !member(loop) ||
+            kindOf(transaction_, loop) != camel::graph::NodeKind::Loop) {
+            continue;
+        }
+        LoopReaders answer;
+        if (facts) {
+            answer.lastRoundOrCount =
+                rt::terminal_readers_detail::loopDeliveredSequenceAsksLastOrCountWith(
+                    readers,
+                    calleeOf,
+                    *facts,
+                    loop);
+            answer.readsLastRound =
+                rt::terminal_readers_detail::loopDeliveredSequenceIsReadAtLastWith(
+                    readers,
+                    calleeOf,
+                    *facts,
+                    loop);
+        }
+        loopReaders_[loop] = answer;
+    }
+}
+
 void ForwardRewrite::run() {
     expandKernelBodies();
     followFunctionValues();
+    askLoopReaders();
     std::vector<gc_node_ref_t> joins;
     std::vector<gc_node_ref_t> calls;
     std::vector<gc_node_ref_t> indirect;
@@ -2989,51 +3018,32 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
         // value. A reader that takes the rounds whole, hands them on, or asks a round the seed does
         // not read -- the first, or one in the middle -- sends its gradient to a place the seed
         // does not read, where it would be dropped without a diagnostic: refuse that reader here.
-        //
-        // Asked in the graph the draft was decoded from, at the loop's source node: the draft is a
-        // copy of that graph (the function's own, or a callee's or closure's the transform takes a
-        // gradient of), and a graph the draft was not decoded from -- the caller's, when a callee
-        // is being derived -- does not hold this loop. The reader facts and the node's uses are
-        // those of the graph the loop and its readers are in.
-        const GCGraph *readersGraph =
-            draft().baseGraph() != nullptr ? draft().baseGraph() : engine_.function();
-        gc_node_ref_t readersLoop = loop;
-        if (draft().baseGraph() != nullptr && draft().sourceRefOf(loop) != kInvalidNodeRef) {
-            readersLoop = draft().sourceRefOf(loop);
+        // The reader question was asked where the loop's readers are, in this draft, before any
+        // call was rewritten (`askLoopReaders`); the loop may have come into the draft with an
+        // inlined function value, so the graph the draft was decoded from does not hold every loop
+        // and every reader.
+        const auto asked = loopReaders_.find(loop);
+        ASSERT(asked != loopReaders_.end(), "autodiff: a rewritten loop was not asked its readers");
+        const LoopReaders readers = asked != loopReaders_.end() ? asked->second : LoopReaders{};
+        if (!readers.lastRoundOrCount) {
+            failAt(
+                draft().nodeOrigin(loop),
+                std::format(
+                    "a 'loop' value is read other than by its last round or its round count{}; "
+                    "the reverse pass seeds each state from the run's last round alone, so a "
+                    "reader "
+                    "of the rounds whole, of the first round, or of a round other than the "
+                    "last "
+                    "would have its gradient dropped without a diagnostic. Read the last round "
+                    "or the round count; a gradient injected at each round is not implemented "
+                    "yet",
+                    whereIs(draft().nodeOrigin(loop))));
         }
-        if (readersGraph != nullptr) {
-            if (!loopRoundsAreReadAtTheLastOrCount(
-                    *readersGraph,
-                    engine_.program(),
-                    &engine_.context()->factsStore(),
-                    readersLoop)) {
-                failAt(
-                    draft().nodeOrigin(loop),
-                    std::format(
-                        "a 'loop' value is read other than by its last round or its round count{}; "
-                        "the reverse pass seeds each state from the run's last round alone, so a "
-                        "reader "
-                        "of the rounds whole, of the first round, or of a round other than the "
-                        "last "
-                        "would have its gradient dropped without a diagnostic. Read the last round "
-                        "or the round count; a gradient injected at each round is not implemented "
-                        "yet",
-                        whereIs(draft().nodeOrigin(loop))));
-            }
-            // A reader of the run's last round is the only one that writes a cotangent at the
-            // run's last place: the seed adds the last round to a state's gradient only there.
-            // A run nobody read, or one only the round count read, contributes nothing, so the
-            // last of a run of no rounds is never taken for a reader the loop does not have.
-            runReadAtLast = loopRoundsAreReadAtTheLast(
-                *readersGraph,
-                engine_.program(),
-                &engine_.context()->factsStore(),
-                readersLoop);
-        } else {
-            // The graph the loop's uses are in cannot be asked here; the last round is read as the
-            // seed read it before the question could be asked.
-            runReadAtLast = true;
-        }
+        // A reader of the run's last round is the only one that writes a cotangent at the run's
+        // last place: the seed adds the last round to a state's gradient only there. A run nobody
+        // read, or one only the round count read, contributes nothing, so the last of a run of no
+        // rounds is never taken for a reader the loop does not have.
+        runReadAtLast = readers.readsLastRound;
         if (runReadAtLast && !runRecord.holds) {
             failAt(
                 draft().nodeOrigin(loop),
