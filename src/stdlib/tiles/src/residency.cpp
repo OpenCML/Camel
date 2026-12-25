@@ -26,7 +26,7 @@
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 
-#include "camel/runtime/program.h"
+#include "camel/runtime/resources.h"
 
 #include <nlohmann/json.hpp>
 
@@ -191,12 +191,12 @@ ResidencyPlan planResidency(
     return result;
 }
 
-std::string residencyReport(const rt::Program &program) {
-    if (!hasPlacementFact(program)) {
+std::string residencyReport(const rt::ResourceOwner &graphs) {
+    if (!hasPlacementFact(graphs)) {
         return {};
     }
     std::ostringstream out;
-    for (const auto *graph : program.graphs()) {
+    for (const auto *graph : rt::ownerGraphs(graphs)) {
         if (graph == nullptr) {
             continue;
         }
@@ -245,7 +245,7 @@ std::string residencyReport(const rt::Program &program) {
                 continue;
             }
             if (node->kind == runtime::GCNodeKind::Func || node->kind == runtime::GCNodeKind::Call) {
-                const auto *callee = calleeGraphOf(program, *graph, ref);
+                const auto *callee = calleeGraphOf(graphs, *graph, ref);
                 if (callee == nullptr) {
                     continue; // The run chooses the callee: no residency answer to derive.
                 }

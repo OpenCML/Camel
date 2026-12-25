@@ -23,6 +23,7 @@ class Context;
 } // namespace camel::core::context
 namespace camel::runtime {
 class GCGraph;
+struct ResourceOwner;
 } // namespace camel::runtime
 namespace camel::facts {
 class Store;
@@ -101,11 +102,14 @@ struct SegmentAnalysis {
 enum class RegionSelection { Capabilities, PlacedDevice };
 
 SegmentAnalysis analyzeRegions(
-    const runtime::Program &program, const runtime::GCGraph &graph, camel::facts::Store &facts,
-    const GpuScopes *scopes = nullptr, RegionSelection selection = RegionSelection::Capabilities);
+    const runtime::ResourceOwner &graphs,
+    const std::shared_ptr<camel::core::context::Context> &context, const runtime::GCGraph &graph,
+    camel::facts::Store &facts, const GpuScopes *scopes = nullptr,
+    RegionSelection selection = RegionSelection::Capabilities);
 std::string loopEligibility(
-    const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
-    camel::facts::Store &facts);
+    const runtime::ResourceOwner &graphs,
+    const std::shared_ptr<camel::core::context::Context> &context, const runtime::GCGraph &graph,
+    runtime::gc_node_ref_t node, camel::facts::Store &facts);
 /// Whether `oper` is one of the forms that computes nothing of its own: a conversion, a
 /// construction, and the two member reads the front end writes as operators (`:op/cast`,
 /// `:op/fill`, `:op/access`, `:op/access_key`). Their result is a value the region already holds,

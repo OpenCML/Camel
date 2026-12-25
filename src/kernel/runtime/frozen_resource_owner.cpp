@@ -85,7 +85,8 @@ ResourceOwner makeFrozenResourceOwner(const Program &program) {
             return program.calleeOf(program.tableForGraph(frozen), *frozen, value);
         }
         if (const ::Function *fn = resource_detail::staticFunctionOf(graph, value)) {
-            return fn->graph();
+            if (const auto *target = fn->graph(); target != nullptr && program.holds(*target))
+                return target;
         }
         return nullptr;
     };
@@ -134,6 +135,27 @@ ResourceOwner makeFrozenResourceOwner(const Program &program) {
             }
         }
         return nullptr;
+    };
+    owner.root   = [&program]() -> const GCGraph   *{ return program.root(); };
+    owner.graphs = [&program]() -> std::vector<const GCGraph *> {
+        std::vector<const GCGraph *> graphs;
+        for (GCGraph *graph : program.graphs()) {
+            if (graph != nullptr) {
+                graphs.push_back(graph);
+            }
+        }
+        return graphs;
+    };
+    owner.graph      = [&program](GraphId id) -> const GCGraph      *{ return program.graph(id); };
+    owner.holds      = [&program](const GCGraph &graph) { return program.holds(graph); };
+    owner.references = [&program](const GCGraph &graph) -> std::vector<const GCGraph *> {
+        std::vector<const GCGraph *> references;
+        program.traceGraphs(graph, [&](GCGraph *next) {
+            if (next != nullptr) {
+                references.push_back(next);
+            }
+        });
+        return references;
     };
     return owner;
 }

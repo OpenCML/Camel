@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -19,10 +20,13 @@
 namespace camel::core::type {
 class Type;
 }
+namespace camel::core::context {
+class Context;
+}
 
 namespace camel::runtime {
 class GCGraph;
-class Program;
+struct ResourceOwner;
 } // namespace camel::runtime
 namespace camel::facts {
 class Store;
@@ -120,7 +124,8 @@ std::optional<runtime::gc_node_ref_t> staticIndexSource(
 /// The static lowering result for a candidate whose data operands are deferred inputs.
 /// Returns an empty string when the operator can be outlined.
 std::string operatorEligibility(
-    const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
-    camel::facts::Store &facts, bool invocationShapes = false,
+    const runtime::ResourceOwner &graphs,
+    const std::shared_ptr<camel::core::context::Context> &context, const runtime::GCGraph &graph,
+    runtime::gc_node_ref_t node, camel::facts::Store &facts, bool invocationShapes = false,
     std::span<const runtime::gc_node_ref_t> metadataInputs = {});
 } // namespace camel::tiles

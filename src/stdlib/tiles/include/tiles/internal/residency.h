@@ -94,13 +94,13 @@ ResidencyPlan planResidency(
 /// with the graph reader, `graph_regions.cpp`, which reads a signature through the module's type
 /// table.
 ResidencyPlan planResidency(
-    const runtime::Program &program, const runtime::GCGraph &graph,
+    const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph,
     const std::vector<RegionNode> &nodes, const std::vector<Segment> &regions);
 
 /// `TILES_RESIDENCY` lines, one JSON object per graph (docs/design/gpu/README.cn.md 3.2): the same
 /// conclusion at graph granularity -- each value's block, the values that change block once each,
 /// and what a call between two graphs moves. Empty when the program writes no placement fact, so
 /// an untagged program's output is unchanged.
-std::string residencyReport(const runtime::Program &program);
+std::string residencyReport(const runtime::ResourceOwner &graphs);
 
 } // namespace camel::tiles

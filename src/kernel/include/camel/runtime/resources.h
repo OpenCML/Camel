@@ -222,7 +222,25 @@ struct ResourceOwner {
     std::function<void(const camel::graph::Graph &, GraphFootprint)> cacheFootprint;
     /// The graph a view belongs to, for a caller that holds only the view.
     std::function<const camel::graph::Graph *(const camel::graph::GraphView &)> graphOfView;
+    /// The program graph face: the entry graph, every graph the program holds, the graph an id
+    /// names, whether the program holds a graph, and the graphs a graph's reference table reaches
+    /// (a function value, a nested body, a declaration, and a call resolved by name). These
+    /// resolve and enumerate graphs only; they compute no resource and no effect.
+    std::function<const GCGraph *()> root;
+    std::function<std::vector<const GCGraph *>()> graphs;
+    std::function<const GCGraph *(GraphId)> graph;
+    std::function<bool(const GCGraph &)> holds;
+    std::function<std::vector<const GCGraph *>(const GCGraph &)> references;
 };
+
+/// The program graph face of an owner, empty when the owner states none. These forward to the
+/// owner's callbacks; a reader that holds an owner reads graphs through them.
+const GCGraph *ownerRoot(const ResourceOwner &owner);
+std::vector<const GCGraph *> ownerGraphs(const ResourceOwner &owner);
+const GCGraph *ownerGraphById(const ResourceOwner &owner, GraphId id);
+bool ownerHolds(const ResourceOwner &owner, const GCGraph &graph);
+std::vector<const GCGraph *> ownerReferences(const ResourceOwner &owner, const GCGraph &graph);
+std::vector<const GCGraph *> ownerReachableGraphs(const ResourceOwner &owner, const GCGraph *root);
 
 /// The footprint of a graph read through the walk's unified face: the graph's content through its
 /// view, and what only its owner resolves through `owner`.
