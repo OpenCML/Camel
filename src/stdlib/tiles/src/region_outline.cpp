@@ -1698,10 +1698,10 @@ const runtime::Program *settleDeclarations(
     runtime::CommittedGraphs *out) {
     if (out != nullptr)
         out->clear();
-    const runtime::ResourceOwner owner = runtime::frozenResourceOwner(*program);
+    runtime::ResourceOwner owner = runtime::frozenResourceOwner(*program);
     runtime::CommittedGraphs tracked;
     if (out != nullptr)
-        tracked = trackGraphs(*program);
+        tracked = trackGraphs(owner);
     // What the rewrite did to a graph is in its body; what a caller reads is the graph's type
     // (`runtime::Resolver::accessesOf` takes a call's footprint from the callee's declared
     // clause, not from its body). A device submission is an effect -- `tiles:upload`, the segment
@@ -1747,7 +1747,7 @@ const runtime::Program *settleDeclarations(
         }
         if (wider.empty()) {
             if (out != nullptr)
-                *out = deliveredGraphs(tracked, *program);
+                *out = deliveredGraphs(tracked, owner);
             return program;
         }
         for (auto &[graph, type] : wider)
@@ -1794,6 +1794,8 @@ const runtime::Program *settleDeclarations(
         }
         runtime::CommittedGraphs moved;
         program = session.commit(nullptr, false, out != nullptr ? &moved : nullptr);
+        if (program != nullptr)
+            owner = runtime::frozenResourceOwner(*program);
         if (out != nullptr)
             advanceTrackedGraphs(tracked, moved);
     }
