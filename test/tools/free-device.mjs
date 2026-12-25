@@ -47,7 +47,13 @@ const QUERY_ARGS = [
     '--query-gpu=index,uuid,memory.used,memory.total,name',
     '--format=csv,noheader,nounits'
 ]
+const COMPUTE_APPS_ARGS = [
+    '--query-compute-apps=gpu_uuid,pid,process_name,used_memory',
+    '--format=csv,noheader,nounits'
+]
+const PS_ARGS = ['-ww', '-o', 'pid=,user=,lstart=,args=']
 const PROBE_TIMEOUT_MS = 20000
+const COMMAND_PREFIX_CHARS = 160
 
 /**
  * The cards of an `nvidia-smi --query-gpu=index,uuid,memory.used,memory.total,name` listing, in
@@ -93,12 +99,75 @@ export function probeCards({ spawnImpl = spawn, env = process.env } = {}) {
     if (typeof env.CAMEL_TEST_GPU_CARDS === 'string') {
         return Promise.resolve({ cards: parseCards(env.CAMEL_TEST_GPU_CARDS), error: null })
     }
+    return captureCommand(NVIDIA_SMI, QUERY_ARGS, { spawnImpl }).then(
+        ({ stdout, stderr, code, error }) => {
+            // No `nvidia-smi` on this host, or no permission to run it: there is no answer, and
+            // the caller must not read that as "the cards are busy".
+            if (error) return { cards: [], error }
+            if (code !== 0) {
+                const detail = stderr.trim().split(/\r?\n/)[0]
+                return { cards: [], error: detail || `${NVIDIA_SMI} exited ${code}` }
+            }
+            return { cards: parseCards(stdout), error: null }
+        }
+    )
+}
+
+/**
+ * The compute processes `nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory`
+ * lists, one entry per process. The process name is everything between the pid and the memory
+ * figure, so a name that contains a comma stays whole. A line without a positive pid is dropped:
+ * a process this tool cannot name is not one it can trace to a person.
+ */
+export function parseComputeApps(text) {
+    const apps = []
+    for (const raw of String(text).split(/\r?\n/)) {
+        const line = raw.trim()
+        if (!line) continue
+        const fields = line.split(',').map((field) => field.trim())
+        if (fields.length < 4) continue
+        const pid = Number(fields[1])
+        if (!Number.isInteger(pid) || pid <= 0) continue
+        apps.push({
+            gpuUuid: fields[0],
+            pid,
+            processName: fields.slice(2, -1).join(', '),
+            usedMemory: fields[fields.length - 1]
+        })
+    }
+    return apps
+}
+
+/**
+ * The lines `ps -o pid=,user=,lstart=,args=` prints, by pid. The start time is five fields
+ * (`Fri Dec 25 07:37:22 2026`), the command line is everything after them, and a line that does
+ * not have that shape is left out rather than read as a person's name or a start time.
+ */
+export function parseProcesses(text) {
+    const processes = new Map()
+    for (const raw of String(text).split(/\r?\n/)) {
+        const line = raw.trim()
+        if (!line) continue
+        const match =
+            /^(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s*(.*)$/.exec(line)
+        if (!match) continue
+        processes.set(Number(match[1]), {
+            user: match[2],
+            started: match[3].replace(/\s+/g, ' '),
+            command: match[4]
+        })
+    }
+    return processes
+}
+
+/** Runs a read-only probe and answers its text, exit code and first error, never throwing. */
+function captureCommand(command, args, { spawnImpl = spawn, timeoutMs = PROBE_TIMEOUT_MS } = {}) {
     return new Promise((resolve) => {
         let child
         try {
-            child = spawnImpl(NVIDIA_SMI, QUERY_ARGS, { stdio: ['ignore', 'pipe', 'pipe'] })
+            child = spawnImpl(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
         } catch (error) {
-            resolve({ cards: [], error: error.message })
+            resolve({ stdout: '', stderr: '', code: null, error: error.message })
             return
         }
         let stdout = ''
@@ -112,15 +181,11 @@ export function probeCards({ spawnImpl = spawn, env = process.env } = {}) {
         }
         const timer = setTimeout(() => {
             if (child && typeof child.kill === 'function') child.kill()
-            finish({ cards: [], error: `${NVIDIA_SMI} did not answer within ${PROBE_TIMEOUT_MS} ms` })
-        }, PROBE_TIMEOUT_MS)
+            finish({ stdout, stderr, code: null, error: `${command} did not answer within ${timeoutMs} ms` })
+        }, timeoutMs)
         if (typeof timer.unref === 'function') timer.unref()
-        // `error` before the streams: a command that could not be started reports that through
-        // `error`, and its streams may never deliver a byte.
         child.on('error', (error) => {
-            // No `nvidia-smi` on this host, or no permission to run it: there is no answer, and
-            // the caller must not read that as "the cards are busy".
-            finish({ cards: [], error: error.message })
+            finish({ stdout, stderr, code: null, error: error.message })
         })
         if (child.stdout) {
             child.stdout.on('data', (data) => {
@@ -133,18 +198,107 @@ export function probeCards({ spawnImpl = spawn, env = process.env } = {}) {
             })
         }
         child.on('close', (code) => {
-            if (code !== 0) {
-                const detail = stderr.trim().split(/\r?\n/)[0]
-                finish({ cards: [], error: detail || `${NVIDIA_SMI} exited ${code}` })
-                return
-            }
-            finish({ cards: parseCards(stdout), error: null })
+            finish({ stdout, stderr, code, error: null })
         })
     })
 }
 
+/**
+ * The compute processes holding the cards, for a host whose `memory.used` says no card is idle.
+ * `CAMEL_TEST_GPU_APPS` is the listing to read instead of asking a driver, the way
+ * `CAMEL_TEST_GPU_CARDS` replaces the card listing in the runner's own self-test.
+ */
+export function probeComputeApps({ spawnImpl = spawn, env = process.env } = {}) {
+    if (typeof env.CAMEL_TEST_GPU_APPS === 'string') {
+        return Promise.resolve({ apps: parseComputeApps(env.CAMEL_TEST_GPU_APPS), error: null })
+    }
+    return captureCommand(NVIDIA_SMI, COMPUTE_APPS_ARGS, { spawnImpl }).then(
+        ({ stdout, stderr, code, error }) => {
+            if (error) return { apps: [], error }
+            if (code !== 0) {
+                const detail = stderr.trim().split(/\r?\n/)[0]
+                return { apps: [], error: detail || `${NVIDIA_SMI} exited ${code}` }
+            }
+            return { apps: parseComputeApps(stdout), error: null }
+        }
+    )
+}
+
+/**
+ * The `ps` lines for the pids that hold a card. A process that exited between the two probes
+ * simply has no line; the probe reports the `ps` failure beside the lines it did read, so a
+ * tenant's card is still named even when its process cannot be described.
+ * `CAMEL_TEST_GPU_PS` is the listing to read instead of running `ps`, for the self-test.
+ */
+export function probeProcesses(pids, { spawnImpl = spawn, env = process.env } = {}) {
+    const unique = [...new Set(pids.filter((pid) => Number.isInteger(pid) && pid > 0))]
+    if (unique.length === 0) return Promise.resolve({ processes: new Map(), error: null })
+    if (typeof env.CAMEL_TEST_GPU_PS === 'string') {
+        return Promise.resolve({ processes: parseProcesses(env.CAMEL_TEST_GPU_PS), error: null })
+    }
+    return captureCommand('ps', [...PS_ARGS, '-p', unique.join(',')], { spawnImpl }).then(
+        ({ stdout, stderr, code, error }) => {
+            if (error) return { processes: new Map(), error }
+            let failure = null
+            if (code !== 0) {
+                const detail = stderr.trim().split(/\r?\n/)[0]
+                failure = detail || `ps exited ${code}`
+            }
+            return { processes: parseProcesses(stdout), error: failure }
+        }
+    )
+}
+
+/** The command line's beginning: the part a person needs to recognise the process, one line. */
+function commandPrefix(command) {
+    const line = String(command).replace(/\s+/g, ' ').trim()
+    return line.length > COMMAND_PREFIX_CHARS
+        ? `${line.slice(0, COMMAND_PREFIX_CHARS)}...`
+        : line
+}
+
+/**
+ * What the busy reason says about the processes a reader has to ask about. One line: the reason
+ * is already printed on the `[SKIP]` line, and a reader of a plan log sees one process per card
+ * with its gpu uuid, pid, process name, memory, user, start time and the beginning of its command.
+ */
+export function formatOccupants(cards, apps, processes, psError = '') {
+    const byUuid = new Map(cards.map((card) => [card.uuid, card]))
+    const parts = apps.map((app) => {
+        const card = byUuid.get(app.gpuUuid)
+        const process = processes.get(app.pid)
+        const who = process
+            ? `user ${process.user}; started ${process.started}; command ${commandPrefix(process.command)}`
+            : 'user/start/command unknown (ps gave no line for this pid)'
+        return (
+            `card ${card ? card.ordinal : '?'} gpu_uuid ${app.gpuUuid}: pid ${app.pid} ` +
+            `process_name ${app.processName || '<none>'} used_memory ${app.usedMemory} MiB; ${who}`
+        )
+    })
+    let text =
+        parts.length === 0
+            ? 'Occupying processes: nvidia-smi reports no compute process on these cards'
+            : `Occupying processes: ${parts.join('; ')}`
+    if (psError) text += `; ps: ${psError}`
+    return text
+}
+
+/** The occupying processes of a busy host, ready to append to the skip reason. */
+export async function describeOccupants(cards, { spawnImpl = spawn, env = process.env } = {}) {
+    const { apps, error: appsError } = await probeComputeApps({ spawnImpl, env })
+    if (appsError) return `Occupying processes could not be listed (${appsError})`
+    if (apps.length === 0) {
+        return 'Occupying processes: nvidia-smi reports no compute process on these cards'
+    }
+    const { processes, error: psError } = await probeProcesses(
+        apps.map((app) => app.pid),
+        { spawnImpl, env }
+    )
+    return formatOccupants(cards, apps, processes, psError)
+}
+
 /** The reason a run gives for skipping: the cards, their numbers, and the bar they missed. */
-export function noIdleCardReason(cards, limitMiB) {
+export function noIdleCardReason(cards, limitMiB, occupants = '') {
     const listed = cards
         .map((card) => `card ${card.ordinal} ${card.usedMiB}/${card.totalMiB} MiB`)
         .join(', ')
@@ -152,18 +306,20 @@ export function noIdleCardReason(cards, limitMiB) {
         cards.length === 1
             ? 'the only card on this host is held by another process'
             : `all ${cards.length} cards on this host are held by another process`
-    return (
+    const base =
         `no idle CUDA device: ${count} ` +
         `(memory.used >= ${limitMiB} MiB each): ${listed}. The test needs a card of its own, so it is ` +
         `skipped rather than run on a card it would have to share`
-    )
+    return occupants ? `${base}. ${occupants}` : base
 }
 
 /**
  * The card a test should be given:
  *
  *   `{ kind: 'device', ... }` -- the lowest-numbered idle card;
- *   `{ kind: 'busy', reason }` -- the host has cards and none is idle; the test must skip;
+ *   `{ kind: 'busy', reason }` -- the host has cards and none is idle; the test must skip, and the
+ *   reason names the compute processes holding them (read-only: this asks `nvidia-smi` and `ps`,
+ *   it never signals a process);
  *   `{ kind: 'absent', reason }` -- the host answered nothing (no `nvidia-smi`, or no card); the
  *   test runs as it would have, because nothing is occupied and no card is being taken from
  *   anyone.
@@ -172,13 +328,28 @@ export async function chooseFreeDevice(options = {}) {
     const {
         env = process.env,
         limitMiB = freeMemoryLimitMib(env),
-        probe = probeCards
+        probe = probeCards,
+        spawnImpl = spawn
     } = options
-    const { cards, error } = await probe({ env })
+    const { cards, error } = await probe({ env, spawnImpl })
     if (error) return { kind: 'absent', reason: `${NVIDIA_SMI} could not be asked: ${error}` }
     if (cards.length === 0) return { kind: 'absent', reason: `${NVIDIA_SMI} lists no card` }
     const idle = cards.filter((card) => card.usedMiB < limitMiB)
-    if (idle.length === 0) return { kind: 'busy', reason: noIdleCardReason(cards, limitMiB), cards }
+    if (idle.length === 0) {
+        let occupants = ''
+        try {
+            occupants = await describeOccupants(cards, { env, spawnImpl })
+        } catch (failure) {
+            // A host can be busy and its holders unreadable; that is not a reason to stop being
+            // busy, and the skip still names the cards.
+            occupants = `Occupying processes could not be listed (${failure && failure.message ? failure.message : failure})`
+        }
+        return {
+            kind: 'busy',
+            reason: noIdleCardReason(cards, limitMiB, occupants),
+            cards
+        }
+    }
     const card = idle[0]
     return { ...card, kind: 'device', cards }
 }
