@@ -171,6 +171,12 @@ class RuntimeGraphDraftSession {
     /// (`GCGraph::madeByPass`), so it stays the pass's own edit here; an inherited graph brings
     /// none.
     void adoptProgram(const Function &function) const;
+    /// Takes in the graphs `collectReachableGraphs` reaches from `graph` and `table` (the graph and
+    /// the table a value names, `program` being the program that owns the graph): the same walk
+    /// `adoptProgram(const Function &)` runs, for a caller that holds the graph and its table and
+    /// makes no function value to carry them. A carrier value would be a heap value outside the
+    /// pools after the adoption, which the graph-space root rule reads as a holder of the program.
+    void adoptProgram(const Program &program, GCGraph *graph, const EnvTable *table) const;
     void adoptGraph(GCGraph *graph) const;
     /// A graph this transaction **made**, not one of the program's edited: the function value
     /// `outline` hands out names one, and so does anything that builds a graph in a draft instead

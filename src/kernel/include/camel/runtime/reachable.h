@@ -41,6 +41,13 @@ const EnvTable *closureRootTable(const Function &function);
 /// owns a graph for the graph's names; a graph no table names resolves in the table it was reached
 /// with. This is the whole-program closure of a function value, with no Program lookup.
 std::vector<GCGraph *> collectReachableGraphs(const Function &function);
+/// The same walk of `collectReachableGraphs(const Function &)`, for a caller that holds the graph
+/// and the table a value's names resolve in and no function value of its own: `root` is the graph
+/// the value is of, `table` the table it carries (null for a value that carries none), and
+/// `program` the program that owns the graph (its lineage, and the table a graph's names fall
+/// back to). A caller that names an adoption of a program reads it by this walk.
+std::vector<GCGraph *>
+collectReachableGraphs(const Program &program, GCGraph *root, const EnvTable *table);
 /// The graphs a reader of the function value meets: the graph it holds, its references, its rule
 /// graphs and the by-name callees, each name resolved in the table that owns the graph or in the
 /// table the graph was reached with. Unlike `collectReachableGraphs(const Function &)` the walk

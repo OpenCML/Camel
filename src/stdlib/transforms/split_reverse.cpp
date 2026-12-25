@@ -141,12 +141,10 @@ Ref stagePullback(
         return rt::kInvalidNodeRef;
     }
     {
-        // The transpose is a graph the transform made for this call: the value its graph and the
-        // table of the function it was made for reach is the whole program taken in, so the
+        // The transpose is a graph the transform made for this call: its graph and the table the
+        // function it was made for resolves its names in reach the whole program taken in, so the
         // drafts can name the graphs the transpose calls.
         camel::core::mm::NoCollectionScope noCollection;
-        static const camel::core::type::TupleType *noClosure =
-            camel::core::type::TupleType::create();
         const camel::runtime::EnvTable *table = source->tableForGraph(linear);
         if (table == nullptr) {
             table = camel::runtime::tableReachedByGraph(*source, linear);
@@ -157,13 +155,7 @@ Ref stagePullback(
         if (table == nullptr) {
             table = camel::runtime::tableReachedByGraph(*transposed.program, transposed.graph);
         }
-        ::Function *base = ::Function::create(
-            transposed.program.get(),
-            transposed.graph,
-            noClosure,
-            camel::core::mm::autoSpace(),
-            table);
-        session.adoptProgram(*base);
+        session.adoptProgram(*transposed.program, transposed.graph, table);
     }
     auto &reverse          = session.edit(transposed.graph).edit();
     const auto transposeOp = transposeOperator();
@@ -253,11 +245,9 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
         const auto linear = cloneForwardAsLinear(*linearGroup, *built.forward, selfCalls);
         linearGroup->encode();
         {
-            // The linear half is a graph the pass made for this call: the value its graph and the
-            // table of the forward half reach is the whole program taken in.
+            // The linear half is a graph the pass made for this call: its graph and the table the
+            // forward half's names resolve in reach the whole program taken in.
             camel::core::mm::NoCollectionScope noCollection;
-            static const camel::core::type::TupleType *noClosure =
-                camel::core::type::TupleType::create();
             const camel::runtime::EnvTable *table = built.program->tableForGraph(built.forward);
             if (table == nullptr) {
                 table = camel::runtime::tableReachedByGraph(*built.program, built.forward);
@@ -270,13 +260,7 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
                     *linearGroup->program(),
                     linearGroup->encoded(linear));
             }
-            ::Function *base = ::Function::create(
-                linearGroup->program(),
-                linearGroup->encoded(linear),
-                noClosure,
-                camel::core::mm::autoSpace(),
-                table);
-            session.adoptProgram(*base);
+            session.adoptProgram(*linearGroup->program(), linearGroup->encoded(linear), table);
         }
         for (const Ref call : selfCalls) {
             draft.setCalleeGraph(call, linear);

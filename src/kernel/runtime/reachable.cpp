@@ -161,8 +161,13 @@ struct FunctionGraphWalk {
     std::unordered_map<const GCGraph *, const EnvTable *> home;
 };
 
-FunctionGraphWalk walkFunctionGraphs(const Function &function, GCGraph *root, bool wholeTable) {
-    const EnvTable *rootTable = closureRootTable(function);
+FunctionGraphWalk walkFunctionGraphs(
+    const Program *program, GCGraph *root, const EnvTable *envTable, bool wholeTable) {
+    // The table the walk reads the value's names in: the one the value carries, else the table its
+    // graph's names reach (what `closureRootTable` answers for a function value).
+    const EnvTable *rootTable =
+        envTable != nullptr ? envTable
+                            : (program != nullptr ? tableReachedByGraph(*program, root) : nullptr);
 
     // Every table the value reaches: its own module's table and the tables that one imports. A
     // table keeps the graphs its entries name, so those graphs are part of the value's closure
@@ -212,7 +217,7 @@ FunctionGraphWalk walkFunctionGraphs(const Function &function, GCGraph *root, bo
         const auto homeIt    = tableOf.find(graph);
         const EnvTable *home = homeIt != tableOf.end() ? homeIt->second : reachedWith;
         if (home == nullptr) {
-            const Program *owner = function.program();
+            const Program *owner = program;
             if (owner != nullptr) {
                 home = tableReachedByGraph(*owner, graph);
             }
@@ -244,7 +249,7 @@ FunctionGraphWalk walkFunctionGraphs(const Function &function, GCGraph *root, bo
         // value's closure: a transform that reads the lift's lineage (the lift of a transpose)
         // must reach the graph the lineage names from the value's own tables.
         for (const GraphId lineage : graph->lineageRefs()) {
-            const Program *owner = function.program();
+            const Program *owner = program;
             GCGraph *next        = owner != nullptr ? owner->graph(lineage) : nullptr;
             if (next == nullptr) {
                 continue;
@@ -278,7 +283,17 @@ std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
     if (root == nullptr) {
         return {};
     }
-    return walkFunctionGraphs(function, root, true).graphs;
+    return walkFunctionGraphs(function.program(), root, function.envTable(), true).graphs;
+}
+
+std::vector<GCGraph *>
+collectReachableGraphs(const Program &program, GCGraph *root, const EnvTable *table) {
+    // What the function-value walk reads: the program (the lineage owner and the table a graph's
+    // names fall back to), the graph the value is of, and the table the value carries.
+    if (root == nullptr) {
+        return {};
+    }
+    return walkFunctionGraphs(&program, root, table, true).graphs;
 }
 
 std::vector<GCGraph *> collectUsedGraphs(const Function &function) {
@@ -286,7 +301,7 @@ std::vector<GCGraph *> collectUsedGraphs(const Function &function) {
     if (root == nullptr) {
         return {};
     }
-    return walkFunctionGraphs(function, root, false).graphs;
+    return walkFunctionGraphs(function.program(), root, function.envTable(), false).graphs;
 }
 
 std::vector<std::pair<GCGraph *, const EnvTable *>> reachableGraphTables(const Function &function) {
@@ -295,7 +310,8 @@ std::vector<std::pair<GCGraph *, const EnvTable *>> reachableGraphTables(const F
     if (root == nullptr) {
         return tables;
     }
-    const FunctionGraphWalk walk = walkFunctionGraphs(function, root, true);
+    const FunctionGraphWalk walk =
+        walkFunctionGraphs(function.program(), root, function.envTable(), true);
     tables.reserve(walk.graphs.size());
     for (GCGraph *graph : walk.graphs) {
         const auto home = walk.home.find(graph);
@@ -316,7 +332,8 @@ GCGraph *calleeOf(const Function &function, const GCGraph &graph, gc_node_ref_t 
     // The table is the one the graph's names resolve in: the whole closure says which table owns
     // the graph, or which table it was reached with. A graph the value does not reach is no graph
     // of the value, and no table of its answers for it.
-    const FunctionGraphWalk walk = walkFunctionGraphs(function, root, true);
+    const FunctionGraphWalk walk =
+        walkFunctionGraphs(function.program(), root, function.envTable(), true);
     const auto found             = walk.home.find(&graph);
     if (found == walk.home.end() || found->second == nullptr) {
         return nullptr;
