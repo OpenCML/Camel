@@ -1,0 +1,20 @@
+/**
+ * A reader of the first round: `head(rs)` where `head(s) = s[0]`. A first-element reader is a
+ * terminal reader (its answer is one round, not the rounds whole), but its cotangent belongs at
+ * the first round, and the reverse pass seeds each state from the run's last round alone, where
+ * that cotangent is not read. The loop is refused by name where it is written, and a gradient
+ * injected at each round is not implemented yet. `rs` is [x, 2x, 6x], so the true gradient of
+ * `head(rs)` is 1.0; a seed at the last round would read the last element's cotangent, which is
+ * zero here, and answer 0.0 without a diagnostic.
+ */
+import { grad } from autodiff
+
+func head(s: float[]) => float { return s[0] }
+
+with <x: float>
+func f() => float {
+    let rs = loop q = x for d in [1.0, 2.0, 3.0] do q * d
+    return head(rs)
+}
+
+func main() sync { println(grad(f)<1.0>()) }

@@ -1,0 +1,31 @@
+/**
+ * A loop's state is read two ways at once: the state the loop hands out (the `var` the body
+ * wrote, read after the loop) and the last round of the run (`rs->last`). The state's own place
+ * in the loop value's tangent and the run's last place are two outputs of the same value, so the
+ * state's seed is the sum of both: a seed that took either one alone would lose the other's
+ * gradient without a diagnostic.
+ *
+ * With k = 1, 2, 3: q = x * 1 * 2 * 3 = 6x. The loss reads the state twice, 6x + 6x = 12x, so the
+ * gradient is 12.0. The struct state is the same sum over the member a (its b is not read).
+ */
+import { grad } from autodiff
+
+with <x: float>
+func stateAndLast() => float {
+    var q = x
+    let rs = loop q = q for k in [1.0, 2.0, 3.0] do { q = q * k; q }
+    return rs->last + q
+}
+
+with <x: float>
+func structStateAndLast() => float {
+    var q = { a: x, b: 1.0 }
+    let rs = loop q = q for k in [1.0, 2.0, 3.0] do { q = { a: q.a * k, b: q.b }; q }
+    return (rs->last).a + q.a
+}
+
+func main() sync {
+    let gS = grad(stateAndLast)<1.0>()
+    let gT = grad(structStateAndLast)<1.0>()
+    'loop_grad_seed_state_and_last stateAndLast={} structStateAndLast={}'->format<gS, gT>->println
+}

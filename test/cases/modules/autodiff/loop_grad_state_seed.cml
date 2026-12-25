@@ -1,0 +1,75 @@
+/**
+ * The loop state a reverse round starts from is the state the last round left. A state's gradient
+ * has two sources in the loop value's cotangent: the state's own place there (a reader of that
+ * place, or of the value itself) and the run's last place (a reader that asked the last round).
+ * Each state's seed is the sum of both; a place no reader filled carries zero, so neither source
+ * stands for the other.
+ *
+ * The shapes and the numbers, with d = 1, 2, 3:
+ *   changesA      state `{a, b}`, the body changes a: a = x * 1 * 2 * 3 = 6x, 6.0
+ *   identity      the body hands the state back: the gradient is 1.0
+ *   withInt       a state `{a, n}` whose int member has no tangent: a still gets 6.0
+ *   tupleState    the same as two scalar states (a, b): the reference, 6.0
+ *   inPlaceArray  an array state grown in place for c = 1, 2, read at its last round's last
+ *                 element: x * 2, 2.0
+ *   comprehension `[v * w for v in [1.0, 2.0, 3.0]]` read by position: v sums to 6, 6.0
+ *   countAndLast  the round count read beside the last round: the count is constant, 6.0
+ */
+import { grad } from autodiff
+
+with <x: float>
+func changesA() => float {
+    let rounds = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do { a: q.a * d, b: q.b }
+    let q = rounds->last
+    return q.a
+}
+
+with <x: float>
+func identity() => float {
+    let rounds = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do q
+    let q = rounds->last
+    return q.a
+}
+
+with <x: float>
+func withInt() => float {
+    let rounds = loop q = { a: x, n: 1 } for d in [1.0, 2.0, 3.0] do { a: q.a * d, n: q.n + 1 }
+    let q = rounds->last
+    return q.a
+}
+
+with <x: float>
+func tupleState() => float {
+    let (a, b) = (loop a = x, b = 1.0 for d in [1.0, 2.0, 3.0] do (a * d, b))->last
+    return a
+}
+
+with <x: float>
+func inPlaceArray() => float {
+    let rs = loop xs: float[] = [x] for c in [1.0, 2.0] do { xs->append<x * c> }
+    return (rs->last)->last
+}
+
+with <w: float>
+func comprehension() => float {
+    let ys = [v * w for v in [1.0, 2.0, 3.0]]
+    return ys[0] + ys[1] + ys[2]
+}
+
+with <x: float>
+func countAndLast() => float {
+    let rs = loop q = x for d in [1.0, 2.0, 3.0] do q * d
+    let n = len(rs)
+    return rs->last + 0.0 * float(n)
+}
+
+func main() sync {
+    let gA = grad(changesA)<1.0>()
+    let gI = grad(identity)<1.0>()
+    let gN = grad(withInt)<1.0>()
+    let gT = grad(tupleState)<1.0>()
+    let gP = grad(inPlaceArray)<1.0>()
+    let gC = grad(comprehension)<1.0>()
+    let gL = grad(countAndLast)<1.0>()
+    'loop_grad_state_seed changesA={} identity={} withInt={} tupleState={} inPlaceArray={} comprehension={} countAndLast={}'->format<gA, gI, gN, gT, gP, gC, gL>->println
+}

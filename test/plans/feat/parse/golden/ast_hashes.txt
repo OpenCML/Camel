@@ -4217,6 +4217,13 @@ bc18af6dc58726f0 ok test/cases/modules/autodiff/loop_grad_product.cml
 cb7c77fde99765cd ok test/cases/modules/autodiff/loop_grad_refuse_capture.cml
 3b010b25180a7a66 ok test/cases/modules/autodiff/loop_grad_refuse_no_element_tangent.cml
 70564fdd6cea9de5 ok test/cases/modules/autodiff/loop_grad_refuse_slice_iterable.cml
+cd4428ff8e74ccc7 ok test/cases/modules/autodiff/loop_grad_run_first_refused.cml
+bdf4b63e9292bd0f ok test/cases/modules/autodiff/loop_grad_run_round_refused.cml
+0d9fbc072c2a63eb ok test/cases/modules/autodiff/loop_grad_run_whole_refused.cml
+300ac37ab2a3a439 ok test/cases/modules/autodiff/loop_grad_seed_state_and_last.cml
+4387520e33b787b1 ok test/cases/modules/autodiff/loop_grad_seed_two_states.cml
+59817ade452c9ac3 ok test/cases/modules/autodiff/loop_grad_seed_zero_rounds.cml
+09c50adb648d2487 ok test/cases/modules/autodiff/loop_grad_state_seed.cml
 d084e3c78c1fd00a ok test/cases/modules/autodiff/loop_grad_struct_state.cml
 0a3a0828dd02f32f ok test/cases/modules/autodiff/loop_grad_sum.cml
 6b3170214f30e1e3 ok test/cases/modules/autodiff/loop_grad_tensor_iterable.cml

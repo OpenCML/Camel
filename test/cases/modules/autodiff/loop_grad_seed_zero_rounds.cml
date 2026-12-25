@@ -1,0 +1,33 @@
+/**
+ * A loop that runs no round: its state's gradient is the state's own place in the loop value's
+ * tangent alone, and no last round is taken for a reader the loop does not have. The run of no
+ * rounds is an empty array; a `last_arr` of it would fault on a gradient nobody asked for.
+ *
+ * zeroState: the state alone, no reader of the run: q stays x, the loss reads it once, 1.0.
+ * zeroCount: the state and the round count: the count is 0 and reads no round, so the run's last
+ * round contributes nothing (there is none) and the state's place answers 1.0.
+ */
+import { grad } from autodiff
+
+let none: float[] = []
+
+with <x: float>
+func zeroState() => float {
+    var q = x
+    loop q = q for k in none do { q = q * k; q }
+    return q
+}
+
+with <x: float>
+func zeroCount() => float {
+    var q = x
+    let rs = loop q = q for k in none do { q = q * k; q }
+    let n = len(rs)
+    return q + 0.0 * float(n)
+}
+
+func main() sync {
+    let gS = grad(zeroState)<1.0>()
+    let gC = grad(zeroCount)<1.0>()
+    'loop_grad_seed_zero_rounds zeroState={} zeroCount={}'->format<gS, gC>->println
+}
