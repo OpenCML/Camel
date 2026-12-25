@@ -1405,7 +1405,8 @@ gc_node_ref_t expandRuleRightSide(
                     discardBranches();
                     return rt::kInvalidNodeRef;
                 }
-                copied[ref] = draft.materializeStaticValue(
+                // The constant is the right-side graph's: the copy takes a count of its own.
+                copied[ref] = draft.materializeBorrowedStaticValue(
                     *constant,
                     const_cast<camel::core::type::Type *>(body->view().typeOf(ref)),
                     0);

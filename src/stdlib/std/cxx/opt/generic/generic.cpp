@@ -1437,7 +1437,8 @@ bool foldStaticAccessOnDraft(
     // The struct the field was read from is not kept once no live node reads it, so the field name
     // is the only trace of where the value came from; the constant is named by it, the way a
     // `let` names the value it binds, for a reader (the ONNX exporter) that names weights by field.
-    const gc_node_ref_t folded = draft.materializeStaticValue(value, result);
+    // The field is the source value's; the folded constant's slot takes a count of its own.
+    const gc_node_ref_t folded = draft.materializeBorrowedStaticValue(value, result);
     if (read->kind == camel::runtime::MemberKind::StructKey && !read->key.empty()) {
         draft.setNodeName(folded, camel::core::internSymbol(read->key));
     }

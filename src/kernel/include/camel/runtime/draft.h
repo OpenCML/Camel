@@ -1610,12 +1610,22 @@ class GraphDraft : public camel::graph::Graph {
         noteEditedNode(id, true);
     }
     gc_slot_idx_t allocateRuntimeSlot(camel::core::type::Type *type);
-    size_t appendStaticSlot(slot_t value, camel::core::type::Type *type);
+    /// Adds a static slot for a value the caller made, whose count the slot takes; `borrowed` is
+    /// true for a value another holder keeps, which the slot retains a count for instead.
+    size_t appendStaticSlot(slot_t value, camel::core::type::Type *type, bool borrowed = false);
     /// Makes the constant node that holds `value` under `type`. The value must be what `type`
     /// takes: a word of another kind is refused here, at the caller (the reading names the
     /// caller's `site`), rather than stored under a type it would later be read through
-    /// (`camel/core/rtdata/slot_contract.h`).
+    /// (`camel/core/rtdata/slot_contract.h`). The caller hands over the count the value was made
+    /// with; a value another holder keeps is materialized through `materializeBorrowedStaticValue`.
     gc_node_ref_t materializeStaticValue(
+        slot_t value, camel::core::type::Type *type, uint8_t runtimeFlags = 0,
+        const std::source_location &site = std::source_location::current());
+    /// Makes the constant node that holds `value` under `type` for a value the draft does not hold
+    /// the count of: a constant read from another graph or draft (a rewrite copying a constant). A
+    /// draft that holds slot counts retains a count for the new slot, so the holder the value was
+    /// read from keeps its own and the graph pool this draft becomes can give the new count back.
+    gc_node_ref_t materializeBorrowedStaticValue(
         slot_t value, camel::core::type::Type *type, uint8_t runtimeFlags = 0,
         const std::source_location &site = std::source_location::current());
     void setStaticSlot(size_t index, slot_t value);

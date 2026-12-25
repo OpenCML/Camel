@@ -1220,7 +1220,9 @@ GCGraph *specializeGraphWithBindings(
             refinesTypes = true;
             continue;
         }
-        const gc_node_ref_t staticNodeId = draft->materializeStaticValue(
+        // The binding names a value the caller's static slot holds: the copy takes a count of
+        // its own.
+        const gc_node_ref_t staticNodeId = draft->materializeBorrowedStaticValue(
             binding.staticValue.value,
             binding.staticValue.type,
             binding.staticValue.runtimeFlags);
@@ -1270,7 +1272,8 @@ void bindFunctionCall(
             "Function closure size does not match its graph's closure layout.");
         if (!closureAlreadyBound) {
             for (size_t i = 0; i < nodes.size(); ++i) {
-                const gc_node_ref_t value = draft.materializeStaticValue(
+                // The function value keeps its closure's count; the copy's slot takes its own.
+                const gc_node_ref_t value = draft.materializeBorrowedStaticValue(
                     closure->get<slot_t>(i),
                     i < closureTypes.size() && closureTypes[i] ? closureTypes[i]
                                                                : tupleType->typeAt(i),

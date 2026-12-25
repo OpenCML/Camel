@@ -818,11 +818,12 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
          (option("--gc-stress") & value("alloc=...,safepoint=...", gcStressOpt)) %
              "collect under stress: alloc=N collects every N allocations, safepoint=N every N "
              "safepoints",
-         (option("--gc-check") & value("verify=...,config,mark,counts,foreign", gcCheckOpt)) %
+         (option("--gc-check") & value("verify=...,config,mark,counts,free,foreign", gcCheckOpt)) %
              "read the collector: verify=before|after|both checks the invariants around a "
              "collection, config prints the resolved configuration at start, mark compares the "
              "marks the root walk clears with the whole graph space, counts reports a reachable "
              "value whose count is zero and an unreachable value whose count is still positive, "
+             "free checks each release against its allocation record and free-list neighbours, "
              "foreign prints the counted blocks at exit",
          (option("--coll") & value("leaf=...,fanout=...,pad=...,validate=...", collOpt)) %
              "the widths of a Map or Set tree: leaf=N entries per leaf (0: unbounded, one sorted "
@@ -1422,6 +1423,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                     checks.printForeignResources = true;
                 } else if (word.key == "counts") {
                     checks.checkCounts = true;
+                } else if (word.key == "free") {
+                    checks.checkFree = true;
                 } else if (word.key == "verify") {
                     if (word.value == "before" || word.value == "pre") {
                         checks.verifyBefore = true;
@@ -1440,7 +1443,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                         "--gc-check",
                         word.key,
                         word.value,
-                        {"foreign", "config", "mark", "counts", "verify"});
+                        {"foreign", "config", "mark", "counts", "free", "verify"});
                     std::exit(1);
                 }
             }

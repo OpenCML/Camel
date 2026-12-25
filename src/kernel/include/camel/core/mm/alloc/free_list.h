@@ -12,11 +12,17 @@
 #include "camel/core/mm/debug_hook.h"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
 #include <deque>
+#endif
+#if defined(__linux__)
+#include <execinfo.h>
 #endif
 #include <format>
 #include <memory>
@@ -27,6 +33,10 @@
 #include <vector>
 
 namespace camel::core::mm {
+
+/// Whether the run asked for the per-release block check (`--gc-check free`). The switch is read
+/// before any space exists; the check itself is diagnostic and never on unless asked for.
+bool freeListDiagnosticsEnabled() noexcept;
 
 #ifndef NDEBUG
 /// How many bytes a value space writes its record short by, when a test asks for it: the record of
@@ -152,7 +162,8 @@ class FreeListAllocator : public IAllocator {
                 // The checked build's heap snapshot may run while the value is still being formed
                 // (an allocation boundary stop); it walks the record so it never reads a kind that
                 // is not written yet. For every completed value the derivation is still the answer.
-                if (!payloadIsValue_ || kRecordValueBlocks) {
+                const bool keepReleaseDiagnostics = freeListDiagnosticsEnabled();
+                if (!payloadIsValue_ || kRecordValueBlocks || keepReleaseDiagnostics) {
 #ifndef NDEBUG
                     // Short by the number a test asked for, so that the comparison at the release
                     // can be shown to fail instead of being taken on trust. A raw space's record is
@@ -163,6 +174,11 @@ class FreeListAllocator : public IAllocator {
                     const size_t recorded = allocSize;
 #endif
                     allocatedSizes_[payloadPtr] = recorded;
+                }
+                if (keepReleaseDiagnostics) {
+                    releaseDiagnostics_[payloadPtr] =
+                        ReleaseDiagnostic{allocSize, captureReleaseTrace()};
+                    recentReleases_.erase(payloadPtr);
                 }
                 EXEC_WHEN_DEBUG({
                     if (debugRegion_) {
@@ -201,6 +217,10 @@ class FreeListAllocator : public IAllocator {
             return;
 
         const size_t total_size = freeListBlockBytes(payloadSize);
+
+        if (UNLIKELY(freeListDiagnosticsEnabled())) {
+            checkReleaseDiagnostics(payload, total_size);
+        }
 
         // The stated size is what goes back into the free list, so a drifted statement links a
         // block of the wrong length and the next allocation can hand out bytes another value still
@@ -756,6 +776,353 @@ class FreeListAllocator : public IAllocator {
 #else
     static constexpr bool kRecordValueBlocks = false;
 #endif
+
+    // The diagnostic record for `--gc-check free`: what the block was allocated with, which call
+    // took it, and where it was last released. A switch only the diagnosis runs; the normal heap
+    // writes none of this.
+    struct ReleaseTrace {
+        std::array<void *, 12> frames{};
+        int depth = 0;
+    };
+    struct ReleaseDiagnostic {
+        size_t bytes = 0;
+        ReleaseTrace allocatedAt;
+    };
+    struct ReleaseHistory {
+        size_t allocatedBytes = 0;
+        ReleaseTrace allocatedAt;
+        ReleaseTrace releasedAt;
+    };
+    static constexpr size_t kRecentReleasesKeep = 65536;
+
+    // Filled only under `--gc-check free`; empty otherwise.
+    std::unordered_map<void *, ReleaseDiagnostic> releaseDiagnostics_;
+    std::unordered_map<void *, ReleaseHistory> recentReleases_;
+
+    static const char *releaseKindName(rtdata::ValueKind kind) noexcept {
+        switch (kind) {
+        case rtdata::ValueKind::Unknown:
+            return "Unknown";
+        case rtdata::ValueKind::String:
+            return "String";
+        case rtdata::ValueKind::Bytes:
+            return "Bytes";
+        case rtdata::ValueKind::ArrayData:
+            return "ArrayData";
+        case rtdata::ValueKind::ArraySlots:
+            return "ArraySlots";
+        case rtdata::ValueKind::SlotStore:
+            return "SlotStore";
+        case rtdata::ValueKind::Tuple:
+            return "Tuple";
+        case rtdata::ValueKind::Struct:
+            return "Struct";
+        case rtdata::ValueKind::Enum:
+            return "Enum";
+        case rtdata::ValueKind::Function:
+            return "Function";
+        case rtdata::ValueKind::Ref:
+            return "Ref";
+        case rtdata::ValueKind::Table:
+            return "Table";
+        case rtdata::ValueKind::Complex:
+            return "Complex";
+        case rtdata::ValueKind::Foreign:
+            return "Foreign";
+        case rtdata::ValueKind::Stream:
+            return "Stream";
+        case rtdata::ValueKind::Json:
+            return "Json";
+        case rtdata::ValueKind::OptimizerState:
+            return "OptimizerState";
+        case rtdata::ValueKind::Model:
+            return "Model";
+        case rtdata::ValueKind::Rule:
+            return "Rule";
+        case rtdata::ValueKind::Proof:
+            return "Proof";
+        case rtdata::ValueKind::GraphHandle:
+            return "GraphHandle";
+        case rtdata::ValueKind::StaticFunction:
+            return "StaticFunction";
+        case rtdata::ValueKind::StaticProgramFunction:
+            return "StaticProgramFunction";
+        }
+        return "other";
+    }
+
+    static ReleaseTrace captureReleaseTrace() noexcept {
+        ReleaseTrace trace;
+#if defined(__linux__)
+        const int frames = ::backtrace(trace.frames.data(), static_cast<int>(trace.frames.size()));
+        trace.depth      = frames > 0 ? frames : 0;
+#endif
+        return trace;
+    }
+
+    static void printReleaseTrace(const char *label, const ReleaseTrace &trace) noexcept {
+        std::fprintf(stderr, "C732 %s:\n", label);
+#if defined(__linux__)
+        if (trace.depth > 0) {
+            ::backtrace_symbols_fd(trace.frames.data(), trace.depth, 2);
+        }
+#endif
+        if (trace.depth == 0) {
+            std::fprintf(stderr, "  (no frames captured on this platform)\n");
+        }
+    }
+
+    void printOffendingFreeBlock(
+        const char *why, const void *block, size_t size, const void *next,
+        const void *previous = nullptr) const noexcept {
+        std::fprintf(
+            stderr,
+            "C732 free-list scan: %s; block=%p size=%zu next=%p previous=%p head=%p "
+            "space=[%p,%p)\n",
+            why,
+            block,
+            size,
+            next,
+            previous,
+            static_cast<const void *>(freeList_),
+            static_cast<const void *>(start_),
+            static_cast<const void *>(end_));
+        if (previous != nullptr) {
+            const auto prevHistory = recentReleases_.find(const_cast<void *>(previous));
+            if (prevHistory == recentReleases_.end()) {
+                std::fprintf(
+                    stderr,
+                    "C732 previous free-list block: no recent allocation/release record\n");
+            } else {
+                printReleaseTrace(
+                    "previous free-list block allocation site (frames)",
+                    prevHistory->second.allocatedAt);
+                printReleaseTrace(
+                    "previous free-list block last release site (frames)",
+                    prevHistory->second.releasedAt);
+            }
+        } else {
+            std::fprintf(stderr, "C732 offending block is the free-list head\n");
+        }
+        const auto history = recentReleases_.find(const_cast<void *>(block));
+        if (history == recentReleases_.end()) {
+            std::fprintf(
+                stderr,
+                "C732 offending free-list block: no recent allocation/release record\n");
+            return;
+        }
+        printReleaseTrace(
+            "offending free-list block allocation site (frames)",
+            history->second.allocatedAt);
+        printReleaseTrace(
+            "offending free-list block last release site (frames)",
+            history->second.releasedAt);
+    }
+
+    [[noreturn]] void failReleaseCheck(
+        const char *why, void *payload, int kind, size_t recorded, size_t derived,
+        const ReleaseDiagnostic *live, const ReleaseTrace *allocatedAt,
+        const ReleaseTrace *lastReleasedAt) const noexcept {
+        std::fprintf(
+            stderr,
+            "\nC732 free check: %s; kind=%s (%d); payload=%p; recorded=%zu; derived=%zu\n",
+            why,
+            payloadIsValue_ ? releaseKindName(static_cast<rtdata::ValueKind>(kind)) : "raw",
+            kind,
+            payload,
+            recorded,
+            derived);
+        if (allocatedAt != nullptr) {
+            printReleaseTrace("allocation site of this block (frames)", *allocatedAt);
+        } else if (live != nullptr) {
+            printReleaseTrace("allocation site of this block (frames)", live->allocatedAt);
+        } else {
+            std::fprintf(
+                stderr,
+                "C732 allocation site of this block: not recorded (no live allocation or recent "
+                "release)\n");
+        }
+        if (lastReleasedAt != nullptr) {
+            printReleaseTrace("last recorded release of this block (frames)", *lastReleasedAt);
+        } else {
+            std::fprintf(
+                stderr,
+                "C732 last recorded release of this block: none in the recent release record\n");
+        }
+        std::abort();
+    }
+
+    // Run before a block is linked back under `--gc-check free`. A failure stops here, before the
+    // insert that would read a corrupted free-list link; the block's kind and both call sites are
+    // printed because either the count released it twice, its length drifted, or a raw pointer
+    // wrote over the free list.
+    void checkReleaseDiagnostics(void *payload, size_t total_size) noexcept {
+        std::byte *blockData = static_cast<std::byte *>(payload);
+        const int kind =
+            payloadIsValue_ ? static_cast<int>(static_cast<rtdata::Object *>(payload)->kind()) : -1;
+        const auto live    = releaseDiagnostics_.find(payload);
+        const auto history = recentReleases_.find(payload);
+        const ReleaseTrace *lastReleasedAt =
+            history == recentReleases_.end() ? nullptr : &history->second.releasedAt;
+        const ReleaseTrace *allocatedAt =
+            history == recentReleases_.end() ? nullptr : &history->second.allocatedAt;
+        if (live == releaseDiagnostics_.end()) {
+            failReleaseCheck(
+                history != recentReleases_.end() ? "the same block was released twice"
+                                                 : "release of a pointer with no live allocation",
+                payload,
+                kind,
+                history == recentReleases_.end() ? 0 : history->second.allocatedBytes,
+                total_size,
+                nullptr,
+                allocatedAt,
+                lastReleasedAt);
+        }
+        if (live->second.bytes != total_size) {
+            failReleaseCheck(
+                "the released length is not the length the block was allocated with",
+                payload,
+                kind,
+                live->second.bytes,
+                total_size,
+                &live->second,
+                nullptr,
+                nullptr);
+        }
+
+        // Walk the free list with its own links checked before following them, and look at the
+        // headers of any free block that touches this one.
+        FreeBlock *fb         = freeList_;
+        FreeBlock *previous   = nullptr;
+        size_t steps          = 0;
+        const size_t maxSteps = capacity_ / sizeof(FreeBlock);
+        while (fb != nullptr) {
+            std::byte *fbStart = reinterpret_cast<std::byte *>(fb);
+            if (fbStart < start_ || fbStart >= end_ ||
+                reinterpret_cast<std::uintptr_t>(fbStart) % alignof(FreeBlock) != 0) {
+                printOffendingFreeBlock(
+                    "free-list block starts outside the space or is not aligned",
+                    fbStart,
+                    0,
+                    nullptr,
+                    previous);
+                failReleaseCheck(
+                    "a free-list block header does not describe a block in this space",
+                    payload,
+                    kind,
+                    live->second.bytes,
+                    total_size,
+                    &live->second,
+                    nullptr,
+                    nullptr);
+            }
+            if (fbStart == blockData) {
+                printOffendingFreeBlock(
+                    "block is the start of a free-list block",
+                    fbStart,
+                    fb->size,
+                    fb->next,
+                    previous);
+                failReleaseCheck(
+                    "the block is already in the free list",
+                    payload,
+                    kind,
+                    live->second.bytes,
+                    total_size,
+                    &live->second,
+                    allocatedAt,
+                    lastReleasedAt);
+            }
+            const size_t fbSize = fb->size;
+            if (fbSize < sizeof(FreeBlock) || fbSize % alignof(slot_t) != 0 ||
+                fbStart + fbSize > end_) {
+                printOffendingFreeBlock(
+                    "free-list block size is not a block in the space",
+                    fbStart,
+                    fbSize,
+                    fb->next,
+                    previous);
+                failReleaseCheck(
+                    "a free-list block header does not describe a block in this space",
+                    payload,
+                    kind,
+                    live->second.bytes,
+                    total_size,
+                    &live->second,
+                    nullptr,
+                    nullptr);
+            }
+            std::byte *fbEnd = fbStart + fbSize;
+            if (blockData < fbEnd && blockData + total_size > fbStart) {
+                printOffendingFreeBlock(
+                    "block overlaps an existing free block",
+                    fbStart,
+                    fbSize,
+                    fb->next,
+                    previous);
+                failReleaseCheck(
+                    "the block is already in the free list",
+                    payload,
+                    kind,
+                    live->second.bytes,
+                    total_size,
+                    &live->second,
+                    allocatedAt,
+                    lastReleasedAt);
+            }
+            if (fbEnd == blockData || fbStart == blockData + total_size) {
+                // A free neighbour: its header is the one just checked; walk its next link as well
+                // so a stale link is named before the insert follows it.
+                FreeBlock *next = fb->next;
+                if (next != nullptr) {
+                    std::byte *nextStart = reinterpret_cast<std::byte *>(next);
+                    if (nextStart < start_ || nextStart >= end_) {
+                        printOffendingFreeBlock(
+                            "neighbour's next link leaves the space",
+                            fbStart,
+                            fbSize,
+                            next,
+                            previous);
+                        failReleaseCheck(
+                            "the free-list link after a neighbour leaves this space",
+                            payload,
+                            kind,
+                            live->second.bytes,
+                            total_size,
+                            &live->second,
+                            allocatedAt,
+                            lastReleasedAt);
+                    }
+                }
+            }
+            if (++steps > maxSteps) {
+                printOffendingFreeBlock(
+                    "free-list walk exceeded the number of blocks",
+                    fbStart,
+                    fbSize,
+                    fb->next,
+                    previous);
+                failReleaseCheck(
+                    "the free list loops",
+                    payload,
+                    kind,
+                    live->second.bytes,
+                    total_size,
+                    &live->second,
+                    allocatedAt,
+                    lastReleasedAt);
+            }
+            previous = fb;
+            fb       = fb->next;
+        }
+
+        recentReleases_[payload] =
+            ReleaseHistory{live->second.bytes, live->second.allocatedAt, captureReleaseTrace()};
+        releaseDiagnostics_.erase(live);
+        if (recentReleases_.size() > kRecentReleasesKeep) {
+            recentReleases_.clear();
+        }
+    }
 
     // The steps that put an allocated block back into the free list, shared by the release entries
     // above: the alignment and range checks, the double-free check, and the insert with its

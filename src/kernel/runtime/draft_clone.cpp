@@ -410,16 +410,12 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
                     staticTypes != nullptr && staticIndex < staticSlots.size() &&
                         staticIndex < staticTypes->size(),
                     "Runtime draft clone encountered an out-of-range static slot index.");
-                // The graph's value stays the graph's: the new draft's slot holds a count of
-                // its own for it (`GraphDraft::holdsStaticSlotCounts`).
-                if (owner.holdsStaticSlotCounts()) {
-                    retainStaticSlotValue(
-                        staticSlots[staticIndex],
-                        staticTypes->typeAt(staticIndex));
-                }
+                // The graph's value stays the graph's: the new draft's slot borrows it and takes
+                // a count of its own (`GraphDraft::holdsStaticSlotCounts`).
                 const size_t ownerStaticIndex = owner.appendStaticSlot(
                     staticSlots[staticIndex],
-                    staticTypes->typeAt(staticIndex));
+                    staticTypes->typeAt(staticIndex),
+                    true);
                 ASSERT(
                     ownerStaticIndex <=
                         static_cast<size_t>(std::numeric_limits<gc_slot_idx_t>::max()),
@@ -646,13 +642,12 @@ DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
                 ASSERT(
                     staticIndex < staticSlots.size() && staticIndex < staticTypes.size(),
                     "Draft graph clone encountered an out-of-range static slot index.");
-                // The source draft keeps its count: the new draft's slot holds a count of its
-                // own (`GraphDraft::holdsStaticSlotCounts`).
-                if (owner.holdsStaticSlotCounts()) {
-                    retainStaticSlotValue(staticSlots[staticIndex], staticTypes[staticIndex]);
-                }
-                const size_t ownerStaticIndex =
-                    owner.appendStaticSlot(staticSlots[staticIndex], staticTypes[staticIndex]);
+                // The source draft keeps its count: the new draft's slot borrows the value and
+                // takes a count of its own (`GraphDraft::holdsStaticSlotCounts`).
+                const size_t ownerStaticIndex = owner.appendStaticSlot(
+                    staticSlots[staticIndex],
+                    staticTypes[staticIndex],
+                    true);
                 ASSERT(
                     ownerStaticIndex <=
                         static_cast<size_t>(std::numeric_limits<gc_slot_idx_t>::max()),
@@ -781,12 +776,10 @@ gc_node_ref_t GraphDraft::ensureDraftNode(gc_node_ref_t sourceRef) {
                     staticIndex < staticTypes->size(),
                 "ensureDraftNode: node " + std::to_string(sourceRef) + " of '" + graphName +
                     "' stands in a static slot that is not there.");
-            // The source keeps its count: the slot this draft adds holds one of its own.
-            if (holdsStaticSlotCounts()) {
-                retainStaticSlotValue(staticSlots[staticIndex], staticTypes->typeAt(staticIndex));
-            }
+            // The source keeps its count: the slot this draft adds borrows the value and takes
+            // a count of its own.
             const size_t ownerStaticIndex =
-                appendStaticSlot(staticSlots[staticIndex], staticTypes->typeAt(staticIndex));
+                appendStaticSlot(staticSlots[staticIndex], staticTypes->typeAt(staticIndex), true);
             dataIndex = static_cast<gc_slot_idx_t>(-static_cast<int32_t>(ownerStaticIndex));
         }
         DraftNodeInit init{

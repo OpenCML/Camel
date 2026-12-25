@@ -3762,7 +3762,9 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
                 if (i < filled.size() && filled[i] != kInvalidNodeRef) {
                     captures[i] = filled[i];
                 } else if (held != nullptr && i < held->size()) {
-                    captures[i] = draft().materializeStaticValue(
+                    // The function value keeps its closure's count; the pullback's slot takes
+                    // its own.
+                    captures[i] = draft().materializeBorrowedStaticValue(
                         held->get<slot_t>(i),
                         graph->node(graph->closureNodes()[i])->dataType());
                 } else {
@@ -4238,8 +4240,9 @@ gc_node_ref_t Backward::ref(gc_node_ref_t primal) {
     }
     gc_node_ref_t node = kInvalidNodeRef;
     if (auto value = staticValue(forwardTransaction_, primal)) {
-        // Constants are copied rather than captured.
-        node = target().materializeStaticValue(*value, typeOf(forwardTransaction_, primal));
+        // Constants are copied rather than captured. The forward graph keeps its count; the
+        // pullback's slot takes its own.
+        node = target().materializeBorrowedStaticValue(*value, typeOf(forwardTransaction_, primal));
     } else if (residualPorts_) {
         // The tape mode: the residual is a parameter of the pullback, in the order it is first
         // read, so a loop can hand each round's collected value to the same graph. A function

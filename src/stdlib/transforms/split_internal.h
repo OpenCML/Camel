@@ -730,7 +730,9 @@ struct Half {
     /// reads one writes the value the source holds rather than taking it from the tuple (vmap's
     /// `liftConstant` does the same for its constants). This is the one writer: the reachability
     /// walk and the DATA case both write a constant through it, so the two cannot disagree about
-    /// how a constant becomes a node of a half.
+    /// how a constant becomes a node of a half. The value is the source graph's, not this half's:
+    /// `materializeBorrowedStaticValue` takes a count of its own for the new slot, so each graph
+    /// holding the constant releases a count it owns.
     gc_node_ref_t writeConstant(gc_node_ref_t ref) {
         if (ref >= source->nodeCount()) {
             return rt::kInvalidNodeRef;
@@ -744,7 +746,9 @@ struct Half {
         if (node->dataIndex >= 0 || index < 0 || static_cast<size_t>(index) >= slots.size()) {
             return rt::kInvalidNodeRef;
         }
-        return draft.materializeStaticValue(slots[static_cast<size_t>(index)], node->dataType());
+        return draft.materializeBorrowedStaticValue(
+            slots[static_cast<size_t>(index)],
+            node->dataType());
     }
 
     /// Places a call's arguments on its copy: the ordinary ones as the call's norm inputs and the

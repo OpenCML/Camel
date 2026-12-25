@@ -2709,10 +2709,12 @@ bool buildForwardBranch(
             for (size_t j = 0; j < arm.memberValue.size(); ++j) {
                 const gc_node_ref_t member = arm.memberValue[j];
                 if (member == rt::kInvalidNodeRef) {
-                    // A constant the literal leaves to its template: written again here, and given
-                    // to the arm by a copy, as every constant an arm yields is.
-                    const gc_node_ref_t constant =
-                        draft.materializeStaticValue(arm.memberSlot[j], plan.memberTypes[j], 0);
+                    // A constant the literal leaves to its template: the template's value is the
+                    // source graph's, so the arm's copy takes a count of its own.
+                    const gc_node_ref_t constant = draft.materializeBorrowedStaticValue(
+                        arm.memberSlot[j],
+                        plan.memberTypes[j],
+                        0);
                     const gc_node_ref_t again = draft.addOperNode(
                         plan.memberTypes[j],
                         nullptr,
@@ -5171,9 +5173,10 @@ SplitGraph buildSplitGraph(
                 function->node(residual.node)->kind == rt::GCNodeKind::Data) {
                 // A constant of the lifted graph that only the backward half reads (the position a
                 // read was written with, say): nothing in the forward half computes it, and it
-                // crosses as the value it is, written here where the closure is built.
+                // crosses as the value it is, written here where the closure is built. It is the
+                // lifted graph's value; the closure's slot takes a count of its own.
                 if (const auto constant = function->view().constantOf(residual.node)) {
-                    value = draft.materializeStaticValue(
+                    value = draft.materializeBorrowedStaticValue(
                         *constant,
                         const_cast<camel::core::type::Type *>(
                             function->view().typeOf(residual.node)),
