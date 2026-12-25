@@ -574,12 +574,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_nested_grad"
-desc = "`grad(grad(f))` under the library is refused by name by the outer cut. `grad` is built from `split_transpose`, so the inner gradient's body answers its value beside a pullback (a function of the cotangent), not beside the linear half `split` hands on. The outer lift therefore reads the pullback's lift, `(float, float) => ((float,), (float,))`, where the value half of the cut hands on the lift of a linear half, `(float, float) => (float, float) pure`; the two are not one type, and the cut refuses at that read (`a tangent of a call`). The second derivative of a library gradient is not built by this cut."
+desc = "`grad(grad(f))` under the library is refused, by the transpose walk: `grad` is built from `split_transpose`, so the inner gradient's body answers its value beside a pullback (a function of the cotangent), not beside the linear half `split` hands on. The outer transpose reaches that pullback as a function value it cannot transpose -- a shape with no transpose of its own -- and names the cause `component` (`the shape this program used has no transpose (the transform named it `component`)`). The entry asserts the cause as a value (`transpose cause=component`, `expect_refusal`, docs/test-plans.md) and the two words of the sentence, not the whole message: the sentence is the walk's (`refusal_text.cpp`), and a wording change is not a change of the walk. The second derivative of a library gradient is not built yet; the `nested` and `compositions` entries that fail on the same refusal are the same wall."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_nested_grad.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["split does not build this function", "the value half hands the call's linear half on lifted, and this read is not that lifted type"]
+expect_stderr_contains = ["transpose has no transpose for this function", "the transform named it `component`"]
+expect_refusal = ["transpose cause=component"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

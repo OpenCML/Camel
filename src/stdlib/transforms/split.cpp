@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/graph/graph_view.h"
+
 #include "camel/runtime/node_operator_view.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
@@ -559,6 +560,71 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
     return tangents;
 }
 
+/// The type of the function value a call names: a call through a value (including the reduced
+/// closure-call shape), or a call to a named graph. Null when the call names no type the cut can
+/// read.
+const camel::core::type::FunctionType *
+calleeTypeOfCall(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t value) {
+    const rt::GCNode *const callNode = graph.node(value);
+    if (callNode == nullptr) {
+        return nullptr;
+    }
+    if (callNode->kind == rt::GCNodeKind::Call) {
+        if (const camel::core::type::FunctionType *valueType =
+                callValueSignatureOf(graph.view(), value);
+            valueType != nullptr) {
+            return valueType;
+        }
+        if (closureCallShapeOf(graph.view(), value).has_value()) {
+            if (const rt::GCGraph *const closure = calleeGraphOf(graph, program, value);
+                closure != nullptr) {
+                return closure->funcType();
+            }
+        }
+        return nullptr;
+    }
+    if (callNode->kind == rt::GCNodeKind::Func) {
+        if (const rt::GCGraph *const callee = calleeGraphOf(graph, program, value);
+            callee != nullptr) {
+            return callee->funcType();
+        }
+    }
+    return nullptr;
+}
+
+/// Whether a call to `calleeType` answers in the **pair** form `(R, Tangent<R>)`, rather than
+/// the component-wise form a result that holds a function lifts to. The callee's own type is
+/// already lifted (it is the `Lift<F>` a call through a value has, or the lifted graph a call
+/// names), so its exit is `Lift<R>`; `liftedShapeOf` must be asked of `F`'s un-lifted exit `R`,
+/// which the `Jvp<F>` application names. A callee that is not a lifted application answers a
+/// hand-written pair, and that is the pair form.
+bool callAnswerIsPairForm(const camel::core::type::FunctionType *calleeType) {
+    if (calleeType == nullptr || !calleeType->isInstanceOfTypeFunction("Jvp")) {
+        return true;
+    }
+    const auto layout = liftedCallLayoutOf(calleeType, calleeType->normTypesCount());
+    if (!layout.has_value() || layout->valuesFunction == nullptr ||
+        !layout->valuesFunction->hasExitType()) {
+        return true;
+    }
+    return liftedShapeOf(const_cast<Type *>(layout->valuesFunction->exitType())).pair;
+}
+
+bool callAnswerLiftsByComponent(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
+    const camel::core::type::FunctionType *const calleeType = calleeTypeOfCall(graph, program, ref);
+    if (calleeType == nullptr || !calleeType->isInstanceOfTypeFunction("Jvp")) {
+        return false;
+    }
+    const auto layout = liftedCallLayoutOf(calleeType, calleeType->normTypesCount());
+    if (!layout.has_value() || layout->valuesFunction == nullptr ||
+        !layout->valuesFunction->hasExitType()) {
+        return false;
+    }
+    const LiftedShape shape = liftedShapeOf(const_cast<Type *>(layout->valuesFunction->exitType()));
+    return shape.type != nullptr && !shape.pair;
+}
+
 /// The call whose pair's **tangent** component `ref` reads, when `ref` is that read: an access node
 /// of the tuple kind taking component 1 of a call to a function that answers a pair. Component 0 is
 /// not one of these -- the value the call computes is a value like any other, and the forward half
@@ -576,6 +642,22 @@ pairTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_
     // constant and not a value.
     const gc_node_ref_t value = read->value;
     if (!answersAPairAt(graph, program, value)) {
+        return rt::kInvalidNodeRef;
+    }
+    // A call whose answer is `Lift<R>` in the **component-wise** form (a result holding a
+    // function) reads place 1 as that lifted function member, not as a tangent of the call: the
+    // pair form `(R, Tangent<R>)` is the only one whose second place is the tangent. The call's
+    // own answer type is already `Lift<R>`, so the form is read from the callee's `Jvp<F>` label
+    // and `F`'s exit, not by lifting the call's answer a second time. In the value half the copy
+    // of such a call answers the lifted members themselves (`splitHalvesWith` reads the exit's
+    // members through `liftedMemberOf`), so this is an ordinary member read in both halves.
+    const rt::GCNode *const callNode = graph.node(value);
+    if (callNode == nullptr) {
+        return rt::kInvalidNodeRef;
+    }
+    const camel::core::type::FunctionType *const calleeType =
+        calleeTypeOfCall(graph, program, value);
+    if (calleeType != nullptr && !callAnswerIsPairForm(calleeType)) {
         return rt::kInvalidNodeRef;
     }
     return value;
@@ -676,6 +758,101 @@ camel::core::type::EnumType *residualEnumOf(
     camel::core::type::EnumType *type = camel::core::type::EnumType::get(decl, {});
     made.emplace(key, type);
     return type;
+}
+
+/// Whether `ref` reads the tangent half of a loop's state: a loop's value carries each state as the
+/// lifted pair `(value, tangent)` the lift wrote, so the member 1 read of a state is the tangent
+/// the backward half seeds from its own loop. `planBranch` reads a branch standing **after** a loop
+/// the cut plans outside the arms (`outLoops`); `armLoopProjection` names the projections of the
+/// loops an arm runs itself, and this is the same answer for the outer loop. Without it the tangent
+/// projection is read as an ordinary value the arms compute and the forward half tries to build it:
+/// from the source loop's pair read, which the forward half does not have.
+bool isTangentOfALoopState(const rt::GCGraph *function, gc_node_ref_t ref) {
+    const std::optional<MemberRead> read = memberReadOf(*function, ref);
+    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->place != 1) {
+        return false;
+    }
+    std::vector<uint32_t> places{1};
+    gc_node_ref_t at = read->value;
+    for (size_t guard = 0; guard <= function->nodeCount(); ++guard) {
+        const rt::GCNode *node = function->node(at);
+        if (node == nullptr) {
+            return false;
+        }
+        if (node->kind == rt::GCNodeKind::Loop) {
+            std::reverse(places.begin(), places.end());
+            const camel::graph::GraphView &view = function->view();
+            const camel::graph::LoopForm form   = view.loopFormOf(at);
+            uint32_t body                       = 0;
+            for (uint32_t region = 1; region < view.regionCount(); ++region) {
+                const camel::graph::RegionRecord one = view.region(region);
+                if (one.owner == at && one.kind == camel::graph::RegionKind::LoopBody) {
+                    body = region;
+                    break;
+                }
+            }
+            if (body == 0) {
+                return false;
+            }
+            const size_t first = camel::core::loopHasIterable(form.kind) ? 1 : 0;
+            const size_t ports = view.regionParameters(body).size();
+            if (ports <= first) {
+                return false;
+            }
+            const size_t stateCount = ports - first;
+            const auto isPair       = [&](gc_node_ref_t stateRead) {
+                const rt::GCNode *face = function->node(stateRead);
+                return face != nullptr && face->dataType() != nullptr &&
+                       liftedMemberOf(const_cast<Type *>(face->dataType())).value;
+            };
+            if (node->isTerminalRecord()) {
+                if (stateCount == 1) {
+                    return places.size() == 2 && places[0] == 0 && places[1] == 1;
+                }
+                return places.size() == 3 && places[0] == 0 && places[1] < stateCount &&
+                       places[2] == 1 && isPair(read->value);
+            }
+            if (stateCount == 1) {
+                return places.size() == 1 && places[0] == 1 && isPair(read->value);
+            }
+            return places.size() == 2 && places[0] < stateCount && places[1] == 1 &&
+                   isPair(read->value);
+        }
+        const std::optional<MemberRead> up = memberReadOf(*function, at);
+        if (!up.has_value() || up->kind != rt::MemberKind::TupleIndex) {
+            return false;
+        }
+        places.push_back(up->place);
+        at = up->value;
+    }
+    return false;
+}
+
+/// The value projection of a loop round's state pair port: the half of the state the round itself
+/// holds, read in the round's body or condition region. It is a value -- of the forward half, and a
+/// residual of the backward one -- not a tangent merely because the port it projects is the pair
+/// `jvp` wrote: a walk that reaches the state through this projection reads the state's value, and
+/// stopping the walk at the pair port would ask neither half for the value the round holds.
+bool isValueOfALoopState(const rt::GCGraph *function, gc_node_ref_t ref) {
+    const std::optional<MemberRead> read = memberReadOf(*function, ref);
+    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->place != 0) {
+        return false;
+    }
+    const rt::GCNode *port = function->node(read->value);
+    if (port == nullptr || port->kind != rt::GCNodeKind::Port) {
+        return false;
+    }
+    const uint32_t region = function->nodeRegion(read->value);
+    if (region == 0) {
+        return false;
+    }
+    const camel::graph::RegionRecord one = function->view().region(region);
+    if (one.kind != camel::graph::RegionKind::LoopBody &&
+        one.kind != camel::graph::RegionKind::LoopCond) {
+        return false;
+    }
+    return port->dataType() != nullptr &&
+           liftedMemberOf(const_cast<Type *>(port->dataType())).value;
 }
 
 } // namespace
@@ -939,18 +1116,42 @@ bool planBranch(
                 plan.portsRead.push_back(ref);
             }
         } else if (node->kind == rt::GCNodeKind::Port) {
-            const auto at = std::find(ports.begin(), ports.end(), ref);
-            side = at != ports.end() &&
-                   parameterOfPort(function->funcType(), static_cast<size_t>(at - ports.begin()))
-                       .second;
-            if (!side && tangentPorts != nullptr && tangentPorts->contains(ref)) {
+            // A loop's round port is the pair `jvp` wrote for the round's state: the forward
+            // half's loop carries the value alone and the backward half's loop the tangent, so
+            // the pair itself is no value of either half. A walk that reads the tangent's
+            // projection and then its port must stop at the port rather than hand it to this
+            // half: it is tangent-side, but it is not a value the caller passes as a port.
+            const uint32_t portRegion = function->nodeRegion(ref);
+            const bool aRoundPort =
+                portRegion != 0 &&
+                (function->region(portRegion)->kind == rt::GCRegionKind::LoopBody ||
+                 function->region(portRegion)->kind == rt::GCRegionKind::LoopCond) &&
+                node->dataType() != nullptr &&
+                liftedMemberOf(const_cast<camel::core::type::Type *>(node->dataType())).value;
+            if (aRoundPort) {
                 side = true;
-                if (std::find(plan.portsRead.begin(), plan.portsRead.end(), ref) ==
-                    plan.portsRead.end()) {
-                    plan.portsRead.push_back(ref);
+            } else {
+                const auto at = std::find(ports.begin(), ports.end(), ref);
+                side =
+                    at != ports.end() &&
+                    parameterOfPort(function->funcType(), static_cast<size_t>(at - ports.begin()))
+                        .second;
+                if (!side && tangentPorts != nullptr && tangentPorts->contains(ref)) {
+                    side = true;
+                    if (std::find(plan.portsRead.begin(), plan.portsRead.end(), ref) ==
+                        plan.portsRead.end()) {
+                        plan.portsRead.push_back(ref);
+                    }
                 }
             }
+        } else if (isValueOfALoopState(function, ref)) {
+            // The state a round holds: the value projection of the round's pair port is the value
+            // the round reads, so the forward half carries it and the backward half takes it as a
+            // residual. Only the pair port read whole (above) is no value of either half.
+            side = false;
         } else if (pairTangentReadOf(*function, program, ref) != rt::kInvalidNodeRef) {
+            side = true;
+        } else if (isTangentOfALoopState(function, ref)) {
             side = true;
         } else {
             const std::optional<MemberRead> read    = memberReadOf(*function, ref);
@@ -1160,6 +1361,13 @@ bool planBranch(
                         plan.outside.end()) {
                         plan.outside.push_back(ref);
                     }
+                    continue;
+                }
+                if (isTangentOfALoopState(function, ref)) {
+                    // The tangent half of a state of a loop the cut plans outside this branch:
+                    // the backward loop hands the arm that projection through its own state port,
+                    // so the arm reads it as a seed and the forward half of the branch never
+                    // carries it (the pair it projects is not a forward value at all).
                     continue;
                 }
                 if (function->view().kindOf(ref) == camel::graph::NodeKind::Pick ||
@@ -1455,11 +1663,15 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                 continue;
             }
             visited[ref] = 1;
-            if (!behindCut && (isWithPort(ref) || isCaptured(ref))) {
+            if (isWithPort(ref) || isCaptured(ref)) {
                 // A `with` port or a capture has no producer on either side of the cut, so nothing
                 // is computed for it and the walk has nowhere further to go: the value is the
                 // caller's -- an argument for one, the closure tuple for the other -- and the
-                // forward half is the half that holds the port which receives it.
+                // forward half is the half that holds the port which receives it. Reached behind
+                // the cut it is still supplied, not computed: a lifted call's lifted callee can be
+                // a capture that only the tangent chain reads after the cut, and walking into its
+                // inputs would find no producer and leave the backward half at a port with no
+                // residual.
                 if (std::find(found.begin(), found.end(), ref) == found.end()) {
                     found.push_back(ref);
                 }
@@ -1540,6 +1752,22 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                     if (argument < nodeCount && visited[argument] == 0 &&
                         std::find(later.begin(), later.end(), argument) == later.end()) {
                         later.push_back(argument);
+                    }
+                }
+                // A **call through a value** whose answer is the pair has no graph of its own to
+                // take the linear half from: the half is `split` of the callee value, so the
+                // backward half needs that value itself. It crosses as a residual; the walk looks
+                // at where the value is made (and finds the captures its lift reads) rather than
+                // carrying the callee's closure into this cut. A named callee's linear half is its
+                // graph's own second half and crosses as the call above.
+                if (calleeGraphOf(lifted, program, call) == nullptr &&
+                    !closureCallShapeOf(lifted.view(), call).has_value()) {
+                    const std::span<const gc_node_ref_t> with = lifted.withInputsOf(call);
+                    if (!with.empty()) {
+                        const gc_node_ref_t calleeValue = with.front();
+                        if (calleeValue < nodeCount && visited[calleeValue] == 0) {
+                            stack.push_back(calleeValue);
+                        }
                     }
                 }
                 continue;
@@ -2068,7 +2296,25 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     //
     // Both forms end in the same two types -- the forward half's answer value `result` and the
     // backward half's answer `tangent` -- so everything below this point is one code path.
-    const LiftedShape liftedExit = liftedShapeOf(function->exitType());
+    // A lifted function's exit is already `Lift<R>`: `Lift<R>` is the pair `(R, Tangent<R>)`
+    // or, when `R` holds a function, the tuple of its members' lifts. `liftedShapeOf` reads
+    // `Lift<R>` from the **un-lifted** `R`, so applying it to the exit again would lift the
+    // lift: for a component-wise answer its second member is a lifted function, not a tangent,
+    // and the answer would be read as a pair whose tangent is that function (the copy then
+    // answers the callee's `lin` in a place the source reads the lifted function member).
+    // The `Jvp<F>` application names `F`, whose exit is the un-lifted `R`; read the shape
+    // there. A function written without the application is already the un-lifted source, so
+    // its exit is the type `liftedShapeOf` takes.
+    const Type *sourceExit = nullptr;
+    if (function->isInstanceOfTypeFunction("Jvp")) {
+        if (const auto layout = liftedCallLayoutOf(function, function->normTypesCount());
+            layout.has_value() && layout->valuesFunction != nullptr &&
+            layout->valuesFunction->hasExitType()) {
+            sourceExit = layout->valuesFunction->exitType();
+        }
+    }
+    const LiftedShape liftedExit = liftedShapeOf(
+        const_cast<Type *>(sourceExit != nullptr ? sourceExit : function->exitType()));
     Type *result                 = nullptr;
     Type *tangent                = nullptr;
     if (liftedExit.pair) {
@@ -2084,8 +2330,21 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
                          std::to_string(exitPair->size()) + " values";
             return halves;
         }
-        result  = exitPair->typeAt(0);
-        tangent = exitPair->typeAt(1);
+        // The pair a lifted function answers with is `(R, Tangent<R>)`, the two members of its
+        // exit type. The source exit names the un-lifted R: for a result that is itself a pair
+        // (a pullback's `(float,)`, a source returning two values), using R's members as the
+        // answer's pair would read one value out of the source where the lifted answer has two.
+        // The shape is read at the source exit (`liftedExit`), the pair from the lifted exit.
+        const auto *sourcePair = exitPair;
+        if (sourcePair->size() != 2) {
+            halves.why =
+                "`split` takes a lifted function whose result lifts to the pair (result, tangent), "
+                "and the source answers " +
+                std::to_string(sourcePair->size()) + " values";
+            return halves;
+        }
+        result  = sourcePair->typeAt(0);
+        tangent = sourcePair->typeAt(1);
         if (result == nullptr || tangent == nullptr) {
             halves.why = "the pair a lifted function answers with has a component without a type";
             return halves;

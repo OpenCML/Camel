@@ -496,16 +496,16 @@ void throwTransposeRefusal(const TransposeRefusal &refusal) {
     // The refusal as a record, beside the sentence: a plan asks what was refused and where
     // (expect_refusal, and the reading log reader), and these fields are the answer. The sentence
     // below is this transform's own wording and stays out of the record, so a change of words is
-    // not a change of the refusal. The cause is translated only where the two vocabularies say the
-    // same thing -- a call whose callee has no transpose of its own is the walk finding no rule for
-    // that callee -- and every other cause of this transform keeps its own word
-    // (`transposeRefusalWord`) rather than being read as a cause it is not. No function name is
-    // recorded: the graph a refusal names is the walk's own name for it, which a plan cannot pin.
+    // not a change of the refusal. The cause keeps the word its own vocabulary gives it:
+    // `transposeRefusalWord` is the one table both the printed sentence and this record read, so
+    // every cause reaches the record as itself and a reader never gets `none` for a refusal that
+    // knows what it is. No function name is recorded: the graph a refusal names is the walk's own
+    // name for it, which a plan cannot pin.
     {
-        const RefusalCause cause = refusal.cause == TransposeRefusalCause::CallNoTranspose
-                                       ? RefusalCause::Rule
-                                       : RefusalCause::None;
-        RefusalReading record("transpose", {}, cause);
+        RefusalReading record("transpose", {}, RefusalCause::None);
+        if (const char *word = transposeRefusalWord(refusal.cause); word != nullptr) {
+            record.atCauseWord(word);
+        }
         if (!refusal.uri.empty()) {
             record.atUri(refusal.uri);
         }

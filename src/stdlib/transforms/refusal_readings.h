@@ -121,6 +121,11 @@ struct RefusalReading {
     std::string_view transform; // "jvp" | "split" | "vmap"
     std::string_view function;
     RefusalCause cause = RefusalCause::None;
+    /// The cause's word when the refusal comes from a vocabulary of its own: the transpose's
+    /// `TransposeRefusalCause` has one word per cause in its own table (`transposeRefusalWord`),
+    /// and the record writes that word rather than translating the cause into this table's `None`.
+    /// Empty for the walks of this table.
+    std::string_view causeWord;
     std::string_view uri;
     std::string_view rule;
     std::string_view callee;
@@ -134,6 +139,11 @@ struct RefusalReading {
     RefusalReading(std::string_view transform_, std::string_view function_, RefusalCause cause_)
         : transform(transform_), function(function_), cause(cause_) {}
 
+    /// The cause's word, when the refusal's own vocabulary names it (the transpose's table).
+    RefusalReading &atCauseWord(std::string_view value) {
+        causeWord = value;
+        return *this;
+    }
     /// The operator the refusal names (`uri=std:op/ltod`).
     RefusalReading &atUri(std::string_view value) {
         uri = value;
@@ -175,10 +185,14 @@ inline void noteRefusal(const RefusalReading &reading) {
     json += ",\"function\":";
     detail::appendJsonString(json, reading.function);
     json += ",\"cause\":";
-    const char *word = refusalCauseName(reading.cause);
-    detail::appendJsonString(
-        json,
-        word != nullptr ? std::string_view(word) : std::string_view("none"));
+    if (!reading.causeWord.empty()) {
+        detail::appendJsonString(json, reading.causeWord);
+    } else {
+        const char *word = refusalCauseName(reading.cause);
+        detail::appendJsonString(
+            json,
+            word != nullptr ? std::string_view(word) : std::string_view("none"));
+    }
     if (!reading.uri.empty()) {
         detail::appendJsonMember(json, "uri", reading.uri);
     }

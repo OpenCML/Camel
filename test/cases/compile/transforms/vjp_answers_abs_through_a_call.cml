@@ -1,0 +1,31 @@
+// The gradient of `f`, where `f` calls `g` and `g` writes `abs`. A call is not where the
+// derivative turns around: `vjp` cuts `f`, hands the linear half of the call its tangent, and the
+// operator's own mask is what answers. The numbers must be the ones `vjp` of `g` alone answers, so
+// the case prints both and compares them element by element.
+//
+// At x = [1, -2, 3]: the value is 6.0 and the gradient of `sum(abs(x))` is [1.0, -1.0, 1.0].
+//
+// The negative half of the pair is `transpose_refuses_through_a_call.cml`: a bare `transpose` of
+// `f` is refused at `tensor:abs`, and only one of the two routes is supposed to answer.
+//
+//     camel test/cases/compile/transforms/vjp_answers_abs_through_a_call.cml
+import { vjp } from vjp
+import { abs, sum } from tensor
+
+func g(x: float[3]) => float {
+    return float(sum(abs(x)))
+}
+
+func f(x: float[3]) => float {
+    return g(x)
+}
+
+func main() sync {
+    let (directValue, directPullback) = vjp(g)([1.0, -2.0, 3.0] as float[])
+    let (throughValue, throughPullback) = vjp(f)([1.0, -2.0, 3.0] as float[])
+    let direct = directPullback(1.0).0
+    let through = throughPullback(1.0).0
+    println(`direct value = ${directValue:.1f} gradient = [${direct[0]:.1f}, ${direct[1]:.1f}, ${direct[2]:.1f}]`)
+    println(`through value = ${throughValue:.1f} gradient = [${through[0]:.1f}, ${through[1]:.1f}, ${through[2]:.1f}]`)
+    println(`same = ${directValue == throughValue && direct[0] == through[0] && direct[1] == through[1] && direct[2] == through[2]}`)
+}

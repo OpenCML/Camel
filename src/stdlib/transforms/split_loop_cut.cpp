@@ -295,11 +295,12 @@ bool readLoopStates(
         return false;
     }
     // The forward half rebuilds the gate the body waited behind, so the statement the round runs
-    // stays in it (see `LoopCut::bodyGate`). A terminal record's loop keeps the gate its collection
-    // write rides on; that gate orders the collection of the original loop, which the cut replaces
-    // with its tape, and its round order would put the round port inside the forward body. The
-    // cut builds the body result it needs itself, so the gate is not part of what it copies.
-    if (sourceBodyResult != bodyResult && !cut.terminalRecord) {
+    // stays in it (see `LoopCut::bodyGate`). A terminal record's gate also waits on the collection
+    // the original loop writes, which the cut replaces with its tape: that wait names a node of
+    // the function's own body, and the rebuild drops a wait whose node is not in the round's body
+    // (`buildForward`) while the wait on the round's own statement is carried into the forward
+    // body.
+    if (sourceBodyResult != bodyResult) {
         cut.bodyGate = sourceBodyResult;
     }
     std::vector<gc_node_ref_t> members;
@@ -335,14 +336,20 @@ bool readLoopStates(
     } else if (cut.terminalRecord) {
         // The terminal record's loop still collects, but the record exposes only the terminal and
         // the rounds; the collection slot is the tape of the cut, so the body's collected values
-        // are not read here and the state members are the leading ones.
-        const std::vector<camel::graph::NodeRef> held = constructionValuesOf(view, bodyResult);
-        if (held.size() != stateCount + cut.body.collectionCount) {
-            why = "the loop's body does not yield one member for each of its states and collected "
-                  "values";
-            return false;
+        // are not read here and the state members are the leading ones. A loop that collects
+        // nothing and carries one state yields that state's pair as the whole body result: the one
+        // lifted state is the pair, not a tuple of members.
+        if (stateCount == 1 && cut.body.collectionCount == 0) {
+            members.push_back(bodyResult);
+        } else {
+            const std::vector<camel::graph::NodeRef> held = constructionValuesOf(view, bodyResult);
+            if (held.size() != stateCount + cut.body.collectionCount) {
+                why = "the loop's body does not yield one member for each of its states and "
+                      "collected values";
+                return false;
+            }
+            members.assign(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(stateCount));
         }
-        members.assign(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(stateCount));
     } else if (stateCount == 1) {
         members.push_back(bodyResult);
     } else {
@@ -818,6 +825,93 @@ bool readLoopCut(
             parameterOfPort(function->funcType(), static_cast<size_t>(at - graphPorts.begin()));
         return which.second ? Residual::kNotAParameter : which.first;
     };
+    // Which values the forward half needs: the primal closure of what its loop is built from --
+    // the iterable, the initial states, the round's next values, the collected values, the tape
+    // members and the condition. An invariant of the tangent side that this closure does not
+    // reach is a value computed from the function's tangent parameters: the forward half has no
+    // tangent parameter to compute it from, so it is not a residual at all -- the backward half
+    // rebuilds it in its own graph from its tangent ports and the primal values that do cross.
+    // A value parameter always crosses, used by the forward half or not: the forward half has a
+    // port for it and the backward half reads that port through the residual.
+    std::unordered_set<gc_node_ref_t> forwardNeeded;
+    {
+        std::vector<gc_node_ref_t> stack;
+        if (cut.elementPort != rt::kInvalidNodeRef) {
+            stack.push_back(function->normInputsOf(cut.loop)[0]);
+        }
+        if (cut.condResult != rt::kInvalidNodeRef) {
+            stack.push_back(cut.condResult);
+        }
+        for (const LoopState &state : cut.states) {
+            stack.push_back(state.initialValue);
+            stack.push_back(state.nextValue);
+        }
+        for (gc_node_ref_t collected : cut.collectedValue) {
+            stack.push_back(collected);
+        }
+        for (gc_node_ref_t taped : cut.tape) {
+            stack.push_back(taped);
+        }
+        while (!stack.empty()) {
+            const gc_node_ref_t ref = stack.back();
+            stack.pop_back();
+            if (ref == rt::kInvalidNodeRef || ref >= function->nodeCount() ||
+                function->node(ref) == nullptr || !forwardNeeded.insert(ref).second) {
+                continue;
+            }
+            const rt::GCNode *node = function->node(ref);
+            if (node->kind == rt::GCNodeKind::Data || node->kind == rt::GCNodeKind::Port ||
+                node->kind == rt::GCNodeKind::Loop) {
+                continue;
+            }
+            if (cut.branchEnum.contains(ref)) {
+                // The forward half builds a branch from its arms' value roots; what it takes from
+                // the join itself is the condition the enum is made of, never the tangent arms.
+                stack.push_back(function->normInputsOf(ref)[0]);
+                continue;
+            }
+            for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                stack.push_back(input);
+            }
+        }
+    }
+    // Whether the backward half can compute a value in its own graph: its closure reads no port of
+    // a region. The graph's own ports are the function's parameters -- a tangent the backward half
+    // takes, a value one the cut hands on -- and a `with` port or a capture it declares; a port of
+    // a region (a round's, an element's, a condition's) is not the backward half's, whose loop
+    // walks the tape and declares none of them. A value that reads one stays a residual the
+    // forward half hands on, since the backward half cannot build it from what it has.
+    std::unordered_map<gc_node_ref_t, bool> rebuildable;
+    const std::function<bool(gc_node_ref_t)> backwardCanRebuild = [&](gc_node_ref_t ref) -> bool {
+        if (ref >= function->nodeCount() || function->node(ref) == nullptr) {
+            return true;
+        }
+        if (const auto known = rebuildable.find(ref); known != rebuildable.end()) {
+            return known->second;
+        }
+        rebuildable[ref]       = true; // a cycle answers "yes" rather than recursing; none exists
+        const rt::GCNode *node = function->node(ref);
+        bool ok                = true;
+        if (node->kind == rt::GCNodeKind::Port) {
+            // A parameter is the one kind of port the backward half reads: its tangent is that
+            // half's own port, and its value crosses the cut as a residual (the walk below puts
+            // every value parameter the backward half reads in the list). A port of a region -- a
+            // round's, an element's, a condition's -- is recorded in the graph's own body but is
+            // not a parameter: the backward half's loop declares its own ports and none of the
+            // source's, so a value reading one cannot be built there and stays a residual.
+            const auto at = std::find(graphPorts.begin(), graphPorts.end(), ref);
+            ok            = at != graphPorts.end();
+        } else if (node->kind != rt::GCNodeKind::Data) {
+            for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                if (!backwardCanRebuild(input)) {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        rebuildable[ref] = ok;
+        return ok;
+    };
     std::vector<gc_node_ref_t> invariants;
     for (gc_node_ref_t ref : tangentOutside) {
         const rt::GCNode *node = function->node(ref);
@@ -848,9 +942,22 @@ bool readLoopCut(
                 continue;
             }
         }
+        if (parameterValueOf(ref) == Residual::kNotAParameter && !forwardNeeded.contains(ref) &&
+            backwardCanRebuild(ref)) {
+            continue;
+        }
         invariants.push_back(ref);
     }
     for (gc_node_ref_t ref : hoisted) {
+        if (parameterValueOf(ref) == Residual::kNotAParameter && !forwardNeeded.contains(ref) &&
+            backwardCanRebuild(ref)) {
+            // A tangent operand of the round that depends on invariants alone: the backward
+            // half computes it in its own graph, the forward half never has a tangent to build
+            // it from. A value the backward half cannot build -- it reads a port of a region --
+            // or a value parameter still crosses: the backward half reads it through the
+            // residual.
+            continue;
+        }
         invariants.push_back(ref);
     }
     // **A parameter's own value is a residual when the second half reads it.** The branch cut
@@ -867,6 +974,19 @@ bool readLoopCut(
     {
         std::unordered_set<gc_node_ref_t> visited;
         std::vector<gc_node_ref_t> stack(tangentRoots.begin(), tangentRoots.end());
+        // A branch's arms are regions of their own: the closure above names what they read
+        // outside themselves, and the walk that would reach a value an arm computes from a port
+        // never enters the arm. The backward half copies the tape and rebuilds what was dropped,
+        // so everything those values read is seeded here as well.
+        for (gc_node_ref_t ref : cut.tape) {
+            stack.push_back(ref);
+        }
+        for (gc_node_ref_t ref : hoisted) {
+            stack.push_back(ref);
+        }
+        for (gc_node_ref_t ref : tangentOutside) {
+            stack.push_back(ref);
+        }
         // The tangents the loop starts from are computed in the backward half too, before its loop.
         for (size_t j : cut.paired) {
             stack.push_back(cut.states[j].initialTangent);
@@ -1103,6 +1223,33 @@ gc_node_ref_t sourceRoundOf(const rt::GCGraph *function, const LoopCut &cut) {
         return rt::kInvalidNodeRef;
     }
     return with[at];
+}
+
+/// The projections the lift wrote of a state's pair port, in every region that reads the state: a
+/// branch arm inside the round reads the state through projections of its own, in the arm's region
+/// rather than in the body's, and they are the same read of the same state. A half that holds the
+/// value or the tangent of a state seeds every such projection with it -- the projection the half
+/// has no value for is left to the seeds the arm itself makes (its variant's fields).
+void seedPairProjections(
+    Half &half, const rt::GCGraph *function, gc_node_ref_t port, gc_node_ref_t value,
+    gc_node_ref_t tangent) {
+    if (port == rt::kInvalidNodeRef) {
+        return;
+    }
+    for (gc_node_ref_t ref = 0; ref < function->nodeCount(); ++ref) {
+        if (half.copyOf[ref] != rt::kInvalidNodeRef) {
+            continue;
+        }
+        const std::optional<MemberRead> read = memberReadOf(*function, ref);
+        if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->value != port) {
+            continue;
+        }
+        if (read->place == 0 && value != rt::kInvalidNodeRef) {
+            half.seed(ref, value);
+        } else if (read->place == 1 && tangent != rt::kInvalidNodeRef) {
+            half.seed(ref, tangent);
+        }
+    }
 }
 
 /// The tape of one loop's cut, or nothing after saying why not.
@@ -1711,6 +1858,17 @@ bool LoopSubCut::buildForward(
         forward.seed(state.bodyValue, port);
         regionPorts.push_back(port);
     }
+    for (const LoopState &state : cut.states) {
+        if (!state.paired) {
+            continue;
+        }
+        seedPairProjections(
+            forward,
+            function,
+            state.bodyPort,
+            forward.copyOf[state.bodyValue],
+            rt::kInvalidNodeRef);
+    }
     // The loops that run in this round: each forward loop is built here, in the round's region, so
     // it runs once per outer round; its tape is held for this loop's tape to carry as one field,
     // and its value projections are the values the rest of the round reads.
@@ -1806,9 +1964,16 @@ bool LoopSubCut::buildForward(
     // The statement the round runs -- a print, a write -- is part of the forward half: the
     // lifted graph put it on the order of the gate the body's result waits behind, and the
     // gate forwards the pair. The forward half's loop hands the value half on, so the gate
-    // is rebuilt here over that value with the same waits, copied into this body. A round
-    // that ran the statement twice, or not at all, is what this keeps from happening, and
-    // the backward half -- which walks the tape -- carries none of it.
+    // is rebuilt here over that value with the waits carried into this body. A round that ran
+    // the statement twice, or not at all, is what this keeps from happening, and the backward
+    // half -- which walks the tape -- carries none of it.
+    //
+    // A wait that names a node this body does not hold is not the statement's: a terminal
+    // record's gate waits on the collection the cut replaces with its tape, whose order would
+    // put that collection's node -- a round port, an outer value -- inside the forward body,
+    // and the scheduler then reads it as a node of the round. The one carried is the wait on
+    // what the round runs, copied into the body region. A gate left with no wait orders
+    // nothing and is not built.
     gc_node_ref_t forwardBodyResult = bodyResult;
     if (cut.bodyGate != rt::kInvalidNodeRef && waitsOnAStatement(*function, cut.bodyGate)) {
         const StatementPreds preds = statementPredsOf(*function, cut.bodyGate);
@@ -1816,8 +1981,21 @@ bool LoopSubCut::buildForward(
         const auto carry = [&](const std::vector<gc_node_ref_t> &from,
                                std::vector<gc_node_ref_t> &into) {
             for (gc_node_ref_t pred : from) {
+                // A wait on a node of the function's own body -- outside the loop -- is not the
+                // round's: the loop's own gate carries it (`waitsOnAStatement(*function,
+                // cut.loop)` above), and a collection the cut replaces sits there. What the round
+                // waits for is a statement of its own body, and only that is copied here: the copy
+                // of a collection would pull that collection's own order into the forward body.
+                if (pred >= function->nodeCount() || function->node(pred) == nullptr ||
+                    function->nodeRegion(pred) != region ||
+                    !camel::facts::nodeIsStatement(function->view(), pred)) {
+                    continue;
+                }
                 if (!forward.copyHalf(pred, built)) {
                     return false;
+                }
+                if (draft.nodeRegion(forward.copyOf[pred]) != region) {
+                    continue;
                 }
                 into.push_back(forward.copyOf[pred]);
             }
@@ -1828,16 +2006,18 @@ bool LoopSubCut::buildForward(
             stop();
             return false;
         }
-        const gc_node_ref_t gate =
-            draft.addGateNode(forwardBodyType, draft.allocateRuntimeSlot(forwardBodyType));
-        draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&bodyResult, 1));
-        if (!order.empty()) {
-            draft.setOrderInputs(gate, order);
+        if (!order.empty() || !sync.empty()) {
+            const gc_node_ref_t gate =
+                draft.addGateNode(forwardBodyType, draft.allocateRuntimeSlot(forwardBodyType));
+            draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&bodyResult, 1));
+            if (!order.empty()) {
+                draft.setOrderInputs(gate, order);
+            }
+            if (!sync.empty()) {
+                draft.setSyncInputs(gate, sync);
+            }
+            forwardBodyResult = gate;
         }
-        if (!sync.empty()) {
-            draft.setSyncInputs(gate, sync);
-        }
-        forwardBodyResult = gate;
     }
     draft.setInsertRegion(0);
     draft.setRegionPorts(region, regionPorts);
@@ -2042,6 +2222,15 @@ bool LoopSubCut::buildBackward(
         backward.seed(state.bodyTangent, port);
         regionPorts.push_back(port);
         tangentPorts.push_back(port);
+    }
+    for (size_t j : cut.paired) {
+        const LoopState &state = cut.states[j];
+        seedPairProjections(
+            backward,
+            function,
+            state.bodyPort,
+            backward.copyOf[state.bodyValue],
+            backward.copyOf[state.bodyTangent]);
     }
     // The loops that run in this round: each tangent loop is built here from the tape field this
     // round read and the tangent states the round starts from. Its tangent projections are the

@@ -55,6 +55,13 @@ bool MemberWalk::nodeAccess(gc_node_ref_t ref, const camel::runtime::GCNode *nod
         return true;
     }
     const gc_node_ref_t holder        = read->value;
+    // A value the graph only reads -- a closure member the cut carried -- is a constant of this
+    // differentiation: its cotangent is dropped when it lands, so no member cotangent is filed for
+    // it. The aggregate may hold a function member and then has no cotangent space at all; the
+    // join of its members could not be written, and does not need to be.
+    if (!wantsCotangent(holder)) {
+        return true;
+    }
     const std::optional<size_t> place = memberPlaceOf(walkCtx, ref, *read);
     if (!place.has_value()) {
         return false;
