@@ -1904,10 +1904,20 @@ inline bool loopEnd(
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
     // A round whose condition, filter or body has no value leaves the activation with the fault:
-    // the loop stops at once and its value is a fault, so its readers do not run. The node that
-    // ends the loop is marked here and by its caller (the node gate or the LEND instruction); the
-    // fault's frame gives back what the loop opened when it goes to the pool.
-    if (loopConditionFaulted(frame, loop, heldPlan) ||
+    // the loop stops at once and its value is a fault, so its readers do not run. The round's
+    // results reach the loop node through the gates that hold them (`valueBehindGates` names the
+    // node behind a gate), and a fault that took a statement a gate waits on leaves the value
+    // behind the gate unfaulted while the loop node that reads the gate has no value. So the
+    // loop node is asked the same question a bytecode backend asks of the node before its
+    // instruction (fault_propagation.h, `faultGateSkipsNode`): a blocked loop node stops the
+    // repetition here as the skipped LEND instruction stops it there. The node that ends the
+    // loop is marked here and by its caller (the node gate or the LEND instruction); the fault's
+    // frame gives back what the loop opened when it goes to the pool.
+    const auto *graph          = frame.graph();
+    const bool loopNodeBlocked = graph != nullptr && heldPlan != nullptr &&
+                                 loop.position < heldPlan->topo.size() &&
+                                 nodeBlockedByFault(frame, *graph, heldPlan->topo[loop.position]);
+    if (loopNodeBlocked || loopConditionFaulted(frame, loop, heldPlan) ||
         (loop.filterResultNode != camel::runtime::kInvalidNodeRef &&
          nodeIsFaulted(frame, loop.filterResultNode)) ||
         (loop.bodyResultNode != camel::runtime::kInvalidNodeRef &&
