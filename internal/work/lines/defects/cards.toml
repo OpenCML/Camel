@@ -72,3 +72,13 @@ done = "12 单位冷热都命中；开关缓存输出逐字同；热命中编译
 id = "C-1216-742"
 do = "6 单位写不进（graph/io/json/tensor_definitions/tiles/tree）：静态区对象常量不在块格式里；补编码；判据：该类冷热都命中、开关缓存 stdout/诊断逐字相同、热命中编译 CPU ms 前→后、失效表补行。"
 done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后；失效表补行；规则 29/30。"
+
+[[card]]
+id = "C-1216-744"
+do = "C-675 枝引入的 JIT-only 慢红：`transforms::vjp_loop_state_unread_answers_zero.jit`（基 acadb 绿、枝红；nvm/fvm/prl 过；`the loop delivered no value ... IndexOutOfRange`）；闭包程序缓存后 pullback 闭包图第二回调的 JIT 入口/环境表与首调不同。"
+done = "该例四后端全绿（含 jit）；`-Tier all -Backends jit -Entry` 该例 PASS；`-Changed` 对 356 表 NEW=0；缓存与 JIT 入口/环境表同一来源（规则 30 写清）；规则 29 无期望改动。"
+
+[[card]]
+id = "C-1216-745"
+do = "62 落点带进 2 条快层新红：`modules.autodiff_value_with/value_with.fold_initial`、`modules.onnx/export_collect_reverse_refused_by_name`；stderr 均 C-669 拒收句（prelude.cml:1524:13，`fold` 的 loop 值经 `last_or` 读）。"
+done = "两例转绿（onnx 例恢复 ExportUnsupported 诊断）；`last_or` 类终结读法认作读末轮/读轮数（`terminal_readers.h` 一处）；`-Changed` 对 356 表 NEW=0；规则 29/30 写清。"
