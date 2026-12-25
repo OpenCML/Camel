@@ -207,6 +207,19 @@ node_handle_t Builder::captureInto(
     return port;
 }
 
+bool Builder::isCapturePortOf(DraftGraphBuilder *graph, draft_node_ref_t id) const {
+    const auto known = capturedValues_.find(graph);
+    if (known == capturedValues_.end()) {
+        return false;
+    }
+    for (const CapturedValue &captured : known->second) {
+        if (captured.port != nullptr && nodeIdOf(captured.port) == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Builder::pushCaptureCheckerOrigins(
     std::unordered_map<node_handle_t, camel::source::origin_id_t> origins) {
     program_->captureCheckerOriginScopes_.push_back(std::move(origins));
