@@ -1606,22 +1606,16 @@ if (!/RuntimeDiag::DivisionByZero/.test(benchSection)) {
 // also the -NoBuild path's value.
 const devicePlan = path.join(here, 'free-device', 'device.plan.toml')
 const idleListing = [
-    '0, GPU-00000000-0000-0000-0000-000000000001, 20000, 24576, NVIDIA GeForce RTX 3090',
-    '1, GPU-00000000-0000-0000-0000-000000000002, 12, 24576, NVIDIA GeForce RTX 3090',
-    '2, GPU-00000000-0000-0000-0000-000000000003, 20000, 24576, NVIDIA GeForce RTX 3090',
+    '0, GPU-00000000-0000-0000-0000-000000000001, 24000, 24576, NVIDIA GeForce RTX 3090',
+    '1, GPU-00000000-0000-0000-0000-000000000002, 3000, 24576, NVIDIA GeForce RTX 3090',
+    '2, GPU-00000000-0000-0000-0000-000000000003, 22000, 24576, NVIDIA GeForce RTX 3090',
+    '3, GPU-00000000-0000-0000-0000-000000000004, 23000, 24576, NVIDIA GeForce RTX 3090',
 ].join('\n')
+// Cards 1 and 2 both have room while another tenant is using them; card 1 has the most left.
 const busyListing = [
-    '0, GPU-00000000-0000-0000-0000-000000000001, 20000, 24576, NVIDIA GeForce RTX 3090',
-    '1, GPU-00000000-0000-0000-0000-000000000002, 19000, 24576, NVIDIA GeForce RTX 3090',
-    '2, GPU-00000000-0000-0000-0000-000000000003, 20000, 24576, NVIDIA GeForce RTX 3090',
-].join('\n')
-const busyApps = [
-    'GPU-00000000-0000-0000-0000-000000000001, 4242, python, 5784',
-    'GPU-00000000-0000-0000-0000-000000000003, 5150, train_ce.py, 1562',
-].join('\n')
-const busyPs = [
-    '4242 tenant Fri Dec 25 07:37:22 2026 /usr/bin/python3.10 /home/tenant/private.py',
-    '5150 other Fri Dec 25 07:32:03 2026 python train_ce.py',
+    '0, GPU-00000000-0000-0000-0000-000000000001, 24000, 24576, NVIDIA GeForce RTX 3090',
+    '1, GPU-00000000-0000-0000-0000-000000000002, 23000, 24576, NVIDIA GeForce RTX 3090',
+    '2, GPU-00000000-0000-0000-0000-000000000003, 22529, 24576, NVIDIA GeForce RTX 3090',
 ].join('\n')
 const serialSamePlan = runRunner([parallelPlan, devicePlan, '--jobs', '1'], {
     CAMEL_GATE_BUILD_SECONDS: '12.5',
@@ -1630,8 +1624,6 @@ const serialSamePlan = runRunner([parallelPlan, devicePlan, '--jobs', '1'], {
 const splitNoBuild = runRunner([tierPlan, devicePlan, '--jobs', '1'], {
     CAMEL_GATE_BUILD_SECONDS: '',
     CAMEL_TEST_GPU_CARDS: busyListing,
-    CAMEL_TEST_GPU_APPS: busyApps,
-    CAMEL_TEST_GPU_PS: busyPs,
 })
 // The same plan as the parallel run above, one job at a time: the lines, in order, must be the
 // parallel run's. Filtered to `parallel.`, because the run also starts the card fixture.
@@ -1722,8 +1714,9 @@ if (unpinnedAudit.problems.length !== 2) {
 // A GPU test that names no card used to get device 0, and on a host others share that card is
 // often full: the run then died with "CUDA device 0 has no free memory for a context", which read
 // as a defect in the code under test. `cuda_free_device = true` makes the choice the runner's
-// (docs/test-plans.md, "A card that is not device 0"), and the two answers of the host are pinned
-// here on one host: the listing is supplied, so neither case needs a card or a driver.
+// (docs/test-plans.md, "A card that is not device 0"): the card with the most remaining memory
+// among those with at least 2 GiB free. Another tenant may be using a card and it is still chosen
+// when it has the most room; the reason carries memory figures and no process details.
 //
 // The busy answer must be a SKIP that names every card, never a pass and never a fail: a skip is
 // what this host state is, and a red would be blamed on the code.
@@ -1735,8 +1728,8 @@ if (unpinnedAudit.problems.length !== 2) {
 const idle = serialSamePlan
 if (!/^\[PASS\] free_card\b/m.test(idle.output)) {
     problems.push(
-        `free device: the test was not given the lowest idle card of the listing, so its exact ` +
-            `stdout assertion failed:\n${idle.output}`
+        `free device: the test was not given the card with the most remaining memory of the ` +
+            `listing, so its exact stdout assertion failed:\n${idle.output}`
     )
 }
 if (!/^\[PASS\] names_its_own_card\b/m.test(idle.output)) {
@@ -1745,44 +1738,49 @@ if (!/^\[PASS\] names_its_own_card\b/m.test(idle.output)) {
 
 const busy = splitNoBuild
 // The other run's own arithmetic: two entries of the tier fixture and two of the card fixture, one
-// of the two skipped. A host with no idle card must not fail the run, and the skip must be exactly
-// one -- which is what `skip: 1` counts, and what the two named reads below pin to the right entry.
+// of the two skipped. A host with no card with enough free memory must not fail the run, and the
+// skip must be exactly one -- which is what `skip: 1` counts, and what the two named reads below
+// pin to the right entry.
 if (busy.status !== 0) {
-    problems.push(`free device: a host with no idle card failed the run (exit ${busy.status})`)
+    problems.push(`free device: a host with no card with enough room failed the run (exit ${busy.status})`)
 }
 if (!/\[SUMMARY\] total: 4, pass: 3, fail: 0, skip: 1\b/.test(busy.output)) {
     problems.push(`free device: unexpected summary (${summaryLine(busy.output)})`)
 }
 if (!/^\[SKIP\] free_card\b/m.test(busy.output) || /^\[FAIL\] free_card\b/m.test(busy.output)) {
-    problems.push(`free device: no idle card did not skip the test by name:\n${busy.output}`)
+    problems.push(`free device: no card with enough room did not skip the test by name:\n${busy.output}`)
 }
 for (const text of [
-    'no idle CUDA device',
-    'all 3 cards on this host are held by another process',
-    'card 0 20000/24576 MiB',
-    'card 2 20000/24576 MiB',
+    'no CUDA device has at least 2048 MiB free',
+    'card 0 24000/24576 MiB (576 MiB free)',
+    'card 1 23000/24576 MiB (1576 MiB free)',
+    'card 2 22529/24576 MiB (2047 MiB free)',
 ]) {
     if (!busy.output.includes(text)) problems.push(`free device: the skip reason lacks: ${text}`)
 }
-// The busy reason also names who holds the cards, read from the fake compute-apps and ps
-// listings above: the skip line a person sees is the whole answer, not just the card numbers.
+// The reason names memory figures and no process details: a plan log is copied around, and who
+// else is using a card is not this runner's to publish. The old fixture also fed fake process
+// listings, which the new choice must not ask for at all.
 for (const text of [
-    'Occupying processes:',
-    'card 0 gpu_uuid GPU-00000000-0000-0000-0000-000000000001: pid 4242 process_name python used_memory 5784 MiB; user tenant; started Fri Dec 25 07:37:22 2026',
-    'card 2 gpu_uuid GPU-00000000-0000-0000-0000-000000000003: pid 5150 process_name train_ce.py used_memory 1562 MiB; user other; started Fri Dec 25 07:32:03 2026',
+    'Occupying processes',
+    'tenant',
+    'train_ce.py',
+    'pid 4242',
+    'pid 5150',
+    '/home/tenant',
 ]) {
-    if (!busy.output.includes(text)) problems.push(`free device: the skip reason lacks the holder: ${text}`)
+    if (busy.output.includes(text)) problems.push(`free device: the skip reason still carries: ${text}`)
 }
 if (serialSamePlan.output.includes('Occupying processes')) {
     problems.push('free device: an idle host asked for occupying processes')
 }
 cost.children += 1
-const occupants = spawnSync(process.execPath, [path.join(here, 'free-device', 'occupants.mjs')], {
+const selection = spawnSync(process.execPath, [path.join(here, 'free-device', 'selection.mjs')], {
     encoding: 'utf8',
     cwd: repoRoot,
 })
-if (occupants.status !== 0 || !/free-device occupants self-test: \d+ passed, 0 failed/.test(occupants.stdout)) {
-    problems.push(`free device: the occupant self-test failed:\n${occupants.stdout}\n${occupants.stderr}`)
+if (selection.status !== 0 || !/free-device selection self-test: \d+ passed, 0 failed/.test(selection.stdout)) {
+    problems.push(`free device: the selection self-test failed:\n${selection.stdout}\n${selection.stderr}`)
 }
 // A test that writes the variable itself is neither given a card nor skipped for want of one: the
 // skip is the selection's, and it does not reach past a test that made its own decision.
