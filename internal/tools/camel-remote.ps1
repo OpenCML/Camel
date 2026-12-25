@@ -6013,7 +6013,8 @@ readings_unit_record() {
 # its durations under cap pressure; a failed reading is kept whole because the evidence of the failure
 # is the reading. A top-level run that nothing points at can go whole at the cap, oldest idle first. An
 # unreadable reference map means nothing is unreferenced, so the cap takes nothing. The run being saved
-# right now is not a candidate for either rule.
+# right now is not a candidate for either rule. A dry run only prints; an actual removal first writes
+# the name to the removal list beside the cleanup log, then removes it.
 readings_cap() {
     local root="$1" referenced="$2" trusted="$3" dry="$4" logroot="$5" cap_mb="${6:-${CAMEL_READINGS_CAP_MB:-20480}}" protect="${7:-}"
     local total_kib=0 cap_kib unit n ref age size dirs=0 dmb=0 files=0 fmb=0 f fsize before after before_kib after_kib rec newest trim_files trim_kb trim_mb
@@ -6052,7 +6053,9 @@ readings_cap() {
             echo "[camel-remote] would reclaim readings directory $n at the cap: nothing points at it, ${size_mb} MB"
             total_kib=$((total_kib - size))
             dirs=$((dirs + 1)); dmb=$((dmb + size_mb))
-        elif rm -rf "$unit" "$unit.size"; then
+        elif printf "%s\t%s\tkind=readings-cap-whole\tname=%s\tpath=%s\tsize_before=%s MB\n" \
+                "$(date -Iseconds)" "$(uname -n)" "$n" "$unit" "$size_mb" >> "$logroot/readings-removals.tsv" &&
+             rm -rf "$unit" "$unit.size"; then
             echo "[camel-remote] reclaiming readings directory $n at the cap: nothing points at it, ${size_mb} MB"
             printf "%s\t%s\tkind=readings-cap-whole\tidle_days>0\tdepth=1\tsize_before=%s MB\tpath=%s\n" \
                 "$(date -Iseconds)" "$(uname -n)" "$size_mb" "$n" >> "$logroot/cleanup.log"
@@ -6091,7 +6094,9 @@ readings_cap() {
                 if [ "$dry" = True ]; then
                     fsize=$(du -sk -- "$f" 2>/dev/null | awk '{print $1}'); case "$fsize" in ''|*[!0-9]*) fsize=0;; esac
                     trim_kb=$((trim_kb + fsize)); trim_files=$((trim_files + 1))
-                elif rm -f -- "$f"; then
+                elif printf "%s\t%s\tkind=readings-cap-trim\tname=%s\tpath=%s\n" \
+                        "$(date -Iseconds)" "$(uname -n)" "$n" "$f" >> "$logroot/readings-removals.tsv" &&
+                     rm -f -- "$f"; then
                     trim_files=$((trim_files + 1))
                 fi
             done < <(find "$unit" -type f -print0 2>/dev/null)
@@ -6180,7 +6185,9 @@ reclaim_readings() {
             dmb=$((dmb + mb))
             if [ "$dry" = True ]; then
                 echo "[camel-remote] would reclaim readings directory ${unit#"$root"/} (depth=$depth): nothing points at it, idle over $retention_days d, ${mb} MB"
-            elif rm -rf "$unit" "$unit.size"; then
+            elif printf "%s\t%s\tkind=readings-unreferenced\tname=%s\tpath=%s\tsize_before=%s MB\n" \
+                    "$(date -Iseconds)" "$(uname -n)" "${unit#"$root"/}" "$unit" "$mb" >> "$logroot/readings-removals.tsv" &&
+                 rm -rf "$unit" "$unit.size"; then
                 echo "[camel-remote] reclaiming readings directory ${unit#"$root"/} (depth=$depth): nothing points at it, idle over $retention_days d, ${mb} MB"
                 printf "%s\t%s\tkind=readings-unreferenced\tidle_days>%s\tdepth=%s\tsize_before=%s MB\tpath=%s\n" \
                     "$(date -Iseconds)" "$(uname -n)" "$retention_days" "$depth" "$mb" "${unit#"$root"/}" >> "$logroot/cleanup.log"
@@ -6206,7 +6213,9 @@ reclaim_readings() {
                 fmb=$((fmb + fsize))
                 if [ "$dry" = True ]; then
                     echo "[camel-remote] would reclaim readings file $n/${f#"$unit"/}: over ${fsize} MB and idle over $retention_days d"
-                elif rm -f "$f"; then
+                elif printf "%s\t%s\tkind=readings-largefile\tname=%s\tpath=%s\tsize_before=%s MB\n" \
+                        "$(date -Iseconds)" "$(uname -n)" "$n/${f#"$unit"/}" "$f" "$fsize" >> "$logroot/readings-removals.tsv" &&
+                     rm -f "$f"; then
                     removed_here=1
                     printf "%s\t%s\tkind=readings-largefile\tidle_days>%s\tdepth=%s\tsize_before=%s MB\tpath=%s/%s\n" \
                         "$(date -Iseconds)" "$(uname -n)" "$retention_days" "$depth" "$fsize" "$n" "${f#"$unit"/}" >> "$logroot/cleanup.log"

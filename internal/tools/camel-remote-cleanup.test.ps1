@@ -55,7 +55,7 @@ $script:skipped = 0
 # first `Check` after the harness's output asserts), plus its exit code and that assertion itself.
 # A run without a bash counts all of them as skipped, so the total is the same number either way and
 # a skipped part B cannot pass for a smaller green one.
-$script:partBChecks = 89
+$script:partBChecks = 92
 $script:partBTotal = $script:partBChecks + 2
 
 function Check {
@@ -472,6 +472,14 @@ if (-not $guard) {
 '[ ! -d "$T/.readings-cap/cap-mid" ] && pass "the cap goes on to the next oldest unread directory" || bad "the cap goes on to the next oldest unread directory" "$out"',
 '[ -d "$T/.readings-cap/cap-new" ] && pass "the cap stops when the remaining readings fit" || bad "the cap stops when the remaining readings fit" "$out"',
 '[ -d "$T/.readings-cap/cap-ref" ] && pass "the cap never takes a referenced directory whole" || bad "the cap never takes a referenced directory whole" "$out"','',
+'[ -f "$T/.records/readings-removals.tsv" ] && grep -q "name=cap-old" "$T/.records/readings-removals.tsv" && grep -q "name=cap-mid" "$T/.records/readings-removals.tsv" && pass "the cap writes a name to the removal list before it goes" || bad "the cap writes a name to the removal list before it goes" "$out"','',
+'mkdir -p "$T/.readings-dry/keep-a" "$T/.readings-dry/keep-b"',
+'head -c 2000000 /dev/zero > "$T/.readings-dry/keep-a/blob"; head -c 2000000 /dev/zero > "$T/.readings-dry/keep-b/blob"',
+'before_dry=$(find "$T/.readings-dry" -mindepth 1 -maxdepth 1 -type d | wc -l)',
+'out=$(readings_cap "$T/.readings-dry" "" 1 True "$T/.records-dry" 1 "" 2>&1)',
+'after_dry=$(find "$T/.readings-dry" -mindepth 1 -maxdepth 1 -type d | wc -l)',
+'[ "$before_dry" = "$after_dry" ] && [ "$before_dry" -gt 0 ] && pass "a dry cap lists a candidate but removes nothing" || bad "a dry cap lists a candidate but removes nothing" "$out"','',
+'[ ! -f "$T/.records-dry/readings-removals.tsv" ] && pass "a dry cap writes no removal list" || bad "a dry cap writes no removal list" "$out"','',
 'mkdir -p "$T/.readings-trim/trim-ref/plan"',
 'printf ''{"summary":{"fail":0,"crashed":0,"timedOut":0,"notrun":0},"capped":false}'' > "$T/.readings-trim/trim-ref/plan-summary.sent"',
 'echo ''{"seconds":1}'' > "$T/.readings-trim/trim-ref/test_timings.json"; echo ''{"run":"ok"}'' > "$T/.readings-trim/trim-ref/plan/summary.json"',
