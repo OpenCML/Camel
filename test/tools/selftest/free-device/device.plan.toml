@@ -6,8 +6,9 @@ desc = "The card a `cuda_free_device` test is given, and the host that has none 
 
 # The fixture of the runner's card selection (`test/tools/free-device.mjs`). The listing the
 # runner reads is supplied by `test/tools/selftest/run.mjs` through `CAMEL_TEST_GPU_CARDS`, so both
-# answers -- one idle card, and none -- are pinned on whatever host the self-test runs on. The
-# numbers here are the fixture's: card 1 is the only one under the 1024 MiB bar.
+# answers -- a card with the most remaining memory, and none with enough -- are pinned on whatever
+# host the self-test runs on. The numbers here are the fixture's: card 1 has the most remaining
+# memory among those with at least 2 GiB free, while cards 0 and 3 are below the bar.
 #
 # `free_card` must see exactly one card, and the order that makes its ordinal the one the listing
 # printed. `names_its_own_card` writes the variable itself, so the runner neither chooses a card

@@ -1494,16 +1494,19 @@ Every `[[tests]]` entry may use these common fields:
   on a card another tenant holds. See "CUDA visibility"; every plan tagged `gpu` declares it in
   `[defaults]`.
 - `cuda_free_device`
-  Optional boolean, default `false`: `true` declares that this test runs on **one idle card**, and
-  that which card is the runner's decision rather than the test's. The runner asks the host for
-  every card's `memory.used`, hands the child the lowest-numbered card under `1024 MiB` (through
+  Optional boolean, default `false`: `true` declares that this test runs on **one card the runner
+  chooses**, and that which card is the runner's decision rather than the test's. The runner asks
+  the host for every card's `memory.used` and `memory.total`, hands the child the card with the
+  most remaining memory (`total - used`) among those with at least `2048 MiB` left (through
   `CUDA_VISIBLE_DEVICES`, with `CUDA_DEVICE_ORDER=PCI_BUS_ID` so the ordinal means the same thing
   to CUDA as to `nvidia-smi`), and records the choice in the test's `meta.json` under
-  `cuda_device`. A host whose cards are all occupied **skips** the test with their numbers in the
-  reason; a host that lists no card at all leaves the test to run as it would have. The choice is
-  made once per test, after its `skip_unless` probe passed: the probe is a static question about the
-  host and holds no card. A test that writes `CUDA_VISIBLE_DEVICES` itself keeps its own value. See "A card
-  that is not device 0".
+  `cuda_device`. A host whose cards all have less than that **skips** the test with their numbers in
+  the reason; a host that lists no card at all leaves the test to run as it would have. The choice
+  is made once per test, after its `skip_unless` probe passed: the probe is a static question about
+  the host and holds no card. A test that writes `CUDA_VISIBLE_DEVICES` itself keeps its own value.
+  A driver out-of-memory on a card the runner chose is retried once on another card, and is
+  `not_run` if no other card can take it; the lock that keeps only one of our GPU cases on a machine
+  at a time and the retry are described under "A card that is not device 0".
 - `tier`
   `fast`, `slow` or `debug`, overriding the plan's layer for this test only.
 - `parallel`
@@ -2321,36 +2324,64 @@ test, after the test's `skip_unless` probe has passed:
 
 | the host answers | what the runner does |
 |---|---|
-| at least one card under `1024 MiB` used | gives the child the lowest such card: `CUDA_VISIBLE_DEVICES=<ordinal>` and `CUDA_DEVICE_ORDER=PCI_BUS_ID`; the test runs |
-| cards, none under the bar | **skips** the test, with every card and its `used/total` MiB in the reason |
+| at least one card with at least `2048 MiB` free (`memory.total - memory.used`) | gives the child the card with the most remaining memory; an ordinal tie goes to the lower ordinal: `CUDA_VISIBLE_DEVICES=<ordinal>` and `CUDA_DEVICE_ORDER=PCI_BUS_ID`; the test runs |
+| cards, none with that much free | **skips** the test, with every card and its `used/total` MiB and remaining room in the reason |
 | no card at all (`nvidia-smi` absent or lists nothing) | hands out nothing; the test runs as it did before, because nothing is occupied |
 
 Three things follow from that split, and each is deliberate:
 
-- **A skip is not a green.** The reason names the host state ("no idle CUDA device: all 8 cards on
-  this host are held by another process ...") and the summary counts a skip as neither passed nor
-  failed, so a run on a busy host looks like what it is rather than like a passed test.
-- **A skip cannot hide our own bug.** Only the selection skips. Once a card is chosen the test runs,
-  and an out-of-memory error after that is the test's own failure: the runner never re-reads the
-  failure of a test it started as "the host was busy".
+- **A skip is not a green.** The reason names the host state ("no CUDA device has at least 2048
+  MiB free: card 0 ...") and the summary counts a skip as neither passed nor failed, so a run on a
+  busy host looks like what it is rather than like a passed test.
+- **A skip cannot hide our own bug.** Only the selection skips. Once a card is chosen the test runs;
+  a driver out-of-memory on that card gets the one retry below and, if that cannot be given or fails
+  the same way, is `not_run` -- never a pass -- while every other failure (including a host or
+  compiler out-of-memory) stays red.
 - **A host with no card is not a busy host.** Nothing is taken from anyone there, and several gpu
   plans assert host-path behaviour on the same cases, so taking a cardless machine away from them
   would lose coverage. A test that cannot hold without a device keeps saying so with its own
   precondition (`have-cuda-device.mjs`, `have-cuda-build.mjs`), which is asked with the chosen card
   in its environment.
 
+**One of our GPU cases at a time.** The machine-wide lock is taken before the `skip_unless` probe
+and the card choice, and held through the case and its verification. It covers the runner's GPU
+cases -- `cuda_free_device = true`, `cuda_devices = true`, and a test whose precondition is a
+`have-cuda-device` probe -- not only the tests whose card the runner chooses. On a POSIX host the
+lock is `/tmp/camel-gpu-case.lock` (machine-wide, not one user's `TMPDIR`), held with `flock` so a
+killed runner releases it with no lease or reaper. A host without `flock` uses an exclusive lock
+file with a holder file and reclaims it when the holder pid is gone. A second case waits and prints
+`[GPU] waiting for the machine's GPU case lock: <plan>/<test> (runner pid <pid>)`. That name comes
+from the holder file the runner itself writes -- its case label and its own pid -- never from
+another account's process table, so a plan log carries no other tenant's pid, user, start time or
+command. `CAMEL_TEST_GPU_LOCK_PATH` overrides the path for the runner's own self-test.
+
+**A driver out-of-memory gets one retry on another card.** Only a card the runner chose can be
+retried: a test that writes `CUDA_VISIBLE_DEVICES` itself keeps its decision and its failure. When
+the case's own output on a failed (not timed-out, not signalled) attempt contains a CUDA
+out-of-memory (`CUDA_ERROR_OUT_OF_MEMORY`, `CUDA out of memory`, "CUDA device N has no free memory
+for a context", ...), the runner waits two seconds (`CAMEL_TEST_GPU_OOM_WAIT_MS` is a self-test
+hook; the default is the production wait), asks for a card again with the failed card excluded, and
+takes the one with the most remaining memory among the others. It gives that card a fresh scratch
+directory and runs the case once more. If that second attempt passes, the case is green. If there
+is no other eligible card, or the second attempt is a driver out-of-memory again, the case is
+**not run**: a yellow `[NOTRUN]` line, `not run: N` in the summary, neither in `pass` nor in `fail`,
+and no red exit of its own; its detail names the cards and the wait. A host out-of-memory
+(`FastVM compile ran out of memory`) and every non-OOM failure after the retry remain red.
+
 The choice is written to the test's `meta.json` as `cuda_device` (`ordinal`, `uuid`, `used_mib`,
 `total_mib`), because which card a result came from is not derivable from its output. A test that
 writes `CUDA_VISIBLE_DEVICES` itself is left alone: its value wins, and no card is chosen for it.
+When a driver out-of-memory was retried, `gpu_oom` records the card that refused, the card tried
+after the wait, the wait and the attempt count; null when there was no retry.
 
-The threshold is `FREE_MEMORY_MIB` in `test/tools/free-device.mjs`, and the bar is on `memory.used`:
-a card counts as idle while it holds less than that much. `CAMEL_TEST_GPU_FREE_MIB` moves it for one
-run, and `0` is the strictest bar there is -- a card would have to report a negative usage -- so
-every card reads as occupied: that is how the skip state is reproduced on a host that does have an
-idle card, with the reason naming each card as it really is. A listing can also be supplied through
-`CAMEL_TEST_GPU_CARDS`, which is what the runner's self-test does to see both answers on whatever
-host it runs on. Neither can turn a red green: a listing that claims a busy card is idle only makes
-the test run, and then it fails on the card.
+The threshold is `FREE_MEMORY_MIB` in `test/tools/free-device.mjs`, and the bar is on remaining
+memory: a card is eligible while `memory.total - memory.used` is at least that much.
+`CAMEL_TEST_GPU_FREE_MIB` moves it for one run; `0` admits every card whose reading is non-negative,
+so to reproduce the skip state raise the bar above the host's free memory or supply a listing in
+which no card reaches it. A listing can also be supplied through `CAMEL_TEST_GPU_CARDS`, which is
+what the runner's self-test does to see both answers on whatever host it runs on. Neither can turn
+a red green: a listing that claims a busy card is idle only makes the test run, and then it fails
+on the card.
 
 ## Snapshot Tests
 

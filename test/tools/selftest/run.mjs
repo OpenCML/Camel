@@ -94,6 +94,12 @@ const scratchRoot = path.join(repoRoot, 'tmp', 'test')
 // keeps the logs under tmp/ with its own pid in the name.
 const probeLogDir = process.env.CAMEL_TEST_TMPDIR || path.join(repoRoot, 'tmp')
 fs.mkdirSync(probeLogDir, { recursive: true })
+// The child runs below exercise the machine-wide GPU case lock and the driver-OOM retry. Their
+// lock and OOM state are this self-test's, not the host's: the lock path is unique to this process
+// and under its scratch area, and the OOM state file lies outside any case's scratch so a retry can
+// see that the first attempt happened.
+const gpuLockPath = path.join(probeLogDir, `gpu-case-selftest-${process.pid}.lock`)
+const gpuOomState = path.join(probeLogDir, `gpu-oom-selftest-${process.pid}.txt`)
 
 function runRunner(args, extraEnv = {}) {
     cost.children += 1
@@ -123,7 +129,7 @@ function runRunner(args, extraEnv = {}) {
     const proc = spawnSync(process.execPath, [runner, ...width, ...backends, ...args], {
         encoding: 'utf8',
         cwd: repoRoot,
-        env: { ...process.env, ...extraEnv },
+        env: { ...process.env, CAMEL_TEST_GPU_LOCK_PATH: gpuLockPath, ...extraEnv },
     })
     return { status: proc.status, output: stripAnsi(`${proc.stdout}${proc.stderr}`), pid: proc.pid }
 }
@@ -146,7 +152,7 @@ function runTestCli(args, extraEnv = {}) {
 }
 
 function statusLines(output) {
-    return [...output.matchAll(/^\[(PASS|FAIL|XFAIL|SKIP)\] (\S+)/gm)].map((match) => `${match[1]} ${match[2]}`)
+    return [...output.matchAll(/^\[(PASS|FAIL|XFAIL|SKIP|NOTRUN)\] (\S+)/gm)].map((match) => `${match[1]} ${match[2]}`)
 }
 
 // This fixture's own status lines: the entries whose name carries `needle`, in the order the run
@@ -304,7 +310,7 @@ expected['not_contains'] = 'PASS'
 expected['not_contains_fails'] = 'XFAIL'
 
 const actual = {}
-for (const [, status, name] of matrixOutput.matchAll(/^\[(PASS|FAIL|XFAIL|SKIP)\] (\S+)/gm)) {
+for (const [, status, name] of matrixOutput.matchAll(/^\[(PASS|FAIL|XFAIL|SKIP|NOTRUN)\] (\S+)/gm)) {
     actual[name] = status
 }
 for (const [name, status] of Object.entries(expected)) {
@@ -1606,22 +1612,16 @@ if (!/RuntimeDiag::DivisionByZero/.test(benchSection)) {
 // also the -NoBuild path's value.
 const devicePlan = path.join(here, 'free-device', 'device.plan.toml')
 const idleListing = [
-    '0, GPU-00000000-0000-0000-0000-000000000001, 20000, 24576, NVIDIA GeForce RTX 3090',
-    '1, GPU-00000000-0000-0000-0000-000000000002, 12, 24576, NVIDIA GeForce RTX 3090',
-    '2, GPU-00000000-0000-0000-0000-000000000003, 20000, 24576, NVIDIA GeForce RTX 3090',
+    '0, GPU-00000000-0000-0000-0000-000000000001, 24000, 24576, NVIDIA GeForce RTX 3090',
+    '1, GPU-00000000-0000-0000-0000-000000000002, 3000, 24576, NVIDIA GeForce RTX 3090',
+    '2, GPU-00000000-0000-0000-0000-000000000003, 22000, 24576, NVIDIA GeForce RTX 3090',
+    '3, GPU-00000000-0000-0000-0000-000000000004, 23000, 24576, NVIDIA GeForce RTX 3090',
 ].join('\n')
+// Cards 1 and 2 both have room while another tenant is using them; card 1 has the most left.
 const busyListing = [
-    '0, GPU-00000000-0000-0000-0000-000000000001, 20000, 24576, NVIDIA GeForce RTX 3090',
-    '1, GPU-00000000-0000-0000-0000-000000000002, 19000, 24576, NVIDIA GeForce RTX 3090',
-    '2, GPU-00000000-0000-0000-0000-000000000003, 20000, 24576, NVIDIA GeForce RTX 3090',
-].join('\n')
-const busyApps = [
-    'GPU-00000000-0000-0000-0000-000000000001, 4242, python, 5784',
-    'GPU-00000000-0000-0000-0000-000000000003, 5150, train_ce.py, 1562',
-].join('\n')
-const busyPs = [
-    '4242 tenant Fri Dec 25 07:37:22 2026 /usr/bin/python3.10 /home/tenant/private.py',
-    '5150 other Fri Dec 25 07:32:03 2026 python train_ce.py',
+    '0, GPU-00000000-0000-0000-0000-000000000001, 24000, 24576, NVIDIA GeForce RTX 3090',
+    '1, GPU-00000000-0000-0000-0000-000000000002, 23000, 24576, NVIDIA GeForce RTX 3090',
+    '2, GPU-00000000-0000-0000-0000-000000000003, 22529, 24576, NVIDIA GeForce RTX 3090',
 ].join('\n')
 const serialSamePlan = runRunner([parallelPlan, devicePlan, '--jobs', '1'], {
     CAMEL_GATE_BUILD_SECONDS: '12.5',
@@ -1630,8 +1630,6 @@ const serialSamePlan = runRunner([parallelPlan, devicePlan, '--jobs', '1'], {
 const splitNoBuild = runRunner([tierPlan, devicePlan, '--jobs', '1'], {
     CAMEL_GATE_BUILD_SECONDS: '',
     CAMEL_TEST_GPU_CARDS: busyListing,
-    CAMEL_TEST_GPU_APPS: busyApps,
-    CAMEL_TEST_GPU_PS: busyPs,
 })
 // The same plan as the parallel run above, one job at a time: the lines, in order, must be the
 // parallel run's. Filtered to `parallel.`, because the run also starts the card fixture.
@@ -1722,8 +1720,9 @@ if (unpinnedAudit.problems.length !== 2) {
 // A GPU test that names no card used to get device 0, and on a host others share that card is
 // often full: the run then died with "CUDA device 0 has no free memory for a context", which read
 // as a defect in the code under test. `cuda_free_device = true` makes the choice the runner's
-// (docs/test-plans.md, "A card that is not device 0"), and the two answers of the host are pinned
-// here on one host: the listing is supplied, so neither case needs a card or a driver.
+// (docs/test-plans.md, "A card that is not device 0"): the card with the most remaining memory
+// among those with at least 2 GiB free. Another tenant may be using a card and it is still chosen
+// when it has the most room; the reason carries memory figures and no process details.
 //
 // The busy answer must be a SKIP that names every card, never a pass and never a fail: a skip is
 // what this host state is, and a red would be blamed on the code.
@@ -1735,8 +1734,8 @@ if (unpinnedAudit.problems.length !== 2) {
 const idle = serialSamePlan
 if (!/^\[PASS\] free_card\b/m.test(idle.output)) {
     problems.push(
-        `free device: the test was not given the lowest idle card of the listing, so its exact ` +
-            `stdout assertion failed:\n${idle.output}`
+        `free device: the test was not given the card with the most remaining memory of the ` +
+            `listing, so its exact stdout assertion failed:\n${idle.output}`
     )
 }
 if (!/^\[PASS\] names_its_own_card\b/m.test(idle.output)) {
@@ -1745,44 +1744,49 @@ if (!/^\[PASS\] names_its_own_card\b/m.test(idle.output)) {
 
 const busy = splitNoBuild
 // The other run's own arithmetic: two entries of the tier fixture and two of the card fixture, one
-// of the two skipped. A host with no idle card must not fail the run, and the skip must be exactly
-// one -- which is what `skip: 1` counts, and what the two named reads below pin to the right entry.
+// of the two skipped. A host with no card with enough free memory must not fail the run, and the
+// skip must be exactly one -- which is what `skip: 1` counts, and what the two named reads below
+// pin to the right entry.
 if (busy.status !== 0) {
-    problems.push(`free device: a host with no idle card failed the run (exit ${busy.status})`)
+    problems.push(`free device: a host with no card with enough room failed the run (exit ${busy.status})`)
 }
 if (!/\[SUMMARY\] total: 4, pass: 3, fail: 0, skip: 1\b/.test(busy.output)) {
     problems.push(`free device: unexpected summary (${summaryLine(busy.output)})`)
 }
 if (!/^\[SKIP\] free_card\b/m.test(busy.output) || /^\[FAIL\] free_card\b/m.test(busy.output)) {
-    problems.push(`free device: no idle card did not skip the test by name:\n${busy.output}`)
+    problems.push(`free device: no card with enough room did not skip the test by name:\n${busy.output}`)
 }
 for (const text of [
-    'no idle CUDA device',
-    'all 3 cards on this host are held by another process',
-    'card 0 20000/24576 MiB',
-    'card 2 20000/24576 MiB',
+    'no CUDA device has at least 2048 MiB free',
+    'card 0 24000/24576 MiB (576 MiB free)',
+    'card 1 23000/24576 MiB (1576 MiB free)',
+    'card 2 22529/24576 MiB (2047 MiB free)',
 ]) {
     if (!busy.output.includes(text)) problems.push(`free device: the skip reason lacks: ${text}`)
 }
-// The busy reason also names who holds the cards, read from the fake compute-apps and ps
-// listings above: the skip line a person sees is the whole answer, not just the card numbers.
+// The reason names memory figures and no process details: a plan log is copied around, and who
+// else is using a card is not this runner's to publish. The old fixture also fed fake process
+// listings, which the new choice must not ask for at all.
 for (const text of [
-    'Occupying processes:',
-    'card 0 gpu_uuid GPU-00000000-0000-0000-0000-000000000001: pid 4242 process_name python used_memory 5784 MiB; user tenant; started Fri Dec 25 07:37:22 2026',
-    'card 2 gpu_uuid GPU-00000000-0000-0000-0000-000000000003: pid 5150 process_name train_ce.py used_memory 1562 MiB; user other; started Fri Dec 25 07:32:03 2026',
+    'Occupying processes',
+    'tenant',
+    'train_ce.py',
+    'pid 4242',
+    'pid 5150',
+    '/home/tenant',
 ]) {
-    if (!busy.output.includes(text)) problems.push(`free device: the skip reason lacks the holder: ${text}`)
+    if (busy.output.includes(text)) problems.push(`free device: the skip reason still carries: ${text}`)
 }
 if (serialSamePlan.output.includes('Occupying processes')) {
     problems.push('free device: an idle host asked for occupying processes')
 }
 cost.children += 1
-const occupants = spawnSync(process.execPath, [path.join(here, 'free-device', 'occupants.mjs')], {
+const selection = spawnSync(process.execPath, [path.join(here, 'free-device', 'selection.mjs')], {
     encoding: 'utf8',
     cwd: repoRoot,
 })
-if (occupants.status !== 0 || !/free-device occupants self-test: \d+ passed, 0 failed/.test(occupants.stdout)) {
-    problems.push(`free device: the occupant self-test failed:\n${occupants.stdout}\n${occupants.stderr}`)
+if (selection.status !== 0 || !/free-device selection self-test: \d+ passed, 0 failed/.test(selection.stdout)) {
+    problems.push(`free device: the selection self-test failed:\n${selection.stdout}\n${selection.stderr}`)
 }
 // A test that writes the variable itself is neither given a card nor skipped for want of one: the
 // skip is the selection's, and it does not reach past a test that made its own decision.
@@ -2316,6 +2320,128 @@ console.log(
 // The walk is the runner's own loader over the plan tree, a couple of hundred milliseconds for the
 // whole tree (0.197 s over 372 plan files, measured on this machine), which is why it can sit in
 // this file instead of needing a check of its own.
+// --- a driver out-of-memory on the chosen card ------------------------------------------------
+// The runner's rule is not the card selection's: a card that was chosen and then refused the case
+// with a driver OOM gets one retry, after a wait, on the card with the most room left except the
+// one that refused. Only when there is no such card is the case not run; a plain failure and a
+// host-memory failure stay red and are never retried. The fixture records every attempt and the
+// card ordinal the runner put in `CUDA_VISIBLE_DEVICES`, while the runner's own status lines and
+// summary carry the verdicts. `CAMEL_TEST_GPU_OOM_WAIT_MS` shortens the wait here; the default is
+// the production two seconds.
+const oomListing = [
+    '0, GPU-00000000-0000-0000-0000-000000000011, 1000, 24576, NVIDIA GeForce RTX 3090',
+    '1, GPU-00000000-0000-0000-0000-000000000012, 5000, 24576, NVIDIA GeForce RTX 3090',
+    '2, GPU-00000000-0000-0000-0000-000000000013, 23000, 24576, NVIDIA GeForce RTX 3090',
+].join('\n')
+const oomNoCardListing = [
+    '0, GPU-00000000-0000-0000-0000-000000000011, 1000, 24576, NVIDIA GeForce RTX 3090',
+    '1, GPU-00000000-0000-0000-0000-000000000012, 23000, 24576, NVIDIA GeForce RTX 3090',
+].join('\n')
+const oomPlan = path.join(here, 'gpu-oom', 'oom.plan.toml')
+const oomNoCardPlan = path.join(here, 'gpu-oom', 'oom-no-card.plan.toml')
+fs.rmSync(gpuOomState, { force: true })
+const oom = runRunner([oomPlan, '--jobs', '1'], {
+    CAMEL_TEST_GPU_CARDS: oomListing,
+    CAMEL_SELFTEST_OOM_STATE: gpuOomState,
+    CAMEL_TEST_GPU_OOM_WAIT_MS: '20',
+})
+const oomNoCard = runRunner([oomNoCardPlan, '--jobs', '1'], {
+    CAMEL_TEST_GPU_CARDS: oomNoCardListing,
+    CAMEL_SELFTEST_OOM_STATE: gpuOomState,
+    CAMEL_TEST_GPU_OOM_WAIT_MS: '20',
+})
+const oomOut = oom.output
+const oomNoCardOut = oomNoCard.output
+if (oom.status !== 1) {
+    problems.push(`gpu OOM: the run with three deliberate reds did not exit 1 (exit ${oom.status}):\n${oomOut}`)
+}
+if (!/\[SUMMARY\] total: 5, pass: 1, fail: 3, not run: 1\b/.test(oomOut)) {
+    problems.push(`gpu OOM: unexpected summary (${summaryLine(oomOut)})`)
+}
+for (const [status, name] of [
+    ['PASS', 'oom_then_passes'],
+    ['NOTRUN', 'oom_twice'],
+    ['FAIL', 'plain_fail'],
+    ['FAIL', 'oom_then_plain_fail'],
+    ['FAIL', 'host_oom'],
+]) {
+    if (!new RegExp(`^\\[${status}\\] ${name}\\b`, 'm').test(oomOut)) {
+        problems.push(`gpu OOM: ${name} did not report [${status}]:\n${oomOut}`)
+    }
+}
+if (/^\[(PASS|SKIP|FAIL)\] oom_twice\b/m.test(oomOut)) {
+    problems.push(`gpu OOM: a case that ran out of memory twice was reported as something other than not run:\n${oomOut}`)
+}
+const retryWaitLines = oomOut
+    .split(/\r?\n/)
+    .filter((line) => line.includes('then retrying once on card 1, which has the most remaining memory'))
+if (retryWaitLines.length !== 3) {
+    problems.push(`gpu OOM: ${retryWaitLines.length} retry line(s), wanted 3 (one each for the three cases with an OOM first attempt):\n${oomOut}`)
+}
+// A run whose every case is not run started nothing: the runner exits 2, its neutral "nothing
+// was started" code, which is neither green (0) nor red (1).
+if (oomNoCard.status !== 2) {
+    problems.push(`gpu OOM: a run with only not-run cases did not exit 2 (exit ${oomNoCard.status}):\n${oomNoCardOut}`)
+}
+if (!/\[SUMMARY\] total: 1, pass: 0, fail: 0, not run: 1\b/.test(oomNoCardOut)) {
+    problems.push(`gpu OOM: unexpected no-card summary (${summaryLine(oomNoCardOut)})`)
+}
+if (!/^\[NOTRUN\] oom_no_other_card\b/m.test(oomNoCardOut)) {
+    problems.push(`gpu OOM: no-other-card did not report [NOTRUN]:\n${oomNoCardOut}`)
+}
+if (/^\[(PASS|SKIP|FAIL)\] oom_no_other_card\b/m.test(oomNoCardOut)) {
+    problems.push(`gpu OOM: no-other-card was reported as green, skipped or red:\n${oomNoCardOut}`)
+}
+if (!oomNoCardOut.includes('no other card is eligible')) {
+    problems.push(`gpu OOM: the no-other-card run did not say why it did not retry:\n${oomNoCardOut}`)
+}
+const oomState = fs.existsSync(gpuOomState) ? fs.readFileSync(gpuOomState, 'utf8') : ''
+function oomAttempts(name) {
+    return oomState
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith(`${name} `))
+        .map((line) => line.split(/\s+/)[2])
+}
+for (const [name, cards] of [
+    ['oom_then_passes', '0,1'],
+    ['oom_twice', '0,1'],
+    ['plain_fail', '0'],
+    ['oom_then_plain_fail', '0,1'],
+    ['host_oom', '0'],
+    ['oom_no_other_card', '0'],
+]) {
+    const attempts = oomAttempts(name).join(',')
+    if (attempts !== cards) {
+        problems.push(`gpu OOM: ${name} ran on cards [${attempts}], wanted [${cards}]`)
+    }
+}
+
+// --- the machine-wide GPU case lock -----------------------------------------------------------
+// Two runner processes, each running one case that sleeps: the second runner must wait, must not
+// overlap the first case, and must name the first runner's case and pid in its wait line. The path
+// is the self-test's own, so no host run's lock is involved.
+cost.children += 1
+const lockCheck = spawnSync(process.execPath, [path.join(here, 'gpu-lock', 'check.mjs')], {
+    encoding: 'utf8',
+    cwd: repoRoot,
+})
+if (lockCheck.status !== 0) {
+    problems.push(`GPU case lock: ${lockCheck.stdout}${lockCheck.stderr}`)
+}
+
+for (const suffix of ['', '.holder']) {
+    try {
+        fs.rmSync(`${gpuLockPath}${suffix}`, { force: true })
+    } catch {
+        // A lock file this self-test made; a removal failure is not a reading of the runner.
+    }
+}
+try {
+    fs.rmSync(gpuOomState, { force: true })
+} catch {
+    // Same for the OOM state of this self-test's child runs.
+}
+
 const sweepAccounting = negativeSweepAccounting(allPlanFiles)
 console.log(negativeSweepLine(sweepAccounting))
 if (problems.length > 0) {

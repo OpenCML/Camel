@@ -1,0 +1,17 @@
+id = "selftest.gpu-lock.b"
+order = 1
+tier = "fast"
+tags = ["selftest", "gpu"]
+desc = "The second holder of the machine's GPU case lock"
+
+# The fixture of `test/tools/gpu-case-lock.mjs`; see `lock-a.plan.toml`.
+
+[[tests]]
+name = "holds"
+kind = "behavior"
+tool = "node"
+case = "hold.mjs"
+args = ["${case}"]
+cuda_free_device = true
+expect_exit = 0
+timeout_ms = 30000

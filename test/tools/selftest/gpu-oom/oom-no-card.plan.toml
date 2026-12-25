@@ -1,0 +1,21 @@
+id = "selftest.gpu-oom.no-card"
+order = 1
+tier = "fast"
+tags = ["selftest", "gpu"]
+desc = "A card that ran out of memory with no other eligible card is not run, not red"
+
+# The fixture of the runner's driver-OOM rule when the machine has only card 0 above the bar:
+# `CAMEL_TEST_GPU_CARDS` in `test/tools/selftest/run.mjs` leaves card 1 below it. The first attempt
+# is on card 0; after the wait there is no card to retry on, so the case is not run, and the state
+# file records exactly one attempt.
+
+[[tests]]
+name = "oom_no_other_card"
+kind = "behavior"
+tool = "node"
+case = "oom.mjs"
+args = ["${case}"]
+cuda_free_device = true
+envs = ["CAMEL_SELFTEST_OOM_CASE=oom_no_other_card", "CAMEL_SELFTEST_OOM_MODE=always"]
+expect_exit = 0
+timeout_ms = 30000

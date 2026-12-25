@@ -1,0 +1,20 @@
+id = "selftest.gpu-lock.a"
+order = 1
+tier = "fast"
+tags = ["selftest", "gpu"]
+desc = "The first holder of the machine's GPU case lock"
+
+# The fixture of `test/tools/gpu-case-lock.mjs`. `check.mjs` starts this plan first, waits until
+# `hold.mjs` says it has begun, and then starts `lock-b.plan.toml`; the second runner must wait and
+# must name this plan's test and runner pid in its wait line. `cuda_free_device` is what makes the
+# case enter the lock; the card listing is supplied by the caller, so nothing here reads the host.
+
+[[tests]]
+name = "holds"
+kind = "behavior"
+tool = "node"
+case = "hold.mjs"
+args = ["${case}"]
+cuda_free_device = true
+expect_exit = 0
+timeout_ms = 30000
