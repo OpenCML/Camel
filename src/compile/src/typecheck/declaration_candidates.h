@@ -58,6 +58,8 @@ class DeclarationCandidates final : public OverloadCandidateSource {
     /// A native group name (the prelude's `len`, a tensor module's `sum`) is not a row the
     /// declaration side spells; the graph builder's adapter knows the names it calls by group, so
     /// the checker asks that adapter rather than reading a row of its own.
+    bool hasProgramOperatorOverloads(const std::string &group) override;
+
     bool
     isOperatorGroupName(const camel::core::module::Module &user, const std::string &name) override;
 

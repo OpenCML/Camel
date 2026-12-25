@@ -812,7 +812,21 @@ size_t Store::KeyHash::operator()(const Key &key) const {
 }
 
 Store::Store(GraphAccess graphs, bool persistent)
-    : graphs_(std::move(graphs)), persistent_(persistent) {}
+    : graphs_(std::move(graphs)), persistent_(persistent) {
+    // A graph fact that reads a callee through this access can also ask what the callee's result
+    // asks of its first sequence parameter (`core.sequenceUse`). The answer is the program fact,
+    // not a second analysis of the callee's graph; the hook is the store itself, filled in here
+    // so every computation handed this access reaches the one answer.
+    if (!graphs_.sequenceUse) {
+        graphs_.sequenceUse = [this](const graph::Graph &function) {
+            ProgramScope scope = beginProgramScope(function);
+            if (!scope) {
+                return camel::core::SequenceUse::None;
+            }
+            return scope.sequenceUseOf(function).value_or(camel::core::SequenceUse::None);
+        };
+    }
+}
 
 std::shared_ptr<Store> Store::create(GraphAccess graphs, bool persistent) {
     std::shared_ptr<Store> store(new Store(std::move(graphs), persistent));

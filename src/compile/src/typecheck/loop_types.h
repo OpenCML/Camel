@@ -44,10 +44,11 @@ Type *singleOrTuple(const std::vector<Type *> &parts);
 Type *arrayOf(Type *element);
 Type *streamOf(Type *element, Type *terminal = nullptr);
 
-/// The type `state` stands in at a loop's position: one state takes the position's type (or, for
-/// an empty-array state, the position array's element type); several states take their component
-/// of the position tuple. Null where the position says nothing for that state.
-Type *stateExpected(Type *position, size_t stateCount, size_t index, bool emptyArrayState);
+/// The type a loop's position gives one of its states: a loop's value is an array or a stream of
+/// its rounds -- the state itself for one state, the tuple of the states for several -- so the
+/// state is the sequence's element, or the component of that element tuple. Null where the
+/// position is not a loop's array or stream, or says nothing for that state.
+Type *stateExpected(Type *position, size_t stateCount, size_t index);
 
 /// The type of a tuple's `index`th component, or null.
 Type *tupleComponentAt(Type *type, size_t index);

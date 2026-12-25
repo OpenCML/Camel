@@ -680,6 +680,12 @@ bool OverloadCandidates::appendDeclaration(
     return true;
 }
 
+bool OverloadCandidates::hasProgramOperatorOverloads(const std::string &group) {
+    // The candidate source is the module being checked (`user_`), which may not be the module
+    // whose graph the builder last built: read the overloads visible from this module.
+    return builder_.hasProgramOperatorOverloadsFor(user_, group);
+}
+
 bool OverloadCandidates::isOperatorGroupName(
     const camel::core::module::Module &user, const std::string &name) {
     if (name.empty()) {

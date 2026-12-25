@@ -6433,6 +6433,28 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// Whether the first value written at `expr` is a numeric literal expression the loop position
+    /// `state` holds: a literal written there, or an expression of literals the graph builder folds
+    /// to one. This is the builder's `Builder::literalValueOfExpr` question asked before the graph
+    /// exists; an operator the program overloads is not folded, by the same predicate the builder
+    /// uses, so both stages give the first value the same type.
+    bool literalEntersLoopState(const gct::node_ptr_t &expr, Type *state) {
+        if (expr == nullptr || state == nullptr) {
+            return false;
+        }
+        if (gct::literalEntersPosition(expr, state)) {
+            return true;
+        }
+        if (expr->type() != gct::NodeKind::LINK) {
+            return false;
+        }
+        const std::optional<literal::Value> exact =
+            const_eval::foldLiteralExpression(expr, [this](const std::string &group) {
+                return candidates != nullptr && candidates->hasProgramOperatorOverloads(group);
+            });
+        return exact.has_value() && camel::compile::literal::kindEnters(*exact, state);
+    }
+
     /// A loop (`Builder::visitLoopNode`): the first values and the sequence stand where the loop
     /// stands; the condition sees the state names, the filter and the body the state names and the
     /// element, each in a scope of its own (the builder opens one per part).
@@ -6442,9 +6464,9 @@ struct TypeChecker::Impl {
         const size_t elementCount = iterable ? node->loopElementCount() : 0;
 
         // The written types of the head, then the types the position gives each state. This is
-        // the builder's `loopExpected`: an array position gives a single state its element type;
-        // several states take their component of a position tuple; a scalar state only takes the
-        // position when its first value is a literal that enters it; a written head type wins.
+        // the builder's `loopExpected`: the loop's value is the sequence of its rounds, so one
+        // state takes the sequence's element and several take the components of that element
+        // tuple; a written head type wins.
         std::vector<Type *> written(stateCount, nullptr);
         for (size_t j = 0; j < stateCount; ++j) {
             if (const gct::node_ptr_t stated = node->loopStateType(j); stated != nullptr) {
@@ -6456,42 +6478,27 @@ struct TypeChecker::Impl {
             loopExpected[j] = written[j];
         }
         if (place.expected != nullptr) {
-            if (stateCount == 1) {
-                if (place.expected->code() == TypeCode::Array) {
-                    if (loopExpected[0] == nullptr) {
-                        loopExpected[0] =
-                            tt::as_ptr<ArrayType>(place.expected)->firstDimensionElement();
-                    }
-                } else if (
-                    loopExpected[0] == nullptr && node->loopInitial(0) != nullptr &&
-                    gct::literalEntersPosition(node->loopInitial(0), place.expected)) {
-                    loopExpected[0] = place.expected;
+            for (size_t j = 0; j < stateCount; ++j) {
+                if (loopExpected[j] != nullptr) {
+                    continue;
                 }
-            } else if (stateCount > 1 && place.expected->code() == TypeCode::Tuple) {
-                const auto *positionTuple = tt::as_ptr<TupleType>(place.expected);
-                if (positionTuple->size() == stateCount) {
-                    for (size_t j = 0; j < stateCount; ++j) {
-                        if (loopExpected[j] == nullptr && node->loopInitial(j) != nullptr &&
-                            positionTuple->typeAt(j) != nullptr &&
-                            gct::literalEntersPosition(
-                                node->loopInitial(j),
-                                positionTuple->typeAt(j))) {
-                            loopExpected[j] = positionTuple->typeAt(j);
-                        }
-                    }
+                Type *state = loops::stateExpected(place.expected, stateCount, j);
+                if (state == nullptr) {
+                    continue;
+                }
+                // A literal in the state's position takes that type; a name or a call keeps its
+                // own type and is reported where the loop's value does not fit the position.
+                if (stateCount == 1 || (node->loopInitial(j) != nullptr &&
+                                        literalEntersLoopState(node->loopInitial(j), state))) {
+                    loopExpected[j] = state;
                 }
             }
         }
-        // The loop's record keeps `loopExpected` in its `expected`: one state's type, or the tuple
-        // of the states' expected types when several are known. A head of no state keeps the
-        // position the loop itself stands in.
-        if (stateCount == 0) {
-            recordExpected(node, place.expected);
-        } else if (stateCount == 1) {
-            recordExpected(node, loopExpected[0]);
-        } else {
-            recordExpected(node, loops::singleOrTuple(loopExpected));
-        }
+        // The loop's record keeps the position the loop itself stands in. The state expectations
+        // `loopExpected` are the components that position gives each state; the graph builder
+        // reads the position and asks the same question, so the record stays the value's position
+        // and not one state's type.
+        recordExpected(node, place.expected);
 
         // The first values and the sequence are evaluated before the head's names exist. A first
         // value stands at its state's expectation; the sequence stands in no position.
@@ -6587,6 +6594,12 @@ struct TypeChecker::Impl {
                                       camel::core::type::isUntypedArrayType(initialType);
             if (written[j] != nullptr) {
                 stateTypes[j] = written[j];
+            } else if (
+                loopExpected[j] != nullptr &&
+                literalEntersLoopState(node->loopInitial(j), loopExpected[j])) {
+                // A literal expression in the state's position takes that type; the type of a
+                // folded expression is the loop position's, not the default its operands have.
+                stateTypes[j] = loopExpected[j];
             } else if (
                 initialType != nullptr && initialType->code() != TypeCode::Void && !untypedArray) {
                 stateTypes[j] = initialTypes[j];
@@ -6810,7 +6823,15 @@ struct TypeChecker::Impl {
         }
         const bool hasBodyValue =
             stateCount > 0 || (bodyType != nullptr && bodyType->code() != TypeCode::Void);
-        const bool stream  = hasBodyValue && (streamSpace || !iterable || roundRun.streams);
+        // A repetition delivers what its position expects (design/release reference `repetition`
+        // 5): an expected stream makes a finite or array space deliver a stream, as an expected
+        // array does for `each`. The space decides whether the loop itself hands a stream on; a
+        // finite space under an expected stream is an array the loop's position reads as a
+        // stream, the same conversion an array written there takes.
+        const bool expectedStream =
+            place.expected != nullptr && place.expected->code() == TypeCode::Stream;
+        const bool stream       = hasBodyValue && (streamSpace || !iterable || roundRun.streams);
+        const bool resultStream = hasBodyValue && (expectedStream || stream);
         Type *positionType = nullptr;
         if (stateCount == 1) {
             positionType = stateTypes[0];
@@ -6821,7 +6842,7 @@ struct TypeChecker::Impl {
         Type *resultType = nullptr;
         if (stateCount > 0) {
             if (positionType != nullptr) {
-                if (stream) {
+                if (resultStream) {
                     Type *terminal = loops::singleOrTuple(stateTypes);
                     resultType     = loops::streamOf(positionType, terminal);
                 } else {
@@ -6831,7 +6852,7 @@ struct TypeChecker::Impl {
         } else if (bodyType != nullptr) {
             if (bodyType->code() == TypeCode::Void) {
                 resultType = Type::Void();
-            } else if (stream) {
+            } else if (resultStream) {
                 resultType = loops::streamOf(bodyType);
             } else {
                 resultType = loops::arrayOf(bodyType);

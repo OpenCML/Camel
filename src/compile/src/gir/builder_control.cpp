@@ -5,6 +5,7 @@
  * Control flow: branches, the arms of a match, loops, and the exit each of them gives.
  */
 
+#include "../typecheck/loop_types.h"
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
@@ -4155,14 +4156,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     };
 
     // The first values and the array: evaluated once, where the loop is (they do not see the
-    // names of the head). The loop's value is the state's type -- the tuple of the state types
-    // when there are several -- so each first value stands at the loop's own position, and a
-    // numeric literal written there takes the position's type (design principles 5.1): `let n:
-    // f32 = loop s = 0.0 while s < 3.0 do s + 1.0` is a loop of `f32`, and the body's and the
-    // condition's literals follow from the state's type. A state written as the empty literal is
-    // not typed by the loop's position: an empty array has no type of its own, so the head states
-    // the state's type (`loop acc: int[] = []`), and a state left without one is reported untyped.
-    // A state whose first value is anything else keeps its own type, whatever the position says.
+    // names of the head). The loop's value is the sequence of its rounds -- the state itself for
+    // one state, the tuple of the states for several -- so each first value stands at the
+    // sequence's element, or at the component of that element tuple, and a numeric literal
+    // written there takes that type (design principles 5.1): `let ns: f32.. = loop s = 0.0
+    // while s < 3.0 do s + 1.0` is a loop of `f32`, and the body's and the condition's literals
+    // follow from the state's type. A state written as the empty literal is not typed by the
+    // loop's position: an empty array has no type of its own, so the head states the state's type
+    // (`loop acc: int[] = []`), and a state left without one is reported untyped. A state whose
+    // first value is anything else keeps its own type, whatever the position says.
     std::vector<Type *> stateExpected(k, nullptr);
     std::vector<bool> literalAtPosition(k, false);
     // The head may state the type of its states (`loop acc: int[] = []`): the stated type is the
@@ -4183,27 +4185,31 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             statedTypes[j]               = stated == nullptr ? nullptr : stated->dataType();
         }
     }
+    // A state written as the empty array literal (`loop acc = []`) has no type of its own and the
+    // loop's position must not give it one: the empty literal stays untyped, so only a type the
+    // head states can hold it. It is the one literal that does not enter the position it is
+    // written at.
+    const auto emptyArrayInitial = [](const GCT::node_ptr_t &expr) {
+        if (expr == nullptr || expr->type() != GCT::NodeKind::DATA || expr->data() == nullptr) {
+            return false;
+        }
+        const auto array = std::dynamic_pointer_cast<ArrayData>(expr->data());
+        return array != nullptr && array->raw().empty();
+    };
     if (expectedValueType_ != nullptr) {
         Type *position = valueTypeOf(expectedValueType_);
         for (size_t j = 0; j < k; ++j) {
-            Type *state = position;
-            if (k > 1) {
-                // The loop's value is a tuple of the state types: one state's position is one
-                // element of it, and a position that is not that tuple says nothing per state.
-                if (position == nullptr || position->code() != TypeCode::Tuple ||
-                    tt::as_ptr<TupleType>(position)->size() != k) {
-                    continue;
-                }
-                state = tt::as_ptr<TupleType>(position)->typeAt(j);
-            }
+            // The loop's value is the sequence of the states, so a position states one state's
+            // type as the sequence element and several as the components of that element tuple.
+            Type *state = camel::compile::typecheck::loop_types::stateExpected(position, k, j);
             if (state == nullptr) {
                 continue;
             }
-            if (k == 1 && state->code() == TypeCode::Array) {
-                // The state's type is the element of the position the loop's value goes to: the
-                // value is the sequence of the states, one dimension more than a state (design
-                // principles 5.1, 5.2).
-                stateExpected[j] = tt::as_ptr<ArrayType>(state)->firstDimensionElement();
+            if (k == 1) {
+                if (!emptyArrayInitial(gct->loopInitial(j))) {
+                    stateExpected[j]     = state;
+                    literalAtPosition[j] = literalEnters(gct->loopInitial(j), state);
+                }
                 continue;
             }
             if (literalEnters(gct->loopInitial(j), state)) {
