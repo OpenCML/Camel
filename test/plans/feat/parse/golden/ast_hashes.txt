@@ -5564,6 +5564,7 @@ ef6e29a99c032e0f ok test/cases/opt/camel_optimize/rules_pair.cml
 fe17b79ebfed89e0 ok test/cases/opt/camel_optimize/pass_rules_rule_value/test.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
 626c544582501447 ok test/cases/opt/camel_passes/cse_exit_node.cml
+1a634f12583f4f4c ok test/cases/opt/camel_passes/cse_function_value.cml
 4d6489169c385a4d ok test/cases/opt/camel_passes/cse_subject.cml
 2072daa683494b5b ok test/cases/opt/camel_passes/dce_subject.cml
 648abe95a983e184 ok test/cases/opt/camel_passes/float_signed_zero.cml
