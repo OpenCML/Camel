@@ -177,15 +177,16 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 8000
 
 # The value of a `loop` is a position with an expected type as well, and it reaches the literals
-# written in the loop at last: a loop of one state has the state's type, so the state's first
-# value stands at the loop's own position; a loop of several states gives a tuple, whose elements
-# are the states' positions. Before this, only the empty array literal took that position
-# (`loop acc = []`, in context.empty_array), and a literal state kept its default type, so the
-# loop was a `float` wherever an `f32` was declared.
+# written in the loop at last: a loop of one state gives the sequence of its rounds, so its
+# position is an array or a stream and the state's first value stands at the sequence element; a
+# loop of several states gives a sequence of tuples, whose elements are the states' positions.
+# Before this, only the empty array literal took that position (`loop acc = []`, in
+# context.empty_array), and a literal state kept its default type, so the loop was a `float`
+# wherever an `f32` was declared.
 
 [[tests]]
 name = "context.loop_state"
-desc = "The state's first value takes the loop's own position: a loop of one state gives the sequence of its rounds, which a `for` space hands out as an array and a `while` form as a stream (design/release streams 1.1), so a declaration and a declared return type state that delivery (`f32..` for the `while` forms and `i32[]` for the `for` form) and its element makes `loop s = 0.0 while s < 3.0 do s + 1.0` a loop of `f32` (body and condition literals follow from the state's type), a `for` loop of `i32`, an expression of literals only (`1.0 + 2.0`) takes the position as well, and a loop of several states takes one type per element of the tuple position. A composite or empty-array state is not this rule and keeps its own shape (cases/linear/loops/zero_leaf_state.cml, context.empty_array)."
+desc = "The state's first value takes the loop's own position: a loop of one state gives the sequence of its rounds, which a `for` space hands out as an array and a `while` form as a stream (design/release streams 1.1), so a declaration and a declared return type state that delivery (`f32..` for the `while` forms and `i32[]` for the `for` form) and its element makes `loop s = 0.0 while s < 3.0 do s + 1.0` a loop of `f32` (body and condition literals follow from the state's type), a `for` loop of `i32`, an expression of literals only (`1.0 + 2.0`) takes the position as well, and a loop of several states takes the type of the sequence element, whose tuple components are the states' types. A composite or empty-array state is not this rule and keeps its own shape (cases/linear/loops/zero_leaf_state.cml, context.empty_array)."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_loop_state.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

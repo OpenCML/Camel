@@ -31,8 +31,10 @@ func fromFold() => f32.. {
 }
 
 func fromStates() => f32 {
-    // Several states give a tuple: the position names one type per state.
-    let pair: (f32, f32) = loop a = 0.0, b = 0.0 for k in [1, 2, 3] do (a + 1.0, b + 2.0)
+    // Several states give the sequence of their round tuples: the position names the tuple
+    // element type, and each state takes its component of that tuple.
+    let pairs: (f32, f32)[] = loop a = 0.0, b = 0.0 for k in [1, 2, 3] do (a + 1.0, b + 2.0)
+    let pair = pairs->last
     pair.0 + pair.1
 }
 
