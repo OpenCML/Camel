@@ -17,3 +17,8 @@ done = "清单出（树/归属/大小/占用枝）；按决定清理并留记录
 id = "C-1216-728"
 do = "353 首跑 Text file busy 另一半：装配开始已对 out/latest 取独占锁，09:50 前后却有进程在跑刚装进去的 build-0/out/latest/bin/camel。只读查是谁起的：没取安装锁的 plan，还是上一轮遗留孤儿进程；查到哪条路没取锁就在那补锁，不在装配侧加等待。"
 done = "指明该 camel 的来源（plan 未取锁 / 上一轮孤儿）与路径；该路径补取安装锁；读数、guards/AST；规则 29/30。"
+
+[[card]]
+id = "C-1216-755"
+do = "按 C-725 清单清理：根散旧文件与旧非 git 目录先存档 D:\\Temp\\camel-wt-archive-20261225 再删；5 个已合闲置注册树、detached frontend-typing、host 旧镜像三个、94 条过期 lease；不碰保留项、quarantine、Camel.git、gate tree。"
+done = "逐项存档→删除→复核；报释放 MiB 与剩余；git worktree list 与 host 活运行无受影响；清单落 D:\\Temp\\c1216_725_cleanup.tsv；树净；规则 18。"
