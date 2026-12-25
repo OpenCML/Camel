@@ -302,7 +302,6 @@ const alternatives = [
     // A lane branch name, and a commit named in a comment.
     ...laneAlternatives,
     ...namedCommitAlternatives,
-  shortItemAlternative,
     // Who decided it, and which work item it was: neither belongs in the code. The left side is
     // "not a letter or a digit" rather than a word boundary because a test's name is written as one
     // token: a name that ends in an underscore and then a work item number has no boundary between
@@ -418,6 +417,7 @@ const trailerPattern = build([
   internalPointerAlternative,
   ...machinePathAlternatives,
   ...namedCommitAlternatives,
+  shortItemAlternative,
 ]);
 
 // A merge's subject names what was merged, and both spellings of that name are a lane and the one
