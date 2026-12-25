@@ -23,23 +23,26 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-gpu-lock-selftest-'))
 const events = path.join(scratch, 'events.txt')
 const lockPath = path.join(scratch, 'camel-gpu-case.lock')
+const releaseFile = path.join(scratch, 'release-a')
+const waitNeedle = "waiting for the machine's GPU case lock:"
 const cards =
     '0, GPU-lock-0, 1000, 24576, lock card 0\n' +
     '1, GPU-lock-1, 5000, 24576, lock card 1\n'
 const problems = []
 
 function runnerEnv(name) {
-    return {
+    const env = {
         ...process.env,
         CAMEL_TEST_GPU_LOCK_PATH: lockPath,
         CAMEL_TEST_GPU_CARDS: cards,
         CAMEL_SELFTEST_LOCK_EVENTS: events,
         CAMEL_SELFTEST_LOCK_NAME: name,
-        // Long enough for the second runner's own startup to finish while the first still holds
-        // the lock, even on a loaded host. The check ends when both runners finish, so the wait is
-        // the first case's hold time, not a timeout.
-        CAMEL_SELFTEST_LOCK_HOLD_MS: '6000'
+        CAMEL_SELFTEST_LOCK_HOLD_MS: '800'
     }
+    // Only the first case waits for the checker's release; the second holds the lock for its own
+    // short case once it has it.
+    if (name === 'a') env.CAMEL_SELFTEST_LOCK_RELEASE_FILE = releaseFile
+    return env
 }
 
 function startRunner(planPath, name) {
@@ -71,7 +74,7 @@ function startRunner(planPath, name) {
     return record
 }
 
-async function waitForStart(name, a, timeoutMs = 15000) {
+async function waitForStart(name, a, timeoutMs = 30000) {
     const started = Date.now()
     while (Date.now() - started < timeoutMs) {
         if (fs.existsSync(events)) {
@@ -84,7 +87,17 @@ async function waitForStart(name, a, timeoutMs = 15000) {
     return false
 }
 
-async function waitClosed(record, timeoutMs = 60000) {
+async function waitForOutput(record, needle, timeoutMs = 45000) {
+    const started = Date.now()
+    while (Date.now() - started < timeoutMs) {
+        if (record.output.includes(needle)) return true
+        if (record.closed) return false
+        await sleep(50)
+    }
+    return record.output.includes(needle)
+}
+
+async function waitClosed(record, timeoutMs = 90000) {
     const timeout = new Promise((resolve) => setTimeout(() => resolve('timeout'), timeoutMs))
     return Promise.race([record.done.then(() => 'closed'), timeout])
 }
@@ -114,6 +127,11 @@ try {
         throw new Error('first runner did not start')
     }
     const b = startRunner(planB, 'b')
+    // Let the second runner reach the lock and say it is waiting before the first leaves; the
+    // first case holds until this file exists. A second runner that never waits cannot make this
+    // check pass: it runs once the hold ends, and the missing line is still reported below.
+    await waitForOutput(b, waitNeedle)
+    fs.writeFileSync(releaseFile, 'release\n')
     const aEnded = await waitClosed(a)
     const bEnded = await waitClosed(b)
     if (aEnded === 'timeout') a.child.kill()
@@ -131,7 +149,6 @@ try {
         problems.push(`second runner did not pass (exit ${b.status}, signal ${b.signal}): ${bOutput}`)
     }
 
-    const waitNeedle = "waiting for the machine's GPU case lock:"
     const named = `${waitNeedle} selftest.gpu-lock.a/holds (runner pid ${a.pid})`
     if (lineCount(bOutput, waitNeedle) !== 1) {
         problems.push(`second runner printed ${lineCount(bOutput, waitNeedle)} wait line(s), wanted one: ${bOutput}`)
@@ -160,6 +177,12 @@ try {
 } catch (error) {
     if (error && error.message !== 'first runner did not start') problems.push(`lock check threw: ${error.message}`)
 } finally {
+    try {
+        // If the check threw before it released the first case, let it end before the scratch goes.
+        if (fs.existsSync(scratch)) fs.writeFileSync(releaseFile, 'release\n')
+    } catch {
+        // The scratch may already be gone.
+    }
     try {
         fs.rmSync(scratch, { recursive: true, force: true })
     } catch {
