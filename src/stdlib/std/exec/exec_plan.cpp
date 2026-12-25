@@ -4095,7 +4095,7 @@ void applyRefActionsImpl(
         bool stateComponentHeld = false;
         bool stateComponentSlot = false;
         if (holdsCounts && plan != nullptr && object != nullptr && frameSlot &&
-            action.kind == ExecPlan::RefEntryKind::GiveBack && action.returnsBase) {
+            action.kind == ExecPlan::RefEntryKind::GiveBack) {
             for (const ExecLoop &loop : plan->loops) {
                 if (!loop.stateComponents || loop.stateSlots == nullptr) {
                     continue;
@@ -4121,7 +4121,7 @@ void applyRefActionsImpl(
                 }
             }
         }
-        if (stateComponentHeld && stateComponentSlot) {
+        if (stateComponentHeld && stateComponentSlot && action.returnsBase) {
             if (action.kind == ExecPlan::RefEntryKind::Handoff) {
                 camel::core::rtdata::retainTracedCount(object);
             }
@@ -4177,13 +4177,13 @@ void applyRefActionsImpl(
         // the loop's state; returning that base would take the state's one reference away from
         // the loop. Only the copies the frame actually holds come back here.
         uint32_t giveCount = action.count;
-        if (stateComponentHeld) {
+        if (stateComponentHeld && action.returnsBase) {
             // The base is the loop's, held in its state component slot; only the candidate
             // slot's copies and its emptying are the frame's to answer here.
             giveCount = 0;
         }
-        if (loopOwned && action.kind == ExecPlan::RefEntryKind::GiveBack && !action.returnsBase &&
-            !action.releasesSlot) {
+        if ((loopOwned || stateComponentHeld) && action.kind == ExecPlan::RefEntryKind::GiveBack &&
+            !action.returnsBase && !action.releasesSlot) {
             const uint32_t copies = frame->unreturnedCopiesAt(action.slot);
             if (copies < giveCount) {
                 giveCount = copies;
@@ -4240,7 +4240,7 @@ void applyRefActionsImpl(
         // hands its base off to the callee: the slot is empty from here on. A frame that does not
         // hold counts (fvm and JIT, and prl outside count mode) keeps the slot as it was; its rows
         // are the pre-counting ones.
-        if (holdsCounts && frameSlot && !loopStateSlot &&
+        if (holdsCounts && frameSlot && !loopStateSlot && !stateComponentSlot &&
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
             action.releasesSlot) {
