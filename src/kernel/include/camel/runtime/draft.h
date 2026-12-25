@@ -2150,10 +2150,13 @@ inline std::string_view undoClassName(UndoClass cls) {
     return "unknown";
 }
 
-/// A draft read as a graph reader, so that `camel/runtime/graph.h`'s gate walk answers for a draft
-/// too: the four methods `forwardedInputOf` and `valueBehindGates` ask for are `nodeCount`, `node`,
-/// `normInputsOf` and `withInputsOf`, and a draft has them under the names `nodeSlotCount` and
-/// `header`. One reading of a gate, one walk, two readers.
+/// A draft read as a graph reader, so that the walks written over a graph answer for a draft too:
+/// `camel/runtime/graph.h`'s gate walk asks for `nodeCount`, `node`, `normInputsOf` and
+/// `withInputsOf`, and `camel/runtime/terminal_readers.h`'s reader question (asked by the JVP lift,
+/// the stream refusal and the reverse pass's seed) also for the graph's exit, the collection slots
+/// of a loop's value, a node's payload and the static area. A draft has them under the names
+/// `nodeSlotCount`, `header`, `exitNode`, `loopGraphsOf`, `payloadOf` and `staticSlots`; one
+/// reading of the graph, one walk, two readers.
 struct DraftGateReader {
     const GraphDraft *draft;
 
@@ -2165,6 +2168,17 @@ struct DraftGateReader {
     std::span<const gc_node_ref_t> withInputsOf(gc_node_ref_t ref) const {
         return draft->withInputsOf(ref);
     }
+    gc_node_ref_t exitNodeRef() const { return draft->exitNode(); }
+    size_t loopCollectionCountOf(gc_node_ref_t ref) const {
+        return draft->loopGraphsOf(ref).collectionCount;
+    }
+    /// Whether the node has a payload: the header states how many bytes it keeps.
+    bool hasPayload(gc_node_ref_t ref) const {
+        const DraftNodeHeader *header = draft->header(ref);
+        return header != nullptr && header->payloadBytes > 0;
+    }
+    std::span<const std::byte> payloadOf(gc_node_ref_t ref) const { return draft->payloadOf(ref); }
+    std::span<const slot_t> staticSlots() const { return draft->staticSlots(); }
 };
 
 /// The value a chain of gates passes on, over a draft: the walk is `valueBehindGates`'s

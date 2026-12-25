@@ -45,8 +45,12 @@ template <typename Node> inline runtime::GCNodeKind kindOf(const Node *node) noe
 template <typename Node> inline camel::core::type::Type *dataTypeOf(const Node *node) noexcept {
     if constexpr (requires { node->dataType(); }) {
         return node->dataType();
-    } else {
+    } else if constexpr (requires { node->header.dataType; }) {
         return node->header.dataType;
+    } else {
+        // A reader that hands out the header itself (DraftGateReader in draft.h) keeps the type
+        // beside `kind` and `dataIndex`, as the header of a DraftNode does.
+        return node->dataType;
     }
 }
 
