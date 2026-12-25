@@ -14,6 +14,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/members.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/resource_conflict.h"
 #include "camel/core/type/storage.h"
@@ -22,6 +23,7 @@
 #include "camel/utils/assert.h"
 
 #include <algorithm>
+#include <unordered_set>
 
 namespace camel::core::type {
 
@@ -783,53 +785,40 @@ TupleType *findRepeatedMark(Type *type) {
     return nullptr;
 }
 
-bool containsTypeVar(Type *type) {
+namespace {
+
+bool containsTypeVarVisiting(Type *type, std::unordered_set<const Type *> &visited) {
     if (type == nullptr) {
         return false;
     }
-    switch (type->code()) {
-    case TypeCode::TypeVar:
+    if (type->code() == TypeCode::TypeVar) {
         return true;
-    case TypeCode::TypeFunc:
+    }
+    if (type->code() == TypeCode::TypeFunc) {
         return false;
-    case TypeCode::Array:
-        return containsTypeVar(static_cast<ArrayType *>(type)->elemType());
-    case TypeCode::Stream: {
-        // A stream's type has its element type and, when stated, the terminal it ends with.
-        auto *stream = static_cast<StreamType *>(type);
-        return containsTypeVar(stream->elemType()) ||
-               (stream->terminalType() != nullptr && containsTypeVar(stream->terminalType()));
-    }
-    case TypeCode::Tuple: {
-        const auto types = static_cast<TupleType *>(type)->types();
-        return std::any_of(types.begin(), types.end(), containsTypeVar);
-    }
-    case TypeCode::Struct: {
-        auto *record     = static_cast<StructType *>(type);
-        const auto types = record->named() ? record->typeArgs() : record->types();
-        return std::any_of(types.begin(), types.end(), containsTypeVar);
-    }
-    case TypeCode::Function: {
-        const auto *func = static_cast<FunctionType *>(type);
-        const auto with  = func->withTypesSpan();
-        const auto norm  = func->normTypesSpan();
-        return std::any_of(with.begin(), with.end(), containsTypeVar) ||
-               std::any_of(norm.begin(), norm.end(), containsTypeVar) ||
-               (func->hasExitType() && containsTypeVar(func->exitType()));
-    }
-    default:
-        break;
     }
     if (type->code() == MatchTypeType::typeCode()) {
         std::vector<std::string> names;
         collectTypeVars(type, names);
         return !names.empty();
     }
-    if (type->isOtherType()) {
-        const auto params = static_cast<OtherType *>(type)->paramsSpan();
-        return std::any_of(params.begin(), params.end(), containsTypeVar);
+    if (!visited.insert(type).second) {
+        return false;
     }
-    return false;
+    bool found = false;
+    forEachTypeMember(type, [&](const Type *member) {
+        if (!found) {
+            found = containsTypeVarVisiting(const_cast<Type *>(member), visited);
+        }
+    });
+    return found;
+}
+
+} // namespace
+
+bool containsTypeVar(Type *type) {
+    std::unordered_set<const Type *> visited;
+    return containsTypeVarVisiting(type, visited);
 }
 
 bool containsUnboundMatch(Type *type, const type_bindings_t &bindings) {
