@@ -1590,26 +1590,45 @@ class GCGraphManager {
     }
     /// Frees a graph no program holds (a commit's encoding it did not need).
     void release(GCGraph *graph);
-    /// The newest program of the manager that holds this graph, nullptr when none does. A version
-    /// a commit left unchanged is held by the program before it too, and names the graphs it calls
-    /// by id: what it calls is what the program it is read in holds. This answers for a view of the
-    /// latest program (a dump, the debugger); whoever runs or rewrites a graph has the program it
-    /// was given.
+    /// The newest published (finished) program that holds this graph, nullptr when none does. A
+    /// version a commit left unchanged is held by the program before it too, and names the graphs
+    /// it calls by id: what it calls is what the program it is read in holds. This answers for a
+    /// view of the latest program (a dump, the debugger); whoever runs or rewrites a graph has the
+    /// program it was given.
     ///
     /// `graph` is the graph as a value, not a representation: the question is "which program holds
     /// this graph", and the answer is found by the identity the caller names (`Program::holds`), so
     /// a reader holding a `const graph::Graph *` -- the callee of a call, the anchor of a fact, the
     /// root a pass was handed -- asks once and does not learn which representation it has.
+    ///
+    /// A program not yet published does not take part: `reserve` registers it with the collector,
+    /// and `publish` is what makes it an answer to this question, once its tables, graphs and root
+    /// are complete. A draft therefore names no program, and a graph in both a committed program
+    /// and an active draft answers the committed one.
     const Program *programOf(const camel::graph::Graph &graph) const;
-    /// Visits every program the manager holds, newest first, under one hold of the graph space's
-    /// lock. `programOf` answers "which program holds this graph" for a caller that has the graph
-    /// as a value; a reader that has only a face of it -- a `GraphView` from a dump or from the
-    /// debugger -- asks the same question by handing each program to `Program::holds`, and this is
-    /// how it reaches them. A callback and no container: a program is freed by the sweep, so a
-    /// list handed out would be a list of pointers the caller cannot keep.
+    /// Makes a finished program an answer to `programOf` and `forEachProgram`. It is called once,
+    /// when the program's tables, graphs and root are complete; after that the program is only
+    /// read. A program that has not been published is still traced and swept (it was registered by
+    /// `reserve`), but no reader finds it through the manager's query list.
+    void publish(const Program *program);
+    /// Makes a finished, read-only program readable to the facts store: an encoded transform
+    /// group's program or a closure program. It is not committed and does not enter `programOf`.
+    /// Facts about its graphs (their callees, sequence use, program summaries) must resolve in the
+    /// program that holds them. A session's working copy is never marked.
+    void noteFactsProgram(const Program *program);
+    /// The program a fact resolves for `graph`: the newest published program, encoded group or
+    /// closure program that holds it. A draft or a session's working copy is skipped, so a
+    /// committed graph copied into one still answers its committed program.
+    const Program *programForFacts(const camel::graph::Graph &graph) const;
+    /// Visits every published program the manager holds, newest first, under one hold of the graph
+    /// space's lock. `programOf` answers "which program holds this graph" for a caller that has the
+    /// graph as a value; a reader that has only a face of it -- a `GraphView` from a dump or from
+    /// the debugger -- asks the same question by handing each program to `Program::holds`, and
+    /// this is how it reaches them. A callback and no container: a program is freed by the sweep,
+    /// so a list handed out would be a list of pointers the caller cannot keep.
     template <typename Visit> void forEachProgram(Visit &&visit) const {
         std::lock_guard lock(mutex_);
-        for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
+        for (auto program = queryable_.rbegin(); program != queryable_.rend(); ++program) {
             visit(static_cast<const Program &>(**program));
         }
     }
@@ -1710,6 +1729,10 @@ class GCGraphManager {
 
     mutable std::recursive_mutex mutex_;
     std::vector<Program *> programs_;
+    /// The programs `publish` made queryable, oldest first. `programs_` is what the collector
+    /// traces and sweeps; this list is what a reader asks, and a program enters it only once its
+    /// tables, graphs and root are complete. The sweep removes a dead program from both.
+    std::vector<const Program *> queryable_;
     std::unordered_set<GCGraph *> graphs_;
     /// Graphs a rewrite encoded and did not bind yet (noteUnbound): the sweep leaves them alone
     /// until the pass settles, then they are freed unless a program holds them.
@@ -1732,6 +1755,8 @@ class GCGraphManager {
     /// sweep frees the ones nothing marks.
     std::unordered_set<const EnvTableSet *> envTableSets_;
     std::unordered_set<const EnvTable *> envTables_;
+    /// Adds `program` to `queryable_` once; the caller holds `mutex_`.
+    void publishLocked(const Program *program);
     bool isRootedLocked(const Program *program) const;
     /// Frees an environment table set or table nothing marked: the destructor runs and the graph
     /// space gives the memory back.

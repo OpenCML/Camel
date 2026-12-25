@@ -403,6 +403,9 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
     Program *closure = context.reserveClosureProgram();
     ProgramHold hold(context, closure);
     closure->holdClosureOf(*functionRoot.getAs<Function>());
+    // The closure program is finished and read-only, and it is not committed: a fact about one
+    // of its graphs still resolves in it (facts-only visibility, not `programOf`).
+    context.noteFactsRuntimeProgram(closure);
     closures->add(table, closure);
     function = functionRoot.getAs<Function>();
     return closure;
@@ -428,6 +431,9 @@ const Program *makeProgram(
     if (!graphs.empty()) {
         program->setRoot(graphs.front());
     }
+    // Its graph table, root and (copied) environment tables are complete: from here a reader that
+    // has only a graph as a value finds this program. Nothing writes it after this point.
+    context.publishRuntimeProgram(program);
     return program;
 }
 
@@ -856,11 +862,11 @@ void Program::abandonConstruction() {
     // Every graph the program held was built and is already in the manager's books, so the table
     // is all there is to give up: nothing reaches the graphs through the program from here on,
     // and the collector frees the ones nothing else holds. The encoder's own unbound memory was
-    // never put in a table, and the encoder gives it back itself.
-    std::unique_lock<std::recursive_mutex> lock;
-    if (manager_ != nullptr) {
-        lock = std::unique_lock<std::recursive_mutex>(manager_->mutex_);
-    }
+    // never put in a table, and the encoder gives it back itself. This is a construction failure
+    // of an unpublished program, so it is not in the manager's query list and no reader of
+    // `programOf` can see the table it clears; the collector traces the program with the mutators
+    // stopped, so no manager lock is needed here.
+    GUARD(!queryable_, "A published program is read-only; its construction cannot be abandoned.");
     byId_.clear();
     own_.clear();
     count_ = 0;
@@ -887,15 +893,54 @@ void GCGraphManager::release(GCGraph *graph) { freeGraph(graph); }
 
 const Program *GCGraphManager::programOf(const camel::graph::Graph &graph) const {
     std::lock_guard lock(mutex_);
-    for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
-        // The identity the caller names, not an id read off a representation: a value no program
-        // here holds -- a draft, a graph of another context -- answers nullptr, which is the
+    for (auto program = queryable_.rbegin(); program != queryable_.rend(); ++program) {
+        // The identity the caller names, not an id read off a representation: a value no published
+        // program holds -- a draft, a graph of another context -- answers nullptr, which is the
         // answer "no program holds it" and not a program chosen by a number or an address.
         if ((*program)->holds(graph)) {
             return *program;
         }
     }
     return nullptr;
+}
+
+const Program *GCGraphManager::programForFacts(const camel::graph::Graph &graph) const {
+    std::lock_guard lock(mutex_);
+    for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
+        // An encoded transform group or a closure program is finished and read-only, and a fact
+        // about one of its graphs must read that program; it is deliberately not in `queryable_`.
+        // A session's working copy carries neither mark, so a graph it copies still answers the
+        // committed program.
+        if (((*program)->factsVisible_ || (*program)->queryable_) && (*program)->holds(graph)) {
+            return *program;
+        }
+    }
+    return nullptr;
+}
+
+void GCGraphManager::publishLocked(const Program *program) {
+    if (program == nullptr) {
+        return;
+    }
+    Program *published = const_cast<Program *>(program);
+    if (published->queryable_) {
+        return;
+    }
+    published->queryable_ = true;
+    queryable_.push_back(program);
+}
+
+void GCGraphManager::publish(const Program *program) {
+    std::lock_guard lock(mutex_);
+    publishLocked(program);
+}
+
+void GCGraphManager::noteFactsProgram(const Program *program) {
+    if (program == nullptr) {
+        return;
+    }
+    std::lock_guard lock(mutex_);
+    const_cast<Program *>(program)->factsVisible_ = true;
 }
 
 Program *GCGraphManager::reserve() {
@@ -975,8 +1020,10 @@ void GCGraphManager::adoptEntry(const Program *program) {
     {
         std::lock_guard lock(mutex_);
         // The new entry is a root before the old one is let go: a collection between the two steps
-        // would otherwise see neither rooted.
+        // would otherwise see neither rooted. The entry program's tables and root are complete
+        // when the load adopts it, so it is published in the same step.
         entry_ = program;
+        publishLocked(program);
     }
     collectIfGrown();
 }
@@ -1446,6 +1493,10 @@ void GCGraphManager::sweepMarked() {
         if (!deadPrograms.empty()) {
             const std::unordered_set<Program *> dead(deadPrograms.begin(), deadPrograms.end());
             std::erase_if(programs_, [&](Program *program) { return dead.contains(program); });
+            // A freed program is no longer an answer to `programOf` or `forEachProgram`.
+            std::erase_if(queryable_, [&](const Program *program) {
+                return dead.contains(const_cast<Program *>(program));
+            });
         }
         for (const EnvTableSet *tables : deadTableSets) {
             envTableSets_.erase(tables);
@@ -1490,6 +1541,7 @@ GCGraphManager::~GCGraphManager() {
             watch->manager_ = nullptr;
         }
         watches_.clear();
+        queryable_.clear();
         const std::vector<GCGraph *> graphs(graphs_.begin(), graphs_.end());
         detached.reserve(graphs.size());
         for (auto *graph : graphs) {

@@ -66,30 +66,32 @@ class Program final : public camel::core::rtdata::Object {
           envTables_(other.envTables_), graphTables_(other.graphTables_) {}
     /// Assigning replaces the table and keeps whose program this is.
     Program &operator=(const Program &other) {
-        {
-            std::unique_lock<std::recursive_mutex> lock;
-            if (manager_ != nullptr) {
-                lock = std::unique_lock<std::recursive_mutex>(manager_->mutex_);
-            }
-            byId_            = other.byId_;
-            own_             = other.own_;
-            satellite_       = other.satellite_;
-            version_         = other.version_ + 1;
-            count_           = other.count_;
-            root_            = other.root_;
-            specializations_ = other.specializations_;
-            context_         = other.context_;
-            // The tables belong to the load that made the other program; an assigned copy is a
-            // different program and attaches its own when (if) it is loaded.
-            envTables_ = nullptr;
-            graphTables_.clear();
-            // A copy is a new program and made nothing itself: the commit that produces one records
-            // that it recorded made graphs (`recordMadeCommit`). Carrying the source's record would
-            // let a work table or a satellite claim graphs it did not make. What the graphs
-            // themselves carry (`GCGraph::madeByPass`) is the graph value's own and stays with
-            // them.
-            madeRecorded_ = false;
-        }
+        GUARD(
+            !queryable_ && !factsVisible_,
+            "A finished program is read-only; it cannot be assigned.");
+        // An assigned program is a draft (a working table, a satellite, a commit's whole-program
+        // copy): it is not in the manager's query list, and only the thread that builds it writes
+        // this table. A reader of `programOf` reaches only published programs, which are immutable;
+        // the collector's own trace is taken by the graph space with the mutators stopped. So the
+        // manager's lock is not what makes this write safe.
+        byId_            = other.byId_;
+        own_             = other.own_;
+        satellite_       = other.satellite_;
+        version_         = other.version_ + 1;
+        count_           = other.count_;
+        root_            = other.root_;
+        specializations_ = other.specializations_;
+        context_         = other.context_;
+        // The tables belong to the load that made the other program; an assigned copy is a
+        // different program and attaches its own when (if) it is loaded.
+        envTables_ = nullptr;
+        graphTables_.clear();
+        // A copy is a new program and made nothing itself: the commit that produces one records
+        // that it recorded made graphs (`recordMadeCommit`). Carrying the source's record would
+        // let a work table or a satellite claim graphs it did not make. What the graphs
+        // themselves carry (`GCGraph::madeByPass`) is the graph value's own and stays with
+        // them.
+        madeRecorded_ = false;
         if (manager_ != nullptr) {
             noteAll();
         }
@@ -567,25 +569,27 @@ class Program final : public camel::core::rtdata::Object {
         return graph;
     }
     /// Makes the program a satellite of what it holds.
-    void makeSatellite() { satellite_ = true; }
+    void makeSatellite() {
+        GUARD(!queryable_, "A published program is read-only; it cannot become a satellite.");
+        satellite_ = true;
+    }
     /// Construction; see the file comment. The id is the graph's allocated GraphId; a graph is
     /// never bound under GraphId::Invalid (0), which is not a key, in any build.
     void bind(GraphId id, GCGraph *graph) {
         GUARD(
             isValid(id),
             "A graph was bound under GraphId::Invalid (0); a bind needs an allocated graph id.");
+        GUARD(!queryable_, "A published program is read-only; a graph cannot be bound into it.");
         if (manager_ != nullptr && graph != nullptr) {
             note(graph, id);
         }
-        // The manager hands this program to a reader of another thread (`programOf`) while the
-        // program is still being built: a rewrite's group or a session's work table binds into a
-        // program the manager already lists. The table is read under the manager's lock there, so
-        // a write to it takes the same lock; the note above runs before it, since telling the
-        // facts store about a graph takes that store's lock and may wait on a reader of this table.
-        std::unique_lock<std::recursive_mutex> lock;
-        if (manager_ != nullptr) {
-            lock = std::unique_lock<std::recursive_mutex>(manager_->mutex_);
-        }
+        // This program is a draft: the manager registers it with the collector at `reserve`, but
+        // only `publish`, once the tables, graphs and root are complete, makes it an answer to
+        // `programOf`. A published program is immutable and a reader that finds it through
+        // `programOf` reads its table without another writer; a draft is written only by the thread
+        // that builds it, and the collector traces it with the mutators stopped. So no manager
+        // lock is taken around this write. The note above must still come first: telling the facts
+        // store about a graph takes that store's lock and may wait on a facts reader.
         ++version_;
         const size_t index = toValue(id);
         if (index >= byId_.size()) {
@@ -599,7 +603,10 @@ class Program final : public camel::core::rtdata::Object {
         }
         byId_[index] = graph;
     }
-    void setRoot(GCGraph *root) { root_ = root; }
+    void setRoot(GCGraph *root) {
+        GUARD(!queryable_, "A published program is read-only; its root cannot be set.");
+        root_ = root;
+    }
     /// Gives up a construction that failed half way (the encoder ran out of memory or a check
     /// refused the graphs): the program holds no graph afterwards. Every graph it had was built
     /// and is already noted by the manager, so the collector frees the ones nothing else holds;
@@ -624,7 +631,10 @@ class Program final : public camel::core::rtdata::Object {
     /// declares no made graph and adopting its graphs is still the violation the boundary names.
     bool hasMadeRecord() const { return madeRecorded_; }
     /// Called by the commit that produces this program once it has encoded its graphs.
-    void recordMadeCommit() { madeRecorded_ = true; }
+    void recordMadeCommit() {
+        GUARD(!queryable_, "A published program is read-only; its made record cannot be set.");
+        madeRecorded_ = true;
+    }
 
     /// The specializations made over the graphs of this program (specializations.h): copied
     /// with the program, so a rewrite that carries a program forward carries what it already
@@ -639,6 +649,7 @@ class Program final : public camel::core::rtdata::Object {
     /// outside a context.
     const std::shared_ptr<camel::core::context::Context> &context() const { return context_; }
     void setContext(const std::shared_ptr<camel::core::context::Context> &context) {
+        GUARD(!queryable_, "A published program is read-only; its context cannot be set.");
         context_ = context;
     }
 
@@ -652,6 +663,12 @@ class Program final : public camel::core::rtdata::Object {
     /// manager's sweep frees what nothing marks.
     const EnvTableSet *envTables() const { return envTables_; }
     void setEnvTables(const EnvTableSet *tables) {
+        // A definition library is finished and published before the entry program's tables exist;
+        // its one table is attached when they do. Every other write to a published program is
+        // refused, and a second table cannot replace the first.
+        GUARD(
+            !queryable_ || envTables_ == nullptr || envTables_ == tables,
+            "A published program's table can be attached once; it cannot be replaced.");
         if (envTables_ != tables) {
             noteEnvironmentTablesChanged();
         }
@@ -664,6 +681,7 @@ class Program final : public camel::core::rtdata::Object {
     /// work table answers a by-name call through the tables of the program it copies, exactly as
     /// that program does. It is not a load of its own, so it does not build a second table set.
     void adoptEnvironmentTables(const Program &other) {
+        GUARD(!queryable_, "A published program is read-only; its tables cannot be adopted.");
         envTables_   = other.envTables_;
         graphTables_ = other.graphTables_;
     }
@@ -685,6 +703,11 @@ class Program final : public camel::core::rtdata::Object {
         return graphTables_;
     }
     void setGraphEnvTables(std::unordered_map<GraphId, const EnvTable *> tables) {
+        // The one late table attachment of a definition library (see setEnvTables) also fills its
+        // graph index; after that the index is read-only with the rest of the program.
+        GUARD(
+            !queryable_ || graphTables_.empty(),
+            "A published program is read-only; its graph table index cannot be set.");
         graphTables_ = std::move(tables);
     }
 
@@ -745,6 +768,17 @@ class Program final : public camel::core::rtdata::Object {
     /// Whether the commit that produced this program recorded made graphs (see hasMadeRecord); the
     /// record of a single graph is the graph's own flag (`GCGraph::madeByPass`).
     bool madeRecorded_ = false;
+    /// Whether the manager published this program: its tables, graphs and root were complete when
+    /// it entered the query list, and it has been read-only since. A draft is false; a copy made
+    /// from a published program is a new draft and is false too.
+    bool queryable_ = false;
+    /// Whether the manager lets the facts store read this program for its graphs after it is
+    /// finished: a transform's encoded group program and a closure program are read-only then, but
+    /// they are not committed and are not answers to `programOf`. The facts store still has to
+    /// resolve their graphs (their callees and sequence facts) in the program that holds them; a
+    /// session's working table is never marked, so facts on a committed graph it copies keep
+    /// answering the committed program.
+    bool factsVisible_ = false;
 };
 
 /// The closure program of `function`: the program whose root is the value's graph and whose

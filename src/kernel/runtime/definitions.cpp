@@ -173,26 +173,33 @@ void attachModuleTable(
         return;
     }
     Program &target = *const_cast<Program *>(program);
-    if (target.envTables() != nullptr || !target.graphEnvTables().empty()) {
-        return;
-    }
-    const Program *source = context.entryProgramIfLoaded();
-    if (source == nullptr || source->envTables() == nullptr) {
-        return;
-    }
-    const camel::runtime::EnvTable *table = source->envTables()->table(moduleKey);
-    if (table == nullptr) {
-        return;
-    }
-    std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *> graphTables;
-    for (camel::runtime::GCGraph *graph : target.graphs()) {
-        if (graph != nullptr) {
-            graphTables.emplace(graph->id(), table);
+    // A program encoded from a module already carries its table and graph index; only one without
+    // them takes the entry program's table for this module.
+    if (target.envTables() == nullptr && target.graphEnvTables().empty()) {
+        const Program *source                 = context.entryProgramIfLoaded();
+        const camel::runtime::EnvTable *table = source != nullptr && source->envTables() != nullptr
+                                                    ? source->envTables()->table(moduleKey)
+                                                    : nullptr;
+        if (table != nullptr) {
+            std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *>
+                graphTables;
+            for (camel::runtime::GCGraph *graph : target.graphs()) {
+                if (graph != nullptr) {
+                    graphTables.emplace(graph->id(), table);
+                }
+            }
+            target.setEnvTables(source->envTables());
+            target.setGraphEnvTables(std::move(graphTables));
+            rebindProgramFunctionValues(target);
         }
     }
-    target.setEnvTables(source->envTables());
-    target.setGraphEnvTables(std::move(graphTables));
-    rebindProgramFunctionValues(target);
+    // The graph index, the table (when its module has one) and the root are all in place: the
+    // program is finished and becomes an answer to `programOf`, once. A program whose root is
+    // still missing is refused by its caller; it is not published and cannot be read as a finished
+    // program.
+    if (target.root() != nullptr) {
+        context.publishRuntimeProgram(&target);
+    }
 }
 
 // ---- The store -------------------------------------------------------------------------------
