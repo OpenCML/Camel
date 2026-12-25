@@ -529,3 +529,22 @@ assert(base === 0, `base ${base}: a churning program keeps nothing`)
 }
 """
 timeout_ms = 180000
+
+# ---------------------------------------------------------------------------------------------
+# The heap limit under the count collector: a large object is handed back one block at a time when
+# its count reaches zero, and no sweep runs to reset the bytes-since-sweep count, so what the
+# limit measures is what the large-object space holds -- not what it has allocated and given back
+# since the last sweep. The case allocates a 4096-slot array (about 33 KB, a large object) 300
+# times, one alive at a time: about 9.8 MB allocated in all under a 4 MB limit.
+# ---------------------------------------------------------------------------------------------
+
+[[tests]]
+name = "gc_pacing.large_held_count"
+desc = "300 rounds of a large slot array under a 4 MB heap limit with the count collector: about 9.8 MB allocated in all, one 33 KB object alive at a time, so the limit is not reached."
+kind = "behavior"
+case = "../../../cases/mm/gc/gc_large_held.cml"
+args = ["--gc", "heap_limit_mb=4,kind=count", "${case}", "--arg", "rounds=300", "${run_fvm}"]
+expect_exit = 0
+expect_stdout_contains = ["gc_large_held rounds=300 total=1228800"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000

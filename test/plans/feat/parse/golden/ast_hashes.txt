@@ -3984,6 +3984,7 @@ b5318a05eea5833d ok test/cases/mm/gc/gc_block_views.cml
 fd7bb52cab7ded90 ok test/cases/mm/gc/gc_fib10.cml
 04bd5d6e7a38fad9 ok test/cases/mm/gc/gc_heap_workload.cml
 5dc78a4ecc4a5a2b ok test/cases/mm/gc/gc_jit_constants.cml
+ae1a42a7ee6cca82 ok test/cases/mm/gc/gc_large_held.cml
 d4dbe320a39703c6 ok test/cases/mm/gc/gc_live_large.cml
 4792964c5ce0f33e ok test/cases/mm/gc/gc_live_table.cml
 bcfefebdcfccd374 ok test/cases/mm/gc/gc_macro_constants.cml

@@ -100,6 +100,12 @@ void GenerationalAllocatorWithGC::free(void *payload, size_t payloadSize) {
     }
     if (largeObjSpace_.contains(payload)) {
         largeObjSpace_.free(payload, payloadSize);
+        // What the large space holds since the last sweep is what is still allocated in it: a
+        // block handed back one at a time leaves that count, as the mark-sweep sweep's own count
+        // of it (largeLiveBytes_, largeBytesSinceSweep_) leaves the sweep. In Count mode nothing
+        // sweeps a value, so without this the count only ever grew and the heap limit
+        // (oldBytesHeldUnlocked) would count bytes the space had already given back.
+        largeBytesSinceSweep_ -= std::min(largeBytesSinceSweep_, payloadSize);
         return;
     }
     ASSERT(false, "GenerationalAllocatorWithGC was asked to free a pointer it does not own");
