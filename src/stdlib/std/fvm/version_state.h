@@ -158,6 +158,27 @@ struct FastVmVersionState {
     }
 };
 
+/// Publishes one compiled bytecode range into the entry `program` has for its tables in `state`.
+/// The range becomes the entry's and the old machine code and code lease are dropped through
+/// `dropCode` when the generation differs, or when `dropForSameEpoch` asks (the range replaces an
+/// image the entry's code named). The caller adds its own lease and cache cleanup around this.
+template <class DropCode>
+FastVmCodeEntry &fastVmPublishBytecodeRange(
+    FastVmVersionState &state, const Program &program, const EnvTableSet *tables,
+    std::uint64_t epoch, size_t offset, size_t length, bool dropForSameEpoch, DropCode &&dropCode) {
+    FastVmCodeEntry &entry = state.ensureEntryForCompile(&program, tables, epoch);
+    state.selectEntry(entry);
+    if (dropForSameEpoch || entry.planEpoch != epoch) {
+        dropCode(entry);
+        entry.planEpoch = epoch;
+        entry.program   = &program;
+        entry.tables    = tables;
+    }
+    entry.entryPc     = static_cast<uintptr_t>(offset) + 1;
+    entry.graphLength = static_cast<uintptr_t>(length) + 1;
+    return entry;
+}
+
 /// The state of `graph`'s version: made on the first ask and kept while the version lives.
 FastVmVersionState &fastVmStateOf(const GCGraph &graph);
 

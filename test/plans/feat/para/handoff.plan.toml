@@ -495,6 +495,26 @@ assert(Number(m[5]) >= 1, `the runtime gradient graph was not appended to the im
 """
 
 [[tests]]
+name = "runtime_graph_appended.jit"
+tier = "slow"
+build = ["profile"]
+desc = "The run-time graph of `runtime_graph_appended` under `std::prl jit=true`: `jit_append` keeps the gradient function value `grad(f)<3.0>` and calls it three times. The first call appends its graph to the image, the second call reaches the JIT's one-call threshold and compiles the appended graph, and the third call runs that machine code. The profile statistics must count the appended graph and the JIT must report the appended graph compiled and cached: appending a graph must not leave machine code of an entry the run is executing cleared."
+case = "../../../cases/para/handoff/jit_append.cml"
+args = ["-vv", "-t", "1", "${case}", "std::prl", "jit=true", "gc_stats=1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+expect_stdout_contains = ["jit_append 13.0 13.0 19.0"]
+verify_script = """
+({ input, assert }) => {
+const stderr = input.normalized.stderr
+const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpreters=([0-9]+) appended=([0-9]+)/.exec(stderr)
+assert(m !== null, `no hand-off statistics line: ${stderr}`)
+assert(Number(m[5]) === 1, `the run-time gradient graph was not the one appended: ${stderr}`)
+assert(/compiled & cached graph/.test(stderr), `the appended graph was not compiled by the JIT: ${stderr}`)
+}
+"""
+
+[[tests]]
 name = "commit_made_no_append"
 tier = "slow"
 build = ["profile"]
