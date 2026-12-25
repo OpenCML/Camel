@@ -67,3 +67,8 @@ done = "该例四后端全绿（含 jit）；`-Tier all -Backends jit -Entry` �
 id = "C-1216-748"
 do = "prelude（resource-generic）写不进/命不中：删 program.cpp:2301 的 !unitHasResourceTemplate(unit) 门（不是绕：检查图只产诊断，源码/导入指纹/格式在键里，命中不必重做），declaredReady 挪到冻结签名处；核对 ①检查失败单位不写回（unit.failed 在写回前）②结论只依赖本单位源码与导入接口，其余进键。"
 done = "门删净且 declaredReady 在冻结签名处置位（prelude 读路径跑起来：cache.miss→写回检查）；核对 ①②；27 个不中单位因该门落空几个；prelude 冷写+热命中、改声明违约热跑同诊断待 C-741（图不连续，单列）；规则 29/30。"
+
+[[card]]
+id = "C-1216-750"
+do = "67（C-685 的 nvm 故障展开 0491a65839）带进 4 条新红：limit.raised.option.{nvm,fvm}、fault_in_callee.{nvm,fvm}；nvm 缺 'round 3'、limit.raised.option.nvm 在 NodeVMSchedPass::run SIGSEGV(139)；修实现或按规格改期望（规则 29 单列）。"
+done = "4 条新红转绿或按规格改期望（规则 29 单列）；-Changed 对 358 表 NEW=0；guards/AST/traces；树净。"
