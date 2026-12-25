@@ -25,11 +25,6 @@ after = ["C-1216-565", "C-1216-566", "C-1216-567"]
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-623"
-do = "130c 新红，C-566 枝（1224-24 落点 3939b8f01d）回退：compile.rulesets 8 个 vmap_*（×nvm/fvm/jit/prl 中 16 条）与 vmap_rows/vmap_rows.row_reduction.nvm；nvm 9 条 SIGABRT rc=134、fvm backends_agree 失败。卡 17 行。先定源/基上对照再修。"
-done = "17 条转绿或逐条归因；基上对照（回退 C-566 3 笔同 case）证明；-Changed [NEW]=0；guards/AST/traces；规则 29 单列。"
-
-[[card]]
 id = "C-1216-675"
 do = "C-567 重开（f8d243283e 已 revert）：闭包程序由（图版本，环境表）唯一确定，同一对只做一次、随图版本一起活一起死，运行期不另留清单；不许只加一层缓存。"
 done = "同一函数值调用 1 万次，做出的 Program 与编译次数都不随次数涨；mm.graph_space 整份计划含 slow 绿且三上限未动；读数对 348 基 new=0；guards/AST/traces；规则 29/30。"
@@ -38,8 +33,3 @@ done = "同一函数值调用 1 万次，做出的 Program 与编译次数都不
 id = "C-1216-703"
 do = "EACH 体里有计算的（非直接交出本轮元素）切向：C-685 只认结构恒等体、其余点名拒绝；本卡按 docs/design/release/transforms/skeleton.cn.md:79、:120 做全；挂函数值线，排 C-701 之后。"
 done = "EACH 一般体的转置/回传规则做全（含计算体）；原被拒绝的用例转绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
-id = "C-1216-729"
-do = "353 new red and new crash：21 新红全 vmap 族（9 条 .nvm SIGABRT + 12 条 fvm/jit/prl differs；pin 14f2bb714d，C-651 的 -Changed 未选到 rulesets/vmap）。在 14f2bb714d 点名跑 rulesets 与 vmap_rows 定因；修到 9 崩消、21 红退。"
-done = "归属写明（C-651/C-695/交互）；修后 353 这 21 红全绿；guards/AST/traces；规则 29/30。"
