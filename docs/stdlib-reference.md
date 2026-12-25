@@ -2868,14 +2868,21 @@ that the derivative is a graph by the time `grad(f)` answers. The transposition 
 the same reason and by the same rule as `vjp`'s: written where the graph is asked about, done
 once for that graph version (`lib/transforms/transpose_operator.cpp#TransposeMember`).
 
-**A nest of this `grad` is this composition twice, and it is read one wall further on.** `grad(f)`
-answers a function that still takes its weight as a `with` value, so `grad(grad(f))` finds a first
-`with` parameter to differentiate and the second derivative is the same step again:
-`grad(grad(square))<2.0>()` typechecks and builds, with no refusal from
-`first_with_as_param` ("this function has no `with` parameter: there is no first one to move") for it.
-What it does not do yet is answer 2.0: the value the outer `jvp` is asked to lift is what the inner
-`grad` answered, a function computed at run time, and `jvp` lifts a callee only when it is evident
--- `transforms: jvp has no forward transform for this function`, at this body's `jvp` line. The
+**A nest of this `grad` is this composition twice.** `grad(f)` answers a function that still takes
+its weight as a `with` value, so `grad(grad(f))` finds a first `with` parameter to differentiate
+and the second derivative is the same step again: `grad(grad(square))<2.0>()` typechecks and
+builds -- no refusal from `first_with_as_param` ("this function has no `with` parameter: there is
+no first one to move") -- with the outer `jvp` lifting the inner `split`'s forward closure and the
+inner `grad`'s answer carried through it (nested-transforms 2.2, 2.4).
+What it does not do yet is answer 2.0: the cut of the outer backward half writes the lifted
+callee's call a second time -- `Lift(forward)(w, ct)` -- instead of calling the half that the
+callee's own cut answered; the answer of that call holds a function member, so the transposition
+of that half meets a call of a lifted function value and refuses by name
+(`transforms: transpose has no transpose for this function`, cause `component`: a value whose
+members include a function has no cotangent space to join its members in). The cut's rule is
+that the second half computes no value the first half answered again (skeleton section 4: the
+residuals cross the cut), and the closure rule is nested-transforms 2.4: a lifted transpose is a
+closure over the residuals and their directions, never a transpose of a lifted function. The
 numbers are pinned against that wall and not against the call form.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
