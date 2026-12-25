@@ -61,6 +61,47 @@ gc_node_ref_t addInt(GraphTransaction &transaction, int64_t value) {
         camel::core::rtdata::toSlot<int64_t>(value), Type::Int64());
 }
 
+/// Puts `statement` after `predecessor` in the predecessor's sync chain, before whatever followed
+/// the predecessor. A chain statement has one place; the following statements and the gates that
+/// waited on the place get the new statement as their wait instead.
+void insertStatementAfter(
+    camel::runtime::GraphDraft &draft, gc_node_ref_t statement, gc_node_ref_t predecessor) {
+    // The new statement takes the predecessor's place, and the predecessor is put back before it:
+    // what followed the predecessor follows the new statement instead, and a gate that waited on
+    // several statements keeps its other waits. Reading the chain back would be an edge-kind
+    // query outside the semantic layer; the handover is the draft's own chain operation.
+    draft.handChainPlaceTo(predecessor, statement);
+    const gc_node_ref_t waits[1] = {predecessor};
+    draft.setSyncInputs(statement, waits);
+}
+
+/// The print statement that reads `value` in the same graph, if one does. The two tapes a loop
+/// collects are printed after the program's own print of the loop's sequence, so shapes can check
+/// both tape contents as well as the sequence; a loop the program does not print adds no print.
+gc_node_ref_t printUserOf(
+    const camel::runtime::GraphDraft &draft, gc_node_ref_t value, unsigned depth = 3) {
+    for (gc_node_ref_t user : draft.normUsersOf(value)) {
+        const camel::runtime::DraftNode *node = draft.node(user);
+        if (node == nullptr) {
+            continue;
+        }
+        if (node->header.kind == camel::runtime::GCNodeKind::Oper) {
+            const auto *body =
+                camel::runtime::DraftNodeView::payloadAs<camel::runtime::GCOperBody>(node);
+            if (body != nullptr && body->uri() == camel::core::uri::Println) {
+                return user;
+            }
+        }
+        if (node->header.kind == camel::runtime::GCNodeKind::Gate && depth > 0) {
+            const gc_node_ref_t printed = printUserOf(draft, user, depth - 1);
+            if (printed != kInvalidNodeRef) {
+                return printed;
+            }
+        }
+    }
+    return kInvalidNodeRef;
+}
+
 /// The value of the LOOP node after the rewrite: (state…, one array per slot), the slots the loop
 /// already collected before the two this pass adds.
 Type *collectedValueType(
@@ -217,6 +258,31 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner) {
         ownerDraft.setNodeDataIndex(draftId, ownerDraft.allocateRuntimeSlot(valueType));
         const uint32_t slotCount = static_cast<uint32_t>(slotElems.size());
         ownerDraft.setLoopCollectionCount(draftId, slotCount);
+
+        // Where the program prints the loop's sequence, print the two tapes after it: the sequence
+        // is the program's value, and the tapes are what the pass added, so a test that reads the
+        // program's output can check both. A loop the program does not print adds no new output.
+        gc_node_ref_t sequencePrint = kInvalidNodeRef;
+        for (gc_node_ref_t user : ownerDraft.normUsersOf(draftId)) {
+            sequencePrint = printUserOf(ownerDraft, user);
+            if (sequencePrint != kInvalidNodeRef) {
+                break;
+            }
+        }
+        if (sequencePrint != kInvalidNodeRef) {
+            Type *const tapeType = ArrayType::create(elem);
+            std::array<gc_node_ref_t, 2> tapes{
+                addAccs(transaction, draftId, tapeType, static_cast<uint32_t>(k + s)),
+                addAccs(transaction, draftId, tapeType, static_cast<uint32_t>(k + s + 1))};
+            gc_node_ref_t predecessor = sequencePrint;
+            for (gc_node_ref_t tape : tapes) {
+                std::array<gc_node_ref_t, 1> input{tape};
+                const gc_node_ref_t print =
+                    addOper(transaction, Type::Void(), camel::core::uri::Println, input);
+                insertStatementAfter(body, print, predecessor);
+                predecessor = print;
+            }
+        }
 
         ++changed;
     }

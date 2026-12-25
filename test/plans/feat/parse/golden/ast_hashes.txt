@@ -3863,7 +3863,7 @@ f3575733f2421de8 ok test/cases/linear/loops/arm_loops.cml
 8af757d7b7177ac0 ok test/cases/linear/loops/captures.cml
 4e5c4e6a1eb95c89 ok test/cases/linear/loops/captures_constants.cml
 3349bfe3fc78274a ok test/cases/linear/loops/carried_var_after_stream_loop.cml
-798c254d470762fe ok test/cases/linear/loops/collection.cml
+a8a162f329a32648 ok test/cases/linear/loops/collection.cml
 588e81ef238b2666 ok test/cases/linear/loops/collection_in_place.cml
 e08c6bd392add806 ok test/cases/linear/loops/collection_large.cml
 69c5640f8d3ac0dd ok test/cases/linear/loops/collection_oom.cml
@@ -3873,7 +3873,7 @@ e08c6bd392add806 ok test/cases/linear/loops/collection_large.cml
 27d7abb2cd163c57 ok test/cases/linear/loops/compiled_native.cml
 eaa162a602cf85dc ok test/cases/linear/loops/discrete_effectful_value.cml
 41119c1164a0981d ok test/cases/linear/loops/discrete_loop_iterable.cml
-c35f2e654edcb723 ok test/cases/linear/loops/discrete_loop_state.cml
+6165b06c7740c7d4 ok test/cases/linear/loops/discrete_loop_state.cml
 f104684212790f86 ok test/cases/linear/loops/discrete_struct_field.cml
 243957e4c6b1caca ok test/cases/linear/loops/dropped_effect.cml
 bb04d346c5162bb5 ok test/cases/linear/loops/edges.cml
@@ -5444,7 +5444,7 @@ b57df70c8f92ccc0 ok test/cases/modules/tiles/layout_grad.cml
 b5fdaadbd163495f ok test/cases/modules/tiles/leaf_read_split_rewrite.cml
 db78b6cd210c635f ok test/cases/modules/tiles/loop_benchmark.cml
 5bf13a9fa7f18681 ok test/cases/modules/tiles/loop_benchmark_fault.cml
-a35611818e21bfc4 ok test/cases/modules/tiles/loop_boundaries.cml
+4aa4515ed27ba902 ok test/cases/modules/tiles/loop_boundaries.cml
 6b81e99ac67824d1 ok test/cases/modules/tiles/loop_device.cml
 617120f82361493c ok test/cases/modules/tiles/loop_fault.cml
 d489ce1b39f006ba ok test/cases/modules/tiles/loop_inspect_closure.cml
