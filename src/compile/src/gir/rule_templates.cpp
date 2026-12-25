@@ -124,38 +124,6 @@ std::string withArgumentsText(
     return text;
 }
 
-/// Gives a published instance program the module table its values resolve names in. An instance
-/// registered while its module compiled has no table set yet; the entry program's table set is
-/// where the module's table is attached once it exists. The pinned program holds that set, so the
-/// set stays alive as long as the instance can be read; the graph index names every graph of the
-/// instance, including the lambdas and helpers a transform built beside the rule's sides.
-void bindInstanceTable(
-    camel::core::context::Context &context, const std::string &moduleKey,
-    GenericRuleInstance &instance) {
-    camel::runtime::Program *program = const_cast<camel::runtime::Program *>(instance.program);
-    if (program == nullptr || moduleKey.empty() || program->envTables() != nullptr ||
-        !program->graphEnvTables().empty()) {
-        return;
-    }
-    const camel::runtime::Program *source = context.entryProgramIfLoaded();
-    if (source == nullptr || source->envTables() == nullptr) {
-        return;
-    }
-    const camel::runtime::EnvTable *table = source->envTables()->table(moduleKey);
-    if (table == nullptr) {
-        return;
-    }
-    std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *> graphTables;
-    for (camel::runtime::GCGraph *graph : program->graphs()) {
-        if (graph != nullptr) {
-            graphTables.emplace(graph->id(), table);
-        }
-    }
-    program->setEnvTables(source->envTables());
-    program->setGraphEnvTables(std::move(graphTables));
-    rebindProgramFunctionValues(*program);
-}
-
 /// Publishes one instance: its two sides and its condition are encoded into a program of the
 /// context that is never released, which is the route an operator's definition graphs take
 /// (`reserveProgram` then `pinRuntimeProgram`, src/kernel/runtime/definitions.cpp). A pinned
@@ -200,7 +168,7 @@ void publish(
     // The graphs an instance is made of are the context's from here on, like the definition
     // graphs of an operator: nothing of the pass that asked for them is left in them.
     context.pinRuntimeProgram(program);
-    bindInstanceTable(context, moduleKey, instance);
+    camel::runtime::attachModuleTable(context, instance.program, moduleKey);
 }
 
 } // namespace
@@ -707,7 +675,7 @@ size_t instanceAt(
             // One instance per type tuple, set of `with` values and set of bound values: the second
             // ask for a combination is the first instance, and the combination is remembered even
             // when it did not come about, so it is tried once.
-            bindInstanceTable(context, entry.moduleKey, entry.instances[i]);
+            camel::runtime::attachModuleTable(context, entry.instances[i].program, entry.moduleKey);
             return i;
         }
     }
@@ -823,7 +791,7 @@ size_t genericRuleInstance(
         // so every ask answers the same instance. (`registerMonomorphicRule`; the entry has exactly
         // one instance from the moment it exists.)
         if (!entry.instances.empty()) {
-            bindInstanceTable(context, entry.moduleKey, entry.instances[0]);
+            camel::runtime::attachModuleTable(context, entry.instances[0].program, entry.moduleKey);
         }
         return 0;
     }

@@ -308,6 +308,39 @@ const Program *makeProgram(
 
 namespace {
 
+/// Refuses two holders giving one graph different environment tables whose by-name calls resolve to
+/// different targets, naming the graph and both holders. When every by-name call resolves to the
+/// same target under both tables the graph keeps the later offer.
+void checkTwoTableCollision(
+    Program &program, const GCGraph *graph, const EnvTable *kept, const EnvTable *offered,
+    const GCGraph *keptHolder, const GCGraph *holder) {
+    if (graph == nullptr || kept == nullptr || offered == nullptr || kept == offered) {
+        return;
+    }
+    const auto label = [](const GCGraph *value) {
+        return value == nullptr ? std::string("<none>")
+                                : value->name() + "#" + std::to_string(toValue(value->id()));
+    };
+    size_t differ = 0;
+    if (graph->hasNodePayload()) {
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            const auto name = graph->calleeNameOf(it.ref());
+            if (name == camel::core::kEmptySym) {
+                continue;
+            }
+            if (program.calleeOfName(kept, name) != program.calleeOfName(offered, name)) {
+                ++differ;
+            }
+        }
+    }
+    GUARD(
+        differ == 0,
+        "Runtime graph '" + label(graph) + "' is reached with two module tables: '" +
+            kept->moduleKey() + "' held by '" + label(keptHolder) + "' and '" +
+            offered->moduleKey() + "' held by '" + label(holder) +
+            "', and its by-name calls resolve to different targets under them");
+}
+
 /// Rebinds the function values `slot` holds, and the ones they capture, to the graphs `program`
 /// holds. `visited` keeps a value read once: a closure can reach itself and a constant can be
 /// shared by two slots. `enclosingTable` is the table the graph holding `slot` resolves its names
@@ -320,8 +353,10 @@ void rebindFunctionValuesInSlot(
     std::unordered_set<const camel::core::rtdata::Object *> &visited,
     const EnvTable *enclosingTable,
     std::unordered_map<const GCGraph *, const EnvTable *> &graphTables,
+    std::unordered_map<const GCGraph *, const GCGraph *> &tableHolders,
     std::vector<GCGraph *> &pending, const std::unordered_set<const GCGraph *> &allowed,
-    const std::unordered_set<const GCGraph *> &processed, const GCGraph *holder) {
+    const std::unordered_set<const GCGraph *> &processed, const GCGraph *holder,
+    const Program *previous) {
     using namespace camel::core;
     if (type == nullptr || slot == NullSlot || !shouldTraverseStaticSlotType(type)) {
         return;
@@ -337,7 +372,24 @@ void rebindFunctionValuesInSlot(
             return;
         }
         const GCStaticFunctionTarget named = staticFunctionTargetOf(*function);
-        if (named.graph != nullptr && named.program == &program) {
+        // A value of this program follows it. A value of the program a commit replaced follows
+        // this program where the graph holding it already names that graph in its reference
+        // table: the commit keeps that reference alive, and a value the graph never referred to
+        // (a transform's value made over another program) is not turned into a reference of it.
+        // The root graph holds the program's entry value; it is the root's own value, not a
+        // transform's, and it follows the program the commit produced by the root graph that
+        // holds it, even when the root names its graph only at the entry call. The root walked
+        // here is the one the commit started from: the program's own root is bound after this
+        // encode.
+        const GCGraph *rootGraph = previous != nullptr ? previous->root() : program.root();
+        const bool rootEntry     = holder != nullptr && holder == rootGraph;
+        const bool follows =
+            named.program == &program || rootEntry ||
+            (previous != nullptr && named.program == previous && holder != nullptr &&
+             std::any_of(holder->refs().begin(), holder->refs().end(), [&](const GCGraph *ref) {
+                 return ref != nullptr && ref->id() == named.id;
+             }));
+        if (named.graph != nullptr && follows) {
             if (GCGraph *version = program.graph(named.id); version != nullptr) {
                 // The value holds the table of the version it names: a load that attached the
                 // tables after the values were made binds them here, and a commit that encoded a
@@ -374,8 +426,20 @@ void rebindFunctionValuesInSlot(
                 if (table != nullptr && allowed.contains(version) && !processed.contains(version)) {
                     auto [it, inserted] = graphTables.emplace(version, table);
                     if (!inserted) {
-                        it->second = table;
+                        if (it->second != table) {
+                            const auto kept = tableHolders.find(version);
+                            checkTwoTableCollision(
+                                program,
+                                version,
+                                it->second,
+                                table,
+                                kept != tableHolders.end() ? kept->second : nullptr,
+                                holder);
+                            it->second            = table;
+                            tableHolders[version] = holder;
+                        }
                     } else {
+                        tableHolders.emplace(version, holder);
                         pending.push_back(version);
                     }
                 }
@@ -395,10 +459,12 @@ void rebindFunctionValuesInSlot(
                 visited,
                 closureTable,
                 graphTables,
+                tableHolders,
                 pending,
                 allowed,
                 processed,
-                holder);
+                holder,
+                previous);
         }
         return;
     }
@@ -416,10 +482,12 @@ void rebindFunctionValuesInSlot(
                 visited,
                 enclosingTable,
                 graphTables,
+                tableHolders,
                 pending,
                 allowed,
                 processed,
-                holder);
+                holder,
+                previous);
         }
         return;
     }
@@ -437,10 +505,12 @@ void rebindFunctionValuesInSlot(
                 visited,
                 enclosingTable,
                 graphTables,
+                tableHolders,
                 pending,
                 allowed,
                 processed,
-                holder);
+                holder,
+                previous);
         }
         return;
     }
@@ -458,10 +528,12 @@ void rebindFunctionValuesInSlot(
                 visited,
                 enclosingTable,
                 graphTables,
+                tableHolders,
                 pending,
                 allowed,
                 processed,
-                holder);
+                holder,
+                previous);
         }
         return;
     }
@@ -478,10 +550,12 @@ void rebindFunctionValuesInSlot(
                         visited,
                         enclosingTable,
                         graphTables,
+                        tableHolders,
                         pending,
                         allowed,
                         processed,
-                        holder);
+                        holder,
+                        previous);
                 });
         }
         return;
@@ -490,7 +564,8 @@ void rebindFunctionValuesInSlot(
 
 } // namespace
 
-void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> graphs) {
+void rebindProgramFunctionValues(
+    Program &program, std::span<GCGraph *const> graphs, const Program *previous) {
     std::unordered_set<const camel::core::rtdata::Object *> visited;
     std::unordered_set<const GCGraph *> allowed;
     for (GCGraph *graph : graphs) {
@@ -503,17 +578,30 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
     // made has no module entry of its own. A graph no table reaches has none; no default is
     // guessed for it.
     std::unordered_map<const GCGraph *, const EnvTable *> graphTables;
+    std::unordered_map<const GCGraph *, const GCGraph *> tableHolders;
     std::vector<GCGraph *> pending;
     std::unordered_set<const GCGraph *> processed;
-    const auto offer = [&](GCGraph *graph, const EnvTable *table) {
+    const auto offer = [&](GCGraph *graph, const EnvTable *table, const GCGraph *holder) {
         if (graph == nullptr || table == nullptr || !allowed.contains(graph) ||
             processed.contains(graph)) {
             return;
         }
         auto [it, inserted] = graphTables.emplace(graph, table);
         if (!inserted) {
-            it->second = table;
+            if (it->second != table) {
+                const auto kept = tableHolders.find(graph);
+                checkTwoTableCollision(
+                    program,
+                    graph,
+                    it->second,
+                    table,
+                    kept != tableHolders.end() ? kept->second : nullptr,
+                    holder);
+                it->second          = table;
+                tableHolders[graph] = holder;
+            }
         } else {
+            tableHolders.emplace(graph, holder);
             pending.push_back(graph);
         }
     };
@@ -526,7 +614,7 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
             if (table == nullptr) {
                 table = home;
             }
-            offer(next, table);
+            offer(next, table, graph);
         };
         for (GCGraph *next : graph->refs()) {
             push(next);
@@ -553,10 +641,12 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
                     visited,
                     home,
                     graphTables,
+                    tableHolders,
                     pending,
                     allowed,
                     processed,
-                    graph);
+                    graph,
+                    previous);
             }
         }
         propagate(graph, home);
@@ -577,7 +667,7 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
         if (graph == nullptr) {
             continue;
         }
-        offer(graph, program.tableForGraph(graph));
+        offer(graph, program.tableForGraph(graph), graph);
     }
     drain();
     // What no holder reaches is walked as it is: values that carry their own module table still
