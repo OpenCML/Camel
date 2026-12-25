@@ -255,3 +255,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - lane-exec-unify 执行：只删 `D:\Temp\camel-wt-archive-20261225` 根散 `.log`（3,026 个、约 849 MB），删前按文件名在 internal、reports、仓库归档查引用，被引用的留下；`.txt`/数据表/图转储/补丁/源码脚本/归档包/文档与 79 旧目录全保留；报删数/释放/留引用数。答复编号 D-1225-177。exec-unify 先做此小项再回 C-747。
 ## 2026-12-25T19:12+08:00 D-1225-181：C-747 不停；C-709/C-728 归决策者；C-723 留 tools 车道；tools 线 pause
 - 照决策者：**C-747 不停**；**C-709（重启后派工未送达）与 C-728（装配锁）归决策者做**（卡面已注明）；**C-723（TSan 构建污染 test-modules 的 .cmo）留在 tools 车道，lane-exec-unify 交回 C-747 后先接它**；在此之前 **tools 线 `pause = "唯一席位借给 C-1216-747，交回即恢复"`**（按决策者令写；暂停期间提醒不响，每次汇报列出直到解除）。
+## 2026-12-25T19:27+08:00 关卡 C-1216-709（84fa2f70e4）：fsh-dev 827a7ef83a + 0e841f8ffe（redeliver 检查先换 home 再载插件）走快车道落 84fa2f70e4（19:27）；重启后未送达派工自动补发（10 条全绿）。
+
+## 2026-12-25T19:28+08:00 C-709 关（84fa2f70e4）；C-723 留 tools 车道
+- **C-709 关**：fsh-dev `827a7ef83a`（重启后未送达派工自动补发）+ `0e841f8ffe`（redeliver 检查先换 home 再载插件）走快车道，19:27 落 `84fa2f70e4`（tip parent p1 `ae2d711504`、p2 `0e841f8ffe`；两笔均 ancestor rc=0）；`oversight-redeliver` 10 条全绿。**C-723**（TSan 构建污染 test-modules 的 .cmo）仍留 tools 车道；lane-exec-unify 交回 C-747 后接。
+- tools 线 `pause`（唯一席位借给 C-1216-747）保持到 C-747 交回。
