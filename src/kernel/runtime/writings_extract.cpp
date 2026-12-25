@@ -22,6 +22,7 @@
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/graph_walk.h"
 
 #include <algorithm>
 #include <chrono>
@@ -542,7 +543,19 @@ const Program *extractWritings(
     RuntimeGraphDraftSession::RootScope draftRoots(*session);
     std::vector<GCGraph *> graphs;
     if (root != nullptr) {
-        graphs = collectReachableGraphs(*program, root);
+        // The same run graphs the saturation that made the writings walked
+        // (`graph_walk.h#forEachRunTarget`), with the module root's compiler-made value-held
+        // table left out: that table is re-encoded from the root's live values at the saturation
+        // commit, so a declaration the program keeps but no node runs is not a graph this
+        // extraction writes, and a saturation of these graphs writes none there. The saturation
+        // commit has the next version of each written graph while the function constants still name
+        // the previous executable one, so the walk reads a function target at the program's version
+        // (`currentFunctionVersions`): the written graph is the one this extraction must clear.
+        graphs = runGraphs(
+            *program,
+            root,
+            /*moduleRootValueHeldRefs=*/false,
+            /*currentFunctionVersions=*/true);
     } else {
         for (auto *graph : program->graphs()) {
             graphs.push_back(graph);

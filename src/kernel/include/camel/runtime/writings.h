@@ -600,8 +600,9 @@ void requireSingleWriting(
 /// (the program itself when it has none). The commit returns the program to the caller; it does
 /// not install it in the context (design principles 9.1): a pass hands it on, a function value
 /// holds it.
-/// `root`, when given, limits the extraction to the graphs reachable from it (the function a
-/// Camel `extract` is applied to), and the committed program is the one of that function.
+/// `root`, when given, limits the extraction to the graphs the function runs (its run targets,
+/// `graph_walk.h#runGraphs`, leaving out the module root's compiler-made value-held table),
+/// and the committed program is the one of that function.
 const Program *extractWritings(
     const std::shared_ptr<camel::core::context::Context> &context, const Program *program,
     const CostModel &model, GCGraph *root = nullptr);
