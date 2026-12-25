@@ -1661,7 +1661,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 if (const camel::core::SymId name = graphs[i]->refName(refIndex);
                     name != camel::core::kEmptySym) {
                     graph.callees.push_back(
-                        {false, 0, std::string(), std::string(camel::core::symbolText(name))});
+                        {false, 0, 0, std::string(), std::string(camel::core::symbolText(name))});
                     continue;
                 }
                 const camel::runtime::GCGraph *held = graphs[i]->refs()[refIndex];
@@ -1682,7 +1682,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                     break;
                 }
                 graph.callees.push_back(
-                    {false, static_cast<std::uint32_t>(local), std::string(), std::string()});
+                    {false, 0, static_cast<std::uint32_t>(local), std::string(), std::string()});
             }
             if (!encodedAll) {
                 break;
