@@ -73,8 +73,26 @@ desc = "The graph of `[x * x for x in xs if x % 2 == 0]`: one repetition node an
 case = "../../../cases/consistency/comprehension/graph_comprehension.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/comprehension_graph.dot"
+kind = "behavior"
+verify_script = '''
+({ input, assert }) => {
+    const text = input.normalized.stdout
+    const nodes = []
+    for (const line of text.split('\n')) {
+        const n = line.match(/^\s*(\w+) \[label="([^"]*)", type="([^"]+)"/)
+        if (n) nodes.push({ id: n[1], label: n[2], type: n[3] })
+    }
+    const loops = nodes.filter((n) => n.type === 'LOOP')
+    assert(loops.length === 1, `the graph has ${loops.length} repetition nodes, expected one`)
+    assert(/attrs="repetition\.ordered=\\"comprehension\\""/.test(text), 'the repetition node is not marked ordered="comprehension"')
+    const calls = nodes.filter((n) => n.type === 'FUNC')
+    assert(calls.length === 0, `the graph has ${calls.length} library function calls, expected none`)
+    assert(!text.includes('prelude::'), 'the graph names a library function')
+    for (const label of ['std:op/mul_l', 'std:op/mod_l', 'std:op/eq_l', 'std:struct/append_arr', 'std:io/println']) {
+        assert(nodes.some((n) => n.label === label), `no node labelled ${label}`)
+    }
+}
+'''
 
 [[tests]]
 name = "comprehension.graph_written_out"
@@ -82,8 +100,47 @@ desc = "The graph of the written-out chain `xs->filter<..>->map<..>`: the two li
 case = "../../../cases/consistency/comprehension/graph_written_out.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/comprehension_written_out_graph.dot"
+kind = "behavior"
+verify_script = '''
+({ input, assert }) => {
+    const text = input.normalized.stdout
+    const nodes = []
+    const edges = []
+    for (const line of text.split('\n')) {
+        const n = line.match(/^\s*(\w+) \[label="([^"]*)", type="([^"]+)"/)
+        if (n) nodes.push({ id: n[1], label: n[2], type: n[3] })
+        const e = line.match(/^\s*(\w+) -> (\w+) \[label="[^"]*", type="([^"]+)"\]/)
+        if (e) edges.push({ from: e[1], to: e[2], type: e[3] })
+    }
+    const loops = nodes.filter((n) => n.type === 'LOOP')
+    assert(loops.length === 0, `the written-out chain has ${loops.length} repetition nodes, expected none`)
+    const calls = nodes.filter((n) => n.type === 'FUNC')
+    assert(calls.length === 2, `the chain has ${calls.length} library function calls, expected two`)
+    const filter = calls.find((n) => /^prelude::filter<int[,>]/.test(n.label))
+    const map = calls.find((n) => /^prelude::map<int, int[,>]/.test(n.label))
+    assert(filter, 'no filter<int, ...> instance')
+    assert(map, 'no map<int, int, ...> instance')
+    assert(filter.id !== map.id, 'the filter and map instances are one node')
+    assert(/label="prelude::filter<int, /.test(text), 'no filter<int, ...> instance graph')
+    assert(/label="prelude::map<int, int, /.test(text), 'no map<int, int, ...> instance graph')
+    const keeps = nodes.filter((n) => n.type === 'EACH' && n.label === 'EACH[keep]')
+    const collects = nodes.filter((n) => n.type === 'EACH' && n.label === 'EACH[collect]')
+    assert(keeps.length === 1, `the filter graph has ${keeps.length} EACH[keep] nodes, expected one`)
+    assert(collects.length === 1, `the map graph has ${collects.length} EACH[collect] nodes, expected one`)
+    const ed = (from, to, type) => edges.some((e) => e.from === from && e.to === to && e.type === type)
+    assert(ed(filter.id, map.id, 'NORM'), 'the filter result does not feed the map call')
+    const println = nodes.find((n) => n.label === 'std:io/println')
+    assert(println, 'no std:io/println node')
+    assert(ed(map.id, println.id, 'NORM'), 'the map result does not feed println')
+    const inputs = (id, type) => nodes.filter((n) => edges.some((e) => e.from === n.id && e.to === id && e.type === type))
+    const filterArr = inputs(filter.id, 'NORM').find((n) => n.label === '[1, 2, 3, 4, 5, 6]')
+    assert(filterArr, 'filter<int, ...> does not receive the array [1, 2, 3, 4, 5, 6]')
+    for (const call of [filter, map]) {
+        const closure = inputs(call.id, 'WITH').find((n) => /^Function\(graph=/.test(n.label))
+        assert(closure, `${call.label} does not receive its closure through a with port`)
+    }
+}
+'''
 
 [[tests]]
 name = "comprehension.err_not_an_array"

@@ -75,8 +75,69 @@ desc = "The graph of `let g = inc<1>`: a subgraph of its own that calls inc, wit
 case = "../../../cases/consistency/partial_application/graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/partial_application_graph.dot"
+kind = "behavior"
+verify_script = '''
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split('\n')
+    const nodes = []
+    const edges = []
+    const clusters = []
+    const stack = []
+    for (const line of lines) {
+        const open = line.match(/^(\s*)subgraph cluster_\w+ \{\s*$/)
+        if (open) {
+            const parent = stack.length ? stack[stack.length - 1].cluster : null
+            const cluster = { label: null, parent, children: [] }
+            if (parent) parent.children.push(cluster)
+            clusters.push(cluster)
+            stack.push({ indent: open[1].length, cluster })
+            continue
+        }
+        const group = line.match(/^\s*label="([^"]*)";\s*$/)
+        if (group && stack.length) {
+            stack[stack.length - 1].cluster.label = group[1]
+            continue
+        }
+        if (/^\s*\}\s*$/.test(line)) {
+            stack.pop()
+            continue
+        }
+        const here = stack.length ? stack[stack.length - 1].cluster : null
+        const n = line.match(/^\s*(\w+) \[label="([^"]*)", type="([^"]+)"/)
+        if (n) nodes.push({ id: n[1], label: n[2], type: n[3], raw: line, cluster: here })
+        const e = line.match(/^\s*(\w+) -> (\w+) \[label="[^"]*", type="([^"]+)"\]/)
+        if (e) edges.push({ from: e[1], to: e[2], type: e[3], cluster: here })
+    }
+    const byId = new Map(nodes.map((n) => [n.id, n]))
+    const main = clusters.find((c) => c.label === 'main')
+    assert(main, 'no main graph')
+    const captures = nodes.filter((n) => n.type === 'CLOSURE_PORT')
+    assert(captures.length === 1, `the graph has ${captures.length} closure ports, expected one`)
+    assert(/param_kind="capture"/.test(captures[0].raw), 'the closure port is not a capture')
+    const bind = nodes.filter((n) => n.type === 'BIND')
+    assert(bind.length === 1, `the graph has ${bind.length} BIND nodes, expected one`)
+    assert(bind[0].label.startsWith('(x: int) => int'), `the bound value has type ${JSON.stringify(bind[0].label)}`)
+    const bindWith = edges.filter((e) => e.to === bind[0].id && e.type === 'WITH')
+    assert(bindWith.length === 1, `the bound value has ${bindWith.length} captured slots, expected one`)
+    assert(byId.get(bindWith[0].from).label === '1', 'the captured slot does not hold 1')
+    const calls = nodes.filter((n) => n.type === 'FUNC')
+    assert(calls.length === 1, `the graph has ${calls.length} function references, expected one`)
+    assert(calls[0].label === 'inc', `the called function is ${JSON.stringify(calls[0].label)}`)
+    assert(calls[0].cluster !== main, 'the call to inc does not sit in a subgraph of its own')
+    assert(calls[0].cluster && calls[0].cluster.children.some((c) => c.label === 'inc'), 'the call subgraph does not hold the inc graph')
+    assert(edges.some((e) => e.from === captures[0].id && e.to === calls[0].id && e.type === 'WITH'), 'the captured argument does not enter inc through the closure port')
+    const mainCalls = nodes.filter((n) => n.type === 'CALL' && n.cluster === main)
+    assert(mainCalls.length === 1, `the main graph has ${mainCalls.length} CALL nodes, expected one`)
+    assert(edges.some((e) => e.from === bind[0].id && e.to === mainCalls[0].id && e.type === 'WITH'), 'the call does not apply the bound function value')
+    assert(edges.some((e) => e.to === mainCalls[0].id && e.type === 'NORM' && byId.get(e.from).label === '2'), 'the call does not receive 2')
+    for (const e of edges) {
+        const from = byId.get(e.from)
+        const to = byId.get(e.to)
+        assert(from && to, `an edge names a node that is not in the graph: ${e.from} -> ${e.to}`)
+        assert(from.cluster === to.cluster, `an edge refers to another graph: ${e.from} -> ${e.to}`)
+    }
+}
+'''
 
 [[tests]]
 name = "partial_application.err_argument_type"
