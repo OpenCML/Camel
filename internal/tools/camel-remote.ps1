@@ -4434,12 +4434,20 @@ $readingsRefNames = @()
 $readingsRefTrusted = $true
 $refRev = 'origin/integration'
 $refPaths = @('internal', 'docs', 'test')
-# Top-level run directory (`YYYYMMDD_HHMMSS_<pid>_<four letters>`) and the nested spelling a checkout
-# lock writes (`<pid>-<yyyymmddHHMMSS>`). The tally is printed per shape so a search that quietly stopped
-# finding anything is visible as a number rather than as a short list.
+# Top-level run directory (`YYYYMMDD_HHMMSS_<pid>`, with or without an alphanumeric tail) and the
+# nested spelling a checkout lock writes (`<pid>-<yyyymmddHHMMSS>`). The tally is printed per shape so
+# a search that quietly stopped finding anything is visible as a number rather than as a short list.
+#
+# No word boundary (`\b`) here: Git's ERE counts Chinese punctuation as a word character, so a name
+# written next to `，` or `）` failed the boundary and was left out of the map (the leading or the
+# trailing one, depending on the neighbour). Without it the search only finds more names; the map is
+# a protection list, so a wider hit can keep a reading and can never delete one. The top-level tail is
+# optional and of any alphanumeric length: some runs are named date_time_pid alone, and limiting the
+# tail to four characters both missed names with no tail or a shorter one and cut a longer tail to its
+# first four characters. Both shapes are tested next to Chinese punctuation.
 $refSearches = @(
-    @{ What = 'top-level'; Pattern = '\b[0-9]{8}_[0-9]{6}_[0-9]+_[a-z0-9]{4}\b' },
-    @{ What = 'nested'; Pattern = '\b[0-9]+-[0-9]{14}\b' })
+    @{ What = 'top-level'; Pattern = '[0-9]{8}_[0-9]{6}_[0-9]+(_[a-z0-9]+)?' },
+    @{ What = 'nested'; Pattern = '[0-9]+-[0-9]{14}' })
 $refTallies = @()
 $refFileNames = @()
 $refTracked = 0

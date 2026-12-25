@@ -236,6 +236,37 @@ Check 'the refusal names the directories that hold the disk, read-only' `
 Check 'the dry-run switch reaches the host script' `
     (([regex]::Matches($srcText, '\$\(\$DryRun\.ToString\(\)\)')).Count -ge 1) 'the switch is not passed through'
 
+# 9. the readings reference map finds names written next to Chinese punctuation and names without a
+# four-character tail. The patterns come from the shipped script; a search that only finds a prefix
+# would fail the exact-name checks.
+$refLines = @($srcText -split "`r?`n" | Where-Object { $_ -match "What = '(top-level|nested)'; Pattern = '" })
+$refPatterns = @($refLines | ForEach-Object { [regex]::Match($_, "Pattern = '([^']+)'").Groups[1].Value })
+$patternRepo = Join-Path $scratch 'refs-pattern'
+New-Item -ItemType Directory -Path $patternRepo -Force | Out-Null
+git -C $patternRepo init -q
+if ($LASTEXITCODE -ne 0) { throw "git init failed in $patternRepo" }
+Set-Content -LiteralPath (Join-Path $patternRepo 'refs.md') -Encoding utf8 -Value @(
+    '读数已做完 20261225_045834_1286274）：后面',
+    '（20260101_000000_1_abcd）和（12-20261225045834）都是点名',
+    '另一行 20260102_010203_99_xy12，结束'
+)
+git -C $patternRepo add refs.md
+git -C $patternRepo -c user.name=test -c user.email=test@example.invalid commit -q -m refs
+if ($LASTEXITCODE -ne 0) { throw "git commit failed in $patternRepo" }
+$grepTop = if ($refPatterns.Count -ge 1) { @(& git -C $patternRepo grep -E -o -e $refPatterns[0] HEAD -- refs.md 2>$null) } else { @() }
+$grepNested = if ($refPatterns.Count -ge 2) { @(& git -C $patternRepo grep -E -o -e $refPatterns[1] HEAD -- refs.md 2>$null) } else { @() }
+$topNames = @($grepTop | ForEach-Object { ($_ -split ':')[-1] })
+$nestedNames = @($grepNested | ForEach-Object { ($_ -split ':')[-1] })
+Check 'the reference map finds run names next to Chinese punctuation' `
+    (($topNames -contains '20261225_045834_1286274') -and ($topNames -contains '20260101_000000_1_abcd')) `
+    ("found: " + ($topNames -join ' '))
+Check 'the reference map finds a run name without the four-character tail' `
+    ($topNames -contains '20261225_045834_1286274') `
+    ("found: " + ($topNames -join ' '))
+Check 'the reference map finds the nested checkout spelling next to Chinese punctuation' `
+    ($nestedNames -contains '12-20261225045834') `
+    ("found: " + ($nestedNames -join ' '))
+
 # --- Part B: the guard, in bash ----------------------------------------------
 Write-Host ''
 Write-Host 'Part B: the guard itself, on a fake ~/camel-work'
