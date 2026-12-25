@@ -125,8 +125,3 @@ done = "非崩族代表在尖上 --gc kind=count 转绿；对 357 NEW=0；guards
 id = "C-1216-757"
 do = "计数模式 R2（44 条）：Array/stream 形状与下标——F03 createSlotsRank 9（stream.take_extra.nvm）、F04 Array::get 空数组 9（comprehension.shadowed.nvm）、F06 readElement→loopRoundValue 5、F10 append 4、F12 sync_fork 3。"
 done = "R2 各代表与 44 条在尖上 --gc kind=count 转绿；-Changed -ChangedBase 5062b13209 NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
-id = "C-1216-767"
-do = "静态区 counted 内联容器在交给别的线程前标共享：ref slot=-2 的 Retain/Handoff、静态区数组 count>0、非块常量；60/10 趟 applyRefActions 14、retain 8、viewAt 6；fork 帧 HANDOFF 命不中；落点按决策者答复。"
-done = "该族 60 跑 0；交出点先标共享再交、标到内层数组；C-727 只谈栈/循环/ref 行、两卡同关；guards/AST/traces、规则 29/30、树净。"
