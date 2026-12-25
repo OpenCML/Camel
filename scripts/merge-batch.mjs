@@ -386,10 +386,20 @@ function mirrorIntegration(seat, sha) {
     const listed = run(['ls-remote', where, 'refs/heads/integration'])
     const before = listed.status === 0 ? tipOf(listed.stdout || '') : ''
     const parts = stagingParts(where)
-    const tempRef = 'refs/camel-mirror/integration'
+    // A name of this run's own: another seat, or a lane's `camel-remote`, may be moving the mirror at
+    // the same moment, and two of them sharing one scratch name refuse each other's update or delete.
+    const tempRef = `refs/camel-mirror/integration-${sha.slice(0, 12)}-${process.pid}`
     const staged = run(['push', '--quiet', where, `+${sha}:${tempRef}`])
     const moved = staged.status === 0 ? stagingGit(parts, ['update-ref', 'refs/heads/integration', sha]) : null
     if (staged.status !== 0 || (moved && moved.status !== 0)) {
+        // Another mover may have brought the mirror to this commit already; what was asked for is
+        // that the mirror is `sha`, not that this run is the one that moved it.
+        const other = run(['ls-remote', where, 'refs/heads/integration'])
+        if (other.status === 0 && tipOf(other.stdout || '') === sha) {
+            if (staged.status === 0) stagingGit(parts, ['update-ref', '-d', tempRef])
+            process.stdout.write(`merge-batch: the host staging's integration is ${sha.slice(0, 12)} now; another run moved it\n`)
+            return ''
+        }
         const failed = staged.status !== 0 ? staged : moved
         const why = `${failed.stderr || failed.stdout || ''}`.trim() || `git exited ${failed.status ?? -1}`
         process.stdout.write(

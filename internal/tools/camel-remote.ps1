@@ -3394,8 +3394,9 @@ function Get-IntegrationSha {
 # one of those names is refused, because a mirror ahead of the repository is a tree nobody has. So
 # the object travels under this name -- which the guard lets through -- and the branch is moved
 # inside the bare with `update-ref`, which no receive hook sees. `scripts/merge-batch.mjs` moves its
-# half of the mirror the same way.
-$script:CamelStagingMirrorRef = 'refs/camel-mirror/integration'
+# half of the mirror the same way. The process id keeps two runs that move the mirror at once from
+# sharing the name: one would delete the ref the other is about to read.
+$script:CamelStagingMirrorRef = "refs/camel-mirror/integration-remote-$PID"
 
 function Sync-StagingIntegration {
     # The host's bare repository is the mirror of `integration`, and the push step keeps it so.
