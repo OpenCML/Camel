@@ -372,7 +372,7 @@ export const RULES = [
             if (ids.length === 0) return null
             return {
                 key: ids.join(' '),
-                text: `枝已合入、卡还开着 ${ids.length} 张：${ids.join('、')}。做完的关卡；还有剩下步骤的写进卡里、开下一条枝接着做，它现在不在没人做的清单里。`,
+                text: `枝已合入、卡还开着 ${ids.length} 张：${ids.join('、')}。做完的关卡；剩下的步骤另开新卡，或写 after 指到承接它的卡：留在这里不会有人派。`,
             }
         },
     },
