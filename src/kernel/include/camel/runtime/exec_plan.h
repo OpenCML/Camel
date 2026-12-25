@@ -1306,6 +1306,12 @@ std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph);
 /// (camel/execute/operator_call.h, `printExecPlanCountsIfWanted`).
 const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullptr);
 
+/// The `core.sequenceUse` fact of a function graph: what its result asks of its first sequence
+/// parameter (`camel/core/sequence_use.h`). The plan asks it for a call that consumes a loop's
+/// collection slot, so a reader that is a function reading only the sequence's end stays a
+/// one-cell slot; a caller without the fact leaves the slot as a whole sequence.
+using CalleeSequenceUseOf = std::function<camel::core::SequenceUse(const GCGraph &)>;
+
 /// Computes the plan of `graph` (a frozen graph with nodes). The kind `std.execPlan`'s computation;
 /// a reader asks `execPlanOf`, which keeps the result.
 ///
@@ -1315,7 +1321,14 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullp
 /// whoever holds it (`facts::GraphAccess::callee`), so it is handed in; a caller that has none
 /// leaves every such part reading as a value the callee made, which is what the plan did before it
 /// could tell them apart.
-std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {});
+///
+/// `sequenceUseOf` answers the `core.sequenceUse` fact of a callee graph. A collection slot read
+/// by a call to a function whose result asks only the sequence's last element (or that element
+/// with a default for an empty sequence) stays a one-cell slot rather than a materialized array.
+/// A caller that has no fact store leaves such a call a whole-sequence reader.
+std::unique_ptr<ExecPlan> buildExecPlan(
+    const GCGraph &graph, const CalleeGraphOf &calleeOf = {},
+    const CalleeSequenceUseOf &sequenceUseOf = {});
 
 /// Fills the region columns of `plan` (`items`, `regions`, `regionItems`, `regionChains`, the chain
 /// facts `itemHeadPlaces`, `itemAfterPlaces`, `regionChainHeadPlaces` and `regionChainAfterPlaces`,

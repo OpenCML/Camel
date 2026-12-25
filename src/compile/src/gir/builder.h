@@ -4920,6 +4920,12 @@ class Builder {
     /// under `group#k`). Every module that imports this one, in any form, finds them there
     /// (Module::importedOperatorOverloads); they are not names an import lists.
     void exportOperatorOverloads(const std::string &group, camel::source::origin_id_t origin);
+    /// True when the program has an overload of the operator `group` visible from `user`: the
+    /// module's own declarations, the built scopes and templates, and the overloads its imports
+    /// bring. The same question is asked before a graph is built (the type stage, with `user` the
+    /// module being checked) and while it is built (the graph stage, with the current module).
+    bool hasProgramOperatorOverloadsFor(
+        const camel::core::module::Module &user, const std::string &group);
     /// True when the program has an overload of the operator `group` visible here.
     bool hasProgramOperatorOverloads(const std::string &group);
 

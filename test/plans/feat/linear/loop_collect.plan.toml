@@ -6,7 +6,7 @@ desc = "The graph-level collection slots of a LOOP node (camel/runtime/loop.h): 
 
 [[tests]]
 name = "loops.collect.shapes"
-desc = "The four shapes with two slots, and a For, a While and a ForWhile that run no rounds: each printed loop value is (state, tape of next states, tape of next states + 1)."
+desc = "The four sequence-valued shapes with two slots, and a For and a ForWhile that run no rounds: the program's loop value is the sequence of states after the rounds (design/release reference repetition 2.1 and 5), so a finite `for` over an array prints that array, and a while-only loop's value is a stream (design/release streams 1.1) whose two rows collect the stream in the program and print the collected array. The pass adds its two slots inside the LOOP node and the program reads the sequence member, so the printed values are the sequences, not the tape tuples. The tape slots are covered by loops.collect.large (a hundred thousand rounds with the program's value still the sequence) and loops.collect.macro (a tape-carrying loop evaluated ahead of time)."
 kind = "behavior"
 case = "../../../cases/linear/loops/collection.cml"
 args = ["${case}", "test::loop_collect", "${backend}"]
@@ -14,7 +14,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "(6, [1, 3, 6], [2, 4, 7])\n(4, [1, 2, 3, 4], [2, 3, 4, 5])\n(15, [3, 15], [4, 16])\n(0, [], [])\n(0, [], [])\n(10, [], [])\n"
+expect_stdout_exact = "[1, 3, 6]\n[1, 2, 3, 4]\n[3, 15]\n[]\n[]\n[]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

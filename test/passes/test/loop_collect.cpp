@@ -85,6 +85,21 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner) {
     size_t changed = 0;
     for (gc_node_ref_t id : loops) {
         const LoopView view(*owner, id);
+        // A loop's value is the shape this pass replaces only when the loop has states and its
+        // value is the sequence of their rounds. A loop with no state has no state to tape, and a
+        // loop whose value is a stream (a `while`-only loop) keeps that value: adding collection
+        // slots would change the delivery, not the shape of a sequence value.
+        if (view.stateCount() == 0 ||
+            (view.valueType() != nullptr &&
+             view.valueType()->code() == camel::core::type::TypeCode::Stream)) {
+            CAMEL_LOG_DEBUG_S(
+                "LoopCollect",
+                "the loop at origin {} in graph {} has no sequence value to collect; it is left as "
+                "it is",
+                owner->nodeOrigin(id),
+                owner->name());
+            continue;
+        }
         // The slots the loop already collects keep their places: the body gives this round's value
         // for each of them where it already does, and the two this pass adds follow at the end.
         const size_t s = view.collectionCount();

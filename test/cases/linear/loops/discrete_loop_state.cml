@@ -18,7 +18,7 @@ import { grad } from autodiff
 
 with <w: float>
 func f() => float {
-    let s = loop a = w, ns: int[] = [int(w)] while len(ns) < 2 do (a * 2.0, ns->append<int(w * 10.0)>)
+    let s = loop a: float = w, ns: int[] = [int(w)] while len(ns) < 2 do (a * 2.0, ns->append<int(w * 10.0)>)
     return (s->last).0
 }
 

@@ -127,21 +127,29 @@ Type *streamOf(Type *element, Type *terminal) {
                      StreamType::create(element, camel::core::sem::ResourceSignature{}, terminal));
 }
 
-Type *stateExpected(Type *position, size_t stateCount, size_t index, bool emptyArrayState) {
+Type *stateExpected(Type *position, size_t stateCount, size_t index) {
     if (position == nullptr || stateCount == 0 || index >= stateCount) {
         return nullptr;
     }
-    if (stateCount == 1) {
-        if (emptyArrayState && position->code() == TypeCode::Array) {
-            return static_cast<ArrayType *>(position)->firstDimensionElement();
-        }
-        return position;
-    }
-    if (position->code() != TypeCode::Tuple) {
+    Type *element = nullptr;
+    if (position->code() == TypeCode::Array) {
+        element = static_cast<ArrayType *>(position)->firstDimensionElement();
+    } else if (position->code() == TypeCode::Stream) {
+        element = static_cast<StreamType *>(position)->elemType();
+    } else {
         return nullptr;
     }
-    const auto *positionTuple = static_cast<const TupleType *>(position);
-    return index < positionTuple->size() ? positionTuple->typeAt(index) : nullptr;
+    if (element == nullptr) {
+        return nullptr;
+    }
+    if (stateCount == 1) {
+        return element;
+    }
+    if (element->code() != TypeCode::Tuple) {
+        return nullptr;
+    }
+    const auto *elementTuple = static_cast<const TupleType *>(element);
+    return elementTuple->size() == stateCount ? elementTuple->typeAt(index) : nullptr;
 }
 
 Type *tupleComponentAt(Type *type, size_t index) {

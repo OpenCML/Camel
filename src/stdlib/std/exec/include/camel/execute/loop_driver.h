@@ -351,7 +351,20 @@ template <typename Host> inline void startLoopState(const LoopShape &shape, Host
             // empty initial tape as its own value rather than materialising it through that type.
             work->set(index, detail::newCollectionArray(arrayType));
         } else {
-            ::Array *collection = detail::newCollectionArray(arrayType);
+            const bool lastOnly = c < camel::runtime::LoopLayout::kMarkedCollections &&
+                                  ((shape.layout.lastOnlyCollections >> c) & 1u) != 0;
+            // A last-only tape keeps one cell (`lastOnlyCollections`), and the tape is empty until
+            // the first round. An array made at size 0 has no inline capacity, so its first append
+            // would allocate a block for that one cell; making it at size 1 and then emptying it
+            // puts the cell in the array's inline storage, where the last-only round writes it with
+            // no block at all. The size is zero here as every empty tape's is, so a loop that runs
+            // no round still hands out an empty array.
+            ::Array *collection = lastOnly
+                                      ? ::Array::create(camel::core::mm::autoSpace(), arrayType, 1)
+                                      : detail::newCollectionArray(arrayType);
+            if (lastOnly) {
+                collection->resize(0, arrayType);
+            }
             // The tuple retains the reference it holds; the creator hands its own one back, so the
             // tape has one holder (the tuple) instead of a creator count nothing ever returns.
             work->set(index, collection, shape.valueType);

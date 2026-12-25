@@ -307,6 +307,13 @@ struct GraphAccess {
     /// `callee`; a computation that resolved a name records it through `ReadLog::name`, and the
     /// store asks this hook again to see whether the binding still names the same graph version.
     std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name;
+
+    /// The `core.sequenceUse` of `function`: the question its result asks of its first
+    /// sequence parameter, built from its own graph (`camel/core/sequence_use.h`). A computation
+    /// handed only this access asks that fact here instead of reading the callee's graph as a
+    /// second sequence-use analysis; the store fills it in when it creates the access. Empty
+    /// when the owner has no fact store.
+    std::function<camel::core::SequenceUse(const graph::Graph &)> sequenceUse;
 };
 
 /**

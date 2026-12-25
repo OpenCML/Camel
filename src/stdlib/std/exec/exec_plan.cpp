@@ -184,7 +184,8 @@ struct CollectionReaders {
 
 CollectionReaders collectionReaders(
     const camel::graph::GraphView &view, const GCGraph &graph, camel::graph::NodeRef ref,
-    size_t stateCount, size_t collectionCount) {
+    size_t stateCount, size_t collectionCount, const CalleeGraphOf &calleeOf,
+    const CalleeSequenceUseOf &sequenceUseOf) {
     CollectionReaders marks;
     if (collectionCount == 0 || collectionCount > camel::runtime::LoopLayout::kMarkedCollections) {
         return marks;
@@ -211,6 +212,13 @@ CollectionReaders collectionReaders(
     // by `CountOnly` readers keeps a count, and one read by `Whole` readers keeps every round.
     // Readers of different kinds make it `Whole`.
     //
+    // A reader can be a body-less operator or a call to a function whose body asks the same
+    // question of its sequence parameter; the latter states it as the program fact
+    // `core.sequenceUse`, asked through the caller's `sequenceUseOf`. A function that just passes
+    // the sequence on, or asks only its first element or its count, is not known to be answerable
+    // by one cell here, so it keeps the whole sequence. The call must take the slot as its first
+    // ordinary input (a sequence parameter is the first); as any other argument it is a whole use.
+    //
     // This is not the set of readers that read no element -- a read of the length reads none and
     // answers a number rather than a value -- so it is stated apart from
     // `camel/runtime/core_facts.h#readsOnlyTheEndOf`, which asks whether a reader needs an element
@@ -226,6 +234,22 @@ CollectionReaders collectionReaders(
              {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
             for (const camel::graph::NodeRef inner : view.users(slotValue, group)) {
                 read                              = true;
+                const camel::graph::NodeKind kind = view.kindOf(inner);
+                if (kind == camel::graph::NodeKind::Func || kind == camel::graph::NodeKind::Call) {
+                    const auto norm       = view.inputs(inner, camel::graph::PortGroup::Normal);
+                    const GCGraph *callee = calleeOf ? calleeOf(graph, inner) : nullptr;
+                    const camel::core::SequenceUse use = callee != nullptr && sequenceUseOf
+                                                             ? sequenceUseOf(*callee)
+                                                             : camel::core::SequenceUse::None;
+                    if (!norm.empty() && norm.front() == slotValue &&
+                        (use == camel::core::SequenceUse::Last ||
+                         use == camel::core::SequenceUse::LastOr)) {
+                        endOnly = true;
+                    } else {
+                        whole = true;
+                    }
+                    continue;
+                }
                 const camel::ops::OperShape shape = view.shapeOf(inner);
                 if (shape == camel::ops::OperShape::LastElement ||
                     shape == camel::ops::OperShape::Emptiness) {
@@ -271,6 +295,30 @@ CollectionReaders collectionReaders(
             reading[slot] = mergeReading(reading[slot], readingOf(user));
         }
     }
+    // An exit that is itself an end-only reader consumes the collection member it reads; it does
+    // not hand that member out. The member read is the reader's first ordinary input, and the
+    // reader's answer is the element or the default, never the sequence (`sequenceUse` of the
+    // callee, or the operator shape for a body-less reader). Only an exit input that is not
+    // consumed this way is a member the function hands out.
+    const auto consumedByExitReader = [&](camel::graph::NodeRef exitNode,
+                                          camel::graph::NodeRef memberRead) -> bool {
+        const std::span<const camel::graph::NodeRef> norm =
+            view.inputs(exitNode, camel::graph::PortGroup::Normal);
+        if (norm.empty() || norm.front() != memberRead) {
+            return false;
+        }
+        const camel::graph::NodeKind kind = view.kindOf(exitNode);
+        if (kind == camel::graph::NodeKind::Func || kind == camel::graph::NodeKind::Call) {
+            const GCGraph *callee              = calleeOf ? calleeOf(graph, exitNode) : nullptr;
+            const camel::core::SequenceUse use = callee != nullptr && sequenceUseOf
+                                                     ? sequenceUseOf(*callee)
+                                                     : camel::core::SequenceUse::None;
+            return use == camel::core::SequenceUse::Last || use == camel::core::SequenceUse::LastOr;
+        }
+        const camel::ops::OperShape shape = view.shapeOf(exitNode);
+        return shape == camel::ops::OperShape::LastElement ||
+               shape == camel::ops::OperShape::Emptiness;
+    };
     const camel::runtime::gc_node_ref_t exit = graph.exitNodeRef();
     if (exit != camel::runtime::kInvalidNodeRef) {
         const auto exitRef = static_cast<camel::graph::NodeRef>(exit);
@@ -300,7 +348,8 @@ CollectionReaders collectionReaders(
                     continue;
                 }
                 const std::optional<std::int64_t> member = memberOf(into);
-                if (member.has_value() && *member >= static_cast<std::int64_t>(stateCount)) {
+                if (member.has_value() && *member >= static_cast<std::int64_t>(stateCount) &&
+                    !consumedByExitReader(exitRef, into)) {
                     return marks; // the exit takes a collected member: it is read
                 }
             }
@@ -668,7 +717,9 @@ void buildJoinTables(const GCGraph &graph, ExecPlan &plan) {
 
 /// The loops of `graph` that are regions of it: where their ranges are in the plan and which
 /// slots a round reads and writes.
-void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
+void buildLoopTables(
+    const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf = {},
+    const CalleeSequenceUseOf &sequenceUseOf = {}) {
     const View &view = graph.view();
     struct Event {
         uint32_t position;
@@ -878,7 +929,9 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 graph,
                 ref,
                 loop.layout.stateCount,
-                loop.layout.collectionCount);
+                loop.layout.collectionCount,
+                calleeOf,
+                sequenceUseOf);
             loop.layout.unreadCollections = readers.unread;
             // A round that hands out a run puts a whole array in the slot's place, so the cell a
             // slot read only at its end would keep is the run and not its last element, and its
@@ -4651,7 +4704,8 @@ namespace {
 /// the order it is given, so a caller that names an order reads positions, tables and rows that are
 /// all the ones that order makes -- there is no second writer of any of them.
 std::unique_ptr<ExecPlan> buildPlanInOrder(
-    const GCGraph &graph, const CalleeGraphOf &calleeOf, const std::vector<gc_node_ref_t> &order) {
+    const GCGraph &graph, const CalleeGraphOf &calleeOf, const CalleeSequenceUseOf &sequenceUseOf,
+    const std::vector<gc_node_ref_t> &order) {
     // The helpers of graph_runtime_support read the graph through its const interface only.
     auto *mutableGraph = const_cast<GCGraph *>(&graph);
     auto plan          = std::make_unique<ExecPlan>();
@@ -4882,7 +4936,7 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
         }
     }
     plan->directCallArgOffsets[count]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
-    buildLoopTables(graph, *plan);
+    buildLoopTables(graph, *plan, calleeOf, sequenceUseOf);
     buildJoinTables(graph, *plan);
     // The regions of the graph and the chains inside them: the cut a back end that runs a graph as
     // a task graph reads. Worked out here, once, for every back end, from the columns above --
@@ -4923,9 +4977,10 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
 
 } // namespace
 
-std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf) {
+std::unique_ptr<ExecPlan> buildExecPlan(
+    const GCGraph &graph, const CalleeGraphOf &calleeOf, const CalleeSequenceUseOf &sequenceUseOf) {
     (void)recordPlanBuilt(graph);
-    std::unique_ptr<ExecPlan> plan = buildPlanInOrder(graph, calleeOf, {});
+    std::unique_ptr<ExecPlan> plan = buildPlanInOrder(graph, calleeOf, sequenceUseOf, {});
     // The linear order the cut names: one run per chain (`prl-single-path-spec.cn.md`, P1). A back
     // end that emits the plan as one run reads a chain as a run of positions, so the plan is built
     // again in that order rather than rearranged afterwards: every column a position indexes -- the
@@ -4937,7 +4992,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
     // for. A graph whose order already is that one is built once: the reading says so.
     std::vector<gc_node_ref_t> order;
     while (chainContiguousOrder(graph, *plan, order)) {
-        plan = buildPlanInOrder(graph, calleeOf, order);
+        plan = buildPlanInOrder(graph, calleeOf, sequenceUseOf, order);
     }
     return plan;
 }
@@ -5008,6 +5063,14 @@ CAMEL_FACT_KIND(
                     }
                     return dynamic_cast<const GCGraph *>(access.callee(graph, call));
                 };
+                // What a callee's result asks of its sequence parameter is the program fact
+                // `core.sequenceUse`; the store fills this hook on the access it hands its
+                // computations, so the plan reaches it without a second analysis of the callee.
+                const CalleeSequenceUseOf sequenceUseOf =
+                    [&access](const GCGraph &callee) -> camel::core::SequenceUse {
+                    return access.sequenceUse ? access.sequenceUse(callee)
+                                              : camel::core::SequenceUse::None;
+                };
                 // A plan is resolved for every by-name call the graph makes: the target is read
                 // through the environment table, which a commit may rebind without the caller
                 // graph moving. Reporting those names lets the store ask the same table again
@@ -5025,7 +5088,7 @@ CAMEL_FACT_KIND(
                         log.name(*frozen, text, holds);
                     }
                 }
-                std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen, calleeOf);
+                std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen, calleeOf, sequenceUseOf);
                 return std::shared_ptr<const void>(std::move(built));
             },
             .merge = {},

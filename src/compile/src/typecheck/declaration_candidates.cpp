@@ -116,6 +116,10 @@ std::vector<Candidate> DeclarationCandidates::operatorCandidates(
         ->operatorCandidates(user, group, withTypes, normTypes, declaringModules, operatorRef);
 }
 
+bool DeclarationCandidates::hasProgramOperatorOverloads(const std::string &group) {
+    return rest_ != nullptr && rest_->hasProgramOperatorOverloads(group);
+}
+
 bool DeclarationCandidates::isOperatorGroupName(
     const camel::core::module::Module &user, const std::string &name) {
     return rest_ != nullptr && rest_->isOperatorGroupName(user, name);

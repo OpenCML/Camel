@@ -50,6 +50,8 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     bool
     isOperatorGroupName(const camel::core::module::Module &user, const std::string &name) override;
 
+    bool hasProgramOperatorOverloads(const std::string &group) override;
+
     camel::core::type::Type *rangeValueType() const override;
     camel::core::type::Type *rangeArrayType() const override;
 

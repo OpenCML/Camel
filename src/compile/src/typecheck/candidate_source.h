@@ -60,6 +60,14 @@ class OverloadCandidateSource {
         const camel::core::module::Module &user, const std::string &name, bool imported,
         bool builtin) = 0;
 
+    /// Whether the program declares its own overload of the operator `group` visible here, the
+    /// same question the graph builder's literal folder asks (`Builder::literalValueOfExpr`): an
+    /// operator expression the program overloads is not a literal the position may type.
+    virtual bool hasProgramOperatorOverloads(const std::string &group) {
+        (void)group;
+        return false;
+    }
+
     /// Whether the name itself stands for an operator group at this call: a native group whose
     /// body-less declarations the builder reaches as rules, or the prelude's own body-less
     /// functions. A plain function, a generic or a value answers false.

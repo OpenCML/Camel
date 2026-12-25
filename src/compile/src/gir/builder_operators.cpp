@@ -700,9 +700,16 @@ Builder::operatorSearchScopeText(const type_vec_t &withTypes, const type_vec_t &
 }
 
 bool Builder::hasProgramOperatorOverloads(const std::string &group) {
+    return module_ != nullptr && hasProgramOperatorOverloadsFor(*module_, group);
+}
+
+bool Builder::hasProgramOperatorOverloadsFor(
+    const camel::core::module::Module &user, const std::string &group) {
     if (!camel::core::isOverloadableOperatorGroup(group)) {
         return false;
     }
+    // Scopes and templates the builder has already made: the question asked while a graph is
+    // built sees the overloads of the graph's lexical scope and of the templates it has read.
     for (graph_scope_ptr_t scope = graphScope_; scope; scope = scope->outer()) {
         if (auto graphs = scope->get(group, false);
             graphs.has_value() && graphs.value() && !graphs.value()->empty()) {
@@ -713,8 +720,34 @@ bool Builder::hasProgramOperatorOverloads(const std::string &group) {
         it != operatorTemplates_.end() && !it->second.empty()) {
         return true;
     }
-    const OperatorOverloads &imported = importedOperatorOverloadsOf(group);
-    return !imported.graphs.empty() || !imported.templates.empty();
+    // Before the graph exists (the type stage), the module's own operator declarations are in
+    // its name table, not in a graph scope; read them there so the two stages agree. A body-less
+    // native operator is in `operators`, not a program function or template, and stays out.
+    if (const camel::compile::name::ModuleNames *names = nameTables().find(&user);
+        names != nullptr) {
+        if (const auto functions = names->functions.find(group);
+            functions != names->functions.end() && !functions->second.empty()) {
+            return true;
+        }
+        if (const auto generics = names->generics.find(group);
+            generics != names->generics.end() && !generics->second.empty()) {
+            return true;
+        }
+    }
+    if (program_ == nullptr || program_->exports_ == nullptr) {
+        return false;
+    }
+    // The overloads the module's imports bring: graph sets (functions) and templates. The
+    // built-in and prelude rules alone are not a program overload; the graph builder's own
+    // reading above counts only these two forms from the imported set as well.
+    for (const auto &imported : program_->exports_->importedOperatorOverloads(user, group)) {
+        const auto &ent = imported.overloads;
+        if (camel::core::module::detail::EntityAccess::isGraphSet(ent) ||
+            camel::core::module::detail::EntityAccess::isGenericTemplate(ent)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 node_handle_t Builder::operatorDrefOf(const std::string &group, const GCT::node_ptr_t &gct) {
