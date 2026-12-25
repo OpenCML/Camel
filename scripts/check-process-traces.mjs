@@ -268,6 +268,10 @@ const namedCommitAlternatives = ['\\bcommit\\s+[0-9a-f]{6,40}\\b', '`(?=[0-9a-f]
 const pastClauseAlternative =
     '(?<!\\b(?:is|are|was|were|am|be|been|being|get|gets|getting)(?:\\s+[A-Za-z]+)?\\s)\\bused to [A-Za-z]';
 
+// A work item number as people say it, without its month and day. A comment keeps none of it; a
+// message may name one, as published messages do (see `messagePattern`).
+const shortItemAlternative = '(?<![A-Za-z0-9-])[DC]-\\d{3,4}(?![\\w-])';
+
 const alternatives = [
     handoverAlternative,
     '\\bruling of 20\\d\\d',
@@ -303,6 +307,7 @@ const alternatives = [
     // token: a name that ends in an underscore and then a work item number has no boundary between
     // the two, and a name is where such a number is most likely to be glued on.
     '(?<![A-Za-z0-9])[DC]-\\d{4}-\\d+(?!\\d)',
+    shortItemAlternative,
     // The same number, on the board the work is handed out from, is spelled `task-<n>`. A comment
     // that names one points at a dispatch, not at a fact about the code, and a run of digits after
     // `task-` is never anything else the reader meant.
@@ -398,7 +403,7 @@ const ownerPattern = build([stageAlternative, ...laneAlternatives]);
 // left -- where the same sentence in a comment is read by someone looking for the code as it is now.
 // It is dropped from the message pattern alone: a comment and a test plan's field value still refuse
 // it, because those are written about the present.
-const messagePattern = build([handoverAlternative, internalPointerAlternative, ...namedCommitAlternatives, pastClauseAlternative]);
+const messagePattern = build([handoverAlternative, internalPointerAlternative, ...namedCommitAlternatives, shortItemAlternative, pastClauseAlternative]);
 
 // A merge lands with a trailer line that states where the lane was read: `Lane-Reading:` names the
 // tree, the build and the host, and `Owner-Rule-Change:` names the rule the branch was cut for.
@@ -412,6 +417,7 @@ const trailerPattern = build([
   internalPointerAlternative,
   ...machinePathAlternatives,
   ...namedCommitAlternatives,
+  shortItemAlternative,
 ]);
 
 // A merge's subject names what was merged, and both spellings of that name are a lane and the one
@@ -423,6 +429,7 @@ const mergeSubjectPattern = build([
   handoverAlternative,
   internalPointerAlternative,
   ...namedCommitAlternatives,
+  shortItemAlternative,
   ...laneAlternatives,
   '\\bthis lane\\b',
 ]);

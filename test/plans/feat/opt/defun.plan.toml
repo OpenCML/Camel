@@ -173,7 +173,7 @@ assert(warnings[0].endsWith('(name=RuntimeDiag::DefunctionalizationIncomplete, c
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# C-652: a function type under a named struct's field is an entry argument. A Holder value cannot be
+# A function type under a named struct's field is an entry argument. A Holder value cannot be
 # built for this pass (its function field is filled by a node that is not a call), so the family is
 # refused whole by the existing entry rule. Snapshot: the report summary and the refusal record are
 # a diagnostic snapshot of the pass report, not a semantic requirement. The semantic claims are

@@ -10,7 +10,7 @@
 
 namespace camel::core::context {
 
-// C-560 removes this helper together with the unreturned-copy mechanism. The counts live in the
+// This helper belongs to the unreturned-copy mechanism and goes with it. The counts live in the
 // frame's dynamic tail and two branch chains of one frame (a forkShared value) apply their ref rows
 // to the same counts concurrently: the frame-return wait keeps the frame alive until its chains
 // have joined, but it does not serialize the two writers (the retain and consume rows in

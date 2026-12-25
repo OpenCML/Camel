@@ -206,7 +206,7 @@ class Program final : public camel::core::rtdata::Object {
     /// The graph a by-name callee names: looked up in the environment table the caller holds by
     /// the encoded key the reference stores. A miss in that table -- a graph the loader mapped to
     /// its module's table, calling a name an inlined or generated body acquired from another
-    /// module (C-682) -- selects the table that owns the key, and still answers only through that
+    /// module -- selects the table that owns the key, and still answers only through that
     /// exact encoded key. A name no table holds answers nullptr; it is never guessed.
     GCGraph *calleeOfName(const EnvTable *table, camel::core::SymId name) const {
         if (name == camel::core::kEmptySym) {
