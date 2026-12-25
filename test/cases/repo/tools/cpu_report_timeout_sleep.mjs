@@ -16,9 +16,13 @@
  */
 import { runOrderlyReport, runTimedCase } from '../../../tools/camel-timeout-record.mjs'
 
-const TIMEOUT_MS = 2000
-// Far past the bound: the case must still be waiting when it is ended, not about to finish.
-const SLEEP_SECONDS = 12.0
+// What is asked is about a case ended while it waits, so the bound has to fall after the line is out.
+// How long a process takes to reach its first statement is the host's business: on a loaded one it
+// can pass the first bound. A run the bound ended before the line asks nothing, and is made again
+// under the next bound; a count that is still zero under the last one is the defect.
+const BOUNDS_MS = [2000, 6000, 18000]
+// Far past every bound: the case must still be waiting when it is ended, not about to finish.
+const SLEEP_SECONDS = 60.0
 
 let failed = false
 function check(label, ok, detail) {
@@ -26,9 +30,9 @@ function check(label, ok, detail) {
     if (!ok) failed = true
 }
 
-const reading = runTimedCase({
-    label: 'sleeping',
-    timeoutMs: TIMEOUT_MS,
+const runUnder = (timeoutMs) => runTimedCase({
+    label: `sleeping-${timeoutMs}`,
+    timeoutMs,
     program: [
         'import time',
         '',
@@ -39,6 +43,12 @@ const reading = runTimedCase({
         '',
     ].join('\n'),
 })
+let reading = null
+for (const bound of BOUNDS_MS) {
+    reading = runUnder(bound)
+    if (reading.row === null || reading.row.stdout_bytes !== 0) break
+    console.log(`the ${bound} ms bound ended the case before its first line`)
+}
 const row = reading.row
 console.log(
     `sleeping: ${reading.wallMs} ms of run, row ${row ? `timed_out=${row.timed_out} cpu_ms=${row.cpu_ms} ` +
