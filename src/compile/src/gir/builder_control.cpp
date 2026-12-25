@@ -5999,7 +5999,7 @@ node_handle_t Builder::buildCollectedLoop(
             // round read a name it captures, and the graph names it from then on (its closure or
             // `with` port, its capture name) with `capturedValues_` holding it for the second
             // build to read through. Erasing it here left the cache holding a node that was gone
-            // and the second build read that dead handle (C-717, 228): the port outlives the round
+            // and the second build read that dead handle: the port outlives the round
             // the way one made before the round does (`monte_capture_precreated`).
             if (isCapturePortOf(currGraph_.get(), id)) {
                 continue;
