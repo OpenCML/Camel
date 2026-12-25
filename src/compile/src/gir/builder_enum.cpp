@@ -83,6 +83,16 @@ EnumType *Builder::enumTypeOfName(const Reference &name) {
         return nullptr;
     }
     if (EnumType *instance = asEnumType(resolved)) {
+        // A complete enum named here can still carry type variables of the function that
+        // declares it: a local named type captures the outer function's variables in its
+        // payloads without naming them in its own arguments. Such an instance is the one the
+        // current build sees; a generic declaration's prototype stays a prototype so the
+        // construction infers its arguments.
+        if (instance->complete()) {
+            if (EnumType *bound = asEnumType(substituteTypeVars(instance, typeBindings_))) {
+                return bound;
+            }
+        }
         return instance;
     }
     if (resolved->code() == TypeCode::TypeFunc) {

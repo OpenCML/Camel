@@ -13,6 +13,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/members.h"
 #include "camel/core/type/other.h"
@@ -1023,7 +1024,25 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
                 args.push_back(substituteTypeVars(arg, bindings));
                 changed |= args.back() != arg;
             }
-            return changed ? StructType::get(record->decl(), args) : type;
+            StructType *instance = changed ? StructType::get(record->decl(), args) : record;
+            // A local named type has no type arguments of its own and captures the type
+            // variables of the function that declares it in its fields (`outer::<T>` with
+            // `type Holder = { f: (y: T) => T }`). Its declaration and arguments do not name
+            // those variables, so the fields are the only place they are replaced. The member
+            // walk is the shared one; a field's replacement is collected only when the type
+            // still carries a variable, so concrete named types cost no extra walk.
+            if (!containsTypeVar(instance)) {
+                return instance;
+            }
+            std::vector<Type *> fields;
+            fields.reserve(instance->size());
+            bool fieldChanged = false;
+            for (size_t i = 0; i < instance->size(); ++i) {
+                Type *field = substituteTypeVars(instance->typeAt(i), bindings);
+                fields.push_back(field);
+                fieldChanged |= field != instance->typeAt(i);
+            }
+            return fieldChanged ? instance->withFieldTypes(fields) : instance;
         }
         StructTypeFactory factory;
         for (size_t i = 0; i < record->size(); ++i) {
@@ -1220,6 +1239,76 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
                 return bound;
             }
         }
+    }
+    if (type->code() == EnumType::typeCode()) {
+        auto *enumeration = static_cast<EnumType *>(type);
+        if (!enumeration->complete()) {
+            return type;
+        }
+        std::vector<Type *> args;
+        args.reserve(enumeration->paramCount());
+        bool changed = false;
+        for (Type *arg : enumeration->paramsSpan()) {
+            args.push_back(substituteTypeVars(arg, bindings));
+            changed |= args.back() != arg;
+        }
+        EnumType *instance = changed ? EnumType::get(enumeration->decl(), args) : enumeration;
+        // A local enum captures the type variables of the function that declares it in the
+        // payloads of its variants, just as a local named struct does in its fields. The
+        // declaration's own parameters are put into the payloads when an instance reads its
+        // variants, so a binding of one of those is already carried by the new arguments; only a
+        // binding of a variable the declaration does not bind itself (an enclosing function's
+        // variable) has to be put into the payloads here. Whether such a variable occurs is read
+        // from the declaration's written payloads, not from an instance: reading an instance's
+        // variants computes them, and a recursive enum would be read while its own computation
+        // is still running.
+        if (instance->pending()) {
+            return instance;
+        }
+        const std::vector<std::string> &ownParams = enumeration->decl()->params();
+        std::vector<std::string> outerNames;
+        for (const auto &[name, bound] : bindings) {
+            if (bound != nullptr &&
+                std::find(ownParams.begin(), ownParams.end(), name) == ownParams.end()) {
+                outerNames.push_back(name);
+            }
+        }
+        bool payloadBinding = false;
+        for (const EnumVariant &variant : enumeration->decl()->variants()) {
+            for (Type *field : variant.fieldTypes) {
+                std::vector<std::string> names;
+                collectTypeVars(field, names);
+                payloadBinding = std::any_of(
+                    outerNames.begin(),
+                    outerNames.end(),
+                    [&](const std::string &outer) {
+                        return std::find(names.begin(), names.end(), outer) != names.end();
+                    });
+                if (payloadBinding) {
+                    break;
+                }
+            }
+            if (payloadBinding) {
+                break;
+            }
+        }
+        if (!payloadBinding) {
+            return instance;
+        }
+        std::vector<std::vector<Type *>> fields;
+        fields.reserve(instance->variantCount());
+        bool fieldChanged = false;
+        for (const EnumVariant &variant : instance->variants()) {
+            std::vector<Type *> variantFields;
+            variantFields.reserve(variant.fieldTypes.size());
+            for (Type *field : variant.fieldTypes) {
+                Type *substituted = substituteTypeVars(field, bindings);
+                variantFields.push_back(substituted);
+                fieldChanged |= substituted != field;
+            }
+            fields.push_back(std::move(variantFields));
+        }
+        return fieldChanged ? instance->withVariantFieldTypes(fields) : instance;
     }
     if (OtherType *applied = asTypeApplication(type)) {
         bool changed = false;
