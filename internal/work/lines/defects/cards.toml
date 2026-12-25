@@ -52,8 +52,3 @@ done = "13 单位冷热都命中；prelude 含 C-748 的删门；开关缓存输
 id = "C-1216-742"
 do = "6 单位写不进（graph/io/json/tensor_definitions/tiles/tree）：静态区对象常量不在块格式里；补编码；判据：该类冷热都命中、开关缓存 stdout/诊断逐字相同、热命中编译 CPU ms 前→后、失效表补行。"
 done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后；失效表补行；规则 29/30。"
-
-[[card]]
-id = "C-1216-766"
-do = "新红三例（70b 后）：cost_probes cse_leaves_stats_one_writing、camel_passes cse_function_value 两例；std::stats 拒 several writings；源 b4e6a03686 的 functionTarget 认 holds→恢复 fn->graph()；对 357 NEW=0。"
-done = "三例在现尖转绿、不牵动别的红（对 357 表 NEW=0）；来源提交点名；guards/AST/traces；规则 29/30；树净。"
