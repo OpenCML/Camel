@@ -31,11 +31,6 @@ do = "C-577 同族更深缺口：局部命名类型捕获外层类型参数（ou
 done = "该例调用路径跑通，或给出正确的拒绝诊断；C-577 的识别用例不依赖它；用例 + changed 对当时红表 new=0 + guards/AST/traces + 规则 29/30。"
 
 [[card]]
-id = "C-1216-753"
-do = "按 D-171：删 LoopStateTypesPartial（诊断、两处报错、生成诊断页）；无标注循环态取初值类型、标注按写的（static loop 同）；初值 []/null 无标注仍报错点名；检查器与建图器同处判；err_state_types_partial 改正例、不加新例；discrete_loop_state 无标注转绿，露 0.0 留红写卡、不改期望。"
-done = "discrete_loop_state 无标注转绿（不再 LoopStateTypesPartial）；err_state_types_partial 正例过；无新用例；plan/AST 同步；-Changed 对 357 表 NEW=0；规则 29/30；guards/AST/traces；树净。"
-
-[[card]]
 id = "C-1216-765"
 do = "调泛型 export func：宿主按实参类型现场实例化（原则 13.3）；按模板建实例、键同编译时、已有即用（units.cn.md:104）；推不出参数或 when 不满足调用处报错、编译期同一条诊断；不走 libraryFunction（泛型仍拒）；改 module.h/entity_internal.h/generics.plan.toml 与 docs/technical/28:162。"
 done = "Python 可调泛型 export func（现场实例化、已有实例复用、推不出/不满足 when 调用处报错同一条诊断）；三处注释与 docs/technical/28:162 改准；DefinitionStore::libraryFunction 对泛型仍拒、bad_definitions 负例不动；读数、guards/AST/traces、规则 29/30。"
