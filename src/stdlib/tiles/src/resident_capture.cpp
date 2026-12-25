@@ -8,6 +8,7 @@
 #include "camel/core/mm/gen.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/resources.h"
 #include "tiles/device.h"
@@ -76,16 +77,17 @@ std::vector<bool> eagerInputs(const rt::GCGraph &graph, Node capture, bool throu
 bool mayChangeInput(
     const rt::Program &program, const rt::GCGraph &graph, std::span<const Node> live, Node source,
     Node upload, Node capture) {
+    const rt::ResourceOwner owner = rt::frozenResourceOwner(program);
     // The closure can be called after another writer in this activation.
     for (auto node : live) {
         if (node == upload || node == capture)
             continue;
-        for (const auto &access : rt::resourcesOf(program, graph, node).accesses) {
+        for (const auto &access : rt::resourcesOf(owner, graph, node).accesses) {
             if (!sem::writes(access.mode) || (access.resource.cls != sem::ResourceClass::Unknown &&
                                               access.resource.cls != sem::ResourceClass::Object))
                 continue;
             if ((access.anyValue || access.value == rt::kInvalidNodeRef ||
-                 rt::mayAlias(program, graph, source, access.value)) &&
+                 rt::mayAlias(owner, graph, source, access.value)) &&
                 !rt::orderedBefore(graph, node, upload))
                 return true;
         }
@@ -218,7 +220,8 @@ std::vector<BlockObservation> withinRewriteClosure(
 }
 
 bool writesObjects(const rt::Program &program, const rt::GCGraph &graph, Node node) {
-    const auto effects = rt::resourcesOf(program, graph, node);
+    const rt::ResourceOwner owner = rt::frozenResourceOwner(program);
+    const auto effects            = rt::resourcesOf(owner, graph, node);
     return std::ranges::any_of(effects.accesses, [](const auto &access) {
         return sem::writes(access.mode) && (access.resource.cls == sem::ResourceClass::Object ||
                                             access.resource.cls == sem::ResourceClass::Unknown);
@@ -274,6 +277,7 @@ bool privateCaptureUse(
 bool mayWriteCapturedObjects(
     const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &root) {
     namespace sem = core::sem;
+    const rt::ResourceOwner owner = rt::frozenResourceOwner(program);
     std::vector<const rt::GCGraph *> pending{&root};
     std::set<const rt::GCGraph *> seen;
     while (!pending.empty()) {
@@ -282,7 +286,7 @@ bool mayWriteCapturedObjects(
         if (!seen.insert(graph).second)
             continue;
         for (auto node : rt::liveNodesOf(*graph)) {
-            const auto effects = rt::resourcesOf(program, *graph, node);
+            const auto effects = rt::resourcesOf(owner, *graph, node);
             if (std::ranges::none_of(effects.accesses, [](const auto &access) {
                     const auto cls = access.resource.cls;
                     return sem::writes(access.mode) && (cls == sem::ResourceClass::Unknown ||
@@ -428,11 +432,12 @@ bool hostCapture(const rt::GCGraph &graph, Node port, core::OperId download) {
 bool mayWriteBeforeCall(
     const rt::Program &program, const rt::GCGraph &graph, std::span<const Node> live, Node mirror,
     Node read) {
+    const rt::ResourceOwner owner = rt::frozenResourceOwner(program);
     for (auto node : live) {
         if (node == mirror || node == read || rt::orderedBefore(graph, node, mirror) ||
             rt::orderedBefore(graph, read, node))
             continue;
-        for (const auto &access : rt::resourcesOf(program, graph, node).accesses) {
+        for (const auto &access : rt::resourcesOf(owner, graph, node).accesses) {
             const auto cls = access.resource.cls;
             if (sem::writes(access.mode) &&
                 (cls == sem::ResourceClass::Unknown || cls == sem::ResourceClass::Object ||

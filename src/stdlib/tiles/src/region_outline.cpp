@@ -17,6 +17,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_edit.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
@@ -675,6 +676,7 @@ void declareBodiesOverDrafts(
         if (staged == nullptr) {
             return;
         }
+        const rt::ResourceOwner stagedOwner = rt::frozenResourceOwner(*staged);
         // The graphs the program holds and the graphs this pass made: a segment is a graph the
         // program did not have, and its clause is read by its callers exactly like any other's, so
         // it is declared here too. Left out, it would be widened only after the commit
@@ -704,7 +706,7 @@ void declareBodiesOverDrafts(
             if (declared.mode == core::sem::ResourceSignature::Mode::Generic) {
                 continue; // a type that promises nothing covers whatever the body does
             }
-            const auto body = rt::bodySignature(*staged, *copy);
+            const auto body = rt::bodySignature(stagedOwner, *copy);
             if (core::sem::covers(declared, body)) {
                 continue;
             }
@@ -1700,6 +1702,7 @@ const runtime::Program *settleDeclarations(
     runtime::CommittedGraphs *out) {
     if (out != nullptr)
         out->clear();
+    const runtime::ResourceOwner owner = runtime::frozenResourceOwner(*program);
     runtime::CommittedGraphs tracked;
     if (out != nullptr)
         tracked = trackGraphs(*program);
@@ -1738,7 +1741,7 @@ const runtime::Program *settleDeclarations(
             const auto declared = type->resources();
             if (declared.mode == core::sem::ResourceSignature::Mode::Generic)
                 continue; // a type that promises nothing covers whatever the body does
-            const auto body = runtime::bodySignature(*program, *graph);
+            const auto body = runtime::bodySignature(owner, *graph);
             if (core::sem::covers(declared, body))
                 continue;
             const auto clause = runtime::widened(declared, body);

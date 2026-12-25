@@ -18,6 +18,7 @@
 #pragma once
 
 #include "camel/runtime/program.h"
+#include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"
 
 #include <stdexcept>
@@ -37,9 +38,11 @@ struct RuleSource {
     /// runs it over the draft instead of reading the right side as a pattern. The callback is
     /// `action`; the right side graph is not read as a pattern and the rule holds one way only.
     bool action = false;
-    // program-holder-exempt: long-lived-cache -- the rule table outlives the compile, and the
-    // library's programs are the context's, pinned there (rule_templates.cpp).
-    const Program *program = nullptr;
+    /// The owner that resolves the sides' calls and function values: the rule's graphs live in a
+    /// program the context pins, and this owner is built where that program is known.
+    ResourceOwner owner;
+    /// True when `owner` came from a program: a rule compiled without one has no resource reading.
+    bool hasOwner = false;
     /// The two sides as the graphs the rule value holds; a reader uses them directly instead of
     /// looking a number up in the program's table.
     const GCGraph *lhs = nullptr;

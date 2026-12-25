@@ -14,6 +14,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/effect_liveness.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/reachable.h"
@@ -148,6 +149,7 @@ class Analysis {
         const rt::Program &program, const rt::GCGraph &root,
         std::span<const BlockCaptureInputs> captures)
         : program_(program), root_(root), captures_(captures),
+          owner_(rt::frozenResourceOwner(program)),
           targets_(program, root, ClosureTargetScope::GraphDependencies) {
         const auto graphs = rt::collectReachableGraphs(program, program.graph(root.id()));
         for (auto *graph : graphs)
@@ -180,6 +182,7 @@ class Analysis {
     const rt::Program &program_;
     const rt::GCGraph &root_;
     std::span<const BlockCaptureInputs> captures_;
+    rt::ResourceOwner owner_;
     ClosureTargets targets_;
     std::unordered_map<const rt::GCGraph *, std::vector<Facts>> facts_;
     std::vector<Edge> edges_;
@@ -264,14 +267,14 @@ std::vector<Node> Analysis::hostCapturesFor(const BlockObservation &observation)
         if (id == reader || id == closure || rt::orderedBefore(graph, id, closure) ||
             rt::orderedBefore(graph, reader, id))
             continue;
-        for (const auto &access : rt::resourcesOf(program_, graph, id).accesses) {
+        for (const auto &access : rt::resourcesOf(owner_, graph, id).accesses) {
             using namespace core::sem;
             if (writes(access.mode) &&
                 (access.resource.cls == ResourceClass::Object ||
                  access.resource.cls == ResourceClass::Unknown) &&
                 (access.anyValue || access.value == rt::kInvalidNodeRef ||
                  std::ranges::any_of(captures, [&](Node capture) {
-                     return rt::mayAlias(program_, graph, capture, access.value);
+                     return rt::mayAlias(owner_, graph, capture, access.value);
                  })))
                 return {};
         }

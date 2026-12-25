@@ -26,6 +26,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/effects.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_limits.h"
 #include "camel/runtime/resources.h"
@@ -1487,6 +1488,7 @@ bool effectStandsOnSomething(const GCGraph &graph, camel::runtime::gc_node_ref_t
 ProgramEffects collectEffects(camel::facts::Store &facts, const camel::runtime::Program &program) {
     using camel::runtime::gc_node_ref_t;
     ProgramEffects effects;
+    const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
     // What the program would do if it ran: the graphs the entry reaches, every reference followed
     // -- the body of an `#impl` function included when something actually names it. A program also
     // holds graphs no reference leads to (a body nobody lifted in, an entry table nothing looks
@@ -1530,7 +1532,7 @@ ProgramEffects collectEffects(camel::facts::Store &facts, const camel::runtime::
             site.copySite = inlinedCopySite(*graph, ref);
             site.node     = ref;
             const camel::runtime::NodeResources resources =
-                camel::runtime::resourcesOf(program, *graph, ref);
+                camel::runtime::resourcesOf(owner, *graph, ref);
             for (const camel::runtime::NodeAccess &access : resources.accesses) {
                 if (access.resource.cls != camel::core::sem::ResourceClass::Ambient) {
                     continue; // a cell, an object or a handle: its identity is written nowhere, so
@@ -1999,8 +2001,8 @@ bool nodeRunsForItsEffect(
     if (!nodeHasEffect(facts, graph, ref)) {
         return false;
     }
-    const camel::runtime::NodeResources resources =
-        camel::runtime::resourcesOf(program, graph, ref);
+    const camel::runtime::ResourceOwner owner     = camel::runtime::frozenResourceOwner(program);
+    const camel::runtime::NodeResources resources = camel::runtime::resourcesOf(owner, graph, ref);
     if (resources.external) {
         return true;
     }
@@ -2412,11 +2414,12 @@ bool passBoundaryViolation(
         camel::runtime::EffectContainmentReport report;
         const camel::runtime::GCGraph *refused = nullptr;
         std::optional<camel::runtime::EffectContainment> violation;
+        const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
         for (const camel::runtime::GCGraph *graph : program.graphs()) {
             if (graph == nullptr) {
                 continue;
             }
-            auto found = camel::runtime::effectContainmentViolation(program, *graph, &report);
+            auto found = camel::runtime::effectContainmentViolation(owner, *graph, &report);
             if (found.has_value() && !violation.has_value()) {
                 refused   = graph;
                 violation = std::move(found);

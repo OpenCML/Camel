@@ -15,6 +15,7 @@
 #include "runtime/graph_build.h"
 #include "camel/passes/test/cost.h"
 #include "camel/runtime/rules.h"
+#include "camel/runtime/frozen_resource_owner.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -56,10 +57,11 @@ std::vector<Rule> compiledRules(
         RuleSource source;
         source.name          = base;
         source.bidirectional = base.ends_with("_both");
-        source.id      = next++;
-        source.program = program;
-        source.lhs     = left;
-        source.rhs     = right;
+        source.id       = next++;
+        source.owner    = camel::runtime::frozenResourceOwner(*program);
+        source.hasOwner = true;
+        source.lhs      = left;
+        source.rhs      = right;
         const auto names = left->funcType()->argNames();
         for (size_t i = 0; i < left->normPorts().size(); ++i) {
             source.constParams.push_back(i < names.size() && names[i].starts_with("c") ? 1 : 0);

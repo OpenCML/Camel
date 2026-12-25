@@ -7,14 +7,14 @@
  * two nodes. The declarations are the operators' (camel/core/resource_semantics.h); this file
  * resolves them in a graph.
  *
- *   resourcesOf(program, graph, node)     the accesses of one node, each with the node of the same
+ *   resourcesOf(owner, graph, node)      the accesses of one node, each with the node of the same
  * graph whose value names the resource. An OPER: its operator's declaration, or the conservative
  * reading; one whose declaration names function slots
  * (`sem::ResourceSpec::functionSlots`) has the clauses of the function values that arrive there,
  * read where a call through a value reads it. A FUNC, a LOOP, a CALL whose callee is known: what
  * the graphs it runs do to resources
  * they receive (their footprint), mapped onto the node's inputs; a CALL through an unknown value:
- * conservative. Other nodes touch nothing. footprintOf(program, graph)           what running a
+ * conservative. Other nodes touch nothing. footprintOf(owner, graph)           what running a
  * graph once does to resources it does not make itself: through its ports, its captures, ambient
  * state. originOf / mayAlias          where a resource value comes from within one activation of
  * its graph (a fresh allocation of a node, a port, or unknown), and whether two values may be one
@@ -143,8 +143,6 @@ void addFunctionCallArguments(
     const camel::graph::GraphView &graph, gc_node_ref_t call,
     const core::type::FunctionType *calleeType, size_t withArgBase, FunctionCallArgumentSink &sink);
 
-/// The resources of node `node` of `graph` (see the file comment).
-NodeResources resourcesOf(const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
 /// What running `graph` once does to resources it receives (bindings Norm, With and Capture are
 /// its norm ports, with ports and closure ports), to ambient state, and outside the program.
@@ -226,20 +224,6 @@ struct ResourceOwner {
     std::function<const camel::graph::Graph *(const camel::graph::GraphView &)> graphOfView;
 };
 
-/// The owner of a frozen program's graphs: calls resolve through the program's environment
-/// tables, a function constant names the graph it holds, and footprints are cached by the
-/// program's closure revision.
-ResourceOwner frozenResourceOwner(const Program &program);
-
-GraphFootprint footprintOf(const Program &program, const GCGraph *graph);
-
-/// The footprint of the graph `view` belongs to, for a reader that holds the view.
-///
-/// A transitional entry: the walk reads the view through the graph it names, so the view is paired
-/// with that graph at this one place. `footprintOf(const ResourceOwner &, const
-/// camel::graph::GraphView &)` is the entry that does not need a program.
-GraphFootprint footprintOf(const Program &program, const camel::graph::GraphView &view);
-
 /// The footprint of a graph read through the walk's unified face: the graph's content through its
 /// view, and what only its owner resolves through `owner`.
 GraphFootprint footprintOf(const ResourceOwner &owner, const camel::graph::Graph &graph);
@@ -295,9 +279,9 @@ struct ValueOrigin {
     bool operator==(const ValueOrigin &) const = default;
 };
 
-/// `program` is needed to resolve a call's result: a FUNC or CALL node's value may be its
-/// callee's result, which is a fact about the callee's graph (or its function type).
-ValueOrigin originOf(const Program &program, const GCGraph &graph, gc_node_ref_t value);
+/// The owner resolves a call's result: a FUNC or CALL node's value may be its callee's result,
+/// which is a fact about the callee's graph (or its function type).
+ValueOrigin originOf(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t value);
 
 /// Whether the values of `a` and `b` (nodes of `graph`) may be the same resource: the same
 /// origin; never two different fresh allocations, nor a fresh allocation and a received value
@@ -306,7 +290,7 @@ ValueOrigin originOf(const Program &program, const GCGraph &graph, gc_node_ref_t
 /// because a call that gives one name to both is refused (`VarArgumentSameRoot`, design principles
 /// 3.5) -- a `var` parameter whose type is a handle keeps the yes, as two names of one handle are
 /// one object.
-bool mayAlias(const Program &program, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
+bool mayAlias(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
 /// The bounding box of the elements a mapped region reaches: one inclusive [lo, hi] per axis
 /// of the resource, or `empty` when the instance's domain has no point.
@@ -345,8 +329,8 @@ struct ResourceConflict {
 };
 
 /// Whether nodes `a` and `b` of `graph` conflict (see ConflictKind). Symmetric.
-ResourceConflict
-resourceConflict(const Program &program, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
+ResourceConflict resourceConflict(
+    const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
 /// Whether one access, made once in every round of a repetition, conflicts with the same access
 /// made in another round. The pair a repetition asks about is an access and itself: which round
@@ -360,13 +344,13 @@ bool roundConflictsWithItself(
 
 /// Whether the rounds of the repetition `owner` runs in `graph` may conflict: any access of the
 /// regions it owns (its body and its condition) that conflicts with itself in another round.
-bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner);
+bool roundsConflict(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t roundOwner);
 
 /// Whether the rounds of the repetition `owner` write, and no write conflicts with the same write
 /// in another round: the rounds may overlap while they write (their resources are declared so that
 /// two such writes cross each other). It is derived from the body's accesses by the same rule as
 /// `roundsConflict`, and kept nowhere in the graph, so an edit of the body cannot leave it stale.
-bool roundsOverlap(const Program &program, const GCGraph &graph, gc_node_ref_t owner);
+bool roundsOverlap(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t roundOwner);
 
 /// Computation dependence: `later` uses the value of `earlier`, directly or not, through Norm
 /// and With edges only.
@@ -390,7 +374,7 @@ struct RequiredOrdering {
 /// one branch (they never both run). A pair the graph does not order (ordered = false) is two
 /// effects on one resource the program left unordered (design principles 15, undecided: writes
 /// through references outside a sync block).
-std::vector<RequiredOrdering> requiredOrderings(const Program &program, const GCGraph &graph);
+std::vector<RequiredOrdering> requiredOrderings(const ResourceOwner &owner, const GCGraph &graph);
 
 // ---- Which port of a graph an access came through
 // -------------------------------------------------
@@ -438,8 +422,8 @@ std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t r
 /// call: the value the call received for that argument, in this graph's numbering. Nothing when
 /// `value` is not one of those parts, or when the pack is not a direct call's (a call through a
 /// value states its own types, and the place is not read from them here).
-std::optional<gc_node_ref_t>
-handedBackPlaceOf(const Program &program, const GCGraph &graph, gc_node_ref_t value);
+std::optional<gc_node_ref_t> handedBackPlaceOf(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t value);
 
 /// The graph a FUNC node calls, answered by whoever holds the graphs: `Program::calleeOf` when a
 /// caller holds one, the owner's own resolver when it does not (a fact computation is anchored on
@@ -542,13 +526,13 @@ struct EffectContainmentReport {
 ///
 /// `report`, when given, counts what was judged and what was declined.
 std::optional<EffectContainment> effectContainmentViolation(
-    const Program &program, const GCGraph &graph, EffectContainmentReport *report = nullptr);
+    const ResourceOwner &owner, const GCGraph &graph, EffectContainmentReport *report = nullptr);
 
 /// The clause a graph's body writes: `footprintOf` measured, said in the graph's own numbering --
 /// the same conversion `effectContainmentViolation` compares a call site against, read the other
 /// way. A pass that rewrote a body reads it to bring the type over that body up to date, instead of
 /// leaving a caller to find out at the next boundary.
-sem::ResourceSignature bodySignature(const Program &program, const GCGraph &graph);
+sem::ResourceSignature bodySignature(const ResourceOwner &owner, const GCGraph &graph);
 
 /// `declared` widened to name everything `body` names and never narrower: what a type has to carry
 /// once the body under it reaches more than the clause did. A clause the `body` cannot be written
@@ -767,9 +751,9 @@ class CommitCheckWalks;
 /// untouched, and the source is read for the order question only -- never for the effect one, which
 /// is a question about the body this commit publishes.
 std::optional<CommitViolation> commitViolation(
-    const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> made = {},
+    const ResourceOwner &program, const GCGraph &graph, std::span<const gc_node_ref_t> made = {},
     std::span<const gc_node_ref_t> changed = {}, const GCGraph *before = nullptr,
-    const Program *beforeProgram = nullptr, bool asksEffects = true, bool asksOrder = true,
+    const ResourceOwner *beforeProgram = nullptr, bool asksEffects = true, bool asksOrder = true,
     const EditNote *edits = nullptr, std::size_t editCount = 0, CommitCheckWalks *walks = nullptr,
     const camel::core::type::FunctionType *declaration = nullptr, bool declarationStated = false,
     const GCGraph *derivedFrom = nullptr, std::span<const gc_node_ref_t> derivedNodes = {});
@@ -779,15 +763,16 @@ std::optional<CommitViolation> commitViolation(
 /// footprint through it.
 class CommitCheckWalks {
   public:
-    explicit CommitCheckWalks(const Program &program, const Program *beforeProgram = nullptr);
+    explicit CommitCheckWalks(
+        const ResourceOwner &program, const ResourceOwner *beforeProgram = nullptr);
     ~CommitCheckWalks();
     CommitCheckWalks(const CommitCheckWalks &)            = delete;
     CommitCheckWalks &operator=(const CommitCheckWalks &) = delete;
 
   private:
     friend std::optional<CommitViolation> commitViolation(
-        const Program &, const GCGraph &, std::span<const gc_node_ref_t>,
-        std::span<const gc_node_ref_t>, const GCGraph *, const Program *, bool, bool,
+        const ResourceOwner &, const GCGraph &, std::span<const gc_node_ref_t>,
+        std::span<const gc_node_ref_t>, const GCGraph *, const ResourceOwner *, bool, bool,
         const EditNote *, std::size_t, CommitCheckWalks *, const camel::core::type::FunctionType *,
         bool, const GCGraph *, std::span<const gc_node_ref_t>);
     struct Impl;
@@ -840,7 +825,7 @@ std::optional<CommitViolation> atomicPlacementViolation(const GCGraph &graph);
 /// what the run did to the graph, and a build that answered differently would be a second answer to
 /// one question.
 bool commitAddsAccess(
-    const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> made);
+    const ResourceOwner &program, const GCGraph &graph, std::span<const gc_node_ref_t> made);
 
 /// A commit that would publish a graph breaking one of the two promises above: the body stays
 /// inside the effect its own type declares, and two conflicting accesses in one region have a path

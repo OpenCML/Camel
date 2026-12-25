@@ -35,6 +35,7 @@
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/cycle.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/node_operator.h"
@@ -101,7 +102,7 @@ class FrozenCycleEdges {
 class EdgeChecker {
   public:
     EdgeChecker(const Program &program, const GCGraph &graph, GraphState state)
-        : program_(program), graph_(graph), state_(state) {}
+        : program_(program), graph_(graph), state_(state), owner_(frozenResourceOwner(program)) {}
 
     std::vector<std::string> run() {
         checkNodeTypeIds();
@@ -541,7 +542,7 @@ class EdgeChecker {
     /// statement chain: several reads may wait on one write, and a read does not continue the
     /// chain the write stands on. `resourcesOf` is the fact's own reading of the node's accesses.
     bool isReadOnlyAccess(gc_node_ref_t ref) const {
-        const NodeResources resources = resourcesOf(program_, graph_, ref);
+        const NodeResources resources = resourcesOf(owner_, graph_, ref);
         if (resources.accesses.empty()) {
             return false;
         }
@@ -559,8 +560,8 @@ class EdgeChecker {
     /// resources. The wait is one on a resource both accesses name, and the later side must not
     /// write it: a later write is the chain's next statement, not a read waiting on the write.
     bool readsOnlyTheWrite(gc_node_ref_t pred, gc_node_ref_t user) const {
-        const NodeResources earlier = resourcesOf(program_, graph_, pred);
-        const NodeResources later   = resourcesOf(program_, graph_, user);
+        const NodeResources earlier = resourcesOf(owner_, graph_, pred);
+        const NodeResources later   = resourcesOf(owner_, graph_, user);
         bool waits                  = false;
         for (const NodeAccess &written : earlier.accesses) {
             if (!sem::writes(written.mode) || written.anyValue) {
@@ -1243,6 +1244,7 @@ class EdgeChecker {
     const Program &program_;
     const GCGraph &graph_;
     const GraphState state_;
+    const ResourceOwner owner_;
     std::vector<std::string> violations_;
 };
 

@@ -17,6 +17,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/atomic_region.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_roles.h"
 #include "camel/runtime/reachable.h"
@@ -645,8 +646,10 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                     rolesSeen_.push_back({match.spec.name, {match.spec.title, match.spec.color}});
                 }
             }
+            const camel::runtime::ResourceOwner owner =
+                camel::runtime::frozenResourceOwner(*program_);
             for (const camel::runtime::NodeAccess &access :
-                 camel::runtime::resourcesOf(*program_, *graph, nodeRef).accesses) {
+                 camel::runtime::resourcesOf(owner, *graph, nodeRef).accesses) {
                 string text = std::format(
                     "{} {}",
                     camel::core::sem::accessModeName(access.mode),
