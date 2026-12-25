@@ -154,6 +154,11 @@ class EnumType final : public OtherType {
     /// The variants of this instance, with its arguments put into the field types. A complete
     /// and non-pending instance only; computed once, on the first call.
     const std::vector<EnumVariant> &variants() const;
+    /// The same declaration and arguments with the variants' field types replaced, in variant and
+    /// field order. A value's enum type carries the resources its payloads' open function types
+    /// were filled with this way: the enum keeps its identity, its variants say what the value
+    /// holds. The argument is one field list per variant; the result is not interned.
+    EnumType *withVariantFieldTypes(std::span<const std::vector<Type *>> fieldTypes) const;
     const EnumVariant &variant(size_t tag) const { return variants()[tag]; }
     size_t variantCount() const { return decl_->variants().size(); }
     std::optional<size_t> findVariant(std::string_view name) const {
@@ -196,6 +201,7 @@ class EnumType final : public OtherType {
     EnumDecl *decl_;
     mutable std::once_flag variantsOnce_;
     mutable std::vector<EnumVariant> variants_;
+    bool variantsFixed_ = false;
 };
 
 /// `type` as an enum instance (the prototype of a generic declaration excluded), or nullptr.

@@ -200,6 +200,44 @@ StructType::StructType(
 
 StructType *StructType::create() { return fromFactoryData({}, {}); }
 
+StructType *StructType::withFieldTypes(std::span<Type *const> fieldTypes) const {
+    GUARD(fieldTypes.size() == size_, "StructType::withFieldTypes: one type per field.");
+    std::vector<std::pair<std::string, Type *>> fields;
+    std::vector<std::string> refs;
+    fields.reserve(size_);
+    for (size_t i = 0; i < size_; ++i) {
+        Type *fieldType = fieldTypes[i];
+        const std::string name(fieldName(i));
+        fields.emplace_back(name, fieldType);
+        if (fieldType != nullptr && fieldType->code() == TypeCode::Ref) {
+            refs.push_back(name);
+        }
+    }
+    if (decl_ == nullptr) {
+        // An anonymous struct's identity is its fields; intern the changed shape through the same
+        // path as every other anonymous struct, so a graph node can name the filled type by id.
+        return fromFactoryData(fields, refs);
+    }
+    // The value type of a declaration still carries the declaration's identity, but its fields say
+    // which resources the value's callbacks reach; it is not the declaration instance and must not
+    // be found under the declaration's key. It does need a TypeId of its own: a graph records the
+    // types of its nodes by id, and an object the table never registered would be read as no type
+    // at all when the draft is encoded. The field types therefore enter the key, after the
+    // declaration and its arguments, in a Shape::DeclaredStruct entry of their own.
+    std::vector<uintptr_t> key = declaredKey(decl_, typeArgs_);
+    for (Type *fieldType : fieldTypes) {
+        key.push_back(typeKeyWord(fieldType));
+    }
+    return static_cast<StructType *>(
+        TypeTable::instance().intern(TypeTable::Shape::DeclaredStruct, key, [&]() -> Type * {
+            return allocate(
+                fields,
+                refs,
+                decl_,
+                std::vector<Type *>(typeArgs_.begin(), typeArgs_.end()));
+        }));
+}
+
 StructType *StructType::fromFactory(StructTypeFactory &factory) {
     return fromFactoryData(factory.fields_, factory.refs_);
 }
@@ -591,14 +629,37 @@ bool StructType::assignableFrom(Type *sourceType) const {
 
 // Least common type at a branch join: two anonymous struct types with the same fields in the same
 // written order whose field types have a common type each are the struct of those; the same
-// named type with the same arguments is itself. A named type and an anonymous one, two named
-// types and other field names have none.
+// named type with the same arguments joins its field types as well and keeps the named type. A
+// named type and an anonymous one, two named types and other field names have none.
 Type *StructType::unify(Type *other) const {
     if (other == nullptr || other->code() != TypeCode::Struct) {
         return nullptr;
     }
     if (equals(other)) {
-        return const_cast<StructType *>(this);
+        // The same named type and arguments can still hold values whose fields carry different
+        // resource clauses (a field filled at construction, a field joined at a branch): the
+        // join keeps the named type and unites every field's type, so a field that is open on
+        // one arm stays open on the join and a field both arms write is written by the join.
+        const auto *same = static_cast<const StructType *>(other);
+        if (size() != same->size()) {
+            return const_cast<StructType *>(this);
+        }
+        std::vector<Type *> joinedFields(size());
+        bool changed = false;
+        for (size_t i = 0; i < size(); ++i) {
+            Type *mine   = typeAt(i);
+            Type *theirs = same->typeAt(i);
+            Type *field  = mine;
+            if (mine != nullptr && theirs != nullptr && mine != theirs) {
+                field = mine->unify(theirs);
+                if (field == nullptr) {
+                    return nullptr;
+                }
+            }
+            changed |= field != mine;
+            joinedFields[i] = field;
+        }
+        return changed ? withFieldTypes(joinedFields) : const_cast<StructType *>(this);
     }
     const auto *rhs = static_cast<const StructType *>(other);
     if (named() || rhs->named() || size() != rhs->size()) {

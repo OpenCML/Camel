@@ -558,31 +558,46 @@ Type *FunctionType::closed() const {
 
 bool FunctionType::equals(Type *other) const { return typeEquals(this, other); }
 
-// Least common type at a branch join: two signatures of the same shape (parameters of equal
-// types, as a parameter is contravariant and so joins nowhere; the same marks and resources)
-// whose results have a common type are the signature with that result.
+// Least common type at a branch join: two signatures of the same shape, marks and parameter count
+// whose parameters and result have a common type are the signature with those results and the
+// resources both sides reach. A parameter that joins nowhere leaves no join.
 Type *FunctionType::unify(Type *other) const {
     if (other == nullptr || other->code() != TypeCode::Function) {
         return nullptr;
-    }
-    if (equals(other)) {
-        return const_cast<FunctionType *>(this);
     }
     const auto *rhs = static_cast<const FunctionType *>(other);
     if (withCount_ != rhs->withCount_ || normCount_ != rhs->normCount_ ||
         hasRest_ != rhs->hasRest_ || hasWithRest_ != rhs->hasWithRest_ ||
         constasIndices_ != rhs->constasIndices_ ||
-        withCompileTimeIndices_ != rhs->withCompileTimeIndices_ || !exitType_ || !rhs->exitType_ ||
-        !(resources_ == rhs->resources_)) {
+        withCompileTimeIndices_ != rhs->withCompileTimeIndices_ || !exitType_ || !rhs->exitType_) {
         return nullptr;
     }
+    FunctionType *joined = const_cast<FunctionType *>(this);
     for (size_t i = 0; i < paramCount(); ++i) {
-        if (varMarks()[i] != rhs->varMarks()[i] || !types()[i]->equals(rhs->types()[i])) {
+        if (varMarks()[i] != rhs->varMarks()[i] || types()[i] == nullptr ||
+            rhs->types()[i] == nullptr) {
             return nullptr;
         }
+        Type *param = types()[i]->unify(rhs->types()[i]);
+        if (param == nullptr) {
+            return nullptr;
+        }
+        if (param != types()[i]) {
+            joined = i < withCount_ ? joined->withWithTypeAt(i, param)
+                                    : joined->withNormTypeAt(i - withCount_, param);
+        }
     }
-    Type *exit = exitType_->unify(rhs->exitType_);
-    return exit == nullptr ? nullptr : withExitType(exit);
+    Type *exit = joined->exitType_->unify(rhs->exitType_);
+    if (exit == nullptr) {
+        return nullptr;
+    }
+    if (exit != joined->exitType_) {
+        joined = joined->withExitType(exit);
+    }
+    // A join of two function values reaches what either arm reaches: the concrete sets unite,
+    // and an open arm keeps the join open (the instantiation that fixes it decides at the call).
+    const sem::ResourceSignature resources = sem::both(resources_, rhs->resources_);
+    return resources == joined->resources() ? joined : joined->withResources(resources);
 }
 
 // A function value handed to a position of a signature enters it when that signature holds the
@@ -786,66 +801,6 @@ const FunctionType *asFunctionType(const Type *type) {
 
 FunctionType *asFunctionType(Type *type) {
     return const_cast<FunctionType *>(asFunctionType(static_cast<const Type *>(type)));
-}
-
-bool isOpenFunctionValueType(const Type *type) {
-    const FunctionType *function = asFunctionType(type);
-    return function != nullptr &&
-           function->resources().mode == sem::ResourceSignature::Mode::Generic;
-}
-
-bool functionTypeHasOpenFunctionSlot(const FunctionType *function) {
-    if (function == nullptr) {
-        return false;
-    }
-    for (size_t i = 0; i < function->withTypesCount(); ++i) {
-        if (isOpenFunctionValueType(function->withTypeAt(i))) {
-            return true;
-        }
-    }
-    for (size_t i = 0; i < function->normTypesCount(); ++i) {
-        if (isOpenFunctionValueType(function->normTypeAt(i))) {
-            return true;
-        }
-    }
-    return false;
-}
-
-FunctionType *fillOpenFunctionParameters(FunctionType *pattern, const FunctionType *expected) {
-    if (pattern == nullptr || expected == nullptr ||
-        pattern->withTypesCount() != expected->withTypesCount() ||
-        pattern->normTypesCount() != expected->normTypesCount()) {
-        return pattern;
-    }
-    FunctionType *filled = pattern;
-    for (size_t i = 0; i < pattern->withTypesCount(); ++i) {
-        if (i >= filled->argNamesCount() || filled->argNameAt(i).empty() ||
-            !isOpenFunctionValueType(filled->withTypeAt(i))) {
-            continue;
-        }
-        const FunctionType *expectedFn = asFunctionType(expected->withTypeAt(i));
-        if (expectedFn == nullptr ||
-            expectedFn->resources().mode != sem::ResourceSignature::Mode::Concrete) {
-            continue;
-        }
-        FunctionType *slot = asFunctionType(filled->withTypeAt(i));
-        filled = filled->withWithTypeAt(i, slot->withResources(expectedFn->resources()));
-    }
-    for (size_t i = 0; i < pattern->normTypesCount(); ++i) {
-        const size_t nameIndex = filled->withTypesCount() + i;
-        if (nameIndex >= filled->argNamesCount() || filled->argNameAt(nameIndex).empty() ||
-            !isOpenFunctionValueType(filled->normTypeAt(i))) {
-            continue;
-        }
-        const FunctionType *expectedFn = asFunctionType(expected->normTypeAt(i));
-        if (expectedFn == nullptr ||
-            expectedFn->resources().mode != sem::ResourceSignature::Mode::Concrete) {
-            continue;
-        }
-        FunctionType *slot = asFunctionType(filled->normTypeAt(i));
-        filled = filled->withNormTypeAt(i, slot->withResources(expectedFn->resources()));
-    }
-    return filled;
 }
 
 } // namespace camel::core::type

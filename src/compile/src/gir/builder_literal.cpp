@@ -84,7 +84,29 @@ node_handle_t Builder::convertStructValue(
     // A struct of `target`'s shape, its slots filled from the source's fields in the target's
     // order: the copy is what makes `{ y: 1, x: 2 }` a `Point` (fields by name, declaration
     // order) and what converts between two named types that write their fields in another
-    // order (design principles 5.2).
+    // order (design principles 5.2). A target field whose type leaves a resource open takes the
+    // resource of the field value it is filled with: the value carries it from the construction,
+    // and the type the literal has names it for every later read of the field.
+    std::vector<Type *> fieldTypes(target->size());
+    bool refined = false;
+    for (size_t i = 0; i < target->size(); ++i) {
+        const std::string name(target->fieldName(i));
+        const size_t from     = *source->findField(name);
+        Type *sourceFieldType = source->typeAt(from);
+        Type *targetFieldType = target->typeAt(i);
+        fieldTypes[i]         = targetFieldType;
+        if (targetFieldType != nullptr && sourceFieldType != nullptr &&
+            isOpenResource(targetFieldType)) {
+            Type *filled = fillOpenResources(targetFieldType, sourceFieldType);
+            if (filled != targetFieldType) {
+                fieldTypes[i] = filled;
+                refined       = true;
+            }
+        }
+    }
+    if (refined) {
+        target = target->withFieldTypes(fieldTypes);
+    }
     std::vector<size_t> slots(target->size());
     const slot_t empty =
         camel::core::rtdata::toSlot(::Struct::create(target->size(), camel::core::mm::autoSpace()));
@@ -452,8 +474,12 @@ Builder::streamNodeOf(node_handle_t node, Type *target, const GCT::node_ptr_t &o
     if (stream == nullptr) {
         return nullptr;
     }
-    // The array is read in the element type the position states: `[]` takes it, the elements of a
-    // literal convert to it, and an array of another element type does not fit.
+    // A stream a program builds from an array carries the resources of the array's elements: the
+    // array's element type is the value the stream is read from, and an open element position of
+    // the stream is filled by it (release evaluation, resources in any position). The array is
+    // read in the element type the position states: `[]` takes it, the elements of a literal
+    // convert to it, and an array of another element type does not fit.
+    Type *sourceArrayType = valueTypeOf(nodeTypeOf(node));
     node_handle_t array = coerceTo(node, ArrayType::create(stream->elemType()), origin);
     if (array == nullptr) {
         return nullptr;
@@ -473,10 +499,22 @@ Builder::streamNodeOf(node_handle_t node, Type *target, const GCT::node_ptr_t &o
     }
     node_handle_t streamNode = currGraph_->addOperNode(*op, 0);
     // An array in a stream position is read as the elements already made; a stream that reaches
-    // its end there hands over the empty tuple.
-    setNodeType(
-        streamNode,
-        StreamType::create(stream->elemType(), stream->resources(), TupleType::create()));
+    // its end there hands over the empty tuple. The element type keeps the resources of the
+    // array's elements when the stream's element position leaves them open.
+    Type *resultType =
+        StreamType::create(stream->elemType(), stream->resources(), TupleType::create());
+    if (isOpenResource(stream) && sourceArrayType != nullptr &&
+        sourceArrayType->code() == TypeCode::Array) {
+        const auto *sourceArray = tt::as_ptr<ArrayType>(sourceArrayType);
+        if (sourceArray != nullptr && sourceArray->elemType() != nullptr) {
+            Type *filledElement = fillOpenResources(stream->elemType(), sourceArray->elemType());
+            if (filledElement != stream->elemType()) {
+                resultType =
+                    StreamType::create(filledElement, stream->resources(), TupleType::create());
+            }
+        }
+    }
+    setNodeType(streamNode, resultType);
     stampPermissions(streamNode);
     linkNodes(LinkType::Norm, array, streamNode);
     registerNodeOrigin(context_, streamNode, origin, "gir.stream");

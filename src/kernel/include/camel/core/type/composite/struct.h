@@ -223,6 +223,12 @@ class StructType : public CompositeType {
         return typeCodesPtr_[index];
     }
     std::span<Type *const> types() const { return std::span<Type *const>(typesPtr_, size_); }
+    /// The same declaration, arguments and field names with other field types. This is how a
+    /// value's type carries the resources its fields' open function types were filled with: the
+    /// named type keeps its identity (equality and printing read the declaration and its
+    /// arguments), while the fields say what the value's callbacks reach. The result is not an
+    /// interned declaration instance and is not looked up by name.
+    StructType *withFieldTypes(std::span<Type *const> fieldTypes) const;
     std::span<const TypeCode> codes() const {
         return std::span<const TypeCode>(typeCodesPtr_, size_);
     }

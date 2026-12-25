@@ -1,0 +1,28 @@
+/**
+ * A reference cell is written after it is made: it first holds a quiet callback and is later
+ * rewritten with one that prints. The value read back out of the cell is therefore not taken at
+ * its first write; the field call stays open and the two prints around it keep their order.
+ * The callbacks capture a parameter that holds no reference, so the record is a runtime value
+ * the reference walk can open and read.
+ */
+
+import state
+
+type Holder = { f: (x: int) => void }
+
+func use(holder: Holder) {
+    holder.f(1)
+}
+
+func show(quiet: int, noisy: int) {
+    let cell = state::ref::<Holder>({ f: func (x: int) { let _ = quiet } })
+    state::set(cell, { f: func (x: int) { let _ = noisy; println("noisy") } })
+    let holder = state::get(cell)
+    println("before")
+    use(holder)
+    println("after")
+}
+
+func main() {
+    show(0, 1)
+}

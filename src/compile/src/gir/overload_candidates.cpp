@@ -46,9 +46,7 @@ bool genericFunctionNode(const gct::Node *func, const gct::Tree *tree) {
         camel::core::type::containsTypeVar(type)) {
         return true;
     }
-    return !func->name().empty() && !func->nativeDeclaration() && !func->ruleBinding() &&
-           func->ruleSide() == gct::RuleSide::None &&
-           camel::core::type::functionTypeHasOpenFunctionSlot(signature);
+    return camel::compile::isResourceGenericTemplate(func, signature, false);
 }
 
 const gct::Tree::WhenClause *whenOfNode(const gct::Node *node, const Declaration *declaration) {

@@ -1,0 +1,283 @@
+id = "effects.open_resource_members"
+order = 993
+tier = "fast"
+tags = ["feat", "effects", "compile", "resources", "handle"]
+desc = "A function type that writes no resource clause is resource-generic in every position, not only in a direct parameter: an array's element, a tuple's field, an enum payload, a stream's element, a struct field and a Map value all take their resources from the value the position receives. An instance is built per resource set the position carries; a join of two values reaches what either carries; a reference cell or a rewrite the static type cannot see keeps the position open and the call conservative. The cases read a handle the callback writes around the call and the graph cases check the precise handle write."
+
+[defaults]
+kind = "behavior"
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+
+[[tests]]
+name = "open_resource_members.array_callback"
+desc = "An array position whose element type is an open callback takes the callback the call puts in the array. The element writes the handle it is passed, so the call reaches the caller's handle and the reads around it see `1` and `2`."
+case = "../../../cases/effects/open_resource_members/array_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.array_callback.edges"
+desc = "The graph of `main`: the call of the array-carrying instance reaches a precise write of the handle the two reads name, and no unknown handle; both reads are joined to the call by order or sync edges."
+case = "../../../cases/effects/open_resource_members/array_callback.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'main')
+    assert(graph, `the graph main is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const call = nodes.find(n => n.kind === 'FUNC' && (n.label || '').startsWith('call_array<'))
+    assert(call, `the array call is missing: ${JSON.stringify(nodes.filter(n => n.kind === 'FUNC').map(n => n.label))}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+    const readHandle = handles(reads[0]).map(a => a.value).find(v => v)
+    assert(readHandle, `the read does not name its handle: ${JSON.stringify(reads[0].accesses || [])}`)
+    assert(handles(call).some(a => a.value === readHandle && a.mode !== 'read'),
+        `the call does not reach a precise write of the handle the reads name: ${JSON.stringify(call.accesses || [])}`)
+    assert(!handles(call).some(a => a.anyValue === true),
+        `the call still reaches an unknown handle: ${JSON.stringify(call.accesses || [])}`)
+    const readIds = new Set(reads.map(n => n.id))
+    const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        (e.source === call.id || e.target === call.id))
+    assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+        `no read is ordered before the call: ${JSON.stringify(ordered)}`)
+    assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+        `no read is ordered after the call: ${JSON.stringify(ordered)}`)
+}
+"""
+
+[[tests]]
+name = "open_resource_members.tuple_callback"
+desc = "A tuple position whose field types are open callbacks takes the callbacks the call puts in the tuple. The first field writes the handle it is passed."
+case = "../../../cases/effects/open_resource_members/tuple_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.tuple_callback.edges"
+desc = "The graph of `main`: the call of the tuple-carrying instance reaches a precise write of the handle the two reads name, and no unknown handle; both reads are joined to the call by order or sync edges."
+case = "../../../cases/effects/open_resource_members/tuple_callback.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'main')
+    assert(graph, `the graph main is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const call = nodes.find(n => n.kind === 'FUNC' && (n.label || '').startsWith('call_tuple<'))
+    assert(call, `the tuple call is missing: ${JSON.stringify(nodes.filter(n => n.kind === 'FUNC').map(n => n.label))}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+    const readHandle = handles(reads[0]).map(a => a.value).find(v => v)
+    assert(readHandle, `the read does not name its handle: ${JSON.stringify(reads[0].accesses || [])}`)
+    assert(handles(call).some(a => a.value === readHandle && a.mode !== 'read'),
+        `the call does not reach a precise write of the handle the reads name: ${JSON.stringify(call.accesses || [])}`)
+    assert(!handles(call).some(a => a.anyValue === true),
+        `the call still reaches an unknown handle: ${JSON.stringify(call.accesses || [])}`)
+    const readIds = new Set(reads.map(n => n.id))
+    const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        (e.source === call.id || e.target === call.id))
+    assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+        `no read is ordered before the call: ${JSON.stringify(ordered)}`)
+    assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+        `no read is ordered after the call: ${JSON.stringify(ordered)}`)
+}
+"""
+
+[[tests]]
+name = "open_resource_members.enum_payload_callback"
+desc = "An enum payload whose field type is an open callback takes the callback the construction carries. The callback writes the handle it is passed, and the reads around the call see `1` and `2`."
+case = "../../../cases/effects/open_resource_members/enum_payload_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.enum_payload_callback.edges"
+desc = "The graph of `main`: the call of the enum-carrying instance reaches a precise write of the handle the two reads name, and no unknown handle; both reads are joined to the call by order or sync edges."
+case = "../../../cases/effects/open_resource_members/enum_payload_callback.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'main')
+    assert(graph, `the graph main is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const call = nodes.find(n => n.kind === 'FUNC' && (n.label || '').startsWith('call_slot<'))
+    assert(call, `the enum call is missing: ${JSON.stringify(nodes.filter(n => n.kind === 'FUNC').map(n => n.label))}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+    const readHandle = handles(reads[0]).map(a => a.value).find(v => v)
+    assert(readHandle, `the read does not name its handle: ${JSON.stringify(reads[0].accesses || [])}`)
+    assert(handles(call).some(a => a.value === readHandle && a.mode !== 'read'),
+        `the call does not reach a precise write of the handle the reads name: ${JSON.stringify(call.accesses || [])}`)
+    assert(!handles(call).some(a => a.anyValue === true),
+        `the call still reaches an unknown handle: ${JSON.stringify(call.accesses || [])}`)
+    const readIds = new Set(reads.map(n => n.id))
+    const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        (e.source === call.id || e.target === call.id))
+    assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+        `no read is ordered before the call: ${JSON.stringify(ordered)}`)
+    assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+        `no read is ordered after the call: ${JSON.stringify(ordered)}`)
+}
+"""
+
+[[tests]]
+name = "open_resource_members.stream_callback"
+desc = "A stream position whose element type is an open callback takes the callback the stream carries. The callback writes the handle it is passed, and the reads around the call see `1` and `2`."
+case = "../../../cases/effects/open_resource_members/stream_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.stream_callback.edges"
+desc = "The graph of `main`: the call of the stream-carrying instance reaches a precise write of the handle the two reads name, and no unknown handle; both reads are joined to the call by order or sync edges."
+case = "../../../cases/effects/open_resource_members/stream_callback.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'main')
+    assert(graph, `the graph main is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const call = nodes.find(n => n.kind === 'FUNC' && (n.label || '').startsWith('call_stream<'))
+    assert(call, `the stream call is missing: ${JSON.stringify(nodes.filter(n => n.kind === 'FUNC').map(n => n.label))}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+    const readHandle = handles(reads[0]).map(a => a.value).find(v => v)
+    assert(readHandle, `the read does not name its handle: ${JSON.stringify(reads[0].accesses || [])}`)
+    assert(handles(call).some(a => a.value === readHandle && a.mode !== 'read'),
+        `the call does not reach a precise write of the handle the reads name: ${JSON.stringify(call.accesses || [])}`)
+    assert(!handles(call).some(a => a.anyValue === true),
+        `the call still reaches an unknown handle: ${JSON.stringify(call.accesses || [])}`)
+    const readIds = new Set(reads.map(n => n.id))
+    const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        (e.source === call.id || e.target === call.id))
+    assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+        `no read is ordered before the call: ${JSON.stringify(ordered)}`)
+    assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+        `no read is ordered after the call: ${JSON.stringify(ordered)}`)
+}
+"""
+
+[[tests]]
+name = "open_resource_members.forward_formal"
+desc = "A function whose return type is an open callback returns its formal unchanged. The call fixes the formal's resources, the returned value carries the same callback type, and calling it writes the handle it is passed."
+case = "../../../cases/effects/open_resource_members/forward_formal.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.forward_formal.edges"
+desc = "The graph of `main`: the call of the returned value reaches a precise write of the handle the two reads name, and no unknown handle; the returned value does not add a second instance of `forward`."
+case = "../../../cases/effects/open_resource_members/forward_formal.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'main')
+    assert(graph, `the graph main is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const call = nodes.find(n => n.kind === 'CALL' && handles(n).some(a => a.mode !== 'read'))
+    assert(call, `the call through the returned value is missing: ${JSON.stringify(nodes.map(n => [n.kind, n.label]))}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+    const readHandle = handles(reads[0]).map(a => a.value).find(v => v)
+    assert(readHandle, `the read does not name its handle: ${JSON.stringify(reads[0].accesses || [])}`)
+    assert(handles(call).some(a => a.value === readHandle && a.mode !== 'read'),
+        `the call does not reach a precise write of the handle the reads name: ${JSON.stringify(call.accesses || [])}`)
+    assert(!handles(call).some(a => a.anyValue === true),
+        `the call still reaches an unknown handle: ${JSON.stringify(call.accesses || [])}`)
+    const forwarded = (doc.graphs || []).filter(g => (g.name || '').startsWith('forward<'))
+    assert(forwarded.length === 1,
+        `expected one forward instance, got ${forwarded.length}: ${JSON.stringify((doc.graphs || []).map(g => g.name))}`)
+    const readIds = new Set(reads.map(n => n.id))
+    const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        (e.source === call.id || e.target === call.id))
+    assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+        `no read is ordered before the call: ${JSON.stringify(ordered)}`)
+    assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+        `no read is ordered after the call: ${JSON.stringify(ordered)}`)
+}
+"""
+
+[[tests]]
+name = "open_resource_members.ref_holder_rewrite"
+desc = "A reference cell first holds a quiet callback and is rewritten with a printing one. The value read from the cell keeps its field open, so the call through the field stays conservative; the two prints around it still come out in written order."
+case = "../../../cases/effects/open_resource_members/ref_holder_rewrite.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "before\nnoisy\nafter\n"
+
+[[tests]]
+name = "open_resource_members.map_value_callback"
+desc = "A Map value whose function type leaves its resources open takes the callback the map carries. The callback writes the handle it is passed, and the reads around the call see `1` and `2`."
+case = "../../../cases/effects/open_resource_members/map_value_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.optional_callback"
+desc = "A nullable position whose payload is an open callback takes the callback the call gives it. The callback writes the handle it is passed, and the reads around the call see `1` and `2`."
+case = "../../../cases/effects/open_resource_members/optional_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.alias_field_callback"
+desc = "A type alias names the open callback field's function type. The field takes the callback the construction stores, and the call through it writes the handle it is passed."
+case = "../../../cases/effects/open_resource_members/alias_field_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.nested_field_callback"
+desc = "A callback field inside another named struct is filled at the inner construction and kept by the outer construction. The call through the outer field reaches a precise write of the handle it is passed."
+case = "../../../cases/effects/open_resource_members/nested_field_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.array_join_callback"
+desc = "An array literal of a writing callback and a quiet one joins their resources in its element type. The array position takes the join, and the call through the writing element writes the handle it is passed."
+case = "../../../cases/effects/open_resource_members/array_join_callback.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"

@@ -1,0 +1,22 @@
+/**
+ * A callback parameter and an ordinary value parameter are two overloads of one name in both
+ * declaration orders. The callback parameter's function type is open in its resources, but the
+ * declaration writes no type parameters, so it is an ordinary function of the overload set:
+ * `f(1)` takes the integer body and `f(inc)` takes the callback body.
+ */
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func f(x: int) => int {
+    return 100 + x
+}
+
+func f(g: (x: int) => int) => int {
+    return g(20)
+}
+
+func main() sync {
+    println(f(1), f(inc))
+}
