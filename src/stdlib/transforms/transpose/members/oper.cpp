@@ -12,12 +12,17 @@
  */
 
 #include "camel/core/derivative.h"
+#include "camel/core/loop_kind.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/type/tree.h"
 #include "camel/graph/oper_shape.h"
 #include "operand_direction.h"
 #include "transpose/walk_member.h"
 
+#include <array>
+#include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -112,6 +117,167 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
            << (state.refusal.paramType.empty() ? std::string("?") : state.refusal.paramType)
            << '\n';
         return false;
+    }
+    // A read of the last element is one position of a sequence: its transpose is the same
+    // scatter `pick_at_t` writes for `pick_at(xs, position, length)`, with the position the
+    // last one and the length a value of the forward side. The length is the loop's own
+    // round count when the sequence is a loop's collected array, taken from the sequence
+    // the loop iterates (`to_array`'s length, or the two bounds of its interval) -- the
+    // same count the loop's own transpose reads, so the read uses the positional law and
+    // no law of its own.
+    if (camel::runtime::shapeOfOperator(body->oper) == camel::ops::OperShape::LastElement &&
+        operandCount == 1) {
+        const gc_node_ref_t sequence         = normOperands.front();
+        const std::optional<MemberRead> read = memberReadOf(*function, sequence);
+        const camel::runtime::GCNode *const holderNode =
+            read.has_value() ? function->node(read->value) : nullptr;
+        if (read.has_value() && read->kind == rt::MemberKind::TupleIndex && holderNode != nullptr &&
+            holderNode->kind == rt::GCNodeKind::Loop) {
+            const gc_node_ref_t loop   = read->value;
+            const uint32_t collections = rt::loopBodyOf(*function, loop).collectionCount;
+            const Type *const loopType = holderNode->dataType();
+            const std::optional<size_t> arity =
+                loopType != nullptr ? camel::core::type::tree::arity(loopType) : std::nullopt;
+            if (arity.has_value() && collections > 0 && *arity >= collections) {
+                const size_t states = *arity - collections;
+                if (read->place >= states && read->place < *arity &&
+                    camel::core::loopHasIterable(function->loopKindOf(loop))) {
+                    const auto loopNorm = function->normInputsOf(loop);
+                    const gc_node_ref_t sequenceValue =
+                        loopNorm.empty() ? rt::kInvalidNodeRef : forward(loopNorm.front());
+                    if (sequenceValue != rt::kInvalidNodeRef) {
+                        gc_node_ref_t roundCount = rt::kInvalidNodeRef;
+                        if (function->loopIterableFormOf(loop) ==
+                            camel::core::LoopIterableForm::Interval) {
+                            const std::array<gc_node_ref_t, 1> pair{sequenceValue};
+                            const gc_node_ref_t lower = draft.addMemberReadNode(Type::Int64(), 0);
+                            draft.setNormInputs(
+                                lower,
+                                std::span<const gc_node_ref_t>(pair.data(), pair.size()));
+                            const gc_node_ref_t upper = draft.addMemberReadNode(Type::Int64(), 1);
+                            draft.setNormInputs(
+                                upper,
+                                std::span<const gc_node_ref_t>(pair.data(), pair.size()));
+                            const std::array<gc_node_ref_t, 2> span{upper, lower};
+                            roundCount = draft.addOperNode(
+                                Type::Int64(),
+                                nullptr,
+                                camel::core::uri::SubInt64);
+                            draft.setNormInputs(
+                                roundCount,
+                                std::span<const gc_node_ref_t>(span.data(), span.size()));
+                        } else {
+                            const std::array<gc_node_ref_t, 1> only{sequenceValue};
+                            roundCount = draft.addOperNode(
+                                Type::Int64(),
+                                nullptr,
+                                camel::core::uri::StructLenArr);
+                            draft.setNormInputs(
+                                roundCount,
+                                std::span<const gc_node_ref_t>(only.data(), only.size()));
+                        }
+                        const std::array<gc_node_ref_t, 2> lastRound{
+                            roundCount,
+                            intConstantNode(walkCtx, 1)};
+                        const gc_node_ref_t lastPosition =
+                            draft.addOperNode(Type::Int64(), nullptr, camel::core::uri::SubInt64);
+                        draft.setNormInputs(
+                            lastPosition,
+                            std::span<const gc_node_ref_t>(lastRound.data(), lastRound.size()));
+                        Type *const stepType = cotangentTypeOf(ref);
+                        if (stepType != nullptr) {
+                            const std::vector<gc_node_ref_t> positional{
+                                sequence,
+                                lastPosition,
+                                roundCount};
+                            const Type *const sequenceType =
+                                function->node(sequence) != nullptr
+                                    ? function->node(sequence)->dataType()
+                                    : nullptr;
+                            const std::vector<Type *> offered{
+                                const_cast<Type *>(sequenceType),
+                                Type::Int64(),
+                                Type::Int64()};
+                            const std::vector<bool> answered{true, false, false};
+                            bool lawFits            = false;
+                            const RuleChoice chosen = chooseTransposedRule(
+                                *state.context,
+                                state.family,
+                                "tensor:pick_at",
+                                positional,
+                                3,
+                                [&](gc_node_ref_t node) -> const Type * {
+                                    const camel::runtime::GCNode *at = function->node(node);
+                                    return at != nullptr ? at->dataType() : nullptr;
+                                },
+                                stepType,
+                                &answered,
+                                &offered,
+                                &lawFits);
+                            if (lawFits && !chosen.rule.name.empty()) {
+                                // The shared read law is logged as applied by the expansion
+                                // (`LAW_APPLIED`); the member's `rhs` list names the rules of the
+                                // loop's own steps, which this read delivers the cotangent to.
+                                // The law's `T` is the cotangent of one entry of the sequence: the
+                                // read's result type is the entry, so its cotangent is the whole of
+                                // `stepType`, an array entry included.
+                                const std::vector<Type *> lawTypes{
+                                    stepType,
+                                    const_cast<Type *>(sequenceType),
+                                    Type::Int64(),
+                                    Type::Int64()};
+                                const auto valueOf = [&](size_t slot) -> gc_node_ref_t {
+                                    return slot < positional.size() ? positional[slot]
+                                                                    : rt::kInvalidNodeRef;
+                                };
+                                std::string why;
+                                bool noInstance            = false;
+                                bool refusedAtTheLaw       = false;
+                                size_t unbound             = std::numeric_limits<size_t>::max();
+                                const gc_node_ref_t answer = expandRuleByName(
+                                    *state.context,
+                                    state.group,
+                                    state.group.transaction(walkCtx.member),
+                                    chosen.rule.name,
+                                    valueOf,
+                                    {cotangent[ref]},
+                                    0,
+                                    lawTypes,
+                                    why,
+                                    &noInstance,
+                                    &unbound,
+                                    &state.helperVariants);
+                                if (answer == rt::kInvalidNodeRef) {
+                                    std::optional<size_t> unboundSlot;
+                                    if (unbound != std::numeric_limits<size_t>::max()) {
+                                        unboundSlot = unbound;
+                                    }
+                                    const std::vector<gc_node_ref_t> lawInputs{sequence};
+                                    refuseOperandCotangent(
+                                        walkCtx,
+                                        ref,
+                                        uri,
+                                        lawInputs,
+                                        0,
+                                        chosen.rule.name,
+                                        why,
+                                        noInstance,
+                                        unboundSlot,
+                                        refusedAtTheLaw,
+                                        false,
+                                        true,
+                                        askForParameterValue,
+                                        portParameter);
+                                    return false;
+                                }
+                                addCotangent(sequence, answer);
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     const auto candidates = state.family.rulesOf(std::string(uri), operandCount);
     if (candidates.empty()) {
