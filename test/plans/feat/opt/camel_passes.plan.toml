@@ -101,7 +101,7 @@ expect_exit = 0
 expect_output_contains = ["GRAPH_STATS "]
 verify_script = """
 ({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split(/\\r?\\n/)
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
 assert(lines.some((line) => line.startsWith('GRAPH_STATS ')), `std::stats printed no counts: ${input.normalized.stdout}`)
 assert(lines[lines.length - 1] === '9', `std::nvm printed ${JSON.stringify(lines[lines.length - 1])}, not 9`)
 }

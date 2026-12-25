@@ -104,11 +104,14 @@ void forEachRunTarget(
 /// compiler's collection of every graph's static refs, see `forEachRunTarget`), while every graph
 /// the root's live nodes reach keeps its table. A rewrite that runs in one pass and extracts in
 /// the next asks for that form: the two walks must name the same graphs before and after the
-/// saturation commit re-encodes the root. That form also reads a function constant's body at the
-/// version this program holds (the commit has the next version, while the value names the last
-/// executable one); the default printer walk leaves the value's target as it is.
-inline std::vector<GCGraph *>
-runGraphs(const Program &program, GCGraph *root, bool moduleRootValueHeldRefs = true) {
+/// saturation commit re-encodes the root. `currentFunctionVersions = true` also reads a function
+/// constant's body at the version this program holds (the saturation commit has the next version,
+/// while the value names the last executable one): an extraction after a saturation asks for that
+/// form, while the saturation itself and the default printer walk leave the value's target as it
+/// is.
+inline std::vector<GCGraph *> runGraphs(
+    const Program &program, GCGraph *root, bool moduleRootValueHeldRefs = true,
+    bool currentFunctionVersions = false) {
     std::vector<GCGraph *> graphs;
     if (!root) {
         return graphs;
@@ -116,7 +119,6 @@ runGraphs(const Program &program, GCGraph *root, bool moduleRootValueHeldRefs = 
     std::unordered_set<GCGraph *> visited;
     graphs.push_back(root);
     visited.insert(root);
-    const bool currentFunctionVersions = !moduleRootValueHeldRefs;
     for (size_t i = 0; i < graphs.size(); ++i) {
         const bool valueHeldRefs = moduleRootValueHeldRefs || graphs[i] != program.root();
         forEachRunTarget(
