@@ -458,45 +458,22 @@ gc_node_ref_t keepThroughValue(
 
 namespace {
 
-/// Whether the node's running is one a removal may not quietly take: an effect. Asked here rather
-/// than through `isObservedRun`, because the two questions are not one and only this removal needs
-/// the second: `isObservedRun` answers "may a pass place this elsewhere", which a node with an
-/// effect answers yes to (`time:now` is nobody's reason to stay put) while its running is still the
-/// clock being read. Widening that shared predicate would move nodes on every path that decides by
-/// it (`keepThroughValue`'s GATE, `orderedSources`); the question of *this* removal is the narrow
-/// one, so it is asked here.
-///
-/// The answer is the operator's own effect (`OperatorTable::effectOf` is not `Pure` -- `Undeclared`
-/// is read as effectful, design principles 3.3) together with "a pass may not compute it ahead of
-/// time" (`mayBeRecomputed`), so a pure operator a pass may not fold (a rule's value, an
-/// `analysis`) is left out: its running is the value it writes, and a value nobody reads is not a
-/// running. A call is one whatever its callee does.
+/// Whether the node's running is one a removal may not quietly take: an effect. Asked through
+/// `nodeRunsForItsEffect` (`camel/facts/arrangeable.h`), the kernel fact layer's one answer to this
+/// question, so the Camel sweep (`graph::runs_for_its_effect`, `opt.cml`) asks the same one and
+/// the two cannot disagree. The operator's own effect (`Undeclared` is read as effectful, design
+/// principles 3.3) and "a pass may not compute it ahead of time" are that fact's terms; a pure
+/// operator a pass may not fold (a rule's value, an `analysis`) is left out, and a call or a
+/// function value is one whatever its callee does; a kind that owns regions is one when its
+/// regions hold a statement. The answer is not `isObservedRun`: that one says whether a pass may
+/// place the node elsewhere, and a node with an effect answers yes to it (`time:now` is nobody's
+/// reason to stay put) while its running is still the clock being read.
 bool runsForItsEffect(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t source) {
-    const auto &draft  = transaction.graph();
-    const auto *header = draft.header(source);
-    if (header == nullptr) {
+    const auto &draft = transaction.graph();
+    if (draft.header(source) == nullptr) {
         return false;
     }
-    switch (draft.view().kindOf(source)) {
-    case camel::graph::NodeKind::Oper: {
-        const auto effect =
-            camel::core::OperatorTable::instance().effectOf(operIdOf(transaction, source));
-        return effect != camel::core::sem::Effect::Pure && !isPureOper(transaction, source);
-    }
-    case camel::graph::NodeKind::Call:
-    case camel::graph::NodeKind::Func:
-        return true;
-    case camel::graph::NodeKind::Data:
-    case camel::graph::NodeKind::Port:
-    case camel::graph::NodeKind::Bind:
-    case camel::graph::NodeKind::Pick:
-    case camel::graph::NodeKind::Loop:
-    case camel::graph::NodeKind::Each:
-    case camel::graph::NodeKind::Join:
-    case camel::graph::NodeKind::Gate:
-        return false;
-    }
-    return false;
+    return camel::facts::nodeRunsForItsEffect(draft.view(), source, operIdOf(transaction, source));
 }
 
 } // namespace
