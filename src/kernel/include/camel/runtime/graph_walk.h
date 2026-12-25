@@ -61,7 +61,8 @@ inline std::vector<GCGraph *> reachableGraphs(const Program &program, GCGraph *r
 /// root's live nodes and the value-held graphs they reach are still followed.
 template <class Visit>
 void forEachRunTarget(
-    const Program &program, const GCGraph &graph, Visit &&visitor, bool valueHeldRefs = true) {
+    const Program &program, const GCGraph &graph, Visit &&visitor, bool valueHeldRefs = true,
+    bool currentFunctionVersions = false) {
     const EnvTable *table = program.tableForGraph(graph);
     std::unordered_set<const GCGraph *> seen;
     const auto note = [&](const GCGraph *target) {
@@ -78,9 +79,19 @@ void forEachRunTarget(
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
         note(program.calleeOf(table, graph, ref));
-        note(
-            dynamic_cast<const GCGraph *>(
-                functionValueTarget(program, graph, static_cast<std::uint32_t>(ref))));
+        const GCGraph *target = dynamic_cast<const GCGraph *>(
+            functionValueTarget(program, graph, static_cast<std::uint32_t>(ref)));
+        // A function constant still names the version its value was made with while the program
+        // holds the next one: a saturation commits the next version with its writings before their
+        // extraction, and the value's target is rebound when a version is executable again. A
+        // rewrite's walk asks for the version the program holds, so the extraction reaches the
+        // graph the saturation wrote; the default printer walk keeps the value's own target.
+        if (currentFunctionVersions && target != nullptr) {
+            if (const GCGraph *current = program.versionOf(*target); current != nullptr) {
+                target = current;
+            }
+        }
+        note(target);
     }
 }
 
@@ -93,7 +104,9 @@ void forEachRunTarget(
 /// compiler's collection of every graph's static refs, see `forEachRunTarget`), while every graph
 /// the root's live nodes reach keeps its table. A rewrite that runs in one pass and extracts in
 /// the next asks for that form: the two walks must name the same graphs before and after the
-/// saturation commit re-encodes the root. The default keeps the printer view unchanged.
+/// saturation commit re-encodes the root. That form also reads a function constant's body at the
+/// version this program holds (the commit has the next version, while the value names the last
+/// executable one); the default printer walk leaves the value's target as it is.
 inline std::vector<GCGraph *>
 runGraphs(const Program &program, GCGraph *root, bool moduleRootValueHeldRefs = true) {
     std::vector<GCGraph *> graphs;
@@ -103,6 +116,7 @@ runGraphs(const Program &program, GCGraph *root, bool moduleRootValueHeldRefs = 
     std::unordered_set<GCGraph *> visited;
     graphs.push_back(root);
     visited.insert(root);
+    const bool currentFunctionVersions = !moduleRootValueHeldRefs;
     for (size_t i = 0; i < graphs.size(); ++i) {
         const bool valueHeldRefs = moduleRootValueHeldRefs || graphs[i] != program.root();
         forEachRunTarget(
@@ -113,7 +127,8 @@ runGraphs(const Program &program, GCGraph *root, bool moduleRootValueHeldRefs = 
                     graphs.push_back(next);
                 }
             },
-            valueHeldRefs);
+            valueHeldRefs,
+            currentFunctionVersions);
     }
     return graphs;
 }
