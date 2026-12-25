@@ -1,8 +1,8 @@
 /**
- * The second derivative written as a nest of the transform, under the library: refused by name by
- * the outer cut. `grad` is built from `split_transpose`, so the inner gradient's body answers its
- * value beside a pullback, and the lift of that pullback is not the type of the lift of a linear
- * half that the value half of the outer cut hands on. The cut refuses at that read.
+ * The second derivative written as a nest of the transform, under the library: refused by the
+ * transpose walk. `grad` is built from `split_transpose`, so the inner gradient's body answers its
+ * value beside a pullback; the outer transpose reaches that pullback as a function value whose
+ * shape has no transpose of its own (`component`).
  */
 import { grad } from vjp
 

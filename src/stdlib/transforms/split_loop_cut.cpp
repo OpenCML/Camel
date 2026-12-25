@@ -295,13 +295,11 @@ bool readLoopStates(
         return false;
     }
     // The forward half rebuilds the gate the body waited behind, so the statement the round runs
-    // stays in it (see `LoopCut::bodyGate`). That includes a terminal record's loop: its gate is
-    // the same order/sync node over the body's yield, and the statement it waits for (a print, an
-    // append) is a body statement whose operands are the round's own values -- the value
-    // projections the forward loop carries, not the round port. Withholding the gate dropped the
-    // statement from the forward half, so a print written in the round ran only in the original
-    // loop and never in the forward one.
-    if (sourceBodyResult != bodyResult) {
+    // stays in it (see `LoopCut::bodyGate`). A terminal record's loop keeps the gate its collection
+    // write rides on; that gate orders the collection of the original loop, which the cut replaces
+    // with its tape, and its round order would put the round port inside the forward body. The
+    // cut builds the body result it needs itself, so the gate is not part of what it copies.
+    if (sourceBodyResult != bodyResult && !cut.terminalRecord) {
         cut.bodyGate = sourceBodyResult;
     }
     std::vector<gc_node_ref_t> members;
@@ -912,10 +910,11 @@ bool readLoopCut(
         invariants.push_back(ref);
     }
     for (gc_node_ref_t ref : hoisted) {
-        if (!forwardNeeded.contains(ref)) {
+        if (parameterValueOf(ref) == Residual::kNotAParameter && !forwardNeeded.contains(ref)) {
             // A tangent operand of the round that depends on invariants alone: the backward
             // half computes it in its own graph, the forward half never has a tangent to build
-            // it from.
+            // it from. A value parameter is not such an operand: it always crosses, because the
+            // backward half reads it through the residual.
             continue;
         }
         invariants.push_back(ref);
