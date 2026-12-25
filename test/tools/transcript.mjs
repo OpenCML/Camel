@@ -41,8 +41,10 @@ export const TRANSCRIPT_NAME = 'transcript.txt'
  * (`test/tools/load-comparable.mjs#loadClassOf`): a case the host's scheduling left unread,
  * counted in the total and in the summary's own field, and neither green nor red. `NOTRUN` is the
  * case the run could not ask at all -- the compiler refused the library its passes come from, and
- * the case's own output says which (`test/tools/run-tests.mjs#libraryRefusalOf`): a part of the
- * total like the others, counted in the summary's own field, and neither green nor red.
+ * the case's own output says which (`test/tools/run-tests.mjs#libraryRefusalOf`), or the card the
+ * runner chose refused the case with a driver out-of-memory and the one retry could not be given or
+ * failed the same way: a part of the total like the others, counted in the summary's own field, and
+ * neither green nor red.
  */
 export const CASE_LINE = /^\[(PASS|FAIL|SKIP|XFAIL|NOTOKEN|CAPPED|NOTCOMPARABLE|NOTRUN)] /
 

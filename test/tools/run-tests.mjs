@@ -27,7 +27,8 @@ import {
     hidesCudaDevices,
     pythonEntryPoints
 } from './cuda-visibility.mjs'
-import { CUDA_DEVICE_ORDER, PCI_BUS_ID, chooseFreeDevice } from './free-device.mjs'
+import { CUDA_DEVICE_ORDER, PCI_BUS_ID, chooseFreeDevice, freeMemoryLimitMib, remainingMiB } from './free-device.mjs'
+import { acquireGpuCaseLock } from './gpu-case-lock.mjs'
 import { RUN_DIRS_KEPT, SCRATCH_DIR, caseTextFiles, formatRetention, pruneRunnerOutput, runnerOutputPath } from './runner-output.mjs'
 import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, startTreeWatch, treeGuardRole } from './tree-guard.mjs'
 import { argProblems } from './cli-arg-domains.mjs'
@@ -3424,6 +3425,77 @@ function applyCudaDevice(env, test) {
     return env
 }
 
+function reportGpuLockWait(holder) {
+    const who = holder
+        ? `${holder.case} (runner pid ${holder.pid})`
+        : 'its holder did not leave a name'
+    console.error(`${COLORS.yellow}[GPU]${COLORS.reset} waiting for the machine's GPU case lock: ${who}`)
+}
+
+/** A test the runner knows uses a card: one it chooses for, or one whose precondition asks the host. */
+function usesGpuCaseLock(test) {
+    if (test.cuda_free_device === true || test.cuda_devices === true) return true
+    return (
+        Array.isArray(test.skip_unless) &&
+        test.skip_unless.some((word) => typeof word === 'string' && word.includes('have-cuda-device'))
+    )
+}
+
+/**
+ * Whether a driver out-of-memory on this test may be retried once on another card. Only a card the
+ * runner chose can be changed: a test that names its own `CUDA_VISIBLE_DEVICES` has made the
+ * decision, and its failure is its own, as it always was.
+ */
+function mayRetryGpuOom(test) {
+    return test.cuda_free_device === true && declaredVisibility(test) === null
+}
+
+function rememberCudaDevice(test, chosen) {
+    test.__cudaDevice = {
+        ordinal: chosen.ordinal,
+        uuid: chosen.uuid,
+        usedMib: chosen.usedMiB,
+        totalMib: chosen.totalMiB
+    }
+}
+
+/**
+ * The driver's out-of-memory, not every out-of-memory in the test's output. These are the words the
+ * CUDA runtime and the Python bindings use when a card refuses a context or an allocation; a VM or
+ * compiler running out of host memory (`FastVM compile ran out of memory`) is a host failure and
+ * stays red. Only the test's own streams are read, before any verification script: a verifier that
+ * quotes an expected message is not the case's card running dry.
+ */
+const GPU_DRIVER_OOM_PATTERNS = [
+    /CUDA_ERROR_OUT_OF_MEMORY/i,
+    /CUDA out of memory/i,
+    /CUDA error:\s*out of memory/i,
+    /cudaErrorMemoryAllocation/i,
+    /CUDA device \d+ has no free memory for a context/i,
+    /out of memory allocating device memory/i
+]
+
+function driverOutOfMemoryOf(result) {
+    if (!result || result.status !== 'fail' || result.timedOut === true || result.signal) return false
+    const text = `${result.stdout || ''}\n${result.stderr || ''}`
+    return GPU_DRIVER_OOM_PATTERNS.some((pattern) => pattern.test(text))
+}
+
+const GPU_OOM_WAIT_MS = 2000
+
+function gpuOomWaitMs(env = process.env) {
+    const asked = env.CAMEL_TEST_GPU_OOM_WAIT_MS
+    if (asked !== undefined && asked !== '') {
+        const value = Number(asked)
+        if (Number.isFinite(value) && value >= 0) return Math.floor(value)
+    }
+    return GPU_OOM_WAIT_MS
+}
+
+function waitGpuOomMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 /**
  * Pick the card a `cuda_free_device = true` test runs on, once, before anything of its test starts.
  * Returns the reason to skip, or null when the test may run -- with a card, or with no card to give
@@ -3433,20 +3505,16 @@ function applyCudaDevice(env, test) {
  * The three answers of the host are kept apart on purpose (`test/tools/free-device.mjs`): cards
  * that are all occupied skip the test with their numbers named, a card that is idle is handed to
  * the child, and a host that lists no card at all leaves the test to run as it always did. Only
- * the middle-of-those-negative case is a skip, so an out-of-memory error inside a run that was
- * given a card stays that test's own failure.
+ * the middle-of-those-negative case is a skip. A driver out-of-memory after a chosen card is not a
+ * skip either: the case gets one retry on the card with the most room left except the one that
+ * refused it, and only when no other card has room is it reported as not run.
  */
-async function selectCudaDeviceFor(test) {
+async function selectCudaDeviceFor(test, { excludeOrdinal = null } = {}) {
     if (test.cuda_free_device !== true || test.__cudaDevice) return null
     if (declaredVisibility(test) !== null) return null
-    const chosen = await chooseFreeDevice()
+    const chosen = await chooseFreeDevice({ excludeOrdinal })
     if (chosen.kind === 'device') {
-        test.__cudaDevice = {
-            ordinal: chosen.ordinal,
-            uuid: chosen.uuid,
-            usedMib: chosen.usedMiB,
-            totalMib: chosen.totalMiB
-        }
+        rememberCudaDevice(test, chosen)
         return null
     }
     if (chosen.kind === 'busy') return chosen.reason
@@ -5199,6 +5267,10 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '', keepOut
                 // The card this test was given when it did not name one (`cuda_free_device`):
                 // ordinal, uuid and the memory reading the choice came from.
                 cuda_device: result.cudaDevice ?? null,
+                // A driver out-of-memory retry, when there was one: the card that refused, the card
+                // tried after the wait, the wait, and how many attempts the case took. Null when the
+                // case was not retried.
+                gpu_oom: result.gpuOom ?? null,
                 // This test's plan, the plan that ran it. For a `[[sweeps]]` copy these are the
                 // sweep's own, and `source_plan` / `source_test` name what was copied.
                 plan_path: test.__planPath,
@@ -7345,6 +7417,19 @@ async function executePlans(plans, options, sharedVars, logDir) {
             printDetailLines([outcome.reason])
             return
         }
+        // A case whose own card refused it with a driver out-of-memory, after the one allowed retry
+        // (or when no other card had the room to retry), is not a red of the case and not a green: it
+        // is not run, with the cards named. `summary.notrun` already exists for the library refusal
+        // below; the verdict is the same "neither green nor red" and is counted apart from both.
+        if (outcome.status === 'notrun') {
+            summary.notrun++
+            refileTimingRow(entry, 'notrun')
+            transcript.caseLine(printStatusLine('notrun', test.name, 'driver OOM'))
+            const source = sweepSourceLine(test)
+            if (source) printDetailLines([source])
+            printDetailLines([outcome.notRunReason || 'not run: driver out of memory'])
+            return
+        }
         // A case the compiler refused because a library its passes come from does not compile never
         // asked its own question: the verdict belongs to the library, and the case is "not run" -- not
         // a red of its own (one broken library is not N broken cases; the library's red and the exit
@@ -7507,6 +7592,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             let probeHeld = false
             let slotAcquired = false
             let slotReleased = false
+            let gpuLock = null
             // The test's own work starts when it holds a slot: before that it is a promise waiting
             // in the queue, and every entry in the run has one of those from the moment the plan is
             // expanded -- `enterInFlight` at the top of this function put 7,270 of them on the
@@ -7527,6 +7613,20 @@ async function executePlans(plans, options, sharedVars, logDir) {
                 if (cap.tripped) {
                     entry.outcome = cappedOutcome()
                     return
+                }
+                if (usesGpuCaseLock(entry.test)) {
+                    // Held across the precondition probe, the card choice, the case and its
+                    // verification: a second case of ours on the same host waits here until this
+                    // one is gone. A case of another lane is not ours to stop or to name; the lock
+                    // is only between the runner's own GPU cases.
+                    gpuLock = await acquireGpuCaseLock({
+                        label: listedName(entry.plan, entry.test),
+                        onWait: reportGpuLockWait
+                    })
+                    if (cap.tripped) {
+                        entry.outcome = cappedOutcome()
+                        return
+                    }
                 }
                 if (wantsProbe && !serial) {
                     // The probe runs before the slot is taken: it checks the host, it does not run
@@ -7615,6 +7715,12 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     }
                 }
                 const scratchRelative = path.relative(REPO_ROOT, scratch).split(path.sep).join('/')
+                // A test that may be retried after a driver out-of-memory keeps its slot until the
+                // retry decision: the second attempt is part of the same case, not a new one that
+                // could run beside the other tests while it waits for a card. Every other case
+                // still gives the slot back the moment its process is gone.
+                const releaseFirstAttempt =
+                    serial ? null : mayRetryGpuOom(entry.test) ? () => {} : releaseSlot
                 let result
                 try {
                     result = await runOneTest(
@@ -7623,7 +7729,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                         // A serial test passes no hook and keeps its slot to the end: it was marked
                         // because it shares something outside its own scratch directory, and its
                         // verification script may read that same thing.
-                        { options, completed, planId: entry.plan.id, clock, verifications, releaseSlot: serial ? null : releaseSlot },
+                        { options, completed, planId: entry.plan.id, clock, verifications, releaseSlot: releaseFirstAttempt },
                         scratch,
                         scratchRelative,
                         marks
@@ -7633,7 +7739,6 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     result = runnerErrorResult(casePath, error && error.message ? error.message : String(error))
                 }
                 clock.validatedAt = performance.now()
-                recordGcReports(entry, result)
                 if (entry.capCut) {
                     // The cap ended this case, so its result is the kill's, not the case's.
                     entry.outcome = cappedOutcome()
@@ -7643,9 +7748,126 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     entry.outcome = { status: 'skip', reason: result.reason }
                     return
                 }
+                if (
+                    driverOutOfMemoryOf(result) &&
+                    mayRetryGpuOom(entry.test) &&
+                    entry.test.__cudaDevice
+                ) {
+                    // A driver out-of-memory on the card the runner chose is the host's refusal, not
+                    // a verdict the case reached: wait a little for a busy card to drain, then try
+                    // once more on the card with the most room left except the one that refused.
+                    // The failed card is excluded even if its reader has since gone; retrying the
+                    // card that just refused would not be a second attempt. The card and the wait
+                    // are recorded on the result; the reason a waiter prints is our own holder's
+                    // label and pid, never another account's process.
+                    const firstCard = entry.test.__cudaDevice
+                    const waitMs = gpuOomWaitMs()
+                    await waitGpuOomMs(waitMs)
+                    if (entry.capCut) {
+                        entry.outcome = cappedOutcome()
+                        return
+                    }
+                    let next = null
+                    try {
+                        next = await chooseFreeDevice({ excludeOrdinal: firstCard.ordinal })
+                    } catch (error) {
+                        next = { kind: 'absent', reason: error && error.message ? error.message : String(error) }
+                    }
+                    if (next.kind === 'device') {
+                        console.error(
+                            `${COLORS.yellow}[GPU]${COLORS.reset} ${listedName(entry.plan, entry.test)}: ` +
+                                `driver out of memory on card ${firstCard.ordinal}; waiting ${waitMs} ms, ` +
+                                `then retrying once on card ${next.ordinal}, which has the most remaining memory`
+                        )
+                        rememberCudaDevice(entry.test, next)
+                        // The retry is a fresh attempt: the failed attempt's scratch directory is not
+                        // its state. The first attempt's output is replaced below by the second's;
+                        // the OOM line in the run's output and this record name what was tried.
+                        if (scratch) {
+                            fs.rmSync(scratch, { recursive: true, force: true })
+                        }
+                        scratch = createTestScratchDir(entry.test)
+                        clock.scratchAt = performance.now()
+                        const retryScratchRelative = path.relative(REPO_ROOT, scratch).split(path.sep).join('/')
+                        let retryResult
+                        try {
+                            retryResult = await runOneTest(
+                                entry.test,
+                                sharedVars,
+                                {
+                                    options,
+                                    completed,
+                                    planId: entry.plan.id,
+                                    clock,
+                                    verifications,
+                                    releaseSlot: serial ? null : releaseSlot
+                                },
+                                scratch,
+                                retryScratchRelative,
+                                marks
+                            )
+                        } catch (error) {
+                            retryResult = runnerErrorResult(
+                                entryCasePath(entry.test),
+                                error && error.message ? error.message : String(error)
+                            )
+                        }
+                        retryResult.gpuOom = {
+                            first_card: firstCard.ordinal,
+                            retry_card: next.ordinal,
+                            wait_ms: waitMs,
+                            attempts: 2
+                        }
+                        result = retryResult
+                        clock.validatedAt = performance.now()
+                        if (entry.capCut) {
+                            entry.outcome = cappedOutcome()
+                            return
+                        }
+                        if (driverOutOfMemoryOf(result)) {
+                            result.status = 'notrun'
+                            result.notRunReason =
+                                `not run: driver out of memory on card ${firstCard.ordinal}, ` +
+                                `then again on card ${next.ordinal} after one retry`
+                        }
+                    } else {
+                        console.error(
+                            `${COLORS.yellow}[GPU]${COLORS.reset} ${listedName(entry.plan, entry.test)}: ` +
+                                `driver out of memory on card ${firstCard.ordinal}; after ${waitMs} ms ` +
+                                `no other card is eligible; not run`
+                        )
+                        const whyNoCard =
+                            next && next.kind === 'busy'
+                                ? `no other card has at least ${freeMemoryLimitMib(process.env)} MiB free: ` +
+                                  (next.cards || [])
+                                      .map(
+                                          (card) =>
+                                              `card ${card.ordinal} ${card.usedMiB}/${card.totalMiB} MiB ` +
+                                              `(${remainingMiB(card)} MiB free)`
+                                      )
+                                      .join(', ')
+                                : next && typeof next.reason === 'string'
+                                  ? next.reason
+                                  : 'no other card has enough free memory'
+                        result.status = 'notrun'
+                        result.notRunReason =
+                            `not run: driver out of memory on card ${firstCard.ordinal}; ${whyNoCard}`
+                        result.gpuOom = {
+                            first_card: firstCard.ordinal,
+                            retry_card: null,
+                            wait_ms: waitMs,
+                            attempts: 1
+                        }
+                    }
+                    if (result.status === 'skip') {
+                        entry.outcome = { status: 'skip', reason: result.reason }
+                        return
+                    }
+                }
+                recordGcReports(entry, result)
                 completed.set(`${entry.plan.id}/${entry.test.name}`, result)
                 completed.set(entry.test.name, result)
-                if (entry.test.__knownFail) {
+                if (entry.test.__knownFail && result.status !== 'notrun') {
                     // A known failure that fails is reported and counted apart, and does not fail
                     // the run. One that passes fails the run: the mark is out of date.
                     if (result.status === 'fail') {
@@ -7708,6 +7930,9 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     result,
                     metric: formatMetric(result),
                     failures: result.failures,
+                    // Why a driver out-of-memory retry left this case not run; null for every other
+                    // verdict. The summary and the `[NOTRUN]` detail read this, not the raw result.
+                    notRunReason: result.notRunReason || null,
                     // The third answer's own two fields: the sentence a reader is shown in place of a
                     // verdict, and the window it was withheld for. Carried on the outcome because the
                     // roster under the summary is printed from the outcomes, not from the run's
@@ -7721,18 +7946,26 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     marginOverLine: result.marginOverLine || null,
                 }
             } finally {
-                active.delete(entry)
-                if (flight !== null) leaveInFlight(flight)
-                if (probeHeld) probes.release(1)
-                // The test's own directory is not this run's evidence: it goes whether the
-                // test passed or failed. The run root stays on failure (main prints it).
-                const removeStarted = performance.now()
-                if (scratch) {
-                    fs.rmSync(scratch, { recursive: true, force: true })
+                try {
+                    active.delete(entry)
+                    if (flight !== null) leaveInFlight(flight)
+                    if (probeHeld) probes.release(1)
+                    // The test's own directory is not this run's evidence: it goes whether the
+                    // test passed or failed. The run root stays on failure (main prints it).
+                    const removeStarted = performance.now()
+                    if (scratch) {
+                        fs.rmSync(scratch, { recursive: true, force: true })
+                    }
+                    clock.removeAt = performance.now()
+                    clock.removeMs = clock.removeAt - removeStarted
+                    releaseSlot()
+                } finally {
+                    if (gpuLock) {
+                        const held = gpuLock
+                        gpuLock = null
+                        await held.release()
+                    }
                 }
-                clock.removeAt = performance.now()
-                clock.removeMs = clock.removeAt - removeStarted
-                releaseSlot()
             }
         })()
             .catch((error) => {
@@ -7799,6 +8032,16 @@ async function executePlans(plans, options, sharedVars, logDir) {
             printPlanHeader(plan)
             printedPlan = plan
         }
+        // A second attempt at a GPU case is still one of our GPU cases on the machine: it waits for
+        // the same lock as a first attempt. The lock is taken before the fresh scratch directory, and
+        // released when this attempt's process and verification are gone.
+        let rerunLock = null
+        if (usesGpuCaseLock(test)) {
+            rerunLock = await acquireGpuCaseLock({
+                label: `${listedName(plan, test)} (re-run)`,
+                onWait: reportGpuLockWait
+            })
+        }
         const scratch = createTestScratchDir(test)
         const scratchRelative = path.relative(REPO_ROOT, scratch).split(path.sep).join('/')
         const flight = enterInFlight(test)
@@ -7830,6 +8073,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             )
         } finally {
             leaveInFlight(flight)
+            if (rerunLock) await rerunLock.release()
         }
         recordGcReports(entry, result)
         // Both attempts on the case's record: the first attempt's bound and duration, the load the
@@ -7846,7 +8090,13 @@ async function executePlans(plans, options, sharedVars, logDir) {
             },
         }
         const status = result.status
-        const outcome = { status, result, metric: formatMetric(result), failures: result.failures }
+        const outcome = {
+            status,
+            result,
+            metric: formatMetric(result),
+            failures: result.failures,
+            notRunReason: result.notRunReason || null
+        }
         // The row of this case in `test_timings[]` is written when its first attempt settles; the
         // verdict that decides the case is the second one, so the row is brought up to it. A reader of
         // the summary (the promotion) then finds one final status per case and does not re-run it.
