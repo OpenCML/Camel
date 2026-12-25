@@ -37,5 +37,5 @@ done = "该例调用路径跑通，或给出正确的拒绝诊断；C-577 的识
 
 [[card]]
 id = "C-1216-753"
-do = "D-161① 去 a: float 标注后 loops.discrete_loop_state 报 LoopStateTypesPartial（head 只给 1/2 个状态定了类型）；保留未标注例为红、不恢复标注；修推断使 head 已注解一态时另一态也推出。"
-done = "该例无标注 a = w 推断通过（不再 LoopStateTypesPartial），不靠加回标注；plan/AST 同步；-Changed 对当时表 NEW=0；guards/AST/traces；树净。"
+do = "按 D-171：删 LoopStateTypesPartial（诊断、两处报错、生成诊断页）；无标注循环态取初值类型、标注按写的（static loop 同）；初值 []/null 无标注仍报错点名；检查器与建图器同处判；err_state_types_partial 改正例、不加新例；discrete_loop_state 无标注转绿，露 0.0 留红写卡、不改期望。"
+done = "discrete_loop_state 无标注转绿（不再 LoopStateTypesPartial）；err_state_types_partial 正例过；无新用例；plan/AST 同步；-Changed 对 357 表 NEW=0；规则 29/30；guards/AST/traces；树净。"

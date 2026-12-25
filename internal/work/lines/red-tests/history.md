@@ -375,3 +375,7 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-25T18:00+08:00 清理两条 C-694 旧枝；C-637 交回口径（不等 C-641），C-641 由 lane-frontend-typing 接
 - 删两条落后 >100 笔、已被 61 落点取代的旧枝：`lane/C-1216-694-loop-owns-handoff-copy`@`14d8d215d0`（Count mode…）、`lane/C-1216-694-loop-state-handoff-copy`@`fae40d911e`（Temporary C-694 alias diagnostic）；均无工作树占用、非 integration 祖先（C-694 已落 61）。
 - **C-637 交回口径**：不等 C-641——conditional 已编译/运行通过（不再报 StreamInValuePosition）；`gpu.tiles/loop_boundaries_faults_permissions` 余红在 effect/crosslane `std:struct/last_arr` GpuScopeUnsupported（`loop_boundaries.cml:17`/crosslane 24）= **C-641 范围（未落，不越界）**；终 `-Changed` 对 358 表记 NEW=`loops.discrete_loop_state`（D-161① 按裁定保留红，卡 C-753）其余 0。**C-641 由 lane-frontend-typing 接**（新枝，自 C-637 枝 stacked；含 C-718 crosslane；C-637 conditional→->last 同笔改注释）。
+## 2026-12-25T18:12+08:00 D-1225-171：C-637 现枝交回、余红归 C-641；gpu.tiles 记「未运行」，不等卡
+- **C-637**：现枝交回（conditional 已通过；`loop_boundaries_faults_permissions` 余红在 effect/crosslane `std:struct/last_arr` GpuScopeUnsupported = C-641 范围）；`gpu.tiles` 按选卡规则记「未运行」，**不等卡**。
+## 2026-12-25T18:20+08:00 C-637 现枝交回（D-171）；gpu.tiles 记「未运行」不等卡
+- lane-frontend-typing：C-637 现枝交回（`lane/C-1216-637-loop-boundaries-conditional`@`3ee58d35c5`），余红 `loop_boundaries_faults_permissions` 归 C-641；`gpu.tiles` 按选卡规则记「未运行」；C-641 由该车道接着做。

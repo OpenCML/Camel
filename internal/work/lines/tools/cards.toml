@@ -20,5 +20,5 @@ done = "指明该 camel 的来源（plan 未取锁 / 上一轮孤儿）与路径
 
 [[card]]
 id = "C-1216-755"
-do = "按 C-725 清单清理：根散旧文件与旧非 git 目录先存档 D:\\Temp\\camel-wt-archive-20261225 再删；5 个已合闲置注册树、detached frontend-typing、host 旧镜像三个、94 条过期 lease；不碰保留项、quarantine、Camel.git、gate tree。"
-done = "逐项存档→删除→复核；报释放 MiB 与剩余；git worktree list 与 host 活运行无受影响；清单落 D:\\Temp\\c1216_725_cleanup.tsv；树净；规则 18。"
+do = "按 D-171：refcount-base 不删；frontend-typing 与 5 闲置树逐个核净/已推/已在远端或 integration 后无 --force remove，不成立留着报；根散文件与 80 旧目录先按类型列一页报 DM 再删，读数/补丁/bundle/唯一副本不删、可再生日志直删不存档；过期 lease 可清；nopub2.git、gate bisect 只列不动。"
+done = "逐项：不成立/只列的留清单；remove 后 git worktree list 核；根散文件先列页报 DM 再删；报释放 MiB 与剩余；清单落 D:\\Temp\\c1216_725_cleanup.tsv；树净；规则 18。"
