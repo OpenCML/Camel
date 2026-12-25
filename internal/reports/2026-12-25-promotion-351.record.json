@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 349,
-  "tip": "5c5429ad139429bd1ea57cb6d60bdd8e2d0522ee",
+  "promotion": 351,
+  "tip": "56cea03dc8591aa0b622f1a2b18740469c1630a7",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm) and 31 more changed)",
-    "note": "1408 entries of the fast layer declare more than one back end (4730 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1408,
-    "copies": 4730,
+    "why": "all (because src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.h (fvm) changed)",
+    "note": "1401 entries of the fast layer declare more than one back end (4702 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1401,
+    "copies": 4702,
     "names": [
       "fvm",
       "inline_fvm",
@@ -192,7 +192,6 @@
       "test/plans/feat/consistency/entry.plan.toml",
       "test/plans/feat/consistency/fail_never.plan.toml",
       "test/plans/feat/consistency/faults.plan.toml",
-      "test/plans/feat/consistency/faults_optimized.plan.toml",
       "test/plans/feat/consistency/function_value_sites.plan.toml",
       "test/plans/feat/consistency/generic_values.plan.toml",
       "test/plans/feat/consistency/if_without_else.plan.toml",
@@ -224,7 +223,6 @@
       "test/plans/feat/linear/collections_and_structs.plan.toml",
       "test/plans/feat/linear/control_flow_and_ops.plan.toml",
       "test/plans/feat/linear/effects_model_edges.plan.toml",
-      "test/plans/feat/linear/faults.plan.toml",
       "test/plans/feat/linear/fvm_config.plan.toml",
       "test/plans/feat/linear/fvm_nvm_agree.plan.toml",
       "test/plans/feat/linear/hof_declared.plan.toml",
@@ -353,7 +351,6 @@
       "test/plans/feat/modules/selected_protection.plan.toml",
       "test/plans/feat/modules/static_link.plan.toml",
       "test/plans/feat/modules/std.plan.toml",
-      "test/plans/feat/modules/stdlib_faults.plan.toml",
       "test/plans/feat/modules/stdlib_reduced.plan.toml",
       "test/plans/feat/modules/stdlib_registry.plan.toml",
       "test/plans/feat/modules/stdlib_values.plan.toml",
@@ -459,7 +456,6 @@
       "test/plans/feat/parse/rules.plan.toml",
       "test/plans/feat/parse/rulings.plan.toml",
       "test/plans/feat/parse/tuples.plan.toml",
-      "test/plans/feat/probe/refleak.plan.toml",
       "test/plans/feat/runtime/add_param.plan.toml",
       "test/plans/feat/runtime/adopt_chain.plan.toml",
       "test/plans/feat/runtime/attempt_in_loop.plan.toml",
@@ -539,22 +535,21 @@
       "test/plans/gpu/profile.plan.toml",
       "test/plans/gpu/reading.plan.toml",
       "test/plans/gpu/tiles.plan.toml",
-      "test/plans/probe/lease-width/lease_width.plan.toml",
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 514,
-    "hash": "72ca38f673cc15d21a53663cde205ee0aa5c6e62da8232583e1bd7f146c4a663"
+    "count": 509,
+    "hash": "213fbf968a0782c85be455a25cfe4b633d9c26a0a883d70b99dfedac4a846078"
   },
   "jobs": 16,
-  "measured_at": "2026-12-24T21:00:03.442Z",
+  "measured_at": "2026-12-24T23:59:43.412Z",
   "readings": {
-    "total": 9863,
-    "pass": 9656,
+    "total": 9830,
+    "pass": 9646,
     "fail": 118,
     "red": 118,
     "not_run": 0,
-    "skip": 85,
+    "skip": 62,
     "known": 4,
     "host": "tangshan88",
     "known_names": [
@@ -565,7 +560,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-25-promotion-348-reds.tsv",
+    "against": "2026-12-25-promotion-350-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -573,7 +568,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 12,
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -581,23 +576,28 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-25-promotion-349-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-25-promotion-351-reds.tsv"
   },
   "gpu": {
     "read": true,
-    "reds": [],
-    "not_run": [
-      "not run, the machine refused its resources: resident_loop_declares_its_blocks: GpuScopeUnsupported"
-    ],
-    "against": 348,
-    "new_reds": [],
-    "no_longer_red": [
-      "adam_three_rounds_cuda",
+    "reds": [
+      "c2_training_cpu_cuda",
       "loop_boundaries_faults_permissions",
       "multi_state_loop_device",
       "nested_loop_state",
+      "softmax_operators"
+    ],
+    "not_run": [
+      "not run, the machine refused its resources: returned_loss_pullback: GpuScopeUnsupported",
+      "not run, the machine refused its resources: counted_while_device: GpuScopeUnsupported",
+      "not run, the machine refused its resources: resident_loop_declares_its_blocks: GpuScopeUnsupported",
+      "not run, the machine refused its resources: range_used_only_for_plan: GpuScopeUnsupported",
+      "not run, the machine refused its resources: one_sgd_update: GpuScopeUnsupported"
+    ],
+    "against": 350,
+    "new_reds": [],
+    "no_longer_red": [
       "private_pullback_host_observation",
-      "softmax_operators",
       "static_loop_device"
     ]
   },
@@ -613,21 +613,21 @@
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 271
+    "seconds": 218
   },
-  "red_table": "internal/reports/2026-12-25-promotion-349-reds.tsv",
+  "red_table": "internal/reports/2026-12-25-promotion-351-reds.tsv",
   "red_table_rows": 118,
-  "durations_file": "internal/reports/2026-12-25-promotion-349-durations.tsv",
-  "durations_on": "record/promotion-349-5c5429ad1394",
-  "next_promotion_compares_against": "internal/reports/2026-12-25-promotion-349-reds.tsv",
-  "cards_read_at": "5c5429ad139429bd1ea57cb6d60bdd8e2d0522ee",
+  "durations_file": "internal/reports/2026-12-25-promotion-351-durations.tsv",
+  "durations_on": "record/promotion-351-56cea03dc859",
+  "next_promotion_compares_against": "internal/reports/2026-12-25-promotion-351-reds.tsv",
+  "cards_read_at": "56cea03dc8591aa0b622f1a2b18740469c1630a7",
   "cards_at_publish": {
-    "read_at": "5c5429ad139429bd1ea57cb6d60bdd8e2d0522ee",
+    "read_at": "56cea03dc8591aa0b622f1a2b18740469c1630a7",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "7c0e306920a8a127f28319cc48d1a047e3d52530",
-  "pushed_develop_sha": "5c5429ad139429bd1ea57cb6d60bdd8e2d0522ee",
+  "develop_before": "291da46064d6eeebd16c22f69e6088069f57af16",
+  "pushed_develop_sha": "56cea03dc8591aa0b622f1a2b18740469c1630a7",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
