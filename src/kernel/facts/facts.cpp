@@ -2120,6 +2120,27 @@ bool nodeIsStatement(const graph::GraphView &view, NodeId node) {
     return !(terms.pure && terms.noExternalEffect && terms.noAccessToWrittenResource);
 }
 
+bool nodeRunsForItsEffect(const graph::GraphView &view, NodeId node, camel::ops::OperId oper) {
+    const graph::NodeKind kind = view.kindOf(static_cast<graph::NodeRef>(node));
+    if (kind == graph::NodeKind::Oper) {
+        // The operator's own effect (`Undeclared` is read as effectful, design principles 3.3)
+        // together with "a pass may not compute it ahead of time" (`mayBeRecomputed`): a pure
+        // operator a pass may not fold (a rule's value, an `analysis`) is left out, because its
+        // running is the value it writes and a value nobody reads is not a running.
+        const auto &table = camel::core::OperatorTable::instance();
+        return table.effectOf(oper) != camel::core::sem::Effect::Pure &&
+               !table.mayBeRecomputed(oper);
+    }
+    if (kind == graph::NodeKind::Call || kind == graph::NodeKind::Func) {
+        return true;
+    }
+    // Every other kind answers by what its own regions hold: a loop with an effect in its body, a
+    // branch whose arm writes, an each whose round does. A value, a port, a binding and a gate own
+    // no region and answer false. This is `nodeIsStatement` (the effect terms of
+    // `core.arrangeable`), not a second list of kinds.
+    return nodeIsStatement(view, node);
+}
+
 bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node) {
     // A node the graph's own face does not have -- a merge, a place that was removed -- is
     // not a node this fact can be asked about: the store rejects an anchor whose node the view does

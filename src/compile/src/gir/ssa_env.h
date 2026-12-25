@@ -152,7 +152,10 @@ class SsaEnv {
     /// the region's own binding of the name, which is what every read of it takes. A write inside
     /// an arm of a branch, to a declaration made outside that arm, is the arm's: the arm remembers
     /// the value the declaration had where it began and the value it ends with, and `endArm` gives
-    /// the binding back, so a sibling arm enters with the value the branch was entered with.
+    /// the binding back, so a sibling arm enters with the value the branch was entered with. The
+    /// declaration is the arm's only when the arm's scope lies in its region: a declaration another
+    /// body makes while the arm is open (a top-level function the arm's call builds) is that
+    /// body's.
     void rebind(const node_scope_ptr_t &from, const std::string &name, node_handle_t value);
 
     /// An arm of a branch begins: `writes` is its record and `scope` the block scope its body is

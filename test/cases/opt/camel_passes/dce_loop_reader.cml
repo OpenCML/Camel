@@ -1,0 +1,16 @@
+// A dead product reading what a loop that prints produced. `std::cxx::inline` inlines `ignore`
+// and leaves `(loop result) * 2` with no user. The loop runs for its effect, so the sweep must
+// leave the loop in the graph (and the program prints `tick` three times and then 5): the reader
+// goes only where the loop's chain place keeps its running.
+
+func ignore(a: int) => int {
+    return 5
+}
+
+func main() sync {
+    let s = loop i = 0 while i < 3 do sync {
+        println('tick')
+        i + 1
+    }
+    println(ignore(s->last * 2))
+}

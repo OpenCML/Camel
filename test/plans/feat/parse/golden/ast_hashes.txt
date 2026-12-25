@@ -729,7 +729,7 @@ a15d9d0fed2c0860 ok src/stdlib/ckpt.cml
 b410581e9dcbce59 ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 f26e6b05f311f803 ok src/stdlib/fs.cml
-001fc6d87b31a0d7 ok src/stdlib/graph.cml
+2b2afffae046d4ca ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 eb8f3309aa610713 ok src/stdlib/io.cml
@@ -739,7 +739,7 @@ bfee6b5e91c4421a ok src/stdlib/laws.cml
 d5c4a3fb2f42b583 ok src/stdlib/math.cml
 97cb1cd8a8a11ad5 ok src/stdlib/nn.cml
 3bfd750d28f1ee75 ok src/stdlib/onnx.cml
-fe929ddff754a9e3 ok src/stdlib/opt.cml
+70e625ea96c88ffb ok src/stdlib/opt.cml
 3c94f9126e4007f3 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -5568,6 +5568,8 @@ dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
 626c544582501447 ok test/cases/opt/camel_passes/cse_exit_node.cml
 1a634f12583f4f4c ok test/cases/opt/camel_passes/cse_function_value.cml
 4d6489169c385a4d ok test/cases/opt/camel_passes/cse_subject.cml
+d3fd2051b6c53563 ok test/cases/opt/camel_passes/dce_loop_reader.cml
+d65a39e2efcf2e5b ok test/cases/opt/camel_passes/dce_port_reader.cml
 2072daa683494b5b ok test/cases/opt/camel_passes/dce_subject.cml
 648abe95a983e184 ok test/cases/opt/camel_passes/float_signed_zero.cml
 4735cd21bb42d1f3 ok test/cases/opt/camel_passes/fold_constant_budget.cml
@@ -5875,6 +5877,7 @@ bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
 dd3efaa2bacbaf09 ok test/cases/para/core/loop_exit_gives_its_box_back.cml
 58f0a308adf6478a ok test/cases/para/core/loop_fault_gives_its_box_back.cml
 945083ca418e7d05 ok test/cases/para/core/loop_shared_state.cml
+c81b1a2d06d10112 ok test/cases/para/core/loop_state_call_handoff.cml
 5467783045874fb2 ok test/cases/para/core/map_chunks.cml
 c5819392a7740c8a ok test/cases/para/core/map_chunks_double.cml
 fca0b3a8c23fb8cc ok test/cases/para/core/map_effects_reach_every_round.cml
