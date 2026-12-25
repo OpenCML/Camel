@@ -4132,6 +4132,21 @@ void applyRefActionsImpl(
             }
             continue;
         }
+        // A merge row for a value produced in an arm returns the copy its producer prefetched for
+        // that use. A round that did not run that arm took no copy, while the slot still names
+        // the loop's state; returning that base would take the state's one reference away from
+        // the loop. Only the copies the frame actually holds come back here.
+        uint32_t giveCount = action.count;
+        if (loopOwned && action.kind == ExecPlan::RefEntryKind::GiveBack && !action.returnsBase &&
+            !action.releasesSlot) {
+            const uint32_t copies = frame->unreturnedCopiesAt(action.slot);
+            if (copies < giveCount) {
+                giveCount = copies;
+            }
+            if (giveCount == 0) {
+                continue;
+            }
+        }
         if (holdsCounts && frameSlot) {
             if (action.kind == ExecPlan::RefEntryKind::Retain) {
                 // A value the position just made is not in its slot yet: a bytecode back end
@@ -4151,12 +4166,12 @@ void applyRefActionsImpl(
                 }
                 camel::core::context::retainUnreturnedCopies(*frame, action.slot, action.count);
             } else if (!action.returnsBase) {
-                camel::core::context::consumeUnreturnedCopies(*frame, action.slot, action.count);
+                camel::core::context::consumeUnreturnedCopies(*frame, action.slot, giveCount);
             }
         }
         bool skipHandedOverBase = (handedOver || transferred) && action.returnsBase &&
                                   action.kind == ExecPlan::RefEntryKind::GiveBack;
-        for (uint32_t taken = 0; taken < action.count; ++taken) {
+        for (uint32_t taken = 0; taken < giveCount; ++taken) {
             if (skipHandedOverBase) {
                 skipHandedOverBase = false;
                 continue;
