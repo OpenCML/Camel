@@ -2378,8 +2378,10 @@ const retryWaitLines = oomOut
 if (retryWaitLines.length !== 3) {
     problems.push(`gpu OOM: ${retryWaitLines.length} retry line(s), wanted 3 (one each for the three cases with an OOM first attempt):\n${oomOut}`)
 }
-if (oomNoCard.status !== 0) {
-    problems.push(`gpu OOM: a run with only not-run cases did not exit 0 (exit ${oomNoCard.status}):\n${oomNoCardOut}`)
+// A run whose every case is not run started nothing: the runner exits 2, its neutral "nothing
+// was started" code, which is neither green (0) nor red (1).
+if (oomNoCard.status !== 2) {
+    problems.push(`gpu OOM: a run with only not-run cases did not exit 2 (exit ${oomNoCard.status}):\n${oomNoCardOut}`)
 }
 if (!/\[SUMMARY\] total: 1, pass: 0, fail: 0, not run: 1\b/.test(oomNoCardOut)) {
     problems.push(`gpu OOM: unexpected no-card summary (${summaryLine(oomNoCardOut)})`)

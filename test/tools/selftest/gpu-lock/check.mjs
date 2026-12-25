@@ -35,7 +35,10 @@ function runnerEnv(name) {
         CAMEL_TEST_GPU_CARDS: cards,
         CAMEL_SELFTEST_LOCK_EVENTS: events,
         CAMEL_SELFTEST_LOCK_NAME: name,
-        CAMEL_SELFTEST_LOCK_HOLD_MS: '900'
+        // Long enough for the second runner's own startup to finish while the first still holds
+        // the lock, even on a loaded host. The check ends when both runners finish, so the wait is
+        // the first case's hold time, not a timeout.
+        CAMEL_SELFTEST_LOCK_HOLD_MS: '6000'
     }
 }
 
