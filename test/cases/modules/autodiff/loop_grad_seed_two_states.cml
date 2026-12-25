@@ -1,0 +1,35 @@
+/**
+ * Two float states of a loop whose run holds a pair of values: the builder's record says which
+ * state each part of the round's row is, and the seed follows the record, not the types.
+ *
+ * pairOnly: the two declared states a, b (a = x * 1 * 2 * 3 = 6x, b = 1.0 + 1 + 1 = 4.0); the run
+ * is the pair of the states after each round, read at its last. The loss reads the pair's first
+ * part, 6x: the gradient is 6.0.
+ *
+ * pairWithVar: the head declares a, b and the body writes the vars a, b, whose values are the
+ * round's row (the run holds the pair of the vars' values). The loss reads the run's last first
+ * part and the var a, 6x + 6x = 12x: the gradient is 12.0. The states holding the run's pair are
+ * the ones the record ties the row to (the vars); a seed that matched the pair against the first
+ * two states by their types would put it on the declared states instead, and answer 6.0.
+ */
+import { grad } from autodiff
+
+with <x: float>
+func pairOnly() => float {
+    let rs = loop a = x, b = 1.0 for k in [1.0, 2.0, 3.0] do (a * k, b + 1.0)
+    return (rs->last).0 + 0.0 * (rs->last).1
+}
+
+with <x: float>
+func pairWithVar() => float {
+    var a = x
+    var b = 1.0
+    let rs = loop a = a, b = b for k in [1.0, 2.0, 3.0] do { a = a * k; b = b + 1.0; (a, b) }
+    return (rs->last).0 + a + 0.0 * (rs->last).1 + 0.0 * b
+}
+
+func main() sync {
+    let gP = grad(pairOnly)<1.0>()
+    let gV = grad(pairWithVar)<1.0>()
+    'loop_grad_seed_two_states pairOnly={} pairWithVar={}'->format<gP, gV>->println
+}

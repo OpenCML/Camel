@@ -1210,6 +1210,45 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "loop_grad_seed_state_and_last"
+desc = "A loop's state read both ways at once: the state the loop hands out (a `var` the body wrote, read after the loop) and the run's last round (`rs->last`). The state's own place in the loop value's tangent and the run's last place are two outputs of one value, so the state's seed is their sum; a seed that took either alone would drop the other's gradient without a diagnostic. With k = 1, 2, 3, q = x * 1 * 2 * 3 = 6x and the loss reads the state twice (6x + 6x), so the gradient is 12.0 for the single state and for the struct state's member a. Before, the type-equal branch seeded from the run's last place alone and answered 6.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/loop_grad_seed_state_and_last.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "loop_grad_seed_state_and_last stateAndLast=12.0 structStateAndLast=12.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "loop_grad_seed_two_states"
+desc = "Two float states of a loop whose run holds a pair of values: the seed follows the builder's record of which state each part of the round's row is, not the types. pairOnly: two declared states a = x * 1 * 2 * 3 = 6x and b = 1.0 + 1 + 1, the run is the pair of the states read at its last; the loss reads the first part (6x), gradient 6.0. pairWithVar: the head declares a, b and the body writes the vars a, b, whose values are the round's row; the loss reads the run's last first part and the var a (6x + 6x), gradient 12.0. A seed that matched the run's (float, float) pair against the first two states by their types would put it on the declared states instead of the vars, and answer 6.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/loop_grad_seed_two_states.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "loop_grad_seed_two_states pairOnly=6.0 pairWithVar=12.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "loop_grad_seed_zero_rounds"
+desc = "A loop that runs no round: the state's gradient is the state's own place in the loop value's tangent alone, and no last round is taken for a reader the loop does not have. The run of no rounds is an empty array, and a `last_arr` of it would fault on a gradient nobody asked for. zeroState: the state alone, no reader of the run, q stays x and the loss reads it once (1.0). zeroCount: the state and the round count (0), which reads no round, so the run's last round contributes nothing and the state's place answers 1.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/loop_grad_seed_zero_rounds.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "loop_grad_seed_zero_rounds zeroState=1.0 zeroCount=1.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
 name = "loop_grad_run_round_refused"
 desc = "A reader of a loop's run at a round other than the last: `rs[1]` of rs = [x, 2x, 6x], whose gradient is 2.0. The reverse pass seeds each state from the run's last round alone, so the reader's cotangent lands at a place the seed does not read; before, the gradient came back 0.0 with no diagnostic. The loop is refused by name where it is written, and a gradient injected at each round is not implemented yet."
 kind = "behavior"
