@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/graph/graph_view.h"
+
 #include "camel/runtime/node_operator_view.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
@@ -827,6 +828,33 @@ bool isTangentOfALoopState(const rt::GCGraph *function, gc_node_ref_t ref) {
     return false;
 }
 
+/// The value projection of a loop round's state pair port: the half of the state the round itself
+/// holds, read in the round's body or condition region. It is a value -- of the forward half, and a
+/// residual of the backward one -- not a tangent merely because the port it projects is the pair
+/// `jvp` wrote: a walk that reaches the state through this projection reads the state's value, and
+/// stopping the walk at the pair port would ask neither half for the value the round holds.
+bool isValueOfALoopState(const rt::GCGraph *function, gc_node_ref_t ref) {
+    const std::optional<MemberRead> read = memberReadOf(*function, ref);
+    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->place != 0) {
+        return false;
+    }
+    const rt::GCNode *port = function->node(read->value);
+    if (port == nullptr || port->kind != rt::GCNodeKind::Port) {
+        return false;
+    }
+    const uint32_t region = function->nodeRegion(read->value);
+    if (region == 0) {
+        return false;
+    }
+    const camel::graph::RegionRecord one = function->view().region(region);
+    if (one.kind != camel::graph::RegionKind::LoopBody &&
+        one.kind != camel::graph::RegionKind::LoopCond) {
+        return false;
+    }
+    return port->dataType() != nullptr &&
+           liftedMemberOf(const_cast<Type *>(port->dataType())).value;
+}
+
 } // namespace
 
 bool planBranch(
@@ -1116,6 +1144,11 @@ bool planBranch(
                     }
                 }
             }
+        } else if (isValueOfALoopState(function, ref)) {
+            // The state a round holds: the value projection of the round's pair port is the value
+            // the round reads, so the forward half carries it and the backward half takes it as a
+            // residual. Only the pair port read whole (above) is no value of either half.
+            side = false;
         } else if (pairTangentReadOf(*function, program, ref) != rt::kInvalidNodeRef) {
             side = true;
         } else if (isTangentOfALoopState(function, ref)) {

@@ -295,11 +295,12 @@ bool readLoopStates(
         return false;
     }
     // The forward half rebuilds the gate the body waited behind, so the statement the round runs
-    // stays in it (see `LoopCut::bodyGate`). A terminal record's loop keeps the gate its collection
-    // write rides on; that gate orders the collection of the original loop, which the cut replaces
-    // with its tape, and its round order would put the round port inside the forward body. The
-    // cut builds the body result it needs itself, so the gate is not part of what it copies.
-    if (sourceBodyResult != bodyResult && !cut.terminalRecord) {
+    // stays in it (see `LoopCut::bodyGate`). A terminal record's gate also waits on the collection
+    // the original loop writes, which the cut replaces with its tape: that wait names a node of
+    // the function's own body, and the rebuild drops a wait whose node is not in the round's body
+    // (`buildForward`) while the wait on the round's own statement is carried into the forward
+    // body.
+    if (sourceBodyResult != bodyResult) {
         cut.bodyGate = sourceBodyResult;
     }
     std::vector<gc_node_ref_t> members;
@@ -892,14 +893,14 @@ bool readLoopCut(
         const rt::GCNode *node = function->node(ref);
         bool ok                = true;
         if (node->kind == rt::GCNodeKind::Port) {
-            // A parameter's value is not the backward half's to read: the cut hands it on as a
-            // residual, so a value that reads one stays a residual too.
+            // A parameter is the one kind of port the backward half reads: its tangent is that
+            // half's own port, and its value crosses the cut as a residual (the walk below puts
+            // every value parameter the backward half reads in the list). A port of a region -- a
+            // round's, an element's, a condition's -- is recorded in the graph's own body but is
+            // not a parameter: the backward half's loop declares its own ports and none of the
+            // source's, so a value reading one cannot be built there and stays a residual.
             const auto at = std::find(graphPorts.begin(), graphPorts.end(), ref);
-            ok =
-                function->nodeRegion(ref) == 0 &&
-                (at == graphPorts.end() ||
-                 parameterOfPort(function->funcType(), static_cast<size_t>(at - graphPorts.begin()))
-                     .second);
+            ok            = at != graphPorts.end();
         } else if (node->kind != rt::GCNodeKind::Data) {
             for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
                 if (!backwardCanRebuild(input)) {
@@ -973,6 +974,19 @@ bool readLoopCut(
     {
         std::unordered_set<gc_node_ref_t> visited;
         std::vector<gc_node_ref_t> stack(tangentRoots.begin(), tangentRoots.end());
+        // A branch's arms are regions of their own: the closure above names what they read
+        // outside themselves, and the walk that would reach a value an arm computes from a port
+        // never enters the arm. The backward half copies the tape and rebuilds what was dropped,
+        // so everything those values read is seeded here as well.
+        for (gc_node_ref_t ref : cut.tape) {
+            stack.push_back(ref);
+        }
+        for (gc_node_ref_t ref : hoisted) {
+            stack.push_back(ref);
+        }
+        for (gc_node_ref_t ref : tangentOutside) {
+            stack.push_back(ref);
+        }
         // The tangents the loop starts from are computed in the backward half too, before its loop.
         for (size_t j : cut.paired) {
             stack.push_back(cut.states[j].initialTangent);
@@ -1209,6 +1223,33 @@ gc_node_ref_t sourceRoundOf(const rt::GCGraph *function, const LoopCut &cut) {
         return rt::kInvalidNodeRef;
     }
     return with[at];
+}
+
+/// The projections the lift wrote of a state's pair port, in every region that reads the state: a
+/// branch arm inside the round reads the state through projections of its own, in the arm's region
+/// rather than in the body's, and they are the same read of the same state. A half that holds the
+/// value or the tangent of a state seeds every such projection with it -- the projection the half
+/// has no value for is left to the seeds the arm itself makes (its variant's fields).
+void seedPairProjections(
+    Half &half, const rt::GCGraph *function, gc_node_ref_t port, gc_node_ref_t value,
+    gc_node_ref_t tangent) {
+    if (port == rt::kInvalidNodeRef) {
+        return;
+    }
+    for (gc_node_ref_t ref = 0; ref < function->nodeCount(); ++ref) {
+        if (half.copyOf[ref] != rt::kInvalidNodeRef) {
+            continue;
+        }
+        const std::optional<MemberRead> read = memberReadOf(*function, ref);
+        if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->value != port) {
+            continue;
+        }
+        if (read->place == 0 && value != rt::kInvalidNodeRef) {
+            half.seed(ref, value);
+        } else if (read->place == 1 && tangent != rt::kInvalidNodeRef) {
+            half.seed(ref, tangent);
+        }
+    }
 }
 
 /// The tape of one loop's cut, or nothing after saying why not.
@@ -1817,6 +1858,17 @@ bool LoopSubCut::buildForward(
         forward.seed(state.bodyValue, port);
         regionPorts.push_back(port);
     }
+    for (const LoopState &state : cut.states) {
+        if (!state.paired) {
+            continue;
+        }
+        seedPairProjections(
+            forward,
+            function,
+            state.bodyPort,
+            forward.copyOf[state.bodyValue],
+            rt::kInvalidNodeRef);
+    }
     // The loops that run in this round: each forward loop is built here, in the round's region, so
     // it runs once per outer round; its tape is held for this loop's tape to carry as one field,
     // and its value projections are the values the rest of the round reads.
@@ -2168,6 +2220,15 @@ bool LoopSubCut::buildBackward(
         backward.seed(state.bodyTangent, port);
         regionPorts.push_back(port);
         tangentPorts.push_back(port);
+    }
+    for (size_t j : cut.paired) {
+        const LoopState &state = cut.states[j];
+        seedPairProjections(
+            backward,
+            function,
+            state.bodyPort,
+            backward.copyOf[state.bodyValue],
+            backward.copyOf[state.bodyTangent]);
     }
     // The loops that run in this round: each tangent loop is built here from the tape field this
     // round read and the tangent states the round starts from. Its tangent projections are the
