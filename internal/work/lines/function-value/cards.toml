@@ -11,13 +11,6 @@ done = "A 基座 + onnx 1 点 + rewrite 11 点落尖；`src/kernel/core` 无手�
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-566"
-do = "函数值 S5e 前半：`ruleOf` 用值闭包建规则函数（Program 重载删）；jvp_operator 从值闭包找 lineage 源图与表（`split_recursion.cpp` 旧路改闭包）；`build*Graph`/`inspectRegions` 已随 vmap-reentry 落。"
-done = "`ruleOf` 只剩值闭包一条路；`split_recursion.cpp` 无 `program.graph(lineage)`；`-Changed` 对 356 表 NEW=0；guards/AST/traces；规则 29/30；余（Compiler/RuleSource 的 Program 口、tiles 分析层/facts/资源按图键）归 C-1216-746。"
-after = ["C-1216-563"]
-page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
 id = "C-1216-568"
 do = "函数值 S5 收尾：`func.h` 里没有 Program 指针与图编号；`Function::program()` 消费点 0；`Function::equals` 在 runtime 层"
 done = "全树函数值 `->program()` 0 命中；`func.h` 无 Program 指针/图编号；changed 对 343 表 new=0"
