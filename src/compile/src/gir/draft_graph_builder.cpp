@@ -471,13 +471,6 @@ void DraftGraphBuilder::eraseSubGraph(const graph_ptr_t &graph) {
     std::erase(subGraphs_, graph);
 }
 
-void DraftGraphBuilder::addStaticGraphRef(const graph_ptr_t &graph) {
-    if (graph && std::find(staticGraphRefs_.begin(), staticGraphRefs_.end(), graph) ==
-                     staticGraphRefs_.end()) {
-        staticGraphRefs_.push_back(graph);
-    }
-}
-
 void DraftGraphBuilder::addRuleGraphRef(const graph_ptr_t &graph) {
     if (graph &&
         std::find(ruleGraphRefs_.begin(), ruleGraphRefs_.end(), graph) == ruleGraphRefs_.end()) {

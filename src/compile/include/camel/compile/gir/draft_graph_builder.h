@@ -323,14 +323,12 @@ class DraftGraphBuilder {
     void addDependencyGraph(const graph_ptr_t &graph);
     void addSubGraph(const graph_ptr_t &graph);
     void eraseSubGraph(const graph_ptr_t &graph);
-    void addStaticGraphRef(const graph_ptr_t &graph);
     /// A graph a declaration tag of this graph's declaration names (a derivative rule). It is
     /// kept in the reference table so that it is encoded with the program and can be read back
     /// from the frozen graph.
     void addRuleGraphRef(const graph_ptr_t &graph);
     const std::vector<graph_ptr_t> &dependencyGraphs() const { return dependencyGraphs_; }
     const std::vector<graph_ptr_t> &subGraphs() const { return subGraphs_; }
-    const std::vector<graph_ptr_t> &staticGraphRefs() const { return staticGraphRefs_; }
     const std::vector<graph_ptr_t> &ruleGraphs() const { return ruleGraphRefs_; }
 
     const std::string &nodePortName(runtime::DraftNodeRef node) const;
@@ -438,7 +436,6 @@ class DraftGraphBuilder {
     std::unordered_map<runtime::gc_node_ref_t, oper_idx_ptr_t> operTargets_;
     std::vector<graph_ptr_t> dependencyGraphs_;
     std::vector<graph_ptr_t> subGraphs_;
-    std::vector<graph_ptr_t> staticGraphRefs_;
     std::vector<graph_ptr_t> ruleGraphRefs_;
     std::unordered_map<const ::OperatorIndex *, std::shared_ptr<::OperatorIndex>>
         operIndexRegistry_;
