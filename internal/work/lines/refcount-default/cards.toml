@@ -90,3 +90,38 @@ done = "并入 C-727（D-1225-112）：同修；TSan 60 跑退出类 0、与 C-7
 id = "C-1216-727"
 do = "TSan 计数竞态（最终枝 9 条：retain 8+giveBack 1）并 C-726 退出 UAF：交给别的线程前没标共享。诊断打印定哪个交出处漏标；修在该处（先标共享再交、标到内层数组），不在每个读写点补原子；修后 TSan 60 跑计数类与退出类皆 0，两卡同关。"
 done = "计数类与退出类 TSan 60 跑皆 0；交出点先标共享再交；guards/AST/traces；规则 29/30；与 C-726 同关。"
+
+[[card]]
+id = "C-1216-758"
+do = "计数模式 R1 余族（FreeList 堆损坏，余 16 条；F01 11 条 70b 已修）：F02 insertAndCoalesce→free 11（modules.array_whole::array_whole.nvm）、F11 free ABRT 3、F26 corrupted 1、F30 no size kind 0 1；尖上 --gc kind=count 复现并修。"
+done = "R1 余族代表与全 27 条不再崩；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-760"
+do = "计数模式 R3（13 条）：loop/stream 轮状态与 each_by 表——F05 table::retainSlot 6（each_by.arrived.fvm）、F13 3、F17 2、F22 2；尖上 --gc kind=count 复现并修。"
+done = "R3 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-761"
+do = "计数模式 R5（11 条）：Tuple/Struct 字段——F08 Tuple::failField 4（compile.tagged::pipeline.nvm）、F33/F34 Struct::slotAt 2、F36/F37 fvm accsOf 2、F40/F24/F42 等；尖上 --gc kind=count 复现并修。"
+done = "R5 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-762"
+do = "计数模式 R6/R7（6 条）：R6 finalizeValuesAtExit 4（linear.loops::loops.grad_array_loop_fvm）、R7 transforms JVP 2；尖上 --gc kind=count 复现并修。"
+done = "R6/R7 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-759"
+do = "计数模式 R4（20 条）：Function/Program/GCGraph 与编译期值——F07 Function::graph→applyPasses 4、F14 GIR constasKey 3、F15 applyPasses 3、F16 __len_str__ 3、F20 __format__ 2 等；C-566 落 70 后仍崩；尖上 --gc kind=count 复现并修。"
+done = "R4 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-763"
+do = "计数模式非崩族 39 条（按失败原文）：N2 value with no dimension 10、N3 空数组访问 7、N1 ending-rounds tuple 首字段巨大地址 6、N4 materializeStaticValue 3、N6 tiles foreign resource disposed 3、N7 order_edges_regions 3、N5/N8/N9 4。"
+done = "非崩族代表在尖上 --gc kind=count 转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-757"
+do = "计数模式 R2（44 条）：Array/stream 形状与下标——F03 createSlotsRank 9（stream.take_extra.nvm）、F04 Array::get 空数组 9（comprehension.shadowed.nvm）、F06 readElement→loopRoundValue 5、F10 append 4、F12 sync_fork 3。"
+done = "R2 各代表与 44 条在尖上 --gc kind=count 转绿；-Changed -ChangedBase 5062b13209 NEW=0；guards/AST/traces；规则 29/30；树净。"
