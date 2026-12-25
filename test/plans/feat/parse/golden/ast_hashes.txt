@@ -1391,7 +1391,9 @@ a8ce8c3826947c77 ok test/cases/compile/generics/type_func.cml
 dc1fc26d6ef8ce9b ok test/cases/compile/generics/type_param_collision.cml
 d1ba61a6b62431a4 ok test/cases/compile/generics/type_variable_unused.cml
 0689a3fcdd0ae7a2 ok test/cases/compile/generics/typevar_in_enum_payload.cml
+2e83daf88493467c ok test/cases/compile/generics/typevar_in_enum_payload_call.cml
 56d76742b15e8c2c ok test/cases/compile/generics/typevar_in_named_struct_field.cml
+a8b286f43a2f2308 ok test/cases/compile/generics/typevar_in_named_struct_field_call.cml
 c76bb59b5e1645e9 ok test/cases/compile/generics/unused_body.cml
 8b0199d36f0d79e9 ok test/cases/compile/gir/pow_rows.cml
 f3c66e1f7063f375 ok test/cases/compile/gir/sync_ctrl_dedup.cml
