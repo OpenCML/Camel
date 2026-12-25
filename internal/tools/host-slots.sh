@@ -218,15 +218,17 @@ retained_last_used() {
     fi
 }
 
-# What a kept install and its buildtree cost is measured once, when they are written, and written
-# beside them; every later count adds those two small files instead of walking gigabytes. An archive
-# that predates the records is measured once on first sight and recorded then, so the walk is paid
-# once per item, not once per write.
-install_size_sidecar() { printf '%s.size\n' "$1"; }
+# What a kept install and its buildtree cost is measured once, when they are written, and the record
+# lives inside the directory it describes. A tool that replaces that directory as a whole (an older
+# retain, or any copy made outside this file) replaces the record with it, so a copy without a record
+# is measured once on first sight and recorded then. A record beside the directory could outlive the
+# directory it described and be counted as the size of the new copy. The walk is paid once per item,
+# not once per write, and a missing record is measured for that item alone.
+install_size_record() { printf '%s/.camel-size\n' "$1"; }
 
 install_size_kib() {
-    local dir="$1" sc size
-    sc=$(install_size_sidecar "$dir")
+    local dir="$1" sc size mtime
+    sc=$(install_size_record "$dir")
     if [ -f "$sc" ]; then
         read -r size _ < "$sc" 2>/dev/null || true
         case "$size" in
@@ -234,9 +236,13 @@ install_size_kib() {
             *) printf '%s\n' "$size"; return 0;;
         esac
     fi
+    # The directory's time is its build time and the fallback read order for an install without a
+    # marker; writing the record must not make an old install look new.
+    mtime=$(stat -c %Y -- "$dir" 2>/dev/null)
     size=$(du -sk -- "$dir" 2>/dev/null | awk '{print $1}')
     case "$size" in ''|*[!0-9]*) size=0;; esac
     printf '%s\n' "$size" > "$sc" 2>/dev/null || true
+    [ -n "$mtime" ] && touch -d "@$mtime" -- "$dir" 2>/dev/null || true
     printf '%s\n' "$size"
 }
 
@@ -253,8 +259,9 @@ kept_tree_size_kib() {
     printf '%s\n' "$total"
 }
 
-# Let go of one kept install and what was kept beside it. The time marker and size records are
-# retained metadata, not copies of the reading, and go with the install.
+# Let go of one kept install and what was kept beside it. The time marker and any legacy size files
+# beside it are retained metadata, not copies of the reading, and go with the install; the size record
+# inside it goes with the directory.
 drop_kept_install() {
     local dir="$1" marker
     marker=$(retained_read_marker "$dir")
@@ -282,7 +289,7 @@ retain() {
             exec 5>>"$f" || exit 1
             flock -n -x 5 || exit 3
             rm -rf "$new"
-            cp -a -- "$src" "$new" && touch "$new" && rm -rf "$dest" "$dest.buildtree" "$dest.size" "$dest.buildtree.size" && mv -- "$new" "$dest"
+            cp -a -- "$src" "$new" && rm -f -- "$(install_size_record "$new")" && touch "$new" && rm -rf "$dest" "$dest.buildtree" "$dest.size" "$dest.buildtree.size" && mv -- "$new" "$dest"
         ) || rc=$?
         if [ "$rc" = 0 ] || { [ "$rc" = 3 ] && [ "$key" = "$PROMOTION_KEY" ]; }; then
             if [ "$rc" = 0 ]; then
@@ -515,7 +522,10 @@ sidecar_size_kib() {
 # usage [work-root]: the four space holders a lane can act on, in MiB, read from the size records. The
 # readings and tmp categories are the work root's; the retained category is the slot directory's
 # sibling; the slot labels are the tags a live build does not use (the active latest/debug/sanitize tags
-# are not counted here). The output is one line of key=MiB pairs, which the oversight band reads.
+# are not counted here). The retained records live inside each install and buildtree; a missing one
+# (an item written by a tool that replaced the directory without a record) is measured once and
+# written, not the whole category. The output is one line of key=MiB pairs, which the oversight band
+# reads.
 usage() {
     local workroot="${1:-$HOME/camel-work}" root out p name size retained_kib=0 readings_kib=0 labels_kib=0 tmp_kib=0 free_mb
     workroot=${workroot%/}
@@ -830,6 +840,60 @@ st_retain_replaces() {
     [ "$(cat "$p/build-info.json")" = two ]
 }
 
+# A tool that replaces an install directory as a whole leaves no record inside the new copy; an old
+# record beside the directory is from the copy that went. usage and the cap must measure the new copy
+# once and record that, not read the stale outer file.
+st_old_replace_latest() {   # st_old_replace_latest <key> <tag>
+    local p new
+    p=$(st_retained_path "$1" "$2") || return 1
+    new="$p.replaced.$$"
+    rm -rf -- "$new"
+    mkdir -p "$new" || return 1
+    echo replaced > "$new/build-info.json"
+    head -c 4194304 /dev/zero > "$new/blob" 2>/dev/null ||
+        dd if=/dev/zero of="$new/blob" bs=1024 count=4096 2>/dev/null || return 1
+    printf '2048\n' > "$p.size"
+    rm -rf -- "$p"
+    mv -- "$new" "$p"
+}
+
+st_stale_record_usage() {
+    local old base src p out value before after ok=0
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/stale-usage.XXXXXX") || return 1
+    mkdir -p "$base/slots"
+    st_dir="$base/slots"
+    src="$base/src"; mkdir -p "$src"; echo x > "$src/build-info.json"
+    st_retain keyU latest "$src" || { st_dir="$old"; return 1; }
+    p=$(st_retained_path keyU latest)
+    st_old_replace_latest keyU latest || { st_dir="$old"; return 1; }
+    before=$(stat -c %Y -- "$p" 2>/dev/null)
+    out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" usage "$base/work" 2>/dev/null)
+    after=$(stat -c %Y -- "$p" 2>/dev/null)
+    value=$(printf '%s\n' "$out" | sed -n 's/.*retained_MB=\([0-9][0-9]*\).*/\1/p')
+    if [ "${value:-0}" -ge 4 ] && [ -f "$p/.camel-size" ] && [ "$before" = "$after" ]; then
+        [ "$(cat "$p/.camel-size" 2>/dev/null)" -ge 4096 ] && ok=1
+    fi
+    st_dir="$old"
+    [ "$ok" = 1 ]
+}
+
+st_stale_record_enforce() {
+    local old base src p ok=0
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/stale-enforce.XXXXXX") || return 1
+    mkdir -p "$base/slots"
+    st_dir="$base/slots"
+    src="$base/src"; mkdir -p "$src"; echo x > "$src/build-info.json"
+    st_retain keyE latest "$src" || { st_dir="$old"; return 1; }
+    p=$(st_retained_path keyE latest)
+    st_old_replace_latest keyE latest || { st_dir="$old"; return 1; }
+    CAMEL_RETAINED_CAP_BYTES=$((3 * 1024 * 1024)) CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-enforce >/dev/null 2>&1
+    [ ! -e "$p" ] && ok=1
+    st_dir="$old"
+    [ "$ok" = 1 ]
+}
+
 # A reading that holds the retained install neither loses it nor keeps the next build waiting: the new
 # copy goes to the key's next place, and to the first one again once the reading has ended.
 st_retain_beside_reader() {
@@ -1030,6 +1094,8 @@ self_test() {
     st_check "a reader that dies gives the install back" st_dead_reader_releases
     st_check "a build's exclusive lock turned shared lets readers in and keeps writers out" st_downgrade_keeps_the_install
     st_check "a retained install of a key is replaced by the next one of that key" st_with_slots st_retain_replaces
+    st_check "usage measures an install replaced without its record, not a stale file beside it" st_stale_record_usage
+    st_check "the cap measures an install replaced without its record, not a stale file beside it" st_stale_record_enforce
     st_check "keeping an install neither waits for a reading of the earlier one nor takes it away" st_with_slots st_retain_beside_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
     st_check "promotion installs are kept by revision, the newest two, and the age cleanup leaves them" st_with_slots st_promotion_keeps_two
