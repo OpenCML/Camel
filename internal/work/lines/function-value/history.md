@@ -204,3 +204,6 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ## 2026-12-25T15:56+08:00 C-746 排给常驻车道 lane-nvm-residual（C-685 交回后立刻接）
 - function-value 线在 C-685 收尾期间 0 条（dev 14/14 满）；lane-nvm-residual C-685 交回后不等另派，自当时尖切 `lane/C-1216-746-tiles-facts-graph-keys` 做 C-746（S6 前段：tiles 分析层/facts/资源按图键，去 Compiler 的 Program 口与 RuleSource 的 const Program*，事实按（种类、图、版本）键）。
 - 新红表改为 357 表（97 行，`internal/reports/2026-12-25-promotion-357-reds.tsv`）。
+
+## 2026-12-25T16:30+08:00 C-746 起（lane-nvm-residual，树 has-aux-third）
+- **C-746 起**（`lane/C-1216-746-tiles-facts-graph-keys`@`d353ed18eb`）：卡面次序让位于依赖，裁为 ① facts core（`GraphAccess`/`ResourceOwner` 图键替换 `bindAnchor` 的 Program）→② `core_facts.h` 6 入口、`resources.h` 19 入口、`resources.cpp` 35 处调用点→③ `RuleSource::program`（`rules.cpp` 6 处）/`Pattern::bindProgram`（`writings_match.cpp:840`）去 program→④ `Compiler::runtimeBase_`/facts 两问/`calleeOf` 与 tiles 分析层；生成层 `Program&` 不扩；旧 Program 入口交回前删净（规则 30）。

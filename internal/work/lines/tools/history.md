@@ -221,3 +221,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 66a 被平台自检挡：`camel-remote-cleanup.test.ps1` 3 行中文 fixture 存成 UTF-8 无 BOM → win32 merge-batch 用 Windows PowerShell 5.1 按 ANSI 读 → 251 行 ParserError；裁：保持纯 ASCII、运行时按码点拼串（不加 BOM），PS 5.1+pwsh7 两壳各 124/0（`e768a8dba9`）。
 - 66b 被宿主 bash `host-slots.sh self-test` 挡（18 检查 7 红）：根因 `camel-remote.ps1` 宿主运行脚本全局 export `CAMEL_CHECKOUT_ROOT=$HOME/camel-work` + 每次 retain 后重跑 retained_enforce → 自检合成 key 被当"checkout 消失"删；修 `self_test` 造临时目录前清调用者环境变量、两处内联放回，不放宽检查（`980b528379`）；host 18/0、check-doc-links 0、.ps1 两壳 124/0。
 - 66c 落 `9f1e9a05f7`（p1=`06b4c055fe`、p2=`980b528379`；6 文件 +931/−60 全 `internal/tools/`；no compile；host 最小运行 exit 0；moved-entries 9053→9053；builds 0、190.4 s）；C-743 关；落点后立刻 install 新宿主工具 + 第一趟 usage/enforce（不手工删）。
+
+## 2026-12-25T16:30+08:00 C-735 ③④ 已提交待最终 selftest 读数（无交回）
+- **C-735**（lane-exec-unify，`lane/C-1216-735-gpu-card-rules`）：③④ 实现与文档已提交、树净；runner 自测在 tangshan88 已覆盖锁与 OOM fixture；首跑仅两条自测期望错（锁等启动竞态、not-run-only 退 2 非 0），已修；第二趟被既有 400 s `runner.plan` 界切在负载 43→68（selftest wall 399.8 s、calibration 310.8 s，无产品失败）；现负载 83，等较静窗口取最终干净自测读数；C-743 侧已完；未交回。

@@ -50,8 +50,8 @@ done = "该例绿（或按规格归因）；-Changed 对 355 表 NEW=0、guards/
 
 [[card]]
 id = "C-1216-739"
-do = "prelude 带 warning 被跳过（src/compile/src/gir/builder_cache.cpp:1435-1441）；不消警告：带警告单位照样写回、警告随单位存、命中时原样报出，任何带警告单位都走这条；安装时预生成；判据：五程序冷热命中、开关缓存 stdout/诊断逐字同、热编 CPU ms 前→后、失效表补行；交回写一行那条警告是什么。"
-done = "prelude 可写可命中（安装预生成）；带警告命中原样报出；热命中只剩装载；五程序热命中 CPU ms 前→后（--time-phases 5 次中位）；失效表补行；规则 29/30。"
+do = "prelude 带 warning 被跳过（src/compile/src/gir/builder_cache.cpp:1435-1441）；不消警告：带警告单位照样写回、警告随单位存、命中时原样报出，任何带警告单位都走这条；安装时预生成；判据：五程序冷热命中、开关缓存 stdout/诊断逐字同、热编 CPU ms 前→后、失效表补行；交回写一行那条警告是什么。prelude 另有 resource-generic 门，见 C-1216-748。"
+done = "带警告单位（prelude 的 resource-generic 命中另见 C-1216-748）可写可命中、安装预生成；带警告命中原样报出；热命中只剩装载；五程序热命中 CPU ms 前→后（--time-phases 5 次中位）；失效表补行；规则 29/30。"
 
 [[card]]
 id = "C-1216-740"
@@ -60,8 +60,8 @@ done = "规则单位冷热都命中（probe_batch 除外，分母 52）；命中
 
 [[card]]
 id = "C-1216-741"
-do = "12 单位写不进：10 个 owned 图与声明函数图不一（analysis/fs/hot/math/perf/random/statistics/str/test_support/time），2 个导入接口未知（optim/re）；修在产出事实处（检查器与建图器冻结签名那刻），不在写缓存处补推。"
-done = "12 单位冷热都命中；开关缓存输出逐字同；热命中编译 CPU ms 前→后；失效表补行；规则 29/30。"
+do = "13 单位写不进：11 个 owned 图与声明函数图不一（analysis/fs/hot/math/perf/random/statistics/str/test_support/time，+ prelude：54 owned=8 声明图+46 个 asked-by-prelude 泛型实例；旁路证据见 C-748），2 个导入接口未知（optim/re）；修在产出事实处（检查器与建图器冻结签名那刻），不在写缓存处补推。"
+done = "13 单位冷热都命中；prelude 含 C-748 的删门；开关缓存输出逐字同；热命中编译 CPU ms 前→后；失效表补行；规则 29/30。"
 
 [[card]]
 id = "C-1216-742"
@@ -72,3 +72,8 @@ done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后�
 id = "C-1216-744"
 do = "C-675 枝引入的 JIT-only 慢红：`transforms::vjp_loop_state_unread_answers_zero.jit`（基 acadb 绿、枝红；nvm/fvm/prl 过；`the loop delivered no value ... IndexOutOfRange`）；闭包程序缓存后 pullback 闭包图第二回调的 JIT 入口/环境表与首调不同。"
 done = "该例四后端全绿（含 jit）；`-Tier all -Backends jit -Entry` 该例 PASS；`-Changed` 对 356 表 NEW=0；缓存与 JIT 入口/环境表同一来源（规则 30 写清）；规则 29 无期望改动。"
+
+[[card]]
+id = "C-1216-748"
+do = "prelude（resource-generic）写不进/命不中：删 program.cpp:2301 的 !unitHasResourceTemplate(unit) 门（不是绕：检查图只产诊断、已过检单位源码/导入指纹/格式在键里，命中不必重做），declaredReady 挪到冻结签名处；核对 ①检查失败单位不写回（unit.failed 在写回前置位）②结论只依赖本单位源码与导入接口，其余进键。"
+done = "门删净且 declaredReady 在冻结签名处置位（prelude 读路径跑起来：cache.miss→写回检查）；核对 ①②；27 个不中单位因该门落空几个；prelude 冷写+热命中、改声明违约热跑同诊断待 C-741（图不连续，单列）；规则 29/30。"
