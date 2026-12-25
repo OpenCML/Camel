@@ -343,16 +343,18 @@ functionTypeOfValue(const camel::graph::Graph &graph, gc_node_ref_t value) {
     return static_cast<const core::type::FunctionType *>(type);
 }
 
-void addConservativeFunctionArgument(NodeResources &r) {
+void addConservativeFunctionArgument(NodeResources &r, bool open = false) {
     for (const ResourceClass cls :
          {ResourceClass::Object,
           ResourceClass::Foreign,
           ResourceClass::Ambient,
           ResourceClass::Handle}) {
-        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true, .open = open});
     }
-    r.external = true;
-    r.declared = false;
+    r.external    = true;
+    r.declared    = false;
+    r.unknownAll  = true;
+    r.unknownOpen = r.unknownOpen || open;
 }
 
 /// The resources a function value brings when it is handed to a call. Its ambient accesses and
@@ -364,13 +366,18 @@ void addConservativeFunctionArgument(NodeResources &r) {
 void addFunctionArgumentAccesses(
     NodeResources &r, const camel::graph::Graph &graph, gc_node_ref_t operand) {
     if (operand == kInvalidNodeRef) {
-        addConservativeFunctionArgument(r);
+        // A function-typed parameter with no operand names a function value being read, not a call
+        // handing it an argument: there is no value here to count, and the open callback's
+        // placeholder classes were dropped by `addFunctionCallArguments`.
         return;
     }
     struct Sink final : FunctionArgumentSink {
         explicit Sink(NodeResources &read) : r(read) {}
         NodeResources &r;
-        void openArgument() override { addConservativeFunctionArgument(r); }
+        void openArgument() override {
+            addConservativeFunctionArgument(r, /*open=*/true);
+            r.unknown.push_back("a function value argument whose resources are open");
+        }
         void ambientUse(const sem::ResourceSignature::AmbientUse &use) override {
             r.accesses.push_back(
                 NodeAccess{
@@ -387,7 +394,7 @@ void addFunctionArgumentAccesses(
             r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
         }
         void external(bool value) override { r.external = r.external || value; }
-        void spelling(bool) override {}
+        void spelling(bool value) override { r.spelling = r.spelling || value; }
     };
     Sink sink{r};
     readFunctionArgument(graph.view(), operand, sink);
@@ -411,8 +418,13 @@ void addFunctionArgumentAccessesForCall(
             std::erase_if(r.accesses, [](const NodeAccess &access) {
                 return access.anyValue && access.resource.name.empty();
             });
-            r.external = false;
-            open       = true;
+            r.external     = false;
+            r.openExternal = false;
+            r.unknownAll   = false;
+            r.unknownOpen  = false;
+            r.unknown.clear();
+            r.usedOpenCallback = true;
+            open               = true;
         }
         void argument(gc_node_ref_t operand) override {
             if (open) {
@@ -553,6 +565,13 @@ void addAny(GraphFootprint &fp, ResourceClass cls) {
     }
 }
 
+void addOpenAny(GraphFootprint &fp, ResourceClass cls) {
+    addAny(fp, cls);
+    if (std::find(fp.openAnyOf.begin(), fp.openAnyOf.end(), cls) == fp.openAnyOf.end()) {
+        fp.openAnyOf.push_back(cls);
+    }
+}
+
 /// Everything in `from` added to `into`; true when `into` grew.
 bool merge(GraphFootprint &into, const GraphFootprint &from) {
     const GraphFootprint before = into;
@@ -560,9 +579,23 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
         addAccess(into, access);
     }
     for (ResourceClass cls : from.anyOf) {
-        addAny(into, cls);
+        if (std::find(from.openAnyOf.begin(), from.openAnyOf.end(), cls) != from.openAnyOf.end()) {
+            addOpenAny(into, cls);
+        } else {
+            addAny(into, cls);
+        }
     }
+    into.openAnyOf.insert(into.openAnyOf.end(), from.openAnyOf.begin(), from.openAnyOf.end());
+    std::sort(into.openAnyOf.begin(), into.openAnyOf.end());
+    into.openAnyOf.erase(
+        std::unique(into.openAnyOf.begin(), into.openAnyOf.end()),
+        into.openAnyOf.end());
     into.external |= from.external;
+    into.spelling |= from.spelling;
+    into.usedOpenCallback |= from.usedOpenCallback;
+    into.unknownAll |= from.unknownAll;
+    into.unknownOpen |= from.unknownOpen;
+    into.openExternal |= from.openExternal;
     into.result = from.result;
     if (!into.allocates && from.allocates) {
         into.allocates = from.allocates;
@@ -728,13 +761,22 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
     for (const camel::graph::NodeRef ref : graph->view().nodes()) {
         const NodeResources r = resolver.node(*graph, ref);
         fp.external |= r.external;
+        fp.spelling |= r.spelling;
+        fp.usedOpenCallback |= r.usedOpenCallback;
+        fp.unknownAll |= r.unknownAll;
+        fp.unknownOpen |= r.unknownOpen;
+        fp.openExternal |= r.openExternal || (r.external && r.unknownOpen);
         fp.declared &= r.declared;
         if (!fp.allocates && r.allocates) {
             fp.allocates = r.allocates;
         }
         for (const NodeAccess &access : r.accesses) {
             if (access.anyValue) {
-                addAny(fp, access.resource.cls);
+                if (access.open || (r.unknownAll && r.unknownOpen)) {
+                    addOpenAny(fp, access.resource.cls);
+                } else {
+                    addAny(fp, access.resource.cls);
+                }
                 continue;
             }
             if (access.resource.cls == ResourceClass::Ambient) {
@@ -814,8 +856,13 @@ template <typename Bind>
 NodeResources
 Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind) const {
     NodeResources r;
-    r.external = fp.external;
-    r.declared = fp.declared;
+    r.external         = fp.external;
+    r.declared         = fp.declared;
+    r.spelling         = fp.spelling;
+    r.usedOpenCallback = fp.usedOpenCallback;
+    r.unknownAll       = fp.unknownAll;
+    r.unknownOpen      = fp.unknownOpen;
+    r.openExternal     = fp.openExternal;
     // Where the callee's return comes from, in the caller's numbering: its norm ports are the
     // node's ordinary inputs.
     r.result = fp.result;
@@ -836,7 +883,12 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
         r.accesses.push_back(a);
     }
     for (ResourceClass cls : fp.anyOf) {
-        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+        const bool open =
+            std::find(fp.openAnyOf.begin(), fp.openAnyOf.end(), cls) != fp.openAnyOf.end();
+        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true, .open = open});
+    }
+    if (fp.unknownAll) {
+        r.unknown.push_back("a call that reaches resources it cannot name");
     }
     return r;
 }
@@ -900,6 +952,11 @@ NodeResources Resolver::node(const camel::graph::Graph &graph, gc_node_ref_t ref
     // declaration keeps it so the operator still names its channel, but every commit reading of
     // resources -- order completeness, effect containment, conflict and new-access checks -- must
     // see the node as touching nothing.
+    for (const NodeAccess &access : r.accesses) {
+        if (access.modifiers.observed) {
+            r.observedReads.push_back(access);
+        }
+    }
     std::erase_if(r.accesses, [](const NodeAccess &access) { return access.modifiers.observed; });
     // An effect outside the program that names no resource at all -- an operator whose declaration
     // gives it an external effect and no access, or the conservative reading of an undeclared one
@@ -915,6 +972,7 @@ NodeResources Resolver::node(const camel::graph::Graph &graph, gc_node_ref_t ref
                 .mode     = AccessMode::ReadModifyWrite,
                 .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
                 .anyValue = true,
+                .global   = true,
             });
     }
     return r;
@@ -925,58 +983,11 @@ NodeResources Resolver::accessesOf(const camel::graph::Graph &graph, gc_node_ref
     switch (view.kindOf(ref)) {
     case camel::graph::NodeKind::Oper:
         return oper(graph, ref);
-    case camel::graph::NodeKind::Func: {
-        const auto norm                   = view.inputs(ref, camel::graph::PortGroup::Normal);
-        const camel::graph::Graph *callee = owner_.callee ? owner_.callee(graph, ref) : nullptr;
-        const auto *calleeType            = callee != nullptr ? callee->view().funcType() : nullptr;
-        NodeResources r;
-        if (callee != nullptr && calleeType != nullptr &&
-            calleeType->resources().mode == sem::ResourceSignature::Mode::Concrete &&
-            calleeType->resources().captures.empty()) {
-            r = fromSignature(
-                calleeType->resources(),
-                calleeType->withTypesCount(),
-                graph,
-                ref,
-                /*withArgBase=*/0);
-            addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/0);
-            const GraphFootprint footprint = footprint_(callee);
-            r.result                       = footprint.result;
-            if ((r.result.kind == ResultAlias::Kind::Same ||
-                 r.result.kind == ResultAlias::Kind::View) &&
-                r.result.operand >= norm.size()) {
-                r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
-            }
-            r.allocates = footprint.allocates;
-            return r;
-        }
-        const auto with = view.inputs(ref, camel::graph::PortGroup::Context);
-        // A direct call hands its callee's captures in as `with` inputs after the declared `with`
-        // arguments (`Builder::linkCaptureSites`), so a capture names a value this node does hold,
-        // at the position the callee's own port numbering puts it in. Reading it as unknown instead
-        // makes the caller carry an `any` of the capture's class -- a resource the call does not
-        // reach, held for a value the caller is holding (design principles 3.3, effect masking).
-        const size_t declared = callee != nullptr ? declaredWithPorts(*callee) : 0;
-        r                     = fromFootprint(
-            footprint_(callee),
-            norm.size(),
-            [&](const sem::ResourceBinding &b) -> gc_node_ref_t {
-                switch (b.kind) {
-                case sem::ResourceBinding::Kind::Norm:
-                    return b.index < norm.size() ? norm[b.index] : kInvalidNodeRef;
-                case sem::ResourceBinding::Kind::With:
-                    return b.index < with.size() ? with[b.index] : kInvalidNodeRef;
-                case sem::ResourceBinding::Kind::Capture: {
-                    const size_t at = declared + size_t(b.index);
-                    return at < with.size() ? with[at] : kInvalidNodeRef;
-                }
-                default:
-                    return kInvalidNodeRef;
-                }
-            });
-        addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/0);
-        return r;
-    }
+    case camel::graph::NodeKind::Func:
+        // A function value names a body; it does not run it. Its own reach is read where the value
+        // is called (`call`) or handed to an operator or a call (the function-slot and argument
+        // readings), not beside every call that names the same function.
+        return NodeResources{};
     case camel::graph::NodeKind::Call:
         return call(graph, ref);
     case camel::graph::NodeKind::Loop:
@@ -1023,6 +1034,13 @@ NodeResources Resolver::oper(const camel::graph::Graph &graph, gc_node_ref_t ref
     r.result    = spec.result;
     r.allocates = spec.allocates;
     r.external  = spec.externalEffect;
+    r.spelling  = spec.spelling;
+    if (s == nullptr || !s->resources) {
+        if (table.effectOf(id) == sem::Effect::Undeclared) {
+            r.unknown.push_back(
+                "the operator '" + std::string(table.uri(id)) + "' has no effect record");
+        }
+    }
     if (!spec.functionSlots.empty()) {
         // An operator that runs a function the program hands it has that function's accesses *as
         // well as* the ones it declares for itself (design principles 3.3): a node's effect is the
@@ -1037,6 +1055,16 @@ NodeResources Resolver::oper(const camel::graph::Graph &graph, gc_node_ref_t ref
                 fromValue.accesses.begin(),
                 fromValue.accesses.end());
             r.external = r.external || fromValue.external;
+            r.spelling         = r.spelling || fromValue.spelling;
+            r.usedOpenCallback = r.usedOpenCallback || fromValue.usedOpenCallback;
+            r.unknownAll       = r.unknownAll || fromValue.unknownAll;
+            r.unknownOpen      = r.unknownOpen || fromValue.unknownOpen;
+            r.openExternal     = r.openExternal || fromValue.openExternal;
+            r.unknown.insert(r.unknown.end(), fromValue.unknown.begin(), fromValue.unknown.end());
+            r.observedReads.insert(
+                r.observedReads.end(),
+                fromValue.observedReads.begin(),
+                fromValue.observedReads.end());
             r.declared = first ? fromValue.declared : (r.declared && fromValue.declared);
             first      = false;
         }
@@ -1086,9 +1114,11 @@ NodeResources Resolver::fromFunctionSlots(
         if (where.kind != sem::ResourceBinding::Kind::Norm &&
             where.kind != sem::ResourceBinding::Kind::With) {
             r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
-            r.result   = ResultAlias{.kind = ResultAlias::Kind::Unknown};
-            r.external = true;
-            r.declared = false;
+            r.result     = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+            r.external   = true;
+            r.declared   = false;
+            r.unknownAll = true;
+            r.unknown.push_back("a call through a value that names no clause");
             return r;
         }
         const camel::graph::GraphView &view = graph.view();
@@ -1097,9 +1127,11 @@ NodeResources Resolver::fromFunctionSlots(
                                   : view.inputs(ref, camel::graph::PortGroup::Context);
         if (size_t(where.index) >= operands.size()) {
             r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
-            r.result   = ResultAlias{.kind = ResultAlias::Kind::Unknown};
-            r.external = true;
-            r.declared = false;
+            r.result     = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+            r.external   = true;
+            r.declared   = false;
+            r.unknownAll = true;
+            r.unknown.push_back("a call through a value that names no clause");
             return r;
         }
         const gc_node_ref_t value = valueBehindGatesOfView(view, operands[size_t(where.index)]);
@@ -1113,6 +1145,14 @@ NodeResources Resolver::fromFunctionSlots(
             const GraphFootprint measured = footprint_(closure.body());
             r.external                    = measured.external;
             r.declared                    = measured.declared;
+            r.spelling                    = measured.spelling;
+            r.unknownAll                  = measured.unknownAll;
+            r.unknownOpen                 = measured.unknownOpen;
+            r.openExternal                = measured.openExternal;
+            r.usedOpenCallback            = measured.usedOpenCallback;
+            if (measured.unknownAll) {
+                r.unknown.push_back("a call that reaches resources it cannot name");
+            }
             for (const sem::ResourceAccess &access : measured.accesses) {
                 if (access.binding.kind == sem::ResourceBinding::Kind::Ambient) {
                     r.accesses.push_back(
@@ -1150,11 +1190,15 @@ NodeResources Resolver::fromFunctionSlots(
                 r.declared = false;
             }
             for (ResourceClass cls : measured.anyOf) {
+                const bool open =
+                    std::find(measured.openAnyOf.begin(), measured.openAnyOf.end(), cls) !=
+                    measured.openAnyOf.end();
                 r.accesses.push_back(
                     NodeAccess{
                         .resource = {.cls = cls},
                         .mode     = AccessMode::ReadModifyWrite,
-                        .anyValue = true});
+                        .anyValue = true,
+                        .open     = open});
                 r.declared = false;
             }
             // What the operator gives back is the operator's (the comment at the end of this
@@ -1175,10 +1219,15 @@ NodeResources Resolver::fromFunctionSlots(
                 .resource = {.cls = ResourceClass::Unknown},
                 .mode     = AccessMode::ReadModifyWrite,
                 .value    = value,
-                .anyValue = false});
-        r.result    = spec.result;
-        r.allocates = spec.allocates;
-        r.declared  = false;
+                .anyValue = false,
+                .open     = true});
+        r.result       = spec.result;
+        r.allocates    = spec.allocates;
+        r.declared     = false;
+        r.unknownAll   = true;
+        r.unknownOpen  = true;
+        r.openExternal = true;
+        r.unknown.push_back("a call through a value that names no clause");
         return r;
     }
     // The clause is read where a call through a value reads it, and its parameters are placed on
@@ -1275,13 +1324,18 @@ NodeResources Resolver::call(const camel::graph::Graph &graph, gc_node_ref_t ref
                 return r;
             }
         }
-        // No clause to read: anything may happen, an allocation included.
+        // No clause to read: anything may happen, an allocation included. The value is the caller's
+        // open callback, so what it reaches is the caller's count and not this body's promise.
         NodeResources r;
-        r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
-        r.result    = ResultAlias{.kind = ResultAlias::Kind::Unknown};
-        r.allocates = sem::Resource{.cls = sem::ResourceClass::Unknown};
-        r.external  = true;
-        r.declared  = false;
+        r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true, .open = true});
+        r.result       = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+        r.allocates    = sem::Resource{.cls = sem::ResourceClass::Unknown};
+        r.external     = true;
+        r.declared     = false;
+        r.unknownAll   = true;
+        r.unknownOpen  = true;
+        r.openExternal = true;
+        r.unknown.push_back("a call through a value that names no clause");
         return r;
     }
     // A callee whose type publishes its resources: the accesses of the call come from the type's
@@ -1346,6 +1400,10 @@ NodeResources Resolver::fromSignature(
     const auto with                     = view.inputs(ref, camel::graph::PortGroup::Context);
     NodeResources r;
     r.external = signature.external;
+    r.spelling = signature.spelling;
+    if (!signature.anyOf.empty()) {
+        r.unknown.push_back("a call that reaches resources it cannot name");
+    }
     // The signature's operand numbering is the callee's: with parameters first, ordinary ones
     // after. It is the same mapping as fromFootprint's bind, with the class the declaration gave
     // the parameter.
@@ -1524,8 +1582,10 @@ NodeResources Resolver::streamConsumer(const camel::graph::Graph &graph, gc_node
                         .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
                         .anyValue = true,
                     });
-                r.external = true;
-                r.declared = false;
+                r.external   = true;
+                r.declared   = false;
+                r.unknownAll = true;
+                r.unknown.push_back("a stream whose type names no resources");
                 return;
             }
             for (const auto &use : sig.ambient) {
@@ -1540,6 +1600,7 @@ NodeResources Resolver::streamConsumer(const camel::graph::Graph &graph, gc_node
                 r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
             }
             r.external = r.external || sig.external;
+            r.spelling = r.spelling || sig.spelling;
         });
     return r;
 }
@@ -1854,6 +1915,35 @@ resourcesOf(const ResourceOwner &owner, const camel::graph::Graph &graph, gc_nod
         return footprintOf(owner, *callee);
     });
     return resolver.node(graph, node);
+}
+
+std::optional<FunctionValueAt> functionValueAt(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node,
+    const sem::ResourceBinding &where) {
+    if (where.kind != sem::ResourceBinding::Kind::Norm &&
+        where.kind != sem::ResourceBinding::Kind::With) {
+        return std::nullopt;
+    }
+    const camel::graph::GraphView &view = graph.view();
+    const auto inputs                   = view.inputs(
+        node,
+        where.kind == sem::ResourceBinding::Kind::Norm ? camel::graph::PortGroup::Normal
+                                                       : camel::graph::PortGroup::Context);
+    if (size_t(where.index) >= inputs.size()) {
+        return std::nullopt;
+    }
+    const gc_node_ref_t operand  = inputs[size_t(where.index)];
+    const core::type::Type *type = view.typeOf(operand);
+    if (type == nullptr || type->code() != core::type::TypeCode::Function) {
+        return std::nullopt;
+    }
+    FunctionValueAt out;
+    out.function = static_cast<const core::type::FunctionType *>(type);
+    out.site = camel::core::functionValueClauseAt(out.function, where.kind, size_t(where.index));
+    if (owner.functionTarget) {
+        out.body = owner.functionTarget(graph, valueBehindGatesOfView(view, operand));
+    }
+    return out;
 }
 
 namespace {
