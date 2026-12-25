@@ -241,3 +241,119 @@ async ({ input, assert }) => {
     assert(work.kernels > 0, JSON.stringify(work))
 }
 '''
+
+# The same block writes the tree again on the device after the copy: the host reads both
+# versions of the tree and of the leaf (each from its own copy), the device reads both versions
+# of the leaf on the device, and the values are the host-only ones.  The CPU and CUDA entries
+# run every back end and hold the same printed values; the two `nvm` entries read the graph.
+[[tests]]
+name = "leaf_read_split_rewrite_cpu_nvm"
+desc = "A tree written again on the device after its copy: both versions' leaves read on the device and the host."
+case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::gir", "std::nvm"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
+verify_script = '''
+({ input, assert }) => {
+    const nodes = new Map([...input.stdout.matchAll(/^\s*(N[0-9A-F]+) \[label="([^"]+)"([^\n]*)$/gm)]
+        .map(([, ref, label, attributes]) => [ref, { label, attributes }]));
+    const inputs = [...input.stdout.matchAll(/^\s*(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="[^"]+", type="NORM"\];$/gm)];
+    const of = ref => inputs.filter(([, , to]) => to === ref).map(([, from]) => from);
+    const downloads = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'tiles:download_block');
+    const trees = downloads.filter(ref => nodes.get(ref).attributes.includes('value_type="Model"'));
+    assert(trees.length === 2, 'each version of the tree crosses to the host once');
+    assert(!downloads.some(ref => nodes.get(ref).attributes.includes('value_type="f32[')),
+           'no leaf of either version crosses on its own');
+    const accessOf = ref => of(ref).filter(from => nodes.get(from).label === 'std:op/access_key');
+    const hostSums = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'tensor:sum')
+        .map(accessOf).filter(access => access.length > 0);
+    assert(hostSums.length === 2 && hostSums.every(access => access.length === 1),
+           'each host sum reads a part read of its tree');
+    assert(of(hostSums[0][0]).includes(trees[0]) && of(hostSums[1][0]).includes(trees[1]),
+           'each host read of a leaf takes the part from its own version copy');
+    const calls = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'device_sum');
+    assert(calls.length === 2, 'both device reads are in the graph');
+    const deviceLeaves = calls.flatMap(accessOf);
+    assert(deviceLeaves.length === 2 && deviceLeaves.every(ref => !of(ref).some(input => downloads.includes(input))),
+           'the device readers keep the device leaf of their version, not a copy');
+    assert(new Set([...hostSums.flat(), ...deviceLeaves]).size === 4,
+           'the host and device reads of a leaf are different part reads');
+}
+'''
+
+[[tests]]
+name = "leaf_read_split_rewrite_cpu_fvm"
+case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
+
+[[tests]]
+name = "leaf_read_split_rewrite_cpu_jit"
+case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::jit"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
+
+[[tests]]
+name = "leaf_read_split_rewrite_cpu_prl"
+case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::prl"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
+
+[[tests]]
+name = "leaf_read_split_rewrite_cuda_nvm"
+desc = "The rewritten tree's two versions, read on CUDA and on the host, give the host-only values."
+case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::gir", "std::nvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
+verify_script = '''
+({ input, assert }) => {
+    const nodes = new Map([...input.stdout.matchAll(/^\s*(N[0-9A-F]+) \[label="([^"]+)"([^\n]*)$/gm)]
+        .map(([, ref, label, attributes]) => [ref, { label, attributes }]));
+    const inputs = [...input.stdout.matchAll(/^\s*(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="[^"]+", type="NORM"\];$/gm)];
+    const of = ref => inputs.filter(([, , to]) => to === ref).map(([, from]) => from);
+    const downloads = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'tiles:download_block');
+    const trees = downloads.filter(ref => nodes.get(ref).attributes.includes('value_type="Model"'));
+    assert(trees.length === 2, 'each version of the tree crosses to the host once');
+    assert(!downloads.some(ref => nodes.get(ref).attributes.includes('value_type="f32[')),
+           'no leaf of either version crosses on its own');
+    const accessOf = ref => of(ref).filter(from => nodes.get(from).label === 'std:op/access_key');
+    const hostSums = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'tensor:sum')
+        .map(accessOf).filter(access => access.length > 0);
+    assert(hostSums.length === 2 && hostSums.every(access => access.length === 1),
+           'each host sum reads a part read of its tree');
+    assert(of(hostSums[0][0]).includes(trees[0]) && of(hostSums[1][0]).includes(trees[1]),
+           'each host read of a leaf takes the part from its own version copy');
+    const calls = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'device_sum');
+    assert(calls.length === 2, 'both device reads are in the graph');
+    const deviceLeaves = calls.flatMap(accessOf);
+    assert(deviceLeaves.length === 2 && deviceLeaves.every(ref => !of(ref).some(input => downloads.includes(input))),
+           'the device readers keep the device leaf of their version, not a copy');
+    assert(new Set([...hostSums.flat(), ...deviceLeaves]).size === 4,
+           'the host and device reads of a leaf are different part reads');
+}
+'''
+
+[[tests]]
+name = "leaf_read_split_rewrite_cuda_fvm"
+case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
+
+[[tests]]
+name = "leaf_read_split_rewrite_cuda_jit"
+case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::jit"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
+
+[[tests]]
+name = "leaf_read_split_rewrite_cuda_prl"
+case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::prl"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
