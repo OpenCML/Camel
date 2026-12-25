@@ -1984,9 +1984,11 @@ bool LoopSubCut::buildForward(
                 // A wait on a node of the function's own body -- outside the loop -- is not the
                 // round's: the loop's own gate carries it (`waitsOnAStatement(*function,
                 // cut.loop)` above), and a collection the cut replaces sits there. What the round
-                // waits for is a node of its own body.
+                // waits for is a statement of its own body, and only that is copied here: the copy
+                // of a collection would pull that collection's own order into the forward body.
                 if (pred >= function->nodeCount() || function->node(pred) == nullptr ||
-                    function->nodeRegion(pred) == 0) {
+                    function->nodeRegion(pred) != region ||
+                    !camel::facts::nodeIsStatement(function->view(), pred)) {
                     continue;
                 }
                 if (!forward.copyHalf(pred, built)) {
