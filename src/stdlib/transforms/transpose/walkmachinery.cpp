@@ -537,19 +537,24 @@ size_t aggregateSlotCount(const WalkContext &ctx, gc_node_ref_t ref) {
     if (node == nullptr) {
         return 0;
     }
+    // The aggregate's type states how many members it has. A construction may list only the
+    // members it writes and leave the rest to its template, so the values it names are not the
+    // count: a slot the construction leaves out is still a member of the aggregate, and its
+    // cotangent has a place the member read has to reach.
+    const Type *type = node->dataType();
+    if (type != nullptr && (type->code() == camel::core::type::TypeCode::Tuple ||
+                            type->code() == camel::core::type::TypeCode::Struct)) {
+        if (const std::optional<size_t> count = camel::core::type::tree::arity(type);
+            count.has_value()) {
+            return *count;
+        }
+    }
     if (nodeOperatorOf(*ctx.function, ref) == NodeOperator::Fill) {
-        // Which values the construction writes, whichever form it is written in: a FILL node's
-        // with-inputs are empty when the front end wrote the construction as a `fill` call, and a
-        // count of 0 there is not "a construction with no members" but the same number a wrong
-        // reader gets -- a slot the walk then finds out of range and drops.
+        // A construction of a type that does not state its members: count what it writes.
         const auto fill = fillPayloadOf(*ctx.function, ref);
         return fill ? fill->values.size() : 0;
     }
-    const Type *type = node->dataType();
-    return type != nullptr && (type->code() == camel::core::type::TypeCode::Tuple ||
-                               type->code() == camel::core::type::TypeCode::Struct)
-               ? camel::core::type::tree::arity(type).value()
-               : 0;
+    return 0;
 }
 
 bool holdsACotangent(const WalkContext &ctx, gc_node_ref_t ref) {

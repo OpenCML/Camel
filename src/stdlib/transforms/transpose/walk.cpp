@@ -2495,7 +2495,7 @@ bool buildTransposeMember(
                 return rt::kInvalidNodeRef;
             }
             const gc_node_ref_t condition = forward(conditionInputs.front());
-            if (!complete || condition == rt::kInvalidNodeRef) {
+            if (condition == rt::kInvalidNodeRef) {
                 refuse(TransposeRefusalCause::Condition);
                 os << '\n';
                 branch.discard();
@@ -2525,6 +2525,7 @@ bool buildTransposeMember(
             std::vector<std::vector<std::pair<gc_node_ref_t, Escape>>> armEscapes(arms.size());
             std::vector<uint32_t> builtRegions;
             std::vector<gc_node_ref_t> answers;
+            std::vector<bool> faultArms(arms.size(), false);
             for (size_t k = 0; k < arms.size(); ++k) {
                 const uint32_t oldRegion = executingRegionOf(*function, arms[k]);
                 const uint32_t newRegion = branch.addArm(home);
@@ -2540,31 +2541,12 @@ bool buildTransposeMember(
                     armNode != nullptr && armNode->dataType() != nullptr &&
                     armNode->dataType()->code() == camel::core::type::TypeCode::Never;
                 if (armFaults) {
-                    // An arm that faults answers no value, so nothing it computes has a
-                    // cotangent: it contributes the zero of the arm's answer space. The
-                    // arriving cotangent gives that space's shape where the type does not
-                    // state one.
-                    if (armStopAnswers.empty()) {
-                        armCotangent = zeroOfSpaceOf(draft, joinType, ctIn);
-                        if (armCotangent == rt::kInvalidNodeRef) {
-                            armCotangent = zeroOfType(joinType, joinType);
-                        }
-                    } else {
-                        std::vector<gc_node_ref_t> parts;
-                        std::vector<Type *> partTypes;
-                        bool complete = true;
-                        for (const size_t at : armStopAnswers) {
-                            Type *const space = cotangentTypeOf(stops[at]);
-                            const gc_node_ref_t got =
-                                space != nullptr ? zeroOf(stops[at]) : rt::kInvalidNodeRef;
-                            complete = complete && got != rt::kInvalidNodeRef;
-                            parts.push_back(got);
-                            partTypes.push_back(space);
-                        }
-                        if (complete) {
-                            armCotangent = tupleOf(parts, partTypes).first;
-                        }
-                    }
+                    // An arm that faults answers no value, so there is no cotangent this arm
+                    // could answer. Its reverse is the same fault: the branch's condition is
+                    // the one the forward run chose by, and when it chose this arm the reverse
+                    // run faults too rather than answering a zero the forward run never gave.
+                    faultArms[k] = true;
+                    armCotangent = forward(arms[k]);
                 } else if (armStopAnswers.empty()) {
                     armCotangent = runArm(oldRegion, arms[k], ctIn, stops);
                 } else {
@@ -2635,7 +2617,7 @@ bool buildTransposeMember(
             }
             for (size_t k = 0; k < builtRegions.size(); ++k) {
                 gc_node_ref_t yielded = answers[k];
-                if (!escaped.empty()) {
+                if (!escaped.empty() && !faultArms[k]) {
                     draft.setInsertRegion(builtRegions[k]);
                     std::vector<gc_node_ref_t> parts{answers[k]};
                     for (gc_node_ref_t target : escaped) {

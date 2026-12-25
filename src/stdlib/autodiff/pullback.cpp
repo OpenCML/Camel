@@ -362,6 +362,40 @@ addField(rt::GraphTransaction &transaction, Type *aggregate, gc_node_ref_t sourc
     return addAccs(transaction, elemType, source, index);
 }
 
+/// Where each state of a loop whose aggregate state was split into parts sits in the state value
+/// the run holds whole. The parts are the leaves the builder took out of the aggregate, in order,
+/// with a part it kept whole standing for its subtree; this walks the run element's type in the
+/// same order and files the path to each state's part. Answers false when the state types are not
+/// a split of the run element at all (a loop of separate states whose run holds one of them).
+bool collectRunSeedPaths(
+    Type *current, const std::vector<Type *> &stateTypes, size_t &next, std::vector<size_t> &path,
+    std::vector<std::vector<size_t>> &paths) {
+    if (next >= stateTypes.size()) {
+        return true;
+    }
+    // A part kept whole is the state's own type at this node; taking it before descending is what
+    // tells it from its components, whose types the state list would name instead.
+    if (typeEquals(current, stateTypes[next])) {
+        paths[next] = path;
+        ++next;
+        return true;
+    }
+    if (current == nullptr ||
+        (current->code() != TypeCode::Struct && current->code() != TypeCode::Tuple)) {
+        return false;
+    }
+    const size_t count = aggregateSize(current);
+    for (size_t i = 0; i < count; ++i) {
+        path.push_back(i);
+        if (!collectRunSeedPaths(aggregateElement(current, i), stateTypes, next, path, paths)) {
+            path.pop_back();
+            return false;
+        }
+        path.pop_back();
+    }
+    return true;
+}
+
 gc_node_ref_t addOper(
     rt::GraphTransaction &transaction, Type *type, std::string_view uri,
     std::span<const gc_node_ref_t> in) {
@@ -2568,12 +2602,13 @@ void buildReverseClosure(
     // array per collection): the two are read differently, and a value whose places are only the
     // states' is the first case.
     bool seedIsTheStateValue = typeOf(transaction, dy) == stateTangent;
-    // A run is a collection of one state's values: the append that built it appended into that
-    // state, so the run's element type is that state's value and not the tuple of all of them.
-    // Reading the run's last element is a seed for the state value only when the element is
-    // exactly the state value's tangent; a loop that carries several states has one run at most,
-    // and what it holds cannot speak for the others. Those loops take each state's own place in
-    // the value's tangent instead -- the last round's state is the value that leaves the loop.
+    // A run is a collection of the state values: the tuple of several declared states, or the
+    // aggregate a state split into parts was made from (the builder assembles each round's whole
+    // struct from the parts). Reading its last element is the seed for the states when it speaks
+    // for all of them: exactly the state value's tangent, or the aggregate whose parts are the
+    // states. A loop of several declared states whose run holds one of them takes each state's own
+    // place in the value's tangent instead -- the last round's state is the value that leaves the
+    // loop.
     Type *runTangent = nullptr;
     Type *runElement = nullptr;
     if (stateTangent != nullptr && !seedIsTheStateValue && loop.runPart != kNoSlot) {
@@ -2585,6 +2620,7 @@ void buildReverseClosure(
             runElement = tt::as_ptr<ArrayType>(runTangent)->elemType();
         }
     }
+    std::vector<gc_node_ref_t> stateSeeds(loop.stateTypes.size(), kInvalidNodeRef);
     if (runElement != nullptr && typeEquals(runElement, stateTangent)) {
         // The state a reverse round starts from is the one the last round left, and that state is
         // the last place of the run: `last`'s adjoint is a write of one place (design
@@ -2607,10 +2643,38 @@ void buildReverseClosure(
         const std::array<gc_node_ref_t, 1> places{run};
         seed = addOper(transaction, stateTangent, camel::core::uri::TangentLastArr, places);
         seedIsTheStateValue = true;
+    } else if (runElement != nullptr && !loop.stateTypes.empty()) {
+        // The state value is an aggregate the builder split into parts: the run holds the whole
+        // state, and each part's seed is the last round's value projected to the part's path. A
+        // last round's struct is the value the state leaves the loop with, so every part reads
+        // its own member of it -- not the zero of a state place the reader never wrote.
+        std::vector<std::vector<size_t>> paths(loop.stateTypes.size());
+        size_t next = 0;
+        std::vector<size_t> path;
+        if (collectRunSeedPaths(runElement, loop.stateTypes, next, path, paths) &&
+            next == loop.stateTypes.size()) {
+            const gc_node_ref_t run = addAccs(transaction, runTangent, dy, loop.runPart);
+            const std::array<gc_node_ref_t, 1> places{run};
+            const gc_node_ref_t last =
+                addOper(transaction, runElement, camel::core::uri::TangentLastArr, places);
+            for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
+                gc_node_ref_t partSeed = last;
+                Type *current          = runElement;
+                for (const size_t step : paths[j]) {
+                    partSeed = addField(transaction, current, partSeed, step);
+                    current  = aggregateElement(current, step);
+                }
+                stateSeeds[j] = partSeed;
+            }
+        }
     }
     std::vector<gc_node_ref_t> initial{firstRound};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
         if (loop.stateSlot[j] == kNoSlot) {
+            continue;
+        }
+        if (stateSeeds[j] != kInvalidNodeRef) {
+            initial.push_back(stateSeeds[j]);
             continue;
         }
         // `statePart` is the state's place among the ones the tangent keeps, which is the place it
