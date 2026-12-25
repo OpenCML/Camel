@@ -82,3 +82,5 @@
 ## 2026-12-25T16:30+08:00 C-571 终读数排队；C-571×C-572-2c 冲突 → 67 不含两条，先齐先进 68（D-158）
 - **C-571**（lane-rule-engine-b，`lane/C-1216-571-open-resource-types`@`1843e7fdc5`，基 `06b4c055fe`）：`-Changed` 对 357 表 NEW=2（`defun.struct_field_entry.refused`/`_anon.refused`）→ 断为自身回归（open 扩到 type 成员后 `main(h: Holder)` 入口被当 resource-only template、`buildEntryCall` 只 library entry 走全局实例化 → program main 找不到普通图）；修在 C-571 内（`libraryEntryExpected_==nullptr` 时资源入口含 program main 也走 `ensureGlobalResourceTemplateInstance`），不立新卡；终读数排队。
 - **冲突裁决（D-158）**：C-571 与 C-572-2c 在 `builder_resources.cpp` 806–816 一行冲突（`hasOpenResourceParameter(type)` vs `functionTypeHasOpenFunctionSlot(type) || templateOpenCallback`）；67 不含两条，先齐者进 68、另一条 rebase 解 hunk（`hasOpenResourceParameter(type) || templateOpenCallback`）后进 69；合后两边用例各跑一遍。lane-rule-engine-b 下一张改 C-577。
+## 2026-12-25T17:20+08:00 开卡 C-1216-749（C-577 同族更深缺口）
+- lane-rule-engine-b 探针：局部命名类型捕获外层类型参数（`outer::<T>` 内 `type Holder = { f: (y: T) => T }`）在修复识别后（C-577 改走 `forEachTypeMember`）内层函数已认成 generic，但**调用路径**仍报 `DeclaredTypeMismatch`（局部类型未按外层实例替换）；已在 language 线开 **C-1216-749**（按外层实例替换、复用同一成员走查面；C-577 识别用例不依赖它）。
