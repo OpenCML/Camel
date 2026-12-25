@@ -81,19 +81,27 @@ def train(exe, env, data, name, device, safe, folder):
     for scope in SCOPES:
         assert f'Function(graph={scope}/tiles.region/' in result, (name, scope)
     assert 'tiles:exec_block' in result, name
-    # The training loop stays on the host: `last_or` reads arrays through
-    # `std::struct/is_empty_arr` and `std::struct/last_arr`, which have no device program.
-    # The `#on(tiles::gpu(0))` functions run as whole device scopes, so calls from that loop
-    # transfer their results at the call boundary: `initial_state` returns `(Mlp, Mlp)`, and
-    # `update_model` returns a model on the loop's later calls.  The old `#gpu` typed call
-    # and loop ports kept these values in device blocks; with `#gpu` gone, each transfer is
-    # an explicit download in the graph.
-    downloads = [line for line in result.splitlines() if 'label="tiles:download_block"' in line]
-    assert sum('value_type="Mlp"' in line for line in downloads) == 3, (name, downloads)
-    assert sum('value_type="(Mlp, Mlp)"' in line for line in downloads) == 1, (name, downloads)
+    # What crosses to the host is the profile's own transfer count (`values.cn.md` 4: a value
+    # the host reads is downloaded once, however many readers it has; a value the device keeps
+    # across rounds is not downloaded at all).  The reading and this case are the same run:
+    # STEPS steps of batch 4 over the synthetic data's eight validation rows (hidden 128,
+    # ten classes).  Each item comes from its shape, as f32 unless named:
+    #   leaves of the checkpointed model, each once from its own shape:
+    #     w1 784 x 128 = 401,408, b1 128 = 512, w2 128 x 10 = 5,120, b2 10 = 40 -> 407,080 B;
+    #   three validation passes, each the rows x classes logits: 8 x 10 x 4 = 320 -> 960 B;
+    #   each step returns its loss scalar, f64: 8 B per step -> 8 * STEPS.
+    # Nothing else crosses, so the total is 407,080 + 960 + 8 * STEPS; the per-step
+    # difference is the residency entry's reading, not repeated here.
     assert 'no device for a #on(tiles::gpu(0)) scope' not in result, name
     if profile.exists():
         device_work = json.loads(profile.read_text(encoding='utf-8'))['device_work']
+        rows = np.load(data / 'val_images.npy', allow_pickle=False).shape[0]
+        classes = SHAPES['w2'][1]
+        tree_bytes = sum(int(np.prod(shape)) * 4 for shape in SHAPES.values())
+        evaluation_bytes = 3 * rows * classes * 4
+        loss_bytes = STEPS * 8
+        expected = tree_bytes + evaluation_bytes + loss_bytes if device != 'cpu' else 0
+        assert device_work['to_host_bytes'] == expected, (name, device, device_work, expected)
         assert (device_work['kernels'] > 0) == (device != 'cpu'), (name, device_work)
     else:
         assert 'profile not recorded' in result, name

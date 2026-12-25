@@ -1,0 +1,33 @@
+import tiles
+
+import { sum } from tensor
+
+// A leaf of a tree the device holds is read on the device (the `device_sum` call takes it) and
+// on the host (the `sum` below takes the same leaf read), and the host reads the whole tree as
+// well (the `println` of it, before either). The leaf crosses once: in the tree's copy, and the
+// host read of the leaf takes the part from that copy; the device read keeps the device leaf.
+type Model = { weights: f32[4], bias: f32[2] }
+
+#on(tiles::gpu(0))
+func step(m: Model) => Model {
+    return { weights: m.weights + 1.0, bias: m.bias * 2.0 }
+}
+
+#on(tiles::gpu(0))
+func device_sum(x: f32[4]) => float {
+    return float(sum(x * 2.0))
+}
+
+func main() sync {
+    let model: Model = {
+        weights: [1.0, 2.0, 3.0, 4.0] as f32[4],
+        bias: [0.5, 1.5] as f32[2]
+    }
+    let next = step(model)
+    println(next)
+    let leaf = next.weights
+    let doubled = device_sum(leaf)
+    let light = float(sum(leaf))
+    println(light)
+    println(doubled)
+}
