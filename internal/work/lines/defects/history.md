@@ -566,3 +566,6 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **复现记录**：moved-witness 在干净现尖 `8e212fbb3a`（支仅改 inline.plan.toml）单跑红；lane-reds-448 把 8 文件换回基 `ac25d20825` 重建后三例同红（非 C-731）；lane-fmt 在 ac25 的 C-572-2c 枝单跑红（run `20261225_195645_63752_k6tn`）。
 - **来源候选**：在 357 之后、70b 批内：C-746 `b5e30f72d5`「resources: read footprints, calls and rules through a graph owner」（改 `src/kernel/.../rules.cpp`、`writings_match.cpp`、`rules.h`、`writings.h`）、`55477af19f`「autodiff: read a rule from its function value」；C-577 两笔（typevar 识别）不疑。**未二分**（能说出候选）。
 - **开卡 C-1216-766**（defects）+ **认领进 `internal/reports/2026-12-25-promotion-reds-cards.tsv` 三行**（cost_probes → C-1216-766；camel_passes 两例 → C-1216-766）。交 lane-moved-witness：单条二分定来源 → 修/按规格归因；读数三例绿、`-Changed` 对 357 NEW=0、guards/AST/traces、规则 29/30。
+## 2026-12-25T20:17+08:00 关卡 C-1216-744（d680b2ddd6）：C-744 落 d680b2ddd6（72，p2=109e9fe4c8 ancestor rc=0）；72 落点 tree==preview 26c88c5a30；359 判定 new red（cost_probes，C-766）未发布。
+
+## 2026-12-25T20:17+08:00 关卡 C-1216-756（d680b2ddd6）：C-756 落 d680b2ddd6（72，p2=a6f5b2c588 ancestor rc=0）；72 落点 tree==preview 26c88c5a30。

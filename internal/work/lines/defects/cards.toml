@@ -54,16 +54,6 @@ do = "6 单位写不进（graph/io/json/tensor_definitions/tiles/tree）：静�
 done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后；失效表补行；规则 29/30。"
 
 [[card]]
-id = "C-1216-744"
-do = "C-675 枝引入的 JIT-only 慢红：`transforms::vjp_loop_state_unread_answers_zero.jit`（基 acadb 绿、枝红；nvm/fvm/prl 过；`the loop delivered no value ... IndexOutOfRange`）；闭包程序缓存后 pullback 闭包图第二回调的 JIT 入口/环境表与首调不同。"
-done = "该例四后端全绿（含 jit）；`-Tier all -Backends jit -Entry` 该例 PASS；`-Changed` 对 356 表 NEW=0；缓存与 JIT 入口/环境表同一来源（规则 30 写清）；规则 29 无期望改动。"
-
-[[card]]
-id = "C-1216-756"
-do = "C-734 拆出的独立缺陷：makeCopy 在分量答案读 P.0 时多取一层（split_internal.h Access 段约 1376–1435；923 留 read place 0 of node 18（float））；应在 copyOf[P] 上取。先修、先交。"
-done = "P.0 拷贝读改在 copyOf[P] 上；C-734 的形状改动不依赖它；读数、guards/AST/traces、规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-766"
 do = "新红三例（70b 后红）：cost_probes cse_leaves_stats_one_writing、camel_passes cse_function_value 两例；opt::cse 后 std::stats 拒 several writings；疑 70b C-746 b5e30f72d5；单条二分后修；对 357 NEW=0、guards/AST/traces、规则 29/30。"
 done = "三例在现尖转绿、不牵动别的红（对 357 表 NEW=0）；来源提交点名；guards/AST/traces；规则 29/30；树净。"
