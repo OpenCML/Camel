@@ -30,8 +30,9 @@ func crosslane(x: f32[3]) => f32[3] {
 // it as the host's loop, which is what the graph check beside this program asserts.
 func conditional(x: f32[3]) => f32[3] {
     let pre = x + x
+    // The loop's value is the sequence of the states after its rounds; `->last` is the state it ends at.
     let n = loop s = 0.0 while s < 3.0 do s + 1.0
-    return pre * f32(n)
+    return pre * f32(n->last)
 }
 func main() sync {
     let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[]) as f32[3]
