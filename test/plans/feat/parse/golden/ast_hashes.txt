@@ -3974,6 +3974,7 @@ b70ed975fed5efb5 ok test/cases/mm/gc/alloc_small.cml
 71d2472325376e40 ok test/cases/mm/gc/context_lifetime.cml
 dfef8f2eb81dcdf2 ok test/cases/mm/gc/contexts.cml
 437603e0019d550f ok test/cases/mm/gc/fib.cml
+dc9fadad2f8e1f74 ok test/cases/mm/gc/function_value_calls.cml
 a1228876dfa12f84 ok test/cases/mm/gc/gc_block_adopted.cml
 606d1c12cb021244 ok test/cases/mm/gc/gc_block_churn.cml
 afe65c3b10b5b4da ok test/cases/mm/gc/gc_block_pacing.cml

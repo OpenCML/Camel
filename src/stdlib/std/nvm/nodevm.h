@@ -125,7 +125,7 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
     /// One walk over one graph: what `run` reads and writes while it runs the graph's nodes in the
     /// plan's order. Everything it needs to stop in the middle of the graph and to go on from the
-    /// same place is here -- the graph and the program its call ids are read in, the plan and the
+    /// same place is here -- the graph and the closure its call ids are read in, the plan and the
     /// tables taken from it, the frame, the position in `topo`, and the state of the branches and
     /// loops the walk is inside. `call` fills one and runs it to its end; a producer that suspends
     /// keeps its walk, so a field that is the walk's own may not be replaced by a local of `run`.
@@ -134,7 +134,7 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
         camel::runtime::GCGraph *runtimeGraph  = nullptr;
         ctx::Frame *frame                      = nullptr;
-        const camel::runtime::Program *program = nullptr;
+        const camel::runtime::Program *closure = nullptr;
         std::shared_ptr<const camel::runtime::ExecPlan> planHolder;
         const camel::runtime::ExecPlan *plan   = nullptr;
         std::span<const gc_node_ref_t> nodes;

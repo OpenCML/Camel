@@ -38,18 +38,13 @@ class Context;
 namespace camel::execute {
 
 /**
- * The programs a back end runs graphs of: the one it was given and those of the function
- * values it meets (a function made in another program, such as a gradient the program built
- * while it ran). A frozen graph names the graphs it calls by id, and those ids mean the table
- * of one program: the one that carries the graph. A caller that has the function value passes
- * `function->program()` to call() and that is the answer (the value names its program, and
- * `graphOf` returns the version that program holds); `of` is what is left for a graph no value
- * names -- a root the run was handed -- and it answers with the program the run was given when
- * that program holds the version.
- *
- * `of` answers by **the most recently noted** program that holds the version, not the earliest:
- * see the loop's comment for why that is the order the bytecode engine's first compile of a version
- * needs, and for what the order decides when more than one program holds the same version.
+ * The programs a back end runs graphs of: the one it was started with. A function value is run in
+ * the closure program of its graph version and environment table (`closureProgramFor`), because a
+ * frozen graph names the graphs it calls by id and those ids mean the table of that closure. The
+ * caller that has the value passes its closure to call(); the closure is kept by its graph
+ * version, which traces it and frees it with the version, so a run keeps no list of closures of
+ * its own. `of` is for a graph reached without a value in hand, such as a graph a run was started
+ * at; a caller that has a function value in hand asks `closureProgramFor` for its closure.
  */
 class RunPrograms {
   public:
@@ -58,13 +53,14 @@ class RunPrograms {
     RunPrograms(const RunPrograms &)            = delete;
     RunPrograms &operator=(const RunPrograms &) = delete;
 
-    /// Starts running `main` in `context`: the program is rooted, and so is every program a
-    /// function value brings in (note), until end(); the context does not collect the graphs
-    /// itself meanwhile (the collector of run-time values does, through the heap).
+    /// Starts running `main` in `context`: the closure is rooted until end(); the context does
+    /// not collect the graphs itself meanwhile (the collector of run-time values does, through
+    /// the heap).
     void begin(camel::core::context::Context &context, const camel::runtime::Program *main);
-    /// The same run, started at `entry` instead of the program's `root()`: a call of a function
-    /// *value* starts at that function's graph (`NodeVMSchedPass::callFunction`), and what the run
-    /// executes is that graph and the graphs it calls -- not every graph of the program.
+    /// The same run, started at `entry` instead of the closure's `root()`: a call of a function
+    /// *value* starts at the closure built from that value's graph and tables
+    /// (`NodeVMSchedPass::callFunction`), and what the run executes is that graph and the graphs
+    /// it calls -- not every graph of the closure.
     void beginAt(
         camel::core::context::Context &context, const camel::runtime::Program *main,
         const camel::runtime::GCGraph *entry);
@@ -99,51 +95,15 @@ class RunPrograms {
         return active_ && main_ != nullptr && main == main_;
     }
 
-    /// The graph of `function`, whose function value is noted.
-    template <typename Func> camel::runtime::GCGraph *graphOf(const Func *function) {
-        note(function);
-        return function->graph();
-    }
-    void note(const camel::runtime::Program *program);
-    /// Notes the function value's program for the run. The value is what the run reaches; its
-    /// program is noted because the graph ids of a run resolve through a program until the
-    /// runtime reads the value's table directly.
-    void note(const Function *function);
-    /// The program that holds this version of `graph`. A pass that has the function value in
-    /// hand must hand `function->program()` to call() instead: the value names the program it
-    /// was made in, while this can only look for a program that holds the version -- and a
-    /// version reached from a run-time table (the lambda a closure makes, a gradient) is held by
-    /// more than one program, so "who holds it" is not the same question as "whose table are
-    /// these ids read in". See the file comment.
+    /// The program the run executes for `graph`: the one it was started with when that holds the
+    /// graph. A caller that has a function value in hand passes its own closure to call() instead
+    /// of asking this: a version can be held by more than one closure, and only the value's
+    /// closure names the tables its ids read.
     const camel::runtime::Program &of(const camel::runtime::GCGraph *graph) const {
         if (main_ != nullptr && main_->contains(graph)) {
             return *main_;
         }
-        std::lock_guard lock(mutex_);
-        // Newest first. This is asked about a version the bytecode engine is compiling for the
-        // first time, and the program that made that version entered this run after the ones
-        // already noted: a program noted earlier was noted before the version existed, so it
-        // answers "no" and is skipped. Scanning from the back therefore answers on the first
-        // entries while a scan from the front answered on the last ones -- and the list grows by
-        // one program per version a program builds (measured on `graph_space_grad`: `of` cost 0.04
-        // us per program scanned and 60% of a late compile once 4000 versions had been built).
-        //
-        // What the order decides: for a version held by several programs the answer is not unique,
-        // and this header says so above. Newest-first answers the most recent holder, where the
-        // earlier front-to-back order answered the earliest. Nothing in the question distinguishes
-        // them; a caller that needs a particular one has the function value in hand
-        // (`function->program()`), which is the documented way to ask.
-        for (auto it = others_.rbegin(); it != others_.rend(); ++it) {
-            const camel::runtime::Program *program = *it;
-            // A program the collector freed since it was noted holds nothing that runs.
-            if (camel::core::mm::graphSpace().isAllocated(
-                    const_cast<camel::runtime::Program *>(program)) &&
-                program->contains(graph)) {
-                return *program;
-            }
-        }
-        throw std::logic_error(
-            "A graph being run belongs to none of the programs the back end knows.");
+        throw std::logic_error("A graph being run belongs to no program the run was started with.");
     }
 
   private:
@@ -152,9 +112,6 @@ class RunPrograms {
     // program-holder-exempt: kept-by-another-root -- rootForRun pins it from begin() to end(),
     // which is exactly the life of this holder.
     const camel::runtime::Program *main_    = nullptr;
-    // program-holder-exempt: kept-by-another-root -- the frames' function values hold these,
-    // and a pin would keep every gradient a long loop builds (graph_space).
-    mutable std::vector<const camel::runtime::Program *> others_;
     mutable std::mutex mutex_;
 };
 

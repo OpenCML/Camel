@@ -12,6 +12,7 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/fault_propagation.h"
+#include "camel/execute/function_call.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_driver.h"
 #include "camel/execute/loop_frame.h"
@@ -311,11 +312,19 @@ void FastVMSchedPass::writeDeliveringLoopRecipe(
     ctx::Frame &frame, const camel::runtime::ExecLoop &construct) {
     const camel::runtime::ExecPlan &plan  = camel::execute::planOf(frame);
     camel::runtime::GCGraph *runtimeGraph = frame.runtimeGraph();
+    const camel::runtime::FastVmVersionState &regionState =
+        camel::runtime::fastVmStateOf(*runtimeGraph);
+    const camel::runtime::Program *regionClosure =
+        regionState.entries.empty() ? nullptr : regionState.active().program;
+    if (regionClosure == nullptr) {
+        regionClosure = programs_.main();
+    }
+    GUARD(regionClosure != nullptr, "A region recipe needs the closure that runs its graph.");
     camel::execute::writeRegionRecipe(
         frame,
         plan,
         construct,
-        &programs_.of(runtimeGraph),
+        regionClosure,
         runtimeGraph,
         fastVmChainHook().fork != nullptr);
 }
@@ -545,8 +554,8 @@ void FastVMSchedPass::populateIndirectCallFrame(
 }
 
 FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
-    size_t pc, Function *function, Frame *callerFrame, data_arr_t nargs, data_arr_t wargs,
-    camel::runtime::gc_data_idx_t callResult) {
+    size_t pc, Function *function, const camel::runtime::Program *closure, Frame *callerFrame,
+    data_arr_t nargs, data_arr_t wargs, camel::runtime::gc_data_idx_t callResult) {
     if (freedGraphs_ != nullptr && freedGraphs_->pending()) [[unlikely]] {
         dropFreedGraphs();
     }
@@ -555,14 +564,15 @@ FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
     }
     IndirectSite &site = indirectSites_[pc];
     auto *targetGraph  = function->graph();
-    const camel::runtime::Program *program = function->program();
+    const camel::runtime::Program *program = closure;
     if (LIKELY(site.key == targetGraph && site.program == program)) {
         return site;
     }
     GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
+    GUARD(closure != nullptr, "FastVM indirect call has no closure.");
     dropFreedGraphs();
     checkIndirectCall(callerFrame, targetGraph, nargs, wargs, callResult);
-    auto *runtimeTarget = programs_.graphOf(function);
+    auto *runtimeTarget = closure->root();
     GUARD(
         runtimeTarget != nullptr,
         "FastVM indirect CALL requires a materialized runtime graph target.");
@@ -813,8 +823,8 @@ void FastVMSchedPass::leaseCode(camel::runtime::GCGraph *graph, size_t start, si
 void FastVMSchedPass::compileLate(
     camel::runtime::GCGraph *graph, const camel::runtime::Program *program) {
     const camel::profile::PhaseScope timed("fvm:bytecode");
-    const camel::runtime::Program &resolved =
-        program != nullptr && program->contains(graph) ? *program : programs_.of(graph);
+    GUARD(program != nullptr, "FastVM late compile needs the closure of the graph.");
+    const camel::runtime::Program &resolved = *program;
     const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
     // An entry is reusable only when it was made for this program's table. Another program's
     // entry for the same graph version is not this program's code, and neither is its callee's.
@@ -1530,10 +1540,10 @@ void FastVMSchedPass::runFaultBoundaryNested(
 /// behind the function this call was read from -- and the boundary itself belongs to
 /// `runFaultBoundaryNested`.
 void FastVMSchedPass::runFaultBoundaryCall(
-    data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, Frame &currFrame,
-    bool resultIsDropped) {
+    data_idx_t self, Function *func, const camel::runtime::Program *closure, data_arr_t nargs,
+    data_arr_t wargs, Frame &currFrame, bool resultIsDropped) {
     GUARD(func != nullptr && func->graph() != nullptr, "Fault-boundary callee is null.");
-    const HigherOrderCallSite site = higherOrderCallSite(func);
+    const HigherOrderCallSite site = higherOrderCallSite(func, closure);
 
     runFaultBoundaryNested(
         self,
@@ -1542,7 +1552,7 @@ void FastVMSchedPass::runFaultBoundaryCall(
         [&](Frame *calleeFrame) {
             populateIndirectCallFrame(&currFrame, calleeFrame, func, nargs, wargs, self);
         },
-        func->program(),
+        closure,
         resultIsDropped);
 }
 
@@ -1936,13 +1946,17 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         fastVmCallBoundarySafepoint();
                         auto *function = cur->get<Function *>(wargs[0]);
                         GUARD(function != nullptr, "JIT CALL resolved a null Function callee.");
-                        auto *target = programs_.graphOf(function);
+                        Function *calleeFn                     = function;
+                        const camel::runtime::Program *closure = nullptr;
+                        closure      = camel::runtime::closureProgramFor(*context_, calleeFn);
+                        function     = calleeFn;
+                        auto *target = closure->root();
                         if (target == nullptr) {
                             camel::core::error::throwUnmaterializedCallTarget();
                         }
-                        // Compile the target for the program the function value names, and drop
-                        // machine code an earlier program's table produced for this version.
-                        const size_t targetEntryPc = graphEntryPc(target, function->program());
+                        // Compile the target for the closure of the function value, and drop
+                        // machine code an earlier closure's table produced for this version.
+                        const size_t targetEntryPc = graphEntryPc(target, closure);
                         // The plan put this call in tail position, and this activation is not the
                         // entry one: it is replaced by the callee unless the target is a boundary.
                         // That is the same rule the interpreter follows (gotovm.cpp, `label_CALL`).
@@ -1960,6 +1974,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                             runFaultBoundaryCall(
                                 bc->result,
                                 function,
+                                closure,
                                 nargs,
                                 wargs,
                                 *cur,
@@ -1975,8 +1990,14 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         if (tailReplacesActivation) {
                             // Read the arguments and the closure before the caller frame goes
                             // back, then start the callee from this same activation.
-                            const IndirectSite &site =
-                                indirectSiteFor(pc, function, cur, nargs, wargs, bc->result);
+                            const IndirectSite &site = indirectSiteFor(
+                                pc,
+                                function,
+                                closure,
+                                cur,
+                                nargs,
+                                wargs,
+                                bc->result);
                             const IndirectCallValues values =
                                 captureIndirectCallValues(site, cur, function);
                             camel::execute::applyTailCallRowsForSlot(*cur, bc->result, false);
@@ -2355,13 +2376,17 @@ bool FastVMSchedPass::callsAcrossFaultBoundary(const camel::runtime::GCGraph *gr
     const camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
     const camel::runtime::Program *entryProgram =
         state.entries.empty() ? nullptr : state.active().program;
-    const camel::runtime::Program &program =
+    const camel::runtime::Program *closure =
         entryProgram != nullptr &&
                 camel::core::mm::graphSpace().isAllocated(
                     const_cast<camel::runtime::Program *>(entryProgram)) &&
                 entryProgram->contains(graph)
-            ? *entryProgram
-            : programs_.of(graph);
+            ? entryProgram
+            : programs_.main();
+    if (closure == nullptr) {
+        return false;
+    }
+    const camel::runtime::Program &program = *closure;
     // The graphs this one names: a `try` block is a graph of its own, named by the node that
     // applies it, and its exit is where the fault becomes a value.
     for (const camel::runtime::GCGraph *ref : graph->refs()) {
@@ -2633,10 +2658,17 @@ FastVMSchedPass::faultProgramFor(const camel::runtime::GCGraph *faultGraph) cons
     }
     const auto *hostProgram = hostImage_ != nullptr ? hostImage_->program() : nullptr;
     // A hosted interpreter of an image that takes no run-time graphs has no run of its own; the
-    // image names the program its graphs belong to. A registered run still answers by the graph,
-    // which is what a graph created during the run needs.
-    return hostProgram != nullptr && !programs_.hasRunFor(hostProgram) ? hostProgram
-                                                                       : &programs_.of(faultGraph);
+    // image names the program its graphs belong to. A registered run answers by the closure the
+    // graph's active entry was made for, else by the run's own closure.
+    if (hostProgram != nullptr && !programs_.hasRunFor(hostProgram)) {
+        return hostProgram;
+    }
+    if (const camel::runtime::Program *active =
+            fastVmActiveProgram(const_cast<camel::runtime::GCGraph *>(faultGraph));
+        active != nullptr) {
+        return active;
+    }
+    return programs_.main();
 }
 
 slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
@@ -2672,24 +2704,26 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
     return result.result;
 }
 
-HigherOrderCallSite FastVMSchedPass::higherOrderCallSite(Function *func) {
+HigherOrderCallSite
+FastVMSchedPass::higherOrderCallSite(Function *func, const camel::runtime::Program *closure) {
     GUARD(func != nullptr, "Higher-order call target function is null.");
-    auto *runtimeGraph = programs_.graphOf(func);
+    GUARD(closure != nullptr, "FastVM higher-order call has no closure.");
+    auto *runtimeGraph = closure->root();
     GUARD(
         runtimeGraph != nullptr,
         "FastVM higher-order runtime call requires a materialized runtime graph.");
-    const camel::runtime::Program *program = func->program();
     return {
         .runtimeGraph = runtimeGraph,
-        .entryPc      = graphEntryPc(runtimeGraph, program),
-        .program      = program};
+        .entryPc      = graphEntryPc(runtimeGraph, closure),
+        .program      = closure};
 }
 
 size_t FastVMSchedPass::graphEntryPc(
     camel::runtime::GCGraph *graph, const camel::runtime::Program *program) {
     GUARD(graph != nullptr, "Runtime graph is null.");
-    const camel::runtime::Program &resolved =
-        program != nullptr && program->contains(graph) ? *program : programs_.of(graph);
+    const camel::runtime::Program *closure = program != nullptr ? program : programs_.main();
+    GUARD(closure != nullptr, "FastVM needs the closure that runs this graph.");
+    const camel::runtime::Program &resolved = *closure;
     if (hostImage_ != nullptr) {
         // Each program has its own hosted entry for a graph version: a by-name callee in the
         // bytecode is read in the table of the program that is running. Another program's entry

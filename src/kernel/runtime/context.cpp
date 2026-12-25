@@ -1416,6 +1416,13 @@ camel::runtime::Program *Context::reserveProgram() {
     return program;
 }
 
+camel::runtime::Program *Context::reserveClosureProgram() {
+    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    camel::runtime::Program *program = runtimeGraphMgr_->reserveClosure();
+    program->setContext(handle());
+    return program;
+}
+
 void Context::trackDetachedRuntimeProgram(const camel::runtime::Program *program) {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->trackDetached(program);

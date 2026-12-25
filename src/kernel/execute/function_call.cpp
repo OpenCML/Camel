@@ -4,9 +4,11 @@
 // Nesting is thread-local; Context is shared by parallel workers and must not own a callback.
 
 #include "camel/execute/function_call.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include <string>
 #include <utility>
 namespace camel::execute {
@@ -49,6 +51,11 @@ slot_t invokeFunction(
         core::error::throwRuntimeFault(
             core::error::RuntimeDiag::RuntimeError,
             "native subgraph invocation has an invalid function or argument count");
-    return scope->invoker_(function, withArguments, normalArguments);
+    // The call's base is the closure of the function value, not the program the value was made
+    // in: its graph is the root and the tables its calls read are rebuilt in the closure. The
+    // program belongs to the pair (graph version, table); the version keeps it for every call.
+    Function *callee                       = function;
+    const camel::runtime::Program *closure = camel::runtime::closureProgramFor(context, callee);
+    return scope->invoker_(callee, closure, withArguments, normalArguments);
 }
 } // namespace camel::execute

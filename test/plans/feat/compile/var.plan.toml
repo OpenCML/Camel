@@ -881,7 +881,7 @@ timeout_ms = 30000
 # loop-value types. The same shape is what the ONNX export reads the append out of.
 [[tests]]
 name = "var.append_collection_allocs"
-desc = "`var xs: int[] = []; loop for i in 0 .. 1000 do { xs = xs->append<i>; i + 1 }` copies the array once at the loop entry and appends in place each round, still running three bytecodes a round. With the loop's value unused, the carried `var` is still the state the loop hands back: the ordinary graph does not turn it into a collected value, and `std::mem::blocks()` measures one allocation of 16384 bytes over a thousand rounds."
+desc = "`var xs: int[] = []; loop for i in 0 .. 1000 do { xs = xs->append<i>; i + 1 }` copies the array once at the loop entry and appends in place each round, still running three bytecodes a round. With the loop's value unused, the carried `var` is still the state the loop hands back: the ordinary graph does not turn it into a collected value, and `std::mem::blocks()` measures one allocation of 16384 bytes over a thousand rounds. `std::fvm stats` reports each compiled image of a version: `main` is precompiled for the entry program and compiled again for the closure program of its function value, so the check sums the bytecodes the `main` records ran -- the same 3019."
 kind = "behavior"
 case = "../../../cases/compile/var/append_collection_allocs.cml"
 args = ["${case}", "--arg", "rounds=1000", "std::fvm", "stats=${test_tmp}/stats.json"]
@@ -893,10 +893,11 @@ async ({ input, assert }) => {
 const fs = await import('node:fs')
 const path = await import('path')
 const stats = JSON.parse(fs.readFileSync(path.join(input.test_tmp, 'stats.json'), 'utf8'))
-const main = stats.graphs.find((g) => g.name === 'main')
-assert(main !== undefined, `the run reports the main graph: ${stats.graphs.map((g) => g.name).join(', ')}`)
-assert(main.executed === 3019,
-    `one state, one append a round: the loop's bytecodes are 3019 at a thousand rounds, got ${main.executed}`)
+const mains = stats.graphs.filter((g) => g.name === 'main')
+assert(mains.length >= 1, `the run reports the main graph: ${stats.graphs.map((g) => g.name).join(', ')}`)
+const executed = mains.reduce((sum, g) => sum + g.executed, 0)
+assert(executed === 3019,
+    `one state, one append a round: the loop's bytecodes are 3019 at a thousand rounds, got ${executed}`)
 }
 """
 timeout_ms = 30000
@@ -926,7 +927,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "var.append_collection_two_states"
-desc = "The same array beside a second outer `var`: the two states are left to their arrays' counts, so the append is in place; the loop runs four bytecodes a round, and the loop's value is the pair of states."
+desc = "The same array beside a second outer `var`: the two states are left to their arrays' counts, so the append is in place; the loop runs four bytecodes a round, and the loop's value is the pair of states. `main` is precompiled and compiled again for the closure program of its function value, so the check sums the bytecodes its `main` records ran -- the same 4020."
 kind = "behavior"
 case = "../../../cases/compile/var/append_collection_two_states.cml"
 args = ["${case}", "--arg", "rounds=1000", "std::fvm", "stats=${test_tmp}/stats.json"]
@@ -938,10 +939,11 @@ async ({ input, assert }) => {
 const fs = await import('node:fs')
 const path = await import('path')
 const stats = JSON.parse(fs.readFileSync(path.join(input.test_tmp, 'stats.json'), 'utf8'))
-const main = stats.graphs.find((g) => g.name === 'main')
-assert(main !== undefined, `the run reports the main graph: ${stats.graphs.map((g) => g.name).join(', ')}`)
-assert(main.executed === 4020,
-    `two states, one append a round: the loop's bytecodes are 4020 at a thousand rounds, got ${main.executed}`)
+const mains = stats.graphs.filter((g) => g.name === 'main')
+assert(mains.length >= 1, `the run reports the main graph: ${stats.graphs.map((g) => g.name).join(', ')}`)
+const executed = mains.reduce((sum, g) => sum + g.executed, 0)
+assert(executed === 4020,
+    `two states, one append a round: the loop's bytecodes are 4020 at a thousand rounds, got ${executed}`)
 }
 """
 timeout_ms = 30000

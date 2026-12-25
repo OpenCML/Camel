@@ -22,6 +22,7 @@
 #include "camel/runtime/program.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
+#include "closure_programs.h"
 #include "runtime/graph_build.h" // GCGraphDebugRecord, which freeGraph deletes
 
 #include "camel/core/context/context.h"
@@ -229,27 +230,47 @@ void Program::holdClosureOf(const Function &function) {
     const std::vector<std::pair<GCGraph *, const EnvTable *>> reachable =
         reachableGraphTables(function);
     const EnvTable *rootTable = closureRootTable(function);
-    const EnvTableSet *tables = rootTable != nullptr ? copyEnvTableClosure(rootTable) : nullptr;
+    const Program *owner      = function.program();
+    const EnvTableSet *tables = nullptr;
+    if (rootTable != nullptr) {
+        // A function value made in this program carries that program's own table; the closure
+        // uses that whole table set, so a name a rewritten or generated graph acquired from
+        // another module resolves through the same tables the graph was built against. A table
+        // from another program is still copied into the value's own closure, as before.
+        const EnvTableSet *ownerTables = owner != nullptr ? owner->envTables() : nullptr;
+        if (ownerTables != nullptr && ownerTables->table(rootTable->moduleKey()) == rootTable) {
+            tables = ownerTables;
+        } else {
+            tables = copyEnvTableClosure(rootTable);
+        }
+    }
     if (tables != nullptr) {
         setEnvTables(tables);
+    } else if (owner != nullptr) {
+        // A lambda has no module table of its own: its names resolve in the graph that holds it,
+        // through the table set of the program that graph version belongs to. Keeping that set
+        // on the closure is what lets a generated graph (a vmap batch, for one) find the module
+        // functions its by-name calls name; without it the closure program can no longer resolve
+        // them.
+        setEnvTables(owner->envTables());
     }
-    const Program *owner = function.program();
-    const auto versionOf = [&](GCGraph *graph) -> GCGraph * {
-        if (graph == root || owner == nullptr) {
-            return graph;
-        }
-        if (GCGraph *held = owner->graph(graph->id()); held != nullptr) {
-            return held;
-        }
-        return graph;
-    };
     const auto bindVersion = [&](GCGraph *version, const EnvTable *home) {
+        // A closure holds the versions its walk actually reached: a call's reference names the
+        // version it runs, and Program::calleeOf answers only for the graph the closure holds
+        // under that id. An older version a whole-table entry mentions under the same id must not
+        // replace the first one the walk reached from the function value.
+        if (version != root && graph(version->id()) != nullptr) {
+            return;
+        }
         bind(version->id(), version);
         if (tables == nullptr) {
             return;
         }
         const EnvTable *table = home;
-        if (owner != nullptr) {
+        // The root's own table is the table the value carries: the value's calls resolve in it,
+        // even when the graph it was built on was mapped to another module's table. Other graph
+        // versions take the table of the program they came from.
+        if (owner != nullptr && version != root) {
             const auto &ownerTables = owner->graphEnvTables();
             if (const auto found = ownerTables.find(version->id());
                 found != ownerTables.end() && found->second != nullptr) {
@@ -274,13 +295,117 @@ void Program::holdClosureOf(const Function &function) {
             rootHome = home;
             continue;
         }
-        bindVersion(versionOf(graph), home);
+        bindVersion(graph, home);
     }
     // The root's version wins under its own id: a whole-program closure can reach an older version
     // of the root's graph through a table entry (a function a commit made keeps the id of the
     // function it was opened on), and a reader of this closure must see the value's own graph.
     bindVersion(root, rootHome);
     setRoot(root);
+}
+
+Program *ClosurePrograms::find(const EnvTable *table) const {
+    std::lock_guard lock(mutex_);
+    for (const Entry &entry : entries_) {
+        if (entry.table == table) {
+            return entry.program;
+        }
+    }
+    return nullptr;
+}
+
+void ClosurePrograms::add(const EnvTable *table, Program *program) {
+    std::lock_guard lock(mutex_);
+    entries_.push_back(Entry{table, program});
+}
+
+void ClosurePrograms::trace(
+    const camel::core::rtdata::Object::RefRelocator &relocate, const camel::core::type::Type *type,
+    const GCGraph &graph) {
+    std::lock_guard lock(mutex_);
+    for (size_t i = 0; i < entries_.size(); ++i) {
+        Entry &entry = entries_[i];
+        if (entry.table != nullptr &&
+            mm::graphSpace().isAllocated(const_cast<EnvTable *>(entry.table))) {
+            entry.table = static_cast<const EnvTable *>(relocate(
+                const_cast<EnvTable *>(entry.table),
+                nullptr,
+                camel::core::rtdata::RefTraceInfo{
+                    .owner     = const_cast<GCGraph *>(&graph),
+                    .ownerType = type,
+                    .slotType  = nullptr,
+                    .ownerKind = "GCGraph",
+                    .slotName  = "closureTable",
+                    .slotIndex = i,
+                }));
+        }
+        if (entry.program != nullptr &&
+            mm::graphSpace().isAllocated(static_cast<Object *>(entry.program))) {
+            entry.program = static_cast<Program *>(relocate(
+                static_cast<Object *>(entry.program),
+                nullptr,
+                camel::core::rtdata::RefTraceInfo{
+                    .owner     = const_cast<GCGraph *>(&graph),
+                    .ownerType = type,
+                    .slotType  = nullptr,
+                    .ownerKind = "GCGraph",
+                    .slotName  = "closureProgram",
+                    .slotIndex = i,
+                }));
+        }
+    }
+}
+
+namespace {
+
+/// Serializes the first build of a closure program for a pair. A lookup that finds the pair's
+/// program does not take it; only the fill of a new pair does.
+std::mutex &closureProgramFillMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+} // namespace
+
+const Program *closureProgramFor(camel::core::context::Context &context, Function *&function) {
+    if (function == nullptr) {
+        return nullptr;
+    }
+    GCGraph *root = function->graph();
+    if (root == nullptr) {
+        return nullptr;
+    }
+    const EnvTable *table     = closureRootTable(*function);
+    ClosurePrograms *closures = root->closurePrograms();
+    if (closures != nullptr) {
+        if (Program *found = closures->find(table)) {
+            return found;
+        }
+    }
+    // The pair has no closure program yet: root the value across the build (the collector may
+    // move it), then build the one program for (this graph version, this table). A second caller
+    // for the same pair finds it above or under the fill lock and does not build another.
+    camel::core::mm::RootHandle functionRoot(
+        camel::core::mm::autoSpace(),
+        function,
+        nullptr,
+        "camel.runtime.closure");
+    std::lock_guard fill(closureProgramFillMutex());
+    closures = root->closurePrograms();
+    if (closures == nullptr) {
+        closures = new ClosurePrograms();
+        root->installClosurePrograms(closures);
+    }
+    if (Program *found = closures->find(table)) {
+        function = functionRoot.getAs<Function>();
+        return found;
+    }
+    Program *closure = context.reserveClosureProgram();
+    ProgramHold hold(context, closure);
+    closure->holdClosureOf(*functionRoot.getAs<Function>());
+    closures->add(table, closure);
+    function = functionRoot.getAs<Function>();
+    return closure;
 }
 
 const Program *makeProgram(
@@ -792,6 +917,23 @@ Program *GCGraphManager::reserve() {
         }
     }
     // Outside the lock: the collector takes its own lock first and ours in the sweep.
+    noteGrowth();
+    return program;
+}
+
+Program *GCGraphManager::reserveClosure() {
+    mm::NoCollectionScope noCollection;
+    Program *program = nullptr;
+    {
+        std::lock_guard lock(mutex_);
+        void *mem = mm::graphSpace().alloc(sizeof(Program), alignof(Program));
+        if (mem == nullptr) {
+            throw std::bad_alloc();
+        }
+        program           = new (mem) Program();
+        program->manager_ = this;
+        programs_.push_back(program);
+    }
     noteGrowth();
     return program;
 }
