@@ -72,3 +72,8 @@ done = "门删净且 declaredReady 在冻结签名处置位（prelude 读路径�
 id = "C-1216-750"
 do = "67（C-685 的 nvm 故障展开 0491a65839）带进 4 条新红：limit.raised.option.{nvm,fvm}、fault_in_callee.{nvm,fvm}；nvm 缺 'round 3'、limit.raised.option.nvm 在 NodeVMSchedPass::run SIGSEGV(139)；修实现或按规格改期望（规则 29 单列）。"
 done = "4 条新红转绿或按规格改期望（规则 29 单列）；-Changed 对 358 表 NEW=0；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-752"
+do = "358 读数（pin 5b8ff1f814）新崩：tools.unitcache.body_bytes_survive_a_write_and_a_read SIGABRT(rc=134, 3.54 s；camel-unitcache --body)；357 读绿；06b4..5b8 未改该 plan 与 unit cache 源码；查诱发提交并修，新崩不能发布。"
+done = "该例 SIGABRT 转绿（按根因修）；-Changed -Backends all 对 358 表 NEW=0；guards/AST/traces；树净。"
