@@ -303,6 +303,8 @@ const alternatives = [
     // token: a name that ends in an underscore and then a work item number has no boundary between
     // the two, and a name is where such a number is most likely to be glued on.
     '(?<![A-Za-z0-9])[DC]-\\d{4}-\\d+(?!\\d)',
+    // The same number as people say it, without its month and day.
+    '(?<![A-Za-z0-9-])[DC]-\\d{3,4}(?![\\w-])',
     // The same number, on the board the work is handed out from, is spelled `task-<n>`. A comment
     // that names one points at a dispatch, not at a fact about the code, and a run of digits after
     // `task-` is never anything else the reader meant.

@@ -38,6 +38,8 @@ const cases = [
     ['src', 'kernel/ops/pending.h', '// 待审：this member is added, the declarations stand.\n'],
     ['src', 'compile/gir/builder.cpp', '// Both faces this lane reads carry such graphs.\n'],
     ['src', 'kernel/runtime/writings.h', '// The kernel only asks it for the choice (C-1123-17).\n'],
+    // The number without its month and day, which is how it is said aloud.
+    ['src', 'compile/gir/round.cpp', '// The second build read that dead handle (C-717, 228).\n'],
     // The board the work is handed out from spells the same number `task-<n>`, and a case file's
     // comment is where this tree carried one: a reader a month later cannot tell which dispatch it
     // named or whether that dispatch closed.
@@ -224,7 +226,7 @@ test('every spelling that occurred is caught, in the tree and file type it occur
     for (const [dir, name, text] of cases) {
         const root = tree([[dir, name, text]]);
         const { status, stdout } = run(root);
-        const rel = path.join(dir, name);
+        const rel = `${dir}/${name}`;
         assert.equal(status, 1, `${rel} should be refused, but the check passed: ${text.trim()}`);
         assert.ok(stdout.includes(rel), `${rel} should be named in the report, got: ${stdout}`);
         fs.rmSync(root, { recursive: true, force: true });
@@ -439,7 +441,7 @@ test('a comment with a date is still refused, and no message is reported for it'
     const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
     assert.equal(status, 1, `the comment case is unchanged and must still be refused: ${stdout}`);
     assert.match(stdout, /process traces in comments: 1 /, stdout);
-    assert.ok(stdout.includes(path.join('src', 'dated.h')), `the report should name the file: ${stdout}`);
+    assert.ok(stdout.includes('src/dated.h'), `the report should name the file: ${stdout}`);
     assert.ok(!stdout.includes('process traces in commit messages:'), `no message was planted: ${stdout}`);
     fixture.clean();
 });
