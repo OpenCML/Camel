@@ -67,17 +67,19 @@ const READ = {
     'third_party/p/one.txt': 'third party\n',
     'cmake/Options.cmake': 'option(CAMEL_X "" OFF)\n',
     'test/passes/test/pass.cpp': 'int pass() { return 0; }\n',
-    'CMakeLists.txt': 'project(camel CXX)\n',
+    'test/tools/probe/main.cpp': 'int main() { return 0; }\n',
+    'CMakeLists.txt': 'project(camel CXX)\nadd_subdirectory(test/tools/probe)\n',
     'conanfile.txt': '[requires]\n',
 }
 // Read by a person or a test, not by the build: `docs/`, `scripts/`, the markdown files and
-// test cases outside the ones CMake compiles (`test/` except `test/passes` and the test/cases
-// sources CMake builds into the install) are outside `BUILD_INFO_ROOTS` on purpose
+// what CMake does not compile under `test/` (all but `test/passes`, the test/cases sources and the
+// test/tools directories it builds into the install) are outside `BUILD_INFO_ROOTS` on purpose
 // (`scripts/common.js` says why), and a stamp that moved
 // on them would recompile the stamp units for a comment.
 const UNREAD = {
     'docs/notes.md': '# notes\n',
     'test/cases/x.cml': 'func main() => int { return 0 }\n',
+    'test/tools/reader.mjs': '// read by the plan runner\n',
 }
 
 const problems = []

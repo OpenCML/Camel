@@ -43,7 +43,7 @@ const HERE = path.resolve(SCRIPT_DIR, '..')
 
 // The directories a build reads (BUILD_INFO_ROOTS in scripts/common.js). `test/passes` is one (its
 // modules are compiled), and so are the directories CMake names for test/cases sources it compiles
-// into the installed check executables; the rest of `test/` is not: a test case is read at plan
+// into the installed check executables and the test/tools directories it enters; the rest of `test/` is not: a test case is read at plan
 // time, and its fixtures may be whatever they test. The block
 // directories the layout map files the sources under are listed beside the roots they replaced: a
 // list of stale names scans nothing and passes, which is the reading this check exists to deny.
