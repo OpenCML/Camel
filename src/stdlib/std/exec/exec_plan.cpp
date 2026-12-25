@@ -2639,6 +2639,60 @@ void planValueUses(
                 declared =
                     camel::runtime::indirectCallWithArguments(graph, at, calleeSignature).handedOff;
             }
+            // A call inside a repetition can pass the round's state port on to the callee. The
+            // port is not seeded as an incoming value (the loop owns the state's base), so it is
+            // external to this value walk; the call retains a copy and hands that copy off rather
+            // than moving the loop's base. State held as body components has its own rows at the
+            // replace settle, so those ports are not recorded a second time here.
+            std::vector<uint8_t> loopStatePort(nodeCount, 0);
+            std::vector<uint8_t> stateComponentPort(nodeCount, 0);
+            for (const camel::runtime::ExecLoop &loop : plan.loops) {
+                if (loop.stateCount == 0 || loop.bodyRegion == 0) {
+                    continue;
+                }
+                const std::span<const gc_node_ref_t> ports =
+                    graph.view().regionParameters(loop.bodyRegion);
+                if (ports.size() < loop.stateCount) {
+                    continue;
+                }
+                const bool components =
+                    loop.roundReturn == camel::runtime::ExecLoop::RoundReturn::StateComponents;
+                const size_t first = ports.size() - loop.stateCount;
+                for (size_t j = 0; j < loop.stateCount; ++j) {
+                    const gc_node_ref_t port = ports[first + j];
+                    if (port >= nodeCount) {
+                        continue;
+                    }
+                    if (components) {
+                        stateComponentPort[port] = 1;
+                    } else {
+                        loopStatePort[port] = 1;
+                    }
+                }
+            }
+            auto statePortBehind =
+                [&](auto &&self, gc_node_ref_t ref, bool &component) -> gc_node_ref_t {
+                if (ref >= nodeCount) {
+                    return kInvalidNodeRef;
+                }
+                if (loopStatePort[ref] != 0) {
+                    return ref;
+                }
+                if (stateComponentPort[ref] != 0) {
+                    component = true;
+                    return kInvalidNodeRef;
+                }
+                if (!forwardsItsValue(graph.view(), ref)) {
+                    return kInvalidNodeRef;
+                }
+                for (const gc_node_ref_t predecessor : dataPredecessorsReadAsValues(graph, ref)) {
+                    const gc_node_ref_t found = self(self, predecessor, component);
+                    if (found != kInvalidNodeRef || component) {
+                        return found;
+                    }
+                }
+                return kInvalidNodeRef;
+            };
             auto noteArgument     = [&](gc_node_ref_t pred) {
                 if (pred >= nodeCount) {
                     return;
@@ -2667,6 +2721,30 @@ void planValueUses(
                     values = &carried[pred];
                 }
                 if (values == nullptr) {
+                    bool component = false;
+                    const gc_node_ref_t statePort =
+                        statePortBehind(statePortBehind, pred, component);
+                    if (statePort != kInvalidNodeRef) {
+                        if (valueIsCounted(graph.view(), statePort)) {
+                            uses.externalUses.push_back(
+                                ValueUses::ExternalUse{
+                                    .value       = statePort,
+                                    .position    = static_cast<uint32_t>(idx),
+                                    .staticValue = false});
+                        }
+                        return;
+                    }
+                    if (component) {
+                        return; // the state components' replace settle owns their rows
+                    }
+                    ASSERT(
+                        !valueIsCounted(graph.view(), pred),
+                        std::format(
+                            "Counted call argument has no holder: graph '{}', node {}, argument "
+                            "{}.",
+                            graph.view().name(),
+                            at,
+                            pred));
                     return;
                 }
                 for (const gc_node_ref_t value : *values) {
