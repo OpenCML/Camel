@@ -5,6 +5,8 @@
 // fake listings the runner's self-test uses, so this is read without a GPU and without running
 // nvidia-smi or ps: the point under test is what the tool makes of those answers, not what this
 // host happens to be running.
+import os from 'node:os'
+
 import { chooseFreeDevice, FREE_MEMORY_MIB } from '../../free-device.mjs'
 
 const CARD_0 = '0, GPU-00000000-0000-0000-0000-000000000001, 20000, 24576, NVIDIA GeForce RTX 3090'
@@ -12,13 +14,13 @@ const CARD_1 = '1, GPU-00000000-0000-0000-0000-000000000002, 19000, 24576, NVIDI
 const CARD_2 = '2, GPU-00000000-0000-0000-0000-000000000003, 12, 24576, NVIDIA GeForce RTX 3090'
 const BUSY_CARDS = [CARD_0, CARD_1].join('\n')
 const BUSY_APPS = [
-    'GPU-00000000-0000-0000-0000-000000000001, 4242, python, 5784',
+    'GPU-00000000-0000-0000-0000-000000000001, 4242, /home/tenant/env/bin/python, 5784',
     'GPU-00000000-0000-0000-0000-000000000002, 5150, train_ce.py, 1562',
 ].join('\n')
-const LONG_COMMAND = `/usr/bin/python3.10 ${'/home/hczhang/temporal-experiment '.repeat(12)}end-of-command`
+const LONG_COMMAND = `/usr/bin/python3.10 ${'/home/own/long-argument '.repeat(12)}end-of-command`
 const BUSY_PS = [
-    `4242 hczhang Fri Dec 25 07:37:22 2026 ${LONG_COMMAND}`,
-    '5150 zjwei Fri Dec 25 07:32:03 2026 python train_ce.py',
+    '4242 tenant Fri Dec 25 07:37:22 2026 python /home/tenant/private.py --token tenant-secret',
+    `5150 ${os.userInfo().username} Fri Dec 25 07:32:03 2026 ${LONG_COMMAND}`,
 ].join('\n')
 
 let passed = 0
@@ -57,21 +59,23 @@ for (const [name, expected] of [
     ['the first pid is named', 'pid 4242'],
     ['the first process name is named', 'process_name python'],
     ['the first memory reading is named', 'used_memory 5784 MiB'],
-    ['the first user is named', 'user hczhang'],
+    ['the first user is named', 'user tenant'],
     ['the first start time is named', 'started Fri Dec 25 07:37:22 2026'],
     [
-        'the first command begins with the command prefix',
-        `command /usr/bin/python3.10 /home/hczhang/temporal-experiment`,
+        'our own command begins with the command prefix',
+        `command /usr/bin/python3.10 /home/own/long-argument`,
     ],
     ['the second pid is named', 'pid 5150'],
     ['the second process name is named', 'process_name train_ce.py'],
-    ['the second user is named', 'user zjwei'],
+    ['the second user is named', `user ${os.userInfo().username}`],
 ]) {
     includes(name, reason, expected)
 }
 check('the reason stays one line', !reason.includes('\n'), JSON.stringify(reason))
 check('a long command is cut at the prefix', reason.includes('...'), JSON.stringify(reason))
 excludes('the long command does not reach its end', reason, 'end-of-command')
+excludes('the command line of another account is not printed', reason, 'tenant-secret')
+excludes('a path in the process name is not printed', reason, '/home/tenant')
 check('both holders are listed', (reason.match(/gpu_uuid /g) || []).length === 2, reason)
 
 const idle = await chooseFreeDevice({
@@ -101,7 +105,7 @@ const unlisted = await chooseFreeDevice({
     },
 })
 includes('a missing ps line leaves the card named', unlisted.reason || '', 'pid 5150')
-includes('a missing ps line says what is unknown', unlisted.reason || '', 'user/start/command unknown')
+includes('a missing ps line says what is unknown', unlisted.reason || '', 'user/start unknown')
 
 console.log(`free-device occupants self-test: ${passed} passed, ${failed} failed`)
 process.exitCode = failed === 0 ? 0 : 1
