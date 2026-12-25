@@ -126,3 +126,5 @@
 
 ## 2026-12-25T17:37+08:00 C-612 落 `03b396033d`（快车道），关 C-612
 - **C-612 落点 `03b396033d8d2c72dfba506f250132993089b729`**（17:36 推；p1=`70298abcd8`、p2=`3f00a608d28e`（=枝尖）；`is-ancestor` rc=0；diff 1 文件 `test/plans/feat/mm/blocks.plan.toml` +8/−35；moved-entries 9070→9069 移 1）；**关 C-612**（test-tidy）。lane-exec-unify 接 C-725（tools）。
+## 2026-12-25T18:08+08:00 补 test-tidy 席位：开 C-1216-754（C-625 续），lane-moved-witness 顶上
+- **test-tidy 常驻线停着 32 分钟**（C-612 落 03b396033d 关、C-625 已关、cards.toml 空；插件报「该有 1 条车道，只有 0 条」）。**开 C-1216-754（test-tidy）**：C-625 续——余下整段文字断言/整图 golden 改验语义或行为（先 `feat/opt/inline.plan.toml` 31 条等），分批交、一批一合、纯测试快车道；**lane-moved-witness 顶上**（它 C-752 修已提交 `a28f238b64`，等 71 编译批落点才取读数，这期间做 test-tidy；71 起批前我把它绑回 C-752）。

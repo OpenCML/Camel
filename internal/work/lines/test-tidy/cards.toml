@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-754"
+do = "test-tidy 下一批（C-625 续）：余下整段文字断言（expect_stdout_exact / 整图 DOT、JGIR golden；先 feat/opt/inline.plan.toml 31 条等）改验语义或行为（具名结构关系、两次程序输出），保留原语义事实；分批交、一批一合、纯测试快车道；不改期望事实，规则 29 单列。"
+done = "每批：改前/改后语义事实逐条对（TSV）、点名 plan 全层 -Tier all -Backends all 读数齐、-Changed 对当时表 NEW=0、规则 29/30、guards/AST/traces、树净；快车道合并。"
