@@ -27,7 +27,15 @@ function check(label, ok, detail) {
 const reading = runTimedCase({
     label: 'busy',
     timeoutMs: TIMEOUT_MS,
-    program: ['func main() sync {', '    let _ = loop i = 0 while true do (i + 1)', '}', ''].join('\n'),
+    // The loop delivers a stream and a stream runs on demand: asking for its last state is what makes
+    // it compute, and with no end the bound comes first and nothing is printed.
+    program: [
+        'func main() sync {',
+        '    let states = loop i = 0 while true do i + 1',
+        '    println(states->last)',
+        '}',
+        '',
+    ].join('\n'),
 })
 const row = reading.row
 console.log(
