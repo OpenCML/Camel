@@ -64,8 +64,13 @@ void encodeMirBuffer(
             op(u8(dr), u8(rr));
         }
     };
-    // The condition `cc` of flags already set, as 0 / 1 in dst.
-    auto emitSetcc = [&](int dr, Encoder::Cond cc) { enc.setccReg(cc, u8(dr)); };
+    // The condition `cc` of flags already set, as 0 / 1 in dst. A condition code writes one
+    // byte; the rest of the 64-bit slot is cleared so a Bool slot has one encoding (0 or 1)
+    // whichever reader takes it.
+    auto emitSetcc = [&](int dr, Encoder::Cond cc) {
+        enc.setccReg(cc, u8(dr));
+        enc.movzxRegReg8(u8(dr));
+    };
     // Fault sites. The check jumps forward to a stub emitted after the body; the stub records
     // the fault and leaves through the common exit.
     struct FaultStub {
@@ -196,19 +201,19 @@ void encodeMirBuffer(
         // "less" comparisons are the "greater" ones with the operands exchanged.
         case FloatCmp::Gt:
             enc.ucomiXmm(isDouble, 0, 1);
-            enc.setccReg(Encoder::kCondA, u8(dr));
+            emitSetcc(dr, Encoder::kCondA);
             break;
         case FloatCmp::Ge:
             enc.ucomiXmm(isDouble, 0, 1);
-            enc.setccReg(Encoder::kCondAE, u8(dr));
+            emitSetcc(dr, Encoder::kCondAE);
             break;
         case FloatCmp::Lt:
             enc.ucomiXmm(isDouble, 1, 0);
-            enc.setccReg(Encoder::kCondA, u8(dr));
+            emitSetcc(dr, Encoder::kCondA);
             break;
         case FloatCmp::Le:
             enc.ucomiXmm(isDouble, 1, 0);
-            enc.setccReg(Encoder::kCondAE, u8(dr));
+            emitSetcc(dr, Encoder::kCondAE);
             break;
         // Equal: ZF = 1 and no NaN (PF = 0). Not equal: ZF = 0 or a NaN (PF = 1).
         case FloatCmp::Eq:

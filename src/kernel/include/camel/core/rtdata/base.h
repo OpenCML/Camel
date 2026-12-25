@@ -552,6 +552,11 @@ inline slot_t narrowSlotByType(camel::core::type::TypeCode code, slot_t raw) noe
         return toSlot<uint16_t>(static_cast<uint16_t>(raw));
     case camel::core::type::TypeCode::UInt32:
         return toSlot<uint32_t>(static_cast<uint32_t>(raw));
+    case camel::core::type::TypeCode::Bool:
+        // A Bool is its low bit; upper bits (a setcc result before they are cleared, a value
+        // captured wide) are not part of the value. Narrowing at the write keeps one encoding
+        // so a reader that takes the byte and one that takes the whole word agree.
+        return raw & 1;
     default:
         return raw;
     }
