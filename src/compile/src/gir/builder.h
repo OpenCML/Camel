@@ -1463,6 +1463,11 @@ class Builder {
     node_handle_t captureInto(
         const compile_graph_ptr_t &graph, node_handle_t origin, const std::string &name,
         DraftGraphBuilder *capturing = nullptr);
+    /// Whether `id` is one of `graph`'s capture ports: a node the graph names on its own -- a
+    /// closure or `with` port, named by `captureNames` and held in `capturedValues_` -- and not a
+    /// node of a region. A round built twice (`buildCollectedLoop`) keeps these standing: the graph
+    /// holds them outside the round, and the cache hands the same port to both builds.
+    bool isCapturePortOf(DraftGraphBuilder *graph, draft_node_ref_t id) const;
     /// Whether the graph being built is `origin`'s own graph or one of its inner graphs, so that
     /// a capture of `origin` here is a capture this graph can make.
     ///

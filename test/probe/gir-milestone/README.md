@@ -6,7 +6,9 @@ diagnostics array; standard output was empty. Two original benchmark cases repea
 crashes; the controls are the same shapes with the precondition in place and snapshot as graphs.
 C-716 fixed the merge crash (227): `merge_branch_carry.cml` snapshots as a graph, and the
 `merge_sort_blocks_jit` original stops crashing and ends with two diagnostics of its own (below).
-The Monte Carlo crash (228) is still open (C-717).
+C-717 fixed the Monte Carlo crash (228): the Monte Carlo original and its two repros snapshot as
+graphs. No program of the table below crashes now; six of the seven snapshot as graphs and
+`merge_sort_blocks_jit` ends with its two diagnostics.
 
 The probes are read by the snapshot, not by a plan. A plan entry for a program that crashes would
 either be red or would have to write the crash as an expectation, and a crash signal is not an
@@ -20,23 +22,21 @@ reached through `test/plans/perf/para.plan.toml`.
 | `benchmarks/parallel/cases/merge_sort_blocks_jit.cml` | original case | exit 1, two GIR-builder diagnostics (its crash is fixed: C-716) | diagnostics, no graph |
 | `merge_branch_carry.cml` | minimal repro of it | exit 0 (C-716) | graph |
 | `merge_branch_carry_ordered.cml` | control: the callee is defined before the caller | exit 0 | graph |
-| `benchmarks/parallel/cases/monte_carlo_timed.cml` | original case | SIGSEGV (shell exit 139), `nodeKindOf` through `visitLinkNode` | unparsed |
-| `monte_capture_erased.cml` | minimal repro: the captured name is used in a call | SIGSEGV (shell exit 139), same stack | unparsed |
-| `monte_capture_bare.cml` | minimal repro: the captured name is used without a call | SIGSEGV (shell exit 139), `nodeKindOf` through `isEffectNode` | unparsed |
+| `benchmarks/parallel/cases/monte_carlo_timed.cml` | original case | exit 0 (C-717) | graph |
+| `monte_capture_erased.cml` | minimal repro: the captured name is used in a call | exit 0 (C-717) | graph |
+| `monte_capture_bare.cml` | minimal repro: the captured name is used without a call | exit 0 (C-717) | graph |
 | `monte_capture_precreated.cml` | control: the capture port exists before the comprehension | exit 0 | graph |
 
-The known crashes are now the Monte Carlo original and its two repros. A snapshot that names these
-seven programs records three graphs (`merge_branch_carry`, `merge_branch_carry_ordered` and
-`monte_capture_precreated`), three unparsed cases (the Monte Carlo original and the two repros) and
-`merge_sort_blocks_jit`, parsed with two diagnostics and no graph. An unparsed case outside the two
-Monte Carlo repros is a new failure.
+No case in this table is a crash now. A snapshot that names these seven programs records six graphs
+(all but `merge_sort_blocks_jit`) and `merge_sort_blocks_jit`, parsed with two diagnostics and no
+graph. An unparsed case is a new failure.
 
-The known crashes are not reading failures. The snapshot's `take` reports a case as unparsed when
-standard error carries no diagnostics array, and each of these three ends by the compiler dying in
-the graph builder: standard output is empty, standard error carries the crash report (a
-`[crash backtrace] signal=...`) and no diagnostics array, and the manifest records `exit: null` with
-`signal: "SIGSEGV"`. That is the shape of the compiler's own death, not of a snapshot that failed to
-run it. `merge_sort_blocks_jit` is the other shape: a diagnostics array, no graph, exit 1.
+An unparsed case is the compiler's own death, not a snapshot that failed to run it: the snapshot's
+`take` reports a case as unparsed when standard error carries no diagnostics array, and a crash ended
+the run with standard output empty, the crash report on standard error (a `Camel Invariant Violation`
+for the merge crash and a `[crash backtrace] signal=...` for both) and no diagnostics array; the
+manifest records `exit: null` with `signal: "SIGABRT"` or `"SIGSEGV"`. No case here has that shape
+now. `merge_sort_blocks_jit` is the other shape: a diagnostics array, no graph, exit 1.
 
 ## What the two crashes are
 
@@ -65,7 +65,11 @@ the second build names a node that is gone. `nodeKindOf` checks only for a null 
 `nodeTypeOf`, which checks the header) and reads the stale handle. `monte_capture_bare` reaches the
 same handle through `isEffectNode` without a call in the comprehension body. With the capture port
 created before the comprehension is built (`monte_capture_precreated`), both builds name a node that
-outlives the round.
+outlives the round. C-717 fixed it: the round's erase leaves the graph's capture ports standing
+(`isCapturePortOf`): a capture port is the graph's, not the round's -- named by its closure or `with`
+port and its capture name, held in `capturedValues_` -- so both builds name the one node and the
+cache hands out a node that outlives the round. `monte_capture_erased`, `monte_capture_bare` and
+`monte_carlo_timed` are exit 0 graphs now.
 
 ## How the readings are taken
 
@@ -82,25 +86,18 @@ node scripts/fe-snapshot.mjs take --out <directory> --plan test/plans `
 ```
 
 The snapshot is a reading and is written outside the source tree. On this tree a take naming the
-seven programs ends `fe-snapshot: recorded 7 case(s): 3 graph(s), 4 without a graph, 3 with no
-diagnostic` and `fe-snapshot: 3 case(s) did not produce a snapshot`: three graphs, three unparsed
-crashes (the Monte Carlo original and its two repros) and `merge_sort_blocks_jit`, parsed with its
-two diagnostics. A take naming only the two original cases ends `fe-snapshot: recorded 2 case(s): 0
-graph(s), 2 without a graph, 0 with no diagnostic` and `fe-snapshot: 1 case(s) did not produce a
-snapshot`.
+seven programs ends `fe-snapshot: recorded 7 case(s): 6 graph(s), 1 without a graph, 6 with no
+diagnostic`: six graphs and `merge_sort_blocks_jit` parsed with its two diagnostics, and no failure.
+A take naming only the two original cases ends `fe-snapshot: recorded 2 case(s): 1 graph(s), 1 without
+a graph, 1 with no diagnostic`.
 
 A comparison of the two-original take with the seven-case take reports the five probes as `only
-after`, `merge_sort_blocks_jit` as `same` (its diagnostics array is the same in both takes) and the
-Monte Carlo original as `diagnostics changed (unparsed stderr changed)`. The crash report's backtrace
-carries process addresses, which differ between two runs; with the hex addresses normalised, the two
-reports are identical. The comparison's `same` count is therefore not the control of this reading;
-the controls are `merge_branch_carry_ordered` and `monte_capture_precreated`, whose graphs are
-recorded and equal across two takes.
+after` and the two originals as `same`: same graphs, same diagnostics. The graphs are the fixed side:
+a later take must record the same graph for `merge_branch_carry_ordered` and
+`monte_capture_precreated`, and for the four programs whose crash is fixed.
 
 Acceptance is read from the same take: a case of the known crashes stops being a crash when it
-reports exit 0 with a parsed snapshot (a graph or a diagnostics array), and the two controls still
-report exit 0 with their graphs; `merge_sort_blocks_jit` reads as its two diagnostics and no graph.
-After C-716 the merge probe and the controls meet that, the Monte Carlo original and its two repros
-are still unparsed (C-717). While that crash is present the same take reports those three as
-unparsed. The controls' graph bytes are the fixed side: a later take must record the same graph for
-`merge_branch_carry_ordered` and `monte_capture_precreated`.
+reports a parsed snapshot -- a graph for the two repros and the original `monte_carlo_timed`, two
+diagnostics for `merge_sort_blocks_jit` -- and the two controls still report exit 0 with their graphs.
+Since C-716 and C-717 the take reports six graphs and `merge_sort_blocks_jit` as its two diagnostics,
+with no unparsed case.

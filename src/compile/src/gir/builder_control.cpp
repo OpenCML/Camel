@@ -5992,9 +5992,19 @@ node_handle_t Builder::buildCollectedLoop(
         // region around it, which is where the repetition stands.
         auto &draft = currGraph_->transaction().edit();
         for (draft_node_ref_t id : made) {
-            if (draft.containsNode(id)) {
-                draft.eraseNode(id);
+            if (!draft.containsNode(id)) {
+                continue;
             }
+            // A capture port is the graph's, not the round's. The first build made it when the
+            // round read a name it captures, and the graph names it from then on (its closure or
+            // `with` port, its capture name) with `capturedValues_` holding it for the second
+            // build to read through. Erasing it here left the cache holding a node that was gone
+            // and the second build read that dead handle (C-717, 228): the port outlives the round
+            // the way one made before the round does (`monte_capture_precreated`).
+            if (isCapturePortOf(currGraph_.get(), id)) {
+                continue;
+            }
+            draft.eraseNode(id);
         }
         if (condPart != nullptr) {
             draft.retireRegion(condPart->region);
