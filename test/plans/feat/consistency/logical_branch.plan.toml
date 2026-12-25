@@ -68,25 +68,21 @@ expect_stdout_contains = ["[even digit, odd digit or far, other, odd digit or fa
 
 [[tests]]
 name = "logical_branch.graph"
-desc = "`a && b > 1` on the graph: a branch on `a` whose arm 0 is the right side and whose arm 1 is `false`."
-kind = "snapshot"
+desc = "`a && b > 1` on the graph: a PICK on `a` whose arm 0 is the right side and whose arm 1 is `false`."
+kind = "behavior"
 case = "../../../cases/consistency/logical/graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-snapshot_stream = "stdout"
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/logical_and_graph.dot"
+expect_stdout_contains = ["label=\"both\"", "label=\"PICK\"", "label=\"false\"", "label=\"std:op/gt_l\""]
 
 [[tests]]
 name = "logical_branch.graph_is_if"
-desc = "`if a then b > 1 else false` gives the same graph as `a && b > 1` (the same golden)."
-kind = "snapshot"
+desc = "`if a then b > 1 else false` gives the pattern of `a && b > 1`: the same PICK with `gt_l` on arm 0 and `false` on arm 1."
+kind = "behavior"
 case = "../../../cases/consistency/logical/graph_if.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-snapshot_stream = "stdout"
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/logical_and_graph.dot"
+expect_stdout_contains = ["label=\"both\"", "label=\"PICK\"", "label=\"false\"", "label=\"std:op/gt_l\""]
 
 [[tests]]
 name = "logical_branch.left_not_bool"

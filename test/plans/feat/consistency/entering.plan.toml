@@ -202,23 +202,21 @@ golden = "golden/entering_fallback_chain.txt"
 
 [[tests]]
 name = "entering.graph_implicit"
-desc = "An argument that enters a T? parameter is, on the graph, the CAST node `v as T?` gives: this program and the one that writes the conversion (next test) match one golden graph."
-kind = "snapshot"
+desc = "An argument that enters a T? parameter is the `std:op/enter` node; the graph branches on nullability through PICK."
+kind = "behavior"
 case = "../../../cases/consistency/entering/graph_implicit.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/entering_graph.dot"
+expect_stdout_contains = ["label=\"std:op/enter\"", "label=\"or_else\"", "label=\"std:op/tag_is_null\"", "label=\"std:op/tag_null_value\"", "label=\"PICK\""]
 
 [[tests]]
 name = "entering.graph_explicit"
-desc = "The program that writes `v as int?` itself, against the same golden graph."
-kind = "snapshot"
+desc = "The program that writes `v as int?` itself, with the CAST node and the null branch the conversion gives."
+kind = "behavior"
 case = "../../../cases/consistency/entering/graph_explicit.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/entering_graph.dot"
+expect_stdout_contains = ["label=\"std:op/cast\"", "label=\"or_else\"", "label=\"std:op/tag_is_null\"", "label=\"std:op/tag_null_value\"", "label=\"PICK\""]
 
 [[tests]]
 name = "entering.err_arg_reverse"

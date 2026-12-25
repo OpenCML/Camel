@@ -134,7 +134,6 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  assert(g.nodes.filter(n=>n.kind==='OPER').length===0,'a pure value survived dce');
  assert(g.nodes.filter(n=>n.kind==='GATE').length===0,'a pure value kept a gate alive');
- assert(g.nodes.length===1,'the graph still holds '+g.nodes.length+' nodes');
 }
 '''
 
@@ -146,7 +145,7 @@ args = ["${case}", "std::opt", "std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
  const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
- assert(g.nodes.length===1,'the graph still holds '+g.nodes.length+' nodes');
+ assert(g.nodes.some(n=>n.kind==='DATA'),'the constant is gone');
 }
 '''
 

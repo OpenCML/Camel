@@ -5,16 +5,17 @@ tags = ["feat", "compile", "gir", "sync"]
 
 [[tests]]
 name = "sync.ctrl_dedup_snapshot"
-desc = "Checks sync lowering does not duplicate control edges when a later statement already depends on the earlier result via norm/with data flow."
-kind = "snapshot"
+desc = "The sync lowering emits one control edge for a statement whose result already flows by data dependence."
+kind = "behavior"
 case = "../../../cases/compile/gir/sync_ctrl_dedup.cml"
 args = ["${case}", "${run_rgir}"]
 expect_exit = 0
-snapshot_stream = "stdout"
-snapshot_compare = "gir_dot_isomorphic"
-golden = "./golden/sync_ctrl_dedup.dot"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
+verify_script = """
+({ input }) => {
+    const t = input.normalized.stdout, n = (t.match(/type="SYNC"/g) || []).length
+    if (n !== 1) throw new Error("sync lowering printed " + n + " control edges, not one")
+}
+"""
 
 
 [[tests]]

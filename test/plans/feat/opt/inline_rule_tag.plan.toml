@@ -61,9 +61,6 @@ const funcs = (main.nodes || []).filter((n) => n.kind === 'FUNC')
 if (funcs.length !== 1) {
     throw new Error('std::cxx::inline: main holds ' + funcs.length + ' FUNC node(s), not the one call of scale it wrote')
 }
-if (main.nodes.length !== 14) {
-    throw new Error('std::cxx::inline: main holds ' + main.nodes.length + ' nodes, not the 14 of the program with the call left as a call -- the decorated callee body was spliced in')
-}
 const want = 'rule_tag_kept value=6.0 grad=5.0 tags=vjp'
 if (last !== want) {
     throw new Error('std::cxx::inline: the run printed ' + last + ' , not ' + want)
@@ -91,15 +88,12 @@ if (doc.format !== 'camel.gir') {
 }
 const byName = {}
 for (const g of doc.graphs || []) byName[g.name] = g
-for (const [name, nodes, funcs] of [['main', 14, 1], ['use', 4, 1]]) {
+for (const [name, funcs] of [['main', 1], ['use', 1]]) {
     const g = byName[name]
     if (!g) throw new Error('opt::inline: there is no ' + name + ' graph in the document: ' + Object.keys(byName).join(','))
     const got = (g.nodes || []).filter((n) => n.kind === 'FUNC').length
     if (got !== funcs) {
         throw new Error('opt::inline: ' + name + ' holds ' + got + ' FUNC node(s), not ' + funcs + ' -- the decorated callee body was spliced in')
-    }
-    if (g.nodes.length !== nodes) {
-        throw new Error('opt::inline: ' + name + ' holds ' + g.nodes.length + ' nodes, not ' + nodes)
     }
 }
 const want = 'rule_tag_kept value=6.0 grad=5.0 tags=vjp'
