@@ -42,13 +42,14 @@ expect_diagnostic_line = 8
 
 [[tests]]
 name = "expected_type_loop.err_stated_state_partial"
-desc = "A head states the type of one state and not of the next: a loop states the type of every state or of none."
-kind = "negative"
+desc = "A head may state the type of one state and leave the next to its first value: the stated `a` is an int and the unstated `b` takes the int of its initial 0, so the loop runs and its last `a` is 3."
+kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/err_state_types_partial.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoopStateTypesPartial"
-expect_diagnostic_line = 7
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3\n"
 
 [[tests]]
 name = "expected_type_loop.err_untyped_empty_state"

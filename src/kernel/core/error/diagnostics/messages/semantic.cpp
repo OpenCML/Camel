@@ -2094,14 +2094,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::LoopStateTypesPartial,
-            {
-                "LoopStateTypesPartial",
-                "The head of this loop states the type of {0} of its {1} states.",
-                "A loop's value is the type of its states -- the tuple of them when it has several -- and the first value of each state and the body's next value are read against that type, so a head states the type of every state or of none. Write the states that give no type, or take the types out.",
-            },
-        },
-        {
             SemanticDiag::LoopStateTypeMismatch,
             {
                 "LoopStateTypeMismatch",

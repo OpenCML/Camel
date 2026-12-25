@@ -1282,7 +1282,7 @@ b3d5b77596d0afeb ok test/cases/compile/escapes/plain.cml
 84b82225892f8b8a ok test/cases/compile/escapes/unknown.cml
 6ccf3374fd018895 ok test/cases/compile/escapes/valid.cml
 a935fadb5d532357 ok test/cases/compile/expected_type_loop/err_state_type.cml
-8a34d2292ca81d5a ok test/cases/compile/expected_type_loop/err_state_types_partial.cml
+f1621e5a6854563d ok test/cases/compile/expected_type_loop/err_state_types_partial.cml
 0e838af2c0c82a01 ok test/cases/compile/expected_type_loop/err_untyped_empty_state.cml
 22b70e09aadf2c13 ok test/cases/compile/expected_type_loop/growing_rounds.cml
 adfeb68a07dd849a ok test/cases/compile/expected_type_loop/loop_parts.cml
@@ -3871,7 +3871,7 @@ e08c6bd392add806 ok test/cases/linear/loops/collection_large.cml
 27d7abb2cd163c57 ok test/cases/linear/loops/compiled_native.cml
 eaa162a602cf85dc ok test/cases/linear/loops/discrete_effectful_value.cml
 41119c1164a0981d ok test/cases/linear/loops/discrete_loop_iterable.cml
-c35f2e654edcb723 ok test/cases/linear/loops/discrete_loop_state.cml
+6165b06c7740c7d4 ok test/cases/linear/loops/discrete_loop_state.cml
 f104684212790f86 ok test/cases/linear/loops/discrete_struct_field.cml
 243957e4c6b1caca ok test/cases/linear/loops/dropped_effect.cml
 bb04d346c5162bb5 ok test/cases/linear/loops/edges.cml
@@ -6289,11 +6289,6 @@ bc7e3cf15cb8667d ok test/exemplars/03_export_capability/program.cml
 4d600442da0f319b ok test/exemplars/08_structured_control_flow/program.cml
 d7e348c61f883bb5 ok test/passes/impl_body.cml
 de14a36e200a6704 ok test/passes/impl_body_ok.cml
-054baf9325fe088a ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/array.cml
-edfa3cc0b7e69cbc ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/prelude.cml
-3c2ce204a5077f15 ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/tensor.cml
-af2c35160953322f ok test/plans/repo/docs_links/fixture/stdlib_autoimport/prelude.cml
-608e25655ca15b5e ok test/plans/repo/docs_links/fixture/stdlib_autoimport/types.cml
 6e263c1ae7d47aea ok test/plans/feat/format/golden/compose_and_return_type.cml
 63b8dacdf699e172 ok test/plans/feat/format/golden/each_arrived.cml
 592b46fa17eb8a07 ok test/plans/feat/format/golden/each_family.cml
@@ -6321,6 +6316,11 @@ ac1d78723320e567 ok test/plans/feat/format/golden/wrap_wide_func.cml
 eb818a47dfec0664 ok test/plans/feat/modules/golden/with_format.cml
 118b1640da3e61a5 ok test/plans/feat/parse/golden/numbers_format.cml
 8ede6cc403b64b35 ok test/plans/feat/parse/golden/rules_format.cml
+054baf9325fe088a ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/array.cml
+edfa3cc0b7e69cbc ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/prelude.cml
+3c2ce204a5077f15 ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/tensor.cml
+af2c35160953322f ok test/plans/repo/docs_links/fixture/stdlib_autoimport/prelude.cml
+608e25655ca15b5e ok test/plans/repo/docs_links/fixture/stdlib_autoimport/types.cml
 54eb21405dd3343b ok test/probe/gir-milestone/merge_branch_carry.cml
 1d0105e2b191c4b3 ok test/probe/gir-milestone/merge_branch_carry_ordered.cml
 03fc148ab57d6a5e ok test/probe/gir-milestone/monte_capture_bare.cml

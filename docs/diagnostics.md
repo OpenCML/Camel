@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-387 diagnostics: 362 errors, 25 warnings. 15 carry a machine-applicable edit, 372 say why they carry none.
+386 diagnostics: 361 errors, 25 warnings. 15 carry a machine-applicable edit, 371 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -306,7 +306,6 @@ prints one entry.
 | `0x03000236` | [SemanticDiag::ValueWhereTypeRequired](#valuewheretyperequired) | Error | no |
 | `0x03000237` | [SemanticDiag::NondeterministicImplementationNotGranted](#nondeterministicimplementationnotgranted) | Error | no |
 | `0x0300023A` | [SemanticDiag::EachRoundWritesOutside](#eachroundwritesoutside) | Error | no |
-| `0x0300023B` | [SemanticDiag::LoopStateTypesPartial](#loopstatetypespartial) | Error | no |
 | `0x0300023C` | [SemanticDiag::LoopStateTypeMismatch](#loopstatetypemismatch) | Error | no |
 | `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
 | `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
@@ -10058,35 +10057,6 @@ func main() sync {
         }
     }
     println(total)
-}
-```
-
-### LoopStateTypesPartial
-
-`0x0300023B` · Error · `SemanticDiag::LoopStateTypesPartial`
-
-**Fix**
-
-None: choice: which state's type to write, or to write none, is the writer's
-
-**Message**
-
-```text
-The head of this loop states the type of {0} of its {1} states.
-```
-
-**Help**
-
-```text
-A loop's value is the type of its states -- the tuple of them when it has several -- and the first value of each state and the body's next value are read against that type, so a head states the type of every state or of none. Write the states that give no type, or take the types out.
-```
-
-**Example** (`test/cases/compile/expected_type_loop/err_state_types_partial.cml`, run as `camel --diag-format short test/cases/compile/expected_type_loop/err_state_types_partial.cml`)
-
-```camel
-func main() sync {
-    let t = loop a: int = 0, b = 0 while a < 3 do (a + b, b)
-    println(t.0)
 }
 ```
 
