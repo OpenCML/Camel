@@ -28,8 +28,10 @@ std::vector<GCGraph *> collectReachableGraphs(const Program &program);
 /// has none; no default table is guessed for it.
 const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph);
 /// The table a graph's names resolve in when no holder graph or outer chain names one: the table
-/// of the graph it was lifted from, else the table that owns a by-name direct call it makes. A
-/// graph whose names reach no table still has none; this never guesses the program's root table.
+/// that owns a by-name direct call it makes. A lifted graph's primal is not read from the program's
+/// id index here: the value's closure walk reaches the primal from the value's own tables
+/// (`walkFunctionGraphs`). A graph whose names reach no table still has none; this never guesses
+/// the program's root table.
 const EnvTable *tableReachedByGraph(const Program &program, const GCGraph *graph);
 /// The table a function value's names resolve in: the value's own table, else the table of the
 /// graph that holds its graph, up to the program's root table. A value no table reaches has none;
@@ -39,13 +41,16 @@ const EnvTable *closureRootTable(const Function &function);
 /// carries: the graph's references and by-name callees, every graph an entry of that table (or of
 /// a table it imports) names, and the references of those graphs. The walk uses the table that
 /// owns a graph for the graph's names; a graph no table names resolves in the table it was reached
-/// with. This is the whole-program closure of a function value, with no Program lookup.
+/// with. This is the whole-program closure of a function value, taken from its graph and its
+/// tables; the program it names resolves the id of a by-name call, and a primal a lifted graph
+/// names is reached from the value's own tables.
 std::vector<GCGraph *> collectReachableGraphs(const Function &function);
 /// The same walk of `collectReachableGraphs(const Function &)`, for a caller that holds the graph
 /// and the table a value's names resolve in and no function value of its own: `root` is the graph
 /// the value is of, `table` the table it carries (null for a value that carries none), and
-/// `program` the program that owns the graph (its lineage, and the table a graph's names fall
-/// back to). A caller that names an adoption of a program reads it by this walk.
+/// `program` the program that owns the graph (the table a graph's names fall back to, and the
+/// program's own resolution of its by-name calls). A caller that names an adoption of a program
+/// reads it by this walk.
 std::vector<GCGraph *>
 collectReachableGraphs(const Program &program, GCGraph *root, const EnvTable *table);
 /// The graphs a reader of the function value meets: the graph it holds, its references, its rule

@@ -2185,8 +2185,8 @@ pairCalleesOnValueChain(const rt::GCGraph &graph, const rt::Program *program) {
 /// "body") so the reading says where the walk was started. Returns the refusal that stops the
 /// walk, or null when every needed cut was made.
 std::optional<SplitGraph> collectCalleeCuts(
-    const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    rt::GCGraph *function, GraphId forwardId, Type *selfAnswer,
+    const camel::core::context::context_ptr_t &context, const ::Function *closureValue,
+    const rt::Program *program, rt::GCGraph *function, GraphId forwardId, Type *selfAnswer,
     const std::vector<gc_node_ref_t> &roots, std::string_view callsFrom, std::ostream &os,
     std::unordered_map<GraphId, CutMember> &cuts, std::vector<rt::ProgramHold> &nestedPrograms) {
     {
@@ -2223,8 +2223,12 @@ std::optional<SplitGraph> collectCalleeCuts(
             // The callee's own cut, built here and now, in a group of its own: the two members it
             // makes are graphs of this context, and this build's program adopts them below, so that
             // the call this forward half writes resolves at run time.
-            const SplitGraph nested =
-                buildSplitGraph(context, program, const_cast<rt::GCGraph *>(callee), os);
+            const SplitGraph nested = buildSplitGraph(
+                context,
+                closureValue,
+                program,
+                const_cast<rt::GCGraph *>(callee),
+                os);
             if (nested.forward == nullptr || !nested.program) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Callee) << " (the cut of `"
@@ -3208,8 +3212,9 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
 /// The whole cut of a branch: both halves, each with its own branch, the condition crossing as a
 /// residual so the backward half picks the arm the forward half took.
 SplitGraph cutBranchGraph(
-    const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    rt::GCGraph *function, std::ostream &os, const std::vector<ArmCut> &arms) {
+    const camel::core::context::context_ptr_t &context, const ::Function *closureValue,
+    const rt::Program *program, rt::GCGraph *function, std::ostream &os,
+    const std::vector<ArmCut> &arms) {
     SplitGraph built;
     // What crosses the cut: the value of every value parameter, and the enum of the arm that ran.
     // The condition does not cross: the enum's tag is the arm the forward half took, so the
@@ -3524,6 +3529,7 @@ SplitGraph cutBranchGraph(
     std::vector<rt::ProgramHold> nestedPrograms;
     if (auto refusal = collectCalleeCuts(
             context,
+            closureValue,
             program,
             function,
             forwardId,
@@ -4468,15 +4474,43 @@ const rt::GCGraph *closureCodeAsParams(const rt::Program *program, GraphId code)
 }
 
 SplitGraph buildSplitGraph(
-    const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    rt::GCGraph *function, std::ostream &os) {
+    const camel::core::context::context_ptr_t &context, const ::Function *origin,
+    const rt::Program *program, rt::GCGraph *function, std::ostream &os) {
     if (program == nullptr || function == nullptr) {
         return SplitGraph{};
     }
+    // The closure reads (`refuseRecursion`) ask a function value. The transpose a split stages for
+    // itself holds a program and a graph and hands no value, so the value the graph would be is
+    // made here: it carries the table the graph's names resolve in, and the closure walk from it
+    // reaches the graphs the cut reads. The value lives as long as the build and gives back the
+    // count it was made with before the builder answers.
+    ::Function *closureValue = const_cast<::Function *>(origin);
+    if (closureValue == nullptr) {
+        auto *closure = TupleType::create(std::vector<Type *>{});
+        closureValue  = ::Function::create(
+            program,
+            function,
+            closure,
+            mm::autoSpace(),
+            program->tableForGraph(function));
+    }
+    struct ReleaseClosureValue {
+        ::Function *value = nullptr;
+        ~ReleaseClosureValue() {
+            if (value != nullptr) {
+                value->releaseCount();
+            }
+        }
+    } releaseClosureValue{origin == nullptr ? closureValue : nullptr};
+    mm::RootHandle closureValueRoot(
+        mm::autoSpace(),
+        closureValue,
+        function->funcType(),
+        "transforms.split.closure");
     ClosureScopeGuard closureScope(context, program);
     {
         SplitGraph recursion;
-        if (refuseRecursion(*function, *program, os, recursion)) {
+        if (refuseRecursion(*function, *closureValue, os, recursion)) {
             return recursion;
         }
     }
@@ -4692,7 +4726,7 @@ SplitGraph buildSplitGraph(
                     arms.push_back(arm);
                 }
                 if (arms.size() >= 2) {
-                    return cutBranchGraph(context, program, function, os, arms);
+                    return cutBranchGraph(context, closureValue, program, function, os, arms);
                 }
             }
             refuseAt(
@@ -4871,6 +4905,7 @@ SplitGraph buildSplitGraph(
     std::vector<rt::ProgramHold> nestedPrograms;
     if (auto refusal = collectCalleeCuts(
             context,
+            closureValue,
             program,
             function,
             forwardId,
@@ -5441,7 +5476,7 @@ SplitGraph buildSplitGraph(
         return SplitGraph{};
     }
     camel::runtime::GraphDraftGroup closure(context, function);
-    return buildSplitGraph(context, closure.program(), function->graph(), os);
+    return buildSplitGraph(context, function, closure.program(), function->graph(), os);
 }
 
 } // namespace camel::transforms

@@ -11,6 +11,8 @@
 #include "refusal_readings.h"
 #include "split_internal.h"
 
+#include "camel/runtime/reachable.h"
+
 namespace camel::transforms {
 
 namespace {
@@ -29,15 +31,16 @@ std::string sourceNameOf(std::string_view lifted) {
     return std::string(lifted);
 }
 
-/// The calls `graph` makes by name to the graph `target`, in node order.
+/// The calls `graph` makes to the graph `target`, in node order, each read the way the function
+/// value `origin` reads its names: `origin` is the value whose closure holds `graph`.
 std::vector<gc_node_ref_t>
-callsTo(const rt::GCGraph &graph, GraphId target, const rt::Program &program) {
+callsTo(const rt::GCGraph &graph, GraphId target, const ::Function &origin) {
     std::vector<gc_node_ref_t> calls;
     for (const camel::graph::NodeRef ref : graph.view().nodes()) {
         if (graph.view().kindOf(ref) != camel::graph::NodeKind::Func) {
             continue;
         }
-        const rt::GCGraph *callee = program.calleeOf(program.tableForGraph(graph), graph, ref);
+        const rt::GCGraph *callee = rt::calleeOf(origin, graph, ref);
         if ((callee != nullptr ? callee->id() : graph.calleeIdOf(ref)) == target) {
             calls.push_back(ref);
         }
@@ -94,8 +97,9 @@ bool isLastInItsRegion(const rt::GCGraph &graph, gc_node_ref_t call) {
            valueBehindGates(graph, region->result) == call;
 }
 
-/// Whether `from` reaches the graph `target` through calls by name.
-bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program) {
+/// Whether `from` reaches the graph `target` through its calls, each read the way the function
+/// value `origin` reads its names.
+bool reaches(const rt::GCGraph &from, GraphId target, const ::Function &origin) {
     std::unordered_set<GraphId> visited{from.id()};
     std::vector<const rt::GCGraph *> stack{&from};
     while (!stack.empty()) {
@@ -105,7 +109,7 @@ bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program
             if (at->view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee = program.calleeOf(program.tableForGraph(*at), *at, ref);
+            const rt::GCGraph *callee = rt::calleeOf(origin, *at, ref);
             const GraphId calleeId    = callee != nullptr ? callee->id() : at->calleeIdOf(ref);
             if (calleeId == target) {
                 return true;
@@ -119,42 +123,51 @@ bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program
 }
 
 /// The function a call of the lifted graph `graph` means, as the user wrote it: the callee itself
-/// for a call of an ordinary graph, the graph a lifted callee was lifted from.
-GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const rt::Program &program) {
-    const rt::GCGraph *callee = program.calleeOf(program.tableForGraph(graph), graph, call);
+/// for a call of an ordinary graph, the graph a lifted callee was lifted from. Names are read the
+/// way the function value `origin` reads them.
+GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const ::Function &origin) {
+    const rt::GCGraph *callee = rt::calleeOf(origin, graph, call);
     const GraphId calleeId    = callee != nullptr ? callee->id() : graph.calleeIdOf(call);
     return callee != nullptr && rt::isValid(callee->lineage()) ? callee->lineage() : calleeId;
 }
 
 /// Where the user wrote the call `at` of `function`. A lifted graph is made by `jvp`, and the place
-/// its nodes stand at is the lift's, not the program's; the call it lifted is the program's. The
-/// graph was lifted from `function.lineage()`, whose call to the same function -- the k-th one
+/// its nodes stand at is the lift's, not the source graph's; the call it lifted is the source's.
+/// The graph was lifted from `function.lineage()`, whose call to the same function -- the k-th one
 /// of that function, in node order, when it is called more than once -- is the one the reader
-/// wrote. A graph that is not lifted answers its own.
+/// wrote. The source graph is one the value's closure reaches: the walk reads it, and no lookup
+/// by id in a program answers for it. A graph that is not lifted answers its own.
 camel::source::origin_id_t
-userOriginOf(const rt::GCGraph &function, gc_node_ref_t at, const rt::Program &program) {
+userOriginOf(const rt::GCGraph &function, gc_node_ref_t at, const ::Function &origin) {
     const auto own = static_cast<camel::source::origin_id_t>(function.nodeOrigin(at));
     if (!rt::isValid(function.lineage())) {
         return own;
     }
-    const rt::GCGraph *written = program.graph(function.lineage());
+    const rt::GCGraph *written = nullptr;
+    for (const auto &[graph, home] : rt::reachableGraphTables(origin)) {
+        (void)home;
+        if (graph != nullptr && graph->id() == function.lineage()) {
+            written = graph;
+            break;
+        }
+    }
     if (written == nullptr) {
         return own;
     }
-    const GraphId meant = meantCalleeOf(function, at, program);
+    const GraphId meant = meantCalleeOf(function, at, origin);
     size_t ordinal      = 0;
     for (const camel::graph::NodeRef ref : function.view().nodes()) {
         if (ref == at) {
             break;
         }
         if (function.view().kindOf(ref) == camel::graph::NodeKind::Func &&
-            meantCalleeOf(function, ref, program) == meant) {
+            meantCalleeOf(function, ref, origin) == meant) {
             ++ordinal;
         }
     }
     for (const camel::graph::NodeRef ref : written->view().nodes()) {
         if (written->view().kindOf(ref) == camel::graph::NodeKind::Func &&
-            meantCalleeOf(*written, ref, program) == meant && ordinal-- == 0) {
+            meantCalleeOf(*written, ref, origin) == meant && ordinal-- == 0) {
             const auto origin = static_cast<camel::source::origin_id_t>(written->nodeOrigin(ref));
             return origin != camel::source::kInvalidOriginId ? origin : own;
         }
@@ -165,11 +178,10 @@ userOriginOf(const rt::GCGraph &function, gc_node_ref_t at, const rt::Program &p
 } // namespace
 
 bool refuseRecursion(
-    const rt::GCGraph &function, const rt::Program &program, std::ostream &os,
-    SplitGraph &refusal) {
+    const rt::GCGraph &function, const ::Function &origin, std::ostream &os, SplitGraph &refusal) {
     const std::string name                     = std::string(function.name());
     const std::string source                   = sourceNameOf(name);
-    const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id(), program);
+    const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id(), origin);
     std::string construct;
     std::string sentence;
     gc_node_ref_t at = rt::kInvalidNodeRef;
@@ -200,9 +212,8 @@ bool refuseRecursion(
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee =
-                program.calleeOf(program.tableForGraph(function), function, ref);
-            if (callee != nullptr && reaches(*callee, function.id(), program)) {
+            const rt::GCGraph *callee = rt::calleeOf(origin, function, ref);
+            if (callee != nullptr && reaches(*callee, function.id(), origin)) {
                 at        = ref;
                 construct = "mutually recursive calls";
                 sentence  = "transforms: split cannot cut '" + source + "': it and '" +
@@ -218,17 +229,16 @@ bool refuseRecursion(
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee =
-                program.calleeOf(program.tableForGraph(function), function, ref);
+            const rt::GCGraph *callee = rt::calleeOf(origin, function, ref);
             if (callee != nullptr && callee != &function &&
-                reaches(*callee, callee->id(), program)) {
-                return refuseRecursion(*callee, program, os, refusal);
+                reaches(*callee, callee->id(), origin)) {
+                return refuseRecursion(*callee, origin, os, refusal);
             }
         }
         return false;
     }
     refuseAt(refusal, function.view(), at, construct, sentence);
-    refusal.stop.origin   = userOriginOf(function, at, program);
+    refusal.stop.origin   = userOriginOf(function, at, origin);
     refusal.stop.sentence = sentence;
     os << "REINTERP split function=" << name
        << " skip=" << refusalCauseName(RefusalCause::Recursion) << " construct=" << construct

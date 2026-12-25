@@ -234,10 +234,13 @@ reverseCutType(camel::core::type::FunctionType *forward, camel::core::type::Func
 camel::runtime::ProgramHold
 stageSplitPullback(camel::core::context::Context &context, const SplitGraph &built);
 
-/// Builds the two graphs of `split(f)` and prints what it built. `f`'s graph is read, never changed.
+/// Builds the two graphs of `split(f)` and prints what it built. `f`'s graph is read, never
+/// changed. `origin` is the function value whose closure holds the graphs the build reads and names
+/// them through; a caller that holds only a program and a graph hands null and the builder reads
+/// the closure of the value the graph would be.
 SplitGraph buildSplitGraph(
-    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, std::ostream &os);
+    const camel::core::context::context_ptr_t &context, const ::Function *origin,
+    const camel::runtime::Program *program, camel::runtime::GCGraph *function, std::ostream &os);
 /// Builds the two graphs of `split(f)` for the function value `function`: its graph is split and
 /// its Program and table are the base the result is made over.
 SplitGraph buildSplitGraph(

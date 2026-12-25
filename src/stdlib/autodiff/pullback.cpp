@@ -115,6 +115,45 @@ bool isDeviceBlockOfTilesCompile(std::string_view uri) {
            uri == "tiles:exec_block" || uri == "tiles:retain_block";
 }
 
+/// The rule of the function graph `graph` that `program` keeps, for a reader the rewrite hands a
+/// graph and its program (a call site's callee graph, a bind's target) and no value: a rule is
+/// the rule of a function value (`ruleOf(const ::Function *)`), so the graph is asked through the
+/// value it would be. The value carries the table the graph's names resolve in, chosen the way the
+/// rule lookup chose it; the rule then comes from that value's closure like any other.
+::Function *ruleOfGraph(const rt::Program *program, const rt::GCGraph *graph) {
+    if (program == nullptr || graph == nullptr || !hasRule(graph)) {
+        return nullptr;
+    }
+    // The first graph the declaration names is the rule (`#vjp(rule)` has one parameter).
+    const rt::GCGraph *ruleGraph = graph->ruleGraphs().front();
+    if (ruleGraph == nullptr) {
+        return nullptr;
+    }
+    const camel::runtime::EnvTable *table = program->tableForGraph(graph);
+    if (table == nullptr) {
+        table = program->tableForGraph(ruleGraph);
+    }
+    if (table == nullptr) {
+        table = camel::runtime::tableReachedByGraph(*program, graph);
+    }
+    if (table == nullptr && graph == program->root()) {
+        table = program->rootTable();
+    }
+    // A rule is a function of the program, not a closure: an empty closure layout.
+    auto *closure     = TupleType::create(std::vector<Type *>{});
+    ::Function *value = ::Function::create(
+        program,
+        const_cast<rt::GCGraph *>(graph),
+        closure,
+        mm::autoSpace(),
+        table);
+    mm::RootHandle valueRoot(mm::autoSpace(), value, graph->funcType(), "autodiff.rule");
+    ::Function *rule = ruleOf(valueRoot.getAs<::Function>());
+    // The value is made for this reading alone: the count it was made with is given back.
+    valueRoot.getAs<::Function>()->releaseCount();
+    return rule;
+}
+
 /// The type of a graph the transform built (the forward graph, a tape loop's body, the pullback,
 /// the gradient itself). Its parameters carry the names of the source signature it was lifted
 /// from where there is one -- a `with` parameter is bound by its name at a call site
@@ -3730,10 +3769,10 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
         }
         if (hasRule(graph)) {
             FunctionType *type = graph->funcType();
-            // A bind's rule is the rule of the graph it names: the program the graph belongs to
-            // says it, and no function value stands for the bind.
+            // A bind's rule is the rule of the graph it names: no function value stands for the
+            // bind, so the graph is asked through the value it would be.
             ::Function *rule =
-                function != nullptr ? ruleOf(function) : ruleOf(draft().program(), graph);
+                function != nullptr ? ruleOf(function) : ruleOfGraph(draft().program(), graph);
             if (rule == nullptr) {
                 failAt(
                     draft().nodeOrigin(call),
@@ -3981,7 +4020,7 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
         // The declaration has a custom rule (`#vjp(rule)`): the call computes its ordinary
         // value as it is, and the rule, not the body, gives the gradient. The call is a site
         // the backward pass replaces (visitRuleSite), as a call through a function value is.
-        ::Function *rule = ruleOf(draft().program(), callee);
+        ::Function *rule = ruleOfGraph(draft().program(), callee);
         if (rule == nullptr) {
             failAt(
                 draft().nodeOrigin(call),
@@ -6304,7 +6343,7 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     // and a call of `f` answer the same number. Differentiating the body instead is what this used
     // to do, and a body derivative is a different number whenever the rule is a different one:
     // a wrong derivative, not a refusal, in the one position that has no caller to notice it.
-    if (::Function *rule = ruleOf(group_.program(), function)) {
+    if (::Function *rule = ruleOfGraph(group_.program(), function)) {
         return gradientFromRule(function, rule, *signature, withValue, hasAux);
     }
 
