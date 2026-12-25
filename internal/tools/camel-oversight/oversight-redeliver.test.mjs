@@ -13,7 +13,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const plugin = here
-const { unansweredDispatches, lostInRestart } = await import(pathToFileURL(path.join(plugin, 'index.js')).href)
+// Set before the plugin is loaded: it finds its machine-local config, and the live log that config
+// names, under the home directory it sees at load.
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-redeliver-'))
+process.env.USERPROFILE = path.join(sandbox, 'home')
+process.env.HOME = process.env.USERPROFILE
+const { apply, unansweredDispatches, lostInRestart } = await import(pathToFileURL(path.join(plugin, 'index.js')).href)
 
 let checks = 0
 let failed = 0
@@ -56,10 +61,6 @@ const lost = lostInRestart(ledger, new Map([['R-2', {}]]), new Map([['R-3', 'R-9
 check('a restart owes only what was unanswered, unreplaced, unread and is not queued', lost.map((entry) => entry.id).join(',') === 'R-1', lost.map((entry) => entry.id).join(','))
 
 // The same through the plugin itself: two starts over one log.
-const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-redeliver-'))
-process.env.USERPROFILE = path.join(sandbox, 'home')
-process.env.HOME = process.env.USERPROFILE
-const { apply } = await import(pathToFileURL(path.join(plugin, 'index.js')).href)
 const logFile = path.join(sandbox, 'log.jsonl')
 const at = Date.now() - 60_000
 fs.writeFileSync(logFile, [{ kind: 'claim', session: 'boss', at }, { kind: 'say', id: 'L-1', session: 'boss', at, text: 'first', messageId: 'm1' }, { kind: 'say', id: 'L-2', session: 'boss', at, text: 'second', messageId: 'm2' }].map((entry) => JSON.stringify(entry)).join('\n') + '\n')
