@@ -417,3 +417,11 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 2026-12-25T11:16+08:00 关卡 C-1216-704（5c805c8ff3）：C-704 深写集饱和/抽取同一 run-graph 集；single_writing 等 5 条绿；-Changed 7614/4465/28/3121 NEW=0；DCE 旧基红归 C-1216-730、不带进批；落点 5c805c8f
 
 ## 2026-12-25T11:48+08:00 关卡 C-1216-720（282ffc37eb）：C-720 transpose last_arr 按位置读法（pick_at_t 单源）；14/14 PASS；-Changed 10 plans 943/613/21/307 NEW=0；新选区四后端 883/842/37/known 4、37/37 在表；落点 282ffc37ebfa（58）
+
+## 2026-12-25T12:56+08:00 关卡 C-1216-716（f45a014d37）：C-716：GIR milestone 228 不再崩；两探针 exit 0；-Changed 13 红全在 355 表 NEW=0；落 61
+## 2026-12-25T13:12+08:00 C-717 换底 61、C-732 起、C-733/C-736/C-738 派定；C-736 今日只读读数；四类卡 C-1216-739..742 立
+- **C-717**（lane-reds-448，`lane/C-1216-717-gir-milestone-segv`）：② `4ff8a0a1145`；换底 `f45a014d37`（61 落点）+ README（228 矩阵/读数/still open）→ `1e47b17f22`（4 文件 +61/−36）；本地编+7 例、host 四例 RunCamel + `-Changed` 对 356 表 + guards/AST/traces 后交回。
+- **C-732**（lane-graph-fuse，`lane/C-1216-732-early-stop-count-teardown`，自 58 落点）：按 D-1225-123 三步查 early_stop 139（58 落点重跑；诊断开关查归还前不在空闲链/长度/邻块头；三种归属报两调用点），不修先报；挡 C-518。
+- **C-733**：task-23 派 lane-p6-audit（C-675 最终交回后接）：oper 取末元素转置只认循环收集数组 → 任何数组成立、长度=正向值长度；用例 `grad last(xs)`（参数 xs、map 结果各一）；`-Changed` 对 356 表 NEW=0。
+- **C-736**：task-21 owner lane-fact-layer；因 defects 名额满（C-667+C-717），按 D-1225-137 以 `blocks` 绑 dev（`lane/C-1216-736-module-cache`，工作树 `free-recorded`，自 `5335338e46`）；同车道固定做到四类补完。**今日只读读数**（构建机 53 单位冷+热）：26/53 命中；27 不中=10 graphs-not-one-stretch、2 imported-interface、6 对象常量、7 规则、1 prelude（`builder_cache.cpp:1435-1441` 带 warning 跳过）、1 probe_batch 带错；C-595 旧 36 = 24 命中 + 10 + 2。**四类补完卡**：C-1216-739 prelude、C-1216-740 规则单位（7）、C-1216-741 图/接口（12）、C-1216-742 静态区对象常量（6）。
+- **C-738**：`unused_effect_chain.graph` 旧慢红（C-730 点名）开卡（`5335338e46` 已落）；先基尖复现，查 C++ dce 是否该删这串；修或按规格归因；`-Changed` 对 356 表 NEW=0。

@@ -34,11 +34,6 @@ do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户
 done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
 
 [[card]]
-id = "C-1216-716"
-do = "test/probe/gir-milestone 227 SIGABRT unparsed；查因修。"
-done = "该探针绿或按原则归因；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-717"
 do = "test/probe/gir-milestone 228 SIGSEGV unparsed；查因修。"
 done = "该探针绿或按原则归因；guards/AST/traces；规则 29/30。"
@@ -62,3 +57,23 @@ done = "读数页（树 sha、命令、中位数、计数归类、prelude 原因
 id = "C-1216-738"
 do = "unused_effect_chain.graph（std::cxx::dce 直线程序 `0 prints left`、无 region）旧慢红（C-730 交回点名）：先基尖复现，查 C++ dce 是否该删这串；修实现或按规格给依据。"
 done = "该例绿（或按规格归因）；-Changed 对 355 表 NEW=0、guards/AST/traces、规则 29/30。"
+
+[[card]]
+id = "C-1216-739"
+do = "prelude 单位带 warning 被跳过（src/compile/src/gir/builder_cache.cpp:1435-1441）；先让原因进正常输出，再修到能写能命中、安装时预生成；判据：五程序冷热命中、开关缓存 stdout/诊断逐字同、热编 CPU ms 前→后、失效表补行。"
+done = "prelude 可写可命中（安装预生成）；热命中只剩装载；开关缓存输出逐字同；五程序热命中 CPU ms 前→后；失效表补行；规则 29/30。"
+
+[[card]]
+id = "C-1216-740"
+do = "带规则单位 7 个（opt/rules/rulesets.int8/jvp/probe_missing/transpose/vmap）不命中：规则索引不重放；索引随单位存缓存或装载时由图重建二选一，装载后索引与重编逐项相同为准；rulesets.probe_batch 带错另报。"
+done = "规则单位冷热都命中（带错单位除外）；装载后索引与重编逐项相同；五程序热命中 CPU ms 前→后；失效表补行；规则 29/30。"
+
+[[card]]
+id = "C-1216-741"
+do = "12 单位写不进：10 个 owned 图与声明函数图不一（analysis/fs/hot/math/perf/random/statistics/str/test_support/time），2 个导入接口未知（optim/re）；修在产出事实处（检查器与建图器冻结签名那刻），不在写缓存处补推。"
+done = "12 单位冷热都命中；开关缓存输出逐字同；热命中编译 CPU ms 前→后；失效表补行；规则 29/30。"
+
+[[card]]
+id = "C-1216-742"
+do = "6 单位写不进（graph/io/json/tensor_definitions/tiles/tree）：静态区对象常量不在块格式里；补编码；判据：该类冷热都命中、开关缓存 stdout/诊断逐字相同、热命中编译 CPU ms 前→后、失效表补行。"
+done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后；失效表补行；规则 29/30。"
