@@ -117,6 +117,9 @@ window.__ModuleLoader__.load({
             const lanes = s.lanes || {}
             const r = s.reading || {}
             const host = r.host && r.host.load ? `${r.host.load[0]}/${r.host.cores}` : '—'
+            const disk = r.host && r.host.disk ? r.host.disk : null
+            const gib = (mb) => (Number.isFinite(mb) ? `${(mb / 1024).toFixed(1)}G` : '—')
+            const diskText = disk ? `保留 ${gib(disk.retained)} · 读数 ${gib(disk.readings)} · 旧标签 ${gib(disk.slots_old)} · 临时 ${gib(disk.tmp)}` : '未报'
             const develop = r.develop && r.develop.ageMinutes !== undefined ? `${r.stale ? '旧读数：' : ''}${r.develop.ageMinutes} 分钟前（${r.readStamp}）` : '—'
             const alerts = s.alerts || []
             const worst = alerts.some((a) => a.level === 'urgent') ? 'urgent' : alerts.some((a) => a.level === 'wake') ? 'wake' : alerts.length ? 'quiet' : 'ok'
@@ -145,7 +148,7 @@ window.__ModuleLoader__.load({
             // files get there by themselves; running them takes a restart in the plugin manager.
             const plugin = s.plugin || {}
             const pluginText = !plugin.loaded ? '未知' : plugin.loaded.slice(0, 7) + (plugin.refused ? '（新版没装上）' : plugin.pending ? '（有新版，重启插件生效）' : '')
-            const disk = r.host && r.host.diskFreeGb
+            const diskFree = r.host && r.host.diskFreeGb
             return h('div', {
                     style: {
                         // Aligned with the composer card the way DSH's own docks are (QueueDock): the
@@ -170,7 +173,8 @@ window.__ModuleLoader__.load({
                     chip('develop', develop),
                     chip('未回执', String(unacked), unacked ? 'wake' : 'ok'),
                     chip('主机', host),
-                    typeof disk === 'number' ? chip('构建机磁盘', `剩 ${disk} GB`, disk < 60 ? 'urgent' : disk < 120 ? 'wake' : 'ok') : null,
+                    typeof diskFree === 'number' ? chip('构建机磁盘', `剩 ${diskFree} GB`, diskFree < 60 ? 'urgent' : diskFree < 120 ? 'wake' : 'ok') : null,
+                    chip('磁盘', diskText),
                     chip('提醒', alerts.length ? `${alerts.length} 条` : '无', worst === 'ok' ? 'ok' : worst),
                     chip('插件', pluginText, plugin.refused ? 'urgent' : plugin.pending ? 'wake' : undefined),
                     store.error ? chip('读取', '失败', 'urgent') : null),
@@ -213,6 +217,11 @@ window.__ModuleLoader__.load({
                     ((s.reading && s.reading.panel && s.reading.panel.running) || [])
                         .map((run) => `${run.worktree || '?'}（${run.phase || '?'}${run.slot !== null && run.slot !== undefined ? `，槽 ${run.slot}` : ''}${run.queueSeconds ? `，已等 ${Math.round(run.queueSeconds / 60)} 分钟` : ''}）`)
                         .join('、') || '无'),
+                h('div', { style: { fontWeight: 600, marginTop: 6 } }, '磁盘四类（保留/读数/旧标签/临时）'),
+                h('div', { style: { opacity: 0.85 } },
+                    disk
+                        ? `${diskText}${Number.isFinite(disk.free) ? `　空闲 ${gib(disk.free)}` : ''}`
+                        : '主机没有报这四类用量'),
                 h('div', { style: { fontWeight: 600, marginTop: 6 } }, '会话与车道'),
                 h('div', { style: { opacity: 0.85 } },
                     ((s.lanes && s.lanes.lanes) || []).map((l) => `${l.name || l.path || l.id}（${SLOT_NAMES[l.slot] || l.slot}${l.lane ? ` ${l.lane}` : ''}，${l.activity === 'running' ? '在跑' : '闲'}）`).join('、') || '无活子代理',

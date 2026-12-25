@@ -395,16 +395,24 @@ async function buildPanelOf(repo, stateDir) {
 
 /// The build host's load over ssh (key-based, no prompt).
 async function buildHostOf(host, probe) {
-    const out = await run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, probe], { timeout: 15_000 })
-    const [loadavg = '', cores = '', jobs = '', free = ''] = out.split('\n')
+    const out = await run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, probe], { timeout: 20_000 })
+    const [loadavg = '', cores = '', jobs = '', usage = '', free = ''] = out.split('\n')
     const [one, five, fifteen] = loadavg.split(' ').map(Number)
     // The third line is the number of runs holding a test slot (`host-slots.sh status`), or -1 when
     // the host's table could not be read. It is not a count of test processes the machine happens to
     // be running: a run's width is what its slot granted, and a sweep that took no slot looks busy
     // without being one of these.
-    // The fourth is the free space of the disk the home directory is on, in KiB.
+    // The fourth line is the four size records (`host-slots.sh usage`), each in MiB: retained installs,
+    // the readings archive, old slot labels and .tmp. A line that does not read as records is absent,
+    // not a zero: the band says the host did not report them.
+    const disk = {}
+    for (const match of usage.matchAll(/(retained|readings|slots_old|tmp|free)_MB=(\d+)/g)) {
+        disk[match[1]] = Number(match[2])
+    }
+    const hasDisk = ['retained', 'readings', 'slots_old', 'tmp'].every((key) => Number.isFinite(disk[key]))
+    // The fifth is the free space of the disk the home directory is on, in KiB.
     const diskFreeGb = /^\d+$/.test(free.trim()) ? Math.round(Number(free) / 1048576) : null
-    return { load: [one, five, fifteen], cores: Number(cores), testProcesses: Number(jobs), diskFreeGb }
+    return { load: [one, five, fifteen], cores: Number(cores), testProcesses: Number(jobs), disk: hasDisk ? disk : null, diskFreeGb }
 }
 
 /// Whether the tip's slot script is the one the host installs. The host's admission is one file,

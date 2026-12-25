@@ -44,7 +44,7 @@
 #   * at the start of each run the host removes the checkouts whose worktree no longer exists here,
 #     prunes day-old scratch directories under /tmp, prints the free space it has, and refuses to
 #     build under `-MinFreeGb` (five GB unless the run names another bound). Under `-ReclaimBelowGb`
-#     (a hundred GB, never less than `-MinFreeGb`) it first reclaims the idle readings (see
+#     (120 GB, never less than `-MinFreeGb`) it first reclaims the idle readings (see
 #     `reclaim_readings`) and the checkouts no run has touched for six hours (see `reclaim_idle_checkouts`),
 #     because the alternative is that every lane waits on one lane's finished build. A run that is
 #     still under the bound after the reclaim is refused, and the refusal names the five directories
@@ -607,7 +607,7 @@ param(
     # shared disk full most of the time, and the walk over the readings then costs the run that
     # triggered it minutes on a disk with no room. Reclaiming while there is still room keeps it from
     # filling; a run under `-MinFreeGb` after the reclaim is refused as before.
-    [ValidateRange(1, 1048576)][int]$ReclaimBelowGb = 100,
+    [ValidateRange(1, 1048576)][int]$ReclaimBelowGb = 120,
     # End the run that holds this checkout's lock on the host -- the one whose host, pid, run id and
     # start time the lock records -- and end this workstation's own side of it, so the host's
     # watchdog does not go on believing somebody is waiting for the reading. This is what a person
@@ -5935,8 +5935,197 @@ cleanup_staging_refs() {
 # inside a reading the map does name is kept for the same reason, even when its own files are old: it is
 # part of that reading.
 #
-# Each removal is one line in the records' cleanup.log, with its class, its depth, its age and its size
-# before it went, so the question "what happened to that run's output" has an answer that names the rule.
+# A run's summary says whether it passed: no failed, crashed, timed-out or unrun test, and not capped.
+# The summary sits near the front of even a very large plan-summary, so its head is enough; a missing,
+# unreadable or incomplete summary is read as a failure and kept whole. The json parser is not assumed
+# on the host; the fields are flat integers and one boolean in the summary block.
+readings_is_success() {
+    local unit="$1" f chunk fail crashed timedout notrun capped
+    f="$unit/plan-summary.sent"
+    [ -f "$f" ] || f="$unit/plan/summary.json"
+    [ -f "$f" ] || return 1
+    chunk=$(head -c 131072 -- "$f" 2>/dev/null) || return 1
+    fail=$(printf '%s' "$chunk" | grep -o '"fail"[[:space:]]*:[[:space:]]*[0-9][0-9]*' | head -n 1 | sed 's/.*:[[:space:]]*//')
+    crashed=$(printf '%s' "$chunk" | grep -o '"crashed"[[:space:]]*:[[:space:]]*[0-9][0-9]*' | head -n 1 | sed 's/.*:[[:space:]]*//')
+    timedout=$(printf '%s' "$chunk" | grep -o '"timedOut"[[:space:]]*:[[:space:]]*[0-9][0-9]*' | head -n 1 | sed 's/.*:[[:space:]]*//')
+    notrun=$(printf '%s' "$chunk" | grep -o '"notrun"[[:space:]]*:[[:space:]]*[0-9][0-9]*' | head -n 1 | sed 's/.*:[[:space:]]*//')
+    capped=$(printf '%s' "$chunk" | grep -o '"capped"[[:space:]]*:[[:space:]]*true\|"capped"[[:space:]]*:[[:space:]]*false' | head -n 1 | sed 's/.*:[[:space:]]*//')
+    [ "$fail" = 0 ] && [ "$crashed" = 0 ] && [ "$timedout" = 0 ] && [ "$notrun" = 0 ] && [ "$capped" != true ]
+}
+
+readings_keep_file() {
+    case "$(basename -- "$1")" in
+        plan-summary.sent|plan-summary.json|summary.json|where.txt|run.json) return 0;;
+        *duration*|*timing*|*timings*|*.dur) return 0;;
+    esac
+    return 1
+}
+
+# A run's size and last-file time are recorded in `<run>.size` beside it, measured once when the run's
+# directory is written (or the first time the cap meets an unrecorded older one). The cap and the usage
+# figure add those small records; nothing walks a whole archive on a write. A sidecar is
+# `<size_kib>\t<newest_file_epoch>`; the time is read from files only when that record is first made.
+readings_record_size() {
+    local unit="$1" stamp="${2:-}" sc size newest
+    sc="$unit.size"
+    size=$(du -sk -- "$unit" 2>/dev/null | awk '{print $1}')
+    case "$size" in ''|*[!0-9]*) size=0;; esac
+    if [ -n "$stamp" ]; then
+        newest=$stamp
+    else
+        newest=$(find "$unit" -type f -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1)
+        [ -n "$newest" ] || newest=0
+    fi
+    printf '%s\t%s\n' "$size" "$newest" > "$sc" 2>/dev/null || true
+    printf '%s\t%s\n' "$size" "$newest"
+}
+
+readings_unit_record() {
+    local unit="$1" dry="$2" sc size newest
+    sc="$unit.size"
+    if [ -f "$sc" ]; then
+        IFS=$'\t' read -r size newest < "$sc" 2>/dev/null || true
+        case "$size" in
+            ''|*[!0-9]*) ;;
+            *) printf '%s\t%s\n' "$size" "${newest:-0}"; return 0;;
+        esac
+    fi
+    if [ "$dry" = True ]; then
+        size=$(du -sk -- "$unit" 2>/dev/null | awk '{print $1}')
+        case "$size" in ''|*[!0-9]*) size=0;; esac
+        newest=$(find "$unit" -type f -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1)
+        [ -n "$newest" ] || newest=0
+        printf '%s\t%s\n' "$size" "$newest"
+    else
+        readings_record_size "$unit"
+    fi
+}
+
+# A successful reading that a report, a paper or a known-result table points at keeps its summary and
+# its durations under cap pressure; a failed reading is kept whole because the evidence of the failure
+# is the reading. A top-level run that nothing points at can go whole at the cap, oldest idle first. An
+# unreadable reference map means nothing is unreferenced, so the cap takes nothing. The run being saved
+# right now is not a candidate for either rule.
+readings_cap() {
+    local root="$1" referenced="$2" trusted="$3" dry="$4" logroot="$5" cap_mb="${6:-${CAMEL_READINGS_CAP_MB:-20480}}" protect="${7:-}"
+    local total_kib=0 cap_kib unit n ref age size dirs=0 dmb=0 files=0 fmb=0 f fsize before after before_kib after_kib rec newest trim_files trim_kb trim_mb
+    [ -d "$root" ] || return 0
+    case "$cap_mb" in ''|*[!0-9]*) cap_mb=20480;; esac
+    cap_kib=$((cap_mb * 1024))
+    [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
+    mkdir -p "$logroot"
+    while IFS= read -r -d '' unit; do
+        [ -d "$unit" ] || continue
+        rec=$(readings_unit_record "$unit" "$dry")
+        size=${rec%%$'\t'*}
+        case "$size" in ''|*[!0-9]*) continue;; esac
+        total_kib=$((total_kib + size))
+    done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+    [ "$total_kib" -le "$cap_kib" ] && return 0
+    local cap_start_kib="$total_kib"
+    # Whole unreferenced directories, oldest recorded write first. The size and time come from the
+    # sidecar the total pass just read, so this order does not walk the archive again.
+    while IFS=$'\t' read -r newest unit; do
+        [ -n "$unit" ] || continue
+        [ "$total_kib" -le "$cap_kib" ] && break
+        n=$(basename "$unit")
+        [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+        ref=1
+        if [ "$trusted" = 1 ]; then
+            ref=0
+            case " $referenced " in *" $n "*) ref=1;; esac
+        fi
+        [ "$ref" = 0 ] || continue
+        rec=$(readings_unit_record "$unit" "$dry")
+        size=${rec%%$'\t'*}
+        case "$size" in ''|*[!0-9]*) size=0;; esac
+        size_mb=$(( (size + 1023) / 1024 ))
+        if [ "$dry" = True ]; then
+            echo "[camel-remote] would reclaim readings directory $n at the cap: nothing points at it, ${size_mb} MB"
+            total_kib=$((total_kib - size))
+            dirs=$((dirs + 1)); dmb=$((dmb + size_mb))
+        elif rm -rf "$unit" "$unit.size"; then
+            echo "[camel-remote] reclaiming readings directory $n at the cap: nothing points at it, ${size_mb} MB"
+            printf "%s\t%s\tkind=readings-cap-whole\tidle_days>0\tdepth=1\tsize_before=%s MB\tpath=%s\n" \
+                "$(date -Iseconds)" "$(uname -n)" "$size_mb" "$n" >> "$logroot/cleanup.log"
+            total_kib=$((total_kib - size))
+            dirs=$((dirs + 1)); dmb=$((dmb + size_mb))
+        fi
+    done < <(
+        find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | while IFS= read -r -d '' unit; do
+            n=$(basename "$unit")
+            [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+            ref=1
+            if [ "$trusted" = 1 ]; then
+                ref=0
+                case " $referenced " in *" $n "*) ref=1;; esac
+            fi
+            [ "$ref" = 0 ] || continue
+            rec=$(readings_unit_record "$unit" "$dry")
+            newest=${rec#*$'\t'}
+            printf '%s\t%s\n' "${newest:-0}" "$unit"
+        done | sort -n
+    )
+    if [ "$total_kib" -gt "$cap_kib" ] && [ "$trusted" = 1 ]; then
+        while IFS=$'\t' read -r newest unit; do
+            [ -n "$unit" ] || continue
+            [ "$total_kib" -le "$cap_kib" ] && break
+            n=$(basename "$unit")
+            [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+            case " $referenced " in *" $n "*) ;; *) continue;; esac
+            readings_is_success "$unit" || continue
+            rec=$(readings_unit_record "$unit" "$dry")
+            before_kib=${rec%%$'\t'*}
+            case "$before_kib" in ''|*[!0-9]*) before_kib=0;; esac
+            trim_files=0; trim_kb=0; trim_mb=0
+            while IFS= read -r -d '' f; do
+                readings_keep_file "$f" && continue
+                if [ "$dry" = True ]; then
+                    fsize=$(du -sk -- "$f" 2>/dev/null | awk '{print $1}'); case "$fsize" in ''|*[!0-9]*) fsize=0;; esac
+                    trim_kb=$((trim_kb + fsize)); trim_files=$((trim_files + 1))
+                elif rm -f -- "$f"; then
+                    trim_files=$((trim_files + 1))
+                fi
+            done < <(find "$unit" -type f -print0 2>/dev/null)
+            if [ "$dry" = True ]; then
+                total_kib=$((total_kib - trim_kb))
+                trim_mb=$(( (trim_kb + 1023) / 1024 ))
+                files=$((files + trim_files)); fmb=$((fmb + trim_mb))
+                [ "$trim_files" -gt 0 ] && echo "[camel-remote] would trim a referenced successful reading $n to its summary and durations: $trim_files file(s), ${trim_mb} MB"
+            else
+                if [ "$trim_files" -gt 0 ]; then
+                    rec=$(readings_record_size "$unit")
+                    after_kib=${rec%%$'\t'*}
+                    case "$after_kib" in ''|*[!0-9]*) after_kib=0;; esac
+                    total_kib=$((total_kib - before_kib + after_kib))
+                    trim_mb=$(( (before_kib - after_kib + 1023) / 1024 ))
+                    files=$((files + trim_files)); fmb=$((fmb + trim_mb))
+                    echo "[camel-remote] trimmed a referenced successful reading $n to its summary and durations: $trim_files file(s), ${trim_mb} MB"
+                    printf "%s\t%s\tkind=readings-cap-trim\tfiles=%s\tsize_before=%s MB\tpath=%s\n" \
+                        "$(date -Iseconds)" "$(uname -n)" "$trim_files" "$(( (before_kib + 1023) / 1024 ))" "$n" >> "$logroot/cleanup.log"
+                fi
+            fi
+        done < <(
+            find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | while IFS= read -r -d '' unit; do
+                n=$(basename "$unit")
+                [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+                case " $referenced " in *" $n "*) ;; *) continue;; esac
+                readings_is_success "$unit" || continue
+                rec=$(readings_unit_record "$unit" "$dry")
+                newest=${rec#*$'\t'}
+                printf '%s\t%s\n' "${newest:-0}" "$unit"
+            done | sort -n
+        )
+    fi
+    if [ "$dry" = True ]; then
+        echo "[camel-remote] -DryRun: readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): would release $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB)"
+    else
+        echo "[camel-remote] readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): released $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB)"
+    fi
+    [ "$total_kib" -le "$cap_kib" ] || echo "[camel-remote] readings cap: $(( (total_kib + 1023) / 1024 )) MB remains over $cap_mb MB; referenced failures are kept whole"
+    return 0
+}
+
 reclaim_readings() {
     local root="$1"
     local referenced="$2"
@@ -5944,7 +6133,7 @@ reclaim_readings() {
     local retention_days="$4"
     local dry="$5"
     local logroot="$6"
-    local dirs=0 dmb=0 files=0 fmb=0 depth unit n ref mb f fsize anc
+    local dirs=0 dmb=0 files=0 fmb=0 depth unit n ref mb f fsize anc removed_here=0
     [ -d "$root" ] || return 0
     [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
     mkdir -p "$logroot"
@@ -5983,29 +6172,40 @@ reclaim_readings() {
             dmb=$((dmb + mb))
             if [ "$dry" = True ]; then
                 echo "[camel-remote] would reclaim readings directory ${unit#"$root"/} (depth=$depth): nothing points at it, idle over $retention_days d, ${mb} MB"
-            elif rm -rf "$unit"; then
+            elif rm -rf "$unit" "$unit.size"; then
                 echo "[camel-remote] reclaiming readings directory ${unit#"$root"/} (depth=$depth): nothing points at it, idle over $retention_days d, ${mb} MB"
                 printf "%s\t%s\tkind=readings-unreferenced\tidle_days>%s\tdepth=%s\tsize_before=%s MB\tpath=%s\n" \
                     "$(date -Iseconds)" "$(uname -n)" "$retention_days" "$depth" "$mb" "${unit#"$root"/}" >> "$logroot/cleanup.log"
+                if [ "$depth" != 1 ]; then
+                    anc="$unit"
+                    while [ "$(dirname -- "$anc")" != "$root" ] && [ "$anc" != "$root" ]; do anc=$(dirname -- "$anc"); done
+                    [ -f "$anc.size" ] && rm -f -- "$anc.size"
+                fi
             fi
             continue
         fi
         [ "$depth" = 1 ] || continue
-        # A run directory somebody points at keeps its reading and loses the debris in it, one file at a
-        # time: larger than a megabyte and untouched for the retention, which is the shape of a trace, a
-        # dump or a core file rather than of the run's own output.
-        for f in $(find "$unit" -type f -size +1024k -mtime "+$retention_days" 2>/dev/null); do
-            fsize=$(du -m "$f" 2>/dev/null | cut -f1)
-            case "$fsize" in ''|*[!0-9]*) fsize=0;; esac
-            files=$((files + 1))
-            fmb=$((fmb + fsize))
-            if [ "$dry" = True ]; then
-                echo "[camel-remote] would reclaim readings file $n/${f#"$unit"/}: over ${fsize} MB and idle over $retention_days d"
-            elif rm -f "$f"; then
-                printf "%s\t%s\tkind=readings-largefile\tidle_days>%s\tdepth=%s\tsize_before=%s MB\tpath=%s/%s\n" \
-                    "$(date -Iseconds)" "$(uname -n)" "$retention_days" "$depth" "$fsize" "$n" "${f#"$unit"/}" >> "$logroot/cleanup.log"
-            fi
-        done
+        # A successful run directory somebody points at keeps its reading and loses the debris in it, one
+        # file at a time: larger than a megabyte and untouched for the retention, which is the shape of a
+        # trace, a dump or a core file rather than of the run's own output. A failure's evidence is the
+        # reading; its large files stay, and the cap pass below does not trim them either.
+        removed_here=0
+        if readings_is_success "$unit"; then
+            for f in $(find "$unit" -type f -size +1024k -mtime "+$retention_days" 2>/dev/null); do
+                fsize=$(du -m "$f" 2>/dev/null | cut -f1)
+                case "$fsize" in ''|*[!0-9]*) fsize=0;; esac
+                files=$((files + 1))
+                fmb=$((fmb + fsize))
+                if [ "$dry" = True ]; then
+                    echo "[camel-remote] would reclaim readings file $n/${f#"$unit"/}: over ${fsize} MB and idle over $retention_days d"
+                elif rm -f "$f"; then
+                    removed_here=1
+                    printf "%s\t%s\tkind=readings-largefile\tidle_days>%s\tdepth=%s\tsize_before=%s MB\tpath=%s/%s\n" \
+                        "$(date -Iseconds)" "$(uname -n)" "$retention_days" "$depth" "$fsize" "$n" "${f#"$unit"/}" >> "$logroot/cleanup.log"
+                fi
+            done
+        fi
+        [ "$removed_here" = 1 ] && [ "$dry" != True ] && readings_record_size "$unit" >/dev/null
         echo "[camel-remote] readings $n (depth=$depth): kept, large files reclaimed: $files so far"
     done < <(
         { find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%d\t%p\n' 2>/dev/null
@@ -6019,6 +6219,7 @@ reclaim_readings() {
     else
         echo "[camel-remote] readings: reclaimed $dirs director(ies) ($dmb MB) and $files large file(s) ($fmb MB)"
     fi
+    readings_cap "$root" "$referenced" "$trusted" "$dry" "$logroot" "${CAMEL_READINGS_CAP_MB:-20480}" ""
 }
 # --- a creation record for a checkout that predates the rule that writes one ---
 # The record is what the sweep above and the reclaim beside it judge by: a checkout without one is never
@@ -6063,6 +6264,12 @@ backfill_records "$HOME/__WORKROOT__"
 cleanup_host_checkouts "$HOME/__WORKROOT__" '__LIVE_NAMES__' '__LIVE_TRUSTED__' '__BARE_LEAF__'
 cleanup_staging_refs "$HOME/__BARE_REPO__" '__STAGING_KEEP__' '__STAGING_FLAG__' '360'
 cleanup_camel_scratch "$HOME/__BARE_REPO__" '1440' '__CLEANUP_ID__'
+host_tool="$HOME/__WORKROOT__/bin/host-slots.sh"
+if [ -f "$host_tool" ]; then
+    CAMEL_CHECKOUT_ROOT="$HOME/__WORKROOT__" bash "$host_tool" retained-enforce >&2 || true
+    bash "$host_tool" cleanup-labels "$HOME/__WORKROOT__/.slots" 1440 >&2 || true
+    bash "$host_tool" cleanup-tmp "$HOME/__WORKROOT__" 1440 >&2 || true
+fi
 reclaim_readings "$HOME/__WORKROOT__/.readings" '__READINGS_REFS__' '__READINGS_TRUSTED__' '2' 'False' "$HOME/__WORKROOT__/.records"
 echo "[camel-remote] cleanup-only: host sweeps finished"
 '@
@@ -6348,7 +6555,10 @@ case "`$freekb" in
         # The installs kept for earlier builds go first, oldest first, not one a reading holds and not a
         # promotion's: a build can make them again, and a refusal here must not stand beside a hundred
         # gigabytes of them. The tool is the one in this checkout, or in another when this one is new.
-        build_room_gib=`${CAMEL_BUILD_FREE_GIB:-30}
+        if [ "`$freekb" -lt '$($ReclaimBelowGb * 1048576)' ]; then
+            echo "[camel-remote] NOTICE: host free space is below the '$($ReclaimBelowGb)' GB line; kept installs and idle readings may be reclaimed before a build"
+        fi
+        build_room_gib=`${CAMEL_BUILD_FREE_GIB:-60}
         if [ "`$freekb" -lt "`$((build_room_gib * 1048576))" ] && [ '$($DryRun.ToString())' != True ]; then
             for room_tool in "`$R/internal/tools/host-slots.sh" "`$HOME/$($cfg.hostWorkRoot)"/*/internal/tools/host-slots.sh; do
                 [ -f "`$room_tool" ] || continue
@@ -6952,6 +7162,7 @@ core_lib_names() {
 # install is checked against these sources, so what is verified is what is read; a candidate that is not
 # the install lets its lock go.
 install_lock_tool="`$R/internal/tools/host-slots.sh"
+export CAMEL_CHECKOUT_ROOT="`$HOME/$($cfg.hostWorkRoot)"
 install_lock_warned=''
 install_lock_take() {   # install_lock_take <dir>: hold that install shared on descriptor 5, waiting for a build writing it
     local lock_file
@@ -7682,10 +7893,14 @@ build_started_s=`$(date +%s)
     # holds is left.
     bash "`$install_lock_tool" retained-clean 7 ||
         echo "[camel-remote] WARNING: the installs kept for earlier builds could not be cleaned up"
+    bash "`$install_lock_tool" cleanup-labels "`$HOME/$($cfg.hostWorkRoot)/.slots" 1440 ||
+        echo "[camel-remote] WARNING: old slot labels could not be cleaned up"
+    bash "`$install_lock_tool" cleanup-tmp "`$HOME/$($cfg.hostWorkRoot)" 1440 ||
+        echo "[camel-remote] WARNING: old compiled snapshots under .tmp could not be cleaned up"
     # The disk is shared by every slot, every retained install and the cache, and a build writes
     # several gigabytes: room is made before it starts, by letting go of the retained installs kept
     # longest ago (not one a reading holds, not a promotion's), rather than found missing minutes in.
-    build_room_gib=`${CAMEL_BUILD_FREE_GIB:-30}
+    build_room_gib=`${CAMEL_BUILD_FREE_GIB:-60}
     if ! bash "`$install_lock_tool" make-room "`$R" "`$(( build_room_gib * 1024 * 1024 ))"; then
         echo "[camel-remote] WARNING: the disk holding `$R has less than `$build_room_gib GiB free even after letting go of every retained install no reading holds; this build may fail for room"
         df -h -- "`$R" 2>/dev/null | tail -n 1
@@ -7861,8 +8076,13 @@ build_started_s=`$(date +%s)
         for kept_path in "`$R/build/compile_commands.json" "`$R/build/test-modules" "`$R/build/camel-staticcheck.map" "`$R/build"/camel-module-links-*.txt "`$R/build"/camel-module-outputs-*.txt; do
             [ -e "`$kept_path" ] && cp -a -- "`$kept_path" "`$kept_install.buildtree.new/"
         done
-        rm -rf "`$kept_install.buildtree" && mv -- "`$kept_install.buildtree.new" "`$kept_install.buildtree" ||
+        rm -rf "`$kept_install.buildtree" "`$kept_install.buildtree.size" && mv -- "`$kept_install.buildtree.new" "`$kept_install.buildtree" ||
             echo "[camel-remote] WARNING: this build's build-tree products could not be kept beside its install; a later -NoBuild run reads the entries that need them as missing"
+    fi
+    # The install just kept and its buildtree are now both in the count. Re-apply the bound after the
+    # buildtree lands so what a keep costs is what the bound sees.
+    if [ -n "`$kept_install" ] && [ -d "`$kept_install" ]; then
+        bash "`$install_lock_tool" retained-enforce >&2 || echo "[camel-remote] WARNING: the retained-keeps rules could not be re-applied after this build"
     fi
     # A promotion's install is the baseline later readings compare against, and the tree's own copy
     # above is replaced by that tree's next build. It is kept a second time by the revision it was
@@ -8071,6 +8291,8 @@ for f in '$remoteScratch'/*.out; do
     cp -a -n "`$f" "`$readings/" 2>/dev/null || true
 done
 printf '%s\t%s\t%s\t%s\n' '$($run.runId)' '$name' "`$(uname -n)" "`$(date -Is)" > "`$readings/where.txt"
+readings_record_size "`$readings" "`$(date +%s)" >/dev/null
+readings_cap "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrustedFlag)' 'False' "`$HOME/$($cfg.hostWorkRoot)/.records" "`${CAMEL_READINGS_CAP_MB:-20480}" '$($run.runId)'
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (``/tmp/camel-remote-<name>-<stamp>``, made above by ``scp -r``), so this is the one
 # 'rm -rf' here that removes a directory this run created -- a run that dies before this line
