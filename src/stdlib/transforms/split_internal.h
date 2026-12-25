@@ -1269,9 +1269,10 @@ struct Half {
                 }
                 std::vector<gc_node_ref_t> placed = inputs;
                 // The value half answers a function member of a lifted answer with the
-                // **un-lifted** function, and the source calls that member lifted: the callee it
-                // hands `split` is `jvp` of the function, the lift the source names. The operator
-                // takes the function and answers its lifted signature `Lift<F>`.
+                // **un-lifted** function, and the source calls that member lifted. Such a call's
+                // tangent is the closure's tangent and the tangents of the captures the closure
+                // closes over, and those capture tangents have not crossed the cut yet: the call is
+                // refused by name rather than answered with a tangent that misses them.
                 const std::span<const gc_node_ref_t> calleeInputs = source->withInputsOf(ref);
                 if (!calleeInputs.empty() &&
                     std::find(
@@ -1279,26 +1280,13 @@ struct Half {
                         unliftedFunctions.end(),
                         calleeInputs.front()) != unliftedFunctions.end() &&
                     valueType->isInstanceOfTypeFunction("Jvp")) {
-                    const auto layout = liftedCallLayoutOf(valueType, valueType->normTypesCount());
-                    FunctionType *lifted =
-                        layout.has_value() && layout->valuesFunction != nullptr
-                            ? liftedOperatorType(const_cast<FunctionType *>(layout->valuesFunction))
-                            : nullptr;
-                    if (lifted == nullptr) {
-                        return refuseAt(
-                            refusal,
-                            source->view(),
-                            ref,
-                            "a call through an un-lifted function",
-                            "the lifted signature the call reads does not name the function the "
-                            "value half holds, so the lift to call `split` on is not known");
-                    }
-                    const gc_node_ref_t restore =
-                        draft.addOperNode(lifted, nullptr, "transforms:jvp");
-                    draft.setNormInputs(
-                        restore,
-                        std::span<const gc_node_ref_t>(&placed[values], size_t(1)));
-                    placed[values] = restore;
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a call through a function member of a lifted answer",
+                        "the tangents of the captures the answer's closure closes over have not "
+                        "crossed the cut yet, so the call's tangent would miss them");
                 }
                 const gc_node_ref_t splitValue =
                     draft.addOperNode(splitType, nullptr, "transforms:split");
