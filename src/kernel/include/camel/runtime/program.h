@@ -758,12 +758,26 @@ const Program *makeProgram(
 /// cloned while the commit was still making the versions (a graph of the closure allocated after
 /// the holder), or when it was made by an encode whose graph bodies were installed afterwards (a
 /// unit read from the module cache, whose graph numbers held placeholders at the encode). This
-/// rebinds each value made in `program` whose graph id `program` holds another version at -- in
-/// the slots of `graphs` and of the closures the values capture -- to the version `program` holds.
-/// A value made in another program, or naming a graph `program` holds nothing at, is left as it is.
-void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> graphs);
+/// rebinds each value whose graph id `program` holds a version at -- in the slots of `graphs` and
+/// of the closures the values capture -- to the version `program` holds, and makes the value name
+/// `program`. A value still naming `previous`, the program a commit replaced, follows the new
+/// program the same way, so an entry value the root carries does not keep the program before the
+/// commit. A value naming another program keeps what it names, and a value naming a graph
+/// `program` holds nothing at is left as it is.
+void rebindProgramFunctionValues(
+    Program &program, std::span<GCGraph *const> graphs, const Program *previous = nullptr);
 /// The same over every graph `program` holds.
 void rebindProgramFunctionValues(Program &program);
+
+/// Gives a published program the module table its values resolve names in. The entry program's
+/// table set is where that module's table lives once the load has attached it; a program built
+/// while the entry module is still compiling has no table yet and takes it when it is first read.
+/// The pinned program holds that set, so the set stays alive as long as the program can be read;
+/// the graph index names every graph of the program, including the lambdas and helpers a transform
+/// built beside it, so all of them resolve their names in that module's table. Nothing is done for
+/// a null program, an empty module key, or a program that already carries a table or a graph index.
+void attachModuleTable(
+    camel::core::context::Context &context, const Program *program, const std::string &moduleKey);
 
 /// Makes the by-value references of every graph `program` holds name the graph `program` holds.
 ///

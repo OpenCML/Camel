@@ -2665,21 +2665,33 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
     // set before the function values below are bound, so a value that names a new version holds
     // the table of that version; the old program and its tables are not touched.
     rebuildCommittedEnvTables(committed, base, encoding);
-    if (!encoding.fresh.empty()) {
+    {
         // A graph holding a function value of a graph whose new version this commit made was
         // cloned while the copy was not bound yet. Every version is bound now: the values a new
-        // version carries are made to name the version the program holds.
+        // version carries are made to name the version the program holds. The root carries the
+        // entry function value even when the commit changed no graph at the root; it is walked
+        // too, so that value names this program rather than the one the commit replaced.
         std::vector<GCGraph *> fresh;
-        fresh.reserve(encoding.fresh.size());
+        fresh.reserve(encoding.fresh.size() + 1);
         for (const auto &[source, copy] : encoding.fresh) {
             (void)source;
             if (copy != nullptr) {
                 fresh.push_back(copy);
             }
         }
-        rebindProgramFunctionValues(
-            *committed,
-            std::span<GCGraph *const>(fresh.data(), fresh.size()));
+        // The committed program's root is bound after this encode, so the root walked here is the
+        // one the commit started from. When the commit made a new root version its copy is already
+        // in `fresh`; otherwise the old root is the root the commit hands on.
+        GCGraph *root = base != nullptr ? base->root() : committed->root();
+        if (root != nullptr && !encoding.fresh.contains(root)) {
+            fresh.push_back(root);
+        }
+        if (!fresh.empty()) {
+            rebindProgramFunctionValues(
+                *committed,
+                std::span<GCGraph *const>(fresh.data(), fresh.size()),
+                base);
+        }
     }
 }
 
