@@ -697,8 +697,6 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         } else if (reading.body.graphs.size() != declared.size()) {
             why = "the body holds " + std::to_string(reading.body.graphs.size()) +
                   " graph(s) and the unit declares " + std::to_string(declared.size());
-        } else if (!reading.record.warnings.empty()) {
-            why = "the cached unit recorded warnings this slice does not replay";
         } else if (
             reading.record.interfaceFingerprint !=
             interfaceFingerprintOf(reading.body.interfaceBytes)) {
@@ -832,6 +830,20 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                 }
             }
         }
+        // A recorded warning is the document its compile wrote for the diagnostic (see
+        // `warningsToReplay`). One this build cannot read is a field the reading cannot take,
+        // like any other; the unit then compiles from its source.
+        std::vector<camel::core::error::Diagnostic> replayedWarnings;
+        if (why.empty()) {
+            for (const std::string &document : reading.record.warnings) {
+                camel::core::error::Diagnostic warning;
+                if (!camel::compile::cache::decodeWarningDocument(document, warning)) {
+                    why = "a recorded warning is not a document this build can replay";
+                    break;
+                }
+                replayedWarnings.push_back(std::move(warning));
+            }
+        }
         if (why.empty()) {
             info.interfaceBytes       = reading.body.interfaceBytes;
             info.interfaceFingerprint = reading.record.interfaceFingerprint;
@@ -848,6 +860,15 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             info.body                 = std::move(reading.body);
             info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
             info.arrangementReady       = true;
+            // A hit says what the compile that filled the cache said: the warnings the record
+            // carries go back into the unit's diagnostics as the diagnostics they were, so the
+            // warning policy and the report format of this run apply to them exactly as they do
+            // to a unit compiled from its source.
+            if (unit.diags != nullptr) {
+                for (camel::core::error::Diagnostic &warning : replayedWarnings) {
+                    unit.diags->add(std::move(warning));
+                }
+            }
             // The unit's function graphs are in the body, not in the draft: a caller that names one
             // must not build its body from the source tree when it reaches for a function node.
             for (auto &declaration : unit.declarations) {
@@ -1432,14 +1453,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 unit->module->name());
             continue;
         }
-        if (unit->diags != nullptr && !unit->diags->warnings().empty()) {
-            CAMEL_LOG_INFO_S(
-                "Module",
-                "Module '{}' is not cached: the unit compiled with warnings, and a cache hit does "
-                "not replay them.",
-                unit->module->name());
-            continue;
-        }
         if (unit->failed) {
             CAMEL_LOG_INFO_S(
                 "Module",
@@ -1711,7 +1724,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         if (unit->diags != nullptr) {
             for (const camel::core::error::Diagnostic *warning : unit->diags->warnings()) {
                 if (warning != nullptr) {
-                    record.warnings.push_back(warning->message);
+                    // The diagnostic's whole document, not its sentence: a hit rebuilds the
+                    // diagnostic from it and reports it again, with its code, place, help text
+                    // and fixes, so the warning a hit prints is the one the compile made.
+                    record.warnings.push_back(warning->toJson());
                 }
             }
         }

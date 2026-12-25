@@ -541,6 +541,101 @@ for (const row of ROWS) {
     )
 }
 
+// A unit whose compile produced a warning is cached like any other, and the warning is part of what
+// its container holds: the cold run prints the warning and writes the diagnostic's document into
+// the record, a warm run that reads the unit back prints the very same text again (the stderr of a
+// run with the cache off, byte for byte), and a run that removes the warning from the library
+// refuses the old entry and prints none. So the warning a run shows never tells a cached run from a
+// fresh compile.
+{
+    const dir = path.join(work, 'warning')
+    const warnLib = `export func libv(x: int) => int {
+    var y = x
+    let kept = y
+    y = x + 1
+    return kept
+}
+`
+    const quietLib = `export func libv(x: int) => int {
+    return x + 1
+}
+`
+    writeFiles(dir, { lib: warnLib, mid: MID, main: MAIN })
+
+    const cold = runIn(dir)
+    check(
+        '带警告的单位写缓存：冷运行报出那条警告，结果照常',
+        cold.status === 0 && cold.stdout === '11\n' && cold.stderr.includes('warning['),
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, stderr ${JSON.stringify(cold.stderr)}`
+    )
+    const libRecord = fs.existsSync(cacheFileOf(dir, 'lib'))
+        ? recordOf(cacheText(dir, 'lib')).record
+        : null
+    check(
+        '带警告的单位写缓存：记录里存着那条警告的文档，不是容器之外的一句字',
+        libRecord !== null &&
+            typeof libRecord.warning === 'string' &&
+            libRecord.warning.startsWith('{') &&
+            libRecord.warning.includes('UnusedAssignedValue'),
+        `record ${JSON.stringify(libRecord).slice(0, 400)}`
+    )
+
+    const warm = runIn(dir)
+    check(
+        '带警告的单位热命中：重放的警告与冷编译逐字相同',
+        warm.status === 0 && warm.stdout === cold.stdout && warm.stderr === cold.stderr,
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, stderr ${JSON.stringify(warm.stderr)}`
+    )
+    const phrased = runIn(dir, ['--time-phases'])
+    check(
+        '带警告的单位热命中：lib 与 mid 都读回缓存',
+        phrased.status === 0 &&
+            fateOf(phrased.stderr, 'lib') === 'cache.hit' &&
+            fateOf(phrased.stderr, 'mid') === 'cache.hit',
+        `rows ${describe(cacheRows(phrased.stderr))}`
+    )
+    const uncached = runIn(dir, ['--no-cache'])
+    check(
+        '带警告的单位关缓存：与命中重放的诊断一字不差',
+        uncached.status === 0 &&
+            uncached.stdout === cold.stdout &&
+            uncached.stderr === cold.stderr,
+        `exit ${uncached.status}, stdout ${JSON.stringify(uncached.stdout)}, stderr ${JSON.stringify(uncached.stderr)}`
+    )
+
+    const libSource = path.join(dir, 'lib.cml')
+    const statBefore = fs.statSync(libSource)
+    writeFiles(dir, { lib: quietLib })
+    const stamp = new Date(Math.max(Date.now(), statBefore.mtimeMs) + 2000)
+    fs.utimesSync(libSource, stamp, stamp)
+
+    const changed = runIn(dir, ['--time-phases'])
+    check(
+        '改掉警告：库重新编译，警告不再出现，中间单位的缓存仍被读回',
+        changed.status === 0 &&
+            changed.stdout === '12\n' &&
+            fateOf(changed.stderr, 'lib') !== 'cache.hit' &&
+            fateOf(changed.stderr, 'mid') === 'cache.hit' &&
+            !changed.stderr.includes('warning['),
+        `exit ${changed.status}, stdout ${JSON.stringify(changed.stdout)}, rows ${describe(cacheRows(changed.stderr))}`
+    )
+    const again = runIn(dir)
+    check(
+        '改掉警告后的下一次运行：旧警告不再重放，结果与新体一致',
+        again.status === 0 && again.stdout === '12\n' && again.stderr === '',
+        `exit ${again.status}, stdout ${JSON.stringify(again.stdout)}, stderr ${JSON.stringify(again.stderr)}`
+    )
+    const settled = runIn(dir, ['--time-phases'])
+    check(
+        '改掉警告后的缓存条目被下一次运行读回，记录里不再有警告',
+        settled.status === 0 &&
+            fateOf(settled.stderr, 'lib') === 'cache.hit' &&
+            !settled.stderr.includes('warning[') &&
+            !recordOf(cacheText(dir, 'lib')).record.warning,
+        `rows ${describe(cacheRows(settled.stderr))}, record ${JSON.stringify(recordOf(cacheText(dir, 'lib')).record).slice(0, 300)}`
+    )
+}
+
 // A unit that declares no function graph -- a module of declarations only, here a type alias and a
 // top-level value -- is an ordinary unit: its body carries no graph and the hit builds nothing of it,
 // but its declarations are what the cache holds and the next run reads it back. The record says the

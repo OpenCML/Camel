@@ -14,8 +14,9 @@
  *
  * `--self-check` puts one source in a temporary directory, writes the record a compile of it
  * would write, reads the container back, and answers three things: the record that came back is
- * the record that went in, field for field; the warnings the record carries come back in the order
- * they went in, because a load must print them as the compile did; and the switch turns both
+ * the record that went in, field for field; the warning documents the record carries come back in
+ * the order they went in, decode back into the diagnostics the compile made and re-encode to the
+ * same documents, because a load must report them as the compile did; and the switch turns both
  * sides off at once, while the entry module is never cached at all.
  *
  * `--read <source>` says what the container beside a source holds, for the check that reads what a
@@ -146,9 +147,62 @@ std::string writeSource(const std::filesystem::path &directory) {
     return camel::utils::pathToUtf8(source);
 }
 
+/// The warning documents a compile of that source could hand the writer: each the document
+/// `Diagnostic::toJson` writes for the diagnostic, one of which holds a character the record's
+/// line format has to escape. The first names a place, a suggestion, a note, a related location
+/// and a fix; the second has a cause and a message with a percent sign.
+std::vector<std::string> warningDocumentsOfTheUnit() {
+    using namespace camel::core::error;
+    Diagnostic unused;
+    unused.type       = DiagType::SemanticDiag;
+    unused.specific   = static_cast<std::uint32_t>(SemanticDiag::UnusedAssignedValue);
+    unused.severity   = Severity::Warn;
+    unused.name       = "SemanticDiag::UnusedAssignedValue";
+    unused.message    = "the value assigned to 'x' is never read";
+    unused.suggestion = "remove the assignment or read the value";
+    unused.stage      = "GIR";
+    unused.moduleName = "unit_check";
+    unused.modulePath = "unit_check.cml";
+    unused.range      = CharRange{{0, 4}, {0, 5}};
+    unused.notes      = {"the assignment is here"};
+    DiagLabel label;
+    label.message = "the name is declared here";
+    label.path    = "unit_check.cml";
+    label.range   = CharRange{{0, 4}, {0, 5}};
+    unused.related.push_back(label);
+    DiagFix fix;
+    fix.title = "remove the unused assignment";
+    DiagEdit edit;
+    edit.range       = CharRange{{0, 4}, {0, 5}};
+    edit.replacement = "";
+    fix.edits.push_back(edit);
+    unused.fixes.push_back(fix);
+
+    Diagnostic inlined;
+    inlined.type       = DiagType::SemanticDiag;
+    inlined.specific   = static_cast<std::uint32_t>(SemanticDiag::UnusedAssignedValue);
+    inlined.severity   = Severity::Warn;
+    inlined.name       = "SemanticDiag::UnusedAssignedValue";
+    inlined.message    = "100% of the body was inlined";
+    inlined.moduleName = "unit_check";
+    inlined.modulePath = "unit_check.cml";
+    inlined.range      = CharRange{{1, 0}, {1, 3}};
+    auto cause         = std::make_shared<Diagnostic>();
+    cause->type        = DiagType::SemanticDiag;
+    cause->specific    = static_cast<std::uint32_t>(SemanticDiag::UnusedAssignedValue);
+    cause->severity    = Severity::Warn;
+    cause->name        = "SemanticDiag::UnusedAssignedValue";
+    cause->message     = "the body is a single expression";
+    cause->moduleName  = "unit_check";
+    cause->modulePath  = "unit_check.cml";
+    cause->range       = CharRange{{1, 0}, {1, 3}};
+    inlined.cause      = std::move(cause);
+    return {unused.toJson(), inlined.toJson()};
+}
+
 /// The record a compile of that source would hand the writer: two top-level segments, three
-/// function graphs, two generic instances named the way the page names their key, and two warnings,
-/// one of which holds a character the record's line format has to escape.
+/// function graphs, two generic instances named the way the page names their key, and the two
+/// warnings above.
 UnitRecord recordOfTheUnit() {
     UnitRecord record;
     record.unit                 = "unit_check";
@@ -156,9 +210,7 @@ UnitRecord recordOfTheUnit() {
     record.topLevelSegments     = 2;
     record.functionGraphs       = 3;
     record.genericInstances     = {"sum<float>", "sum<int>"};
-    record.warnings             = {
-        "the unit was compiled with an import nothing uses",
-        "100% of the body was inlined, so the second warning is the one that holds a % sign"};
+    record.warnings             = warningDocumentsOfTheUnit();
     return record;
 }
 
@@ -1689,7 +1741,20 @@ int main(int argc, char **argv) {
             check(
                 replayed[index] == written.warnings[index],
                 "warning " + std::to_string(index + 1) + " came back unchanged: " + replayed[index]);
+            camel::core::error::Diagnostic decoded;
+            check(
+                camel::compile::cache::decodeWarningDocument(replayed[index], decoded),
+                "warning " + std::to_string(index + 1) +
+                    " decodes back into a diagnostic");
+            check(
+                decoded.toJson() == replayed[index],
+                "warning " + std::to_string(index + 1) +
+                    " re-encodes to the document the compile wrote: " + decoded.toJson());
         }
+        camel::core::error::Diagnostic notADocument;
+        check(
+            !camel::compile::cache::decodeWarningDocument("not a warning document", notADocument),
+            "a text this build did not write is not taken as a warning");
 
         // The same container, read the way a check of a real compile reads one: `--read` is the
         // mode that answers for a container this tool did not write, so it is exercised here
