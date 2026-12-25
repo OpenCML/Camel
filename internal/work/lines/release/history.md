@@ -214,3 +214,7 @@
 - **353 首跑失败重起**：job `20261225-014748-a0d75910`（pin `a0d75910ca9d`）09:50:34 在 build 挂 `strip_build_rpath.py` → `OSError: [Errno 26] Text file busy: .../build-0/out/latest/bin/camel`（host 同 slot 树被并发 plan/构建读）；无读数、未发布、develop 仍 `55fe397e10`；重起 job `20261225-015337-14f2bb71`、pin `14f2bb714d4b`、baseline 352 表、`--publish --jobs 16`。
 - 落点：1224-53 `8f311c4172`（C-572 段1/C-697/C-701）、1224-54 `a0d75910ca`（C-695）、1224-55 `14f2bb714d`（C-651，首跑被 54 的 build-input 到达拦停后重起落）。
 - 下一趟判据：354 pin = 1224-56 落点（候选 C-710/C-675/C-704，读数齐者）；352 表 118 行作 baseline。
+## 2026-12-25T10:26+08:00 353 判 new red and new crash（不发布）；354 待 11:05（C-729 转绿落点或 revert 落点）
+- **353**：job `20261225-015337-14f2bb71`，pin `14f2bb714d`，phase=done 10:17:06，verdict `new red and new crash`；`[records] 2026-12-25-promotion-353: 9846 cases, 139 red, 21 new, 9 new crash, 0/0 re-run timeouts green`；`[unattributed]` 19 条（8 vmap fvm/jit/prl + 8 nvm 崩 + vmap_rows nvm）；`[known]` 4（compositions grad_of_grad_quartic/grad_vmap_f fvm+nvm）；`[gpu]` 2 red, 0 new, 5 did not run, 63/203 skipped, 4 earlier reds not read；**未发布**：develop 仍 `55fe397e10bd`，tags 无 353、无 record/reds.tsv。
+- **C-729**（function-value 线，C-651 vmap 回源程序修）在跑；**C-633 回批进 1224-56**（D-1225-112）。
+- **354**：11:05 判据——C-729 无四后端转绿 → revert `14f2bb714d`（-m 1）落 integration → pin=落点；有转绿 → 等下一个编译批落点；baseline 352 表、`--publish --jobs 16`，pin=起时尖。
