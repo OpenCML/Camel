@@ -30,8 +30,8 @@ done = "两例 grad last(xs) 落并先跑：过了，或去掉来源判断（循
 
 [[card]]
 id = "C-1216-734"
-do = "接 C-667 六条 nested，按 skeleton.cn.md §4/6.1：split 后一半不再重算 Lift(forward)(w,ct)——前一半调 split(Lift(forward)) 前半得原值与残差，后一半只调其后半传 dw 与残差；函数成员按捕获定半、没人读跳过不拒；先查内层变换展开是否太晚（b9 留 transforms:jvp 即根）。"
-done = "六条 nested 转绿摘 known_fail；split 后一半只调被调函数后一半（dw+残差）；函数成员按 6.1；内层图已展开；guards/AST/traces、规则 29/30。"
+do = "接 C-667 六条 nested（D-172 形状）：split 后一半不再重算 Lift(forward)；前一半答复函数成员=未提升函数；后一半给函数成员一格=捕获切向元组（类型取自 BIND 捕获端口、只存拆分内部端口，Lift/Tangent 不动）；调用/转置/去函数化/最外层拒绝照 D-172；makeCopy P.0 另卡 C-1216-756 先修。"
+done = "六条 nested 转绿摘 known_fail；split 后一半只调被调函数后一半（dw+残差）；形状按 D-172（a）；makeCopy 由 C-756 修；guards/AST/traces、规则 29/30。"
 
 [[card]]
 id = "C-1216-738"
@@ -72,3 +72,8 @@ done = "4 条新红转绿或按规格改期望（规则 29 单列）；-Changed 
 id = "C-1216-752"
 do = "358 读数（pin 5b8ff1f814）新崩：tools.unitcache.body_bytes_survive_a_write_and_a_read SIGABRT(rc=134, 3.54 s；camel-unitcache --body)；357 读绿；06b4..5b8 未改该 plan 与 unit cache 源码；查诱发提交并修，新崩不能发布。"
 done = "该例 SIGABRT 转绿（按根因修）；-Changed -Backends all 对 358 表 NEW=0；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-756"
+do = "C-734 拆出的独立缺陷：makeCopy 在分量答案读 P.0 时多取一层（split_internal.h Access 段约 1376–1435；923 留 read place 0 of node 18（float））；应在 copyOf[P] 上取。先修、先交。"
+done = "P.0 拷贝读改在 copyOf[P] 上；C-734 的形状改动不依赖它；读数、guards/AST/traces、规则 29/30；树净。"
