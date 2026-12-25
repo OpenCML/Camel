@@ -366,7 +366,9 @@ void addConservativeFunctionArgument(NodeResources &r, bool open = false) {
 void addFunctionArgumentAccesses(
     NodeResources &r, const camel::graph::Graph &graph, gc_node_ref_t operand) {
     if (operand == kInvalidNodeRef) {
-        addConservativeFunctionArgument(r);
+        // A function-typed parameter with no operand names a function value being read, not a call
+        // handing it an argument: there is no value here to count, and the open callback's
+        // placeholder classes were dropped by `addFunctionCallArguments`.
         return;
     }
     struct Sink final : FunctionArgumentSink {
@@ -981,58 +983,11 @@ NodeResources Resolver::accessesOf(const camel::graph::Graph &graph, gc_node_ref
     switch (view.kindOf(ref)) {
     case camel::graph::NodeKind::Oper:
         return oper(graph, ref);
-    case camel::graph::NodeKind::Func: {
-        const auto norm                   = view.inputs(ref, camel::graph::PortGroup::Normal);
-        const camel::graph::Graph *callee = owner_.callee ? owner_.callee(graph, ref) : nullptr;
-        const auto *calleeType            = callee != nullptr ? callee->view().funcType() : nullptr;
-        NodeResources r;
-        if (callee != nullptr && calleeType != nullptr &&
-            calleeType->resources().mode == sem::ResourceSignature::Mode::Concrete &&
-            calleeType->resources().captures.empty()) {
-            r = fromSignature(
-                calleeType->resources(),
-                calleeType->withTypesCount(),
-                graph,
-                ref,
-                /*withArgBase=*/0);
-            addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/0);
-            const GraphFootprint footprint = footprint_(callee);
-            r.result                       = footprint.result;
-            if ((r.result.kind == ResultAlias::Kind::Same ||
-                 r.result.kind == ResultAlias::Kind::View) &&
-                r.result.operand >= norm.size()) {
-                r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
-            }
-            r.allocates = footprint.allocates;
-            return r;
-        }
-        const auto with = view.inputs(ref, camel::graph::PortGroup::Context);
-        // A direct call hands its callee's captures in as `with` inputs after the declared `with`
-        // arguments (`Builder::linkCaptureSites`), so a capture names a value this node does hold,
-        // at the position the callee's own port numbering puts it in. Reading it as unknown instead
-        // makes the caller carry an `any` of the capture's class -- a resource the call does not
-        // reach, held for a value the caller is holding (design principles 3.3, effect masking).
-        const size_t declared = callee != nullptr ? declaredWithPorts(*callee) : 0;
-        r                     = fromFootprint(
-            footprint_(callee),
-            norm.size(),
-            [&](const sem::ResourceBinding &b) -> gc_node_ref_t {
-                switch (b.kind) {
-                case sem::ResourceBinding::Kind::Norm:
-                    return b.index < norm.size() ? norm[b.index] : kInvalidNodeRef;
-                case sem::ResourceBinding::Kind::With:
-                    return b.index < with.size() ? with[b.index] : kInvalidNodeRef;
-                case sem::ResourceBinding::Kind::Capture: {
-                    const size_t at = declared + size_t(b.index);
-                    return at < with.size() ? with[at] : kInvalidNodeRef;
-                }
-                default:
-                    return kInvalidNodeRef;
-                }
-            });
-        addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/0);
-        return r;
-    }
+    case camel::graph::NodeKind::Func:
+        // A function value names a body; it does not run it. Its own reach is read where the value
+        // is called (`call`) or handed to an operator or a call (the function-slot and argument
+        // readings), not beside every call that names the same function.
+        return NodeResources{};
     case camel::graph::NodeKind::Call:
         return call(graph, ref);
     case camel::graph::NodeKind::Loop:
