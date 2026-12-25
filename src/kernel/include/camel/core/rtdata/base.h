@@ -90,6 +90,11 @@ struct ReleaseQueue;
 /// the value is not released (its memory belongs to the collection that is sweeping it).
 void dropCountedReference(Object *object, ReleaseQueue *queue) noexcept;
 
+/// Marks `object` and every counted value its references reach as shared (the same walk a handoff
+/// uses). Used when a reference is stored into a container that is already shared, so a shared
+/// container's contents are always shared and a later handoff walk may stop at the container.
+void markSharedTree(Object *object, const camel::core::type::Type *type) noexcept;
+
 /// Whether a count that reaches zero releases the value on the spot (`CollectorMode::Count`).
 /// While the collector owns lifetimes this is false.
 bool releaseValuesAtZero() noexcept;
@@ -170,9 +175,15 @@ class Object {
     /// get it, `|count_|` is the number of holders, and every change is atomic. `count_ == 0` means
     /// the value is not counted at all (a static value, a type, an object of the graph or the meta
     /// space), and the operations do nothing.
-    int32_t count() const noexcept { return count_; }
-    bool countIsZero() const noexcept { return count_ == 0; }
-    bool countIsShared() const noexcept { return count_ < 0; }
+    /// A read can meet another thread's atomic change once the value is shared, so every read is
+    /// an atomic relaxed load; a positive value's add and sub stay plain (only its maker holds it).
+    int32_t loadCount() const noexcept {
+        return std::atomic_ref<int32_t>(const_cast<int32_t &>(count_))
+            .load(std::memory_order_relaxed);
+    }
+    int32_t count() const noexcept { return loadCount(); }
+    bool countIsZero() const noexcept { return loadCount() == 0; }
+    bool countIsShared() const noexcept { return loadCount() < 0; }
 
     /// Whether this object is a frame whose slots hold the producer reference the plan's count
     /// gives back at a value's last use (design: value representation, section 1.4). The bit lives
@@ -215,7 +226,7 @@ class Object {
     /// region object: the counted container would keep a holder of an object whose region owns
     /// its lifetime. Region containers hold their region children without a count (the region
     /// releases them); children outside the region still take a count.
-    void retainChild(Object *child) noexcept {
+    void retainChild(Object *child, const camel::core::type::Type *childType = nullptr) noexcept {
         if (child == nullptr) {
             return;
         }
@@ -226,12 +237,23 @@ class Object {
                 "its region, not to a count the container can drop");
             return;
         }
+        if (countIsShared()) {
+            // A shared container must contain only shared values: a value put into it after the
+            // handoff that made it shared is still private, and a later handoff walk stops at the
+            // container and would never mark it. Mark the stored value and everything below it
+            // here, before another task can obtain the container.
+            if (childType != nullptr) {
+                markSharedTree(child, childType);
+            } else {
+                child->markSharedCount();
+            }
+        }
         child->retainCount();
     }
 
     /// One holder more.
     void retainCount() noexcept {
-        const int32_t now = count_;
+        const int32_t now = loadCount();
         if (now > 0) {
             count_ = now + 1;
         } else if (now < 0) {
@@ -243,7 +265,7 @@ class Object {
     /// in the header for the check mode, design section 2.5). Release code queues the value; the
     /// collector and the check mode drop the count without releasing the value.
     bool dropCount() noexcept {
-        const int32_t now = count_;
+        const int32_t now = loadCount();
         if (now > 1) {
             count_ = now - 1;
             return false;
@@ -290,7 +312,7 @@ class Object {
     /// one holds travel with it is the kind's answer (design section 2.3, `markShared` beside the
     /// kind).
     void markSharedCount() noexcept {
-        const int32_t now = count_;
+        const int32_t now = loadCount();
         if (now > 0) {
             count_ = -now;
         }
@@ -338,6 +360,27 @@ class Object {
     /// counted once, by its identity (gen.cpp, sweepOldGen; mm/alloc/allocator.h, noteBlockHeld).
     virtual camel::core::mm::Block *heldBlock() const noexcept { return nullptr; }
     virtual void updateRefs(const RefRelocator &relocate, const camel::core::type::Type *type) = 0;
+
+    /// Read-only walk of the references `updateRefs` enumerates. The collector's relocator may move
+    /// a child, so `updateRefs` writes every reference back; a walk that only marks what it reaches
+    /// must not write a table another thread reads. The default reuses `updateRefs` with an
+    /// identity relocator, and `updateRefs` writes only a reference the relocator changed, so no
+    /// store happens; a kind that must stop at a graph-space child overrides this.
+    using RefVisitor =
+        std::function<void(Object *, const camel::core::type::Type *, const RefTraceInfo &)>;
+    virtual void visitRefs(const RefVisitor &visit, const camel::core::type::Type *type) {
+        updateRefs(
+            [&visit](
+                Object *object,
+                const camel::core::type::Type *slotType,
+                const RefTraceInfo &info) {
+                if (object != nullptr) {
+                    visit(object, slotType, info);
+                }
+                return object;
+            },
+            type);
+    }
 
     template <typename T>
     static T *clone(

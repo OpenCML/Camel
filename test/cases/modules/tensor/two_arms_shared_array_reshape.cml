@@ -1,0 +1,46 @@
+/**
+ * Two arms of a parallel region reshape one inline array apiece.
+ *
+ * `held` is the graph's static array (the shape `batch_norm_train_both_legs` puts in a static
+ * slot); `made` is a counted array built at run time. Both start compact with inline bytes, and
+ * both arms reshape the same value at once, so the first view of each must not convert the source
+ * in place: `Array::viewAt` takes a snapshot block for an inline source and leaves the source
+ * untouched. Reading the two results back confirms both arms saw the array and the output shapes.
+ */
+import { num_threads, reshape, shape, sum } from tensor
+
+func rows(v: f32[...]) => f32[...] {
+    return reshape<[2, 3]>(v)
+}
+
+func cols(v: f32[...]) => f32[...] {
+    return reshape<[3, 2]>(v)
+}
+
+func held_array() => f32[...] {
+    return [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] as f32[]
+}
+
+func other_held_array() => f32[...] {
+    return [2.0, 3.0, 4.0, 5.0, 6.0, 7.0] as f32[]
+}
+
+func made_array(seed: int) => f32[...] {
+    let x = f32(seed)
+    return [x, x, x, x, x, x] as f32[]
+}
+
+func main() sync {
+    let n = num_threads()
+    let held = if n > 0 then held_array() else other_held_array()
+    let made = made_array(n)
+    let static_arms = each for i in 0 .. 2 do sum(if i == 0 then rows(held) else cols(held))
+    let counted_arms = each for i in 0 .. 2 do sum(if i == 0 then rows(made) else cols(made))
+    let static_ok = shape(rows(held))[0] == 2 && shape(cols(held))[0] == 3
+    let counted_ok = shape(rows(made))[0] == 2 && shape(cols(made))[0] == 3
+    `two_arms_shared_array_reshape static_ok={} counted_ok={} static_sum={} counted_sum={}`->format<
+        static_ok, counted_ok, sum(static_arms), sum(counted_arms)>->println
+    if static_ok && counted_ok then {
+        `two_arms_shared_array_reshape all_ok=true`->println
+    }
+}

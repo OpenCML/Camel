@@ -330,7 +330,7 @@ Table *removeKey(const Table *t, slot_t key, const CollectionType *type) {
     // by the branch that is about to go, so it takes its own count first.
     while (result != t && !result->isLeaf() && result->count() == 1) {
         Table *child = result->children()[0];
-        result->retainChild(child);
+        result->retainChild(child, type);
         result->releaseCount();
         result = child;
     }

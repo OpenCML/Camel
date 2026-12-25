@@ -1365,3 +1365,14 @@ assert(Number(db[2]) === 2 && Number(db[3]) === 2 && Number(db[4]) === 2, `layer
 }
 """
 timeout_ms = 10000
+
+[[tests]]
+name = "two_arms_shared_array_reshape"
+desc = "Two parallel arms reshape the same inline array, one graph-static and one counted, in both axes; a view of the inline source is a snapshot and leaves the shared source in place for the other arm. `two_arms_shared_array_reshape all_ok=true` is the reading."
+kind = "behavior"
+case = "../../../cases/modules/tensor/two_arms_shared_array_reshape.cml"
+args = ["${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_contains = ["two_arms_shared_array_reshape all_ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

@@ -214,7 +214,7 @@ class Tuple : public rtdata::Object {
             rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
             if (old != now) {
                 if (now != nullptr) {
-                    retainChild(now);
+                    retainChild(now, type_->typeAt(index));
                 }
                 if (old != nullptr) {
                     old->releaseCount();
@@ -257,7 +257,7 @@ class Tuple : public rtdata::Object {
             rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
             if (old != now) {
                 if (now != nullptr) {
-                    retainChild(now);
+                    retainChild(now, fieldType);
                 }
                 if (old != nullptr) {
                     old->releaseCount();
@@ -388,7 +388,7 @@ class Tuple : public rtdata::Object {
                     } else {
                         // Shallow copy: the new tuple holds one more count of the same value.
                         newRef = const_cast<rtdata::Object *>(oriRef);
-                        newTuple->retainChild(newRef);
+                        newTuple->retainChild(newRef, tupleType->typeAt(i));
                     }
                 }
                 reinterpret_cast<rtdata::Object **>(dst)[i] = newRef;
@@ -464,7 +464,7 @@ class Tuple : public rtdata::Object {
             if (type::isGCTraced(codes[i])) {
                 if (rtdata::Object *&ref = refArr[i]) {
                     const type::Type *slotType = tupleType->typeAt(i);
-                    ref                        = relocate(
+                    rtdata::Object *moved      = relocate(
                         ref,
                         slotType,
                         rtdata::RefTraceInfo{
@@ -475,6 +475,9 @@ class Tuple : public rtdata::Object {
                             .slotName  = {},
                             .slotIndex = i,
                         });
+                    if (moved != ref) {
+                        ref = moved;
+                    }
                 }
             }
         }

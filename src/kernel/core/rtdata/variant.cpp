@@ -81,7 +81,7 @@ void Variant::set(size_t index, slot_t value) {
         isGCTraced(type_->variant(tag_).fieldTypes[index]->code())) {
         if (oldRef != newRef) {
             if (newRef != nullptr) {
-                retainChild(newRef);
+                retainChild(newRef, type_->variant(tag_).fieldTypes[index]);
             }
             if (oldRef != nullptr) {
                 oldRef->releaseCount();
@@ -138,7 +138,7 @@ Object *Variant::clone(mm::IAllocator &allocator, const Type *type, bool deep) c
         } else {
             // A shallow copy holds one more count of the same value.
             if (ref != nullptr) {
-                copy->retainChild(const_cast<Object *>(ref));
+                copy->retainChild(const_cast<Object *>(ref), fieldType);
             }
             copy->data_[i] = data_[i];
         }
@@ -231,7 +231,7 @@ void Variant::updateRefs(const RefRelocator &relocate, const Type *type) {
         if (ref == nullptr) {
             continue;
         }
-        ref = relocate(
+        Object *moved = relocate(
             ref,
             fieldType,
             RefTraceInfo{
@@ -243,6 +243,9 @@ void Variant::updateRefs(const RefRelocator &relocate, const Type *type) {
                                                                    : std::string_view{},
                 .slotIndex = i,
             });
+        if (moved != ref) {
+            ref = moved;
+        }
     }
 }
 

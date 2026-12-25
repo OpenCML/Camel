@@ -4,12 +4,28 @@
 #include "camel/core/rtdata/base.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/mm/block.h"
 #include "camel/core/mm/value_size.h"
 #include "camel/core/rt/make.h"
 
 #include <vector>
 
 namespace camel::core::rtdata {
+
+void markSharedTree(Object *object, const type::Type *type) noexcept {
+    if (object == nullptr || object->countIsZero() || object->countIsShared()) {
+        return;
+    }
+    object->markSharedCount();
+    if (camel::core::mm::Block *block = object->heldBlock()) {
+        block->markSharedAcrossTasks();
+    }
+    object->visitRefs(
+        [](Object *child, const type::Type *childType, const RefTraceInfo &) {
+            markSharedTree(child, childType);
+        },
+        type);
+}
 
 struct ReleaseQueue {
     std::vector<Object *> pending;
@@ -32,7 +48,7 @@ bool releaseValuesAtZero() noexcept {
 }
 
 void Object::release() noexcept {
-    if (count_ != 0) {
+    if (count() != 0) {
         return;
     }
     ReleaseQueue queue;
@@ -43,7 +59,7 @@ void Object::release() noexcept {
         // A value is released exactly once: the drop that reached zero is the only one that queues
         // it. The count check keeps a second call from freeing a live value through a stale
         // pointer.
-        if (object->count_ != 0) {
+        if (object->count() != 0) {
             continue;
         }
         const uint32_t bytes = camel::core::mm::sizeForFree(object->kind(), object);

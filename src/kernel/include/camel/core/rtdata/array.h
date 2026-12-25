@@ -217,7 +217,7 @@ class FixedArray : public rtdata::Object {
                         // Shallow copy: the new store, and the array that owns it, hold one more
                         // count of the same value.
                         dstArr[i] = const_cast<rtdata::Object *>(oriRef);
-                        newArray->retainChild(dstArr[i]);
+                        newArray->retainChild(dstArr[i], arrayType->elemType());
                     }
                 } else {
                     dstArr[i] = rtdata::NullRef;
@@ -265,7 +265,7 @@ class FixedArray : public rtdata::Object {
         for (size_t i = 0; i < size_; ++i) {
             if (rtdata::Object *&ref = refArr[i]) {
                 type::Type *elemType = arrayType->elemType();
-                ref                  = relocate(
+                rtdata::Object *moved = relocate(
                     ref,
                     elemType,
                     rtdata::RefTraceInfo{
@@ -276,6 +276,9 @@ class FixedArray : public rtdata::Object {
                         .slotName  = {},
                         .slotIndex = i,
                     });
+                if (moved != ref) {
+                    ref = moved;
+                }
             }
         }
     }
@@ -354,13 +357,16 @@ class Array : public rtdata::Object {
         const type::ArrayType *arrayType, slot_t value);
 
     /// A view of `source`'s compact data: `extents` elements starting at `elementOffset`.
-    /// The view shares the block; an inline source is promoted (copied once) first. Only
-    /// compact arrays can be viewed. The view records the site that asked for it.
+    /// The view shares a source that already has a block; a private inline source is promoted and
+    /// shared with the view, while a shared inline source is snapshotted into the view's own block
+    /// and left inline so making the view never writes what another arm may be reading. A view
+    /// reads what was there when it was made. Only compact arrays can be viewed. The view records
+    /// the site that asked for it.
     static Array *view(
         Array *source, std::span<const int64_t> extents, uint64_t elementOffset = 0,
         const std::source_location &site = std::source_location::current());
 
-    /// The view factory with the caller's site; the shared block and its view count stay here.
+    /// The view factory with the caller's site; the block and its view count stay here.
     static Array *viewAt(
         const std::source_location &site, Array *source, std::span<const int64_t> extents,
         uint64_t elementOffset = 0);
@@ -872,9 +878,14 @@ class Array : public rtdata::Object {
   public:
     /// Byte offset from the start of the block, or zero for an inline or slot array.
     size_t blockOffset() const noexcept { return offset_; }
-    /// Copies inline data into a block if it is not block-backed yet. Called before a pointer
-    /// is handed to code that may outlive the array (a view, DLPack export).
+    /// Copies inline data into a block if it is not block-backed yet. Only for an array this
+    /// thread owns; a read-only consumer of a value another arm may read uses `blockForRead`, so
+    /// the source is snapshotted instead of written in place.
     void ensureBlock();
+    /// A block holding this array's bytes for a read-only consumer, retained for the caller.
+    /// A block-backed array returns its own block; an inline array gets a snapshot block and is
+    /// left untouched, so readers of a value another arm may read at the same time never write it.
+    Block *blockForRead() const;
 
     // ---- Object protocol -----------------------------------------------------------------
 

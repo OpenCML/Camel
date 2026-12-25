@@ -398,7 +398,7 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 auto *value = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(next);
                 if (value != nullptr && fieldType != nullptr &&
                     camel::core::type::isGCTraced(fieldType->code())) {
-                    state->retainChild(value);
+                    state->retainChild(value, fieldType);
                 }
             }
         }

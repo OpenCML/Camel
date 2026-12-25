@@ -171,6 +171,15 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
     }
 }
 
+void Function::visitRefs(const RefVisitor &visit, const type::Type *type) {
+    (void)type;
+    // A function value holds its captures; the Program, graph and environment table it names are
+    // graph-space objects (not counted values), so the handoff walk stops before them.
+    if (closure_) {
+        closure_->visitRefs(visit, closureType());
+    }
+}
+
 Function *Function::create(
     const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     const type::Type *tupleType, camel::core::mm::IAllocator &allocator,

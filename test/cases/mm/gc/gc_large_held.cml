@@ -1,0 +1,19 @@
+/**
+ * The large-object space under the count collector and a heap limit: a value dies when its count
+ * reaches zero, so a large object (a slot array above the `--gc large_threshold_kb=` threshold) is
+ * handed back one at a time and no sweep ever accounts for it. What `--gc heap_limit_mb=` bounds is
+ * what the space holds, not what it has allocated and given back since the last sweep: 300 rounds
+ * of a 4096-slot array (about 33 KB each, about 9.8 MB allocated in all) stay under a 4 MB limit
+ * because only one is alive at a time.
+ */
+func big() => int {
+    return len((0 .. 4096)->map<func (k: int) => string { 'x' }>)
+}
+
+func churn(left: int, total: int) => int {
+    return if left == 0 then total else churn(left - 1, total + big())
+}
+
+func main(rounds: int) sync {
+    println('gc_large_held rounds={} total={}'->format<rounds, churn(rounds, 0)>)
+}
