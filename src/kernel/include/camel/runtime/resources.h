@@ -173,14 +173,81 @@ struct GraphFootprint {
     bool operator==(const GraphFootprint &) const = default;
 };
 
+/// A node named together with the graph it belongs to: a value a capture came from may be a node
+/// of another graph, and its number alone would not say which graph to read.
+struct GraphNodeRef {
+    const camel::graph::Graph *graph = nullptr;
+    gc_node_ref_t node               = kInvalidNodeRef;
+
+    bool valid() const { return graph != nullptr && node != kInvalidNodeRef; }
+};
+
+/// What the walk needs from the owner of a graph that the graph itself does not store. The view
+/// answers what the graph contains; an owner answers what a reader resolves through the program
+/// the graph was built in: the graph behind a function value or a name, the reach a body under
+/// construction has so far, which captured values are cells of a module, and the revision and
+/// cache a result is kept under.
+///
+/// Every callback is optional. An owner that leaves one empty gets the reading the graph's own
+/// content gives: no live reach, no module-variable identity beyond the graph's captures, the
+/// graph's own revision, and no cache shared across calls.
+struct ResourceOwner {
+    /// The graph a direct call, a Bind or a named function value runs. Null when the owner
+    /// resolves none. Unlike `GraphView::calleeOf`, the answer includes BIND targets and names
+    /// resolved through the owner's environment table.
+    std::function<const camel::graph::Graph *(const camel::graph::Graph &, gc_node_ref_t)> callee;
+    /// The graph a function value at a node runs, through gates, a function constant or a
+    /// closure. Null when the owner names none.
+    std::function<const camel::graph::Graph *(const camel::graph::Graph &, gc_node_ref_t)>
+        functionTarget;
+    /// The reach of a body that is being built or has an inferred signature, when that reach is
+    /// not the one its function type writes. Empty answers through the function type.
+    std::function<std::optional<sem::ResourceSignature>(const camel::graph::Graph &)> liveSignature;
+    /// Whether the body's reach may still grow. A cache does not keep a value computed for an
+    /// open body.
+    std::function<bool(const camel::graph::Graph &)> bodyOpen;
+    /// The module variable a captured value is, by the name it reaches as ambient state. Empty
+    /// when the value is a capture of a function or a value the body made.
+    std::function<std::optional<std::string>(const camel::graph::Graph &, gc_node_ref_t)>
+        moduleVariable;
+    /// The node a capture port captured from, in the graph that made the capture.
+    std::function<std::optional<GraphNodeRef>(const camel::graph::Graph &, gc_node_ref_t)>
+        captureOrigin;
+    /// The captured values of a graph, by capture position, as the nodes they came from.
+    std::function<std::vector<GraphNodeRef>(const camel::graph::Graph &)> capturedValues;
+    /// A revision that fixes everything `footprintOf` reads: the graph's content and the content
+    /// of every graph it reaches. A changed value (or a freed graph) gets a new revision.
+    std::function<std::uint64_t(const camel::graph::Graph &)> closureRevision;
+    /// The footprint cached for the graph at its current closure revision, and the write that
+    /// keeps one there. The owner decides the lifetime and invalidation of what it keeps.
+    std::function<std::optional<GraphFootprint>(const camel::graph::Graph &)> cachedFootprint;
+    std::function<void(const camel::graph::Graph &, GraphFootprint)> cacheFootprint;
+    /// The graph a view belongs to, for a caller that holds only the view.
+    std::function<const camel::graph::Graph *(const camel::graph::GraphView &)> graphOfView;
+};
+
+/// The owner of a frozen program's graphs: calls resolve through the program's environment
+/// tables, a function constant names the graph it holds, and footprints are cached by the
+/// program's closure revision.
+ResourceOwner frozenResourceOwner(const Program &program);
+
 GraphFootprint footprintOf(const Program &program, const GCGraph *graph);
 
 /// The footprint of the graph `view` belongs to, for a reader that holds the view.
 ///
-/// A transitional entry: the walk still reaches the graph's storage through the implementation
-/// handle, so the view is paired with it at this one place. Once the walk reads views itself the
-/// pairing goes away and this overload is the only entry.
+/// A transitional entry: the walk reads the view through the graph it names, so the view is paired
+/// with that graph at this one place. `footprintOf(const ResourceOwner &, const
+/// camel::graph::GraphView &)` is the entry that does not need a program.
 GraphFootprint footprintOf(const Program &program, const camel::graph::GraphView &view);
+
+/// The footprint of a graph read through the walk's unified face: the graph's content through its
+/// view, and what only its owner resolves through `owner`.
+GraphFootprint footprintOf(const ResourceOwner &owner, const camel::graph::Graph &graph);
+GraphFootprint footprintOf(const ResourceOwner &owner, const camel::graph::GraphView &view);
+
+/// The accesses of one node of a graph read through the same face.
+NodeResources
+resourcesOf(const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node);
 
 /// One class in which the effects of a body are not within what its operator declares.
 struct BeyondDeclaration {
@@ -337,8 +404,8 @@ std::vector<RequiredOrdering> requiredOrderings(const Program &program, const GC
 // (`Builder::captureInto`), and numbering those by their `with` index names a slot no clause ever
 // wrote. `Builder::numberBodyPorts` numbers them by their capture position, so this does too.
 
-/// A port, in the group whose numbering names it (`graph::PortGroup`: the graph's one name for
-/// the three groups a port belongs to).
+/// A port, in the group whose numbering names it (`camel::graph::PortGroup`: the graph's one name
+/// for the three groups a port belongs to).
 struct PortPlacement {
     camel::graph::PortGroup group = camel::graph::PortGroup::Normal;
     /// The index the group's own numbering gives this port: the norm port's position, the declared
@@ -823,6 +890,11 @@ clauseOfOperand(const GCGraph &graph, gc_node_ref_t node, const core::sem::Resou
 /// The same reading for a call through a function value: the callee is the call's first `with`
 /// input.
 core::FunctionValueClause clauseOfCall(const GCGraph &graph, gc_node_ref_t node);
+
+/// The same two readings over a graph of either representation, through its view.
+core::FunctionValueClause clauseOfOperand(
+    const camel::graph::Graph &graph, gc_node_ref_t node, const core::sem::ResourceBinding &where);
+core::FunctionValueClause clauseOfCall(const camel::graph::Graph &graph, gc_node_ref_t node);
 
 /// The diagnostic a refusal is reported as: the one `reportCommitViolation` records, and the one a
 /// caller that catches `GraphCommitRefused` reports itself. The rule that made the refusal answers
