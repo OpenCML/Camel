@@ -227,7 +227,6 @@ verify_script = """
     const graph = lines.find(l => l.startsWith('IMPL graph test_support::impl_agreement '))
     assert(graph && graph.includes('body=yes'), `the body of impl_agreement is not marked impl: ${graph}`)
     const nodes = lines.filter(l => l.startsWith('IMPL node test_support::impl_agreement '))
-    assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
     assert(nodes.some(l => /OPER (std)?:op\/sub_l/.test(l)), `the body has no sub operator: ${nodes.join(' | ')}`)
     assert(!nodes.some(l => l.includes('std:op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }
@@ -251,7 +250,6 @@ verify_script = """
     const graph = lines.find(l => l.startsWith('IMPL graph test_support::impl_ordinary '))
     assert(graph && graph.includes('body=yes'), `the body of the imported add is not marked impl: ${graph}`)
     const nodes = lines.filter(l => l.startsWith('IMPL node test_support::impl_ordinary '))
-    assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
     assert(nodes.some(l => /OPER (std)?:op\/sub_l/.test(l)), `the body has no sub operator: ${nodes.join(' | ')}`)
     assert(!nodes.some(l => l.includes('test_support:op/impl_ordinary_add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }

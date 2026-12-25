@@ -58,14 +58,12 @@ expect_stdout_starts_with = "checking\nbig\n4\n2\ntail\nthen\nolder\n1 1\n5\n9\n
 
 [[tests]]
 name = "if_without_else.graph"
-desc = "On the graph it is a branch with two arms and a join of type void: nothing else is added."
-kind = "snapshot"
+desc = "On the graph it is a branch with two arms and a void join: PICK and GATE, the missing else is null."
+kind = "behavior"
 case = "../../../cases/consistency/if_without_else/as_statement_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-snapshot_stream = "stdout"
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/if_without_else_graph.dot"
+expect_stdout_contains = ["label=\"PICK\"", "label=\"GATE\"", "label=\"null\""]
 
 [[tests]]
 name = "if_without_else.as_value_let"

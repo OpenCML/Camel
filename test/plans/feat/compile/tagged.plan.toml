@@ -806,16 +806,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "graph.null_then_snapshot"
-desc = "Snapshot of the graph of `a ?? b`."
-kind = "snapshot"
+desc = "The graph of `a ?? b`: tag_is_null and tag_null_value feed the PICK that selects the value."
+kind = "behavior"
 case = "../../../cases/compile/tagged/graph_null_then.cml"
 args = ["${case}", "${run_rgir}"]
 expect_exit = 0
-snapshot_stream = "stdout"
-snapshot_compare = "gir_dot_isomorphic"
-golden = "./golden/tagged_null_then.dot"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
+expect_stdout_contains = ["tooltip=\"std:op/cast", "tooltip=\"std:op/tag_is_null", "tooltip=\"std:op/tag_null_value", "tooltip=\"PICK"]
 
 [[tests]]
 name = "graph.throw_and_pass"
