@@ -884,12 +884,8 @@ slot_t isPureKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     if (node.kind() == GCNodeKind::Oper && node.hasPayload()) {
         if (handle->transaction() == nullptr) {
             const camel::runtime::GCGraph &graph = graphOf(handle, "graph.is_pure");
-            pure                                 = camel::runtime::fact::operatorEffectsOf(
-                                                       ctx.factsStore(),
-                                                       *handle->closure(),
-                                                       graph,
-                                                       handle->index())
-                                                       .pure();
+            pure = camel::runtime::fact::operatorEffectsOf(ctx.factsStore(), graph, handle->index())
+                       .pure();
         } else {
             // A node of a draft: a draft is not a frozen graph, so there is no answer a fact can be
             // kept at, and no node to read a function operand's clause off either. The declaration

@@ -32,8 +32,9 @@ EffectSummary ofNode(const Program &program, const GCGraph *graph, gc_node_ref_t
 
 /// The same three over whatever walks a graph in place of the program: the walk asks its reader
 /// every question it has about a graph, and a reader that answers through `GraphAccess` computes
-/// the same summary without the walk owning the program. The definitions are in `effects.cpp`, one
-/// translation unit, and `ProgramReader` is the reader they are instantiated for.
+/// the same summary without the walk owning the program. The definitions are in
+/// `effect_walk_detail.h`, so a fact kind that computes a summary brings its reader; `effects.cpp`
+/// instantiates the program's own reader for the three entries above.
 template <class Reader> EffectSummary ofGraph(Reader reader, const GCGraph *graph);
 template <class Reader>
 EffectSummary ofRegion(Reader reader, const GCGraph *graph, uint32_t region);

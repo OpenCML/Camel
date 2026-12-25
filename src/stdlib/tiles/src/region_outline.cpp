@@ -17,6 +17,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_edit.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
@@ -299,7 +300,7 @@ using GraphEffects = std::unordered_map<runtime::GCGraph *, EffectOrder>;
 /// names would be read on the host without its download.
 bool writeBlockObservations(
     core::context::Context &context, runtime::RuntimeGraphDraftSession &session,
-    const runtime::Program &staged, const SegmentDeviceOps &device,
+    const runtime::ResourceOwner &staged, const SegmentDeviceOps &device,
     std::span<const BlockObservation> observations, GraphEffects &orders) {
     namespace rt = runtime;
     std::unordered_map<const rt::GCGraph *, std::vector<const BlockObservation *>> byGraph;
@@ -307,7 +308,7 @@ bool writeBlockObservations(
         byGraph[observation.graph].push_back(&observation);
 
     for (auto *graph : session.collectReachableRuntimeGraphs()) {
-        const auto *frozen = staged.graph(graph->id());
+        const auto *frozen = rt::ownerGraphById(staged, graph->id());
         const auto items   = byGraph.find(frozen);
         if (items == byGraph.end())
             continue;
@@ -675,6 +676,7 @@ void declareBodiesOverDrafts(
         if (staged == nullptr) {
             return;
         }
+        const rt::ResourceOwner stagedOwner = rt::frozenResourceOwner(*staged);
         // The graphs the program holds and the graphs this pass made: a segment is a graph the
         // program did not have, and its clause is read by its callers exactly like any other's, so
         // it is declared here too. Left out, it would be widened only after the commit
@@ -704,7 +706,7 @@ void declareBodiesOverDrafts(
             if (declared.mode == core::sem::ResourceSignature::Mode::Generic) {
                 continue; // a type that promises nothing covers whatever the body does
             }
-            const auto body = rt::bodySignature(*staged, *copy);
+            const auto body = rt::bodySignature(stagedOwner, *copy);
             if (core::sem::covers(declared, body)) {
                 continue;
             }
@@ -853,18 +855,19 @@ static const runtime::Program *outlineRegionsAttempt(
     std::vector<std::pair<rt::GCGraph *, rt::GraphId>> namedCallees;
     std::vector<OriginalCapture> originalCaptures;
     const auto graphs = session.collectReachableRuntimeGraphs();
+    const auto owner  = rt::frozenResourceOwner(*program);
     // A `#on(tiles::gpu(0))` scope promises that the device runs everything written in it, and (GPU
     // design 2.3, 2.4) the functions it calls are part of that scope. Code written in an arm or a
     // loop of a covered graph is that region's segment, not a reason to fall back to the host
     // (2.5), so the scope map is built before the analysis and answers it.
-    const GpuScopes scopes(*program);
+    const GpuScopes scopes(owner);
     if (refuseGpuScopes) {
         // A place the pass cannot claim is refused before the analysis: `tiles.gpu(i)` with
         // i != 0 anywhere, and a place Tiles does not define inside a claimed scope. The refusal
         // is a diagnostic because the place is written in the program, not a device capability
         // discovered while the scope is compiled; the graphs are left unrewritten.
         size_t refusedPlaces = 0;
-        for (const auto &place : unavailablePlaces(*program, scopes)) {
+        for (const auto &place : unavailablePlaces(owner, scopes)) {
             auto diag = context.rtmDiags()->of(core::error::RuntimeDiag::PlaceUnavailable);
             if (place.origin != camel::source::kInvalidOriginId) {
                 diag.atOrigin(static_cast<camel::source::origin_id_t>(place.origin));
@@ -881,11 +884,12 @@ static const runtime::Program *outlineRegionsAttempt(
     // every node the program did not place on the host by a fact of its own answers to the device.
     // A pass that outlines for the host keeps the scopes the program writes, and a program that
     // writes none leaves it with nothing to place, as it should.
-    const GpuScopes analysisScopes(*program, outlinesForDevice);
+    const GpuScopes analysisScopes(owner, outlinesForDevice);
     std::unordered_map<rt::GCGraph *, SegmentAnalysis> analyses;
     for (auto *graph : graphs) {
         auto analysis = analyzeRegions(
-            *program,
+            owner,
+            context.shared_from_this(),
             *graph,
             context.factsStore(),
             &analysisScopes,
@@ -952,7 +956,7 @@ static const runtime::Program *outlineRegionsAttempt(
             // (design principles 9.2).
             std::vector<Refusal> notExpanded;
         };
-        const ClosureTargets callTargets(*program, *root);
+        const ClosureTargets callTargets(owner, *root);
         std::vector<std::pair<rt::GCGraph *, ScopeRefusals>> refusals;
         const auto groupOf = [&](auto &graph) -> ScopeRefusals & {
             for (auto &entry : refusals)
@@ -984,7 +988,7 @@ static const runtime::Program *outlineRegionsAttempt(
                     continue;
                 const auto *target = callTargets.at(*graph, id);
                 if (!target)
-                    target = calleeGraphOf(*program, *graph, id);
+                    target = calleeGraphOf(owner, *graph, id);
                 // The refusal that survives is the design's own (docs/design/gpu/README.cn.md 2.4:
                 // a node whose placement cannot be determined), and it is the call whose callee the
                 // flow could not name at all. A proven call is not that node: with one graph it is
@@ -1384,8 +1388,7 @@ static const runtime::Program *outlineRegionsAttempt(
             std::vector<RegionInputCapture> captures;
             std::vector<size_t> ordinals;
             if (tryInputExports && tryBlockFlow && required) {
-                captures =
-                    regionInputCaptures(*program, *graph, region.members, extracted.parameters);
+                captures = regionInputCaptures(owner, *graph, region.members, extracted.parameters);
                 for (const auto &capture : captures) {
                     const auto position  = std::ranges::find(extracted.parameters, capture.input);
                     const size_t ordinal = position - extracted.parameters.begin();
@@ -1576,15 +1579,16 @@ static const runtime::Program *outlineRegionsAttempt(
         firstPreview = session.prepared();
         // The preview holds the rewritten graph table before commit sets its root.
         const auto *entry = firstPreview->graph(root->id());
+        const auto previewOwner = rt::frozenResourceOwner(*firstPreview);
         // The provisional capture edges keep their private projections alive in
         // this preview. Retry without them if an escape or a host read would change.
-        if (!preservesCaptureObservations(session, *firstPreview, *entry, originalCaptures)) {
+        if (!preservesCaptureObservations(session, previewOwner, *entry, originalCaptures)) {
             exportsRefused = true;
             return program;
         }
         const auto observations = reuseResidentCaptures(
             session,
-            *firstPreview,
+            previewOwner,
             *entry,
             core::OperatorTable::instance().intern(device->uploadUri));
         if (!observations) {
@@ -1593,13 +1597,7 @@ static const runtime::Program *outlineRegionsAttempt(
         }
         // The write names the value it could not place and reports it as this pass's own defect, so
         // the attempt stops here: a second attempt would meet the same plan and report it again.
-        if (!writeBlockObservations(
-                context,
-                session,
-                *firstPreview,
-                *device,
-                *observations,
-                orders))
+        if (!writeBlockObservations(context, session, previewOwner, *device, *observations, orders))
             return program;
     }
     // The type over each body this pass rewrote, declared by this pass and not by the commit: the
@@ -1700,9 +1698,10 @@ const runtime::Program *settleDeclarations(
     runtime::CommittedGraphs *out) {
     if (out != nullptr)
         out->clear();
+    runtime::ResourceOwner owner = runtime::frozenResourceOwner(*program);
     runtime::CommittedGraphs tracked;
     if (out != nullptr)
-        tracked = trackGraphs(*program);
+        tracked = trackGraphs(owner);
     // What the rewrite did to a graph is in its body; what a caller reads is the graph's type
     // (`runtime::Resolver::accessesOf` takes a call's footprint from the callee's declared
     // clause, not from its body). A device submission is an effect -- `tiles:upload`, the segment
@@ -1738,7 +1737,7 @@ const runtime::Program *settleDeclarations(
             const auto declared = type->resources();
             if (declared.mode == core::sem::ResourceSignature::Mode::Generic)
                 continue; // a type that promises nothing covers whatever the body does
-            const auto body = runtime::bodySignature(*program, *graph);
+            const auto body = runtime::bodySignature(owner, *graph);
             if (core::sem::covers(declared, body))
                 continue;
             const auto clause = runtime::widened(declared, body);
@@ -1748,7 +1747,7 @@ const runtime::Program *settleDeclarations(
         }
         if (wider.empty()) {
             if (out != nullptr)
-                *out = deliveredGraphs(tracked, *program);
+                *out = deliveredGraphs(tracked, owner);
             return program;
         }
         for (auto &[graph, type] : wider)
@@ -1796,6 +1795,8 @@ const runtime::Program *settleDeclarations(
         }
         runtime::CommittedGraphs moved;
         program = session.commit(nullptr, false, out != nullptr ? &moved : nullptr);
+        if (program != nullptr)
+            owner = runtime::frozenResourceOwner(*program);
         if (out != nullptr)
             advanceTrackedGraphs(tracked, moved);
     }

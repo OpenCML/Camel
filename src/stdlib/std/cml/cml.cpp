@@ -1911,12 +1911,11 @@ class CmlPrinter {
             }
             // The arms' effects are one fact at the node that owns the regions
             // (`core.regionEffects`): a region is not an anchor of its own.
-            return !camel::runtime::fact::regionEffectsOf(facts(), program_, *graph_, ref)
-                        .arms.pure();
+            return !camel::runtime::fact::regionEffectsOf(facts(), *graph_, ref).arms.pure();
         }
         case camel::graph::NodeKind::Loop: {
             const camel::runtime::fact::RegionEffects regions =
-                camel::runtime::fact::regionEffectsOf(facts(), program_, *graph_, ref);
+                camel::runtime::fact::regionEffectsOf(facts(), *graph_, ref);
             return !regions.body.pure() || !regions.cond.pure();
         }
         default:

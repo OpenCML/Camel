@@ -10,7 +10,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "store_and_closure"
-desc = "test::facts: typed access, scopes, a Content fact read from the graph and not storable, a Target fact needs and checks its hash, a cross-graph fact, the validator, a commit that asks to edit main without changing it, a commit that changes main (the store matches a fact's anchors by graph object, not by identity -- `facts.cpp#sameAnchors`: the object, not the identity, is what an entry is matched by, so the commit's new main and root objects are not the objects the stored facts are about and those facts read absent; the fact on the still-same f stays valid), a new declaration (facts that read declarations go stale and the others stay), invalidation, GraphId pinning across commits, and a store whose owner supplies no function binding (a computation needing the binding answers nothing and never dereferences it)."
+desc = "test::facts: typed access, scopes, a Content fact read from the graph and not storable, a Target fact needs and checks its hash, a cross-graph fact, the validator, a commit that asks to edit main without changing it, a commit that changes main (the store matches a fact's anchors by graph object, not by identity -- `facts.cpp#sameAnchors`: the object, not the identity, is what an entry is matched by, so the commit's new main and root objects are not the objects the stored facts are about and those facts read absent; the fact on the still-same f stays valid), a new declaration (facts that read declarations go stale and the others stay), invalidation, GraphId pinning across commits, and a store whose owner supplies no function binding (the effect and resource walks read the graph access alone, so they still answer)."
 kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::facts"]
@@ -41,7 +41,7 @@ for (const l of [
   'FACTS two_commits_f_id kept', 'FACTS two_commits_f_revision kept',
   'FACTS two_commits_main_revision new', 'FACTS two_commits_f valid',
   'FACTS two_commits_same_program_f valid',
-  'FACTS null_binding effects absent', 'FACTS null_binding compute_all 0',
+  'FACTS null_binding effects present', 'FACTS null_binding compute_all 2',
 ]) line(l)
 }
 """

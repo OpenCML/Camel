@@ -15,6 +15,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/committed_graphs.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/facts/facts.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "src/stdlib/tensor/tensor.h"
@@ -532,7 +533,9 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         if (reasons_) {
             runtime::RuntimeGraphDraftSession session(context_, result);
             for (auto *graph : session.collectReachableRuntimeGraphs()) {
-                const auto analysis = analyzeRegions(*result, *graph, context_->factsStore(), nullptr);
+                const auto owner = camel::runtime::frozenResourceOwner(*result);
+                const auto analysis =
+                    analyzeRegions(owner, context_, *graph, context_->factsStore(), nullptr);
                 for (size_t id = 0; id < graph->nodeCount(); ++id) {
                     if (graph->node(id)->kind != runtime::GCNodeKind::Oper)
                         continue;
@@ -621,13 +624,15 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         // A test pass publishes the program it outlines, and a published program's types are what
         // its callers read, so this is not a report-only path. A commit delivers new graph
         // versions; carry the region facts of `result` to the versions the last commit delivered.
-        runtime::CommittedGraphs tracked = trackGraphs(*result);
+        runtime::CommittedGraphs tracked = trackGraphs(runtime::frozenResourceOwner(*result));
         runtime::CommittedGraphs moved;
         const auto *compiled = settleDeclarations(*context_, result, &moved);
         advanceTrackedGraphs(tracked, moved);
         if (compiled) {
             runtime::ProgramHold compiledHold(*context_, compiled);
-            carryTargetFacts(context_->factsStore(), deliveredGraphs(tracked, *compiled));
+            carryTargetFacts(
+                context_->factsStore(),
+                deliveredGraphs(tracked, runtime::frozenResourceOwner(*compiled)));
             if (contentGuard_) {
                 checkContentGuard(*context_, compiled);
                 os << "TILES_CONTENT_GUARD changed=absent unchanged=present\n";

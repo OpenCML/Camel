@@ -112,17 +112,15 @@ struct LoopDomain {
     bool operator==(const LoopDomain &) const = default;
 };
 
-/// The effects of running `graph`, a graph of `program`, once: the `core.effects` fact
-/// (nullptr: none). This is the graph-level answer, through the graphs it calls and the loops it
-/// runs.
-EffectSummary
-graphEffects(camel::facts::Store &facts, const Program &program, const GCGraph *graph);
+/// The effects of running `graph` once: the `core.effects` fact (nullptr: none). This is the
+/// graph-level answer, through the graphs it calls and the loops it runs; the store's graph access
+/// resolves what it calls.
+EffectSummary graphEffects(camel::facts::Store &facts, const GCGraph *graph);
 /// What running one node of `graph` does besides computing its value: the `core.nodeEffects` fact.
 /// An operator's answer is its record's, a call's is the graph it names, a call through a value is
 /// the conservative one, and a loop's is that it may fault and may not end. A branch, and a loop's
 /// body, are regions of this graph, so what runs inside them is in `regionEffectsOf` and not here.
-EffectSummary nodeEffects(
-    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+EffectSummary nodeEffects(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
 
 /// What running one node of `graph` does to the resources it reaches: the `core.resources` fact
 /// (camel/runtime/resources.h, `resourcesOf`). Absent means the node touches no resource at all --
@@ -133,8 +131,8 @@ EffectSummary nodeEffects(
 /// value. This is the union the node-role registry reads (architecture 2.3): the accesses the
 /// operator's record states united with the ones its function operand's clause brings, read off the
 /// value the declaration names.
-std::optional<NodeResources> nodeResourcesOf(
-    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+std::optional<NodeResources>
+nodeResourcesOf(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
 
 /// Whether a consumer of the value a parameter carries into a body graph needs the whole sequence:
 /// the `core.portNeedsWholeSequence` fact, stored at the body graph's PORT node -- the place the
@@ -154,8 +152,7 @@ std::optional<NodeResources> nodeResourcesOf(
 ///
 /// This is the body's own reading and does not follow the calls the body makes: whether a callee
 /// needs the whole sequence of *its* parameter is that body's fact, asked at its own port.
-bool portNeedsWholeSequence(
-    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t port);
+bool portNeedsWholeSequence(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t port);
 
 /// Whether the reader `reader` reads no element of the value it reads -- the rule
 /// `core.portNeedsWholeSequence` is computed from, stated once for both of its callers.
@@ -237,15 +234,14 @@ struct RegionEffects {
     EffectSummary cond;
     bool operator==(const RegionEffects &) const = default;
 };
-RegionEffects regionEffectsOf(
-    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+RegionEffects regionEffectsOf(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
 
 /// The effect of the operator the node runs, read at the node: the `core.operatorEffects` fact, and
 /// the answer `graph.is_pure` asks for. It is the same reading `core.nodeEffects` takes at an
 /// operation node -- the accesses the declaration states united with the ones the node's function
 /// operand brings (design principles 3.3) -- so the two facts cannot disagree about that node.
-EffectSummary operatorEffectsOf(
-    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+EffectSummary
+operatorEffectsOf(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
 
 /// Text forms of the values (what camel inspect --facts prints as "value").
 std::string toString(const TensorShape &shape);

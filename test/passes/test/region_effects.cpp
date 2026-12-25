@@ -8,6 +8,8 @@
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/resources.h"
+#include "camel/runtime/frozen_resource_owner.h"
 
 #include <ostream>
 
@@ -46,6 +48,7 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
             return passResultFunction(program);
         }
         camel::facts::Store &store = context_->factsStore();
+        const ResourceOwner owner   = frozenResourceOwner(*program);
         for (GCGraph *graph : collectReachableGraphs(*program, root)) {
             for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
                 const GCNode *node = graph->node(ref);
@@ -53,7 +56,7 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
                     continue;
                 }
                 os << "REGION-FX kg=" << kindName(node->kind) << " "
-                   << fact::toString(fact::regionEffectsOf(store, *program, *graph, ref));
+                   << fact::toString(fact::regionEffectsOf(store, *graph, ref));
                 if (node->kind == GCNodeKind::Each) {
                     // A condition region that is not there and one that is there with no effects
                     // both print `cond(none)`. Naming the region says which: an each without an
@@ -63,8 +66,8 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
                        << (ControlRegions(*graph).eachCondOf(ref) == 0 ? "absent" : "present");
                     // The compiler's verdict on rounds that write: they may overlap, because the
                     // resource they write is one whose writes cross each other.
-                    os << " overlap=" << (camel::runtime::roundsOverlap(*program, *graph, ref) ? "yes" : "no");
-                    os << " conflict=" << (camel::runtime::roundsConflict(*program, *graph, ref) ? "yes" : "no");
+                    os << " overlap=" << (camel::runtime::roundsOverlap(owner, *graph, ref) ? "yes" : "no");
+                    os << " conflict=" << (camel::runtime::roundsConflict(owner, *graph, ref) ? "yes" : "no");
                 }
                 // A LOOP that collects a repetition's rounds says which word it was written as
                 // (`comprehension`); a loop the program wrote carries nothing and prints nothing

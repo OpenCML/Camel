@@ -1174,3 +1174,49 @@ expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_output_contains = ["in the instance 'pick<int>'", "plus_one"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "generics.typevar_in_named_struct_field"
+desc = "A local named struct's field carries an outer function's type variable; the nested declaration that only sees it through that field is generic, so it is a template with no graph of its own (`std::gir` shows `outer<int>` and not `inner`)."
+kind = "behavior"
+case = "../../../cases/compile/generics/typevar_in_named_struct_field.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["outer<int>"]
+expect_stdout_not_contains = ["inner"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generics.typevar_in_named_struct_field.runs"
+desc = "The same local named struct field program runs: the generic outer instance is built and the nested generic declaration is not needed by the call."
+kind = "behavior"
+case = "../../../cases/compile/generics/typevar_in_named_struct_field.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generics.typevar_in_enum_payload"
+desc = "A local enum variant's payload carries an outer function's type variable; the nested declaration that only sees it through that payload is generic, so it is a template with no graph of its own (`std::gir` shows `outer<int>` and not `inner`)."
+kind = "behavior"
+case = "../../../cases/compile/generics/typevar_in_enum_payload.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["outer<int>"]
+expect_stdout_not_contains = ["inner"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generics.typevar_in_enum_payload.runs"
+desc = "The same local enum payload program runs: the generic outer instance is built and the nested generic declaration is not needed by the call."
+kind = "behavior"
+case = "../../../cases/compile/generics/typevar_in_enum_payload.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

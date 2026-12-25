@@ -8,6 +8,7 @@
 #include "camel/core/mm/gen.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/resources.h"
 #include "tiles/device.h"
@@ -74,18 +75,18 @@ std::vector<bool> eagerInputs(const rt::GCGraph &graph, Node capture, bool throu
 }
 
 bool mayChangeInput(
-    const rt::Program &program, const rt::GCGraph &graph, std::span<const Node> live, Node source,
-    Node upload, Node capture) {
+    const rt::ResourceOwner &owner, const rt::GCGraph &graph, std::span<const Node> live,
+    Node source, Node upload, Node capture) {
     // The closure can be called after another writer in this activation.
     for (auto node : live) {
         if (node == upload || node == capture)
             continue;
-        for (const auto &access : rt::resourcesOf(program, graph, node).accesses) {
+        for (const auto &access : rt::resourcesOf(owner, graph, node).accesses) {
             if (!sem::writes(access.mode) || (access.resource.cls != sem::ResourceClass::Unknown &&
                                               access.resource.cls != sem::ResourceClass::Object))
                 continue;
             if ((access.anyValue || access.value == rt::kInvalidNodeRef ||
-                 rt::mayAlias(program, graph, source, access.value)) &&
+                 rt::mayAlias(owner, graph, source, access.value)) &&
                 !rt::orderedBefore(graph, node, upload))
                 return true;
         }
@@ -109,7 +110,7 @@ std::vector<bool> demandedAtReturn(const rt::GCGraph &graph, Node capture) {
 }
 
 std::vector<Node> reusedInputs(
-    const rt::Program &program, const rt::GCGraph &graph, std::span<const Node> live,
+    const rt::ResourceOwner &owner, const rt::GCGraph &graph, std::span<const Node> live,
     const std::unordered_map<Node, std::vector<Node>> &uploads, Node capture) {
     const auto present  = graph.withInputsOf(capture);
     const auto eager    = eagerInputs(graph, capture);
@@ -125,7 +126,7 @@ std::vector<Node> reusedInputs(
             const bool required = eager[upload] || (!returned.empty() && returned[upload] &&
                                                     !rt::orderedBefore(graph, capture, upload));
             if (required && type->equals(graph.node(upload)->dataType()) &&
-                !mayChangeInput(program, graph, live, input, upload, capture)) {
+                !mayChangeInput(owner, graph, live, input, upload, capture)) {
                 input = upload;
                 break;
             }
@@ -141,14 +142,14 @@ struct Change {
 };
 
 bool privateCaptureUse(
-    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &owner,
+    const rt::ResourceOwner &graphs, const ClosureTargets &targets, const rt::GCGraph &owner,
     Node closure);
 
 void rememberReuses(
-    rt::RuntimeGraphDraftSession &session, const rt::Program &program, rt::GCGraph *base,
+    rt::RuntimeGraphDraftSession &session, const rt::ResourceOwner &owner, rt::GCGraph *base,
     core::OperId retain, const ClosureTargets &targets, std::vector<Change> &changes,
     std::vector<BlockCaptureInputs> &overrides) {
-    const auto *graph = program.graph(base->id());
+    const auto *graph = rt::ownerGraphById(owner, base->id());
     if (!graph)
         return;
     const auto live = rt::liveNodesOf(*graph);
@@ -171,9 +172,9 @@ void rememberReuses(
     for (auto capture : live) {
         if (!constructsClosure(*graph, capture))
             continue;
-        auto next = reusedInputs(program, *graph, live, uploads, capture);
+        auto next = reusedInputs(owner, *graph, live, uploads, capture);
         if (std::ranges::equal(next, graph->withInputsOf(capture)) ||
-            !privateCaptureUse(program, targets, *graph, capture))
+            !privateCaptureUse(owner, targets, *graph, capture))
             continue;
         const auto target = ref(capture);
         if (target == rt::kInvalidNodeRef)
@@ -205,11 +206,11 @@ std::set<Observation> key(std::span<const BlockObservation> observations) {
 /// with a promise it cannot keep, so the plan is cut here -- the pass's own scope is what it
 /// commits, and this is that scope stated where the plan is made rather than where it is written.
 std::vector<BlockObservation> withinRewriteClosure(
-    rt::RuntimeGraphDraftSession &session, const rt::Program &preview,
+    rt::RuntimeGraphDraftSession &session, const rt::ResourceOwner &graphs,
     std::vector<BlockObservation> observations) {
     std::unordered_set<const rt::GCGraph *> rewritten;
     for (auto *graph : session.collectReachableRuntimeGraphs())
-        if (const auto *frozen = preview.graph(graph->id()))
+        if (const auto *frozen = rt::ownerGraphById(graphs, graph->id()))
             rewritten.insert(frozen);
     std::erase_if(observations, [&](const BlockObservation &observation) {
         return !rewritten.contains(observation.graph);
@@ -217,8 +218,8 @@ std::vector<BlockObservation> withinRewriteClosure(
     return observations;
 }
 
-bool writesObjects(const rt::Program &program, const rt::GCGraph &graph, Node node) {
-    const auto effects = rt::resourcesOf(program, graph, node);
+bool writesObjects(const rt::ResourceOwner &owner, const rt::GCGraph &graph, Node node) {
+    const auto effects = rt::resourcesOf(owner, graph, node);
     return std::ranges::any_of(effects.accesses, [](const auto &access) {
         return sem::writes(access.mode) && (access.resource.cls == sem::ResourceClass::Object ||
                                             access.resource.cls == sem::ResourceClass::Unknown);
@@ -226,14 +227,14 @@ bool writesObjects(const rt::Program &program, const rt::GCGraph &graph, Node no
 }
 
 bool privateCaptureUse(
-    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &owner,
+    const rt::ResourceOwner &graphs, const ClosureTargets &targets, const rt::GCGraph &owner,
     Node closure) {
-    const auto *callee = program.graph(owner.calleeIdOf(closure));
+    const auto *callee = rt::ownerGraphById(graphs, owner.calleeIdOf(closure));
     if (!callee || targets.escapes(*callee))
         return false;
     const auto reads = targets.callers(*callee);
     if (reads.size() != 1 || targets.at(*reads.front().graph, reads.front().call) != callee ||
-        mayWriteCapturedObjects(program, targets, *callee))
+        mayWriteCapturedObjects(graphs, targets, *callee))
         return false;
     const auto [reader, read] = reads.front();
     if (reader == &owner)
@@ -250,7 +251,7 @@ bool privateCaptureUse(
             const auto slot  = std::ranges::find(bind->captures, closure) - bind->captures.begin();
             const auto ports = reader->closureNodes();
             if (static_cast<size_t>(slot) < ports.size() && ports[slot] == arguments.front())
-                return privateCaptureUse(program, targets, owner, nested.front());
+                return privateCaptureUse(graphs, targets, owner, nested.front());
         }
     }
     // A private result may carry the closure one call up. Both calls must run
@@ -265,14 +266,14 @@ bool privateCaptureUse(
     const auto write = calls.front().call;
     return std::ranges::none_of(rt::liveNodesOf(*reader), [&](Node node) {
         return node != write && node != read && !rt::orderedBefore(*reader, node, write) &&
-               !rt::orderedBefore(*reader, read, node) && writesObjects(program, *reader, node);
+               !rt::orderedBefore(*reader, read, node) && writesObjects(graphs, *reader, node);
     });
 }
 
 } // namespace
 
 bool mayWriteCapturedObjects(
-    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &root) {
+    const rt::ResourceOwner &graphs, const ClosureTargets &targets, const rt::GCGraph &root) {
     namespace sem = core::sem;
     std::vector<const rt::GCGraph *> pending{&root};
     std::set<const rt::GCGraph *> seen;
@@ -282,7 +283,7 @@ bool mayWriteCapturedObjects(
         if (!seen.insert(graph).second)
             continue;
         for (auto node : rt::liveNodesOf(*graph)) {
-            const auto effects = rt::resourcesOf(program, *graph, node);
+            const auto effects = rt::resourcesOf(graphs, *graph, node);
             if (std::ranges::none_of(effects.accesses, [](const auto &access) {
                     const auto cls = access.resource.cls;
                     return sem::writes(access.mode) && (cls == sem::ResourceClass::Unknown ||
@@ -296,9 +297,12 @@ bool mayWriteCapturedObjects(
             const auto kind = graph->node(node)->kind;
             if (kind != Kind::Call && kind != Kind::Func)
                 return true;
-            const auto *callee = kind == Kind::Func
-                                     ? program.calleeOf(program.tableForGraph(*graph), *graph, node)
-                                     : targets.at(*graph, node);
+            const auto *callee =
+                kind == Kind::Func
+                    ? (graphs.callee
+                           ? dynamic_cast<const rt::GCGraph *>(graphs.callee(*graph, node))
+                           : nullptr)
+                    : targets.at(*graph, node);
             if (!callee || callee->returnNodeRef() == rt::kInvalidNodeRef)
                 return true;
             pending.push_back(callee);
@@ -308,7 +312,7 @@ bool mayWriteCapturedObjects(
 }
 
 std::vector<RegionInputCapture> regionInputCaptures(
-    const rt::Program &program, const rt::GCGraph &graph, std::span<const size_t> members,
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, std::span<const size_t> members,
     std::span<const size_t> inputs) {
     std::vector<RegionInputCapture> result;
     if (members.empty())
@@ -317,7 +321,7 @@ std::vector<RegionInputCapture> regionInputCaptures(
     for (auto closure : live) {
         if (!constructsClosure(graph, closure))
             continue;
-        if (!program.graph(graph.calleeIdOf(closure)))
+        if (!rt::ownerGraphById(graphs, graph.calleeIdOf(closure)))
             continue;
         const auto eager = eagerInputs(graph, closure);
         if (std::ranges::none_of(members, [&](size_t id) { return eager[id]; }))
@@ -327,7 +331,7 @@ std::vector<RegionInputCapture> regionInputCaptures(
                 std::ranges::find(inputs, input) != inputs.end() &&
                 std::ranges::none_of(members, [&](size_t member) {
                     return mayChangeInput(
-                        program,
+                        graphs,
                         graph,
                         live,
                         input,
@@ -340,48 +344,48 @@ std::vector<RegionInputCapture> regionInputCaptures(
 }
 
 bool preservesCaptureObservations(
-    rt::RuntimeGraphDraftSession &session, const rt::Program &preview, const rt::GCGraph &root,
+    rt::RuntimeGraphDraftSession &session, const rt::ResourceOwner &graphs, const rt::GCGraph &root,
     std::span<const OriginalCapture> originals) {
     if (originals.empty())
         return true;
     std::vector<BlockCaptureInputs> overrides;
-    const ClosureTargets targets(preview, root);
+    const ClosureTargets targets(graphs, root);
     for (const auto &original : originals) {
-        const auto *graph = preview.graph(original.graph->id());
+        const auto *graph = rt::ownerGraphById(graphs, original.graph->id());
         const auto refs   = session.committedNodeRefs(original.graph);
         auto inputs       = original.inputs;
         for (auto &input : inputs)
             input = refs[input];
         if (refs[original.closure] == rt::kInvalidNodeRef ||
             std::ranges::find(inputs, rt::kInvalidNodeRef) != inputs.end() ||
-            !privateCaptureUse(preview, targets, *graph, refs[original.closure]))
+            !privateCaptureUse(graphs, targets, *graph, refs[original.closure]))
             return false;
         overrides.push_back({graph, refs[original.closure], std::move(inputs)});
     }
-    const auto unmodified = planBlockObservations(preview, root, overrides);
-    const auto rewritten  = planBlockObservations(preview, root);
+    const auto unmodified = planBlockObservations(graphs, root, overrides);
+    const auto rewritten  = planBlockObservations(graphs, root);
     return unmodified && rewritten && key(*unmodified) == key(*rewritten);
 }
 
 std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
-    rt::RuntimeGraphDraftSession &session, const rt::Program &preview, const rt::GCGraph &root,
+    rt::RuntimeGraphDraftSession &session, const rt::ResourceOwner &graphs, const rt::GCGraph &root,
     core::OperId retain) {
-    auto original = planBlockObservations(preview, root);
+    auto original = planBlockObservations(graphs, root);
     if (!original)
         return std::nullopt;
-    const ClosureTargets targets(preview, root);
+    const ClosureTargets targets(graphs, root);
     std::vector<Change> changes;
     std::vector<BlockCaptureInputs> overrides;
     for (auto *graph : session.collectReachableRuntimeGraphs())
-        rememberReuses(session, preview, graph, retain, targets, changes, overrides);
+        rememberReuses(session, graphs, graph, retain, targets, changes, overrides);
     if (changes.empty())
-        return withinRewriteClosure(session, preview, std::move(*original));
+        return withinRewriteClosure(session, graphs, std::move(*original));
 
     // Prove the alternate capture edges against the same private graph and node numbering.
     // An observing host edge may not be added by the optimization.
-    auto proof = planBlockObservations(preview, root, overrides);
+    auto proof = planBlockObservations(graphs, root, overrides);
     if (!proof || key(*proof) != key(*original))
-        return withinRewriteClosure(session, preview, std::move(*original));
+        return withinRewriteClosure(session, graphs, std::move(*original));
 
     for (const auto &change : changes) {
         auto &draft = session.edit(change.base).edit();
@@ -389,7 +393,7 @@ std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
         draft.setWithInputs(change.capture, change.inputs);
     }
     // After the edits, so that the plan is cut by the same closure the write will walk.
-    return withinRewriteClosure(session, preview, std::move(*proof));
+    return withinRewriteClosure(session, graphs, std::move(*proof));
 }
 
 namespace {
@@ -426,13 +430,13 @@ bool hostCapture(const rt::GCGraph &graph, Node port, core::OperId download) {
 }
 
 bool mayWriteBeforeCall(
-    const rt::Program &program, const rt::GCGraph &graph, std::span<const Node> live, Node mirror,
-    Node read) {
+    const rt::ResourceOwner &owner, const rt::GCGraph &graph, std::span<const Node> live,
+    Node mirror, Node read) {
     for (auto node : live) {
         if (node == mirror || node == read || rt::orderedBefore(graph, node, mirror) ||
             rt::orderedBefore(graph, read, node))
             continue;
-        for (const auto &access : rt::resourcesOf(program, graph, node).accesses) {
+        for (const auto &access : rt::resourcesOf(owner, graph, node).accesses) {
             const auto cls = access.resource.cls;
             if (sem::writes(access.mode) &&
                 (cls == sem::ResourceClass::Unknown || cls == sem::ResourceClass::Object ||
@@ -452,6 +456,7 @@ const rt::Program *shareHostCaptureReads(
         out->clear();
     if (!program || !program->root())
         return program;
+    const auto owner = rt::frozenResourceOwner(*program);
     core::mm::NoCollectionScope noCollection;
     rt::RuntimeGraphDraftSession session(context.shared_from_this(), program);
     std::optional<ClosureTargets> targets;
@@ -470,11 +475,11 @@ const rt::Program *shareHostCaptureReads(
             const auto args = graph->withInputsOf(closure);
             if (std::ranges::none_of(args, [&](Node arg) { return mirrors.contains(arg); }))
                 continue;
-            const auto *callee = program->graph(graph->calleeIdOf(closure));
+            const auto *callee = rt::ownerGraphById(owner, graph->calleeIdOf(closure));
             if (!callee || callee->closureNodes().size() != args.size())
                 continue;
             if (!targets)
-                targets.emplace(*program, *program->root(), ClosureTargetScope::GraphDependencies);
+                targets.emplace(owner, *program->root(), ClosureTargetScope::GraphDependencies);
             const auto uses = graph->uses().norm(closure);
             if (uses.size() != 1 || !graph->uses().with(closure).empty() ||
                 !graph->uses().sync(closure).empty() || !graph->uses().order(closure).empty() ||
@@ -485,7 +490,7 @@ const rt::Program *shareHostCaptureReads(
             const auto sites           = targets->callers(*callee);
             if (targets->escapes(*callee) || sites.size() != 1 ||
                 targets->at(*sites.front().graph, sites.front().call) != callee ||
-                mayWriteCapturedObjects(*program, *targets, *callee))
+                mayWriteCapturedObjects(owner, *targets, *callee))
                 continue;
             const auto [reader, read] = sites.front();
             const auto demanded       = eagerInputs(*reader, read, true);
@@ -501,7 +506,7 @@ const rt::Program *shareHostCaptureReads(
                     callers.front().graph != reader || !demanded[callers.front().call] ||
                     targets->at(*reader, callers.front().call) != graph ||
                     mayWriteBeforeCall(
-                        *program,
+                        owner,
                         *reader,
                         rt::liveNodesOf(*reader),
                         callers.front().call,
@@ -524,7 +529,7 @@ const rt::Program *shareHostCaptureReads(
                         !aggregateInputs[mirror] ||
                         graph->nodeRegion(mirror) != graph->nodeRegion(closure) ||
                         rt::orderedBefore(*graph, closure, mirror) ||
-                        mayWriteBeforeCall(*program, *graph, live, mirror, last))
+                        mayWriteBeforeCall(owner, *graph, live, mirror, last))
                         continue;
                     next[slot] = mirror;
                     break;

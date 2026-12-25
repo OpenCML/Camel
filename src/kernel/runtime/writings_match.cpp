@@ -180,14 +180,14 @@ Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool s
 }
 
 Pattern patBind(
-    GraphId target, const Program *program, std::vector<Pattern> captures,
+    GraphId target, const GCGraph *graph, std::vector<Pattern> captures,
     camel::core::type::Type *type) {
     Pattern p;
-    p.kind        = Pattern::Kind::Bind;
-    p.bindTarget  = target;
-    p.bindProgram = program;
-    p.type        = type;
-    p.args        = std::move(captures);
+    p.kind       = Pattern::Kind::Bind;
+    p.bindTarget = target;
+    p.bindGraph  = graph;
+    p.type       = type;
+    p.args       = std::move(captures);
     return p;
 }
 
@@ -837,9 +837,10 @@ gc_node_ref_t DraftWritings::build(
         if (!isValid(pattern.bindTarget)) {
             throw RuleSkipped("a rule right side builds a closure over no function");
         }
-        const GCGraph *target = pattern.bindProgram != nullptr
-                                    ? pattern.bindProgram->graph(pattern.bindTarget)
-                                    : nullptr;
+        const GCGraph *target =
+            pattern.bindGraph != nullptr && pattern.bindGraph->id() == pattern.bindTarget
+                ? pattern.bindGraph
+                : nullptr;
         if (target == nullptr) {
             throw RuleSkipped(
                 "a rule right side builds a closure over a graph its rule program does not hold");

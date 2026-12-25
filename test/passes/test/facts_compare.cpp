@@ -641,14 +641,14 @@ void compareEffects(
     }
     camel::facts::Store &store = context->factsStore();
     const camel::runtime::EffectSummary whole =
-        camel::runtime::fact::graphEffects(store, program, &graph);
+        camel::runtime::fact::graphEffects(store, &graph);
     camel::runtime::EffectSummary unioned;
     for (gc_node_ref_t ref = 0; ref < static_cast<gc_node_ref_t>(graph.nodeCount()); ++ref) {
         if (graph.node(ref) == nullptr) {
             continue;
         }
         const camel::runtime::EffectSummary node =
-            camel::runtime::fact::nodeEffects(store, program, graph, ref);
+            camel::runtime::fact::nodeEffects(store, graph, ref);
         unioned |= node;
         if (graph.node(ref)->kind == camel::runtime::GCNodeKind::Oper &&
             camel::runtime::shapeOfOperator(

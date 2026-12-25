@@ -9,6 +9,8 @@
 #include "camel/graph/graph_view.h"
 #include "camel/passes/opt/inline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
+#include "camel/runtime/resources.h"
 #include "tiles/device.h"
 #include "tiles/internal/closure_targets.h"
 
@@ -54,12 +56,12 @@ bool demands(const rt::GCGraph &graph, Node user, Node sought) {
 // A BIND with no possible invocation cannot observe the input. Reject any other
 // capture: a called closure could make a host read through that input on a later trip.
 std::optional<std::pair<Node, size_t>> consumer(
-    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &graph,
+    const rt::ResourceOwner &graphs, const ClosureTargets &targets, const rt::GCGraph &graph,
     Node parameter, Node except = rt::kInvalidNodeRef) {
     for (auto user : graph.view().users(parameter, Group::Context)) {
         if (graph.node(user)->kind != Kind::Bind)
             return {};
-        const auto *target = program.graph(graph.calleeIdOf(user));
+        const auto *target = rt::ownerGraphById(graphs, graph.calleeIdOf(user));
         if (!target || !targets.uninvoked(*target))
             return {};
     }
@@ -83,7 +85,7 @@ struct Use {
 };
 
 std::vector<Use> pathToRetain(
-    const rt::Program &program, const ClosureTargets &targets, const rt::GCGraph &owner,
+    const rt::ResourceOwner &graphs, const ClosureTargets &targets, const rt::GCGraph &owner,
     Node parameter, Node recur, core::OperId retain) {
     const rt::GCGraph *graph = &owner;
     std::set<const rt::GCGraph *> visited;
@@ -91,7 +93,7 @@ std::vector<Use> pathToRetain(
     while (visited.insert(graph).second) {
         const bool outer = graph == &owner;
         const auto use =
-            consumer(program, targets, *graph, parameter, outer ? recur : rt::kInvalidNodeRef);
+            consumer(graphs, targets, *graph, parameter, outer ? recur : rt::kInvalidNodeRef);
         if (!use)
             return {};
         const auto [node, ordinal] = *use;
@@ -178,6 +180,7 @@ const runtime::Program *carryRecursiveResidentInputs(
         out->clear();
     if (!program || !program->root())
         return program;
+    const auto owner = rt::frozenResourceOwner(*program);
     core::mm::NoCollectionScope noCollection;
     rt::RuntimeGraphDraftSession session(context.shared_from_this(), program);
     std::optional<ClosureTargets> targets;
@@ -185,7 +188,8 @@ const runtime::Program *carryRecursiveResidentInputs(
     for (auto *graph : session.collectReachableRuntimeGraphs())
         for (auto recur : rt::liveNodesOf(*graph)) {
             if (graph->node(recur)->kind != Kind::Func ||
-                program->calleeOf(program->tableForGraph(*graph), *graph, recur) != graph)
+                (owner.callee ? dynamic_cast<const rt::GCGraph *>(owner.callee(*graph, recur))
+                              : nullptr) != graph)
                 continue;
             const auto parameters = graph->normPorts();
             const auto arguments  = graph->normInputsOf(recur);
@@ -198,13 +202,9 @@ const runtime::Program *carryRecursiveResidentInputs(
                     std::ranges::count(arguments, parameter) != 1)
                     continue;
                 if (!targets)
-                    targets.emplace(
-                        *program,
-                        *program->root(),
-                        ClosureTargetScope::GraphDependencies);
-                const auto path =
-                    pathToRetain(*program, *targets, *graph, parameter, recur, retain);
-                if (path.empty() || mayWriteCapturedObjects(*program, *targets, *graph))
+                    targets.emplace(owner, *program->root(), ClosureTargetScope::GraphDependencies);
+                const auto path = pathToRetain(owner, *targets, *graph, parameter, recur, retain);
+                if (path.empty() || mayWriteCapturedObjects(owner, *targets, *graph))
                     continue;
                 // A partial splice is private to this transaction. On refusal, return the
                 // input program with its original calls and observations intact.

@@ -15,6 +15,7 @@
 #include "camel/execute/executor.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_edit.h"
 #include "src/stdlib/nn/state.h"
 #include "tiles/device.h"
@@ -188,7 +189,7 @@ decomposeAdam(core::context::Context &context, const runtime::Program *program) 
     const auto &operators = core::OperatorTable::instance();
     if (!operators.lookup(kAdamState) && !operators.lookup(kAdam))
         return program;
-    const GpuScopes scopes(*program);
+    const GpuScopes scopes(runtime::frozenResourceOwner(*program));
     core::mm::NoCollectionScope noCollection;
     runtime::RuntimeGraphDraftSession session(context.shared_from_this(), program);
     bool changed = false;

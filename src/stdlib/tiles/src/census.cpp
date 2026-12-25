@@ -5,8 +5,9 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/opt.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/reachable.h"
+#include "camel/runtime/resources.h"
 #include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
@@ -46,11 +47,11 @@ struct OperatorSurface {
     }
 };
 
-OperatorSurface operatorSurface(const rt::Program &program) {
+OperatorSurface operatorSurface(const rt::ResourceOwner &graphs) {
     OperatorSurface surface;
     auto &table = core::OperatorTable::instance();
-    const GpuScopes scopes(program);
-    for (const auto *graph : rt::collectReachableGraphs(program, program.root())) {
+    const GpuScopes scopes(graphs);
+    for (const auto *graph : rt::ownerReachableGraphs(graphs, rt::ownerRoot(graphs))) {
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             const auto ref   = it.ref();
             const auto *node = *it;
@@ -85,8 +86,8 @@ OperatorSurface operatorSurface(const rt::Program &program) {
 }
 
 /// One line of counts, then one line per operator, sorted within each recipe group.
-std::string censusReport(const rt::Program &program) {
-    const OperatorSurface surface = operatorSurface(program);
+std::string censusReport(const rt::ResourceOwner &graphs) {
+    const OperatorSurface surface = operatorSurface(graphs);
     std::string report            = "TILES_CENSUS ops=" + std::to_string(surface.operators()) +
                                     " device=" + std::to_string(surface.device.size()) +
                                     " gap=" + std::to_string(surface.gap.size());
@@ -116,7 +117,7 @@ class CensusPass final : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
     const Function *apply(const rt::Program *program, std::ostream &os) override {
-        os << censusReport(*program);
+        os << censusReport(rt::frozenResourceOwner(*program));
         return passResultFunction(program);
     }
 };

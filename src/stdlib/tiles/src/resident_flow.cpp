@@ -14,6 +14,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/effect_liveness.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/reachable.h"
@@ -145,14 +146,15 @@ bool inIndependentRound(const rt::GCGraph &graph, Node node) {
 class Analysis {
   public:
     Analysis(
-        const rt::Program &program, const rt::GCGraph &root,
+        const rt::ResourceOwner &owner, const rt::GCGraph &root,
         std::span<const BlockCaptureInputs> captures)
-        : program_(program), root_(root), captures_(captures),
-          targets_(program, root, ClosureTargetScope::GraphDependencies) {
-        const auto graphs = rt::collectReachableGraphs(program, program.graph(root.id()));
-        for (auto *graph : graphs)
+        : owner_(owner), root_(root), captures_(captures),
+          targets_(owner, root, ClosureTargetScope::GraphDependencies) {
+        const auto *start = rt::ownerGraphById(owner, root.id());
+        const auto graphs = rt::ownerReachableGraphs(owner, start != nullptr ? start : &root);
+        for (const auto *graph : graphs)
             facts_.emplace(graph, std::vector<Facts>(graph->nodeCount()));
-        for (auto *graph : graphs)
+        for (const auto *graph : graphs)
             for (auto id : rt::liveNodesOf(*graph))
                 addNode(*graph, id);
     }
@@ -177,7 +179,7 @@ class Analysis {
     Facts &at(Value v) { return facts_.at(v.graph).at(v.node); }
     bool propagate(const Edge &edge);
 
-    const rt::Program &program_;
+    const rt::ResourceOwner &owner_;
     const rt::GCGraph &root_;
     std::span<const BlockCaptureInputs> captures_;
     ClosureTargets targets_;
@@ -218,7 +220,7 @@ std::vector<Node> Analysis::hostCapturesFor(const BlockObservation &observation)
     if (!bind || !view.predecessors(closure, EdgeKind::Sync).empty() ||
         !view.predecessors(closure, EdgeKind::Order).empty())
         return {};
-    const auto *callee    = program_.graph(bind->target);
+    const auto *callee    = rt::ownerGraphById(owner_, bind->target);
     const auto &functions = at({&graph, closure}).functions;
     if (!callee || !facts_.contains(callee) || functions.size() != 1 ||
         !functions.begin()->first.empty() || functions.begin()->second != callee ||
@@ -234,8 +236,7 @@ std::vector<Node> Analysis::hostCapturesFor(const BlockObservation &observation)
                  owner->calleeIdOf(id) == callee->id()))
                 return {};
             if ((kind == Kind::Func || kind == Kind::Call) &&
-                (targets_.at(*owner, id) == callee ||
-                 calleeGraphOf(program_, *owner, id) == callee))
+                (targets_.at(*owner, id) == callee || calleeGraphOf(owner_, *owner, id) == callee))
                 return {};
         }
 
@@ -264,14 +265,14 @@ std::vector<Node> Analysis::hostCapturesFor(const BlockObservation &observation)
         if (id == reader || id == closure || rt::orderedBefore(graph, id, closure) ||
             rt::orderedBefore(graph, reader, id))
             continue;
-        for (const auto &access : rt::resourcesOf(program_, graph, id).accesses) {
+        for (const auto &access : rt::resourcesOf(owner_, graph, id).accesses) {
             using namespace core::sem;
             if (writes(access.mode) &&
                 (access.resource.cls == ResourceClass::Object ||
                  access.resource.cls == ResourceClass::Unknown) &&
                 (access.anyValue || access.value == rt::kInvalidNodeRef ||
                  std::ranges::any_of(captures, [&](Node capture) {
-                     return rt::mayAlias(program_, graph, capture, access.value);
+                     return rt::mayAlias(owner_, graph, capture, access.value);
                  })))
                 return {};
         }
@@ -282,7 +283,7 @@ std::vector<Node> Analysis::hostCapturesFor(const BlockObservation &observation)
 bool Analysis::addCall(const rt::GCGraph &graph, Node id) {
     const auto *callee = targets_.at(graph, id);
     if (!callee)
-        callee = calleeGraphOf(program_, graph, id);
+        callee = calleeGraphOf(owner_, graph, id);
     if (!callee || !facts_.contains(callee))
         return false;
     const auto refuseCall = [&] {
@@ -386,7 +387,7 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
     const Value out{&graph, id};
     if (node->kind == Kind::Data) {
         if (const auto *target = graph.staticFunctionGraphOf(id).graph;
-            target != nullptr && program_.holds(*target))
+            target != nullptr && rt::ownerHolds(owner_, *target))
             at(out).functions.emplace(Path{}, target);
         return;
     }
@@ -416,7 +417,7 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
         }
     }
     if (auto bind = rt::bindOf(graph, id)) {
-        const auto *target = program_.graph(bind->target);
+        const auto *target = rt::ownerGraphById(owner_, bind->target);
         if (target)
             at(out).functions.emplace(Path{}, target);
         const auto replacement = std::ranges::find_if(captures_, [&](const auto &entry) {
@@ -620,10 +621,10 @@ std::optional<std::vector<BlockObservation>> Analysis::solve() {
 } // namespace
 
 std::optional<std::vector<BlockObservation>> planBlockObservations(
-    const rt::Program &program, const rt::GCGraph &root,
+    const rt::ResourceOwner &graphs, const rt::GCGraph &root,
     std::span<const BlockCaptureInputs> captures) {
-    const auto *version = program.graph(root.id());
-    return version ? Analysis(program, *version, captures).solve() : std::nullopt;
+    const auto *version = rt::ownerGraphById(graphs, root.id());
+    return version ? Analysis(graphs, *version, captures).solve() : std::nullopt;
 }
 
 } // namespace camel::tiles

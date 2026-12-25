@@ -12,6 +12,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/resources.h"
+#include "camel/runtime/frozen_resource_owner.h"
 
 #include "camel/core/operator_table.h"
 #include <algorithm>
@@ -30,12 +31,13 @@ const std::string kPrintUri = std::string(camel::core::uri::Println);
 /// Every standard ambient use of the program, as `name (way)`, counted.
 std::map<std::string, size_t> ambientUses(const camel::runtime::Program *program) {
     std::map<std::string, size_t> counts;
+    const ResourceOwner owner = frozenResourceOwner(*program);
     for (auto *graph : program->graphs()) {
         for (gc_node_ref_t id = 0; id < graph->nodeCount(); ++id) {
             if (graph->node(id) == nullptr) {
                 continue; // a dead place: its id is kept so the others do not move
             }
-            const NodeResources resources = resourcesOf(*program, *graph, id);
+            const NodeResources resources = resourcesOf(owner, *graph, id);
             for (const NodeAccess &access : resources.accesses) {
                 if (access.resource.cls != camel::core::sem::ResourceClass::Ambient) {
                     continue;
@@ -61,6 +63,7 @@ const Function *InlineUseTestPass::apply(const camel::runtime::Program *program,
         return passResultFunction(program);
     }
     const std::map<std::string, size_t> counts = ambientUses(program);
+    const ResourceOwner owner                   = frozenResourceOwner(*program);
     os << "INLINE_USE kinds=" << counts.size();
     for (const auto &[use, count] : counts) {
         os << " " << use << "=" << count;
@@ -73,7 +76,7 @@ const Function *InlineUseTestPass::apply(const camel::runtime::Program *program,
             if (graph->node(id) == nullptr) {
                 continue;
             }
-            const NodeResources resources = resourcesOf(*program, *graph, id);
+            const NodeResources resources = resourcesOf(owner, *graph, id);
             std::string uses;
             for (const NodeAccess &access : resources.accesses) {
                 if (access.resource.cls != camel::core::sem::ResourceClass::Ambient ||
