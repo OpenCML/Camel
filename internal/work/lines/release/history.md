@@ -218,3 +218,7 @@
 - **353**：job `20261225-015337-14f2bb71`，pin `14f2bb714d`，phase=done 10:17:06，verdict `new red and new crash`；`[records] 2026-12-25-promotion-353: 9846 cases, 139 red, 21 new, 9 new crash, 0/0 re-run timeouts green`；`[unattributed]` 19 条（8 vmap fvm/jit/prl + 8 nvm 崩 + vmap_rows nvm）；`[known]` 4（compositions grad_of_grad_quartic/grad_vmap_f fvm+nvm）；`[gpu]` 2 red, 0 new, 5 did not run, 63/203 skipped, 4 earlier reds not read；**未发布**：develop 仍 `55fe397e10bd`，tags 无 353、无 record/reds.tsv。
 - **C-729**（function-value 线，C-651 vmap 回源程序修）在跑；**C-633 回批进 1224-56**（D-1225-112）。
 - **354**：11:05 判据——C-729 无四后端转绿 → revert `14f2bb714d`（-m 1）落 integration → pin=落点；有转绿 → 等下一个编译批落点；baseline 352 表、`--publish --jobs 16`，pin=起时尖。
+## 2026-12-25T10:50+08:00 1224-56 落 `646763d6c9`（C-729 单枝）；354 已起（10:47:39，pin `646763d6c9`）
+- **1224-56**（seat-1，10:42 首起 exit 2 工具自检（主仓旧）；10:43 RETRY 1 exit 2 `--lanes` 要文件路径；10:44 RETRY 2 起；两次 exit 2 无副作用）：落点 **`646763d6c996599ca0b7c212eb30b60a3b416ddd`**，父 `a592ae46f3`+`9e1ce74de7`（C-729），compile 1/1（vmap.cpp）、build 22.8 s；`merge-base --is-ancestor 9e1ce74de7 646763d6c9` rc=0。
+- **354**：seat-2 起 10:47:39，job **`20261225-024739-646763d6`**，pin `646763d6c9`，`--publish --jobs 16`，baseline 352 表（118 行；353 未发布），phase=measure；log `D:\Temp\merge-seat-2\promote-354.txt`。
+- **57 候选**：C-704 `f4fc87cc`（NEW=0，DCE 旧基红→C-1216-730）、C-711 `5897076929`（NEW=0）、C-710 `5c672b7468`（`61680` NEW=0，等 profile `43760`）、C-633 `e933a353`（等 `-Changed`）；57 等 354 落点后起。

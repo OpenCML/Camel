@@ -67,3 +67,8 @@ done = "按“两边都已知且同才写数”改；新用例绿（0/2 轮 ORT 
 id = "C-1216-724"
 do = "12 条非求导：literal_context 类型 4、linear.collect 流作值 4、discrete_loop_state 头类型 1、hof_compact 计数 3；四成因各一笔；literal_context 与 discrete_loop_state 先看同处否；linear.collect 对照 C-685 二段、同处归它；不并进 667/668/669。"
 done = "12 条各自归因修绿（或 linear.collect 归 C-685）；读数；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-730"
+do = "旧病：opt.cml last_read_of_a_running 把 Data 常量当 running → 整趟不删；55fe 已红。修：runsForItsEffect 提到内核一处+graph 只读查询，C++ dce 与 opt.cml 同问（不在 opt.cml 列种类）；补两用例；feat/opt 全层列红；dce.property 移快层。"
+done = "归属明确；两条绿（对 352 表 NEW=0）；guards/AST/traces；规则 29/30。"
