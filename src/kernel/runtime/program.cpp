@@ -747,8 +747,18 @@ void rebindProgramFunctionValues(
         for (GCGraph *next : graph->ruleGraphs()) {
             push(next);
         }
+        // A lifted graph names the source it was made from; that source reads its names in the
+        // table the program's id index names for the id, and it is one of the program's own
+        // graphs, offered from the list this walk was handed. No graph is taken out of the
+        // program by a lineage id here: the value's closure walk (reachable.cpp#walkFunctionGraphs)
+        // is the one reader that resolves a lineage id to a graph and a table.
         for (const GraphId lineage : graph->lineageRefs()) {
-            push(program.graph(lineage));
+            for (GCGraph *next : graphs) {
+                if (next != nullptr && next->id() == lineage) {
+                    push(next);
+                    break;
+                }
+            }
         }
     };
     const auto processGraph = [&](GCGraph *graph) {
