@@ -52,3 +52,13 @@ done = "两例 grad last(xs) 落并先跑：过了，或去掉来源判断（循
 id = "C-1216-734"
 do = "接 C-667 六条 nested，按 skeleton.cn.md §4/6.1：split 后一半不再重算 Lift(forward)(w,ct)——前一半调 split(Lift(forward)) 前半得原值与残差，后一半只调其后半传 dw 与残差；函数成员按捕获定半、没人读跳过不拒；先查内层变换展开是否太晚（b9 留 transforms:jvp 即根）。"
 done = "六条 nested 转绿摘 known_fail；split 后一半只调被调函数后一半（dw+残差）；函数成员按 6.1；内层图已展开；guards/AST/traces、规则 29/30。"
+
+[[card]]
+id = "C-1216-736"
+do = "模块缓存效果现状读数：现尖上 53 个标准库单位能写回并命中的几个、不能的按原因归类各几个；空程序/import opt/import rules/import autodiff/用户多模块，各报缓存关与热命中两档编译 CPU ms（--time-phases，5 次中位）；计数在构建机、计时在工作站；写离“库只编译一次”最大一项与前三；prelude 不能缓存原因单列。"
+done = "读数页（树 sha、命令、中位数、计数归类、prelude 原因、最大项与前三）；不动实现。"
+
+[[card]]
+id = "C-1216-738"
+do = "unused_effect_chain.graph（std::cxx::dce 直线程序 `0 prints left`、无 region）旧慢红（C-730 交回点名）：先基尖复现，查 C++ dce 是否该删这串；修实现或按规格给依据。"
+done = "该例绿（或按规格归因）；-Changed 对 355 表 NEW=0、guards/AST/traces、规则 29/30。"
