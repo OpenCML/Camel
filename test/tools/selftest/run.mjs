@@ -943,14 +943,14 @@ if (!hasPlan(scheduler, 'smoke') || !hasPlan(scheduler, 'feat/linear')) {
     problems.push(`--changed: src/stdlib/std/fvm/ selected ${scheduler ? scheduler.names.join(', ') : 'nothing'}`)
 }
 const docs = plansForChanges(['docs/test-plans.md'])
-if (!hasPlan(docs, 'feat/docs_links.plan.toml')) {
+if (!hasPlan(docs, 'repo/docs_links.plan.toml')) {
     problems.push(`--changed: docs/ selected ${docs ? docs.names.join(', ') : 'nothing'}`)
 }
 // The selection records are read by the tools that answer which plan reads a moved file, so a branch
 // that only edits one of them (the moved-entry car does exactly that) must still read a plan: without
 // a rule the change reached nothing and `--changed` refused the empty selection instead of reading it.
 const selectionRecords = plansForChanges(['test/selection/moved-entries.json'])
-if (!hasPlan(selectionRecords, 'feat/tools/selfchecks.plan.toml') || !hasPlan(selectionRecords, 'smoke')) {
+if (!hasPlan(selectionRecords, 'repo/tools/selfchecks.plan.toml') || !hasPlan(selectionRecords, 'smoke')) {
     problems.push(
         `--changed: test/selection/ selected ${selectionRecords ? selectionRecords.names.join(', ') : 'nothing'}`
     )
@@ -1401,13 +1401,13 @@ if (shorthand.status !== 0 || !shorthand.output.includes('[SUMMARY] total: 2, pa
 }
 
 //  --- a target that names a directory holding no plan refuses ------------------------------
-// `test/plans/feat/docs_links` is the plan's fixture directory; the plan file is the sibling
+// `test/plans/repo/docs_links` is the plan's fixture directory; the plan file is the sibling
 // `docs_links.plan.toml`, so the suffix-less shorthand above does not apply (the directory
 // exists). Naming it used to reach no plan, start nothing and explain that with the layer
 // sentence -- "none of their entries is in this layer", which is an answer about plans that were
 // reached. It now refuses, names the plan beside it, and prints no [SUMMARY] at all: a run that
 // started nothing must not look finished.
-const barren = runTestCli(['test/plans/feat/docs_links'])
+const barren = runTestCli(['test/plans/repo/docs_links'])
 if (barren.status !== 2) problems.push(`target that names no plan: exit ${barren.status}, expected 2`)
 if (!/holds no \*\.plan\.toml/.test(barren.output) || !/docs_links\.plan\.toml/.test(barren.output)) {
     problems.push(`target that names no plan: the refusal did not name the plan file beside it: ${barren.output.trim()}`)
@@ -1417,7 +1417,7 @@ if (/\[SUMMARY\]/.test(barren.output)) problems.push('target that names no plan:
 // printed the directory and exited 0, so "what would this run?" was answered with a path no plan
 // is behind. Same exit code, same sentence -- the sentence is asserted equal, so a rewording in
 // one of the two places cannot leave them describing the same mistake in two ways.
-const barrenList = runTestCli(['test/plans/feat/docs_links', '--list'])
+const barrenList = runTestCli(['test/plans/repo/docs_links', '--list'])
 if (barrenList.status !== 2) problems.push(`--list on a target that names no plan: exit ${barrenList.status}, expected 2`)
 const sentenceOf = (output) => (output.match(/^\[PLAN ERROR\].*$/m) || [''])[0].trim()
 if (!sentenceOf(barrenList.output)) {

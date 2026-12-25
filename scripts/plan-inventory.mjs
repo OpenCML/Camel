@@ -19,7 +19,7 @@
 //
 // The tables and the check live here, in one place, because two readers need the same facts:
 // `scripts/release-gate.mjs` imports them, and the merge gate's fast layer runs this file as an
-// ordinary plan entry (`test/plans/feat/gate/plan_inventory.plan.toml`). A plan that landed without
+// ordinary plan entry (`test/plans/repo/gate/plan_inventory.plan.toml`). A plan that landed without
 // a layer used to redden only a release run, days later; the entry makes the commit that lands it
 // red instead. The entry does not restate the check -- it runs this one.
 //
@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url'
 // same plan file into tests a second time: two readings of one file drift, and the drift is silent.
 import { expandSweeps, loadPlanTests, testTier } from '../test/tools/run-tests.mjs'
 // Which plans a build host's layers read: the performance plans are not among them, and a plan's
-// kind is also what tells the slow-layer rule below to leave the stress plans alone.
+// kind is also what tells the slow-layer rule below to leave the stress and repo plans alone.
 import { excludedFromWholeTree, planKindOf } from '../test/tools/plan-kinds.mjs'
 import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
@@ -61,15 +61,17 @@ export const FAST_TARGETS = ['test/plans']
 // corpus sweep). The performance plans (`test/plans/perf/`) are in no layer of this list or of the
 // fast layer: a build host does not read them (test/tools/plan-kinds.mjs), and the workstation's
 // measurement line names them itself; the stress plans (`test/plans/stress/`) are in none either, and
-// are read only when someone names one.
+// are read only when someone names one. The repo plans (`test/plans/repo/`, checks of this
+// repository's own processes and not of the language) are in none either: the whole tree and the
+// release gate leave them out, and a run names `test/plans/repo` when it wants them.
 //
 // The list grew with the 261 cases the first full fast-layer record measured over
 // 2 s (the reading kept in this repository's history, appendix B): a case is out of the
 // developer loop but still worth reading, so it says `tier = "slow"` and its file is named here,
 // because naming the file is what makes the release gate run it. A `slow` test outside these
 // files is a problem this check reports: the fast layer would drop it and no other layer would
-// run it -- unless it is a stress plan's, since `stress/` is in no layer and nothing is expected
-// to run it.
+// run it -- unless it is a stress or repo plan's, since `stress/` and `repo/` are in no layer and
+// nothing is expected to run them automatically.
 //
 // A row here is read, never skipped (see `slowLayerReading`): the check opens every named file and
 // counts what it holds per layer, so "slow" is answered by the tests' own `tier` lines and not by
@@ -89,9 +91,10 @@ export const FAST_TARGETS = ['test/plans']
 // 0.09-0.41 s; `modules/stdlib_values`' `stdlib.math.abs_smallest_int.standalone`, 3.36 s;
 // `opt/screens`' `inline.registry_sweep_unique_arm`, 0.20 s; `opt/splice_place`'s four
 // `perf_fib_smoke.opt_twice`, 0.82-1.05 s; `para/core`'s `concurrent_recursion.nvm`, 40.09 s;
-// `tools/cli_removed_options`' `spelling.gc.refuses_space_after_comma`, 0.08 s; `tools/member_init`'s
-// sweep over the tree, 1.76 s; `tools/plan_refs_sweep`'s `plan_refs.every_case_balances`, 80.40 s, a
-// pass over every case the tree has.
+// `tools/cli_removed_options`' `spelling.gc.refuses_space_after_comma`, 0.08 s. The two repo-process
+// readings -- `tools/member_init`'s sweep over the tree and `tools/plan_refs_sweep`'s
+// `plan_refs.every_case_balances` -- are in `test/plans/repo/`, outside this layer: a run reads them
+// when a target names that directory.
 export const SLOW_PLANS = [
     'test/plans/feat/bindings/python_binding.plan.toml',
     'test/plans/feat/compile/array_shape/array_shape.plan.toml',
@@ -152,15 +155,9 @@ export const SLOW_PLANS = [
     'test/plans/feat/consistency/runner.plan.toml',
     'test/plans/feat/consistency/surface.plan.toml',
     'test/plans/feat/consistency/values.plan.toml',
-    'test/plans/feat/docs/tutorial_images.plan.toml',
-    'test/plans/feat/docs_ai_reference.plan.toml',
-    'test/plans/feat/docs_headers.plan.toml',
-    'test/plans/feat/docs_links.plan.toml',
     'test/plans/feat/examples.plan.toml',
     'test/plans/feat/exemplars.plan.toml',
-    'test/plans/feat/gate/case_ledger.plan.toml',
     'test/plans/feat/gate/conformance.plan.toml',
-    'test/plans/feat/gate/plan_inventory.plan.toml',
     'test/plans/feat/linear/backend_differential.plan.toml',
     'test/plans/feat/linear/captured_writes.plan.toml',
     'test/plans/feat/linear/closures_and_state.plan.toml',
@@ -281,36 +278,15 @@ export const SLOW_PLANS = [
     'test/plans/feat/modules/dpack5.plan.toml',
     'test/plans/feat/tools/argv.plan.toml',
     'test/plans/feat/tools/arrangeable.plan.toml',
-    'test/plans/feat/tools/autodiff_migration_ledger.plan.toml',
-    'test/plans/feat/tools/build_stamp.plan.toml',
-    'test/plans/feat/tools/build_waiters.plan.toml',
-    'test/plans/feat/tools/camel_remote_entry.plan.toml',
-    'test/plans/feat/tools/clean.plan.toml',
     'test/plans/feat/tools/cli.plan.toml',
     'test/plans/feat/tools/cli_removed_options.plan.toml',
     'test/plans/feat/tools/compile_bench.plan.toml',
     'test/plans/feat/tools/debugger.plan.toml',
-    'test/plans/feat/tools/diagnostic_form_readers.plan.toml',
-    'test/plans/feat/tools/exit_reporting.plan.toml',
     'test/plans/feat/tools/facts.plan.toml',
-    'test/plans/feat/tools/find_fix.plan.toml',
     'test/plans/feat/tools/inspect_copies.plan.toml',
     'test/plans/feat/tools/inspect_reuse.plan.toml',
-    'test/plans/feat/tools/install_runtime.plan.toml',
-    'test/plans/feat/tools/layer_accounting.plan.toml',
-    'test/plans/feat/tools/load_class.plan.toml',
     'test/plans/feat/tools/lsp.plan.toml',
-    'test/plans/feat/tools/member_init.plan.toml',
-    'test/plans/feat/tools/plan_fields.plan.toml',
-    'test/plans/feat/tools/plan_launch.plan.toml',
-    'test/plans/feat/tools/plan_normalizers.plan.toml',
     'test/plans/feat/tools/plan_refs.plan.toml',
-    'test/plans/feat/tools/plan_refs_sweep.plan.toml',
-    'test/plans/feat/tools/portability.plan.toml',
-    'test/plans/feat/tools/provenance.plan.toml',
-    'test/plans/feat/tools/retention.plan.toml',
-    'test/plans/feat/tools/selfchecks.plan.toml',
-    'test/plans/feat/tools/tree_guard.plan.toml',
     'test/plans/feat/trans/annotated_dump.plan.toml',
     'test/plans/feat/trans/canon_order.plan.toml',
     'test/plans/feat/trans/canonical_gir.plan.toml',
@@ -506,7 +482,8 @@ export function planInventoryProblems() {
         // only when someone names it. So neither question this loop asks is about it -- naming it
         // would hand it to the release gate's slow layer, which is the one reading its header says
         // must not happen, and leaving it unnamed is not a hole, because no layer is meant to reach
-        // its tests. The count below is over the plans a layer is expected to read.
+        // its tests. The count below is over the plans a layer is expected to read. A repo plan is in
+        // no layer for the same reason and is already left out of `wholeTreePlans` by its kind.
         if (planKindOf(key) === 'stress') continue
         slowOutside += slowTests
         if (!fastReaches(key)) {
@@ -526,8 +503,9 @@ export function planInventoryProblems() {
     // `--tier slow` selects it, the merge gate never asks for that layer, and the file the release
     // gate runs by name is a different list. The line above reports each such file; this is the
     // number the whole tree reads, so a run that reports none of them can be told from one that
-    // examined none. The stress plans are not counted here: `stress/` is in no layer, so their
-    // slow tests are neither a hole nor a reading, and the count is over the plans a layer reads.
+    // examined none. The stress and repo plans are not counted here: `stress/` and `repo/` are in no
+    // layer, so their slow tests are neither a hole nor a reading, and the count is over the plans a
+    // layer reads.
     LAST_READING.slowOutside = slowOutside
     return problems
 }
@@ -1245,7 +1223,7 @@ const SELF_CHECK_ENTRY_POINTS = new Set([
 ])
 
 // This list is kept for self-checks that really cannot be started by any plan. The nineteen
-// `*.test.ps1` it once held are entries of `test/plans/feat/tools/selfchecks.plan.toml` now -- each
+// `*.test.ps1` it once held are entries of `test/plans/repo/tools/selfchecks.plan.toml` now -- each
 // one through `test/tools/pwsh-selfcheck.mjs`, with the bridge's `--probe` as its `skip_unless`, so
 // a host without a pwsh skips it **with the reason on the line** rather than leaving the file
 // unnamed. A skip is a number in `[SUMMARY]`; a name in this list is not.
@@ -1515,8 +1493,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
                 `plan-inventory: slow layer: ${slow.named} named plan file(s), ${slow.read} read, ` +
                     `${slow.entries} test entries in them (${slow.byLayer.fast} fast, ${slow.byLayer.slow} slow, ` +
                     `${slow.byLayer.milestone} milestone, ${slow.byLayer.debug} debug); ${LAST_READING.slowOutside} ` +
-                    'slow test(s) in files the list does not name, the stress plans aside (no layer reads ' +
-                    'them)',
+                    'slow test(s) in files the list does not name, the stress and repo plans aside (no layer ' +
+                    'reads them)',
             )
         }
         const selfChecks = LAST_READING.selfChecks

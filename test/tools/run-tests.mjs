@@ -128,7 +128,7 @@ function probeChildCpu() {
 }
 // Where a run's record goes. `test/results` unless CAMEL_TEST_RESULTS_ROOT names another tree: a
 // check that has to assert what the retention kept drives two real runs into a scratch tree
-// (test/cases/tools/retention/retention.mjs), and the tree it prunes is the one it writes.
+// (test/cases/repo/tools/retention/retention.mjs), and the tree it prunes is the one it writes.
 const RESULTS_ROOT = process.env.CAMEL_TEST_RESULTS_ROOT
     ? path.resolve(process.env.CAMEL_TEST_RESULTS_ROOT)
     : path.join(TEST_ROOT, 'results')
@@ -3311,7 +3311,7 @@ function printRunSummary(summary, transcript, knownCounts = null) {
  * sentence moves that number instead of hiding inside a total.
  *
  * Position: after `printTreeVerdict`, because `[provenance]` then `[SUMMARY]` then what the run left
- * in the checkout are three lines whose order is pinned (test/cases/tools/provenance.mjs), and a
+ * in the checkout are three lines whose order is pinned (test/cases/repo/tools/provenance.mjs), and a
  * block inserted between them would be a fourth reading of the same run claiming a place in it.
  */
 function printKnownRoster(summary) {
@@ -5974,7 +5974,7 @@ export function loadPlans(targets, tier, compileOnly = false, emptySelection = f
     // A target that reaches no plan file named nothing: it is neither a layer question nor a plan
     // with a schema error. Kept apart so the callers can refuse with that sentence -- the layer
     // one below (`none of their entries is in this layer`) would be a wrong answer for a path that
-    // holds no plan at all, and it is the answer a fixture directory gets: `test/plans/feat/docs_links`
+    // holds no plan at all, and it is the answer a fixture directory gets: `test/plans/repo/docs_links`
     // is the directory beside `docs_links.plan.toml`, not a plan directory.
     const reachedNothing = []
     for (const target of targets) {
@@ -6405,7 +6405,7 @@ function entryRefusalLine(patterns, seen) {
  * The sentence a target that named no plan gets, with the names nearest to what the caller typed.
  * Two cases share its shape and differ in the fact: a path that is not there names nothing at all,
  * and a directory that is there but holds no plan is the fixture-directory case --
- * `test/plans/feat/docs_links` beside `docs_links.plan.toml` -- so it names the plan file beside it.
+ * `test/plans/repo/docs_links` beside `docs_links.plan.toml` -- so it names the plan file beside it.
  * A run that would start nothing is refused before its first case, and the refusal names the target
  * as the caller wrote it: a sentence that summed several up would leave the reader to work out which
  * one is wrong. Exported because `test/runner.mjs` refuses the same target for `--list`, and the two
@@ -8093,7 +8093,7 @@ async function main() {
     // sentence further down answers "these plans belong to another tier", a different question and
     // the wrong answer for a path that holds no plan -- and it names the plan file beside the
     // directory when there is one, because that is the mistake this refusal exists for:
-    // `test/plans/feat/docs_links` is the fixture directory beside `docs_links.plan.toml`. It is
+    // `test/plans/repo/docs_links` is the fixture directory beside `docs_links.plan.toml`. It is
     // asked before the `--entry` question: a pattern that names no entry *of a target that names no
     // plan* is the plan's name being wrong, and answering with the pattern would send the caller to
     // fix the half that was right.
@@ -8594,7 +8594,7 @@ async function main() {
             outcome.summary.notcomparable === 0
     if (nothingStarted) {
         // Before the `[provenance]` line, which has to stay right before `[SUMMARY]`
-        // (test/cases/tools/provenance.mjs pins the pair): the sentence explains the numbers that
+        // (test/cases/repo/tools/provenance.mjs pins the pair): the sentence explains the numbers that
         // follow, so it goes on the near side of them.
         console.log(
             `${COLORS.cyan}[INFO]${COLORS.reset} nothing was started, so nothing was measured: ` +
@@ -8604,7 +8604,7 @@ async function main() {
     // The head of the reading, immediately above the two lines it belongs to: `[provenance]` says which
     // tree and commit, `[SUMMARY]` says what it found, and this one says which back ends it read and
     // why. It goes above `[provenance]` because that line sits immediately before `[SUMMARY]` by its own
-    // rule (`test/cases/tools/provenance.mjs` pins it).
+    // rule (`test/cases/repo/tools/provenance.mjs` pins it).
     console.log(`backends: ${backendsHeaderLine(options)}`)
     printProvenance(options)
     printRunSummary(outcome.summary, outcome.transcript, mergeReadingKnownCounts(options, outcome))
@@ -8635,7 +8635,7 @@ async function main() {
     }
     // After the numbers, and not between them and the line that states what they belong to: a
     // `[provenance]` line sits immediately before `[SUMMARY]` by its own rule
-    // (test/cases/tools/provenance.mjs pins it), and this is the one line that says whether the
+    // (test/cases/repo/tools/provenance.mjs pins it), and this is the one line that says whether the
     // tree that line named is still the tree that ran.
     printTreeVerdict(treeVerdict)
     if (options.selectionCases !== null) {

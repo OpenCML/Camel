@@ -1,0 +1,38 @@
+id = "feat.tools.cpu_report_termination"
+tier = "fast"
+tags = ["feat", "tools"]
+desc = "A `camel` case its own bound ends still reports its CPU time: the runner asks that child to end with SIGTERM first, the child's handler writes the one line, and the row says how far the case got (`stdout_bytes`/`stderr_bytes`) so a kill that found it working is told from one that found it doing nothing"
+
+# The reading the timeout verdict is judged on has to exist where the bound took the case. A case
+# that reports its own CPU time writes that line from `exit`, and `exit` does not run when a signal
+# ends the process, so the runner asks that one child to end with SIGTERM and waits a short grace
+# before it kills the tree -- every other child is killed outright.
+#
+# These two entries run a one-entry plan whose case is a `camel` program (the plan and the program are
+# written into scratch, so the checkout keeps no fixture): one that spends the bound computing, one
+# that prints a line and waits. What they assert is the figure and the byte count, and that the
+# orderly end still writes one line and only one.
+
+[[tests]]
+name = "runner.timeout_records_the_cpu_of_a_busy_case"
+desc = "A `camel` case that loops until its 2 s bound ends it is recorded with a CPU figure that is most of its own wall clock, and the row says it printed nothing: the verdict reads it as a case with no progress. Red when the figure is missing (the reading the verdict is judged on, absent from a case a signal ended), or when the absence is reported as the reason."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/repo/tools/cpu_report_timeout_busy.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "runner.timeout_records_the_cpu_of_a_waiting_case"
+desc = "A `camel` case that prints one line and waits 12 s against a 2 s bound is recorded with at most a quarter of its wall clock in CPU, and the row carries the bytes it had printed: the verdict reads it as in flight and not as a case that never got going. Red when the figure is missing or is more than a quarter of the wall clock, when the printed line is not counted, or when the verdict calls it a case without progress."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/repo/tools/cpu_report_timeout_sleep.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 180000

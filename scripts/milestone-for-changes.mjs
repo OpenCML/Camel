@@ -77,7 +77,7 @@ function inventory() {
             try {
                 if (testTier(doc, test) === 'milestone') milestone += 1
             } catch {
-                // an unknown tier is reported by feat/gate/plan_inventory
+                // an unknown tier is reported by repo/gate/plan_inventory
             }
         }
         counts.set(rel(abs), { doc, tests, milestone })

@@ -73,7 +73,7 @@ import { spawn, spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 // The layers and the check that every plan file has one live in `scripts/plan-inventory.mjs`,
 // because the merge gate's fast layer runs the same check as a plan entry
-// (`test/plans/feat/gate/plan_inventory.plan.toml`); this script imports its tables instead of
+// (`test/plans/repo/gate/plan_inventory.plan.toml`); this script imports its tables instead of
 // keeping a second copy that could disagree with it.
 import {
     FAST_TARGETS,
@@ -256,7 +256,7 @@ function checkIncludes(include) {
             const key = rel(abs)
             const forbidden = CANNOT_START_BY_REL.get(key)
             if (excludedFromWholeTree(abs, path.join(ROOT, 'test', 'plans'))) {
-                refused.push({ key, reason: 'a performance or stress plan: only the workstation measurement line reads test/plans/perf, and a stress plan is read only when someone names it' })
+                refused.push({ key, reason: 'a performance, stress or repo plan: only the workstation measurement line reads test/plans/perf, and a stress or repo plan is read only when a target names it' })
             } else if (forbidden) refused.push({ key, reason: forbidden.reason })
             else extra.push(key)
         }
@@ -447,7 +447,8 @@ async function main() {
         for (const problem of inventoryProblems) console.error(`[gate] ${problem}`)
         die(
             `the inventory has ${inventoryProblems.length} problem(s); every plan file must be reached by a ` +
-                'fast target, named in SLOW_PLANS, cannot be started by the gate, or be a debug or milestone plan, and ' +
+                'fast target, named in SLOW_PLANS, cannot be started by the gate, be a debug or milestone plan, ' +
+                'or be a perf, stress or repo plan (read only when a target names it), and ' +
                 'every file under test/cases must be read by code (a plan, an import, a tool that opens it) ' +
                 'or recorded in CASE_EXCEPTIONS with the reason it is kept',
             1,
@@ -535,7 +536,7 @@ async function main() {
         }
         if (!phase.ok) failedPhases++
     }
-    console.log('[gate] not read     test/plans/perf and test/plans/stress: performance plans are measured on the workstation, stress plans only run when named')
+    console.log('[gate] not read     test/plans/perf, test/plans/stress and test/plans/repo: performance plans are measured on the workstation, stress and repo plans only run when a target names them')
     console.log(`[gate] held back   ${milestoneAccounting().files.length} plan files / ${milestoneAccounting().cases} milestone test entries (read from the tree; UNKNOWN, not green)`)
     if (partial) console.log('[gate] PARTIAL   this run did not cover every layer; it is not a gate result')
     console.log(`[gate] GATE: ${failedPhases === 0 ? 'all selected phases passed' : `FAILED (${failedPhases} phase(s))`}`)

@@ -5,7 +5,7 @@
 // self-checks.
 //
 // The failure this pins down is a selection that names a plan nobody can use in the layer the merge
-// gate reads: `internal/tools/` was mapped to `feat/docs_links.plan.toml` alone, and every case of
+// gate reads: `internal/tools/` was mapped to `repo/docs_links.plan.toml` alone, and every case of
 // that plan is `tier = "slow"`, so a merge that touched only a gate script selected a plan whose
 // cases the fast layer does not contain. Two merges read that as `[tier] fast: 0 plan file(s)` and
 // exited 2 -- the same shape as "no plan selected", with a plan named in the record: a merge that
@@ -21,9 +21,9 @@ import assert from 'node:assert/strict'
 import { plansForChanges } from '../runner.mjs'
 
 /** The plan that runs the self-checks of the gate's own tools, and the fast layer's answer for them. */
-const SELFTEST = 'feat/tools/selftest'
+const SELFTEST = 'repo/tools/selftest'
 /** What the rule reached before: the walks of the pages, which read these `.ps1` and `.mjs` files. */
-const DOCS = 'feat/docs_links'
+const DOCS = 'repo/docs_links'
 
 const joined = (selection) => [...selection.names, ...selection.targets].join(' ')
 
@@ -31,7 +31,7 @@ for (const changed of [
     ['internal/tools/camel-remote.ps1'],
     ['internal/tools/push-hooks-guard.ps1'],
     ['internal/tools/camel-remote-args.test.ps1'],
-    ['internal/tools/new-worktree.ps1', 'test/plans/feat/tools/selftest.plan.toml'],
+    ['internal/tools/new-worktree.ps1', 'test/plans/repo/tools/selftest.plan.toml'],
 ]) {
     test(`a change to ${changed.join(', ')} selects the tool self-check plan`, () => {
         const selection = plansForChanges(changed)

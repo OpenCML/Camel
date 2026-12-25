@@ -161,8 +161,8 @@ for (const planPath of planFiles(path.join(root, 'test', 'plans'))) {
         const runsScript = tool === 'node' || tool === 'python'
 
         // A word after `--root <dir>` names a path inside that root, not one beside the plan: the
-        // docs fixtures are read through `--root test/plans/feat/docs_ai_reference/fixture`, so the
-        // document `test/plans/feat/docs_ai_reference/fixture/docs/reference/cases/stale.md` exists
+        // docs fixtures are read through `--root test/plans/repo/docs_ai_reference/fixture`, so the
+        // document `test/plans/repo/docs_ai_reference/fixture/docs/reference/cases/stale.md` exists
         // under that root and in none of the three places probed below. Without this the fixture
         // reads as a fixed place the test creates.
         const roots = []

@@ -123,7 +123,7 @@ function resolveTarget(input) {
 
 /**
  * The targets that name nothing: a path that is not there, or a directory holding no plan file --
- * which is what `test/plans/feat/docs_links` is (the plan's fixture directory; the plan file beside
+ * which is what `test/plans/repo/docs_links` is (the plan's fixture directory; the plan file beside
  * it is `docs_links.plan.toml` and the suffix-less shorthand above does not fire, because the
  * directory exists). `--list` used to print such a target and exit 0, which reads as "this is what
  * the run would do" when the run would do nothing or, for a path that is not there, would refuse;

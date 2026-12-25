@@ -316,7 +316,7 @@ const PLANS = [
         gateable: false,
         refusal: 'expensive',
         measures:
-            ' the documentation guards moved here from `test/plans/feat/docs_links.plan.toml`: every ' +
+            ' the documentation guards moved here from `test/plans/repo/docs_links.plan.toml`: every ' +
             ' Camel fence in a reader-facing page compiled, and every fence that carries a command run ' +
             ' and checked against the text beside it ',
         cost:

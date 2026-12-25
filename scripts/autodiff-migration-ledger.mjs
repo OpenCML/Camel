@@ -63,7 +63,7 @@
 // a reading also moves the thing it is compared with, so the "ratchet" only ever catches the edits
 // nobody bothered to make twice, and a number moved by the wrong cause reads exactly like one moved by
 // the right cause. The record now lives where a diff can show it
-// (`test/cases/tools/autodiff_migration_ledger/baseline.json`) and states case paths.
+// (`test/cases/repo/tools/autodiff_migration_ledger/baseline.json`) and states case paths.
 //
 // **The record is a run, so it belongs to a binary.** `pass` is measured by running
 // `out/latest/bin/camel`, so the same tree reads differently under a different build of that file: a
@@ -97,7 +97,7 @@ const HOME_PLAN_DIR = path.join(PLAN_ROOT, 'feat', 'modules')
 const OFF_PATH_DIR = 'jax_names'
 // The record `--ledger-check` compares against, written only by `--record`. It lives under
 // `test/cases` so that recording a new baseline selects the plan that runs this check.
-const RECORD_PATH = path.join(ROOT, 'test', 'cases', 'tools', 'autodiff_migration_ledger', 'baseline.json')
+const RECORD_PATH = path.join(ROOT, 'test', 'cases', 'repo', 'tools', 'autodiff_migration_ledger', 'baseline.json')
 
 const args = process.argv.slice(2)
 const quiet = args.includes('--quiet')

@@ -1127,7 +1127,7 @@ let REPORT_ONLY = false
  * gate reads stdout through a pipe (`spawn(..., stdio: ['ignore', 'pipe', 'pipe'])`,
  * run-tests.mjs). A write to a pipe is queued and returns; `process.exit` leaves with the queue
  * still full, so the reading arrived as 43,283 bytes ending inside a finding and
- * `feat/tools/plan_fields.tree` went red on a tree that passes -- the child's own exit code 0 and
+ * `repo/tools/plan_fields.tree` went red on a tree that passes -- the child's own exit code 0 and
  * empty stderr say it had printed the whole thing. Ending at the end of the script writes the last
  * line first. `writing-freedom.mjs` carries the same note for the same reason: it reported an empty
  * stdout under the plan while printing its report on a terminal.
