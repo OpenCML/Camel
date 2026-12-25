@@ -1423,6 +1423,13 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         if (info.hit || info.written) {
             continue;
         }
+        // Only a unit whose body the compiler built is a candidate: finishUnitCache takes the
+        // facts of that body, and a unit that was declared and never built -- the ambient prelude,
+        // a module that is only declared -- has no body to write. The declared facts it carries
+        // were frozen for the read path, not for a write.
+        if (!info.arrangementReady) {
+            continue;
+        }
         const bool isEntry = context_->mainModule() == unit->module;
         if (isEntry) {
             continue;
