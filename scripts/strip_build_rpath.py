@@ -28,6 +28,7 @@ Usage:
 from __future__ import annotations
 
 import os
+import shutil
 import struct
 import sys
 
@@ -124,8 +125,18 @@ class Elf:
         self.data[start : start + len(old)] = encoded + b"\x00" * (len(old) - len(encoded))
 
     def save(self) -> None:
-        with open(self.path, "wb") as handle:
-            handle.write(self.data)
+        # A file of its own, then a rename: Linux refuses to open a running executable for writing
+        # (ETXTBSY), and a process that has the old file mapped keeps reading the old bytes.
+        staged = f"{self.path}.staged-{os.getpid()}"
+        try:
+            with open(staged, "wb") as handle:
+                handle.write(self.data)
+            shutil.copymode(self.path, staged)
+            os.replace(staged, self.path)
+        except OSError:
+            if os.path.exists(staged):
+                os.remove(staged)
+            raise
 
 
 def wanted(entry: str) -> bool:
