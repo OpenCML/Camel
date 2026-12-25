@@ -39,6 +39,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/terminal_readers.h"
 #include "camel/utils/type.h"
 // The two payload readings that answer both spellings of a construction and of a member read
 // (`camel/runtime/node_operator_view.h`): a node built as one kind says it in its body, and the
@@ -360,40 +361,6 @@ addField(rt::GraphTransaction &transaction, Type *aggregate, gc_node_ref_t sourc
         return node;
     }
     return addAccs(transaction, elemType, source, index);
-}
-
-/// Where each state of a loop whose aggregate state was split into parts sits in the state value
-/// the run holds whole. The parts are the leaves the builder took out of the aggregate, in order,
-/// with a part it kept whole standing for its subtree; this walks the run element's type in the
-/// same order and files the path to each state's part. Answers false when the state types are not
-/// a split of the run element at all (a loop of separate states whose run holds one of them).
-bool collectRunSeedPaths(
-    Type *current, const std::vector<Type *> &stateTypes, size_t &next, std::vector<size_t> &path,
-    std::vector<std::vector<size_t>> &paths) {
-    if (next >= stateTypes.size()) {
-        return true;
-    }
-    // A part kept whole is the state's own type at this node; taking it before descending is what
-    // tells it from its components, whose types the state list would name instead.
-    if (typeEquals(current, stateTypes[next])) {
-        paths[next] = path;
-        ++next;
-        return true;
-    }
-    if (current == nullptr ||
-        (current->code() != TypeCode::Struct && current->code() != TypeCode::Tuple)) {
-        return false;
-    }
-    const size_t count = aggregateSize(current);
-    for (size_t i = 0; i < count; ++i) {
-        path.push_back(i);
-        if (!collectRunSeedPaths(aggregateElement(current, i), stateTypes, next, path, paths)) {
-            path.pop_back();
-            return false;
-        }
-        path.pop_back();
-    }
-    return true;
 }
 
 gc_node_ref_t addOper(
@@ -1034,6 +1001,178 @@ struct LoopBodyPlan {
     bool roundCounter = false;
 };
 
+// ---------------------------------------------------------------- loop rounds
+
+/// Whether the values a loop's run collects are the loop's state value: the state itself (k = 1),
+/// the k-tuple of the states, or -- for a state the builder split into its members (a record
+/// state whose fields the body reads) -- that record, whose members by place are the states.
+/// `whole` says the run holds the state value itself, whose tangent is the state value's tangent;
+/// otherwise the states are read one member of the run's tangent at a time. A member with no
+/// tangent (`int` field) has no gradient to carry and is matched by its place all the same.
+bool runIsTheStateValue(
+    Type *runElement, Type *stateValueType, const std::vector<Type *> &stateTypes, bool &whole) {
+    whole = false;
+    if (runElement == nullptr || stateValueType == nullptr) {
+        return false;
+    }
+    if (typeEquals(runElement, stateValueType)) {
+        whole = true;
+        return true;
+    }
+    if (!isAggregate(runElement) || stateTypes.size() < 2 ||
+        aggregateSize(runElement) != stateTypes.size()) {
+        return false;
+    }
+    for (size_t j = 0; j < stateTypes.size(); ++j) {
+        if (!typeEquals(aggregateElement(runElement, j), stateTypes[j])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// The question a reader of a sequence asks: a native operator states it on its record, a function
+/// with a body gets it from its graph (`core.sequenceUse`); a node that is neither has no question
+/// this transformation can read.
+template <typename CalleeOf>
+camel::core::SequenceUse sequenceQuestionWith(
+    const GCGraph &graph, CalleeOf &&calleeOf,
+    const rt::terminal_readers_detail::SequenceFactReader &facts, gc_node_ref_t ref) {
+    const rt::GCNode *node = graph.node(ref);
+    if (node == nullptr || node->kind == rt::GCNodeKind::Dead) {
+        return camel::core::SequenceUse::None;
+    }
+    if (node->kind == rt::GCNodeKind::Oper) {
+        return camel::core::OperatorTable::instance().sequenceUseOf(
+            rt::payload_detail::operOf(graph, ref));
+    }
+    if (node->kind == rt::GCNodeKind::Func) {
+        if (const GCGraph *callee = calleeOf(graph, ref); callee != nullptr) {
+            return facts.of(*callee);
+        }
+    }
+    return camel::core::SequenceUse::None;
+}
+
+/// Names what the reverse pass can carry out of a loop: the last round's value, and the questions
+/// whose answer is the last round or the round count (`terminal_readers.h`). A reader that takes
+/// the rounds whole, stores them or asks a round other than the last would have its gradient land
+/// at a place the seed does not read, so it is refused where it is written. `badReader` names the
+/// node that reads the rounds the way the seed cannot carry.
+bool loopRoundsAreReadByLastOnly(
+    const GCGraph &graph, const rt::Program *program, camel::facts::Store *store,
+    gc_node_ref_t loop, gc_node_ref_t &badReader) {
+    using camel::core::SequenceUse;
+    const LoopView view(graph, loop);
+    if (!view.valueIsTuple() || view.collectionCount() == 0) {
+        return true;
+    }
+    const size_t parts           = view.valueComponentCount();
+    const size_t firstCollection = parts - view.collectionCount();
+    const rt::terminal_readers_detail::SequenceFactReader facts(&graph, program, store);
+    const auto calleeOf = [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+        return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+                                  : nullptr;
+    };
+    const auto hasInput =
+        [](const GCGraph &g, gc_node_ref_t node, gc_node_ref_t value, bool &asCapture) {
+            const auto norm = g.normInputsOf(node);
+            const auto with = g.withInputsOf(node);
+            asCapture       = std::find(with.begin(), with.end(), value) != with.end();
+            return std::find(norm.begin(), norm.end(), value) != norm.end() || asCapture;
+        };
+    // The uses of a sequence the loop delivers: a terminal reader whose question is the last round
+    // or the count, and a gate in between. A use that hands the sequence on whole is no use the
+    // reverse pass can seed from.
+    std::function<bool(gc_node_ref_t, unsigned)> sequenceUsesAreLastOnly =
+        [&](gc_node_ref_t value, unsigned depth) -> bool {
+        if (depth > 64) {
+            return false;
+        }
+        for (gc_node_ref_t y = 0; y < graph.nodeCount(); ++y) {
+            const rt::GCNode *node = graph.node(y);
+            if (node == nullptr || node->kind == rt::GCNodeKind::Dead) {
+                continue;
+            }
+            bool asCapture = false;
+            if (!hasInput(graph, y, value, asCapture)) {
+                continue;
+            }
+            if (asCapture) {
+                badReader = y;
+                return false;
+            }
+            if (node->kind == rt::GCNodeKind::Gate) {
+                if (!sequenceUsesAreLastOnly(y, depth + 1)) {
+                    return false;
+                }
+                continue;
+            }
+            if (!rt::terminal_readers_detail::readsSequenceTerminally(
+                    graph,
+                    program,
+                    facts,
+                    y,
+                    value)) {
+                badReader = y;
+                return false;
+            }
+            const SequenceUse question = sequenceQuestionWith(graph, calleeOf, facts, y);
+            if (question != SequenceUse::Last && question != SequenceUse::LastOr &&
+                question != SequenceUse::Count) {
+                badReader = y;
+                return false;
+            }
+        }
+        return true;
+    };
+    // The loop's value: its state components may be read freely (a state's own place seeds the
+    // state), its collection components must be read the way the seed can carry.
+    std::function<bool(gc_node_ref_t, unsigned)> valueUsesAreCarried = [&](gc_node_ref_t value,
+                                                                           unsigned depth) -> bool {
+        if (depth > 64) {
+            return false;
+        }
+        for (gc_node_ref_t y = 0; y < graph.nodeCount(); ++y) {
+            const rt::GCNode *node = graph.node(y);
+            if (node == nullptr || node->kind == rt::GCNodeKind::Dead) {
+                continue;
+            }
+            bool asCapture = false;
+            if (!hasInput(graph, y, value, asCapture)) {
+                continue;
+            }
+            if (asCapture) {
+                badReader = y;
+                return false;
+            }
+            if (node->kind == rt::GCNodeKind::Gate) {
+                if (!valueUsesAreCarried(y, depth + 1)) {
+                    return false;
+                }
+                continue;
+            }
+            if (const auto read = rt::memberReadOf(graph, y);
+                read.has_value() && read->kind == rt::MemberKind::TupleIndex &&
+                read->value == value && read->place < parts) {
+                if (read->place >= firstCollection && !sequenceUsesAreLastOnly(y, 0)) {
+                    return false;
+                }
+                continue;
+            }
+            badReader = y;
+            return false;
+        }
+        return true;
+    };
+    if (rt::valueBehindGates(graph, graph.exitNodeRef()) == loop ||
+        rt::valueBehindGates(graph, graph.outputNodeRef()) == loop) {
+        badReader = loop;
+        return false;
+    }
+    return valueUsesAreCarried(loop, 0);
+}
+
 // ---------------------------------------------------------------- forward rewrite
 
 /// Rewrites a graph so that each differentiable call also returns its pullback.
@@ -1533,8 +1672,8 @@ class Engine {
     Engine(
         const camel::core::context::context_ptr_t &context, const rt::Program *program,
         GCGraph *function)
-        : context_(context), group_(context, program), inlining_(context, program, function),
-          outerSource_(currentSource) {
+        : context_(context), program_(program), function_(function), group_(context, program),
+          inlining_(context, program, function), outerSource_(currentSource) {
         currentSource = context ? context->sourceContext() : nullptr;
     }
     ~Engine() { currentSource = outerSource_; }
@@ -1556,6 +1695,8 @@ class Engine {
     /// point at.
     void noteCallOrigin(camel::source::origin_id_t origin) { callOrigin_ = origin; }
     const camel::core::context::context_ptr_t &context() const { return context_; }
+    const rt::Program *program() const { return program_; }
+    GCGraph *function() const { return function_; }
 
     /// The session the inlining helpers of the runtime layer work in. Nothing is committed
     /// through it: it only holds the lifted copies of closure graphs they make on the way.
@@ -1671,6 +1812,10 @@ class Engine {
         bool arrayGradient);
 
     camel::core::context::context_ptr_t context_;
+    /// The program the differentiated function belongs to, and that function's graph: what the
+    /// reader questions of a loop's rounds are asked in (the facts of the functions they call).
+    const rt::Program *program_;
+    GCGraph *function_;
     rt::GraphDraftGroup group_;
     std::unordered_map<GCGraph *, PullbackPlan> plans_;
     std::unordered_map<GCGraph *, PullbackPlan> closurePlans_;
@@ -2279,6 +2424,13 @@ struct ReverseLoop {
     /// of the run answers at this place, so the state's gradient is read here and not from the
     /// state's own place, which no reader writes.
     size_t runPart = 0;
+    /// Whether the run's element is the state value -- the state itself, or (a state the builder
+    /// split into its members) the record whose members by place are the states -- and whether it
+    /// is the state value itself (`runWhole`). Decided once, where the loop is rewritten: the
+    /// reverse pass reads the last round's element as the state and refuses a loop whose run holds
+    /// anything else there.
+    bool runHoldsStates = false;
+    bool runWhole       = false;
     /// The array a `for` iterates, when its gradient is carried: the primal type (so the zero
     /// tangent of the array can be taken from it), the component of the reverse state the array's
     /// gradient travels in, its position in the site's tangents, and the position of one round's
@@ -2590,28 +2742,43 @@ void buildReverseClosure(
         .tape   = tapePorts.front()};
     const gc_node_ref_t firstRound = camel::transforms::reverseFirstRound(transaction, rounds);
     // The site's cotangent is the loop value's tuple: the states first, then one array per
-    // collection. A state's own gradient is the tuple's first places, so a state is seeded from the
-    // place it holds there -- the adjoint of a reader of one place has zeros at every other place,
-    // filled in where that reader read (`1042`: a loop's value is the run of its states, and the
-    // run is a collection of the value, so the place the run's reader answered is the run's, not
-    // the state's).
+    // collection. A state's gradient reaches it from two places there: the state's own place in
+    // the tuple's tangent (a reader of that place, or of the value itself), and the run's last
+    // place (a reader that asked the last round -- `1042`: a loop's value is the run of its
+    // states, and the run is a collection of the value, so the place the run's reader answered is
+    // the run's, not the state's). The seed of a state is the sum of both: a place no reader
+    // filled carries a zero cotangent, so neither source may stand for the other.
     Type *const stateTangent =
         loop.stateValueType == nullptr ? nullptr : machineryTangentTypeOf(loop.stateValueType);
-    gc_node_ref_t seed = dy;
-    // Whether `dy` is the state value's own tangent, or the value tuple's (the states, then one
-    // array per collection): the two are read differently, and a value whose places are only the
-    // states' is the first case.
-    bool seedIsTheStateValue = typeOf(transaction, dy) == stateTangent;
-    // A run is a collection of the state values: the tuple of several declared states, or the
-    // aggregate a state split into parts was made from (the builder assembles each round's whole
-    // struct from the parts). Reading its last element is the seed for the states when it speaks
-    // for all of them: exactly the state value's tangent, or the aggregate whose parts are the
-    // states. A loop of several declared states whose run holds one of them takes each state's own
-    // place in the value's tangent instead -- the last round's state is the value that leaves the
-    // loop.
+    // Whether the site's cotangent is the state value's own tangent (a loop whose value is the
+    // state alone, with no collection beside it) or the value tuple's (the states, then one array
+    // per collection): the two are read differently, and only the first is already the vector of
+    // the states' gradients.
+    const bool dyIsTheStateValue = typeOf(transaction, dy) == stateTangent;
+    // The state a reverse round starts from is the one the last round left, and the run holds the
+    // state after each round: the program reads the run, not the states' own places of the value
+    // tuple, so the last round's state is the last place of the run. `last`'s adjoint is a write
+    // of one place (design principles 9.9), so the reduction is a read of the run's cotangent at
+    // its last place -- `tangent/last_arr`, the tangent-space half of `append`'s reverse, which
+    // reads one element of a cotangent array and faults where the array has none. A sum or a mean
+    // here would send one round's gradient to every round.
+    //
+    // What the run holds is the state value: the state itself when the loop carries one state, or
+    // -- for a state the builder split into its members (a record state whose fields the body
+    // reads) -- that record, whose members by place are the states. Both shapes seed the states
+    // from the run's last element, and a member with no tangent holds no gradient to carry. A run
+    // that holds anything else never reaches here: the forward rewrite refused it at the loop.
+    //
+    // Only a value that carries a run has one: a loop that collected nothing before this rewrite
+    // hands back the states alone, its cotangent is the state value's own tangent, and the
+    // states' gradients are its places. What the read is typed with is the run's own place in the
+    // value's tangent (the tape's element is not the run's, and only the value's type says which
+    // member a place holds); the access is typed with the member (an array), not with what the
+    // reduction returns, because reading a member through its element type would read the wrong
+    // slot.
     Type *runTangent = nullptr;
     Type *runElement = nullptr;
-    if (stateTangent != nullptr && !seedIsTheStateValue && loop.runPart != kNoSlot) {
+    if (loop.runPart != kNoSlot) {
         ASSERT(
             loop.dyType != nullptr && loop.dyType->code() == TypeCode::Tuple,
             "autodiff: a loop value with a run is a tuple whose tangent keeps a place for it.");
@@ -2620,73 +2787,56 @@ void buildReverseClosure(
             runElement = tt::as_ptr<ArrayType>(runTangent)->elemType();
         }
     }
-    std::vector<gc_node_ref_t> stateSeeds(loop.stateTypes.size(), kInvalidNodeRef);
-    if (runElement != nullptr && typeEquals(runElement, stateTangent)) {
-        // The state a reverse round starts from is the one the last round left, and that state is
-        // the last place of the run: `last`'s adjoint is a write of one place (design
-        // principles 9.9), so the reduction is a read of the run's cotangent at its last place --
-        // `tangent/last_arr`, the tangent-space half of `append`'s reverse, which reads one element
-        // of a cotangent array and faults where the array has none. A sum or a mean here would send
-        // one round's gradient to every round.
-        //
-        // Only a value that carries a run has one: a loop that collected nothing before this
-        // rewrite hands back the states alone (or the states beside the tape), and its states'
-        // gradients are the value's own places. Reducing there read a collection's cotangent -- the
-        // tape's -- as if it were the run's, which is what crashed every loop whose state the
-        // tangent drops a member of (the place then shifted by that member's count).
-        //
-        // What the read is typed with is the run's own place in the value's tangent: the tape's
-        // element is not the run's, and only the value's type says which member a place holds.
-        // The access is typed with the member (an array), not with what the reduction returns:
-        // reading a member through its element type would read the wrong slot.
+    bool runWhole         = loop.runWhole;
+    Type *runStateTangent = nullptr;
+    gc_node_ref_t runSeed = kInvalidNodeRef;
+    if (loop.runPart != kNoSlot) {
+        GUARD(
+            loop.runHoldsStates,
+            "autodiff: a loop's run was recorded without holding its state value; the reverse "
+            "pass cannot seed the state from the last round.");
+        runStateTangent = machineryTangentTypeOf(runElement);
+        GUARD(
+            runStateTangent != nullptr,
+            "autodiff: a loop's run element has no tangent; the reverse pass cannot seed the "
+            "state from the last round.");
         const gc_node_ref_t run = addAccs(transaction, runTangent, dy, loop.runPart);
         const std::array<gc_node_ref_t, 1> places{run};
-        seed = addOper(transaction, stateTangent, camel::core::uri::TangentLastArr, places);
-        seedIsTheStateValue = true;
-    } else if (runElement != nullptr && !loop.stateTypes.empty()) {
-        // The state value is an aggregate the builder split into parts: the run holds the whole
-        // state, and each part's seed is the last round's value projected to the part's path. A
-        // last round's struct is the value the state leaves the loop with, so every part reads
-        // its own member of it -- not the zero of a state place the reader never wrote.
-        std::vector<std::vector<size_t>> paths(loop.stateTypes.size());
-        size_t next = 0;
-        std::vector<size_t> path;
-        if (collectRunSeedPaths(runElement, loop.stateTypes, next, path, paths) &&
-            next == loop.stateTypes.size()) {
-            const gc_node_ref_t run = addAccs(transaction, runTangent, dy, loop.runPart);
-            const std::array<gc_node_ref_t, 1> places{run};
-            const gc_node_ref_t last =
-                addOper(transaction, runElement, camel::core::uri::TangentLastArr, places);
-            for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
-                gc_node_ref_t partSeed = last;
-                Type *current          = runElement;
-                for (const size_t step : paths[j]) {
-                    partSeed = addField(transaction, current, partSeed, step);
-                    current  = aggregateElement(current, step);
-                }
-                stateSeeds[j] = partSeed;
-            }
-        }
+        runSeed = addOper(transaction, runStateTangent, camel::core::uri::TangentLastArr, places);
     }
     std::vector<gc_node_ref_t> initial{firstRound};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
         if (loop.stateSlot[j] == kNoSlot) {
             continue;
         }
-        if (stateSeeds[j] != kInvalidNodeRef) {
-            initial.push_back(stateSeeds[j]);
-            continue;
-        }
         // `statePart` is the state's place among the ones the tangent keeps, which is the place it
         // holds in the state value and in the value tuple alike (the states come first in both).
-        const bool stateIsItself = seedIsTheStateValue && loop.stateTypes.size() == 1;
-        initial.push_back(
-            stateIsItself ? seed
-                          : addAccs(
-                                transaction,
-                                loop.tangentsType->typeAt(*loop.stateTangent[j]),
-                                seed,
-                                loop.statePart[j]));
+        Type *const stateType = loop.tangentsType->typeAt(*loop.stateTangent[j]);
+        const gc_node_ref_t fromPlace =
+            (dyIsTheStateValue && loop.stateTypes.size() == 1)
+                ? dy
+                : addAccs(transaction, stateType, dy, loop.statePart[j]);
+        if (runSeed == kInvalidNodeRef) {
+            initial.push_back(fromPlace);
+            continue;
+        }
+        // The last round's state: the whole state value for one state, or the state's member of
+        // the record the run holds, read the way that record reads its members (a struct by key,
+        // a tuple by place) at the place the member keeps in the tangent.
+        gc_node_ref_t fromRun = runSeed;
+        if (!(loop.stateTypes.size() == 1 && runWhole)) {
+            // The state's member of the run's element, by the place it keeps in the tangent: the
+            // places the states with a tangent hold before it (a state whose tangent drops a
+            // member does not take a place).
+            size_t position = 0;
+            for (size_t i = 0; i < j; ++i) {
+                if (loop.stateSlot[i] != kNoSlot) {
+                    ++position;
+                }
+            }
+            fromRun = addField(transaction, runStateTangent, runSeed, position);
+        }
+        initial.push_back(addTangentSum(transaction, loop.stateTypes[j], fromPlace, fromRun));
     }
     for (size_t c = 0; c < loop.captureTypes.size(); ++c) {
         if (loop.captureSlot[c] == kNoSlot) {
@@ -2835,6 +2985,53 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     }
     if (!anyPort) {
         return;
+    }
+    bool runHoldsStates = false;
+    bool runWhole       = false;
+    if (!bodyPlan.existingCollectionElemTypes.empty()) {
+        // The round the seed reads is the last one, and what the run holds has to be the state
+        // value for that to seed the states: the state itself, or (a state the builder split into
+        // its members) the record whose members by place are the states. A run that holds anything
+        // else would seed the states from a value that is not the state, so the loop is refused
+        // here, where the source loop is.
+        runHoldsStates = runIsTheStateValue(
+            bodyPlan.existingCollectionElemTypes.front(),
+            bodyPlan.stateValueType,
+            bodyPlan.stateTypes,
+            runWhole);
+        if (!runHoldsStates) {
+            failAt(
+                draft().nodeOrigin(loop),
+                std::format(
+                    "a 'loop' hands its rounds back as '{}', which is not its state value '{}'{}; "
+                    "the last round cannot seed the state's gradient when the run holds something "
+                    "else",
+                    bodyPlan.existingCollectionElemTypes.front()->toString(),
+                    bodyPlan.stateValueType->toString(),
+                    whereIs(draft().nodeOrigin(loop))));
+        }
+        // The seed reads the last round's place of the run and the state's own place of the loop's
+        // value. A reader that takes the rounds whole, hands them on, or asks a round other than
+        // the last sends its gradient to a place the seed does not read, where it would be dropped
+        // without a diagnostic: refuse that reader here.
+        gc_node_ref_t badReader = kInvalidNodeRef;
+        if (engine_.function() != nullptr && !loopRoundsAreReadByLastOnly(
+                                                 *engine_.function(),
+                                                 engine_.program(),
+                                                 &engine_.context()->factsStore(),
+                                                 loop,
+                                                 badReader)) {
+            failAt(
+                draft().nodeOrigin(loop),
+                std::format(
+                    "a 'loop' value is read other than by its last round or its round count{}; "
+                    "the reverse pass seeds each state from the run's last round alone, so a "
+                    "reader "
+                    "of the rounds whole, or of a round other than the last, would have its "
+                    "gradient dropped without a diagnostic. Read the last round or the round "
+                    "count; a gradient injected at each round is not implemented yet",
+                    whereIs(draft().nodeOrigin(loop))));
+        }
     }
     ASSERT(
         bodyPlan.existingCollectionTypes.size() == existingCollections,
@@ -2986,6 +3183,8 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     reverse.runPart = bodyPlan.existingCollectionTypes.empty()
                           ? kNoSlot
                           : machineryTangentElementIndex(site.valueType, k).value_or(kNoSlot);
+    reverse.runHoldsStates = runHoldsStates;
+    reverse.runWhole       = runWhole;
     // The reverse loop's cotangent is the loop value's own: the tuple the site is about. Its first
     // place is what seeds a state (see the seed below), not a shrunken declaration here.
     reverse.dyType =

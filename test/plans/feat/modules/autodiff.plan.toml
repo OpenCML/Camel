@@ -1197,6 +1197,45 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "loop_grad_state_seed"
+desc = "The seed of a loop's state is the sum of the two places its cotangent can hold -- the state's own place of the loop's value and the run's last place -- so a place no reader filled carries zero and neither source stands for the other. Seven shapes, the gradient worked out by hand: a struct state `{a, b}` whose body changes a (a = x * 1 * 2 * 3, 6.0); the body handing the state back (1.0); a struct state with an int member that has no tangent (`{a, n}`, a still 6.0); the same state as two scalars (a, b), the reference (6.0); an array state grown in place for c = 1, 2 and read at its last round's last element (x * 2, 2.0); a comprehension `[v * w for v in [1.0, 2.0, 3.0]]` read by position (the sum is 6w, 6.0); and the round count read beside the last round (the count is constant, 6.0). Before, the old seed took one source or the other: the struct-state and identity shapes came back 0.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/loop_grad_state_seed.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "loop_grad_state_seed changesA=6.0 identity=1.0 withInt=6.0 tupleState=6.0 inPlaceArray=2.0 comprehension=6.0 countAndLast=6.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "loop_grad_run_round_refused"
+desc = "A reader of a loop's run at a round other than the last: `rs[1]` of rs = [x, 2x, 6x], whose gradient is 2.0. The reverse pass seeds each state from the run's last round alone, so the reader's cotangent lands at a place the seed does not read; before, the gradient came back 0.0 with no diagnostic. The loop is refused by name where it is written, and a gradient injected at each round is not implemented yet."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/loop_grad_run_round_refused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stderr_normalized"]
+expect_exit = 1
+expect_stderr_contains = ["a 'loop' value is read other than by its last round or its round count", "a gradient injected at each round is not implemented yet"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "loop_grad_run_whole_refused"
+desc = "A reader of the whole run (`sum(rs)`): the run is the sequence of the states, and a reader that takes the rounds whole sends its cotangent to a place the seed does not read. The array rule refuses a gradient through `array:elements` as well when one reaches it, but this loop never gets that far: the loop is refused by name where it is written, and a gradient injected at each round is not implemented yet. `len(rs)` (the round count) and `rs->last` are not this reader."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/loop_grad_run_whole_refused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stderr_normalized"]
+expect_exit = 1
+expect_stderr_contains = ["a 'loop' value is read other than by its last round or its round count", "a gradient injected at each round is not implemented yet"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "loop_grad_zero_rounds"
 desc = "A loop over an empty array runs no round: the tape is empty, the reverse pass does not run, and the gradient of the parameter the body would have used is zero, not the seed."
 kind = "behavior"

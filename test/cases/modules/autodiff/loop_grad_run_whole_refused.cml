@@ -1,0 +1,17 @@
+/**
+ * A reader of the whole run (`sum(rs)`). The run is the sequence of the states, and a reader that
+ * takes it whole has its cotangent at a place the seed does not read. The array rule refuses a
+ * gradient through `array:elements` as well when one reaches it, but this loop never gets that
+ * far: the loop is refused by name where it is written, and a gradient injected at each round is
+ * not implemented yet. `len(rs)` (the round count) and `rs->last` are not this reader.
+ */
+import { grad } from autodiff
+import { sum } from array
+
+with <x: float>
+func f() => float {
+    let rs = loop q = x for d in [1.0, 2.0, 3.0] do q * d
+    return sum(rs)
+}
+
+func main() sync { println(grad(f)<1.0>()) }
