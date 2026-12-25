@@ -311,10 +311,16 @@ class Object {
     /// Makes every later change atomic: the sign flip, and nothing else. Which of the values this
     /// one holds travel with it is the kind's answer (design section 2.3, `markShared` beside the
     /// kind).
+    /// The sign flip is itself a compare-and-exchange on the header: a fork can mark a value while
+    /// another holder is already changing a shared count, and a load followed by a plain write
+    /// would both lose that change and race with it. A count already negative is left alone.
     void markSharedCount() noexcept {
-        const int32_t now = loadCount();
-        if (now > 0) {
-            count_ = -now;
+        auto shared = std::atomic_ref<int32_t>(count_);
+        int32_t now = shared.load(std::memory_order_relaxed);
+        while (now > 0) {
+            if (shared.compare_exchange_weak(now, -now, std::memory_order_relaxed)) {
+                return;
+            }
         }
     }
 
