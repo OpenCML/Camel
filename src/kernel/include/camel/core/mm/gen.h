@@ -358,7 +358,7 @@ class GenerationalAllocatorWithGC : public IAllocator {
     size_t largeObjMinBudget_;        // Floor of the large-object allocation budget
     size_t largeObjGrowthPercent_;    // Budget above the floor: this share of the live volume
     size_t largeObjBudget_;           // Large-object bytes allowed before requesting a major GC
-    size_t largeBytesSinceSweep_ = 0; // Large-object bytes allocated since the last sweep
+    size_t largeBytesSinceSweep_ = 0; // Large-object bytes the space holds since the last sweep
     size_t largeLiveBytes_       = 0; // Large-object bytes the last sweep left
     // Elder-space pacing, the same rule as for large objects: a major collection is asked for
     // once the space took elderBudget_ bytes since the last sweep, and after a sweep the
