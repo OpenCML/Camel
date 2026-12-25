@@ -332,6 +332,10 @@ bool writeBlockObservations(
         auto &effects = orders[graph];
         rt::GraphDraft::NamedEdit edit(draft, rt::EditKind::Outline);
         std::map<std::pair<uint32_t, rt::gc_node_ref_t>, rt::gc_node_ref_t> downloads;
+        // The first observation reader a download was written for: the place in its block the
+        // copy is made beside. A host read of a part is served from the copy only where it is
+        // written after that place.
+        std::map<std::pair<uint32_t, rt::gc_node_ref_t>, rt::gc_node_ref_t> downloadPlaces;
         for (const auto *observation : items->second) {
             const auto value  = draftRef(observation->value);
             const auto reader = draftRef(observation->reader);
@@ -408,6 +412,11 @@ bool writeBlockObservations(
                 draft.setNodeOrigin(found->second, draft.nodeOrigin(value));
                 effects.wrote(where, value, found->second);
             }
+            if (observation->reader != rt::kInvalidNodeRef) {
+                auto &place = downloadPlaces[{where, value}];
+                if (place == rt::kInvalidNodeRef || observation->reader < place)
+                    place = observation->reader;
+            }
             const auto downloaded = found->second;
             if (reader != rt::kInvalidNodeRef) {
                 draft.replaceInput(
@@ -424,6 +433,163 @@ bool writeBlockObservations(
                 if (draft.returnNode() == value)
                     draft.setReturnNode(downloaded, draft.returnKind());
             }
+        }
+        // A value the host has read has a host copy. A host read of any part of it takes the part
+        // from that copy instead of moving the part again: one value crosses once, however many
+        // readers it has (`values.cn.md` 4, "下载一次，不论有几个读者"; two transfers of one value
+        // are one value's and can be merged). The part read is an operator the record says hands
+        // back a part of its operand (`OperShape::Access`), not a name this pass lists; readers
+        // are taken one by one: a reader on the device keeps the device part, and only host
+        // readers are rerouted. A call runs its callee's body: a call of a device body is a
+        // device reader, a call of a host body (an untagged closure, a native operator) is a
+        // host reader.
+        //
+        // A reader the copy cannot serve is left alone, by where it runs. The copy is made in
+        // `where`'s block, beside the first reader the download was written for
+        // (`downloadPlaces`):
+        // - a reader in another block keeps its own read: the copy is written in `where`'s
+        //   block, so a reader outside a branch the copy is not in, or in a block nested inside
+        //   `where` that would have to carry the copy across its port, reads no copy;
+        // - a reader the block wrote before the download's place may run before the copy is
+        //   made, and a copy of its own is not the one the value's other readers share; the
+        //   block's statements run in the order the block wrote them, and their refs follow
+        //   that order;
+        // - a reader the block wrote after the place reads a part read of the copy, and its
+        //   data dependence on the copy puts the copy before it: the part read is the only
+        //   path from the value to that reader, so every path to the reader passes through the
+        //   download.
+        // A part download this pass erases leaves an effect `finish` skips (an effect a later
+        // step erased has no place left to order).
+        const auto &view      = frozen->view();
+        const auto hostReader = [&](rt::gc_node_ref_t reader) {
+            if (placementOf(view, reader).onDevice())
+                return false;
+            if (const auto *callee = calleeGraphOf(staged, *frozen, reader);
+                callee != nullptr && bodyPlacementOf(callee->view()).onDevice())
+                return false;
+            return true;
+        };
+        const auto afterDownload =
+            [&](rt::gc_node_ref_t reader, uint32_t where, rt::gc_node_ref_t place) {
+                return place != rt::kInvalidNodeRef && control.controlOf(reader) == where &&
+                       reader > place;
+            };
+        // The part read of the host copy, shared by the readers of one part in one region.
+        std::map<std::pair<uint32_t, rt::gc_node_ref_t>, rt::gc_node_ref_t> partReads;
+        const auto partReadOf = [&](uint32_t where,
+                                    rt::gc_node_ref_t copyNode,
+                                    rt::gc_node_ref_t part,
+                                    rt::gc_node_ref_t partFrozen) {
+            auto [found, inserted] = partReads.try_emplace({where, part}, rt::kInvalidNodeRef);
+            if (!inserted)
+                return found->second;
+            // The part read has a payload -- it is an operator the record calls a part read --
+            // and the copy's read is the same operator, with the overload the part read took.
+            // The identity is copied: the operator the part read names, not looked up by name.
+            const auto *read = frozen->nodeBodyAs<rt::GCOperBody>(partFrozen);
+            if (read == nullptr)
+                return found->second;
+            auto *type = draft.header(part)->dataType;
+            draft.setInsertRegion(where);
+            found->second = draft.addOperNode(
+                type,
+                nullptr,
+                read->oper,
+                draft.allocateRuntimeSlot(type),
+                read->signature);
+            draft.setNormInputs(found->second, std::span(&copyNode, 1));
+            const auto members = draft.withInputsOf(part);
+            if (!members.empty())
+                draft.setWithInputs(found->second, members);
+            draft.setNodeOrigin(found->second, draft.nodeOrigin(part));
+            return found->second;
+        };
+        std::vector<rt::gc_node_ref_t> leafDownloads;
+        for (const auto &[key, downloaded] : downloads) {
+            const auto where   = key.first;
+            const auto copy    = key.second;
+            const auto placeIt = downloadPlaces.find(key);
+            const auto place =
+                placeIt == downloadPlaces.end() ? rt::kInvalidNodeRef : placeIt->second;
+            rt::gc_node_ref_t value = copy;
+            if (!toDraft.empty()) {
+                const auto mapped = std::ranges::find(toDraft, copy);
+                if (mapped == toDraft.end())
+                    continue;
+                value = static_cast<rt::gc_node_ref_t>(mapped - toDraft.begin());
+            }
+            for (rt::gc_node_ref_t partFrozen = 0; partFrozen < frozen->nodeCount(); ++partFrozen) {
+                if (view.shapeOf(partFrozen) != camel::ops::OperShape::Access)
+                    continue;
+                const auto member = transforms::memberReadOf(*frozen, partFrozen);
+                if (!member || member->value != value || control.controlOf(partFrozen) != where)
+                    continue;
+                const auto part = draftRef(partFrozen);
+                if (part == rt::kInvalidNodeRef || !draft.alive(part))
+                    continue;
+                for (auto group :
+                     {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
+                    for (auto reader : view.users(partFrozen, group)) {
+                        if (!hostReader(reader) || !afterDownload(reader, where, place))
+                            continue;
+                        const auto leafIt = downloads.find({where, part});
+                        const auto leaf =
+                            leafIt == downloads.end() ? rt::kInvalidNodeRef : leafIt->second;
+                        const auto readerDraft = draftRef(reader);
+                        if (readerDraft == rt::kInvalidNodeRef || !draft.alive(readerDraft))
+                            continue;
+                        rt::gc_node_ref_t old = rt::kInvalidNodeRef;
+                        rt::PortRole role     = rt::PortRole::Normal;
+                        for (auto candidate : {rt::PortRole::Normal, rt::PortRole::Context}) {
+                            const auto inputs = candidate == rt::PortRole::Normal
+                                                    ? draft.normInputsOf(readerDraft)
+                                                    : draft.withInputsOf(readerDraft);
+                            if (std::find(inputs.begin(), inputs.end(), part) != inputs.end()) {
+                                old  = part;
+                                role = candidate;
+                                break;
+                            }
+                            if (leaf != rt::kInvalidNodeRef &&
+                                std::find(inputs.begin(), inputs.end(), leaf) != inputs.end()) {
+                                old  = leaf;
+                                role = candidate;
+                                break;
+                            }
+                        }
+                        if (old == rt::kInvalidNodeRef)
+                            continue; // a value node of the block: its value is set, not an input
+                        const auto partRead = partReadOf(where, downloaded, part, partFrozen);
+                        if (partRead == rt::kInvalidNodeRef)
+                            continue;
+                        draft.replaceInput(
+                            rt::DraftEdgeKind::Data,
+                            readerDraft,
+                            old,
+                            partRead,
+                            role);
+                        if (old == leaf)
+                            leafDownloads.push_back(leaf);
+                    }
+                }
+            }
+        }
+        // A leaf download whose every host reader now reads the copy moves nothing anyone reads:
+        // the leaf still crosses, once, as part of the copy.
+        for (auto leaf : leafDownloads) {
+            if (!draft.alive(leaf) || leaf == draft.exitNode() || leaf == draft.outputNode() ||
+                leaf == draft.returnNode())
+                continue;
+            bool read = false;
+            for (rt::gc_node_ref_t id = 0; id < draft.nodeSlotCount() && !read; ++id) {
+                if (id == leaf || !draft.alive(id))
+                    continue;
+                for (auto input : draft.normInputsOf(id))
+                    read = read || input == leaf;
+                for (auto input : draft.withInputsOf(id))
+                    read = read || input == leaf;
+            }
+            if (!read)
+                draft.eraseNode(leaf);
         }
         draft.setInsertRegion(0);
         byGraph.erase(items);

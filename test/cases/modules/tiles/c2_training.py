@@ -81,19 +81,23 @@ def train(exe, env, data, name, device, safe, folder):
     for scope in SCOPES:
         assert f'Function(graph={scope}/tiles.region/' in result, (name, scope)
     assert 'tiles:exec_block' in result, name
-    # The training loop stays on the host: `last_or` reads arrays through
-    # `std::struct/is_empty_arr` and `std::struct/last_arr`, which have no device program.
-    # The `#on(tiles::gpu(0))` functions run as whole device scopes, so calls from that loop
-    # transfer their results at the call boundary: `initial_state` returns `(Mlp, Mlp)`, and
-    # `update_model` returns a model on the loop's later calls.  The old `#gpu` typed call
-    # and loop ports kept these values in device blocks; with `#gpu` gone, each transfer is
-    # an explicit download in the graph.
-    downloads = [line for line in result.splitlines() if 'label="tiles:download_block"' in line]
-    assert sum('value_type="Mlp"' in line for line in downloads) == 3, (name, downloads)
-    assert sum('value_type="(Mlp, Mlp)"' in line for line in downloads) == 1, (name, downloads)
+    # What crosses to the host is the profile's own transfer count (`values.cn.md` 4: a value
+    # the host reads is downloaded once, however many readers it has; a value the device keeps
+    # across rounds is not downloaded at all).  A step returns its loss scalar to the host,
+    # which the gradient reads: 8 B per step.  The checkpoint reads the trained model on the
+    # host once: its four leaves 401,408 + 512 + 5,120 + 40 = 407,080 B.  Each validation pass
+    # reads the logits of its rows x 10 classes as f32 = 320 B, three passes = 960 B.  The
+    # steps carry no other host traffic, so the total is 407,080 + 960 + 8 * STEPS; the
+    # per-step difference is the residency entry's reading, not repeated here.
     assert 'no device for a #on(tiles::gpu(0)) scope' not in result, name
     if profile.exists():
         device_work = json.loads(profile.read_text(encoding='utf-8'))['device_work']
+        rows = np.load(data / 'val_images.npy', allow_pickle=False).shape[0]
+        tree_bytes = sum(int(np.prod(shape)) * 4 for shape in SHAPES.values())
+        evaluation_bytes = 3 * rows * SHAPES['w2'][1] * 4
+        loss_bytes = STEPS * 8
+        expected = tree_bytes + evaluation_bytes + loss_bytes if device != 'cpu' else 0
+        assert device_work['to_host_bytes'] == expected, (name, device, device_work, expected)
         assert (device_work['kernels'] > 0) == (device != 'cpu'), (name, device_work)
     else:
         assert 'profile not recorded' in result, name

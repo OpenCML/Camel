@@ -89,3 +89,155 @@ verify_script = '''
            'the optimizer state download feeds the CPU update');
 }
 '''
+
+# One leaf of the tree is read on the device and on the host, and the host also reads the whole
+# tree: the tree crosses once, the host read of the leaf takes the part from the tree's copy, and
+# the device reader keeps the device leaf.  The CPU and CUDA entries run every back end, and the
+# two `nvm` entries also read the graph to see the copy.
+[[tests]]
+name = "leaf_read_split_cpu_nvm"
+desc = "A leaf read on the device and on the host, and the tree read on the host, cross once."
+case = "../../cases/modules/tiles/leaf_read_split.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::gir", "std::nvm"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
+verify_script = '''
+({ input, assert }) => {
+    const nodes = new Map([...input.stdout.matchAll(/^\s*(N[0-9A-F]+) \[label="([^"]+)"([^\n]*)$/gm)]
+        .map(([, ref, label, attributes]) => [ref, { label, attributes }]));
+    const inputs = [...input.stdout.matchAll(/^\s*(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="[^"]+", type="NORM"\];$/gm)];
+    const of = ref => inputs.filter(([, , to]) => to === ref).map(([, from]) => from);
+    const downloads = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'tiles:download_block');
+    const tree = downloads.filter(ref => nodes.get(ref).attributes.includes('value_type="Model"'));
+    assert(tree.length === 1, 'the whole tree crosses to the host once, for the host read of the whole tree');
+    assert(!downloads.some(ref => nodes.get(ref).attributes.includes('value_type="f32[')),
+           'no leaf of the tree crosses on its own');
+    const sumAccesses = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'tensor:sum')
+        .flatMap(of).filter(ref => nodes.get(ref).label === 'std:op/access_key');
+    assert(sumAccesses.length === 1, 'the host sum reads a part read of the tree');
+    assert(of(sumAccesses[0]).includes(tree[0]), 'the host read of the leaf takes the part from the tree copy');
+    const deviceCall = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'device_sum');
+    assert(deviceCall.length === 1, 'the device call is in the graph');
+    const deviceLeaf = of(deviceCall[0]).filter(ref => nodes.get(ref).label === 'std:op/access_key');
+    assert(deviceLeaf.length === 1, 'the device call is handed the leaf');
+    assert(!of(deviceLeaf[0]).includes(tree[0]), 'the device reader keeps the device leaf, not the copy');
+}
+'''
+
+[[tests]]
+name = "leaf_read_split_cpu_fvm"
+case = "../../cases/modules/tiles/leaf_read_split.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
+
+[[tests]]
+name = "leaf_read_split_cpu_jit"
+case = "../../cases/modules/tiles/leaf_read_split.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::jit"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
+
+[[tests]]
+name = "leaf_read_split_cpu_prl"
+case = "../../cases/modules/tiles/leaf_read_split.cml"
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::prl"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
+
+[[tests]]
+name = "leaf_read_split_cuda_nvm"
+case = "../../cases/modules/tiles/leaf_read_split.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::gir", "std::nvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
+verify_script = '''
+({ input, assert }) => {
+    const nodes = new Map([...input.stdout.matchAll(/^\s*(N[0-9A-F]+) \[label="([^"]+)"([^\n]*)$/gm)]
+        .map(([, ref, label, attributes]) => [ref, { label, attributes }]));
+    const inputs = [...input.stdout.matchAll(/^\s*(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="[^"]+", type="NORM"\];$/gm)];
+    const of = ref => inputs.filter(([, , to]) => to === ref).map(([, from]) => from);
+    const downloads = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'tiles:download_block');
+    const tree = downloads.filter(ref => nodes.get(ref).attributes.includes('value_type="Model"'));
+    assert(tree.length === 1, 'the whole tree crosses to the host once, for the host read of the whole tree');
+    assert(!downloads.some(ref => nodes.get(ref).attributes.includes('value_type="f32[')),
+           'no leaf of the tree crosses on its own');
+    const sumAccesses = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'tensor:sum')
+        .flatMap(of).filter(ref => nodes.get(ref).label === 'std:op/access_key');
+    assert(sumAccesses.length === 1, 'the host sum reads a part read of the tree');
+    assert(of(sumAccesses[0]).includes(tree[0]), 'the host read of the leaf takes the part from the tree copy');
+    const deviceCall = [...nodes.keys()].filter(ref => nodes.get(ref).label === 'device_sum');
+    assert(deviceCall.length === 1, 'the device call is in the graph');
+    const deviceLeaf = of(deviceCall[0]).filter(ref => nodes.get(ref).label === 'std:op/access_key');
+    assert(deviceLeaf.length === 1, 'the device call is handed the leaf');
+    assert(!of(deviceLeaf[0]).includes(tree[0]), 'the device reader keeps the device leaf, not the copy');
+}
+'''
+
+[[tests]]
+name = "leaf_read_split_cuda_fvm"
+case = "../../cases/modules/tiles/leaf_read_split.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
+verify_script = '''
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const path = input.test_tmp + '/profile.json'
+    // A Release build folds the counts out and says so; the entry reads the profile where the
+    // build keeps one and the refusal where it does not.
+    if (input.normalized.stderr.includes('not recorded: ')) {
+        assert(!fs.existsSync(path), 'a build that keeps no counts records no profile')
+        return
+    }
+    const work = JSON.parse(fs.readFileSync(path, 'utf8')).device_work
+    // The tree crosses once as a whole (weights f32[4] 16 B + bias f32[2] 8 B = 24 B) and the
+    // device call's float result comes back (8 B); the leaf moves no second time.
+    assert(work.to_host_bytes === 32, JSON.stringify(work))
+    assert(work.kernels > 0, JSON.stringify(work))
+}
+'''
+
+[[tests]]
+name = "leaf_read_split_cuda_jit"
+case = "../../cases/modules/tiles/leaf_read_split.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::jit"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
+verify_script = '''
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const path = input.test_tmp + '/profile.json'
+    // A Release build folds the counts out and says so; the entry reads the profile where the
+    // build keeps one and the refusal where it does not.
+    if (input.normalized.stderr.includes('not recorded: ')) {
+        assert(!fs.existsSync(path), 'a build that keeps no counts records no profile')
+        return
+    }
+    const work = JSON.parse(fs.readFileSync(path, 'utf8')).device_work
+    assert(work.to_host_bytes === 32, JSON.stringify(work))
+    assert(work.kernels > 0, JSON.stringify(work))
+}
+'''
+
+[[tests]]
+name = "leaf_read_split_cuda_prl"
+case = "../../cases/modules/tiles/leaf_read_split.cml"
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::prl"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
+verify_script = '''
+async ({ input, assert }) => {
+    const fs = await import('node:fs')
+    const path = input.test_tmp + '/profile.json'
+    // A Release build folds the counts out and says so; the entry reads the profile where the
+    // build keeps one and the refusal where it does not.
+    if (input.normalized.stderr.includes('not recorded: ')) {
+        assert(!fs.existsSync(path), 'a build that keeps no counts records no profile')
+        return
+    }
+    const work = JSON.parse(fs.readFileSync(path, 'utf8')).device_work
+    assert(work.to_host_bytes === 32, JSON.stringify(work))
+    assert(work.kernels > 0, JSON.stringify(work))
+}
+'''
