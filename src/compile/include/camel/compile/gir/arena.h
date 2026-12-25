@@ -99,10 +99,8 @@ class GraphArena {
     /// the one entry: the finalizer runs once, as `finalizeOnce` promises.
     void trackFinalizable(camel::core::rtdata::Object *object) {
         GUARD(object != nullptr, "Tracked finalizer contains null pointer.");
-        for (const auto &dtor : frozenTrackedDtors_) {
-            if (dtor.ptr == static_cast<void *>(object)) {
-                return;
-            }
+        if (!finalizableObjects_.insert(static_cast<const void *>(object)).second) {
+            return;
         }
         frozenTrackedDtors_.push_back(
             TrackedDtor{
@@ -364,6 +362,8 @@ class GraphArena {
     RegionAllocator frozenAllocator_;
     std::vector<TrackedDtor> draftTrackedDtors_;
     std::vector<TrackedDtor> frozenTrackedDtors_;
+    // The values registered through trackFinalizable, so noting a growing array again is a lookup.
+    std::unordered_set<const void *> finalizableObjects_;
     Metrics metrics_;
 };
 
