@@ -256,6 +256,13 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
 gc_node_ref_t
 pairTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
 
+/// The call whose **value member's tangent** `ref` reads, when `ref` is that read: a call whose
+/// answer lifts **by component** reads each value member as the pair `(value, tangent)`, and `ref`
+/// is the read of that pair's second place. Its tangent is the call's own linear half applied to
+/// the call's tangent arguments, the same law `pairTangentReadOf` names for the pair form.
+gc_node_ref_t
+componentTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+
 /// The cut a callee already has in this build: the graph its forward half is, and the type that
 /// half answers. Both are reserved before either member is built, so a body that calls itself -- or
 /// two functions that call each other -- names the graph it is being built into. The table lives
@@ -559,7 +566,10 @@ struct Half {
         }
         const std::vector<gc_node_ref_t> all = dataInputsOf(source->view(), ref);
         if (tangent) {
-            const gc_node_ref_t call = pairTangentReadOf(*source, program, ref);
+            gc_node_ref_t call = pairTangentReadOf(*source, program, ref);
+            if (call == rt::kInvalidNodeRef) {
+                call = componentTangentReadOf(*source, program, ref);
+            }
             return call != rt::kInvalidNodeRef ? tangentArgumentsOf(*source, program, call) : all;
         }
         if (!answersAPairAt(*source, program, ref)) {
@@ -1526,6 +1536,40 @@ struct Half {
                     if (lin == rt::kInvalidNodeRef) {
                         return false;
                     }
+                }
+                const gc_node_ref_t made = draft.addCallNode(node->dataType());
+                if (!inputs.empty()) {
+                    draft.setNormInputs(
+                        made,
+                        std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
+                }
+                draft.setWithInputs(made, std::span<const gc_node_ref_t>(&lin, 1));
+                copyOf[ref] = made;
+                return true;
+            }
+            if (const gc_node_ref_t call = componentTangentReadOf(*source, program, ref);
+                tangent && call != rt::kInvalidNodeRef) {
+                // A tangent of a **value member** of a call whose answer lifts by component: the
+                // member the source reads as `(value, tangent)` is the pair the lift writes for a
+                // value member, and the tangent is what the call's linear half computes from the
+                // call's tangent arguments (`halfInputsOf` hands those). Like the pair form above,
+                // the backward half calls the linear half the cut carries -- the residual `lin` --
+                // and does not recompute the call: its answer is a tuple with a lifted function
+                // member, and a tuple that holds a function has no cotangent space to join.
+                const auto index = residualIndexOf->find(call);
+                if (index == residualIndexOf->end()) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a tangent of a value member",
+                        "the cut does not carry the linear half of this call, so the second half "
+                        "has "
+                        "no function to call");
+                }
+                const gc_node_ref_t lin = projectResidual(index->second, refusal);
+                if (lin == rt::kInvalidNodeRef) {
+                    return false;
                 }
                 const gc_node_ref_t made = draft.addCallNode(node->dataType());
                 if (!inputs.empty()) {

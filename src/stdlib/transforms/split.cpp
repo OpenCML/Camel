@@ -663,6 +663,50 @@ pairTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_
     return value;
 }
 
+/// The call whose **value member's tangent** `ref` reads, when `ref` is that read: a call that
+/// answers its lifted pair **by component** (its source result holds a function, so `Lift<R>` is a
+/// tuple of member lifts) reads a value member as the pair `(value, tangent)`. The value half's
+/// copy of such a call answers `(valueHalf, lin)`: `valueHalf` holds each value member's value
+/// alone (the tangent is `lin`), and the member the source reads as a pair is a member read of the
+/// call whose second place `ref` reads. The tangent is the call's own linear half applied to the
+/// call's tangent arguments, the same law `pairTangentReadOf` names for the pair form. Invalid for
+/// every other read -- a function member of the same answer is the lifted function itself, and a
+/// read of a member of it is not a tangent.
+gc_node_ref_t
+componentTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
+    if (nodeOperatorOf(graph, ref) != NodeOperator::Access) {
+        return rt::kInvalidNodeRef;
+    }
+    const std::optional<MemberRead> read = memberReadOf(graph, ref);
+    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex || read->place != 1) {
+        return rt::kInvalidNodeRef;
+    }
+    const gc_node_ref_t member = read->value;
+    if (member >= graph.nodeCount() || graph.node(member) == nullptr) {
+        return rt::kInvalidNodeRef;
+    }
+    const std::optional<MemberRead> memberRead = memberReadOf(graph, member);
+    if (!memberRead.has_value() || memberRead->kind != rt::MemberKind::TupleIndex) {
+        return rt::kInvalidNodeRef;
+    }
+    const gc_node_ref_t call = memberRead->value;
+    if (call >= graph.nodeCount() || graph.node(call) == nullptr ||
+        !answersAPairAt(graph, program, call) ||
+        !callAnswerLiftsByComponent(graph, program, call)) {
+        return rt::kInvalidNodeRef;
+    }
+    const Type *const memberType = graph.node(member)->dataType();
+    if (memberType == nullptr || graph.node(ref)->dataType() == nullptr) {
+        return rt::kInvalidNodeRef;
+    }
+    const LiftedMember valueMember = liftedMemberOf(const_cast<Type *>(memberType));
+    if (!valueMember.value || valueMember.tangent == nullptr ||
+        !valueMember.tangent->equals(const_cast<Type *>(graph.node(ref)->dataType()))) {
+        return rt::kInvalidNodeRef;
+    }
+    return call;
+}
+
 /// `lin`: the backward graph, closed over the residuals the forward half computed.
 ///
 /// A BIND of the backward graph over the residuals the forward half computed, the shape a rule's
@@ -1760,6 +1804,46 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                 // at where the value is made (and finds the captures its lift reads) rather than
                 // carrying the callee's closure into this cut. A named callee's linear half is its
                 // graph's own second half and crosses as the call above.
+                if (calleeGraphOf(lifted, program, call) == nullptr &&
+                    !closureCallShapeOf(lifted.view(), call).has_value()) {
+                    const std::span<const gc_node_ref_t> with = lifted.withInputsOf(call);
+                    if (!with.empty()) {
+                        const gc_node_ref_t calleeValue = with.front();
+                        if (calleeValue < nodeCount && visited[calleeValue] == 0) {
+                            stack.push_back(calleeValue);
+                        }
+                    }
+                }
+                continue;
+            }
+            // A read of the **tangent** of a value member of a call whose answer lifts by
+            // component: the tangent of such a member is the call's own linear half applied to the
+            // tangents the call passes, the same law the pair form above follows. So the cut
+            // carries the half -- the forward half reads it as the second component of what its
+            // call answered, the backward half calls it -- and never recomputes the call: its
+            // answer is a tuple with a lifted function member, and a tuple that holds a function
+            // has no cotangent space for the transposition of the backward half to join.
+            if (const gc_node_ref_t call = componentTangentReadOf(lifted, program, ref);
+                call != rt::kInvalidNodeRef) {
+                if (linearHalfTypeOf(lifted, program, call) == nullptr) {
+                    // No linear half to name: the walk goes through the call and its members the
+                    // way it did before the half existed.
+                    stack.push_back(call);
+                    continue;
+                }
+                if (std::find(linearHalves.begin(), linearHalves.end(), call) ==
+                    linearHalves.end()) {
+                    linearHalves.push_back(call);
+                }
+                for (gc_node_ref_t argument : tangentArgumentsOf(lifted, program, call)) {
+                    if (argument < nodeCount && visited[argument] == 0 &&
+                        std::find(later.begin(), later.end(), argument) == later.end()) {
+                        later.push_back(argument);
+                    }
+                }
+                // A call through a value whose answer lifts by component has no graph of its own to
+                // take the linear half from either: the half is `split` of the callee value, so the
+                // walk looks at where the value is made, as for the pair form.
                 if (calleeGraphOf(lifted, program, call) == nullptr &&
                     !closureCallShapeOf(lifted.view(), call).has_value()) {
                     const std::span<const gc_node_ref_t> with = lifted.withInputsOf(call);
