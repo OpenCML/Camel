@@ -37,5 +37,6 @@ done = "discrete_loop_state 无标注转绿（不再 LoopStateTypesPartial）；
 
 [[card]]
 id = "C-1216-765"
-do = "Python 调泛型导出（C-747 续，C-747 挡着的是它）：`DefinitionStore::libraryFunction` 现拒泛型模板（`is generic; a definition has one graph`），设计仍有 DESIGN-QUESTION(generic-export)；待设计定后实现；负例先钉拒绝。"
-done = "Python 能调泛型导出（按定稿设计）；负例（未定时）仍点名拒绝；读数齐。"
+do = "调泛型 export func：宿主按实参类型现场实例化（原则 13.3）；按模板建实例、键同编译时、已有即用（units.cn.md:104）；推不出参数或 when 不满足调用处报错、编译期同一条诊断；不走 libraryFunction（泛型仍拒）；改 module.h/entity_internal.h/generics.plan.toml 与 docs/technical/28:162。"
+done = "Python 可调泛型 export func（现场实例化、已有实例复用、推不出/不满足 when 调用处报错同一条诊断）；三处注释与 docs/technical/28:162 改准；DefinitionStore::libraryFunction 对泛型仍拒、bad_definitions 负例不动；读数、guards/AST/traces、规则 29/30。"
+after = ["C-1216-747"]
