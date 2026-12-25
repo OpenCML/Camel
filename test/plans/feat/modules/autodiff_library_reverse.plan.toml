@@ -574,13 +574,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_nested_grad"
-desc = "`grad(grad(f))` under the library is refused, by the transpose walk: `grad` is built from `split_transpose`, so the inner gradient's body answers its value beside a pullback (a function of the cotangent), not beside the linear half `split` hands on. The outer transpose reaches that pullback as a function value it cannot transpose -- a shape with no transpose of its own -- and names the cause `component` (`the shape this program used has no transpose (the transform named it `component`)`). The entry asserts the cause as a value (`transpose cause=component`, `expect_refusal`, docs/test-plans.md) and the two words of the sentence, not the whole message: the sentence is the walk's (`refusal_text.cpp`), and a wording change is not a change of the walk. The second derivative of a library gradient is not built yet; the `nested` and `compositions` entries that fail on the same refusal are the same wall."
+desc = "`grad(grad(f))` under the library is refused, by the cut: `grad` is built from `split_transpose`, so the inner gradient's body answers its value beside the linear half `split` hands on and a function member over the captures the lift moved. A call through that member has a tangent that includes the tangents of its captures, and those capture tangents do not cross the cut yet: the call is refused by name, with the cause `forward` and the construct `a call through a function member of a lifted answer`, rather than answered with a tangent that misses the captures. The entry asserts the cause and the construct as values (`expect_refusal`, docs/test-plans.md) and the words of the sentence that say where the cut stops, not the whole message: the sentence is the cut's (`refusal_text.cpp`), and a wording change is not a change of the refusal. The second derivative of a library gradient is not built yet; the `nested` entries that fail on the same refusal are the same wall."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_nested_grad.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["transpose has no transpose for this function", "the transform named it `component`"]
-expect_refusal = ["transpose cause=component"]
+expect_stderr_contains = ["transforms: split does not build this function", "the tangents of the captures the answer's closure closes over have not crossed the cut yet"]
+expect_refusal = ['split cause=forward construct="a call through a function member of a lifted answer"']
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
