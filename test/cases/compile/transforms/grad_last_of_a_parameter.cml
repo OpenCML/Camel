@@ -1,0 +1,16 @@
+// The gradient of a function whose body reads the last element of its array parameter.
+// `last` is linear -- one position of the array is read -- so its transpose scatters the
+// cotangent into the last position of an array of the parameter's own length. That length is
+// a value of the forward side: at xs = (3, 2, 5) the gradient is [0, 0, 1].
+import { grad } from autodiff
+
+with <xs: float[]>
+func read_last_of_parameter() => float {
+    return last(xs)
+}
+
+func main() sync {
+    let xs = [3.0, 2.0, 5.0]
+    let dxs = grad(read_last_of_parameter)<xs>()
+    println(`d/dxs = [${dxs[0]:.1f}, ${dxs[1]:.1f}, ${dxs[2]:.1f}]`)
+}
