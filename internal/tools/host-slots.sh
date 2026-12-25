@@ -351,6 +351,24 @@ retained_checkout_keys() {
     done
 }
 
+# retained_key_live <key> <keys>: whether <key>, or the key it is a numbered copy of, is one of <keys>.
+retained_key_live() {
+    printf '%s\n' "$2" | grep -qxF -- "$1" && return 0
+    case "$1" in *.[0-9]) printf '%s\n' "$2" | grep -qxF -- "${1%.*}";; *) return 1;; esac
+}
+
+# retained_any_live <root> <keys>: whether any kept install but the promotion's belongs to one of <keys>.
+retained_any_live() {
+    local d key
+    for d in "$1"/*/; do
+        [ -d "$d" ] || continue
+        key=$(basename -- "${d%/}")
+        [ "$key" = "$PROMOTION_KEY" ] && continue
+        retained_key_live "$key" "$2" && return 0
+    done
+    return 1
+}
+
 # try_drop_kept <dir>: let go of one kept install only if no reading or build holds it now. The lock
 # is asked for without waiting, and the answer is the exit status.
 try_drop_kept() {
@@ -365,7 +383,7 @@ try_drop_kept() {
 
 retained_enforce() {
     need_flock
-    local root now cutoff tag key base live="" d f m used total cap_bytes cap_kib size bt btsize u
+    local root now cutoff tag key live="" d f m used total cap_bytes cap_kib size bt btsize u
     local promote
     root=$(retained_root)
     [ -d "$root" ] || return 0
@@ -375,6 +393,13 @@ retained_enforce() {
     if [ -n "${CAMEL_CHECKOUT_ROOT:-}" ] && [ -d "${CAMEL_CHECKOUT_ROOT:-}" ]; then
         live=$(retained_checkout_keys)
         [ -n "$live" ] || echo "[host-slots] retained: no checkout under ${CAMEL_CHECKOUT_ROOT}; leaving checkout-gone copies alone" >&2
+        # The key is computed here a second time, by the writer's rule. When it matches no kept install at
+        # all, a changed rule or root explains that as well as every checkout being gone, and only one of
+        # the two may delete: nothing goes for its checkout, and the size bound below still holds.
+        if [ -n "$live" ] && ! retained_any_live "$root" "$live"; then
+            echo "[host-slots] retained: no kept install belongs to a checkout under ${CAMEL_CHECKOUT_ROOT}; leaving checkout-gone copies alone" >&2
+            live=""
+        fi
     fi
     while IFS= read -r -d '' d; do
         [ -d "$d" ] || continue
@@ -385,18 +410,9 @@ retained_enforce() {
         # An install whose checkout no longer exists can never be read by the tree that built it, and
         # its sources are gone with the checkout. Both this rule and the instrumented-age rule still
         # leave an install that a reading or a build holds.
-        if [ -n "$live" ]; then
-            base=$key
-            if ! printf '%s\n' "$live" | grep -qxF -- "$base"; then
-                case "$base" in *.[0-9]) base=${base%.*};; esac
-            fi
-            if ! printf '%s\n' "$live" | grep -qxF -- "$base"; then
-                if try_drop_kept "$d"; then
-                    echo "[host-slots] retained: removed $key/$tag (checkout gone)" >&2
-                    continue
-                fi
-                continue
-            fi
+        if [ -n "$live" ] && ! retained_key_live "$key" "$live"; then
+            try_drop_kept "$d" && echo "[host-slots] retained: removed $key/$tag (checkout gone)" >&2
+            continue
         fi
         case "$tag" in
             debug|sanitize-address|sanitize-thread)
@@ -1066,6 +1082,24 @@ st_checkout_gone() {
     [ "$ok" = 1 ]
 }
 
+# When no kept install belongs to any checkout there is, the keys and the checkouts do not speak of the
+# same thing: nothing is removed for its checkout.
+st_checkout_none_match() {
+    local old base src one
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/nomatch.XXXXXX") || return 1
+    mkdir -p "$base/slots" "$base/checkouts/live"
+    st_dir="$base/slots"
+    src="$base/src"; mkdir -p "$src"; echo x > "$src/build-info.json"
+    st_retain other-1 latest "$src" || { st_dir="$old"; return 1; }
+    one=$(st_retained_path other-1 latest)
+    CAMEL_CHECKOUT_ROOT="$base/checkouts" CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-enforce >/dev/null 2>&1
+    local ok=0
+    [ -d "$one" ] && ok=1
+    st_dir="$old"
+    [ "$ok" = 1 ]
+}
+
 # A slot label from a build other than the active tags is let go after the grace, with the current
 # tags left alone; a summary file in out/ is a label of that shape too.
 st_cleanup_labels_old() {
@@ -1111,6 +1145,7 @@ self_test() {
     st_check "the cap lets go of the least recently read installs, sparing a held one and newer reads" st_cap_least_recently_read
     st_check "an instrumented install older than a day and its buildtree go, while a latest of that age stays" st_instrumented_age
     st_check "an install whose checkout is gone goes at once, while one whose checkout remains stays" st_checkout_gone
+    st_check "no install is taken for a gone checkout when no key matches any checkout" st_checkout_none_match
     st_check "old slot labels go after the grace, while the active tags stay" st_cleanup_labels_old
     echo "selftest: $st_checks checks, $st_failed failed"
     [ "$st_failed" = 0 ]
