@@ -29,11 +29,6 @@ do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户
 done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
 
 [[card]]
-id = "C-1216-717"
-do = "test/probe/gir-milestone 228 SIGSEGV unparsed；查因修。"
-done = "该探针绿或按原则归因；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-733"
 do = "oper.cpp 取末元素转置只认循环收集数组；同一条位置律对任何数组成立、长度就是正向值的长度。用例：grad last(xs)，xs 是参数、xs 是 map 的结果各一条；若被点名拒绝，就去掉来源判断，循环轮数只留作正向数组不在手时的取法。"
 done = "两例 grad last(xs) 落并先跑：过了，或去掉来源判断（循环轮数仅作正向数组不在手时的取法）；读数、规则 29/30。"

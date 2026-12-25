@@ -29,3 +29,8 @@ id = "C-1216-593"
 do = "resources 未定（anyOf）的回调实例分不开：两个资源不同的回调拿到同一实例/键（现在只 T,U 绑定，名字 prelude::map<T,U>）。判据：两个这样的回调各得各的实例，或等资源定下来再实例化。排在 C-1216-509/C-1216-557 之后。"
 done = "两个资源不同、资源未定的回调各有各的实例与名字（或资源定下后再实例化）；有 map<NodeKind> 形态两例与资源已具体时可分的对照；changed 对当时红表 new=0；guards/AST/traces。"
 after = ["C-1216-509", "C-1216-557"]
+
+[[card]]
+id = "C-1216-747"
+do = "泛型函数作值/作实参（首批，大）；现 builder_generics.cpp 报 GenericFunctionAsValue；设计 docs/design/release/types/generics.cn.md。先交零构建清单与分段（按应用处实例化、应用处查 when、图里只有具体实例；各后端各一例）；挡着 Python 调泛型导出。"
+done = "泛型函数值/实参可用；泛型函数类型 `type Pass = <F>(f: F) => F!` 可写；按应用处实例化、应用处查 when、图里只有具体实例；各后端各一例；读数、guards/AST/traces、规则 29/30；分段表先交。"
