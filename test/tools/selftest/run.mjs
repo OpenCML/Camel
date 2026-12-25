@@ -1619,6 +1619,14 @@ const busyListing = [
     '1, GPU-00000000-0000-0000-0000-000000000002, 19000, 24576, NVIDIA GeForce RTX 3090',
     '2, GPU-00000000-0000-0000-0000-000000000003, 20000, 24576, NVIDIA GeForce RTX 3090',
 ].join('\n')
+const busyApps = [
+    'GPU-00000000-0000-0000-0000-000000000001, 4242, python, 5784',
+    'GPU-00000000-0000-0000-0000-000000000003, 5150, train_ce.py, 1562',
+].join('\n')
+const busyPs = [
+    '4242 hczhang Fri Dec 25 07:37:22 2026 /usr/bin/python3.10 /home/hczhang/temporal.py',
+    '5150 zjwei Fri Dec 25 07:32:03 2026 python train_ce.py',
+].join('\n')
 const serialSamePlan = runRunner([parallelPlan, devicePlan, '--jobs', '1'], {
     CAMEL_GATE_BUILD_SECONDS: '12.5',
     CAMEL_TEST_GPU_CARDS: idleListing,
@@ -1626,6 +1634,8 @@ const serialSamePlan = runRunner([parallelPlan, devicePlan, '--jobs', '1'], {
 const splitNoBuild = runRunner([tierPlan, devicePlan, '--jobs', '1'], {
     CAMEL_GATE_BUILD_SECONDS: '',
     CAMEL_TEST_GPU_CARDS: busyListing,
+    CAMEL_TEST_GPU_APPS: busyApps,
+    CAMEL_TEST_GPU_PS: busyPs,
 })
 // The same plan as the parallel run above, one job at a time: the lines, in order, must be the
 // parallel run's. Filtered to `parallel.`, because the run also starts the card fixture.
@@ -1757,6 +1767,26 @@ for (const text of [
     'card 2 20000/24576 MiB',
 ]) {
     if (!busy.output.includes(text)) problems.push(`free device: the skip reason lacks: ${text}`)
+}
+// The busy reason also names who holds the cards, read from the fake compute-apps and ps
+// listings above: the skip line a person sees is the whole answer, not just the card numbers.
+for (const text of [
+    'Occupying processes:',
+    'card 0 gpu_uuid GPU-00000000-0000-0000-0000-000000000001: pid 4242 process_name python used_memory 5784 MiB; user hczhang; started Fri Dec 25 07:37:22 2026; command /usr/bin/python3.10 /home/hczhang/temporal.py',
+    'card 2 gpu_uuid GPU-00000000-0000-0000-0000-000000000003: pid 5150 process_name train_ce.py used_memory 1562 MiB; user zjwei; started Fri Dec 25 07:32:03 2026; command python train_ce.py',
+]) {
+    if (!busy.output.includes(text)) problems.push(`free device: the skip reason lacks the holder: ${text}`)
+}
+if (serialSamePlan.output.includes('Occupying processes')) {
+    problems.push('free device: an idle host asked for occupying processes')
+}
+cost.children += 1
+const occupants = spawnSync(process.execPath, [path.join(here, 'free-device', 'occupants.mjs')], {
+    encoding: 'utf8',
+    cwd: repoRoot,
+})
+if (occupants.status !== 0 || !/free-device occupants self-test: \d+ passed, 0 failed/.test(occupants.stdout)) {
+    problems.push(`free device: the occupant self-test failed:\n${occupants.stdout}\n${occupants.stderr}`)
 }
 // A test that writes the variable itself is neither given a card nor skipped for want of one: the
 // skip is the selection's, and it does not reach past a test that made its own decision.
