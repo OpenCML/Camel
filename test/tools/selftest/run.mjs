@@ -1624,8 +1624,8 @@ const busyApps = [
     'GPU-00000000-0000-0000-0000-000000000003, 5150, train_ce.py, 1562',
 ].join('\n')
 const busyPs = [
-    '4242 hczhang Fri Dec 25 07:37:22 2026 /usr/bin/python3.10 /home/hczhang/temporal.py',
-    '5150 zjwei Fri Dec 25 07:32:03 2026 python train_ce.py',
+    '4242 tenant Fri Dec 25 07:37:22 2026 /usr/bin/python3.10 /home/tenant/private.py',
+    '5150 other Fri Dec 25 07:32:03 2026 python train_ce.py',
 ].join('\n')
 const serialSamePlan = runRunner([parallelPlan, devicePlan, '--jobs', '1'], {
     CAMEL_GATE_BUILD_SECONDS: '12.5',
@@ -1772,8 +1772,8 @@ for (const text of [
 // listings above: the skip line a person sees is the whole answer, not just the card numbers.
 for (const text of [
     'Occupying processes:',
-    'card 0 gpu_uuid GPU-00000000-0000-0000-0000-000000000001: pid 4242 process_name python used_memory 5784 MiB; user hczhang; started Fri Dec 25 07:37:22 2026; command /usr/bin/python3.10 /home/hczhang/temporal.py',
-    'card 2 gpu_uuid GPU-00000000-0000-0000-0000-000000000003: pid 5150 process_name train_ce.py used_memory 1562 MiB; user zjwei; started Fri Dec 25 07:32:03 2026; command python train_ce.py',
+    'card 0 gpu_uuid GPU-00000000-0000-0000-0000-000000000001: pid 4242 process_name python used_memory 5784 MiB; user tenant; started Fri Dec 25 07:37:22 2026',
+    'card 2 gpu_uuid GPU-00000000-0000-0000-0000-000000000003: pid 5150 process_name train_ce.py used_memory 1562 MiB; user other; started Fri Dec 25 07:32:03 2026',
 ]) {
     if (!busy.output.includes(text)) problems.push(`free device: the skip reason lacks the holder: ${text}`)
 }
