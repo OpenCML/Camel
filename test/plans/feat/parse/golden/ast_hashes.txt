@@ -5194,6 +5194,7 @@ ab8f5f2637c17351 ok test/cases/modules/tensor/take_oob.cml
 11a1074b6da1c750 ok test/cases/modules/tensor/thread_pools.cml
 4df0b27002da02c1 ok test/cases/modules/tensor/thread_values.cml
 73616a98e7d8326f ok test/cases/modules/tensor/transcendentals.cml
+7c14ac729ffdc9a0 ok test/cases/modules/tensor/two_arms_shared_array_reshape.cml
 141b0a03f8718c44 ok test/cases/modules/tensor/var_tensor_reference.cml
 cbd654b0d0cd6555 ok test/cases/modules/tensor/whole_extrema.cml
 5a625d1b2331131d ok test/cases/modules/tensor/whole_extrema_fault_kind.cml

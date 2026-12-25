@@ -289,7 +289,7 @@ void Stream::updateRefs(const rtdata::Object::RefRelocator &relocate, const type
             });
     }
     if (child_ != nullptr) {
-        child_ = static_cast<Stream *>(relocate(
+        Stream *moved = static_cast<Stream *>(relocate(
             child_,
             type,
             rtdata::RefTraceInfo{
@@ -300,10 +300,14 @@ void Stream::updateRefs(const rtdata::Object::RefRelocator &relocate, const type
                 .slotName  = "child",
                 .slotIndex = rtdata::RefTraceInfo::npos,
             }));
+        if (moved != child_) {
+            child_ = moved;
+        }
     }
     if (error_ != NullSlot) {
         rtdata::Object *failed = rtdata::fromSlot<rtdata::Object *>(error_);
-        failed                 = relocate(
+        rtdata::Object *original = failed;
+        failed                   = relocate(
             failed,
             elemType_,
             rtdata::RefTraceInfo{
@@ -314,7 +318,9 @@ void Stream::updateRefs(const rtdata::Object::RefRelocator &relocate, const type
                 .slotName  = "failed element",
                 .slotIndex = rtdata::RefTraceInfo::npos,
             });
-        error_ = toSlot(failed);
+        if (failed != original) {
+            error_ = toSlot(failed);
+        }
     }
     // The program is a non-owning reference and lives as long as the streams made in it: a stream
     // the collector reaches after the program was freed is dead and names nothing.

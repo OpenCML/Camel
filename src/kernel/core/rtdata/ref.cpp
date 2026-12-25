@@ -122,7 +122,7 @@ void RefBox::setLocked(slot_t value) {
     Object *newContent = fromSlot<Object *>(value);
     if (oldContent != newContent) {
         if (newContent != nullptr) {
-            retainChild(newContent);
+            retainChild(newContent, contentType_);
         }
         if (oldContent != nullptr) {
             oldContent->releaseCount();
@@ -138,8 +138,15 @@ void RefBox::adoptLocked(slot_t value) {
         return;
     }
     Object *newContent = fromSlot<Object *>(value);
-    if (oldContent != newContent && oldContent != nullptr) {
-        oldContent->releaseCount();
+    if (oldContent != newContent) {
+        if (newContent != nullptr && countIsShared()) {
+            // This box is already shared, so the value it holds must be shareable too, even though
+            // this path adopts the caller's count instead of retaining one.
+            markSharedTree(newContent, contentType_);
+        }
+        if (oldContent != nullptr) {
+            oldContent->releaseCount();
+        }
     }
     content_ = value;
 }
@@ -178,7 +185,9 @@ void RefBox::updateRefs(const RefRelocator &relocate, const camel::core::type::T
             .slotName  = "content",
             .slotIndex = 0,
         });
-    content_ = toSlot(moved);
+    if (moved != content) {
+        content_ = toSlot(moved);
+    }
 }
 
 void RefBox::releaseReferences(ReleaseQueue *queue) noexcept {

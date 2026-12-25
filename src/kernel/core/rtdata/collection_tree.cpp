@@ -114,7 +114,7 @@ Table *makeBranch(
         branch->keys()[i] = children[i]->keys()[0];
         retainSlot(branch->keys()[i], type->keyType(), branch);
         branch->children()[i] = children[i];
-        branch->retainChild(children[i]);
+        branch->retainChild(children[i], type);
     }
 
     return branch;

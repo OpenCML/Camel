@@ -37,7 +37,7 @@ using type::TypeCode;
 inline void retainSlot(slot_t value, const Type *slotType, Object *owner) {
     if (slotType != nullptr && slotType->isGCTraced()) {
         if (Object *object = fromSlot<Object *>(value)) {
-            owner->retainChild(object);
+            owner->retainChild(object, slotType);
         }
     }
 }
