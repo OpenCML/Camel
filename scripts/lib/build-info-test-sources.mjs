@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The `test/cases` sources the build's own CMake source lists compile.
+ * The sources under `test/` the build's own CMake lists compile: the `test/cases` files its targets
+ * name, and the test-only tools it enters as directories.
  *
  * Most of `test/` is read by the plan runner and is not a build input: a change there does not move
  * the install stamp. Some test cases are different: the native check executables are compiled from
@@ -97,6 +98,28 @@ export function testCaseSourceRoots(root) {
     const roots = new Set()
     for (const source of testCaseSourcesCompiledIntoInstall(root)) {
         roots.add(path.posix.dirname(source))
+    }
+    return [...roots].sort()
+}
+
+/**
+ * The directories under `test/tools/` the top CMakeLists enters with `add_subdirectory`: the test-only
+ * executables, compiled from their own sources and copied into the install. The scripts beside them in
+ * `test/tools` are read by the plan runner and stay out.
+ *
+ * @param {string} root
+ * @returns {string[]} sorted, `/`-separated
+ */
+export function compiledTestToolRoots(root) {
+    let text
+    try {
+        text = fs.readFileSync(path.join(root, 'CMakeLists.txt'), 'utf8').replace(/#[^\n]*/g, '')
+    } catch {
+        return []
+    }
+    const roots = new Set()
+    for (const match of text.matchAll(/\badd_subdirectory\s*\(\s*"?(test\/tools\/[\w./-]+?)\/?"?[\s)]/gi)) {
+        roots.add(match[1])
     }
     return [...roots].sort()
 }

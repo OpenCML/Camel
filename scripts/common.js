@@ -6,7 +6,7 @@ import { createHash } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { testCaseSourceRoots } from './lib/build-info-test-sources.mjs'
+import { compiledTestToolRoots, testCaseSourceRoots } from './lib/build-info-test-sources.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 export const BASEDIR = path.dirname(path.dirname(__filename))
@@ -732,12 +732,13 @@ export const BUILD_INFO_SCHEMA = 3
 
 /** Bumped when the fingerprint algorithm or `BUILD_INFO_ROOTS` changes. */
 //  3: the directories holding the test/cases sources CMake compiles into the install joined the roots.
-export const FINGERPRINT_VERSION = 3
+//  4: the test-only tools CMake enters under test/tools joined the roots.
+export const FINGERPRINT_VERSION = 4
 
 const BUILD_INFO_BASE_ROOTS = ['src', 'include', 'modules', 'tools', 'stdlib', 'third_party', 'cmake', 'kernel', 'parse', 'compile', 'lib', 'test/passes']
 
 function buildInfoRoots(root = BASEDIR) {
-    return [...BUILD_INFO_BASE_ROOTS, ...testCaseSourceRoots(root)]
+    return [...BUILD_INFO_BASE_ROOTS, ...testCaseSourceRoots(root), ...compiledTestToolRoots(root)]
 }
 
 /** Stamped file by tag (`latest`, `debug`, or a release mirror tag). */
