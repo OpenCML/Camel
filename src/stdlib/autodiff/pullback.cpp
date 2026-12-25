@@ -3489,6 +3489,9 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     // cotangent to the states. A builder run is seeded by the additive seed above, from the
     // state's own place and the run's last place; it gets no such state here.
     if (bodyPlan.runCollection) {
+        ASSERT(
+            bodyPlan.runStateCount <= k,
+            "autodiff: a loop's run states do not fit the loop's states.");
         reverse.runElementType = bodyPlan.runElementType;
         reverse.runStates      = bodyPlan.runStateCount;
     }
