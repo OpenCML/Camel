@@ -20,6 +20,7 @@
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
+#include "camel/runtime/resources.h"
 #include "const_eval_scope.h"
 #include "const_eval_sequence.h"
 
@@ -3644,6 +3645,10 @@ class Builder {
     // value whose function is only known at run time (a parameter of the function being built, a
     // function value the program computes) -- nothing of it can be read where it is written.
     compile_graph_ptr_t functionValueGraphOf(node_handle_t node) const;
+    // The owner a walk of a draft graph reads through: the graph's builder from the registry, a
+    // call's target, the body under construction's live reach and the captures' cells, and the
+    // program's footprint cache keyed by the revision of the closure read.
+    runtime::ResourceOwner resourceOwner();
     // The access node of part `part` of the value a call hands on: the pack of a function with
     // `var` parameters, its result first.
     node_handle_t callValuePartOf(node_handle_t call, uint32_t part);
@@ -5364,6 +5369,16 @@ class Builder {
         // at each caller and is not published as one closed signature of the body itself.
         std::unordered_set<DraftGraphBuilder *> callbackDependentBodies_;
         bool measuredThroughOpenCallee_ = false;
+        // A footprint a compile walk read, kept by the graph's identity and the revision of the
+        // whole closure it read: the owner's cache (runtime/resources.h). `settling_` says the
+        // inferred reaches are being solved, so no cached reading is taken or kept then.
+        struct CachedResourceFootprint {
+            std::uint64_t closure = 0;
+            runtime::GraphFootprint footprint;
+        };
+        std::unordered_map<std::uint32_t, CachedResourceFootprint> resourceFootprints_;
+        std::uint64_t resourceGeneration_ = 0;
+        bool settling_                    = false;
         std::vector<ResourceConflict> resourceConflicts_;
         std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
         // The bodies the settle walks, the call graph the two facts settle on, and the nodes each

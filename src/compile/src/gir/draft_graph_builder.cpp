@@ -95,6 +95,20 @@ DraftGraphBuilder *DraftOwners::find(const runtime::DraftNodeRef &node) const {
     return it->second.builder;
 }
 
+DraftGraphBuilder *DraftOwners::find(const runtime::GraphDraft *draft) const {
+    if (draft == nullptr) {
+        return nullptr;
+    }
+    // The caller holds this draft, so its address names it; the entry is still checked against
+    // the epoch the draft carries so a stale registration cannot answer.
+    std::lock_guard lock(state_->mutex);
+    auto it = state_->owners.find(draft);
+    if (it == state_->owners.end() || it->second.epoch != draft->epoch()) {
+        return nullptr;
+    }
+    return it->second.builder;
+}
+
 DraftOwnersScope::DraftOwnersScope(DraftOwners &owners) : previous_(activeDraftOwners) {
     activeDraftOwners = &owners;
 }

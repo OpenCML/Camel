@@ -11,12 +11,14 @@
 #include "camel/compile/gir/resource_transition.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 
 #include <algorithm>
 #include <format>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -131,7 +133,18 @@ const Function *ResourceTransitionTestPass::apply(const camel::runtime::Program 
     std::sort(graphs.begin(), graphs.end(), [](const rt::GCGraph *a, const rt::GCGraph *b) {
         return a->name() < b->name();
     });
+    const rt::ResourceOwner frozenOwner = rt::frozenResourceOwner(*program);
     for (const auto *graph : graphs) {
+        const rt::GraphFootprint frozen = rt::footprintOf(frozenOwner, *graph);
+        const std::unique_ptr<rt::GraphDraft> draft = rt::GraphDraft::decode(*program, graph);
+        const rt::GraphFootprint draftView         = rt::footprintOf(frozenOwner, *draft);
+        const std::string frozenText               = runtimeAnswer(frozen);
+        const std::string draftText                = runtimeAnswer(draftView);
+        const bool same = frozenText == draftText && frozen.result == draftView.result &&
+                          frozen.allocates == draftView.allocates &&
+                          frozen.external == draftView.external && frozen.declared == draftView.declared;
+        os << "VIEW " << graph->name() << " frozen=" << frozenText << " draft=" << draftText
+           << " same=" << (same ? "yes" : "no") << "\n";
         const ResourceSignature *measured = gir::measuredReachOf(graph->id());
         if (measured == nullptr) {
             continue; // not a body this compile measured

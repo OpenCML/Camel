@@ -116,7 +116,9 @@ class FrozenGraphAdapter final : public GraphView {
 
     camel::core::type::FunctionType *funcType() const override;
     std::vector<NodeRef> ports(PortGroup group) const override;
+    std::size_t captureCount() const override;
     NodeRef exit() const override;
+    NodeRef returnValue() const override;
     std::string_view name() const override;
     bool nameComesFromSource() const override;
 

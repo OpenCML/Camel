@@ -25,6 +25,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/atomic_region.h"
@@ -54,26 +55,28 @@ using sem::ResultAlias;
 // ---- Which port of a graph an access came through
 // -------------------------------------------------
 
-size_t declaredWithPorts(const GCGraph &graph) {
-    const auto with     = graph.withPorts();
-    const auto captured = graph.captureNames();
+size_t declaredWithPorts(const camel::graph::Graph &graph) {
+    const camel::graph::GraphView &view = graph.view();
+    const auto with                     = view.ports(camel::graph::PortGroup::Context);
+    const std::size_t captured          = view.captureCount();
     // A graph whose captures are closure ports holds none of them among its `with` ports, and a
     // table longer than the list is not a graph the builder makes -- and must not underflow a
     // count either. Both read as "every `with` port is declared".
-    if (!graph.closureNodes().empty() || captured.size() > with.size()) {
+    if (!view.ports(camel::graph::PortGroup::Capture).empty() || captured > with.size()) {
         return with.size();
     }
-    return with.size() - captured.size();
+    return with.size() - captured;
 }
 
-std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t ref) {
-    const auto closure = graph.closureNodes();
+std::optional<PortPlacement> portPlacement(const camel::graph::Graph &graph, gc_node_ref_t ref) {
+    const camel::graph::GraphView &view = graph.view();
+    const auto closure                  = view.ports(camel::graph::PortGroup::Capture);
     for (size_t i = 0; i < closure.size(); ++i) {
         if (closure[i] == ref) {
             return PortPlacement{camel::graph::PortGroup::Capture, i};
         }
     }
-    const auto with       = graph.withPorts();
+    const auto with       = view.ports(camel::graph::PortGroup::Context);
     const size_t declared = declaredWithPorts(graph);
     for (size_t i = 0; i < with.size(); ++i) {
         if (with[i] != ref) {
@@ -84,7 +87,7 @@ std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t r
         return i < declared ? PortPlacement{camel::graph::PortGroup::Context, i}
                             : PortPlacement{camel::graph::PortGroup::Capture, i - declared};
     }
-    const auto norm = graph.normPorts();
+    const auto norm = view.ports(camel::graph::PortGroup::Normal);
     for (size_t i = 0; i < norm.size(); ++i) {
         if (norm[i] == ref) {
             return PortPlacement{camel::graph::PortGroup::Normal, i};
@@ -97,24 +100,25 @@ std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t r
 /// caller that holds a program and one that has only the graphs' owner answer the same question.
 template <typename CalleeOf>
 std::optional<gc_node_ref_t>
-handedBackPlaceIn(const GCGraph &graph, gc_node_ref_t value, const CalleeOf &calleeOf) {
+handedBackPlaceIn(const camel::graph::Graph &graph, gc_node_ref_t value, const CalleeOf &calleeOf) {
     // A member read of a packed call's value is one part of that pack (node_operator.h,
     // `memberReadOf`). Which part is the `var` argument's place, and which is the result, is the
     // pack's own order: the result first, then the `var` arguments as the declaration writes them,
     // `with` parameters before ordinary ones (`FunctionType::loweredExitType`).
-    const auto read = camel::runtime::memberReadOf(graph, value);
+    const camel::graph::GraphView &view = graph.view();
+    const auto read                     = camel::runtime::memberReadOf(view, value);
     if (!read.has_value() || read->kind != MemberKind::TupleIndex) {
         return std::nullopt;
     }
-    const GCNode *const pack = graph.node(read->value);
-    if (pack == nullptr || graph.view().kindOf(read->value) != camel::graph::NodeKind::Func) {
+    if (view.kindOf(read->value) != camel::graph::NodeKind::Func) {
         // A call through a value is not read here: its place comes out of a closure's type, which
         // says which arguments are `var` only for the `with` ones, and a wrong place would be
         // worse than the conservative reading this leaves in place.
         return std::nullopt;
     }
-    const GCGraph *const callee                = calleeOf(graph, read->value);
-    const core::type::FunctionType *const type = callee != nullptr ? callee->funcType() : nullptr;
+    const camel::graph::Graph *const callee = calleeOf(graph, read->value);
+    const core::type::FunctionType *const type =
+        callee != nullptr ? callee->view().funcType() : nullptr;
     if (type == nullptr || type->varParamCount() == 0) {
         return std::nullopt;
     }
@@ -126,8 +130,8 @@ handedBackPlaceIn(const GCGraph &graph, gc_node_ref_t value, const CalleeOf &cal
         }
         --part;
     }
-    const auto with = graph.withInputsOf(read->value);
-    const auto norm = graph.normInputsOf(read->value);
+    const auto with = view.inputs(read->value, camel::graph::PortGroup::Context);
+    const auto norm = view.inputs(read->value, camel::graph::PortGroup::Normal);
     // The argument's position among the ports: `constas` parameters are not runtime values and have
     // no port, so they are counted past here as `Builder::numberBodyPorts` counts them past.
     size_t withAt = 0, normAt = 0;
@@ -162,9 +166,25 @@ handedBackPlaceIn(const GCGraph &graph, gc_node_ref_t value, const CalleeOf &cal
 
 std::optional<gc_node_ref_t>
 handedBackPlaceOf(const Program &program, const GCGraph &graph, gc_node_ref_t value) {
-    return handedBackPlaceIn(graph, value, [&program](const GCGraph &from, gc_node_ref_t call) {
-        return program.calleeOf(program.tableForGraph(from), from, call);
-    });
+    return handedBackPlaceIn(
+        graph,
+        value,
+        [&program](const camel::graph::Graph &from, gc_node_ref_t call) {
+            const GCGraph *frozen = dynamic_cast<const GCGraph *>(&from);
+            return frozen != nullptr
+                       ? program.calleeOf(program.tableForGraph(frozen), *frozen, call)
+                       : nullptr;
+        });
+}
+
+std::optional<gc_node_ref_t> handedBackPlaceOf(
+    const camel::graph::Graph &graph, gc_node_ref_t value, const ResourceOwner &owner) {
+    return handedBackPlaceIn(
+        graph,
+        value,
+        [&owner](const camel::graph::Graph &from, gc_node_ref_t call) {
+            return owner.callee ? owner.callee(from, call) : nullptr;
+        });
 }
 
 std::optional<gc_node_ref_t>
@@ -172,7 +192,13 @@ handedBackPlaceOf(const GCGraph &graph, gc_node_ref_t value, const CalleeGraphOf
     if (!calleeOf) {
         return std::nullopt;
     }
-    return handedBackPlaceIn(graph, value, calleeOf);
+    return handedBackPlaceIn(
+        graph,
+        value,
+        [&calleeOf](const camel::graph::Graph &from, gc_node_ref_t call) {
+            const GCGraph *frozen = dynamic_cast<const GCGraph *>(&from);
+            return frozen != nullptr ? calleeOf(*frozen, call) : nullptr;
+        });
 }
 
 /// The one traversal of a function value's resources; each side's sink writes the reading its
@@ -264,29 +290,57 @@ bool compatible(const sem::Resource &a, const sem::Resource &b) {
 }
 
 /// The Function constant `ref` holds, seen through GATEs: a static DATA node.
-const ::Function *staticFunctionOf(const GCGraph &graph, gc_node_ref_t ref) {
-    ref                = valueBehindGates(graph, ref);
-    const GCNode *node = graph.node(ref);
-    if (graph.view().kindOf(ref) != camel::graph::NodeKind::Data || node->dataIndex >= 0 ||
-        graph.staticArea() == nullptr || node->dataType() == nullptr ||
-        node->dataType()->code() != core::type::TypeCode::Function) {
+/// The value a chain of gates forwards, read through the graph's view. The frozen walk's
+/// `valueBehindGates` reads a node record; a view has no record, so its kind and inputs are the
+/// same chain and the one reading over the other face.
+gc_node_ref_t valueBehindGatesOfView(const camel::graph::GraphView &view, gc_node_ref_t ref) {
+    while (ref != kInvalidNodeRef && view.contains(ref)) {
+        if (view.kindOf(ref) != camel::graph::NodeKind::Gate) {
+            return ref;
+        }
+        const auto norm = view.inputs(ref, camel::graph::PortGroup::Normal);
+        if (!norm.empty()) {
+            ref = norm.front();
+            continue;
+        }
+        const auto with = view.inputs(ref, camel::graph::PortGroup::Context);
+        if (!with.empty()) {
+            ref = with.front();
+            continue;
+        }
+        return kInvalidNodeRef;
+    }
+    return kInvalidNodeRef;
+}
+
+const ::Function *staticFunctionOf(const camel::graph::Graph &graph, gc_node_ref_t ref) {
+    const camel::graph::GraphView &view = graph.view();
+    ref                                 = valueBehindGatesOfView(view, ref);
+    if (ref == kInvalidNodeRef || view.kindOf(ref) != camel::graph::NodeKind::Data) {
         return nullptr;
     }
-    return core::rtdata::fromSlot<::Function *>(
-        graph.staticArea()->get<slot_t>(static_cast<size_t>(-node->dataIndex)));
+    const auto *type = view.typeOf(ref);
+    if (type == nullptr || type->code() != core::type::TypeCode::Function) {
+        return nullptr;
+    }
+    const std::optional<::slot_t> constant = view.constantOf(ref);
+    if (!constant.has_value()) {
+        return nullptr;
+    }
+    return core::rtdata::fromSlot<::Function *>(*constant);
 }
 
 /// The function type of a value, or nullptr when the value has no type or is no function. A call
 /// through a function value is read from the type of the value it calls (`declaredClauseAt`,
 /// `Resolver::call`): the type is where a function value's effect clause is written, and it is the
 /// one thing a call site can read when the callee's body is not statically known.
-const core::type::FunctionType *functionTypeOfValue(const GCGraph &graph, gc_node_ref_t value) {
-    const GCNode *node = graph.node(value);
-    if (node == nullptr || node->dataType() == nullptr ||
-        node->dataType()->code() != core::type::TypeCode::Function) {
+const core::type::FunctionType *
+functionTypeOfValue(const camel::graph::Graph &graph, gc_node_ref_t value) {
+    const auto *type = graph.view().typeOf(value);
+    if (type == nullptr || type->code() != core::type::TypeCode::Function) {
         return nullptr;
     }
-    return static_cast<const core::type::FunctionType *>(node->dataType());
+    return static_cast<const core::type::FunctionType *>(type);
 }
 
 void addConservativeFunctionArgument(NodeResources &r) {
@@ -307,7 +361,8 @@ void addConservativeFunctionArgument(NodeResources &r) {
 /// named here, so the class the signature wrote is left unknown with the mode the signature wrote.
 /// A read stays a read. `readFunctionArgument` is the reading shared with the compiler's effect
 /// analysis, so a published signature and a footprint measured after a pass agree.
-void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node_ref_t operand) {
+void addFunctionArgumentAccesses(
+    NodeResources &r, const camel::graph::Graph &graph, gc_node_ref_t operand) {
     if (operand == kInvalidNodeRef) {
         addConservativeFunctionArgument(r);
         return;
@@ -345,12 +400,12 @@ void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node
 /// callee's own named accesses stay; the unknown an open callback contributes is dropped, not left
 /// beside the argument's own.
 void addFunctionArgumentAccessesForCall(
-    NodeResources &r, const GCGraph &graph, gc_node_ref_t ref,
+    NodeResources &r, const camel::graph::Graph &graph, gc_node_ref_t ref,
     const core::type::FunctionType *calleeType, size_t withArgBase) {
     struct Sink final : FunctionCallArgumentSink {
-        Sink(NodeResources &read, const GCGraph &source) : r(read), graph(source) {}
+        Sink(NodeResources &read, const camel::graph::Graph &source) : r(read), graph(source) {}
         NodeResources &r;
-        const GCGraph &graph;
+        const camel::graph::Graph &graph;
         bool open = false;
         void openCallback() override {
             std::erase_if(r.accesses, [](const NodeAccess &access) {
@@ -394,6 +449,93 @@ cachedFootprint(const Program &program, const GCGraph *graph, uint64_t epoch) {
     return std::nullopt;
 }
 
+ResourceOwner makeFrozenResourceOwner(const Program &program) {
+    const uint64_t epoch = core::OperatorTable::instance().declarationEpoch();
+    ResourceOwner owner;
+    owner.callee = [&program](
+                       const camel::graph::Graph &graph,
+                       gc_node_ref_t node) -> const camel::graph::Graph * {
+        if (const auto *draft = dynamic_cast<const GraphDraft *>(&graph)) {
+            return draft->calleeGraphOf(node);
+        }
+        const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
+        if (frozen == nullptr) {
+            return nullptr;
+        }
+        return program.calleeOf(program.tableForGraph(frozen), *frozen, node);
+    };
+    owner.functionTarget = [&program](
+                               const camel::graph::Graph &graph,
+                               gc_node_ref_t node) -> const camel::graph::Graph * {
+        const camel::graph::GraphView &view = graph.view();
+        const gc_node_ref_t value           = valueBehindGatesOfView(view, node);
+        if (value == kInvalidNodeRef) {
+            return nullptr;
+        }
+        if (view.kindOf(value) == camel::graph::NodeKind::Bind) {
+            if (const auto *draft = dynamic_cast<const GraphDraft *>(&graph)) {
+                return draft->calleeGraphOf(value);
+            }
+            const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
+            if (frozen == nullptr) {
+                return nullptr;
+            }
+            return program.calleeOf(program.tableForGraph(frozen), *frozen, value);
+        }
+        if (const ::Function *fn = staticFunctionOf(graph, value)) {
+            return fn->graph();
+        }
+        return nullptr;
+    };
+    owner.closureRevision = [&program](const camel::graph::Graph &graph) -> uint64_t {
+        if (const auto *draft = dynamic_cast<const GraphDraft *>(&graph)) {
+            const GCGraph *frozen = program.graph(draft->id());
+            if (frozen == nullptr) {
+                return graphRevision(graph);
+            }
+            uint64_t revision = graphRevision(graph);
+            revision ^= closureRevision(program, const_cast<GCGraph *>(frozen)) +
+                        0x9e3779b97f4a7c15ULL + (revision << 6) + (revision >> 2);
+            return revision;
+        }
+        const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
+        if (frozen == nullptr) {
+            return graphRevision(graph);
+        }
+        return closureRevision(program, const_cast<GCGraph *>(frozen));
+    };
+    owner.cachedFootprint =
+        [&program, epoch](const camel::graph::Graph &graph) -> std::optional<GraphFootprint> {
+        const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
+        if (frozen == nullptr) {
+            return std::nullopt;
+        }
+        return cachedFootprint(program, frozen, epoch);
+    };
+    owner.cacheFootprint = [&program,
+                            epoch](const camel::graph::Graph &graph, GraphFootprint footprint) {
+        const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
+        if (frozen == nullptr) {
+            return;
+        }
+        FootprintCache &cache = footprintCache();
+        std::lock_guard lock(cache.mutex);
+        cache.entries.insert_or_assign(
+            {closureRevision(program, const_cast<GCGraph *>(frozen)), epoch},
+            std::move(footprint));
+    };
+    owner.graphOfView =
+        [&program](const camel::graph::GraphView &view) -> const camel::graph::Graph * {
+        for (GCGraph *graph : program.graphs()) {
+            if (graph != nullptr && &graph->view() == &view) {
+                return graph;
+            }
+        }
+        return nullptr;
+    };
+    return owner;
+}
+
 void addAccess(GraphFootprint &fp, sem::ResourceAccess access) {
     access.region = sem::ResourceRegion{};
     for (sem::ResourceAccess &known : fp.accesses) {
@@ -432,18 +574,24 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
 /// The walk that collects footprints (see the file comment).
 class FootprintWalk {
   public:
-    FootprintWalk(const Program &program, uint64_t epoch) : program_(program), epoch_(epoch) {}
+    FootprintWalk(const Program &program, uint64_t epoch) : owner_(frozenResourceOwner(program)) {
+        (void)epoch;
+    }
+    FootprintWalk(const ResourceOwner &owner, uint64_t epoch) : owner_(owner) { (void)epoch; }
 
     /// The footprint of `graph`, as far as the walk knows it.
-    GraphFootprint of(const GCGraph *graph);
+    GraphFootprint of(const camel::graph::Graph *graph);
 
     /// The fixpoint for `graph`, cached.
-    GraphFootprint run(const GCGraph *graph) {
+    GraphFootprint run(const camel::graph::Graph *graph) {
         if (graph == nullptr) {
             return {};
         }
-        if (auto cached = cachedFootprint(program_, graph, epoch_)) {
-            return *cached;
+        const bool open = owner_.bodyOpen && owner_.bodyOpen(*graph);
+        if (!open && owner_.cachedFootprint) {
+            if (auto cached = owner_.cachedFootprint(*graph)) {
+                return *cached;
+            }
         }
         for (;;) {
             done_.clear();
@@ -454,24 +602,22 @@ class FootprintWalk {
                 break;
             }
         }
-        FootprintCache &cache = footprintCache();
-        std::lock_guard lock(cache.mutex);
-        for (const auto &[g, fp] : memo_) {
-            cache.entries.insert_or_assign(
-                {closureRevision(program_, const_cast<GCGraph *>(g)), epoch_},
-                fp);
+        if (owner_.cacheFootprint) {
+            for (const auto &[g, fp] : memo_) {
+                if (owner_.bodyOpen && owner_.bodyOpen(*g)) {
+                    continue;
+                }
+                owner_.cacheFootprint(*g, fp);
+            }
         }
         return memo_[graph];
     }
 
   private:
-    // program-holder-exempt: borrow-or-foreign-type -- the walk reads the program its caller
-    // holds for the footprint.
-    const Program &program_;
-    uint64_t epoch_;
-    std::unordered_map<const GCGraph *, GraphFootprint> memo_;
-    std::unordered_set<const GCGraph *> done_;
-    std::unordered_set<const GCGraph *> active_;
+    ResourceOwner owner_;
+    std::unordered_map<const camel::graph::Graph *, GraphFootprint> memo_;
+    std::unordered_set<const camel::graph::Graph *> done_;
+    std::unordered_set<const camel::graph::Graph *> active_;
     bool grew_     = false;
     bool recursed_ = false;
 };
@@ -496,43 +642,46 @@ template <typename F> void forEachStreamInSpace(core::type::Type *type, F &&f) {
 
 /// Resolves the resources of nodes. The footprints of the graphs a node runs come from
 /// `footprint`: the walk under way while a footprint is being collected, the cached fixpoint
-/// otherwise.
+/// otherwise. Everything it reads of a graph is its view; what only the owner resolves arrives
+/// through `owner`.
 class Resolver {
   public:
-    using FootprintFn = std::function<GraphFootprint(const GCGraph *)>;
+    using FootprintFn = std::function<GraphFootprint(const camel::graph::Graph *)>;
     Resolver(const Program &program, FootprintFn footprint)
-        : program_(program), footprint_(std::move(footprint)) {}
+        : owner_(frozenResourceOwner(program)), footprint_(std::move(footprint)) {}
+    Resolver(const ResourceOwner &owner, FootprintFn footprint)
+        : owner_(owner), footprint_(std::move(footprint)) {}
 
-    NodeResources node(const GCGraph &graph, gc_node_ref_t ref) const;
+    NodeResources node(const camel::graph::Graph &graph, gc_node_ref_t ref) const;
 
     /// The origin of the value of `ref`, through GATEs and through Same/View results (a call's
     /// result, an in-place operator's result, an assignment's result -- the cell that write
     /// wrote into) to the port or allocation it comes from.
-    ValueOrigin originOf(const GCGraph &graph, gc_node_ref_t ref) const;
-    bool mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) const;
+    ValueOrigin originOf(const camel::graph::Graph &graph, gc_node_ref_t ref) const;
+    bool mayAlias(const camel::graph::Graph &graph, gc_node_ref_t a, gc_node_ref_t b) const;
 
     /// Where the graph's return value comes from, as a `ResultAlias` whose operand is a norm
     /// port (design effects plan 3.3). Fresh when it makes a new resource, Same when it returns
     /// one of its norm ports. A view of a port is Same at the footprint: the whole port.
-    sem::ResultAlias resultOf(const GCGraph &graph, gc_node_ref_t returnValue) const;
+    sem::ResultAlias resultOf(const camel::graph::Graph &graph, gc_node_ref_t returnValue) const;
 
   private:
     /// The accesses of the node, as the graph and the declarations give them: an external effect
     /// that names no resource is added by `node` itself.
-    NodeResources accessesOf(const GCGraph &graph, gc_node_ref_t ref) const;
-    NodeResources oper(const GCGraph &graph, gc_node_ref_t ref) const;
-    NodeResources call(const GCGraph &graph, gc_node_ref_t ref) const;
-    NodeResources loop(const GCGraph &graph, gc_node_ref_t ref) const;
+    NodeResources accessesOf(const camel::graph::Graph &graph, gc_node_ref_t ref) const;
+    NodeResources oper(const camel::graph::Graph &graph, gc_node_ref_t ref) const;
+    NodeResources call(const camel::graph::Graph &graph, gc_node_ref_t ref) const;
+    NodeResources loop(const camel::graph::Graph &graph, gc_node_ref_t ref) const;
     /// A consumer of a stream (a LOOP with an iterable form, an EACH, a pull): the stream's
     /// resources are what the pull reaches, added to the node's own accesses.
-    NodeResources streamConsumer(const GCGraph &graph, gc_node_ref_t ref) const;
+    NodeResources streamConsumer(const camel::graph::Graph &graph, gc_node_ref_t ref) const;
 
     /// The resources of an operator that runs a function the program hands it
     /// (`sem::ResourceSpec::functionSlots`): the clause of the function value that arrives in the
     /// operand the declaration names. Never "touches nothing" -- an unreadable value keeps the
     /// conservative answer, because the operator runs code this graph does not hold.
     NodeResources fromFunctionSlots(
-        const GCGraph &graph, gc_node_ref_t ref, const sem::ResourceSpec &spec,
+        const camel::graph::Graph &graph, gc_node_ref_t ref, const sem::ResourceSpec &spec,
         const sem::ResourceBinding &where, const sem::OperatorSemantics *facts) const;
 
     /// The footprint `fp` of a graph run by node `ref`, with each binding resolved to an input
@@ -546,16 +695,14 @@ class Resolver {
     /// inputs: after the callee for a call through a value, after the function operand for an
     /// operator that runs one, and at 0 for an operator's own `with` arguments as written.
     NodeResources fromSignature(
-        const sem::ResourceSignature &signature, size_t withCount, const GCGraph &graph,
+        const sem::ResourceSignature &signature, size_t withCount, const camel::graph::Graph &graph,
         gc_node_ref_t ref, size_t withArgBase) const;
 
-    // program-holder-exempt: borrow-or-foreign-type -- the resolver reads the program its
-    // caller holds for the query.
-    const Program &program_;
+    ResourceOwner owner_;
     FootprintFn footprint_;
 };
 
-GraphFootprint FootprintWalk::of(const GCGraph *graph) {
+GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
     if (graph == nullptr) {
         return {};
     }
@@ -567,15 +714,18 @@ GraphFootprint FootprintWalk::of(const GCGraph *graph) {
         recursed_ = true;
         return memo_[graph];
     }
-    if (auto cached = cachedFootprint(program_, graph, epoch_)) {
-        memo_[graph] = *cached;
-        done_.insert(graph);
-        return *cached;
+    const bool open = owner_.bodyOpen && owner_.bodyOpen(*graph);
+    if (!open && owner_.cachedFootprint) {
+        if (auto cached = owner_.cachedFootprint(*graph)) {
+            memo_[graph] = *cached;
+            done_.insert(graph);
+            return *cached;
+        }
     }
     active_.insert(graph);
-    Resolver resolver(program_, [this](const GCGraph *callee) { return of(callee); });
+    Resolver resolver(owner_, [this](const camel::graph::Graph *callee) { return of(callee); });
     GraphFootprint fp;
-    for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+    for (const camel::graph::NodeRef ref : graph->view().nodes()) {
         const NodeResources r = resolver.node(*graph, ref);
         fp.external |= r.external;
         fp.declared &= r.declared;
@@ -648,8 +798,8 @@ GraphFootprint FootprintWalk::of(const GCGraph *graph) {
     }
     // What the graph hands back (design effects plan 3.3). No return value, or no return:
     // nothing of the caller's escapes, which is fresh.
-    const gc_node_ref_t returned = graph->returnNodeRef();
-    if (graph->returnKind() != GCReturnKind::None && graph->containsNodeRef(returned)) {
+    const camel::graph::NodeRef returned = graph->view().returnValue();
+    if (returned != camel::graph::kNoNode && graph->view().contains(returned)) {
         fp.result = resolver.resultOf(*graph, returned);
     } else {
         fp.result = sem::ResultAlias{.kind = sem::ResultAlias::Kind::Fresh};
@@ -697,55 +847,53 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
 /// BIND of the function's graph whose `with` inputs hold the captured values, in capture order
 /// (design principles 2.1; `Builder::captureInto`).
 struct ClosureAt {
-    /// The body behind the value, when the program names one statically.
-    const ::Function *function = nullptr;
-    /// The graph a bind names, when the closure is one.
-    const GCGraph *target = nullptr;
-    /// The body the closure runs, whichever way it was named.
-    const GCGraph *body() const {
-        return target != nullptr ? target : (function != nullptr ? function->graph() : nullptr);
-    }
+    /// The body the closure runs, when its owner names one.
+    const camel::graph::Graph *target = nullptr;
     /// The captured values, by capture position; kInvalidNodeRef for a position this graph does
     /// not hand over. Empty for a function constant, which captures nothing.
     std::vector<gc_node_ref_t> captures;
+    const camel::graph::Graph *body() const { return target; }
 };
 
-ClosureAt closureOfValue(const Program &program, const GCGraph &graph, gc_node_ref_t operand) {
-    // The body behind a function value, when the program names one statically: a constant function
-    // names its graph, and a closure built here is a BIND of one (its `with` inputs are the values
-    // it captured, in capture order). One reading for the two places that ask -- the value a call
+ClosureAt closureOfValue(
+    const camel::graph::Graph &graph, const ResourceOwner &owner, gc_node_ref_t operand) {
+    // The body behind a function value, when its owner names one: a constant function names its
+    // graph, and a closure built here is a BIND of one (its `with` inputs are the values it
+    // captured, in capture order). One reading for the two places that ask -- the value a call
     // node calls and the value a higher-order operator's declaration names.
-    const gc_node_ref_t value = valueBehindGates(graph, operand);
+    const camel::graph::GraphView &view = graph.view();
+    const gc_node_ref_t value           = valueBehindGatesOfView(view, operand);
+    if (value == kInvalidNodeRef) {
+        return ClosureAt{};
+    }
+    if (owner.functionTarget) {
+        if (const camel::graph::Graph *target = owner.functionTarget(graph, value)) {
+            ClosureAt out;
+            out.target = target;
+            if (view.kindOf(value) == camel::graph::NodeKind::Bind) {
+                const auto bound = view.inputs(value, camel::graph::PortGroup::Context);
+                out.captures.assign(bound.begin(), bound.end());
+            }
+            return out;
+        }
+    }
     if (const ::Function *fn = staticFunctionOf(graph, value)) {
-        return ClosureAt{.function = fn};
+        return ClosureAt{.target = fn->graph()};
     }
-    const GCNode *node = graph.node(value);
-    if (node == nullptr || graph.view().kindOf(value) != camel::graph::NodeKind::Bind) {
-        return ClosureAt{};
-    }
-    // A bind names its target graph, not a function value: the one the callee side reads is the
-    // function a call of the target would run.
-    const GCGraph *target = program.calleeOf(program.tableForGraph(graph), graph, value);
-    if (target == nullptr) {
-        return ClosureAt{};
-    }
-    ClosureAt out;
-    out.target       = target;
-    const auto bound = graph.withInputsOf(value);
-    out.captures.assign(bound.begin(), bound.end());
-    return out;
+    return ClosureAt{};
 }
 
-ClosureAt
-closureAt(const Program &program, const GCGraph &graph, gc_node_ref_t ref, size_t withArgBase) {
-    const auto with = graph.withInputsOf(ref);
+ClosureAt closureAt(
+    const camel::graph::Graph &graph, const ResourceOwner &owner, gc_node_ref_t ref,
+    size_t withArgBase) {
+    const auto with = graph.view().inputs(ref, camel::graph::PortGroup::Context);
     if (withArgBase == 0 || withArgBase > with.size()) {
         return ClosureAt{};
     }
-    return closureOfValue(program, graph, with[withArgBase - 1]);
+    return closureOfValue(graph, owner, with[withArgBase - 1]);
 }
 
-NodeResources Resolver::node(const GCGraph &graph, gc_node_ref_t ref) const {
+NodeResources Resolver::node(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
     NodeResources r = accessesOf(graph, ref);
     // An observed access is the debug channel's write: in the semantics it changes nothing, enters
     // no footprint and orders nothing (resource_semantics: `observed` erases the access). The
@@ -772,21 +920,22 @@ NodeResources Resolver::node(const GCGraph &graph, gc_node_ref_t ref) const {
     return r;
 }
 
-NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) const {
-    switch (graph.view().kindOf(ref)) {
+NodeResources Resolver::accessesOf(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
+    const camel::graph::GraphView &view = graph.view();
+    switch (view.kindOf(ref)) {
     case camel::graph::NodeKind::Oper:
         return oper(graph, ref);
     case camel::graph::NodeKind::Func: {
-        const auto norm    = graph.normInputsOf(ref);
-        const auto *callee     = program_.calleeOf(program_.tableForGraph(graph), graph, ref);
-        const auto *calleeType = callee != nullptr ? callee->funcType() : nullptr;
+        const auto norm                   = view.inputs(ref, camel::graph::PortGroup::Normal);
+        const camel::graph::Graph *callee = owner_.callee ? owner_.callee(graph, ref) : nullptr;
+        const auto *calleeType            = callee != nullptr ? callee->view().funcType() : nullptr;
         NodeResources r;
-        if (callee != nullptr && callee->funcType() != nullptr &&
-            callee->funcType()->resources().mode == sem::ResourceSignature::Mode::Concrete &&
-            callee->funcType()->resources().captures.empty()) {
+        if (callee != nullptr && calleeType != nullptr &&
+            calleeType->resources().mode == sem::ResourceSignature::Mode::Concrete &&
+            calleeType->resources().captures.empty()) {
             r = fromSignature(
-                callee->funcType()->resources(),
-                callee->funcType()->withTypesCount(),
+                calleeType->resources(),
+                calleeType->withTypesCount(),
                 graph,
                 ref,
                 /*withArgBase=*/0);
@@ -801,13 +950,13 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
             r.allocates = footprint.allocates;
             return r;
         }
-        const auto with = graph.withInputsOf(ref);
+        const auto with = view.inputs(ref, camel::graph::PortGroup::Context);
         // A direct call hands its callee's captures in as `with` inputs after the declared `with`
         // arguments (`Builder::linkCaptureSites`), so a capture names a value this node does hold,
         // at the position the callee's own port numbering puts it in. Reading it as unknown instead
         // makes the caller carry an `any` of the capture's class -- a resource the call does not
         // reach, held for a value the caller is holding (design principles 3.3, effect masking).
-        const size_t declared = callee != nullptr ? camel::runtime::declaredWithPorts(*callee) : 0;
+        const size_t declared = callee != nullptr ? declaredWithPorts(*callee) : 0;
         r                     = fromFootprint(
             footprint_(callee),
             norm.size(),
@@ -848,12 +997,12 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
     }
 }
 
-NodeResources Resolver::oper(const GCGraph &graph, gc_node_ref_t ref) const {
+NodeResources Resolver::oper(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
     const auto &table               = core::OperatorTable::instance();
-    const core::OperId id           = graph.nodeBodyAs<GCOperBody>(ref)->oper;
+    const core::OperId id           = graph.view().operatorOf(ref);
     const sem::OperatorSemantics *s = table.semantics(id);
-    const auto norm                 = graph.normInputsOf(ref);
-    const auto with                 = graph.withInputsOf(ref);
+    const auto norm                 = graph.view().inputs(ref, camel::graph::PortGroup::Normal);
+    const auto with                 = graph.view().inputs(ref, camel::graph::PortGroup::Context);
 
     NodeResources r;
     sem::ResourceSpec spec;
@@ -923,7 +1072,7 @@ NodeResources Resolver::oper(const GCGraph &graph, gc_node_ref_t ref) const {
 }
 
 NodeResources Resolver::fromFunctionSlots(
-    const GCGraph &graph, gc_node_ref_t ref, const sem::ResourceSpec &spec,
+    const camel::graph::Graph &graph, gc_node_ref_t ref, const sem::ResourceSpec &spec,
     const sem::ResourceBinding &where, const sem::OperatorSemantics *facts) const {
     // What the operator runs is the value in the operand the declaration names, or nothing this
     // reading can see: an absent operand and a value that is not a function are the same answer as
@@ -942,9 +1091,10 @@ NodeResources Resolver::fromFunctionSlots(
             r.declared = false;
             return r;
         }
+        const camel::graph::GraphView &view = graph.view();
         const auto operands = where.kind == sem::ResourceBinding::Kind::Norm
-                                  ? graph.normInputsOf(ref)
-                                  : graph.withInputsOf(ref);
+                                  ? view.inputs(ref, camel::graph::PortGroup::Normal)
+                                  : view.inputs(ref, camel::graph::PortGroup::Context);
         if (size_t(where.index) >= operands.size()) {
             r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
             r.result   = ResultAlias{.kind = ResultAlias::Kind::Unknown};
@@ -952,13 +1102,13 @@ NodeResources Resolver::fromFunctionSlots(
             r.declared = false;
             return r;
         }
-        const gc_node_ref_t value = valueBehindGates(graph, operands[size_t(where.index)]);
+        const gc_node_ref_t value = valueBehindGatesOfView(view, operands[size_t(where.index)]);
         // A body the program writes where the operator takes it is in hand, so the call reaches
         // what that body reaches and it is measured the way a call through a closure value measures
         // its callee. An element call hands the callback's parameters element values, which are no
         // operands of this node, so a use bound to one of them stays "some resource of its class":
         // the conservative side, kept, and the side `readCalleeSignature` keeps for the same shape.
-        if (const ClosureAt closure = closureOfValue(program_, graph, value);
+        if (const ClosureAt closure = closureOfValue(graph, owner_, value);
             closure.body() != nullptr) {
             const GraphFootprint measured = footprint_(closure.body());
             r.external                    = measured.external;
@@ -1076,13 +1226,14 @@ NodeResources Resolver::fromFunctionSlots(
     return r;
 }
 
-NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
-    const auto norm = graph.normInputsOf(ref);
-    const auto with = graph.withInputsOf(ref);
+NodeResources Resolver::call(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
+    const camel::graph::GraphView &view = graph.view();
+    const auto norm                     = view.inputs(ref, camel::graph::PortGroup::Normal);
+    const auto with                     = view.inputs(ref, camel::graph::PortGroup::Context);
     // The callee is With input 0: a known function when it is a constant, or a closure this
     // graph builds from one (a FILL of a constant function and the captured values).
-    const ClosureAt closure                    = closureAt(program_, graph, ref, /*withArgBase=*/1);
-    const GCGraph *callee                      = closure.body();
+    const ClosureAt closure                    = closureAt(graph, owner_, ref, /*withArgBase=*/1);
+    const camel::graph::Graph *callee          = closure.body();
     const std::vector<gc_node_ref_t> &captures = closure.captures;
     if (callee == nullptr) {
         // A call through a value: the value's function type is where its effect is written, and it
@@ -1113,7 +1264,7 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
                     r,
                     graph,
                     ref,
-                    functionTypeOfValue(graph, valueBehindGates(graph, with[0])),
+                    functionTypeOfValue(graph, valueBehindGatesOfView(view, with[0])),
                     site.withArgBase);
                 // A call through a function value has no graph in hand, so where its result
                 // comes from is unknown and it may allocate a resource of any class; only a known
@@ -1142,16 +1293,21 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
     // masking) -- one resource per value, where the type alone would have had to settle for the
     // class. A closure that writes a `var` it captured carries the capture in its type, so this is
     // the common case for one.
-    if (callee->funcType() != nullptr &&
-        callee->funcType()->resources().mode == sem::ResourceSignature::Mode::Concrete &&
-        callee->funcType()->resources().captures.empty()) {
+    const core::type::FunctionType *calleeType =
+        callee != nullptr ? callee->view().funcType() : nullptr;
+    std::optional<sem::ResourceSignature> live =
+        callee != nullptr && owner_.liveSignature ? owner_.liveSignature(*callee) : std::nullopt;
+    const sem::ResourceSignature *published =
+        live.has_value() ? &*live : (calleeType != nullptr ? &calleeType->resources() : nullptr);
+    if (published != nullptr && published->mode == sem::ResourceSignature::Mode::Concrete &&
+        published->captures.empty()) {
         NodeResources r = fromSignature(
-            callee->funcType()->resources(),
-            callee->funcType()->withTypesCount(),
+            *published,
+            calleeType != nullptr ? calleeType->withTypesCount() : size_t(0),
             graph,
             ref,
             /*withArgBase=*/1);
-        addFunctionArgumentAccessesForCall(r, graph, ref, callee->funcType(), /*withArgBase=*/1);
+        addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/1);
         const GraphFootprint footprint = footprint_(callee);
         r.result                       = footprint.result;
         if ((r.result.kind == ResultAlias::Kind::Same ||
@@ -1178,15 +1334,16 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
                 return kInvalidNodeRef;
             }
         });
-    addFunctionArgumentAccessesForCall(r, graph, ref, callee->funcType(), /*withArgBase=*/1);
+    addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/1);
     return r;
 }
 
 NodeResources Resolver::fromSignature(
-    const sem::ResourceSignature &signature, size_t withCount, const GCGraph &graph,
+    const sem::ResourceSignature &signature, size_t withCount, const camel::graph::Graph &graph,
     gc_node_ref_t ref, size_t withArgBase) const {
-    const auto norm = graph.normInputsOf(ref);
-    const auto with = graph.withInputsOf(ref);
+    const camel::graph::GraphView &view = graph.view();
+    const auto norm                     = view.inputs(ref, camel::graph::PortGroup::Normal);
+    const auto with                     = view.inputs(ref, camel::graph::PortGroup::Context);
     NodeResources r;
     r.external = signature.external;
     // The signature's operand numbering is the callee's: with parameters first, ordinary ones
@@ -1240,20 +1397,44 @@ NodeResources Resolver::fromSignature(
     //
     // Only a capture whose value this graph neither holds nor types keeps the conservative answer,
     // and that is the opaque case: nothing says which resource it is.
-    const ClosureAt closure = closureAt(program_, graph, ref, withArgBase);
-    const GCGraph *body     = closure.body();
+    const ClosureAt closure         = closureAt(graph, owner_, ref, withArgBase);
+    const camel::graph::Graph *body = closure.body();
     for (uint8_t position : signature.captures) {
-        const gc_node_ref_t at       = size_t(position) < closure.captures.size()
-                                           ? closure.captures[position]
-                                           : kInvalidNodeRef;
-        const GCNode *node           = at != kInvalidNodeRef ? graph.node(at) : nullptr;
-        const core::type::Type *type = node != nullptr ? node->dataType() : nullptr;
+        const gc_node_ref_t at = size_t(position) < closure.captures.size()
+                                     ? closure.captures[position]
+                                     : kInvalidNodeRef;
+        // The node the capture came from: the value this graph hands over, or, when the call site
+        // does not hand it over, the origin the owner records for that capture position.
+        GraphNodeRef captured{&graph, at};
+        if (!captured.valid() && body != nullptr && owner_.capturedValues) {
+            const std::vector<GraphNodeRef> origins = owner_.capturedValues(*body);
+            if (size_t(position) < origins.size()) {
+                captured = origins[position];
+            }
+        }
+        if (captured.valid() && owner_.moduleVariable) {
+            if (const auto name = owner_.moduleVariable(*captured.graph, captured.node);
+                name.has_value()) {
+                // A module variable is ambient state, not a value the caller holds: this body
+                // reaches the same cell its caller does, so it is written like any other use of
+                // the cell.
+                r.accesses.push_back(
+                    NodeAccess{
+                        .resource = {.cls = ResourceClass::Ambient, .name = *name},
+                        .mode     = AccessMode::ReadModifyWrite,
+                    });
+                continue;
+            }
+        }
+        const core::type::Type *type =
+            captured.valid() ? captured.graph->view().typeOf(captured.node) : nullptr;
         if (type == nullptr && body != nullptr) {
             // The call site does not hand the value over (a closure called where it was not made):
             // the capture port of its own body is the same value's type, read where it was built.
-            const auto ports = body->closureNodes();
-            if (size_t(position) < ports.size() && body->node(ports[position]) != nullptr) {
-                type = body->node(ports[position])->dataType();
+            const camel::graph::GraphView &bodyView = body->view();
+            const auto ports = bodyView.ports(camel::graph::PortGroup::Capture);
+            if (size_t(position) < ports.size()) {
+                type = bodyView.typeOf(ports[position]);
             }
         }
         if (type == nullptr) {
@@ -1265,8 +1446,9 @@ NodeResources Resolver::fromSignature(
             NodeAccess access{
                 .resource = {.cls = ResourceClass::Handle, .name = sem::handleResourceName(type)},
             };
-            access.value    = at;
-            access.anyValue = at == kInvalidNodeRef;
+            access.value =
+                captured.valid() && captured.graph == &graph ? captured.node : kInvalidNodeRef;
+            access.anyValue = access.value == kInvalidNodeRef;
             r.accesses.push_back(std::move(access));
             continue;
         }
@@ -1310,57 +1492,59 @@ NodeResources Resolver::fromSignature(
     return r;
 }
 
-NodeResources Resolver::streamConsumer(const GCGraph &graph, gc_node_ref_t ref) const {
+NodeResources Resolver::streamConsumer(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
     NodeResources r;
-    const camel::graph::NodeKind kind = graph.view().kindOf(ref);
+    const camel::graph::GraphView &view = graph.view();
+    const camel::graph::NodeKind kind   = view.kindOf(ref);
     bool iterates                     = kind == camel::graph::NodeKind::Each;
     if (kind == camel::graph::NodeKind::Loop) {
-        iterates = camel::core::loopHasIterable(graph.view().loopFormOf(ref).kind);
+        iterates = camel::core::loopHasIterable(view.loopFormOf(ref).kind);
     }
     if (!iterates) {
         return r;
     }
-    const auto norm = graph.normInputsOf(ref);
+    const auto norm = view.inputs(ref, camel::graph::PortGroup::Normal);
     if (norm.empty()) {
         return r;
     }
-    const GCNode *space    = graph.node(norm.front());
-    core::type::Type *type = space != nullptr ? space->dataType() : nullptr;
+    const core::type::Type *type = view.typeOf(norm.front());
     // The producer runs in the round this consumer's pull starts, not among the consumer's nodes.
     // Its resources are therefore the consumer node's: what the stream type names (`T.. uses fs`),
     // or the conservative reading of an open `T..` (what the pull reaches may be any resource).
-    forEachStreamInSpace(type, [&](const core::type::StreamType *stream) {
-        const sem::ResourceSignature &sig = stream->resources();
-        if (sig.mode == sem::ResourceSignature::Mode::Generic || !sig.params.empty() ||
-            !sig.captures.empty()) {
-            r.accesses.push_back(
-                NodeAccess{
-                    .resource = {},
-                    .mode     = AccessMode::ReadModifyWrite,
-                    .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
-                    .anyValue = true,
-                });
-            r.external = true;
-            r.declared = false;
-            return;
-        }
-        for (const auto &use : sig.ambient) {
-            r.accesses.push_back(
-                NodeAccess{
-                    .resource  = {.cls = ResourceClass::Ambient, .name = use.name},
-                    .mode      = use.mode,
-                    .modifiers = use.modifiers,
-                });
-        }
-        for (ResourceClass cls : sig.anyOf) {
-            r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
-        }
-        r.external = r.external || sig.external;
-    });
+    forEachStreamInSpace(
+        const_cast<core::type::Type *>(type),
+        [&](const core::type::StreamType *stream) {
+            const sem::ResourceSignature &sig = stream->resources();
+            if (sig.mode == sem::ResourceSignature::Mode::Generic || !sig.params.empty() ||
+                !sig.captures.empty()) {
+                r.accesses.push_back(
+                    NodeAccess{
+                        .resource = {},
+                        .mode     = AccessMode::ReadModifyWrite,
+                        .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
+                        .anyValue = true,
+                    });
+                r.external = true;
+                r.declared = false;
+                return;
+            }
+            for (const auto &use : sig.ambient) {
+                r.accesses.push_back(
+                    NodeAccess{
+                        .resource  = {.cls = ResourceClass::Ambient, .name = use.name},
+                        .mode      = use.mode,
+                        .modifiers = use.modifiers,
+                    });
+            }
+            for (ResourceClass cls : sig.anyOf) {
+                r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+            }
+            r.external = r.external || sig.external;
+        });
     return r;
 }
 
-NodeResources Resolver::loop(const GCGraph &graph, gc_node_ref_t ref) const {
+NodeResources Resolver::loop(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
     // The condition and the body are regions of the same graph: the walk visits their nodes like
     // any other. The loop node itself says that its result is anything, and, when it iterates a
     // stream, that its pull reaches the stream's resources.
@@ -1369,25 +1553,26 @@ NodeResources Resolver::loop(const GCGraph &graph, gc_node_ref_t ref) const {
     return r;
 }
 
-ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
-    for (gc_cnt_t hops = 0; hops <= graph.nodeCount() && graph.containsNodeRef(ref); ++hops) {
-        ref                = valueBehindGates(graph, ref);
+ValueOrigin Resolver::originOf(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
+    const camel::graph::GraphView &view = graph.view();
+    for (gc_cnt_t hops = 0; hops <= view.nodeSlotCount() && view.contains(ref); ++hops) {
+        ref = valueBehindGatesOfView(view, ref);
         // A value handed back for a `var` argument is the argument's own place (a `var` parameter
         // is a value handed in and handed back), so a use through it is a use of the value the
         // caller gave -- never a value the callee made (handedBackPlaceOf).
-        if (const auto place = handedBackPlaceOf(program_, graph, ref); place.has_value()) {
+        if (const auto place = handedBackPlaceOf(graph, ref, owner_); place.has_value()) {
             ref = *place;
             continue;
         }
         // A copy and a construction make a value of their own: asked of the operator the node
         // names, or of the kind for the form the front end still builds
         // (`camel/graph/oper_shape.h`).
-        const camel::ops::OperShape shape = camel::runtime::shapeOfOperation(graph, ref);
+        const camel::ops::OperShape shape = view.shapeOf(ref);
         if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction ||
-            graph.view().kindOf(ref) == camel::graph::NodeKind::Bind) {
+            view.kindOf(ref) == camel::graph::NodeKind::Bind) {
             return ValueOrigin{ValueOrigin::Kind::Fresh, ref};
         }
-        switch (graph.view().kindOf(ref)) {
+        switch (view.kindOf(ref)) {
         case camel::graph::NodeKind::Port:
             return ValueOrigin{ValueOrigin::Kind::Port, ref};
         case camel::graph::NodeKind::Oper:
@@ -1398,7 +1583,7 @@ ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
             if (result.kind == ResultAlias::Kind::Fresh) {
                 return ValueOrigin{ValueOrigin::Kind::Fresh, ref};
             }
-            const auto norm = graph.normInputsOf(ref);
+            const auto norm = view.inputs(ref, camel::graph::PortGroup::Normal);
             if ((result.kind == ResultAlias::Kind::Same ||
                  result.kind == ResultAlias::Kind::View) &&
                 result.operand < norm.size()) {
@@ -1419,7 +1604,7 @@ ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
     return ValueOrigin{ValueOrigin::Kind::Unknown, ref};
 }
 
-bool Resolver::mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) const {
+bool Resolver::mayAlias(const camel::graph::Graph &graph, gc_node_ref_t a, gc_node_ref_t b) const {
     const ValueOrigin x = originOf(graph, a);
     const ValueOrigin y = originOf(graph, b);
     if (x.kind == ValueOrigin::Kind::Unknown || y.kind == ValueOrigin::Kind::Unknown || x == y) {
@@ -1436,13 +1621,14 @@ bool Resolver::mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) 
     // (`var b = a`) are two names and one object, so a `var` parameter of a handle type keeps the
     // conservative answer.
     const auto varFormalOf = [&graph](gc_node_ref_t port) -> bool {
-        const auto norm = graph.normPorts();
-        const auto at   = std::find(norm.begin(), norm.end(), port);
+        const camel::graph::GraphView &view = graph.view();
+        const auto norm                     = view.ports(camel::graph::PortGroup::Normal);
+        const auto at                       = std::find(norm.begin(), norm.end(), port);
         if (at == norm.end()) {
             return false;
         }
         const size_t index                               = static_cast<size_t>(at - norm.begin());
-        const camel::core::type::FunctionType *signature = graph.funcType();
+        const camel::core::type::FunctionType *signature = view.funcType();
         if (signature == nullptr || index >= signature->normTypesCount() ||
             !signature->normIsVarAt(index)) {
             return false;
@@ -1452,20 +1638,21 @@ bool Resolver::mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) 
     return !(varFormalOf(x.node) && varFormalOf(y.node));
 }
 
-sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) const {
-    for (gc_cnt_t hops = 0; hops <= graph.nodeCount() && graph.containsNodeRef(value); ++hops) {
-        value              = valueBehindGates(graph, value);
+sem::ResultAlias Resolver::resultOf(const camel::graph::Graph &graph, gc_node_ref_t value) const {
+    const camel::graph::GraphView &view = graph.view();
+    for (gc_cnt_t hops = 0; hops <= view.nodeSlotCount() && view.contains(value); ++hops) {
+        value = valueBehindGatesOfView(view, value);
         // A copy and a construction make a value of their own: asked of the operator the node
         // names, or of the kind for the form the front end still builds
         // (`camel/graph/oper_shape.h`).
-        const camel::ops::OperShape shape = camel::runtime::shapeOfOperation(graph, value);
+        const camel::ops::OperShape shape = view.shapeOf(value);
         if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction ||
-            graph.view().kindOf(value) == camel::graph::NodeKind::Bind) {
+            view.kindOf(value) == camel::graph::NodeKind::Bind) {
             return sem::ResultAlias{.kind = ResultAlias::Kind::Fresh};
         }
-        switch (graph.view().kindOf(value)) {
+        switch (view.kindOf(value)) {
         case camel::graph::NodeKind::Port: {
-            const auto norm = graph.normPorts();
+            const auto norm = view.ports(camel::graph::PortGroup::Normal);
             const auto at   = std::find(norm.begin(), norm.end(), value);
             // A with port or a capture is not a norm port of the footprint; the footprint has no
             // binding for it yet.
@@ -1483,7 +1670,7 @@ sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) c
                 result.kind == ResultAlias::Kind::Unknown) {
                 return result;
             }
-            const auto norm = graph.normInputsOf(value);
+            const auto norm = view.inputs(value, camel::graph::PortGroup::Normal);
             if ((result.kind == ResultAlias::Kind::Same ||
                  result.kind == ResultAlias::Kind::View) &&
                 result.operand < norm.size()) {
@@ -1567,6 +1754,10 @@ std::string accessText(const NodeAccess &access) { return toString(access); }
 
 } // namespace
 
+ResourceOwner frozenResourceOwner(const Program &program) {
+    return makeFrozenResourceOwner(program);
+}
+
 // ---- Public queries
 // ------------------------------------------------------------------------------
 
@@ -1575,13 +1766,11 @@ const ::camel::graph::Graph *functionValueTarget(
     // A function value the program names statically: a function constant, a closure built by a
     // BIND, a gate over one. A parameter, a call's result or a value a back end made names no
     // graph here, and the fact that asks for its targets reports it unknown rather than guessing.
-    const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
-    if (frozen == nullptr) {
-        return nullptr;
-    }
-    const ClosureAt closure = closureOfValue(program, *frozen, static_cast<gc_node_ref_t>(node));
-    const GCGraph *body     = closure.body();
-    return body == nullptr ? nullptr : static_cast<const ::camel::graph::Graph *>(body);
+    const ResourceOwner owner = frozenResourceOwner(program);
+    const auto target         = owner.functionTarget
+                                    ? owner.functionTarget(graph, static_cast<gc_node_ref_t>(node))
+                                    : nullptr;
+    return target;
 }
 
 std::optional<RegionBounds>
@@ -1653,8 +1842,16 @@ bool regionsMayOverlap(const std::optional<RegionBounds> &a, const std::optional
 
 NodeResources resourcesOf(const Program &program, const GCGraph &graph, gc_node_ref_t node) {
     // The graphs the node runs: each footprint a finished fixpoint (cached).
-    Resolver resolver(program, [&program](const GCGraph *callee) {
-        return footprintOf(program, callee);
+    Resolver resolver(program, [&program](const camel::graph::Graph *callee) {
+        return footprintOf(program, static_cast<const GCGraph *>(callee));
+    });
+    return resolver.node(graph, node);
+}
+
+NodeResources
+resourcesOf(const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node) {
+    Resolver resolver(owner, [&owner](const camel::graph::Graph *callee) {
+        return footprintOf(owner, *callee);
     });
     return resolver.node(graph, node);
 }
@@ -1689,6 +1886,21 @@ GraphFootprint footprintOf(const Program &program, const camel::graph::GraphView
 GraphFootprint footprintOf(const Program &program, const GCGraph *graph) {
     FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
     return walk.run(graph);
+}
+
+GraphFootprint footprintOf(const ResourceOwner &owner, const camel::graph::Graph &graph) {
+    FootprintWalk walk(owner, core::OperatorTable::instance().declarationEpoch());
+    return walk.run(&graph);
+}
+
+GraphFootprint footprintOf(const ResourceOwner &owner, const camel::graph::GraphView &view) {
+    const camel::graph::Graph *graph = owner.graphOfView ? owner.graphOfView(view) : nullptr;
+    if (graph == nullptr) {
+        cml::fail_invariant(
+            "graph != nullptr",
+            "a footprint was asked of a view the owner does not hold.");
+    }
+    return footprintOf(owner, *graph);
 }
 
 namespace {
@@ -1778,15 +1990,15 @@ bool bodyWithinDeclaration(
 }
 
 ValueOrigin originOf(const Program &program, const GCGraph &graph, gc_node_ref_t value) {
-    Resolver resolver(program, [&program](const GCGraph *callee) {
-        return footprintOf(program, callee);
+    Resolver resolver(program, [&program](const camel::graph::Graph *callee) {
+        return footprintOf(program, static_cast<const GCGraph *>(callee));
     });
     return resolver.originOf(graph, value);
 }
 
 bool mayAlias(const Program &program, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) {
-    Resolver resolver(program, [&program](const GCGraph *callee) {
-        return footprintOf(program, callee);
+    Resolver resolver(program, [&program](const camel::graph::Graph *callee) {
+        return footprintOf(program, static_cast<const GCGraph *>(callee));
     });
     return resolver.mayAlias(graph, a, b);
 }
@@ -1863,8 +2075,8 @@ conflictWith(const Resolver &resolver, const GCGraph &graph, gc_node_ref_t a, gc
 
 ResourceConflict
 resourceConflict(const Program &program, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) {
-    Resolver resolver(program, [&program](const GCGraph *callee) {
-        return footprintOf(program, callee);
+    Resolver resolver(program, [&program](const camel::graph::Graph *callee) {
+        return footprintOf(program, static_cast<const GCGraph *>(callee));
     });
     return conflictWith(resolver, graph, a, b);
 }
@@ -1910,7 +2122,9 @@ bool exclusive(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) {
 std::vector<RequiredOrdering> requiredOrderings(const Program &program, const GCGraph &graph) {
     // One walk for the whole query (each callee's footprint is a finished fixpoint).
     FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
-    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
+    Resolver resolver(program, [&walk](const camel::graph::Graph *callee) {
+        return walk.run(callee);
+    });
     std::vector<gc_node_ref_t> touching;
     for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
         if (!resolver.node(graph, ref).none()) {
@@ -2302,7 +2516,9 @@ struct UnnamedReading {
 /// second walk of a graph already measured costs one lookup.
 std::optional<UnnamedReading> firstUnnamedReading(const Program &program, const GCGraph &graph) {
     FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
-    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
+    Resolver resolver(program, [&walk](const camel::graph::Graph *callee) {
+        return walk.run(callee);
+    });
     for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
         if (graph.node(ref) == nullptr) {
             continue;
@@ -3153,7 +3369,9 @@ struct RoundsReading {
 RoundsReading readRounds(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
     RoundsReading reading;
     FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
-    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
+    Resolver resolver(program, [&walk](const camel::graph::Graph *callee) {
+        return walk.run(callee);
+    });
     const NodeAccessTable table(graph, resolver);
     for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
         if (graph.node(ref) == nullptr) {
@@ -3288,7 +3506,9 @@ struct CommitCheckWalks::Impl {
     FootprintWalk &walks() {
         if (!walk) {
             walk.emplace(program, core::OperatorTable::instance().declarationEpoch());
-            resolver.emplace(program, [this](const GCGraph *callee) { return walk->run(callee); });
+            resolver.emplace(program, [this](const camel::graph::Graph *callee) {
+                return walk->run(callee);
+            });
         }
         return *walk;
     }
@@ -3296,7 +3516,7 @@ struct CommitCheckWalks::Impl {
     FootprintWalk &walksBefore() {
         if (!beforeWalk) {
             beforeWalk.emplace(beforeProgram, core::OperatorTable::instance().declarationEpoch());
-            beforeResolver.emplace(beforeProgram, [this](const GCGraph *callee) {
+            beforeResolver.emplace(beforeProgram, [this](const camel::graph::Graph *callee) {
                 return beforeWalk->run(callee);
             });
         }
@@ -3547,7 +3767,9 @@ bool commitAddsAccess(
         return false;
     }
     FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
-    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
+    Resolver resolver(program, [&walk](const camel::graph::Graph *callee) {
+        return walk.run(callee);
+    });
     const NodeAccessTable table(graph, resolver);
     return addsAnAccess(table, made);
 }
@@ -3633,35 +3855,56 @@ void setCommitChecksEnabled(bool enabled) {
 // both ask `core::functionValueClauseAt` for the clause, the base its `with` parameters land at and
 // how many there are, so the runtime footprint and the effect summary cannot disagree.
 
-core::FunctionValueClause
-clauseOfOperand(const GCGraph &graph, gc_node_ref_t node, const core::sem::ResourceBinding &where) {
+core::FunctionValueClause clauseOfOperand(
+    const camel::graph::Graph &graph, gc_node_ref_t node, const core::sem::ResourceBinding &where) {
     if (where.kind != core::sem::ResourceBinding::Kind::Norm &&
         where.kind != core::sem::ResourceBinding::Kind::With) {
         return core::FunctionValueClause{};
     }
-    const auto operands = where.kind == core::sem::ResourceBinding::Kind::Norm
-                              ? graph.normInputsOf(node)
-                              : graph.withInputsOf(node);
+    const camel::graph::GraphView &view = graph.view();
+    const auto operands                 = where.kind == core::sem::ResourceBinding::Kind::Norm
+                                              ? view.inputs(node, camel::graph::PortGroup::Normal)
+                                              : view.inputs(node, camel::graph::PortGroup::Context);
     if (size_t(where.index) >= operands.size()) {
         return core::FunctionValueClause{};
     }
-    const gc_node_ref_t value = valueBehindGates(graph, operands[where.index]);
+    const gc_node_ref_t value = valueBehindGatesOfView(view, operands[where.index]);
     return core::functionValueClauseAt(
         functionTypeOfValue(graph, value),
         where.kind,
         size_t(where.index));
 }
 
-core::FunctionValueClause clauseOfCall(const GCGraph &graph, gc_node_ref_t node) {
-    const auto with = graph.withInputsOf(node);
+core::FunctionValueClause clauseOfCall(const camel::graph::Graph &graph, gc_node_ref_t node) {
+    const camel::graph::GraphView &view = graph.view();
+    const auto with                     = view.inputs(node, camel::graph::PortGroup::Context);
     if (with.empty()) {
         return core::FunctionValueClause{};
     }
-    const gc_node_ref_t value = valueBehindGates(graph, with[0]);
+    const gc_node_ref_t value = valueBehindGatesOfView(view, with[0]);
     return core::functionValueClauseAt(
         functionTypeOfValue(graph, value),
         core::sem::ResourceBinding::Kind::With,
         0);
+}
+
+// The frozen-graph forms stay for the callers that hold a GCGraph and ask through the public
+// interface; they read through the same view as the generic ones above.
+size_t declaredWithPorts(const GCGraph &graph) {
+    return declaredWithPorts(static_cast<const camel::graph::Graph &>(graph));
+}
+
+std::optional<PortPlacement> portPlacement(const GCGraph &graph, gc_node_ref_t ref) {
+    return portPlacement(static_cast<const camel::graph::Graph &>(graph), ref);
+}
+
+core::FunctionValueClause
+clauseOfOperand(const GCGraph &graph, gc_node_ref_t node, const core::sem::ResourceBinding &where) {
+    return clauseOfOperand(static_cast<const camel::graph::Graph &>(graph), node, where);
+}
+
+core::FunctionValueClause clauseOfCall(const GCGraph &graph, gc_node_ref_t node) {
+    return clauseOfCall(static_cast<const camel::graph::Graph &>(graph), node);
 }
 
 } // namespace camel::runtime

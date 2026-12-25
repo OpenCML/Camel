@@ -780,17 +780,15 @@ void FastVMSchedPass::precompile(
                 ++it;
             }
         }
-        camel::runtime::FastVmCodeEntry &entry =
-            state.ensureEntryForCompile(&program, program.envTables(), epoch);
-        state.selectEntry(entry);
-        if (entry.planEpoch != epoch) {
-            dropJitEntry(entry);
-            entry.planEpoch = epoch;
-            entry.program   = &program;
-            entry.tables    = program.envTables();
-        }
-        entry.entryPc     = static_cast<uintptr_t>(offset) + 1;
-        entry.graphLength = static_cast<uintptr_t>(length) + 1;
+        camel::runtime::fastVmPublishBytecodeRange(
+            state,
+            program,
+            program.envTables(),
+            epoch,
+            offset,
+            length,
+            false,
+            [this](camel::runtime::FastVmCodeEntry &entry) { dropJitEntry(entry); });
         leaseCode(runtimeGraph, offset, length);
     }
 }
@@ -879,17 +877,15 @@ void FastVMSchedPass::compileLate(
             continue;
         }
         camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*runtimeGraph);
-        camel::runtime::FastVmCodeEntry &entry =
-            state.ensureEntryForCompile(&resolved, resolved.envTables(), epoch);
-        state.selectEntry(entry);
-        if (entry.planEpoch != epoch) {
-            dropJitEntry(entry);
-            entry.planEpoch = epoch;
-            entry.program   = &resolved;
-            entry.tables    = resolved.envTables();
-        }
-        entry.entryPc     = static_cast<uintptr_t>(offset) + 1;
-        entry.graphLength = static_cast<uintptr_t>(length) + 1;
+        camel::runtime::fastVmPublishBytecodeRange(
+            state,
+            resolved,
+            resolved.envTables(),
+            epoch,
+            offset,
+            length,
+            false,
+            [this](camel::runtime::FastVmCodeEntry &entry) { dropJitEntry(entry); });
         leaseCode(runtimeGraph, offset, length);
         // A graph first compiled here was not in the image when `precompile` filled the loop table.
         // Its places are this compile's, and the run reads them the same way: a loop whose inputs

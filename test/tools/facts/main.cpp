@@ -78,6 +78,8 @@ class ThreeNodeView final : public g::GraphView {
     camel::core::type::FunctionType *funcType() const override { return nullptr; }
     std::vector<g::NodeRef> ports(g::PortGroup) const override { return {}; }
     g::NodeRef exit() const override { return 1; }
+    std::size_t captureCount() const override { return 0; }
+    g::NodeRef returnValue() const override { return g::kNoNode; }
     std::string_view name() const override { return {}; }
     // This graph has no name, so there is no name a compiler made to report.
     bool nameComesFromSource() const override { return true; }

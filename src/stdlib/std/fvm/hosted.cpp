@@ -25,6 +25,15 @@ namespace {
 // reserved before any interpreter runs, as an own pass reserves its late bytecode (fastvm.cpp).
 constexpr size_t kHostImageBytecodeReserve = size_t{1} << 22; // 4M bytecodes, 64 MiB
 
+// A host image is a new code image: the machine code and code lease an entry held for an earlier
+// image name bytecodes this one has replaced. The image publishes its ranges through
+// `fastVmPublishBytecodeRange`, which calls this for every range it writes.
+void dropHostedMachineCode(camel::runtime::FastVmCodeEntry &entry) {
+    std::atomic_ref<uintptr_t>(entry.jitEntry).store(0, std::memory_order_release);
+    std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
+    entry.codeLease.reset();
+}
+
 } // namespace
 
 FastVmSafepointHook &fastVmSafepointHook() noexcept {
@@ -85,6 +94,8 @@ void FastVMHostImage::build(
     // words `apply` publishes for an own image. The compiler table the compile also writes
     // (countedEntryPc, anchors) was made by compileAndLinkGraphs; without these two words the
     // JIT sees a graph of length zero and refuses it.
+    // The image is built once, before any interpreter over it runs (hosted.h); a new image is new
+    // bytecode, so the code and lease an entry held for an earlier image are dropped here.
     {
         const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
         for (const BytecodeIndex &range : graphs_) {
@@ -93,16 +104,15 @@ void FastVMHostImage::build(
             }
             camel::runtime::FastVmVersionState &state =
                 camel::runtime::fastVmStateOf(*range.runtimeGraph);
-            camel::runtime::FastVmCodeEntry &entry =
-                state.ensureEntryForCompile(&program, program.envTables(), epoch);
-            state.selectEntry(entry);
-            // A new image is new bytecode: machine code made for an earlier image of the same
-            // version and program names bytecodes this image has replaced.
-            std::atomic_ref<uintptr_t>(entry.jitEntry).store(0, std::memory_order_release);
-            std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
-            entry.codeLease.reset();
-            entry.entryPc     = static_cast<uintptr_t>(range.offset) + 1;
-            entry.graphLength = static_cast<uintptr_t>(range.length) + 1;
+            camel::runtime::fastVmPublishBytecodeRange(
+                state,
+                program,
+                program.envTables(),
+                epoch,
+                range.offset,
+                range.length,
+                true,
+                dropHostedMachineCode);
         }
     }
     if (appendAllowed_) {
@@ -231,21 +241,37 @@ size_t FastVMHostImage::appendGraph(
     const size_t entry = graphEntry->second;
     codes_.insert(codes_.end(), linked.codes.begin(), linked.codes.end());
     {
+        // The entries cleared here belong to ranges this image is just publishing. `entryOf`
+        // above answers only for a graph this program's table holds, and the linker's known-graph
+        // test (`compileAndLinkFrom`) skips such a graph, so every range in `linked.graphs` was
+        // absent from this program's image until this publication. Every interpreter in the run
+        // enters this program's graphs through this image, so none of them can be in a graph
+        // absent from it. The same graph version's entry for another program or table is a
+        // different entry and is not cleared. `appendMutex_` serializes appenders, so this is
+        // not an entry another appender has just published for this program.
         const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
         for (const BytecodeIndex &range : linked.graphs) {
             if (range.runtimeGraph == nullptr) {
                 continue;
             }
+            // What makes the clear safe, checked here: a range this image publishes must still be
+            // absent from this program's image. A graph the image already held could have an
+            // interpreter in it; the linker never compiles one, and this guard turns that fact
+            // into a refusal rather than a silently cleared entry.
+            GUARD(
+                !entryOf(range.runtimeGraph, &program).has_value(),
+                "FastVM: a graph appended at run time is already in the image for its program.");
             camel::runtime::FastVmVersionState &state =
                 camel::runtime::fastVmStateOf(*range.runtimeGraph);
-            camel::runtime::FastVmCodeEntry &entry =
-                state.ensureEntryForCompile(&program, program.envTables(), epoch);
-            state.selectEntry(entry);
-            std::atomic_ref<uintptr_t>(entry.jitEntry).store(0, std::memory_order_release);
-            std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
-            entry.codeLease.reset();
-            entry.entryPc     = static_cast<uintptr_t>(range.offset) + 1;
-            entry.graphLength = static_cast<uintptr_t>(range.length) + 1;
+            camel::runtime::fastVmPublishBytecodeRange(
+                state,
+                program,
+                program.envTables(),
+                epoch,
+                range.offset,
+                range.length,
+                true,
+                dropHostedMachineCode);
         }
     }
     {

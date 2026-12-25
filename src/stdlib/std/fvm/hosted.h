@@ -22,8 +22,11 @@
 // image under the image's append mutex; its codes never move (the image reserves capacity up
 // front), its entry is published in the image's own table under a shared lock, and an interpreter
 // looks it up there rather than in process-shared version state. Otherwise the image is read-only
-// and the threads need no lock for it. Everything else an interpreter has (frame pool, call stack,
-// counters) belongs to its thread.
+// and the threads need no lock for it. A graph appended at run time was absent from this program's
+// image (the linker skips a graph the image already holds for it), so no interpreter of the run is
+// executing its old entry; another program's entry for the same version is a different entry and
+// is not cleared. Everything else an interpreter has (frame pool, call stack, counters) belongs to
+// its thread.
 
 #pragma once
 
