@@ -60,13 +60,13 @@ done = "该例绿（或按规格归因）；-Changed 对 355 表 NEW=0、guards/
 
 [[card]]
 id = "C-1216-739"
-do = "prelude 单位带 warning 被跳过（src/compile/src/gir/builder_cache.cpp:1435-1441）；先让原因进正常输出，再修到能写能命中、安装时预生成；判据：五程序冷热命中、开关缓存 stdout/诊断逐字同、热编 CPU ms 前→后、失效表补行。"
-done = "prelude 可写可命中（安装预生成）；热命中只剩装载；开关缓存输出逐字同；五程序热命中 CPU ms 前→后；失效表补行；规则 29/30。"
+do = "prelude 带 warning 被跳过（src/compile/src/gir/builder_cache.cpp:1435-1441）；不消警告：带警告单位照样写回、警告随单位存、命中时原样报出，任何带警告单位都走这条；安装时预生成；判据：五程序冷热命中、开关缓存 stdout/诊断逐字同、热编 CPU ms 前→后、失效表补行；交回写一行那条警告是什么。"
+done = "prelude 可写可命中（安装预生成）；带警告命中原样报出；热命中只剩装载；五程序热命中 CPU ms 前→后（--time-phases 5 次中位）；失效表补行；规则 29/30。"
 
 [[card]]
 id = "C-1216-740"
-do = "带规则单位 7 个（opt/rules/rulesets.int8/jvp/probe_missing/transpose/vmap）不命中：规则索引不重放；索引随单位存缓存或装载时由图重建二选一，装载后索引与重编逐项相同为准；rulesets.probe_batch 带错另报。"
-done = "规则单位冷热都命中（带错单位除外）；装载后索引与重编逐项相同；五程序热命中 CPU ms 前→后；失效表补行；规则 29/30。"
+do = "带规则单位 7 个（opt/rules/rulesets.int8/jvp/probe_missing/transpose/vmap）不命中：规则索引不重放；命中时重建规则索引（随单位存缓存或装载时由图重建二选一），冷编与热命中查到的规则逐项一致；probe_batch 故意带错不缓存、不立卡。"
+done = "规则单位冷热都命中（probe_batch 除外，分母 52）；命中时索引重建、冷热查到规则一致；五程序热命中 CPU ms 前→后；失效表补行；规则 29/30。"
 
 [[card]]
 id = "C-1216-741"
