@@ -1738,18 +1738,20 @@ int main(int argc, char **argv) {
         check(replayed.size() == written.warnings.size(), "the warnings came back, as many as went in");
         for (std::size_t index = 0; index < replayed.size() && index < written.warnings.size();
              ++index) {
+            camel::core::error::Diagnostic decoded;
+            const bool decodedAsDiagnostic =
+                camel::compile::cache::decodeWarningDocument(replayed[index], decoded);
             check(
                 replayed[index] == written.warnings[index],
-                "warning " + std::to_string(index + 1) + " came back unchanged: " + replayed[index]);
-            camel::core::error::Diagnostic decoded;
+                "warning " + std::to_string(index + 1) + " came back unchanged: " +
+                    (decodedAsDiagnostic ? decoded.message : replayed[index]));
             check(
-                camel::compile::cache::decodeWarningDocument(replayed[index], decoded),
-                "warning " + std::to_string(index + 1) +
-                    " decodes back into a diagnostic");
+                decodedAsDiagnostic, "warning " + std::to_string(index + 1) +
+                                         " decodes back into a diagnostic");
             check(
                 decoded.toJson() == replayed[index],
                 "warning " + std::to_string(index + 1) +
-                    " re-encodes to the document the compile wrote: " + decoded.toJson());
+                    " re-encodes to the document the compile wrote");
         }
         camel::core::error::Diagnostic notADocument;
         check(
