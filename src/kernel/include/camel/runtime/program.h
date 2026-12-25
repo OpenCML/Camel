@@ -204,21 +204,25 @@ class Program final : public camel::core::rtdata::Object {
         return nullptr;
     }
     /// The graph a by-name callee names: looked up in the environment table the caller holds by
-    /// the encoded key the reference stores. A miss answers nullptr; it is never guessed from a
-    /// name. The table comes from the holder function value; a caller without one -- a generated
-    /// graph the loader index did not map -- selects the table that owns the key and still answers
-    /// only through that table.
+    /// the encoded key the reference stores. A miss in that table -- a graph the loader mapped to
+    /// its module's table, calling a name an inlined or generated body acquired from another
+    /// module (C-682) -- selects the table that owns the key, and still answers only through that
+    /// exact encoded key. A name no table holds answers nullptr; it is never guessed.
     GCGraph *calleeOfName(const EnvTable *table, camel::core::SymId name) const {
         if (name == camel::core::kEmptySym) {
             return nullptr;
         }
+        const std::string_view key = camel::core::symbolText(name);
         if (table == nullptr && envTables_ != nullptr) {
-            table = envTables_->tableForEntry(camel::core::symbolText(name));
+            table = envTables_->tableForEntry(key);
         }
-        if (table == nullptr) {
-            return nullptr;
+        const EnvEntry *entry = table != nullptr ? table->lookup(key) : nullptr;
+        if (entry == nullptr && envTables_ != nullptr) {
+            if (const EnvTable *owner = envTables_->tableForEntry(key);
+                owner != nullptr && owner != table) {
+                entry = owner->lookup(key);
+            }
         }
-        const EnvEntry *entry = table->lookup(camel::core::symbolText(name));
         return entry != nullptr ? entry->graph : nullptr;
     }
     GCGraph *
@@ -742,6 +746,14 @@ class Program final : public camel::core::rtdata::Object {
     /// record of a single graph is the graph's own flag (`GCGraph::madeByPass`).
     bool madeRecorded_ = false;
 };
+
+/// The closure program of `function`: the program whose root is the value's graph and whose
+/// tables are the closure of its environment table. The program is determined by the pair
+/// (graph version, environment table), is built once by the first ask for that pair and is kept
+/// by the graph version itself, which traces it and frees it with the version; a value with the
+/// same graph and table gets the same program. `function` is updated to where the collector put
+/// the value while the closure was built.
+const Program *closureProgramFor(camel::core::context::Context &context, Function *&function);
 
 /// A program of its own, owned by `context`, for graphs created while the program runs and
 /// belonging to no commit (the gradient of a function, an outlined region): the graphs of

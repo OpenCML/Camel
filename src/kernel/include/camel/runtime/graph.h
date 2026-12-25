@@ -94,6 +94,7 @@ class Function;
 
 namespace camel::runtime {
 
+class ClosurePrograms;
 class ExecPlan;
 class EnvTable;
 class EnvTableSet;
@@ -1313,6 +1314,14 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     void updateRefs(
         const camel::core::rtdata::Object::RefRelocator &relocate,
         const camel::core::type::Type *type) override;
+    /// The closure programs of this version, one per environment table. Null until the first
+    /// function value of this version is run; owned by the version and freed with it.
+    ClosurePrograms *closurePrograms() const {
+        return closurePrograms_.load(std::memory_order_acquire);
+    }
+    void installClosurePrograms(ClosurePrograms *programs) {
+        closurePrograms_.store(programs, std::memory_order_release);
+    }
 
   private:
     friend class GCGraphManager;
@@ -1376,6 +1385,8 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     FrameLayout *frameLayout_ = nullptr;
     // Built by uses() on first demand, owned by the graph.
     mutable std::atomic<GCUseIndex *> uses_{nullptr};
+    /// The closure programs of this version, built on the first ask and freed with the graph.
+    std::atomic<ClosurePrograms *> closurePrograms_{nullptr};
 
   public:
     /// The slots: where the fact store keeps what it computed about this graph, one per kind, by
@@ -1540,6 +1551,10 @@ class GCGraphManager {
     /// (Program::bind) while it builds them. A program reserved between runs is a root of the
     /// manager until settle(), when the pass is over.
     Program *reserve();
+    /// A new, empty Program for the closure of one function value. It is not rooted by the
+    /// manager: it is kept by the graph version it is the closure program of (a graph reaches it
+    /// through `GCGraph::updateRefs`), so it lives and dies with that version, not with a pass.
+    Program *reserveClosure();
     /// Installs `program` as the entry program the module's load made: it is the first and only
     /// one, rooted for the life of the manager; a commit hands its caller a new program and does
     /// not replace this one.

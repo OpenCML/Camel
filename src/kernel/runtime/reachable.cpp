@@ -186,6 +186,18 @@ FunctionGraphWalk walkFunctionGraphs(
             addTable(imported);
         }
     }
+    // A graph a transform rewrote can call a name its module did not import before (an inlined
+    // body from another module), and a value made in one program can name a graph of another of
+    // that program's tables. The whole closure is the program's whole table set, not only the
+    // root table's import tree: seed every table the owning program holds, so a generated graph's
+    // direct callee is in the closure the direct call resolves against.
+    if (wholeTable) {
+        if (const Program *owner = program; owner != nullptr && owner->envTables() != nullptr) {
+            for (const EnvTable *table : owner->envTables()->all()) {
+                addTable(table);
+            }
+        }
+    }
 
     // The table a graph's by-name calls resolve in: the table that owns the graph as an entry, or
     // the table the graph was reached with -- a graph a transform made has no entry and reads the
@@ -270,12 +282,20 @@ FunctionGraphWalk walkFunctionGraphs(
                 }
                 const std::string_view text = camel::core::symbolText(name);
                 GCGraph *callee             = nullptr;
-                // A direct call names its target through the table the calling graph reads its
-                // names in. When the program holds the graph, the program's own resolution knows
-                // the table a generated graph's call was built against; the table the value
-                // reached the graph with is the backstop for a graph outside that program.
-                if (owner != nullptr && owner->holds(*graph)) {
-                    callee = owner->calleeOf(home, *graph, it.ref());
+                // The plan names a direct call's target by graph id and reads the name only to
+                // resolve it. A generated callee (a vmap batch, a rewritten body) need not be a
+                // table entry, so the id the node names holds first. When the program holds the
+                // graph, the program's own resolution knows the table the call was built against
+                // (and calleeOfName selects the table that owns a key the home table misses); the
+                // table the value reached the graph with is the backstop for a foreign graph.
+                if (owner != nullptr) {
+                    const GraphId targetId = graph->calleeIdOf(it.ref());
+                    if (targetId != kInvalidGraphId) {
+                        callee = owner->graph(targetId);
+                    }
+                    if (callee == nullptr && owner->holds(*graph)) {
+                        callee = owner->calleeOf(home, *graph, it.ref());
+                    }
                 }
                 if (callee == nullptr && home != nullptr) {
                     if (const EnvEntry *entry = home->lookup(text)) {
