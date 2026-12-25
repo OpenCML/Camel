@@ -15,11 +15,6 @@ do = "C++ 模块导出包装（D-1224-86；没人，不排本轮）：`std/cpp/p
 done = "C++ module 导出生成可调用的对外包装；宿主传回调调用成功；有 `module_file` 用例（原为 0）；changed 对当时红表 new=0；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-577"
-do = "C-571 页 v2 点名的同族缺口（after C-571；复用 C-571 的 `forEachTypeMember`）：`containsTypeVar`/`isGenericHere` 对命名结构体只走 `typeArgs()`、enum 只走类型实参，漏字段与变体载荷（`typevar.cpp:807-811`）；统一成员走查用一处，不在两处各写一份。"
-done = "type-var 判定经统一成员接口；enum 载荷与命名结构体字段里的类型变量被认出；两例（enum 载荷、命名结构体字段）绿；changed 对当时红表 new=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-593"
 do = "resources 未定（anyOf）的回调实例分不开：两个资源不同的回调拿到同一实例/键（现在只 T,U 绑定，名字 prelude::map<T,U>）。判据：两个这样的回调各得各的实例，或等资源定下来再实例化。排在 C-1216-509/C-1216-557 之后。"
 done = "两个资源不同、资源未定的回调各有各的实例与名字（或资源定下后再实例化）；有 map<NodeKind> 形态两例与资源已具体时可分的对照；changed 对当时红表 new=0；guards/AST/traces。"

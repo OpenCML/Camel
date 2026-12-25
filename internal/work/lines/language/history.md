@@ -100,3 +100,4 @@
 ## 2026-12-25T18:40+08:00 C-657 取法裁：1=A、2=B、3=B
 - **C-657 §5**：1=A（枚举键留给 `compileTimeKeyData`；本卡只关静态访问回退；顺带迁另开卡）；2=B（未知数轮由 builder 在 `visitStaticForNode`/`visitStaticLoopNode` 每轮用共享 recorder（放 `typed_tree.h` 旁）按轮路径写记录，检查器知数轮也调它；读侧精确优先/`kAnyRound` 兜底；求值仍只 `ConstantEvaluator::runExpression`）；3=B（情形 5 由 builder 在构建到该点/轮用同一 `runExpression` + `EvalView::Key`/`callFallback` 整定，写进该节点（轮路径）记录；检查器 recorder 是唯一写记录的函数；`visitStaticAccessNode` 只读；builder 侧只写不读）。
 - **C-753** 派 lane-rule-engine-b（`rules-actions`，枝 `lane/C-1216-753-loop-state-partial`）。
+## 2026-12-25T18:44+08:00 关卡 C-1216-577（a43f8512a2）：70b 落 a43f8512a2（rule 15：p2 链 45cba93d76→59dc3ad1a6，faf226d1e3 ancestor rc=0；5 文件 +114/-40；读数对 358 NEW=0、4 新例绿）；C-749 留后

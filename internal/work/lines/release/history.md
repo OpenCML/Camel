@@ -276,3 +276,6 @@
 - **C-754 第一批（快车道）落点**：`5b09d0ec69`（p1=`bee400ef91`、p2=`4f606fa355`；is-ancestor rc=0；diff 恰 1 文件 `test/plans/feat/opt/inline.plan.toml` +488/−31；moved 0/0/0）。
 - **96dad 归属**：常驻快车道 `scripts/fast-lane.mjs --watch` 自动合（D-173）；不再追。
 - 文档批 `3c83d1b0f5`（docs，4 文件 histories；于 `5b09d0ec69` 上合）。
+## 2026-12-25T18:45+08:00 70b 落点 a43f8512a2（C-577 + C-746）；71 名单
+- **70b 落 `a43f8512a2`**（18:42:36）：`Merge the batch built at 45cba93d763b: lane/C-1216-577-typevar-members, lane/C-1216-746-tiles-facts-graph-keys`；p1=`f3cc2c3de0`（then-tip）、p2=`45cba93d76`；`faf226d1e3`、`4a17f5b63e` is-ancestor rc=0；`f3cc..tip` 68 文件 +1246/−902；build 586.1 s exit 0（重并后）、regen 36.8 s、check-plan-fields 0、traces 11 笔 8 read 3 merge 0 traces、moved 9088→9092（4 added）、merged 2。
+- **71 名单**（seat-1，起于 C-750 交回后）：C-750@`2dd6443dce`（等终读数）、C-752@`a28f238b64`、C-748@`fcef454325`、C-744@`109e9fe4c8`、C-637@`d143fed152`、fsh-dev@`2cd58bbf50`（若常驻快车道未合走）；C-754 下一批未起；C-518 不进；71 落点即起 359，并核 `camel-unitcache` 真重编与该例绿。
