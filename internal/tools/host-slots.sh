@@ -1085,6 +1085,13 @@ st_cleanup_labels_old() {
 }
 
 self_test() {
+    # The scratch retained installs are fixtures: their keys name no checkout of this machine, and
+    # their sizes and free space are not this machine's either. A host run exports
+    # CAMEL_CHECKOUT_ROOT for the real work root, and a retained write re-applies that rule, so an
+    # inherited root would take every fixture for an install whose checkout is gone. Clear the
+    # caller's settings before making the scratch directory; st_checkout_gone and
+    # st_make_room_oldest_first put back the one setting their own check is about.
+    unset CAMEL_CHECKOUT_ROOT CAMEL_RETAINED_CAP_BYTES CAMEL_AVAIL_KIB_COMMAND CAMEL_SLOT_DIR
     st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
     trap 'rm -rf "$st_dir"' EXIT
     st_check "one tree packed twice fingerprints the same whatever its files' times" st_same_tree_same_fingerprint
