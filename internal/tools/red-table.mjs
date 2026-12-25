@@ -404,9 +404,7 @@ for (const [key, rec] of xfailLatest) {
 }
 
 // ---------------------------------------------------------------- classification
-const DEBT = [
-  { id: 'C-1216-720', re: /transpose_loop_escape|no-cotangent-space/, what: 'a loop-state port has no cotangent space' },
-];
+const DEBT = [];
 const ENV = [
   { re: /onnxruntime|onnx runtime/i, what: 'onnxruntime missing' },
   { re: /no (CUDA|cuda) device|CUDNN|libcurand|no gpu|GPU (is )?(not|unavailable)|tiles.*skip/i, what: 'no GPU on this host' },
