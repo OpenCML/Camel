@@ -1101,6 +1101,16 @@ struct NodeVMSchedPass::NodePolicy {
             if (n->dataIndex != 0) {
                 lastFrame->set(n->dataIndex, NullSlot);
             }
+            // A direct call to a nested function passes the captured values as its trailing with
+            // arguments; they are borrowed from the caller while it lives. A tail call releases
+            // that caller, so the target takes one reference for each counted capture before the
+            // release, as an indirect tail call does with the function value's closure tuple.
+            const bool ownsClosureCaptures =
+                lastFrame->holdsCounts() &&
+                camel::execute::holdDirectTailClosureCaptures(
+                    runtimeTarget,
+                    std::span<const slot_t>(callArgScratch_.data(), callArgScratch_.size()),
+                    layout->calleePortSlots);
             lastFrame->releaseHeldCounts(false);
             if (runtimeTarget != currRuntimeGraph) {
                 // Switch to the callee graph and its topo sequence.
@@ -1128,6 +1138,9 @@ struct NodeVMSchedPass::NodePolicy {
             // The callee's graph is entered at its own first node: the position is the walk's,
             // and this walk is leaving the graph it had reached in the middle of.
             camel::execute::applyCalleeIncoming(*targetPlan, currFrame);
+            if (ownsClosureCaptures) {
+                currFrame->markClosureCapturesOwned();
+            }
             walk.position = 0;
             return NodeOutcome::TailCall;
         }

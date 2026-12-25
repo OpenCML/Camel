@@ -1845,6 +1845,12 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     const JitEntryFn entry = reinterpret_cast<JitEntryFn>(getFuncExtraFn(bc));
                     const bool framedEntry = entry != nullptr && getFuncExtraFramed(bc);
                     captureCallArgValues(cur, bc->directCallSrcArgs(), tailArgValuesScratch_);
+                    const bool ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                        target,
+                        std::span<const slot_t>(
+                            tailArgValuesScratch_.data(),
+                            tailArgValuesScratch_.size()),
+                        bc->directCallDstSlots());
                     camel::execute::applyTailCallRowsForSlot(*cur, bc->result, false);
                     if (bc->result != 0) {
                         cur->set(bc->result, NullSlot);
@@ -1861,6 +1867,9 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     const auto &targetPlan =
                         camel::runtime::execPlanAtVersion(*callee->frameLayout());
                     camel::execute::applyCalleeIncoming(targetPlan, callee);
+                    if (ownsClosureCaptures) {
+                        callee->markClosureCapturesOwned();
+                    }
                     if (auto value = startCallee(target, callee, entry, framedEntry)) {
                         result          = *value;
                         activationEnded = true;
