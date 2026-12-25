@@ -1,0 +1,49 @@
+// Known member targets: tuples of functions are returned, passed, read apart, and called. A
+// member read holds the functions its place holds, and a place the tuple's source does not
+// determine is unknown.
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+func quad(x: int) => int {
+    return x * 4
+}
+
+func once(b: bool) => ((x: int) => int, (x: int) => int) {
+    if b then {
+        return (twice, twice)
+    } else {
+        return (twice, quad)
+    }
+}
+
+func pair(b: bool) => ((x: int) => int, ((x: int) => int, (x: int) => int)) {
+    if b then {
+        return (twice, (quad, twice))
+    } else {
+        return (quad, (twice, quad))
+    }
+}
+
+func first(t: ((x: int) => int, (x: int) => int)) => (x: int) => int {
+    let (a, b) = t
+    return a
+}
+
+func second(t: ((x: int) => int, (x: int) => int)) => (x: int) => int {
+    let (a, b) = t
+    return b
+}
+
+func main() sync {
+    let (a, b) = once(true)
+    let one = a(1) + b(2)
+    let (c, inner) = pair(false)
+    let (d, e) = inner
+    let two = c(3) + d(4) + e(5)
+    let f = first((twice, quad))
+    let g = second((twice, quad))
+    let three = f(6) + g(7)
+    println(one + two + three)
+}

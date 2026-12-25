@@ -431,3 +431,75 @@ assert(values('pass_range').includes('[1, 3]'), `pass_range passes 1 .. 4: ${val
 }
 """
 timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.member_targets"
+desc = "A function that builds and returns a tuple of functions: a member read of its answer holds the functions its place holds, a tuple parameter receives the places its actuals hold, and a call through a member read runs those functions. A place the branches disagree on holds both, and the call structure counts the sites of the functions that place holds."
+kind = "behavior"
+case = "../../../cases/tools/facts/member_functions.cml"
+args = ["inspect", "--facts", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const ofKind = (kind) => facts.filter(f => f.kind === kind)
+const targets = ofKind('core.targets')
+const calls = ofKind('core.calls')
+const sizes = (v) => {
+  assert(v !== 'unknown', `a value with a known function is unknown: ${v}`)
+  const inner = v.slice(1, -1).trim()
+  return inner === '' ? 0 : inner.split(',').length
+}
+const setOf = (v) => new Set(v.slice(1, -1).trim().split(',').map(s => s.trim()))
+const byGraph = (kind, graph) => facts.filter(f => f.kind === kind && f.anchors[0].graph === graph)
+const values = (graph) => byGraph('core.targets', graph).map(f => f.value)
+const targetSizes = (graph) => values(graph).map(sizes).sort((a, b) => a - b)
+const callOf = (graph) => {
+  const found = byGraph('core.calls', graph)
+  assert(found.length === 1, `expected one call fact for ${graph}, got ${found.length}`)
+  return found[0].value
+}
+const pairType = '((x: int) => int pure, (x: int) => int pure)'
+const firstGraph = `first<${pairType}>`
+const secondGraph = `second<${pairType}>`
+
+assert(targets.length === 24, `expected the twenty-four function-typed nodes of the program, got ${targets.length}: ${targets.map(f => f.anchors[0].graph + ':' + f.anchors[0].node + '=' + f.value).join(' ')}`)
+const unknown = targets.filter(f => f.value === 'unknown')
+assert(unknown.length === 0, `a function-typed node the program determines is unknown: ${unknown.map(f => f.anchors[0].graph + ':' + f.anchors[0].node).join(' ')}`)
+assert(calls.length === 8, `expected eight functions in the scope, got ${calls.length}: ${calls.map(f => f.anchors[0].graph).join(' ')}`)
+assert(callOf('__root__') === 'sites=0 exact=no recursive=no', `the entry graph: ${callOf('__root__')}`)
+assert(callOf('main') === 'sites=1 exact=yes recursive=no', `main: ${callOf('main')}`)
+assert(callOf('once') === 'sites=1 exact=yes recursive=no', `once: ${callOf('once')}`)
+assert(callOf('pair') === 'sites=1 exact=yes recursive=no', `pair: ${callOf('pair')}`)
+assert(callOf(firstGraph) === 'sites=1 exact=yes recursive=no', `first: ${callOf(firstGraph)}`)
+assert(callOf(secondGraph) === 'sites=1 exact=yes recursive=no', `second: ${callOf(secondGraph)}`)
+assert(callOf('twice') === 'sites=6 exact=no recursive=no', `twice: ${callOf('twice')}`)
+assert(callOf('quad') === 'sites=5 exact=no recursive=no', `quad: ${callOf('quad')}`)
+
+assert(JSON.stringify(targetSizes('__root__')) === JSON.stringify([1]), `entry targets: ${targetSizes('__root__')}`)
+assert(JSON.stringify(targetSizes('main')) === JSON.stringify([1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2]), `main targets: ${targetSizes('main')}`)
+assert(JSON.stringify(targetSizes('once')) === JSON.stringify([1, 1, 1, 1]), `once targets: ${targetSizes('once')}`)
+assert(JSON.stringify(targetSizes('pair')) === JSON.stringify([1, 1, 1, 1, 1, 1]), `pair targets: ${targetSizes('pair')}`)
+assert(JSON.stringify(targetSizes(firstGraph)) === JSON.stringify([1]), `first targets: ${targetSizes(firstGraph)}`)
+assert(JSON.stringify(targetSizes(secondGraph)) === JSON.stringify([1]), `second targets: ${targetSizes(secondGraph)}`)
+assert(byGraph('core.targets', 'twice').length === 0 && byGraph('core.targets', 'quad').length === 0,
+  'a function with no function-typed node has a targets fact')
+
+const firstValue = values(firstGraph)[0]
+const secondValue = values(secondGraph)[0]
+assert(firstValue !== secondValue, `first and second hold the same function: ${firstValue}`)
+const both = `{${[...setOf(firstValue), ...setOf(secondValue)].join(', ')}}`
+const count = (graph, v) => values(graph).filter(x => x === v).length
+assert(count('main', firstValue) === 4 && count('main', secondValue) === 3,
+  `main: ${firstValue} x${count('main', firstValue)}, ${secondValue} x${count('main', secondValue)}: ${values('main')}`)
+assert(values('main').filter(v => sizes(v) === 2).length === 4 &&
+  values('main').filter(v => sizes(v) === 2).every(v => v === both),
+  `main: a place both branches hold: ${values('main')}`)
+assert(count('once', firstValue) === 3 && count('once', secondValue) === 1,
+  `once: ${firstValue} x${count('once', firstValue)}, ${secondValue} x${count('once', secondValue)}: ${values('once')}`)
+assert(count('pair', firstValue) === 3 && count('pair', secondValue) === 3,
+  `pair: ${firstValue} x${count('pair', firstValue)}, ${secondValue} x${count('pair', secondValue)}: ${values('pair')}`)
+}
+"""
+timeout_ms = 20000

@@ -6037,6 +6037,7 @@ b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 0c6ac8f57a2a34de ok test/cases/tools/facts/conversions.cml
 9bda471694c34295 ok test/cases/tools/facts/escaping_function_value.cml
 530bb40d67c2a9e3 ok test/cases/tools/facts/functions_and_values.cml
+d9903ee95555c28a ok test/cases/tools/facts/member_functions.cml
 a1e82749954f7ee2 ok test/cases/tools/facts/range_elements.cml
 39bc3859c654d449 ok test/cases/tools/facts/range_integer_ops.cml
 2447f33524d27830 ok test/cases/tools/facts/range_narrowing.cml
