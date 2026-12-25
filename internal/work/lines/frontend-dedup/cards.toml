@@ -8,8 +8,3 @@ id = "C-1216-657"
 do = "C-554 过渡遗留（D-164 二）：建图器自求 key 的访问由检查器补记录——匿名函数体、带守卫的泛型体、static for 轮次（清单以 C-554 交回为准）；求键与检查器合为一个函数；挂在 C-624 后；过渡可留但不得长期两处求键。"
 done = "三种情形检查器记录齐（或逐项写明仍由 builder 的原因与卡）；求键一处；C-554 过渡关闭；-Changed new=0；guards/AST/traces。"
 after = ["C-1216-624"]
-
-[[card]]
-id = "C-1216-731"
-do = "C-704 的 runGraphs/forEachRunTarget 多了两个布尔开关，绕开写侧毛病（编译器把全程序 static refs 填进模块根那张表）。改在写侧：编译时根的 staticGraphRefs 只记根自己节点持有的；做完删 valueHeldRefs 开关。不急、不占车道。"
-done = "静态引用只记在真正持有它的根/图上；valueHeldRefs 开关删净；行为读数不回退。"
