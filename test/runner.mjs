@@ -293,6 +293,20 @@ export function asMergeBackends({ askedBackends = null, wantedBackends = null } 
 }
 
 /**
+ * What a `--changed` run adds to its arguments when the caller named no back end: every back end when
+ * the change touches a path that implements one, and nothing otherwise, since the case runner reads the
+ * default back end by itself. It is the answer `--list-backends` prints for the same change, so a
+ * branch's own reading and the merge's reading of it name the same copies. A list the caller gave stands.
+ *
+ * @returns {{ args: string[], why: string } | null}  null when the arguments stay as they are
+ */
+export function changedRunBackends(runnerArgs, files) {
+    if (backendsAskedIn(runnerArgs) !== null) return null
+    const answer = backendsForChanges(files)
+    return answer.backends === null ? { args: ['--backends', 'all'], why: answer.why } : null
+}
+
+/**
  * Why the last `changedFiles()` answered null, as the sentence the caller must print. The fast
  * selection used to answer this question with one word -- "cannot read" -- and then widen to the
  * whole fast layer, so the three different ways to fail (a base that does not resolve, a base with
@@ -1272,6 +1286,15 @@ export function main(argv = process.argv.slice(2)) {
             }
         } else {
             caseArgs = ['--selection-cases', caseFile]
+        }
+    }
+    if (options.changed && !runEmpty) {
+        const files = changedFiles(options.changedFilesList)
+        if (files === null) refuseChanged(changeReadFailure || `cannot read ${changedBase()}`)
+        const widened = changedRunBackends(options.runnerArgs, files)
+        if (widened !== null) {
+            options.runnerArgs.push(...widened.args)
+            process.env.CAMEL_TEST_BACKENDS_WHY = widened.why
         }
     }
     const proc = spawnSync(

@@ -1218,7 +1218,7 @@ copy per back end, and the copies are meant to agree. Reading all of them every 
 fast layer's cases, so a reading names a set of back ends and says why:
 
 - The **default** is the default back end: `default_backend` in `test/vars.toml`, the back end
-  `std::run` takes when no pass is written. A run with no `--backends` reads that one. Nothing here
+  `std::run` takes when no pass is written. A run with no `--backends` and no `--changed` reads that one. Nothing here
   remembers a name: the runner, the merge tool and the promotion tool all read the same line of the same
   file, so a tree that changes its default changes what every one of them reads.
 - `--backends <list>` (comma-separated) names the back ends of every entry that expands instead:
@@ -1234,6 +1234,10 @@ fast layer's cases, so a reading names a set of back ends and says why:
   number is `skip` (the case ran) and neither is `back end not selected` (that counts copies the list
   chose away from); without them a green narrow reading would read as "the back end that was asked for
   carried this case".
+- A **`--changed` run** with no `--backends` reads what its change touches, by the same answer a merge
+  asks for: every back end when a changed path is one a back end is implemented in, the default one
+  otherwise. A reading taken on the way, where one back end is enough, says so with `--backends fvm`, and
+  its header line then says `asked on the command line`.
 - A **merge** reads what its batch touches: the plans `node scripts/test.js --changed --list` names for
   the batch (whether or not the batch changes the build's inputs), and the back ends
   `node scripts/test.js --changed --list-backends` names -- the default back end alone when the batch
@@ -2849,7 +2853,7 @@ whole normalized standard output. New tests use `expect_stdout_exact`.
 ## 层、后端与自带列表
 
 一个文件的层不高于命令行的层才跑（`fast ⊂ slow ⊂ all`），点名的计划文件也按层读。
-实际跑的后端是条目声明的后端与命令行所选后端的交集；条目没写就取命令行，命令行没写就是 `test/vars.toml` 的 `default_backend`（`std::run` 在没有写 pass 时取的那个后端）。
+实际跑的后端是条目声明的后端与命令行所选后端的交集；条目没写就取命令行，命令行没写时，`--changed` 碰到后端实现就是全部后端，其余是 `test/vars.toml` 的 `default_backend`（`std::run` 在没有写 pass 时取的那个后端）。
 被排除的每一条按原因计入 `skip`（`后端未选`、`层未选`），绝不并进 `pass`。
 A reading of this page reads no case: prose is not a back end, and a change to it is read on
 the default back end alone.
