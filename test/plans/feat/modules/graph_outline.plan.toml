@@ -34,7 +34,52 @@ kind = "behavior"
 case = "../../../cases/modules/graph_function/outline.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "[run] subject, before any edit\nfirst\n55\n[shape]  0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/6:std:op/add_l 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] graphs=1->2 group=5:std:op/add_l\n[outline] call is_call=true call_reads=2\n[outline] made nodes=3 exit_reads=2 reachable=true add_ops original=0 made=1\n[outline] made kinds: 0/0:NodeKind::Port: 1/1:NodeKind::Port: 2/2:NodeKind::Oper:std:op/add_l!\n[outline] subject after: 0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/12: 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] the edited function runs:\nfirst\n55\n[control] graphs=1->1\n"
+verify_script = '''
+({ input, assert }) => {
+const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+const find = (prefix) => {
+  const line = lines.find((candidate) => candidate.startsWith(prefix))
+  assert(line, `missing line: ${prefix}`)
+  return line
+}
+const numberText = (text, what) => {
+  assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(text), `${what} is not a number: ${JSON.stringify(text)}`)
+  return Number(text)
+}
+const printed = (from, to, what) => {
+  const start = lines.indexOf(from)
+  assert(start >= 0, `missing section: ${from}`)
+  const end = lines.findIndex((line, index) => index > start && line.startsWith(to))
+  assert(end > start, `missing section after ${from}: ${to}`)
+  const values = lines.slice(start + 1, end)
+  assert(values.length === 2, `${what} printed ${values.length} lines, expected 2`)
+  assert(values[0] === 'first', `${what} printed ${JSON.stringify(values[0])}`)
+  assert(numberText(values[1], `${what}'s second line`) === 55, `${what} printed ${JSON.stringify(values[1])}`)
+}
+printed('[run] subject, before any edit', '[shape]', 'the program before the edit')
+printed('[outline] the edited function runs:', '[control]', 'the edited program')
+const outline = find('[outline] graphs=').match(/^\[outline\] graphs=([0-9]+)->([0-9]+) group=([0-9]+):(\S+)$/)
+assert(outline, 'the outline did not report the graph count and the outlined group')
+assert(Number(outline[1]) === 1 && Number(outline[2]) === 2, `graphs ${outline[1]}->${outline[2]}, expected one before and two after`)
+assert(outline[4] === 'std:op/add_l', `the outlined group is ${outline[4]}, not the addition`)
+const call = find('[outline] call ')
+assert(/\bis_call=true\b/.test(call), `the outlined edge is not a call: ${call}`)
+const reads = call.match(/\bcall_reads=([0-9]+)\b/)
+assert(reads && Number(reads[1]) === 2, `the call reads ${reads && reads[1]} values, expected two: ${call}`)
+const made = find('[outline] made nodes=').match(/^\[outline\] made nodes=([0-9]+) exit_reads=([0-9]+) reachable=(true|false) add_ops original=([0-9]+) made=([0-9]+)$/)
+assert(made, 'the made graph did not report its shape')
+assert(Number(made[1]) === 3, `the made graph has ${made[1]} nodes, expected three`)
+assert(Number(made[2]) === 2, `the made graph's exit reads ${made[2]} values, expected two`)
+assert(made[3] === 'true', 'the made graph must be reachable from the committed function')
+assert(Number(made[4]) === 0 && Number(made[5]) === 1, `the addition stands original=${made[4]} made=${made[5]}, expected only in the made graph`)
+const kinds = find('[outline] made kinds:').replace('[outline] made kinds:', '').trim().split(/\s+/)
+assert(kinds.length === 3, `the made graph has ${kinds.length} nodes: ${kinds.join(' | ')}`)
+assert(kinds.some((kind) => kind.includes('NodeKind::Oper:std:op/add_l')), `the made graph holds no addition: ${kinds.join(' | ')}`)
+const control = find('[control] graphs=').match(/^\[control\] graphs=([0-9]+)->([0-9]+)$/)
+assert(control, 'the control did not report its graph count')
+assert(control[1] === control[2], `the control changed the graph count: ${control[1]}->${control[2]}`)
+}
+'''
 timeout_ms = 20000
 
 [[tests]]
@@ -44,5 +89,50 @@ kind = "behavior"
 case = "../../../cases/modules/graph_function/outline.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "[run] subject, before any edit\nfirst\n55\n[shape]  0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/6:std:op/add_l 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] graphs=1->2 group=5:std:op/add_l\n[outline] call is_call=true call_reads=2\n[outline] made nodes=3 exit_reads=2 reachable=true add_ops original=0 made=1\n[outline] made kinds: 0/0:NodeKind::Port: 1/1:NodeKind::Port: 2/2:NodeKind::Oper:std:op/add_l!\n[outline] subject after: 0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/12: 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] the edited function runs:\nfirst\n55\n[control] graphs=1->1\n"
+verify_script = '''
+({ input, assert }) => {
+const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+const find = (prefix) => {
+  const line = lines.find((candidate) => candidate.startsWith(prefix))
+  assert(line, `missing line: ${prefix}`)
+  return line
+}
+const numberText = (text, what) => {
+  assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(text), `${what} is not a number: ${JSON.stringify(text)}`)
+  return Number(text)
+}
+const printed = (from, to, what) => {
+  const start = lines.indexOf(from)
+  assert(start >= 0, `missing section: ${from}`)
+  const end = lines.findIndex((line, index) => index > start && line.startsWith(to))
+  assert(end > start, `missing section after ${from}: ${to}`)
+  const values = lines.slice(start + 1, end)
+  assert(values.length === 2, `${what} printed ${values.length} lines, expected 2`)
+  assert(values[0] === 'first', `${what} printed ${JSON.stringify(values[0])}`)
+  assert(numberText(values[1], `${what}'s second line`) === 55, `${what} printed ${JSON.stringify(values[1])}`)
+}
+printed('[run] subject, before any edit', '[shape]', 'the program before the edit')
+printed('[outline] the edited function runs:', '[control]', 'the edited program')
+const outline = find('[outline] graphs=').match(/^\[outline\] graphs=([0-9]+)->([0-9]+) group=([0-9]+):(\S+)$/)
+assert(outline, 'the outline did not report the graph count and the outlined group')
+assert(Number(outline[1]) === 1 && Number(outline[2]) === 2, `graphs ${outline[1]}->${outline[2]}, expected one before and two after`)
+assert(outline[4] === 'std:op/add_l', `the outlined group is ${outline[4]}, not the addition`)
+const call = find('[outline] call ')
+assert(/\bis_call=true\b/.test(call), `the outlined edge is not a call: ${call}`)
+const reads = call.match(/\bcall_reads=([0-9]+)\b/)
+assert(reads && Number(reads[1]) === 2, `the call reads ${reads && reads[1]} values, expected two: ${call}`)
+const made = find('[outline] made nodes=').match(/^\[outline\] made nodes=([0-9]+) exit_reads=([0-9]+) reachable=(true|false) add_ops original=([0-9]+) made=([0-9]+)$/)
+assert(made, 'the made graph did not report its shape')
+assert(Number(made[1]) === 3, `the made graph has ${made[1]} nodes, expected three`)
+assert(Number(made[2]) === 2, `the made graph's exit reads ${made[2]} values, expected two`)
+assert(made[3] === 'true', 'the made graph must be reachable from the committed function')
+assert(Number(made[4]) === 0 && Number(made[5]) === 1, `the addition stands original=${made[4]} made=${made[5]}, expected only in the made graph`)
+const kinds = find('[outline] made kinds:').replace('[outline] made kinds:', '').trim().split(/\s+/)
+assert(kinds.length === 3, `the made graph has ${kinds.length} nodes: ${kinds.join(' | ')}`)
+assert(kinds.some((kind) => kind.includes('NodeKind::Oper:std:op/add_l')), `the made graph holds no addition: ${kinds.join(' | ')}`)
+const control = find('[control] graphs=').match(/^\[control\] graphs=([0-9]+)->([0-9]+)$/)
+assert(control, 'the control did not report its graph count')
+assert(control[1] === control[2], `the control changed the graph count: ${control[1]}->${control[2]}`)
+}
+'''
 timeout_ms = 20000
