@@ -64,3 +64,5 @@
 - **C-574 派工**：lane-rule-engine-b 在 C-699 换底读数交回后接 C-574（language：开放资源判定沿类型成员统一递归；枝 `lane/C-1216-574-open-resource-types`，从现尖起）；C-625 已归 lane-p6-audit（D-1225-76 三）。
 - **C-701 裁（D-1225-57）**：③ 检查点每叶两次（漂移闭包逐叶下载 + N031C 整 Mlp 下载）算“任一叶搬两次”→ 代码错，先修 `resident_flow.cpp`（一份主机拷贝），不放宽断言；(a) 授权建 348 release+profile（只挑可证明死的过期槽，-Detach 后以 `7c0e3069` 建，不碰活 run/车道）；(b) 断言按实际搬运（profile 传输计数/实际驻留-传输报告），不按 GIR 下载节点/类型名，依据 `values.cn.md` §4。
 - **C-673/C-692 已关**；**C-700 换底** `e2d9cf28bc`（父 `528f474c50`，两笔 range-diff `=`）；C-633 借 C-693 两笔后 Release 600/600（14→0）。
+## 2026-12-25T13:20+08:00 C-737 转 lane-prl-each（空槽按线序接）；lane-fmt 专注 C-572-2
+- **C-737**（architecture，只读）：task-22 改派 lane-prl-each（13:1x），绑 dev/`lane/C-1216-737-duplicate-concepts`、工作树 `prl-each`、自 `3b6d07ef1d`；lane-fmt 仍忙 C-572-2，交回后若 C-624 已落接 C-657。清单内容照 D-1225-135 ②（前十：概念/两份各在哪个文件/哪份留/谁依赖要删的那份；typecheck +4.2k、gir +3.1k、kernel/runtime +3.4k 三处增行归因：卡号、旧路是否删）；证据文件:行；不动代码。

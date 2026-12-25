@@ -19,11 +19,6 @@ do = "nested/transforms：补 jvp 对 split 交出函数的前向规则（jvp �
 done = "上述 4 条按原数值/矩阵（hessian g=[21,12]、H=[[12,6],[6,4]]）转绿、known_fail 摘除即关卡。"
 
 [[card]]
-id = "C-1216-669"
-do = "循环值取末值求导：状态是结构体的循环（不只闭包）种子=状态位+序列位两处之和、没人读即零（去掉 else 默认给 0）；对不上（含按成员、离散成员按可求导成员位置）点名拒绝；读 states[1]/整列求和未拒者点名拒绝、按轮注入另开卡；function_value_recursion 按 fc231e1258 改期望。"
-done = "结构体状态 {a,b} 改 a、恒等体、带 int 成员、同读状态+末值（相加）、读 states[1] 五例四后端值手算绿；对不上点名拒绝；4 条 loop_grad_closure_in_body.* 转绿；规则 29；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-685"
 do = "被求导的流 loop 两段交（D-1225-47）：①rewriteCall/反向 visit 遇流参调用不得按常量跳过、够得到被求导值时点名；②T.. 切向=各位置切向数组，computeTangent/carriesGradient 加支，stream 原样；EACH 恒等体、fold 走 rewriteLoop 数组规则（不加规则/native/#vjp）；按轮收状态。不动 builder。"
 done = "①流参数调用不静默跳过、点名诊断；②loop_residual 三绿；三读法（->last/fold/ending）0/1/3 轮逐位同手算；零轮 ->last 空序列故障（last_or 给默认）；N/4N 分配成比例；-Changed 对 349 表 NEW=0；guards/AST/traces；规则 29/30。"
