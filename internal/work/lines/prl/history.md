@@ -234,3 +234,8 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - **C-1216-721 开**（prl 线）：TSan 在 `b89b00a65e` 抓到间歇 race——worker facts `.name` 回调 `Program::tableForGraph` 读 `graphTables_`（`programOf` 放锁后）vs 主线程 `RuntimeGraphDraftSession` ctor→`adoptEnvironmentTables` 无锁写 `graphTables_ = other.graphTables_`；写法 12-21 早于这两笔，`072209` PASS 是没命中；**裁 (b)**：不在本枝修、不加锁；C-693/705 带 TSan `072209` PASS + 51/51 交回。`-Changed` 首跑 `074845_42700_uqcx` 的 4 条 `impl_body_effect` NEW 是 TSan 构建污染 `build/test-modules/impl_body*.cmo`（release 载入 undefined `__tsan_unaligned_write16`），非代码红。
 - **C-675 键 D-1225-87 定**：（图版本，环境表），不加模块来源；表已决定按名调用落到哪里，来源是多余第二份事实；两表不同时最多各编一份、结果仍对。不再等 C-710 计数，按此收尾；C-675 与 C-710 都动 `kernel/runtime/program.cpp` → 先齐先走，另一枝换底后只补 `-Changed`（D-1225-84 一）。
 - **C-710 全量计数**（lane-moved-witness，count snapshot 在 291da，run `075930_14940_d90h`：10952/6407/82/4461，打点不改执行路径）：`/tmp/camel-two-table.log` **29 行，different-target=0、function-value 站点 0**；全 offer 站点、names=0、differ=0、same-target（27/29 表对不同模块）；按 D-1225-87 两支保留；**报错支不可达**（`1b.table_call_resolves` 不变式 + 两路径同一 `tableForGraph` → differ 不可能>0；合法 CML/计划构造不出，不加白盒夹具）。
+## 2026-12-25T08:42+08:00 关卡 C-1216-693（f374fa003e）：GraphDraft 析构/双线程草稿：新 slow 用例 8 轮绿；TSan 072209 PASS、30×4000+20×4000 51/51；-Changed 9967/5951/67/3949 NEW=0；guards/AST/traces。
+
+## 2026-12-25T08:42+08:00 关卡 C-1216-705（f374fa003e）：与 C-693 同枝：forgetGraph 草稿 store 改共享持有；两线程各建毁草稿 TSan 用例 each_graph_draft_store.prl_two_threads 8 轮绿；-Changed NEW=0；TSan 间歇 race 另归 C-721。
+
+## 2026-12-25T09:24+08:00 关卡 C-1216-697（cec0332cd0）：四处发布段收成 fastVmPublishBytecodeRange；追加安全以 GUARD 落地并写清；新用例 jit_append + runtime_graph_appended.jit；-Changed NEW=0；AST 6300/0；guards/traces 0。

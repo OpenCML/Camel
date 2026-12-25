@@ -20,8 +20,8 @@ done = "上述 4 条按原数值/矩阵（hessian g=[21,12]、H=[[12,6],[6,4]]�
 
 [[card]]
 id = "C-1216-669"
-do = "autodiff：函数值调用与宏展开的剩余 4 处，按各自 known_fail_ends_when 收口。条目：compositions.grad_vmap_f、compositions.vmap_grad_f、compositions.grad_vjp_g_zero、compositions.grad_of_grad_quartic。"
-done = "上述 4 条按各自 known_fail_ends_when 转绿、known_fail 摘除即关卡。"
+do = "循环值取末值求导：状态是结构体的循环（不只闭包）种子=状态位+序列位两处之和、没人读即零（去掉 else 默认给 0）；对不上（含按成员、离散成员按可求导成员位置）点名拒绝；读 states[1]/整列求和未拒者点名拒绝、按轮注入另开卡；function_value_recursion 按 fc231e1258 改期望。"
+done = "结构体状态 {a,b} 改 a、恒等体、带 int 成员、同读状态+末值（相加）、读 states[1] 五例四后端值手算绿；对不上点名拒绝；4 条 loop_grad_closure_in_body.* 转绿；规则 29；-Changed NEW=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-685"
@@ -50,5 +50,5 @@ done = "该探针绿或按原则归因；guards/AST/traces；规则 29/30。"
 
 [[card]]
 id = "C-1216-720"
-do = "C-1123-63：transpose loop escape / no-cotangent-space（350 表 5 条红），red-table.mjs DEBT 改指本卡；查因修。"
-done = "5 条绿；DEBT 债命中 5→0 或改指；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+do = "transpose last_arr 一行（实缺 last_arr 长度，不是 no-cotangent-space）：14 条 = last_arr 9（含旧 5）+ floatgate 1 + loop bool condition 4；prelude::last 归 C-685；DEBT 改指本卡；查因修。"
+done = "15 条绿；DEBT 债命中→0 或改指；-Changed NEW=0；guards/AST/traces；规则 29/30。"

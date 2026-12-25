@@ -44,21 +44,6 @@ do = "崩复现（C-631 4/300）：MALLOC_CHECK_=3 MALLOC_PERTURB_=165、prl -t 
 done = "300 次 0 崩；根因+修（写坏堆处）；changed 对当时表 new=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-693"
-do = "探针：`--gc graph_mb=1 -t 4` 4000 轮 each prl exit 134；栈 GraphDraft::~GraphDraft（system_error）← buildGradientGraph ← callBorrowedEachRange ← PrlSchedPass::apply；f7a28、bdc37 同栈，非 C-518 引入。"
-done = "有稳定 mini repro；崩因定位并修（或规则 29 归因）；prl each 1000–4000 轮探针不再崩；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
-id = "C-1216-697"
-do = "C-580 抽查两点：①hosted.cpp build/appendGraph 写字节码范围进版本状态并清旧机器码，std::fvm apply 还有一份→收成一个函数；②appendGraph 别线程在跑时 codeLease.reset() 与 jitEntry 置零，同图版机器码正被另一解释器执行会被释放——说清谁保证没人跑，说不出就补保证，加 jit=true 运行中追加图用例。"
-done = "①同段收成一个函数；②保证写明并落地，新用例过；-Changed NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
-id = "C-1216-705"
-do = "并入 C-693（同枝）；forgetGraph 的 liveStoreList() 快照与 holds.stores 是裸指针，另一线程在 forgetGraph 末尾 delete 草稿 store → 锁住已析构 mutex。改 store 共享持有（shared_ptr+weak_ptr、锁内升级、出锁通知、升不上跳过）；~Store 的 erase_if 只去自己。"
-done = "4000 探针多轮不崩；30 stress 多轮 30/30；两线程各建毁草稿的 TSan 最小用例留进计划并跑；-Changed 对 349 表 NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-721"
-do = "TSan 抓于 b89b00a65e：worker facts `.name` 回调 tableForGraph 读 graphTables_（programOf 后无锁）vs 主线程 RuntimeGraphDraftSession ctor→adoptEnvironmentTables 无锁写 graphTables_；写法早于 C-693/705；修并发同步。"
+do = "graphTables_ 竞态（TSan b89b）：未提交 Program 不参加 programOf 查找（reserve 登记回收与可查分开），提交时表/图/根齐再一次放进可查名单后只读；草稿自查用自己那份，列 programOf 找草稿的调用逐处改（>5 先报）；C-693 的 operator=/绑图锁能证只草稿线程写就撤；验收加同图在已提交与草稿时他线程得已提交那份。"
 done = "race 消；TSan 30/30 与 30×4000 绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
