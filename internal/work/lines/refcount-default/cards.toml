@@ -87,11 +87,6 @@ do = "Count 下 `benchmarks.rq1.b2_nbody`（std::fvm, 1000 步）内存安全红
 done = "先列 c0 该值全部行（位置/种类/count/returnsBase/releasesSlot）与生成处；行生成处对账（底数归循环不算本帧 count，真底数标 returnsBase）；计数检查下自检不平点名值与行；b2_nbody 稳定过（同 MarkSweep 数值）；C-518 验收不挡；-Changed NEW=0；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-711"
-do = "Count 下 largeBytesSinceSweep_ 从不重置，oldBytesHeldUnlocked() 把它计入 held → --gc heap_limit_mb 下把已释放大对象累计字节算进 held、可能提前拒；先测一条读数再按 C-518/S1 口径定修法；C-695 的 B 不动它。"
-done = "读数+归因（held 实际含义）；按口径修或写明期望（规则 29）；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-726"
 do = "TSan 退出 UAF：finalizeValuesAtExit→Array::releaseExternal→Block::release，2 条。1224-54 前答清：读 f7654b1fb1 的 release/releaseExternal/blockForRead 改动，同复现基 55fe 跑 TSan；给两行（谁先还最后一份、谁后持裸指针）。基有→C-633 照进；枝带→撤出原枝修。"
 done = "并入 C-727（D-1225-112）：同修；TSan 60 跑退出类 0、与 C-727 同关；旧树 2 条/最终枝 0/基 0 已记。"
@@ -100,3 +95,8 @@ done = "并入 C-727（D-1225-112）：同修；TSan 60 跑退出类 0、与 C-7
 id = "C-1216-727"
 do = "TSan 计数竞态（最终枝 9 条：retain 8+giveBack 1）并 C-726 退出 UAF：交给别的线程前没标共享。诊断打印定哪个交出处漏标；修在该处（先标共享再交、标到内层数组），不在每个读写点补原子；修后 TSan 60 跑计数类与退出类皆 0，两卡同关。"
 done = "计数类与退出类 TSan 60 跑皆 0；交出点先标共享再交；guards/AST/traces；规则 29/30；与 C-726 同关。"
+
+[[card]]
+id = "C-1216-732"
+do = "early_stop_train（rq3）在 --gc kind=count 下 SIGSEGV（~Context→runDeferredReleases→release→insertAndCoalesce）；旧认领 C-1216-390 无人做；挡 C-518。58 落点重跑；加诊断开关检查（归还前核不在空闲链/长度/邻块头，首次不符停并打种类、分配点、上次归还调用点）；分三种归属报两调用点。"
+done = "归属与两调用点查清（同块还两次／长度不对／还后又被写）并修好；计数模式 early_stop_train 不崩；点名挡 C-518；读数齐、guards/AST/traces、规则 29/30。"

@@ -239,3 +239,5 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 2026-12-25T08:42+08:00 关卡 C-1216-705（f374fa003e）：与 C-693 同枝：forgetGraph 草稿 store 改共享持有；两线程各建毁草稿 TSan 用例 each_graph_draft_store.prl_two_threads 8 轮绿；-Changed NEW=0；TSan 间歇 race 另归 C-721。
 
 ## 2026-12-25T09:24+08:00 关卡 C-1216-697（cec0332cd0）：四处发布段收成 fastVmPublishBytecodeRange；追加安全以 GUARD 落地并写清；新用例 jit_append + runtime_graph_appended.jit；-Changed NEW=0；AST 6300/0；guards/traces 0。
+
+## 2026-12-25T11:16+08:00 关卡 C-1216-633（5c805c8ff3）：C-633 退出/堆破坏修（21 文件）；-Changed 3162/1392/11/1759 NEW=0；guards 0、AST 过、traces 1/0；落点 5c805c8f
