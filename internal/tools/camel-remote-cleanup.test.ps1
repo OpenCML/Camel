@@ -245,10 +245,16 @@ $patternRepo = Join-Path $scratch 'refs-pattern'
 New-Item -ItemType Directory -Path $patternRepo -Force | Out-Null
 git -C $patternRepo init -q
 if ($LASTEXITCODE -ne 0) { throw "git init failed in $patternRepo" }
+# This file stays ASCII so Windows PowerShell 5.1 can read it without a BOM; the names are built
+# from code points here, and the three lines keep the same text they had as literals.
+function ConvertFrom-CodePoint {
+    param([int[]]$CodePoint)
+    -join ($CodePoint | ForEach-Object { [char]$_ })
+}
 Set-Content -LiteralPath (Join-Path $patternRepo 'refs.md') -Encoding utf8 -Value @(
-    '读数已做完 20261225_045834_1286274）：后面',
-    '（20260101_000000_1_abcd）和（12-20261225045834）都是点名',
-    '另一行 20260102_010203_99_xy12，结束'
+    ((ConvertFrom-CodePoint @(0x8BFB, 0x6570, 0x5DF2, 0x505A, 0x5B8C)) + ' 20261225_045834_1286274' + (ConvertFrom-CodePoint @(0xFF09, 0xFF1A, 0x540E, 0x9762))),
+    ((ConvertFrom-CodePoint @(0xFF08)) + '20260101_000000_1_abcd' + (ConvertFrom-CodePoint @(0xFF09, 0x548C, 0xFF08)) + '12-20261225045834' + (ConvertFrom-CodePoint @(0xFF09, 0x90FD, 0x662F, 0x70B9, 0x540D))),
+    ((ConvertFrom-CodePoint @(0x53E6, 0x4E00, 0x884C)) + ' 20260102_010203_99_xy12' + (ConvertFrom-CodePoint @(0xFF0C, 0x7ED3, 0x675F)))
 )
 git -C $patternRepo add refs.md
 git -C $patternRepo -c user.name=test -c user.email=test@example.invalid commit -q -m refs
