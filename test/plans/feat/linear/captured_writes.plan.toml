@@ -11,12 +11,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -27,12 +22,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -44,12 +34,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -61,12 +46,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -78,12 +58,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -95,12 +70,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -112,12 +82,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -129,12 +94,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -146,12 +106,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -163,12 +118,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -180,12 +130,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -197,12 +142,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -214,12 +154,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -231,12 +166,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -248,12 +178,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2 | 2011', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n2011\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -346,12 +271,7 @@ case = "../../../cases/linear/byref/lambda_capture_write.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -362,12 +282,7 @@ case = "../../../cases/linear/byref/lambda_capture_write.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -379,12 +294,7 @@ case = "../../../cases/linear/byref/lambda_capture_write.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -396,12 +306,7 @@ case = "../../../cases/linear/byref/lambda_capture_write.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -412,12 +317,7 @@ case = "../../../cases/linear/byref/lambda_capture_ignored.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 0', `the lambda body did not write, or wrote the wrong value: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -428,12 +328,7 @@ case = "../../../cases/linear/byref/lambda_capture_ignored.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 0', `the lambda body did not write, or wrote the wrong value: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n0\n"
 timeout_ms = 20000
 
 [[tests]]

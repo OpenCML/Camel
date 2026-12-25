@@ -11,12 +11,7 @@ case = "../../../cases/linear/runtime/var_between_statements.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 2 | 1 | 2 | 1 | 1 | 2 | 6 | 1 | 2 | 3 | 1 | 2 | 3 | 2', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n1\n2\n1\n1\n2\n6\n1\n2\n3\n1\n2\n3\n2\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -27,12 +22,7 @@ case = "../../../cases/linear/runtime/var_between_statements.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 2 | 1 | 2 | 1 | 1 | 2 | 6 | 1 | 2 | 3 | 1 | 2 | 3 | 2', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n1\n2\n1\n1\n2\n6\n1\n2\n3\n1\n2\n3\n2\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -45,12 +35,7 @@ args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 2 | 1 | 2 | 1 | 1 | 2 | 6 | 1 | 2 | 3 | 1 | 2 | 3 | 2', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n1\n2\n1\n1\n2\n6\n1\n2\n3\n1\n2\n3\n2\n"
 timeout_ms = 20000
 
 
@@ -63,12 +48,7 @@ case = "../../../cases/linear/runtime/var_between_statements.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 2 | 1 | 2 | 1 | 1 | 2 | 6 | 1 | 2 | 3 | 1 | 2 | 3 | 2', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n1\n2\n1\n1\n2\n6\n1\n2\n3\n1\n2\n3\n2\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -80,12 +60,7 @@ case = "../../../cases/linear/runtime/var_between_statements.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 2 | 1 | 2 | 1 | 1 | 2 | 6 | 1 | 2 | 3 | 1 | 2 | 3 | 2', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n1\n2\n1\n1\n2\n6\n1\n2\n3\n1\n2\n3\n2\n"
 timeout_ms = 20000
 [[tests]]
 name = "partial_application_written_var.default"

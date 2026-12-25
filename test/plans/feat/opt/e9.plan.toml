@@ -197,12 +197,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]
@@ -227,12 +222,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]
@@ -257,12 +247,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]
@@ -275,12 +260,7 @@ backends = ["nvm"]
 expect_exit = 0
 expect_output_not_contains = ["has region 1 with a port the graph does not have", "PassInternalError", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]
@@ -294,12 +274,7 @@ backends = ["nvm"]
 expect_exit = 0
 expect_output_not_contains = ["has region 1 with a port the graph does not have", "PassInternalError", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 # `rc03_seed56` is the program of this group that no single pass of `std::opt` reaches: every one of
@@ -1331,12 +1306,7 @@ args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]
@@ -1349,12 +1319,7 @@ args = ["${case}", "std::opt", "${run_nvm}"]
 expect_exit = 0
 expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]

@@ -526,12 +526,7 @@ args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '1 5', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1 5\n"
 timeout_ms = 30000
 
 # ---- Two references write one mutable object ----
@@ -549,12 +544,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "3\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -566,12 +556,7 @@ args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "3\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -583,12 +568,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "3\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -616,12 +596,7 @@ kind = "behavior"
 case = "../../../cases/effects/two_calls_through_values_keep_both_writes.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '12', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "12\n"
 timeout_ms = 30000
 
 [[tests]]

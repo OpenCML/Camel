@@ -1458,12 +1458,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "the callee ran\nvalue 42", `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "the callee ran\nvalue 42\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1476,12 +1471,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "the callee ran\nvalue 42", `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "the callee ran\nvalue 42\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1494,12 +1484,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "the callee ran\nvalue 43", `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "the callee ran\nvalue 43\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1512,10 +1497,5 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "the callee ran\nvalue 42", `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "the callee ran\nvalue 42\n"
 timeout_ms = 20000
