@@ -2751,7 +2751,8 @@ std::optional<bool> JvpLift::liftData(
         // `split.cpp#exitHalvesOf` makes of `typeOf`, and `dataType()` answered a
         // non-const pointer for the same object.
         Type *const constantType = const_cast<Type *>(function.view().typeOf(ref));
-        copyOf[ref] = transaction.edit().materializeStaticValue(*constant, constantType, 0);
+        // The constant is the source graph's: this lift's copy takes a count of its own.
+        copyOf[ref] = transaction.edit().materializeBorrowedStaticValue(*constant, constantType, 0);
         // A constant does not move: its tangent is the one zero every rule shares --
         // the zero of the constant's own type, since a tangent is a value of the
         // value's space. A constant of a discrete type (a `bool` condition) has no
@@ -2943,11 +2944,12 @@ std::optional<bool> JvpLift::liftFill(
                 // no tangent of its own. A template that is not a constant has no value to record.
                 if (templateSlot.has_value()) {
                     Type *fieldType = camel::core::aggregateElement(node->dataType(), field);
-                    const gc_node_ref_t constant = transaction.edit().materializeStaticValue(
-                        camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)
-                            ->slotAt(field),
-                        fieldType,
-                        0);
+                    const gc_node_ref_t constant =
+                        transaction.edit().materializeBorrowedStaticValue(
+                            camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)
+                                ->slotAt(field),
+                            fieldType,
+                            0);
                     templateOnlyFields.emplace_back(field, constant);
                 }
                 continue;
@@ -2957,7 +2959,7 @@ std::optional<bool> JvpLift::liftFill(
                 break;
             }
             Type *fieldType              = camel::core::aggregateElement(node->dataType(), field);
-            const gc_node_ref_t constant = transaction.edit().materializeStaticValue(
+            const gc_node_ref_t constant = transaction.edit().materializeBorrowedStaticValue(
                 structToTuple
                     ? camel::core::rtdata::fromSlot<const ::Struct *>(*templateSlot)->slotAt(field)
                     : camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)->slotAt(field),

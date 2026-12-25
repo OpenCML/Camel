@@ -1786,8 +1786,9 @@ const runtime::Program *settleDeclarations(
                 // union of the regions it touched and one notification, rather than once per
                 // primitive it calls.
                 runtime::GraphDraft::NamedEdit edit(draft, runtime::EditKind::Outline);
+                // The graph keeps its static value; the replacement slot takes a count of its own.
                 const auto replacement =
-                    draft.materializeStaticValue(graph->staticSlots()[slot], found->second);
+                    draft.materializeBorrowedStaticValue(graph->staticSlots()[slot], found->second);
                 draft.setNodeOrigin(replacement, graph->nodeOrigin(id));
                 draft.replaceAllValueUses(id, replacement);
                 draft.eraseNode(id); // its type is the one that no longer says what the body does

@@ -511,7 +511,8 @@ gc_node_ref_t constantValueOf(WalkContext &ctx, gc_node_ref_t ref) {
     }
     const std::optional<slot_t> value = ctx.function->view().constantOf(ref);
     if (value.has_value()) {
-        constantOf[ref] = ctx.draft->materializeStaticValue(
+        // The value is the source graph's: the copy takes a count of its own.
+        constantOf[ref] = ctx.draft->materializeBorrowedStaticValue(
             *value,
             const_cast<Type *>(ctx.function->view().typeOf(ref)),
             0);

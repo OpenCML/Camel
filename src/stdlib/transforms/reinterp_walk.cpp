@@ -38,7 +38,11 @@ namespace {
 template <typename Draft> class DraftAdapter final : public WalkDraft {
   public:
     explicit DraftAdapter(Draft &draft) : draft_(draft), branches_(draft) {}
-    gc_node_ref_t staticValue(slot_t value, Type *type, bool constant) override {
+    gc_node_ref_t staticValue(slot_t value, Type *type, bool constant, bool borrowed) override {
+        if (borrowed) {
+            return constant ? draft_.materializeBorrowedStaticValue(value, type, 0)
+                            : draft_.materializeBorrowedStaticValue(value, type);
+        }
         return constant ? draft_.materializeStaticValue(value, type, 0)
                         : draft_.materializeStaticValue(value, type);
     }

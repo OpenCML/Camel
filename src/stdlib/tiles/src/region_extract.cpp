@@ -218,7 +218,10 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
         if (node->kind == rt::GCNodeKind::Data && node->dataIndex < 0) {
             const auto slot = static_cast<size_t>(-node->dataIndex);
             require(slot < source.staticSlots().size(), "invalid constant slot");
-            target = draft.materializeStaticValue(source.staticSlots()[slot], type, node->flags);
+            // The source graph keeps its static value; the extracted graph's slot takes a count
+            // of its own.
+            target =
+                draft.materializeBorrowedStaticValue(source.staticSlots()[slot], type, node->flags);
         } else {
             target = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
             draft.appendNormPort(target);

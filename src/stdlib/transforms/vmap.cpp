@@ -417,10 +417,10 @@ class VmapHost final : public WalkHost {
         (void)node;
         // A value that holds no data -- the rules value of a rule set is the empty value of a
         // nominal type -- has no rows to batch: it lifts as itself, and reads the same at every
-        // row.
+        // row. It is the source graph's value, so the lift's slot takes a count of its own.
         if (type != nullptr && type->code() == TypeCode::Struct &&
             camel::core::aggregateSize(type) == 0) {
-            out = Lift{walk.draft().staticValue(value, type, true)};
+            out = Lift{walk.draft().staticValue(value, type, true, true)};
             return out.valid();
         }
         const gc_node_ref_t made =

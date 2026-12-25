@@ -2982,7 +2982,7 @@ gc_slot_idx_t GraphDraft::allocateRuntimeSlot(camel::core::type::Type *type) {
     return static_cast<gc_slot_idx_t>(slotIndex);
 }
 
-size_t GraphDraft::appendStaticSlot(slot_t value, camel::core::type::Type *type) {
+size_t GraphDraft::appendStaticSlot(slot_t value, camel::core::type::Type *type, bool borrowed) {
     ++mutations_;
     if (staticSlots_.empty()) {
         staticSlots_.push_back(NullSlot);
@@ -2992,15 +2992,15 @@ size_t GraphDraft::appendStaticSlot(slot_t value, camel::core::type::Type *type)
     touchRefs();
     // The slot holds one count of the value it takes (values-memory, "a holder holds one count of
     // what it holds now"): the count the maker had, or, when the value is already one of the
-    // draft's, one more, because the draft keeps the count of the slot it was in. The compiler's
-    // draft holds no counts (`holdStaticSlotCounts`).
+    // draft's or another holder keeps it (`borrowed`), one more, because the draft keeps the
+    // count of the slot it was in. The compiler's draft holds no counts (`holdStaticSlotCounts`).
     bool held = false;
     if (holdStaticSlotCounts_ && value != NullSlot && staticSlotValueIsCounted(type)) {
         const bool alreadyInDraft =
             std::any_of(staticSlots_.begin(), staticSlots_.end(), [value](slot_t slot) {
                 return slot == value;
             });
-        if (alreadyInDraft) {
+        if (borrowed || alreadyInDraft) {
             retainStaticSlotValue(value, type);
         }
         held = true;
@@ -3021,6 +3021,28 @@ gc_node_ref_t GraphDraft::materializeStaticValue(
         site);
     ++mutations_;
     const size_t slotIndex = appendStaticSlot(value, type);
+    ASSERT(
+        slotIndex <= static_cast<size_t>(std::numeric_limits<gc_slot_idx_t>::max()),
+        "Draft static slot index exceeds the data-index range.");
+    DraftNodeInit init{
+        .dataIndex    = static_cast<gc_slot_idx_t>(-static_cast<int32_t>(slotIndex)),
+        .dataType     = type,
+        .kind         = GCNodeKind::Data,
+        .runtimeFlags = runtimeFlags,
+    };
+    return addNode(init);
+}
+
+gc_node_ref_t GraphDraft::materializeBorrowedStaticValue(
+    slot_t value, camel::core::type::Type *type, uint8_t runtimeFlags,
+    const std::source_location &site) {
+    camel::core::rtdata::requireSlotFitsType(
+        value,
+        type,
+        "GraphDraft::materializeBorrowedStaticValue",
+        site);
+    ++mutations_;
+    const size_t slotIndex = appendStaticSlot(value, type, true);
     ASSERT(
         slotIndex <= static_cast<size_t>(std::numeric_limits<gc_slot_idx_t>::max()),
         "Draft static slot index exceeds the data-index range.");

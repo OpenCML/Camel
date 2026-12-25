@@ -184,8 +184,11 @@ camel::runtime::gc_node_ref_t copiedGate(
 class WalkDraft {
   public:
     virtual ~WalkDraft() = default;
-    virtual camel::runtime::gc_node_ref_t
-    staticValue(slot_t value, camel::core::type::Type *type, bool constant) = 0;
+    /// Writes a constant into the graph being made. `constant` selects the node's runtime flags;
+    /// `borrowed` says the value is another holder's (a constant read from the source graph), so a
+    /// draft that holds slot counts takes one count of its own for the new slot.
+    virtual camel::runtime::gc_node_ref_t staticValue(
+        slot_t value, camel::core::type::Type *type, bool constant, bool borrowed = false) = 0;
     virtual camel::runtime::gc_node_ref_t call(
         camel::core::type::Type *result, std::span<const camel::runtime::gc_node_ref_t> arguments,
         std::span<const camel::runtime::gc_node_ref_t> with) = 0;
@@ -372,7 +375,7 @@ inline bool WalkHost::closeBranch(
                 "the value that chooses an arm is not readable as one value");
             return false;
         }
-        selector = walk.draft().staticValue(*value, conditionType, true);
+        selector = walk.draft().staticValue(*value, conditionType, true, true);
         if (selector == camel::runtime::kInvalidNodeRef) {
             walk.stopAt(
                 node, "a branch", "",
