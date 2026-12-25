@@ -261,15 +261,28 @@ FunctionGraphWalk walkFunctionGraphs(
                 add(next);
             }
         }
-        if (home != nullptr && graph->hasNodePayload()) {
+        if (graph->hasNodePayload()) {
+            const Program *owner = program;
             for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
                 const camel::core::SymId name = graph->calleeNameOf(it.ref());
                 if (name == camel::core::kEmptySym) {
                     continue;
                 }
-                if (const EnvEntry *entry = home->lookup(camel::core::symbolText(name))) {
-                    add(entry->graph);
+                const std::string_view text = camel::core::symbolText(name);
+                GCGraph *callee             = nullptr;
+                // A direct call names its target through the table the calling graph reads its
+                // names in. When the program holds the graph, the program's own resolution knows
+                // the table a generated graph's call was built against; the table the value
+                // reached the graph with is the backstop for a graph outside that program.
+                if (owner != nullptr && owner->holds(*graph)) {
+                    callee = owner->calleeOf(home, *graph, it.ref());
                 }
+                if (callee == nullptr && home != nullptr) {
+                    if (const EnvEntry *entry = home->lookup(text)) {
+                        callee = entry->graph;
+                    }
+                }
+                add(callee);
             }
         }
     }

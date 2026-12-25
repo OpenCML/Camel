@@ -350,13 +350,9 @@ void rebindFunctionValuesInSlot(
                     program.envTables() != nullptr) {
                     table = program.envTables()->table(function->envTable()->moduleKey());
                 }
-                // The graph the value names may reach a module table through the graph that
-                // holds it; when that graph was reached before its holder the chain still says
-                // which table its names resolve in. A graph no chain and no holder reaches takes
-                // the holder's table, and a value no table reaches is refused below.
-                if (table == nullptr) {
-                    table = tableReachedByGraph(program, version);
-                }
+                // The graph the value names takes the table the graph holding it resolves its
+                // names in: this is the holder's table, carried down with the value. A value no
+                // table reaches is refused below rather than given a default.
                 if (table == nullptr) {
                     table = enclosingTable;
                 }
@@ -527,9 +523,6 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
                 return;
             }
             const EnvTable *table = program.tableForGraph(next);
-            if (table == nullptr && next == program.root()) {
-                table = program.rootTable();
-            }
             if (table == nullptr) {
                 table = home;
             }
@@ -548,9 +541,6 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
     const auto processGraph = [&](GCGraph *graph) {
         const auto tableIt   = graphTables.find(graph);
         const EnvTable *home = tableIt != graphTables.end() ? tableIt->second : nullptr;
-        if (home == nullptr) {
-            home = tableReachedByGraph(program, graph);
-        }
         const camel::core::type::TupleType *staticType = graph->staticDataType();
         const auto slots                               = graph->staticSlots();
         if (staticType != nullptr) {
@@ -581,24 +571,13 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
             processGraph(graph);
         }
     };
-    // A graph that owns a module table starts the walk; the root starts from its table.
+    // A graph that owns a module table starts the walk; a graph the program names no table for
+    // has none until a holder reaches it, and none is assumed in its place.
     for (GCGraph *graph : graphs) {
         if (graph == nullptr) {
             continue;
         }
-        const EnvTable *table = program.tableForGraph(graph);
-        if (table == nullptr && graph == program.root()) {
-            table = program.rootTable();
-        }
-        offer(graph, table);
-    }
-    drain();
-    // A graph no table entry names still takes its holder graph's table.
-    for (GCGraph *graph : graphs) {
-        if (graph == nullptr || processed.contains(graph)) {
-            continue;
-        }
-        offer(graph, tableReachedByGraph(program, graph));
+        offer(graph, program.tableForGraph(graph));
     }
     drain();
     // What no holder reaches is walked as it is: values that carry their own module table still
