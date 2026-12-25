@@ -1294,3 +1294,16 @@ expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'main' as framed code", "87"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "each_graph_draft_store.prl_two_threads"
+tier = "slow"
+desc = "Two workers run rounds that each build a gradient draft in their own session and drop it, with the graph space's collector forced to a small limit so drafts end while the other worker is still ending one; the count printed is the rounds that ran. This is the two-thread draft build-and-drop case the thread sanitizer reads."
+kind = "behavior"
+case = "../../../cases/para/core/each_graph_draft_store.cml"
+args = ["--gc", "graph_mb=1", "-t", "2", "${case}", "${run_prl}"]
+cores = 2
+expect_exit = 0
+expect_stdout_exact = "8\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000

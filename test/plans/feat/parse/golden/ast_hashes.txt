@@ -5857,6 +5857,7 @@ d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 3a8bd99e0c6fbdde ok test/cases/para/core/each_block_frame_carries_reads.cml
 d1e6a714dc80ce9a ok test/cases/para/core/each_body_one_chain.cml
 3758ef1c329d2413 ok test/cases/para/core/each_body_two_chains.cml
+2dc57e7e24080aa7 ok test/cases/para/core/each_graph_draft_store.cml
 a5bbe683e314bd6d ok test/cases/para/core/each_shared_array.cml
 ee055a4a5962d39a ok test/cases/para/core/each_smoke.cml
 2c62473471e7b8f9 ok test/cases/para/core/each_spread_stream_delivers.cml
