@@ -141,9 +141,13 @@ void SsaEnv::rebind(const node_scope_ptr_t &from, const std::string &name, node_
     // A write inside an arm to a declaration made outside it is the arm's own: the arm keeps the
     // value the declaration had where it began, taken at its first write, so the binding can be
     // given back when the arm ends (`endArm`) and the branch's join can hand that value to an arm
-    // that wrote nothing.
+    // that wrote nothing. The declaration must be one the arm's scope lies in, not merely one the
+    // arm's scope is not inside: a top-level function built at a call while this arm is open
+    // (`ensureFunctionBuilt`) declares its `var`s in a region of its own that this arm is nowhere
+    // inside, and its writes are that body's, not this arm's.
     ArmWrites *arm = nullptr;
-    if (!arms_.empty() && !within(entry->region, arms_.back().scope)) {
+    if (!arms_.empty() && !within(entry->region, arms_.back().scope) &&
+        within(arms_.back().scope, entry->region)) {
         arm = arms_.back().writes;
         arm->before_.emplace(entry->key, valueOf(entry));
     }

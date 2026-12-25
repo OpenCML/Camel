@@ -1232,3 +1232,27 @@ expect_exit = 0
 expect_stdout_exact = "8\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
+
+[[tests]]
+name = "loop_state_call_handoff_count"
+desc = "A call in a loop body passes the loop's state port (`p = f(p)`, `p = f(p, p)`, and a call whose result is dropped while the state is returned unchanged), at 0, 1 and 3 rounds. Under count mode the caller retains a copy for the callee and keeps the loop's base; every counted callee formal has one Handoff row at the call. Output matches mark-sweep."
+kind = "behavior"
+case = "../../../cases/para/core/loop_state_call_handoff.cml"
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "0 0 0\n1 1 0\n3 3 0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "loop_state_call_handoff_mark_sweep"
+desc = "The same three loop-state call shapes at 0, 1 and 3 rounds with the default mark-sweep collector: the output the count-mode entry must match on all four back ends."
+kind = "behavior"
+case = "../../../cases/para/core/loop_state_call_handoff.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "0 0 0\n1 1 0\n3 3 0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000

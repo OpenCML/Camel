@@ -6,6 +6,7 @@
  */
 
 #include "camel/runtime/exec_plan.h"
+#include "camel/core/mm.h"
 #include "camel/runtime/call_handoff.h"
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/runtime/graph.h"
@@ -41,6 +42,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <format>
 #include <mutex>
 #include <numeric>
@@ -1512,7 +1514,7 @@ void planValueUses(
     const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf);
 void planRefRows(
     const GCGraph &graph, ExecPlan &plan, const ValueUses &uses,
-    const std::vector<uint32_t> &forkReturnAt);
+    const std::vector<uint32_t> &forkReturnAt, const runtime::CalleeGraphOf &calleeOf);
 bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept;
 
 /// Whether the value `value` is one this graph **made**, so that handing it to an update can be a
@@ -2203,7 +2205,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         plan.storageReuseCount(StorageReuse::Copy));
     // The other table of the same walk: the references that come back, and the holds that balance
     // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
-    planRefRows(graph, plan, valueUses, forkReturnAt);
+    planRefRows(graph, plan, valueUses, forkReturnAt, calleeOf);
     checkLoopBodyRanges(graph, plan);
 }
 
@@ -2639,6 +2641,60 @@ void planValueUses(
                 declared =
                     camel::runtime::indirectCallWithArguments(graph, at, calleeSignature).handedOff;
             }
+            // A call inside a repetition can pass the round's state port on to the callee. The
+            // port is not seeded as an incoming value (the loop owns the state's base), so it is
+            // external to this value walk; the call retains a copy and hands that copy off rather
+            // than moving the loop's base. State held as body components has its own rows at the
+            // replace settle, so those ports are not recorded a second time here.
+            std::vector<uint8_t> loopStatePort(nodeCount, 0);
+            std::vector<uint8_t> stateComponentPort(nodeCount, 0);
+            for (const camel::runtime::ExecLoop &loop : plan.loops) {
+                if (loop.stateCount == 0 || loop.bodyRegion == 0) {
+                    continue;
+                }
+                const std::span<const gc_node_ref_t> ports =
+                    graph.view().regionParameters(loop.bodyRegion);
+                if (ports.size() < loop.stateCount) {
+                    continue;
+                }
+                const bool components =
+                    loop.roundReturn == camel::runtime::ExecLoop::RoundReturn::StateComponents;
+                const size_t first = ports.size() - loop.stateCount;
+                for (size_t j = 0; j < loop.stateCount; ++j) {
+                    const gc_node_ref_t port = ports[first + j];
+                    if (port >= nodeCount) {
+                        continue;
+                    }
+                    if (components) {
+                        stateComponentPort[port] = 1;
+                    } else {
+                        loopStatePort[port] = 1;
+                    }
+                }
+            }
+            auto statePortBehind =
+                [&](auto &&self, gc_node_ref_t ref, bool &component) -> gc_node_ref_t {
+                if (ref >= nodeCount) {
+                    return kInvalidNodeRef;
+                }
+                if (loopStatePort[ref] != 0) {
+                    return ref;
+                }
+                if (stateComponentPort[ref] != 0) {
+                    component = true;
+                    return kInvalidNodeRef;
+                }
+                if (!forwardsItsValue(graph.view(), ref)) {
+                    return kInvalidNodeRef;
+                }
+                for (const gc_node_ref_t predecessor : dataPredecessorsReadAsValues(graph, ref)) {
+                    const gc_node_ref_t found = self(self, predecessor, component);
+                    if (found != kInvalidNodeRef || component) {
+                        return found;
+                    }
+                }
+                return kInvalidNodeRef;
+            };
             auto noteArgument     = [&](gc_node_ref_t pred) {
                 if (pred >= nodeCount) {
                     return;
@@ -2667,6 +2723,30 @@ void planValueUses(
                     values = &carried[pred];
                 }
                 if (values == nullptr) {
+                    bool component = false;
+                    const gc_node_ref_t statePort =
+                        statePortBehind(statePortBehind, pred, component);
+                    if (statePort != kInvalidNodeRef) {
+                        if (valueIsCounted(graph.view(), statePort)) {
+                            uses.externalUses.push_back(
+                                ValueUses::ExternalUse{
+                                    .value       = statePort,
+                                    .position    = static_cast<uint32_t>(idx),
+                                    .staticValue = false});
+                        }
+                        return;
+                    }
+                    if (component) {
+                        return; // the state components' replace settle owns their rows
+                    }
+                    ASSERT(
+                        !valueIsCounted(graph.view(), pred),
+                        std::format(
+                            "Counted call argument has no holder: graph '{}', node {}, argument "
+                            "{}.",
+                            graph.view().name(),
+                            at,
+                            pred));
                     return;
                 }
                 for (const gc_node_ref_t value : *values) {
@@ -2791,13 +2871,109 @@ bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept {
     return isCountedType(graph.typeOf(value));
 }
 
+/// `--gc-check counts`: the copy rows of every value balance on their own, and every counted
+/// formal of a direct callee has exactly one Handoff row at the call position. The first names a
+/// copy given back with none taken; the second names a call whose argument reference has no row,
+/// with the graph, call node, callee and the number of counted formals and handoff rows.
+void verifyRefCopyRows(
+    const ExecPlan &plan, const GCGraph &graph, const runtime::CalleeGraphOf &calleeOf) {
+    if (!camel::core::mm::allocatorChecks().checkCounts) {
+        return;
+    }
+    const size_t values = plan.topoIndexByRef.size();
+    std::vector<uint32_t> retained(values, 0);
+    std::vector<uint32_t> given(values, 0);
+    for (const ExecPlan::RefAction &action : plan.refActions) {
+        if (action.value >= values) {
+            continue;
+        }
+        if (action.kind == ExecPlan::RefEntryKind::Retain) {
+            retained[action.value] += action.count;
+        } else if (!action.returnsBase) {
+            given[action.value] += action.count;
+        }
+    }
+    for (size_t value = 0; value < values; ++value) {
+        if (retained[value] == given[value]) {
+            continue;
+        }
+        std::fprintf(
+            stderr,
+            "C694 plan copy balance: value=%zu topo=%zu retained=%u given=%u graph=%.*s\n",
+            value,
+            plan.topoIndexByRef[value],
+            retained[value],
+            given[value],
+            (int)graph.view().name().size(),
+            graph.view().name().data());
+        for (const ExecPlan::RefAction &action : plan.refActions) {
+            if (action.value != value) {
+                continue;
+            }
+            std::fprintf(
+                stderr,
+                "C694 plan row: slot=%u count=%u kind=%d returnsBase=%d releasesSlot=%d "
+                "usesProduced=%d\n",
+                (unsigned)action.slot,
+                action.count,
+                (int)action.kind,
+                (int)action.returnsBase,
+                (int)action.releasesSlot,
+                (int)action.usesProduced);
+        }
+    }
+    if (!calleeOf) {
+        return;
+    }
+    for (size_t at = 0; at < plan.directCallTargetIds.size(); ++at) {
+        if (plan.directCallTargetIds[at] == kInvalidGraphId) {
+            continue;
+        }
+        const GCGraph *callee = calleeOf(graph, plan.topo[at]);
+        if (callee == nullptr) {
+            continue;
+        }
+        size_t countedFormals = 0;
+        for (const gc_node_ref_t port : callee->view().ports(camel::graph::PortGroup::Normal)) {
+            if (valueIsCounted(callee->view(), port)) {
+                ++countedFormals;
+            }
+        }
+        for (const gc_node_ref_t port : callee->view().ports(camel::graph::PortGroup::Context)) {
+            if (valueIsCounted(callee->view(), port)) {
+                ++countedFormals;
+            }
+        }
+        size_t handoffs = 0;
+        for (const ExecPlan::RefEntry &entry : plan.refEntriesAt(at)) {
+            if (entry.kind == ExecPlan::RefEntryKind::Handoff) {
+                ++handoffs;
+            }
+        }
+        if (handoffs == countedFormals) {
+            continue;
+        }
+        std::fprintf(
+            stderr,
+            "C694 plan call handoff: graph=%.*s node=%zu callee=%.*s countedFormals=%zu "
+            "handoffRows=%zu\n",
+            (int)graph.view().name().size(),
+            graph.view().name().data(),
+            (size_t)plan.topo[at],
+            (int)callee->view().name().size(),
+            callee->view().name().data(),
+            countedFormals,
+            handoffs);
+    }
+}
+
 /// The references that come back and the holds they are balanced by, as rows of the plan. The rule
 /// is written out in the header; the placement of the rows is what the last-use column is for: a
 /// reference packed into another value comes back where that value's own last use is, so the column
 /// is the one answer both tables read.
 void planRefRows(
     const GCGraph &graph, ExecPlan &plan, const ValueUses &uses,
-    const std::vector<uint32_t> &forkReturnAt) {
+    const std::vector<uint32_t> &forkReturnAt, const runtime::CalleeGraphOf &calleeOf) {
     const size_t count        = plan.topo.size();
     const size_t nodeCount    = graph.nodeCount();
     const auto &carried       = uses.carried;
@@ -3622,6 +3798,7 @@ void planRefRows(
             }
         }
     }
+    verifyRefCopyRows(plan, graph, calleeOf);
 }
 
 } // namespace
