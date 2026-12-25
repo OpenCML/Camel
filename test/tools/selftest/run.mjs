@@ -1813,13 +1813,13 @@ if (statusLines(busy.output).filter((line) => line.startsWith('SKIP ') && !line.
 // judged it by its own assertions, and said on the line that the green came second.
 const rerunRun = runRunner([path.join(here, 'timeout', 'rerun.plan.toml')])
 const rerunLines = statusLines(rerunRun.output)
-const rerunOrder = ['PASS timeout.normal', 'PASS timeout.then_passes']
+const rerunOrder = ['PASS timeout.normal', 'PASS timeout.then_passes', 'PASS timeout.compared']
 if (rerunLines.join(' | ') !== rerunOrder.join(' | ')) {
     problems.push(`re-run: the verdicts or their order moved (${rerunLines.join(', ') || 'none'})`)
 }
-// The counts: the case is counted once (`total` 2), and the second attempt is its own count
-// (`re-run` 1, `re-run passed` 1), never a second case and never a second pass.
-if (!rerunRun.output.includes('[SUMMARY] total: 2, pass: 2, fail: 0, re-run: 1, re-run passed: 1')) {
+// The counts: a case is counted once (`total` 3), and a second attempt is its own count
+// (`re-run` 2, `re-run passed` 2: the timed-out case and the one compared with it), never a second case and never a second pass.
+if (!rerunRun.output.includes('[SUMMARY] total: 3, pass: 3, fail: 0, re-run: 2, re-run passed: 2')) {
     problems.push(`re-run: unexpected summary (${summaryLine(rerunRun.output)})`)
 }
 if (rerunRun.status !== 0) {
@@ -1844,12 +1844,12 @@ else if (/^\[(PASS|FAIL|XFAIL|SKIP)\] /m.test(rerunRun.output.slice(summaryAt)))
 // says both attempts timed out instead of one that reports a green nobody earned.
 const twiceRun = runRunner([path.join(here, 'timeout', 'rerun_twice.plan.toml')])
 const twiceLines = statusLines(twiceRun.output)
-if (twiceLines.join(' | ') !== 'FAIL timeout.twice') {
+if (twiceLines.join(' | ') !== 'FAIL timeout.twice | FAIL timeout.compared_twice') {
     problems.push(`re-run: the twice case's verdict moved (${twiceLines.join(', ') || 'none'})`)
 }
 if (
     !twiceRun.output.includes(
-        '[SUMMARY] total: 1, pass: 0, fail: 1, timed out: 1 (of 1 first-pass timeouts), re-run: 1, re-run passed: 0'
+        '[SUMMARY] total: 2, pass: 0, fail: 2, timed out: 1 (of 1 first-pass timeouts), re-run: 2, re-run passed: 0'
     )
 ) {
     problems.push(`re-run: unexpected summary for the twice case (${summaryLine(twiceRun.output)})`)
@@ -1906,13 +1906,13 @@ if (!rerunRunName || !twiceRunName) {
             problems.push('re-run: a case that timed out at both bounds is not recorded as one')
         }
         const rerunSummary = summaryOf(rerunRunName)
-        if (rerunSummary.rerun !== 1 || rerunSummary.rerunPassed !== 1) {
+        if (rerunSummary.rerun !== 2 || rerunSummary.rerunPassed !== 2) {
             problems.push(
                 `re-run: summary.json records ${rerunSummary.rerun} re-run(s), ${rerunSummary.rerunPassed} passed`
             )
         }
         const twiceSummary = summaryOf(twiceRunName)
-        if (twiceSummary.rerun !== 1 || twiceSummary.rerunPassed !== 0) {
+        if (twiceSummary.rerun !== 2 || twiceSummary.rerunPassed !== 0) {
             problems.push(
                 `re-run: the twice run's summary.json records ${twiceSummary.rerun} re-run(s), ${twiceSummary.rerunPassed} passed`
             )
