@@ -569,3 +569,6 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 2026-12-25T20:17+08:00 关卡 C-1216-744（d680b2ddd6）：C-744 落 d680b2ddd6（72，p2=109e9fe4c8 ancestor rc=0）；72 落点 tree==preview 26c88c5a30；359 判定 new red（cost_probes，C-766）未发布。
 
 ## 2026-12-25T20:17+08:00 关卡 C-1216-756（d680b2ddd6）：C-756 落 d680b2ddd6（72，p2=a6f5b2c588 ancestor rc=0）；72 落点 tree==preview 26c88c5a30。
+
+## 2026-12-25T20:20+08:00 D-1225-186：C-766 来源定 b4e6a03686；修 `return fn->graph();`
+- **D-1225-186**：来源已读到代码行，**二分停掉**：不是 `b5e30f72d5`，是 **`b4e6a03686`（tiles: analyze regions through the graph owner）**——`src/kernel/runtime/frozen_resource_owner.cpp` 的 `functionTarget` 把 `return fn->graph();` 改成只在 `program.holds(*target)` 时才返回；`holds` 比图本身，饱和提交后程序持新版本、函数常量记旧版本，这里答空；`graph_walk.h#forEachRunTarget` 靠 `versionOf` 把旧版本换新版本却拿不到旧版本 → 抽取漏图、写法表留着，`std::stats` 拒。**修法：恢复 `return fn->graph();`**（函数值指向哪张图是一回事，程序持哪个版本由读者自问；tiles 读者 `placement.cpp:49`、`resident_flow.cpp:390` 本来自查 `ownerHolds`）。**期望一条不改**。验证：点名三条 + `-Changed` 一趟，NEW=0 即交；tiles 若有红报依赖读者。绿后单独成批、落点即再起晋级。**重启 DSH 改到现在：没有晋级在跑。**
