@@ -50,7 +50,7 @@
 - `build-info.json`：由构建写下的戳，模块缓存的编译器指纹读它。
 - 标准库各单位的模块缓存：安装的最后一步用刚装好的编译器编好放进安装，第一次运行即命中。
 
-安装自足：不含构建机路径（`scripts/strip_build_rpath.py --check` 失败则删掉半成品、不盖戳）；核心库、工具、`.cmo` 带 `$ORIGIN` 相对 rpath，不依赖调用方导出变量；需要时随装工具链的 `libstdc++.so.6`，"运行时太旧"只能在写安装时检查（`scripts/cxx-runtime-guard.mjs#cxxRuntimeVerdict`，由 `test/plans/feat/tools/install_runtime.plan.toml` 守）。`camel-cpp`（`src/tools/camel-cpp/main.cpp`）跑 `std::cpp` 取 C++ 再用 `$CXX` 与安装的头编译。
+安装自足：不含构建机路径（`scripts/strip_build_rpath.py --check` 失败则删掉半成品、不盖戳）；核心库、工具、`.cmo` 带 `$ORIGIN` 相对 rpath，不依赖调用方导出变量；需要时随装工具链的 `libstdc++.so.6`，"运行时太旧"只能在写安装时检查（`scripts/cxx-runtime-guard.mjs#cxxRuntimeVerdict`，由 `test/plans/repo/tools/install_runtime.plan.toml` 守）。`camel-cpp`（`src/tools/camel-cpp/main.cpp`）跑 `std::cpp` 取 C++ 再用 `$CXX` 与安装的头编译。
 
 ## 7. 随发行的工具
 
