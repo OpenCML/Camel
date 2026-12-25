@@ -1,0 +1,19 @@
+/// A type variable in an enum variant's payload is a type variable of the
+/// function that uses the enum. `Choice` is local to a generic function, so its
+/// variant payload carries the outer `T` while the enum has no type arguments of
+/// its own. `inner` must be recognized as generic (a template, not an ordinary
+/// graph) even though it has no head parameters: the variable is only in the
+/// payload of the non-generic enum.
+///
+/// `inner` is declared and never called, so the program only shows whether the
+/// declaration is a template. `std::gir` prints no graph for a template; before
+/// the member scan saw enum variant payloads it printed an `inner` graph.
+func outer::<T>(x: T) => int {
+    type Choice = enum { Empty, Some(T) }
+    func inner(c: Choice) => int { return 1 }
+    return 1
+}
+
+func main() sync {
+    println(outer(7))
+}

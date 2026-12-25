@@ -16,6 +16,7 @@
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
@@ -57,9 +58,9 @@ std::optional<DType> narrowElementType(ty::Type *type) {
 }
 
 std::string eligibility(
-    const rt::Program &graphs, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    camel::facts::Store &facts, bool device, bool invocationShapes,
-    std::span<const rt::gc_node_ref_t> metadataInputs) {
+    const rt::ResourceOwner &graphs, const std::shared_ptr<camel::core::context::Context> &context,
+    const rt::GCGraph &graph, rt::gc_node_ref_t id, camel::facts::Store &facts, bool device,
+    bool invocationShapes, std::span<const rt::gc_node_ref_t> metadataInputs) {
     const auto *node = graph.node(id);
     // Whether the node is a statement of a block, ordered by the edges that order one. The order of
     // a `sync` block is its chain, so a node the chain reaches is a statement as much as one the
@@ -75,7 +76,7 @@ std::string eligibility(
     if (node->kind == rt::GCNodeKind::Loop) {
         if (ordered && !device)
             return "control_edge";
-        return loopEligibility(graphs, graph, id, facts);
+        return loopEligibility(graphs, context, graph, id, facts);
     }
     if (node->kind != rt::GCNodeKind::Oper)
         return "node_kind";
@@ -93,7 +94,7 @@ std::string eligibility(
     const auto oper = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
     if (!touchesNothing(oper))
         return "effect";
-    return operatorEligibility(graphs, graph, id, facts, invocationShapes, metadataInputs);
+    return operatorEligibility(graphs, context, graph, id, facts, invocationShapes, metadataInputs);
 }
 
 struct ShapeMetadata {
@@ -102,11 +103,11 @@ struct ShapeMetadata {
 };
 
 ShapeMetadata
-shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuScopes *scopes) {
+shapeMetadata(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const GpuScopes *scopes) {
     ShapeMetadata result;
     if (!scopes)
         return result;
-    if (const auto range = planRange(program, graph); range && scopes->covers(graph, *range))
+    if (const auto range = planRange(graphs, graph); range && scopes->covers(graph, *range))
         result.nodes.push_back(*range);
     for (auto consumer : rt::liveNodesOf(graph)) {
         if (graph.node(consumer)->kind == rt::GCNodeKind::Oper && scopes->covers(graph, consumer)) {
@@ -141,14 +142,15 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
             }
         }
         if (input && scopes->covers(graph, consumer)) {
-            if (extentListPort(program, graph, *input)) {
+            if (extentListPort(graphs, graph, *input)) {
                 result.inputs.push_back(*input);
                 continue;
             }
-            const auto *source = graph.node(*input)->kind == rt::GCNodeKind::Func
-                                     ? program.calleeOf(program.tableForGraph(graph), graph, *input)
-                                     : nullptr;
-            if (source && planRange(program, *source)) {
+            const auto *source =
+                graph.node(*input)->kind == rt::GCNodeKind::Func && graphs.callee
+                    ? dynamic_cast<const rt::GCGraph *>(graphs.callee(graph, *input))
+                    : nullptr;
+            if (source && planRange(graphs, *source)) {
                 result.inputs.push_back(*input);
                 result.nodes.push_back(*input);
                 for (auto bound : graph.normInputsOf(*input)) {
@@ -168,7 +170,7 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
         const auto users = graph.view().successors(*input, camel::graph::EdgeKind::Data);
         if (users.size() != 1 || users.front() != consumer)
             continue;
-        const auto proof = shapeMetadataNodes(program, graph, *input);
+        const auto proof = shapeMetadataNodes(graphs, graph, *input);
         if (!proof || !std::ranges::all_of(*proof, [&](auto member) {
                 if (graph.nodeRegion(member) != graph.nodeRegion(consumer) ||
                     member == graph.outputNodeRef() || member == graph.exitNodeRef() ||
@@ -184,7 +186,7 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
         result.inputs.push_back(*input);
         result.nodes.insert(result.nodes.end(), proof->begin(), proof->end());
     }
-    appendShapeGuards(program, graph, result.nodes);
+    appendShapeGuards(graphs, graph, result.nodes);
     return result;
 }
 
@@ -314,8 +316,8 @@ bool parameterIsDevice(const camel::graph::GraphView &g, camel::graph::NodeRef p
 /// Whether a call node hands a value to a parameter the callee declares as an ordinary value. A
 /// callee only the run knows reaches no declaration, and is a host boundary too.
 bool passesOrdinaryArgument(
-    const rt::Program &program, const rt::GCGraph &caller, rt::gc_node_ref_t call) {
-    const auto *callee = calleeGraphOf(program, caller, call);
+    const rt::ResourceOwner &graphs, const rt::GCGraph &caller, rt::gc_node_ref_t call) {
+    const auto *callee = calleeGraphOf(graphs, caller, call);
     if (callee == nullptr)
         return true;
     for (auto port : callee->normPorts())
@@ -335,11 +337,11 @@ bool returnsToHost(const camel::graph::GraphView &g) {
 /// Whether the node takes what it is given where it lies: a call whose callee declares device
 /// parameters travels with the argument's block, so the call writes nothing back.
 bool readsInPlace(
-    const rt::Program &program, const rt::GCGraph &graph, const rt::GCNode &node,
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const rt::GCNode &node,
     rt::gc_node_ref_t ref) {
     if (node.kind != rt::GCNodeKind::Func && node.kind != rt::GCNodeKind::Call)
         return false;
-    return !passesOrdinaryArgument(program, graph, ref);
+    return !passesOrdinaryArgument(graphs, graph, ref);
 }
 
 /// Whether a call writes its own value back to the host. A call hands the value to a callee the
@@ -349,21 +351,21 @@ bool readsInPlace(
 /// written where the body is, and still runs, and writes, on the host. The reading that answers it
 /// is the callee's, which `passesOrdinaryArgument` and `bodyPlacementOf` read.
 bool hostBoundaryCall(
-    const rt::Program &program, const rt::GCGraph &graph, const rt::GCNode &node,
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const rt::GCNode &node,
     rt::gc_node_ref_t ref) {
     if (node.kind != rt::GCNodeKind::Func && node.kind != rt::GCNodeKind::Call)
         return false;
-    const auto *callee = calleeGraphOf(program, graph, ref);
+    const auto *callee = calleeGraphOf(graphs, graph, ref);
     if (callee == nullptr)
         return true;
     return !bodyPlacementOf(callee->view()).onDevice() ||
-           passesOrdinaryArgument(program, graph, ref);
+           passesOrdinaryArgument(graphs, graph, ref);
 }
 
 } // namespace
 
 ResidencyPlan planResidency(
-    const rt::Program &program, const rt::GCGraph &graph, const std::vector<RegionNode> &nodes,
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const std::vector<RegionNode> &nodes,
     const std::vector<Segment> &regions) {
     ResidencyFacts facts;
     facts.values.resize(nodes.size());
@@ -383,16 +385,17 @@ ResidencyPlan planResidency(
         // the nearest region's fact says where the code sits, not where what the call leaves lives.
         // The answer is reported as no written fact, because no symbol answered it: the call
         // convention did, and the callee's own body.
-        if (value.block.onDevice() && hostBoundaryCall(program, graph, *node, id))
+        if (value.block.onDevice() && hostBoundaryCall(graphs, graph, *node, id))
             value.block = PlacementDecision{};
-        value.readsInPlace = readsInPlace(program, graph, *node, id);
+        value.readsInPlace = readsInPlace(graphs, graph, *node, id);
     }
     return planResidency(facts, nodes, regions);
 }
 
 SegmentAnalysis analyzeRegions(
-    const rt::Program &graphs, const rt::GCGraph &graph, camel::facts::Store &facts,
-    const GpuScopes *scopes, RegionSelection selection) {
+    const rt::ResourceOwner &graphs, const std::shared_ptr<camel::core::context::Context> &context,
+    const rt::GCGraph &graph, camel::facts::Store &facts, const GpuScopes *scopes,
+    RegionSelection selection) {
     const bool placedDevice = selection == RegionSelection::PlacedDevice;
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
@@ -446,6 +449,7 @@ SegmentAnalysis analyzeRegions(
         else
             reasons[id] = eligibility(
                 graphs,
+                context,
                 graph,
                 id,
                 facts,
@@ -677,10 +681,11 @@ namespace {
 // reader is told about elsewhere: the wrapper of a cut scope reports its exec calls as segments,
 // and an analysis exclusion of them says nothing.
 void writeAnalysis(
-    std::ostringstream &out, const rt::Program &graphs, const rt::GCGraph &graph,
+    std::ostringstream &out, const rt::ResourceOwner &graphs,
+    const std::shared_ptr<camel::core::context::Context> &context, const rt::GCGraph &graph,
     camel::facts::Store &facts, const GpuScopes *scopes,
     std::span<const rt::gc_node_ref_t> skip = {}) {
-    const auto analysis = analyzeRegions(graphs, graph, facts, scopes);
+    const auto analysis = analyzeRegions(graphs, context, graph, facts, scopes);
     const auto &regions = analysis.regions;
     const auto &reasons = analysis.exclusions;
     // `residency` is keyed by the partition's region index, so the per-segment answer can sit with
@@ -789,7 +794,8 @@ std::string inspectRegions(
     // would: code written in a `#on(tiles::gpu(0))` scope's arm or loop is a segment of that region
     // (docs/design/gpu/README.cn.md 2.5).
     camel::runtime::GraphDraftGroup closure(context, &function);
-    const GpuScopes scopes(*closure.program());
+    const auto owner = rt::frozenResourceOwner(*closure.program());
+    const GpuScopes scopes(owner);
     std::ostringstream out;
     out << "{\"schema\":1";
     std::vector<rt::gc_node_ref_t> cut;
@@ -810,11 +816,12 @@ std::string inspectRegions(
         // No scope covers a segment's graphs; the analysis a graph with no scope takes is the one
         // the report has always shown.
         camel::runtime::GraphDraftGroup segmentClosure(context, segment.graph);
-        writeAnalysis(out, *segmentClosure.program(), *segment.graph->graph(), facts, nullptr);
+        const auto segmentOwner = rt::frozenResourceOwner(*segmentClosure.program());
+        writeAnalysis(out, segmentOwner, context, *segment.graph->graph(), facts, nullptr);
         out << '}';
     }
     out << "],";
-    writeAnalysis(out, *closure.program(), *function.graph(), facts, &scopes, cut);
+    writeAnalysis(out, owner, context, *function.graph(), facts, &scopes, cut);
     out << '}';
     return out.str();
 }

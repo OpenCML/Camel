@@ -240,3 +240,16 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-25T18:25+08:00 C-755 事故记录：误 Clean host refcount-base（C-750 run 在跑）；根文件/目录已存档删；6 树未删
 - lane-exec-unify 报：误对 host 镜像 `refcount-base` 走 `camel-remote -Clean`（D-171① 明说不删；当时 C-750 的 run `15508-20261225180614` 在跑；未杀进程）；删 1,137 MB、保存 1,329 条 readings。**已令：停余下 host 清理、记入 C-755 清单、不补镜像（下一趟 run 重建）；已通知 lane-reds-448 核探针读数/必要时重跑。**
 - 已完成：根 5,292 个旧文件与 79 个旧目录存档 `D:\Temp\camel-wt-20261225`（原文 `D:\Temp\camel-wt-archive-20261225`）并删原物，durable 5 个根脚本保留；6 棵树打了 archive 标签、**未删**（逐核后 remove）；过期 lease 未清。
+## 2026-12-25T18:24+08:00 关卡 C-1216-725（bee400ef91）：只读清单交回（无提交、树净；记录在 tools/history 18:12）：worktree 31（主检出+25 注册+gate 3+G 2）、Camel-wt 105 目录/19.1 GiB、host 22 checkout/29.0 GiB、租约 119 条全过期、5 merged 闲置树、frontend-typing detached 1,637 MiB、host 旧镜像 2,738 MiB、nopub2.git 39 MiB、gate bisect 54.8 MiB；清理另开 C-1216-755
+
+## 2026-12-25T18:40+08:00 C-755 交回（lease 119→15；5 树 3 移 2 空目录留；frontend-typing 留）；exec-unify 转 C-743
+- **C-755 交回**（lane-exec-unify）：根 5,292 旧文件（1,028.7 MiB）+ 79 旧目录（369.3 MiB）存档 `D:\Temp\camel-wt-archive-20261225` 后删原物（durable 5 留）；c678/onnx-dynamic/tools-722 无 `--force` 移除、分支留；refcount-rule、s3-4-capture 登记与内容已删、空目录被本地进程占着（未 force、未杀，列项）；frontend-typing 按 D-171② 留（`48da1ceea6` 不在 integration、无远端枝含它）；6 个 archive 标签在本地；host refcount-rule 951 MB、tools-722 654 MB `-Clean`（前核无活运行）、refcount-base 误删 1,137 MB（不补建，C-750 下一趟 run 已重建）；lease 119→15（清 104 = 原缺 94+旧目录 8+已移除树 2）；终态 `git worktree list` 26、Camel-wt 根 5 文件 23 目录；清单 `D:\Temp\c1216_725_cleanup.tsv`（27 行）。
+- **裁定**：lease 104 认可（不再回填）；两空目录列着不 force；**存档不得删**，补按类型一页（扩展名计数/大小、最大 20 文件、目录 Top 10）`D:\Temp\c1216_725_archive_types.md` 报决策者。
+- **C-735 已关**（69b 落 `f2fc07bf7b`），task-24 完成、非未办；exec-unify 余 **C-743/task-25**（磁盘四类上限，按 task-25 原文）与 C-755 收尾。C-733 已在 lane-p6-audit（task-23），未改派。
+## 2026-12-25T18:44+08:00 关卡 C-1216-755（a43f8512a2）：清理完成：根 5,292 文件+79 目录存档后删、5 树 3 移 2 空目录留、frontend-typing 留、host 两镜像 -Clean、refcount-base 误删记明不补、lease 119→15；存档未删、按类型页已报 DM
+
+## 2026-12-25T18:45+08:00 C-755 关（a43f8512a2）；存档按类型页已报；lease 104 认可
+- 存档按类型页 `D:\Temp\c1216_725_archive_types.md` 已报决策者（根 5,292 文件 1,028.67 MiB：日志/文本 4,111=1,003.08 MiB（97.5%）、数据/表格 355=14.60、图转储 34=3.45、补丁 74=3.24、源码/脚本 621=1.94、归档 7=1.09、文档 60=0.82、临时/备份 30=0.45；扩展名 Top `.log` 3,026=849.46、`.txt` 1,048=153.60 等；79 旧目录 369.29 MiB：日志/消息 10=198.61（53.8%）、运行/审计 11=152.56（41.3%）、探针/草稿 18=15.63、源码/补丁/杂项 9=2.14、quarantine 4=0.35、空 27=0）；**存档未删**。
+- C-755 关（`a43f8512a2`）。exec-unify 余 C-743 三天监看（A：只等/监看）与 359 card-busy skip 实数；转 C-747。
+## 2026-12-25T18:50+08:00 D-1225-177：存档只删根散 .log（留引用），其余保留
+- lane-exec-unify 执行：只删 `D:\Temp\camel-wt-archive-20261225` 根散 `.log`（3,026 个、约 849 MB），删前按文件名在 internal、reports、仓库归档查引用，被引用的留下；`.txt`/数据表/图转储/补丁/源码脚本/归档包/文档与 79 旧目录全保留；报删数/释放/留引用数。答复编号 D-1225-177。exec-unify 先做此小项再回 C-747。

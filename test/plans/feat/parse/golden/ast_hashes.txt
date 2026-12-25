@@ -1390,6 +1390,8 @@ a8ce8c3826947c77 ok test/cases/compile/generics/type_func.cml
 6212c8352de5f54f ok test/cases/compile/generics/type_lib.cml
 dc1fc26d6ef8ce9b ok test/cases/compile/generics/type_param_collision.cml
 d1ba61a6b62431a4 ok test/cases/compile/generics/type_variable_unused.cml
+0689a3fcdd0ae7a2 ok test/cases/compile/generics/typevar_in_enum_payload.cml
+56d76742b15e8c2c ok test/cases/compile/generics/typevar_in_named_struct_field.cml
 c76bb59b5e1645e9 ok test/cases/compile/generics/unused_body.cml
 8b0199d36f0d79e9 ok test/cases/compile/gir/pow_rows.cml
 f3c66e1f7063f375 ok test/cases/compile/gir/sync_ctrl_dedup.cml
@@ -6289,11 +6291,6 @@ bc7e3cf15cb8667d ok test/exemplars/03_export_capability/program.cml
 4d600442da0f319b ok test/exemplars/08_structured_control_flow/program.cml
 d7e348c61f883bb5 ok test/passes/impl_body.cml
 de14a36e200a6704 ok test/passes/impl_body_ok.cml
-054baf9325fe088a ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/array.cml
-edfa3cc0b7e69cbc ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/prelude.cml
-3c2ce204a5077f15 ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/tensor.cml
-af2c35160953322f ok test/plans/repo/docs_links/fixture/stdlib_autoimport/prelude.cml
-608e25655ca15b5e ok test/plans/repo/docs_links/fixture/stdlib_autoimport/types.cml
 6e263c1ae7d47aea ok test/plans/feat/format/golden/compose_and_return_type.cml
 63b8dacdf699e172 ok test/plans/feat/format/golden/each_arrived.cml
 592b46fa17eb8a07 ok test/plans/feat/format/golden/each_family.cml
@@ -6321,6 +6318,11 @@ ac1d78723320e567 ok test/plans/feat/format/golden/wrap_wide_func.cml
 eb818a47dfec0664 ok test/plans/feat/modules/golden/with_format.cml
 118b1640da3e61a5 ok test/plans/feat/parse/golden/numbers_format.cml
 8ede6cc403b64b35 ok test/plans/feat/parse/golden/rules_format.cml
+054baf9325fe088a ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/array.cml
+edfa3cc0b7e69cbc ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/prelude.cml
+3c2ce204a5077f15 ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/tensor.cml
+af2c35160953322f ok test/plans/repo/docs_links/fixture/stdlib_autoimport/prelude.cml
+608e25655ca15b5e ok test/plans/repo/docs_links/fixture/stdlib_autoimport/types.cml
 54eb21405dd3343b ok test/probe/gir-milestone/merge_branch_carry.cml
 1d0105e2b191c4b3 ok test/probe/gir-milestone/merge_branch_carry_ordered.cml
 03fc148ab57d6a5e ok test/probe/gir-milestone/monte_capture_bare.cml

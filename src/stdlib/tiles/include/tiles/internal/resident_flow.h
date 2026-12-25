@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace camel::runtime {
-class Program;
+struct ResourceOwner;
 }
 
 namespace camel::tiles {
@@ -37,7 +37,7 @@ struct BlockCaptureInputs {
 /// Solve placements over ordinary array leaves before inserting host transfers. Failure means
 /// a resident value crossed a boundary without a typed materialization available there.
 std::optional<std::vector<BlockObservation>> planBlockObservations(
-    const runtime::Program &program, const runtime::GCGraph &root,
+    const runtime::ResourceOwner &graphs, const runtime::GCGraph &root,
     std::span<const BlockCaptureInputs> captures = {});
 
 } // namespace camel::tiles

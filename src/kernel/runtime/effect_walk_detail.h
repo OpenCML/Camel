@@ -318,3 +318,59 @@ template <class Reader> struct EffectWalkT {
     }
 };
 } // namespace camel::runtime::effectwalk::detail
+
+namespace camel::runtime::effectwalk {
+
+/// The three entry points over whatever walks a graph in place of the program: the walk asks its
+/// reader every question it has about a graph, and a reader that answers through `GraphAccess`
+/// computes the same summary without the walk owning the program.
+template <class Reader> EffectSummary ofGraph(Reader reader, const GCGraph *graph) {
+    return detail::EffectWalkT<Reader>{std::move(reader)}.of(graph);
+}
+
+template <class Reader>
+EffectSummary ofRegion(Reader reader, const GCGraph *graph, uint32_t region) {
+    if (graph == nullptr || region == 0) {
+        return {};
+    }
+    detail::EffectWalkT<Reader> walk{std::move(reader)};
+    walk.active.insert(graph);
+    return walk.ofNodes(graph, region);
+}
+
+template <class Reader>
+EffectSummary ofNode(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
+    EffectSummary summary;
+    if (graph == nullptr || !reader.hasNode(graph, ref)) {
+        return summary;
+    }
+    switch (kindFactsOf(reader.nodeKind(graph, ref)).effect) {
+    case EffectContribution::Operator:
+        // The one reading of an operator's effect, at this node (`effectSummaryOfOperator`).
+        summary |= reader.operatorEffect(graph, ref);
+        break;
+    case EffectContribution::Call:
+        // A call through a function value: its reach is the value's clause (design principles 3.3),
+        // and nothing says what it runs may end or cannot fault.
+        summary.external |= reader.callClauseOf(*graph, ref).external;
+        summary.mayFault        = true;
+        summary.mayNotTerminate = true;
+        break;
+    case EffectContribution::Callee:
+        return ofGraph(reader, reader.calleeOf(*graph, ref));
+    case EffectContribution::Loop:
+        summary.mayFault        = true;
+        summary.mayNotTerminate = true;
+        break;
+    case EffectContribution::None:
+        // A value, a port, a gate, a branch: it computes (or hands on) a value, and what runs
+        // inside a branch is a region of this graph rather than this node's own running. `Each` is
+        // here for the same reason, and it is a region of this graph too (`EachBody`, and
+        // `EachCond` when a comprehension wrote an `if`): what a round does is in this graph's own
+        // summary, a round's fault is the fault of the operators in its body, and the round count
+        // is bounded, so neither flag is set for it.
+        break;
+    }
+    return summary;
+}
+} // namespace camel::runtime::effectwalk

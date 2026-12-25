@@ -11,13 +11,6 @@ done = "A 基座 + onnx 1 点 + rewrite 11 点落尖；`src/kernel/core` 无手�
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-566"
-do = "函数值 S5e 前半：`ruleOf` 用值闭包建规则函数（Program 重载删）；jvp_operator 从值闭包找 lineage 源图与表（`split_recursion.cpp` 旧路改闭包）；`build*Graph`/`inspectRegions` 已随 vmap-reentry 落。"
-done = "`ruleOf` 只剩值闭包一条路；`split_recursion.cpp` 无 `program.graph(lineage)`；`-Changed` 对 356 表 NEW=0；guards/AST/traces；规则 29/30；余（Compiler/RuleSource 的 Program 口、tiles 分析层/facts/资源按图键）归 C-1216-746。"
-after = ["C-1216-563"]
-page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
 id = "C-1216-568"
 do = "函数值 S5 收尾：`func.h` 里没有 Program 指针与图编号；`Function::program()` 消费点 0；`Function::equals` 在 runtime 层"
 done = "全树函数值 `->program()` 0 命中；`func.h` 无 Program 指针/图编号；changed 对 343 表 new=0"
@@ -28,8 +21,3 @@ page = "docs/design/module-cache/environment-table.cn.md"
 id = "C-1216-703"
 do = "EACH 体里有计算的（非直接交出本轮元素）切向：C-685 只认结构恒等体、其余点名拒绝；本卡按 docs/design/release/transforms/skeleton.cn.md:79、:120 做全；挂函数值线，排 C-701 之后。"
 done = "EACH 一般体的转置/回传规则做全（含计算体）；原被拒绝的用例转绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
-id = "C-1216-746"
-do = "S6 前段：tiles 分析层/facts/资源改按图键——去 `Compiler` 的 Program 口（`runtimeBase_`、facts 两查、`calleeOf`）与 `RuleSource` 的 `const Program*`（`resourcesOf`、`Pattern::bindProgram`）；事实按（种类、图、版本）键。"
-done = "tiles 分析层 40+ 处与 compiler/rules/facts/resources 不再收 `const Program&`；`RuleSource` 无 program 字段；旧路删净；`-Changed` 对 356 表 NEW=0；规则 29/30。"

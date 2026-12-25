@@ -67,6 +67,7 @@
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/operator_instance.h"
@@ -647,7 +648,10 @@ sourceOf(const RuleObject &rule, uint16_t id, const std::shared_ptr<WhenCall> &c
     source.id            = id;
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
-    source.program       = rule.lhs()->program();
+    if (const camel::runtime::Program *program = rule.lhs()->program(); program != nullptr) {
+        source.owner    = camel::runtime::frozenResourceOwner(*program);
+        source.hasOwner = true;
+    }
     source.lhs           = rule.lhs()->graph();
     source.rhs           = rule.rhs()->graph();
     for (int bit = 0; bit < 64; ++bit) {
@@ -705,7 +709,10 @@ camel::runtime::RuleSource instanceOf(
     source.generic       = true;
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
-    source.program       = instance.program;
+    if (instance.program != nullptr) {
+        source.owner    = camel::runtime::frozenResourceOwner(*instance.program);
+        source.hasOwner = true;
+    }
     source.lhs           = instance.lhs;
     source.rhs           = instance.rhs;
     source.action        = rule.action();
@@ -5781,8 +5788,8 @@ uint64_t constMaskOf(const camel::runtime::RuleSource &source) {
 /// whose two sides agree on every sample is `sampled`, never `proved`: the check compared samples,
 /// and `proved` is reserved for a licence's proposition being established.
 void checkOneRule(
-    Context &ctx, const camel::runtime::RuleSource &source, int64_t samples, uint64_t stream,
-    std::string_view instance, std::vector<CheckRow> &rows) {
+    Context &ctx, const camel::runtime::Program *program, const camel::runtime::RuleSource &source,
+    int64_t samples, uint64_t stream, std::string_view instance, std::vector<CheckRow> &rows) {
     // The table has a column for the rule and a column for the instance, so the rule's own name is
     // the law's name without the type tuple the instance adds: the engine names an instance
     // `int_add_zero<int>`, and the row says `int_add_zero` and `int` (the rendering puts them back
@@ -5816,7 +5823,6 @@ void checkOneRule(
         rows.push_back(std::move(row));
     };
     const uint64_t constParams             = constMaskOf(source);
-    const camel::runtime::Program *program = source.program;
     const auto *lhsGraph                   = source.lhs;
     const auto *rhsGraph                   = source.rhs;
     const auto *lhsType                    = lhsGraph->funcType();
@@ -6456,7 +6462,7 @@ void checkGenericRule(
             rows.push_back(std::move(row));
             continue;
         }
-        checkOneRule(ctx, source, samples, stream, instance.typeText, rows);
+        checkOneRule(ctx, instance.program, source, samples, stream, instance.typeText, rows);
     }
 }
 
@@ -6601,6 +6607,7 @@ slot_t checkRules(ArgsView &with, ArgsView &norm, Context &ctx, bool over) {
         // The seed follows the rule's own name.
         checkOneRule(
             ctx,
+            rule->lhs()->program(),
             source,
             samples,
             sampleStreamOf(seed, std::string_view(source.name)),

@@ -16,6 +16,7 @@
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/node_roles.h"
 #include "camel/runtime/reachable.h"
@@ -171,6 +172,7 @@ std::string dumpJsonRuntimeGraph(
     if (options.canonical)
         return dumpCanonicalRuntimeGraph(program, root);
     const auto graphs = walk::runGraphs(program, root);
+    const walk::ResourceOwner owner = walk::frozenResourceOwner(program);
     std::unordered_map<const GCGraph *, std::string> ids;
     for (size_t i = 0; i < graphs.size(); ++i)
         ids[graphs[i]] = std::format("g{}", i);
@@ -551,7 +553,7 @@ std::string dumpJsonRuntimeGraph(
             // loop node as well would state one effect fact twice, so a loop node prints no
             // accesses of its own: the aggregation belongs to `resourcesOf`, which is what the
             // fact layer reads, and not to the shape this document gives a node.
-            const NodeResources nodeResources = resourcesOf(program, *g, ref);
+            const NodeResources nodeResources = resourcesOf(owner, *g, ref);
             if (!nodeResources.accesses.empty()) {
                 json accesses = json::array();
                 for (const auto &access : nodeResources.accesses) {

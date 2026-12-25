@@ -10,6 +10,7 @@
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
+#include "camel/runtime/frozen_resource_owner.h"
 
 #include <array>
 #include <iostream>
@@ -81,8 +82,9 @@ int main() {
     draft.setOutputNode(call);
     draft.setExitNode(call);
 
-    const auto *preview       = session.prepared();
-    const auto body           = rt::bodySignature(*preview, *preview->graph(id));
+    const auto *preview             = session.prepared();
+    const rt::ResourceOwner owner   = rt::frozenResourceOwner(*preview);
+    const auto body                 = rt::bodySignature(owner, *preview->graph(id));
     const bool bodyCoversBoth = sem::covers(body, object) && sem::covers(body, foreign);
     std::cout << "inferred body signature covers both parameter uses: " << bodyCoversBoth << '\n';
 

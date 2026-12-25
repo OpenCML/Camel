@@ -563,8 +563,7 @@ const Function *BlockBodyTestPass::apply(const camel::runtime::Program *program,
         // And its record is what that body does, read from the body's own graphs: an effect outside
         // the program's variables, a write to one, a fault, a run that may not end.
         camel::facts::Store &facts = context_->factsStore();
-        compiled.effects =
-            camel::runtime::fact::graphEffects(facts, *compiled.program, compiled.graph);
+        compiled.effects = camel::runtime::fact::graphEffects(facts, compiled.graph);
         camel::core::OperatorTraits traits;
         traits.pure      = compiled.effects.pure();
         traits.stateOnly = !compiled.effects.external && compiled.effects.writesVariables;

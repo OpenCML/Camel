@@ -15,6 +15,7 @@
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
+#include "camel/runtime/frozen_resource_owner.h"
 
 #include <algorithm>
 #include <array>
@@ -370,6 +371,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
            << (pure->equals(generic) ? "same" : "different") << "\n";
     }
 
+    const rt::ResourceOwner owner = rt::frozenResourceOwner(synthetic);
     const auto byName = [&](const std::string &name) -> rt::GCGraph * {
         for (auto *graph : graphs) {
             if (graph->name() == name) {
@@ -382,7 +384,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
          {"open", "same", "view", "next", "passthrough", "typed", "typed-unused"}) {
         const auto *graph        = byName(std::string("synth:") + name);
         os << "RESOURCES synth result " << name << " "
-           << rt::toString(rt::footprintOf(synthetic, graph)) << "\n";
+           << rt::toString(rt::footprintOf(owner, *graph)) << "\n";
     }
     for (const char *name : {
              "open-twice",
@@ -400,9 +402,9 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
             const auto *callee        = synthetic.calleeOf(synthetic.tableForGraph(*graph), *graph, ref);
             os << "RESOURCES synth node " << name << " " << ref << " FUNC "
                << (callee != nullptr ? callee->name() : std::string("<unresolved>")) << ": "
-               << rt::toString(rt::resourcesOf(synthetic, *graph, ref)) << "\n";
+               << rt::toString(rt::resourcesOf(owner, *graph, ref)) << "\n";
         }
-        for (const rt::RequiredOrdering &o : rt::requiredOrderings(synthetic, *graph)) {
+        for (const rt::RequiredOrdering &o : rt::requiredOrderings(owner, *graph)) {
             os << "RESOURCES synth order " << name << " " << o.first << " " << o.second << " "
                << rt::conflictKindName(o.why) << " " << (o.ordered ? "ordered" : "unordered");
             if (o.ordered) {
@@ -418,14 +420,14 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
     {
         const auto *graph        = byName("synth:unnamed-global");
         for (rt::gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
-            const rt::NodeResources r = rt::resourcesOf(synthetic, *graph, ref);
+            const rt::NodeResources r = rt::resourcesOf(owner, *graph, ref);
             if (r.none()) {
                 continue;
             }
             os << "RESOURCES synth node unnamed-global " << ref << " "
                << label(synthetic, *graph, ref) << ": " << rt::toString(r) << "\n";
         }
-        for (const rt::RequiredOrdering &o : rt::requiredOrderings(synthetic, *graph)) {
+        for (const rt::RequiredOrdering &o : rt::requiredOrderings(owner, *graph)) {
             os << "RESOURCES synth order unnamed-global " << o.first << " " << o.second << " "
                << rt::conflictKindName(o.why) << " " << (o.ordered ? "ordered" : "unordered");
             if (o.ordered) {
@@ -663,21 +665,22 @@ const Function *ResourcesTestPass::apply(const camel::runtime::Program *program,
        << rt::regionsMayOverlap(a, std::nullopt) << "\n";
 
     // ---- The program. ----
+    const rt::ResourceOwner owner = rt::frozenResourceOwner(*program);
     std::vector<rt::GCGraph *> graphs = rt::collectReachableGraphs(*program, graph);
     std::sort(graphs.begin(), graphs.end(), [](const rt::GCGraph *x, const rt::GCGraph *y) {
         return x->name() < y->name();
     });
     for (const auto *g : graphs) {
         for (rt::gc_node_ref_t ref = 0; ref < g->nodeCount(); ++ref) {
-            const rt::NodeResources resources = rt::resourcesOf(*program, *g, ref);
+            const rt::NodeResources resources = rt::resourcesOf(owner, *g, ref);
             if (!resources.none()) {
                 os << "RESOURCES node " << g->name() << " " << ref << " "
                    << label(*program, *g, ref) << ": " << rt::toString(resources) << "\n";
             }
         }
         os << "RESOURCES footprint " << g->name() << " "
-           << rt::toString(rt::footprintOf(*program, g)) << "\n";
-        for (const rt::RequiredOrdering &o : rt::requiredOrderings(*program, *g)) {
+           << rt::toString(rt::footprintOf(owner, *g)) << "\n";
+        for (const rt::RequiredOrdering &o : rt::requiredOrderings(owner, *g)) {
             os << "RESOURCES order " << g->name() << " " << o.first << " " << o.second << " "
                << rt::conflictKindName(o.why) << " " << (o.ordered ? "ordered" : "unordered");
             if (o.ordered) {

@@ -175,9 +175,10 @@ struct Pattern {
     /// Bind (a right side building a closure or a partial application): the function graph the
     /// value closes over, and as `args` the captures in the order that graph's captured ports take.
     GraphId bindTarget = kInvalidGraphId;
-    /// The program `bindTarget` names: an instance's graphs live in the program the rule was
-    /// published in, which is not always the program the rewrite edits.
-    const Program *bindProgram = nullptr;
+    /// The graph `bindTarget` names: an instance's graphs live in the program the rule was
+    /// published in, which is not always the program the rewrite edits. The owner resolved it
+    /// where the rule was compiled.
+    const GCGraph *bindGraph = nullptr;
     camel::core::OperId oper = camel::core::kNoOper;
     // Constant: the bits and the type; Var, Op, Compute: the type of the value (null: any type).
     // `value` is mutable because the patterns of a rule are compiled once and a collection during
@@ -207,7 +208,7 @@ Pattern patCompute(
     std::vector<Pattern> args);
 Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool staticCall = false);
 Pattern patBind(
-    GraphId target, const Program *program, std::vector<Pattern> captures,
+    GraphId target, const GCGraph *graph, std::vector<Pattern> captures,
     camel::core::type::Type *type);
 
 class DraftWritings;

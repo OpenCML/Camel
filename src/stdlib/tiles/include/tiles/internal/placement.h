@@ -26,6 +26,7 @@ class Context;
 }
 namespace camel::runtime {
 class Program;
+struct ResourceOwner;
 }
 
 namespace camel::tiles {
@@ -81,8 +82,8 @@ PlacementDecision bodyPlacementOf(const camel::graph::GraphView &view);
 /// Whether any node, block or body region of `view` carries the placement fact.
 bool hasPlacementFact(const camel::graph::GraphView &view);
 
-/// Whether any graph of `program` carries the placement fact.
-bool hasPlacementFact(const runtime::Program &program);
+/// Whether any graph of the owner carries the placement fact.
+bool hasPlacementFact(const runtime::ResourceOwner &graphs);
 
 /// Whether `node` holds a function the compiler can see: a constant whose type is a function names
 /// the graph it is of, and that is the operand an expansion pass can act on — a `grad` call whose
@@ -96,11 +97,11 @@ bool holdsStaticFunction(const runtime::GCGraph &graph, runtime::gc_node_ref_t n
 /// Null when the node is not a call, or when the callee is a value only the run knows: that call
 /// reaches no one graph, so no placement answer (and no residency answer) can name its unit.
 const runtime::GCGraph *calleeGraphOf(
-    const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t id);
+    const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph, runtime::gc_node_ref_t id);
 
 /// `TILES_PLACEMENT` lines, one JSON object per graph, for the pass that reads the fact. Empty
 /// when the program has no placement fact at all, so an untagged program's output is unchanged.
-std::string placementReport(const runtime::Program &program);
+std::string placementReport(const runtime::ResourceOwner &graphs);
 
 /// Materialize distinct direct-call units when an untagged graph is reached at both placements.
 const runtime::Program *
@@ -113,10 +114,10 @@ specializePlacementCalls(core::context::Context &context, const runtime::Program
 /// is a segment of that region rather than a reason to fall back.
 class GpuScopes {
   public:
-    /// The scopes of the graphs of `program`. `everyNodeOnDevice` answers `covers` for every node
-    /// the program did not place on the host by a fact of its own: the reading a pass that outlines
+    /// The scopes of the graphs of the owner. `everyNodeOnDevice` answers `covers` for every node
+    /// the owner did not place on the host by a fact of its own: the reading a pass that outlines
     /// for the device asks for, because the regions it cuts are regions it means to execute.
-    explicit GpuScopes(const runtime::Program &program, bool everyNodeOnDevice = false);
+    explicit GpuScopes(const runtime::ResourceOwner &graphs, bool everyNodeOnDevice = false);
 
     /// Whether `node` of `graph` is in a scope. A node with a placement fact of its own is not
     /// in one when that fact is the explicit host place: `#on(host)` inside a scope is the
@@ -156,6 +157,6 @@ struct UnavailablePlace {
 /// outside any claimed scope is the host's: no pass claims it and the program keeps its values.
 /// One entry is returned per place and scope, with the first node carrying it.
 std::vector<UnavailablePlace>
-unavailablePlaces(const runtime::Program &program, const GpuScopes &scopes);
+unavailablePlaces(const runtime::ResourceOwner &graphs, const GpuScopes &scopes);
 
 } // namespace camel::tiles

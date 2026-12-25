@@ -432,7 +432,7 @@ std::string Translation::column() const {
 
 Translation translate(const camel::runtime::RuleSource &source) {
     Translation out;
-    if (source.program == nullptr || source.lhs == nullptr || source.rhs == nullptr) {
+    if (!source.hasOwner || source.lhs == nullptr || source.rhs == nullptr) {
         out.reason = kNotBuilt;
         return out;
     }

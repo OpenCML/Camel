@@ -186,10 +186,10 @@ class SideReader {
     /// containment check, not for ordering, and are left out.
     std::vector<PatternAccess> accessesOf(gc_node_ref_t node) const {
         std::vector<PatternAccess> out;
-        if (source_.program == nullptr) {
+        if (!source_.hasOwner) {
             return out;
         }
-        const NodeResources resources = resourcesOf(*source_.program, graph_, node);
+        const NodeResources resources = resourcesOf(source_.owner, graph_, node);
         for (const NodeAccess &access : resources.accesses) {
             if (access.anyValue || access.value == kInvalidNodeRef) {
                 continue;
@@ -215,10 +215,10 @@ class SideReader {
     /// touches it in. `alloc` and `external` are effects too; a right side may not add either.
     std::map<std::string, uint8_t> effectMap(gc_node_ref_t node) const {
         std::map<std::string, uint8_t> out;
-        if (source_.program == nullptr) {
+        if (!source_.hasOwner) {
             return out;
         }
-        const NodeResources resources = resourcesOf(*source_.program, graph_, node);
+        const NodeResources resources = resourcesOf(source_.owner, graph_, node);
         const auto modeOf             = [](camel::core::sem::AccessMode mode) {
             switch (mode) {
             case camel::core::sem::AccessMode::Read:
@@ -310,7 +310,7 @@ class SideReader {
             // An operator that touches a resource is not a constant to fold: a rule side of a
             // statement block writes effects, and computing them at build time would lose the
             // statement.
-            if (source_.program != nullptr && !resourcesOf(*source_.program, graph_, ref).none()) {
+            if (source_.hasOwner && !resourcesOf(source_.owner, graph_, ref).none()) {
                 return false;
             }
             return arguments.with.empty() &&
@@ -393,8 +393,7 @@ class SideReader {
             // parameter is given, and the left side's containment still judges it.
             if (right_ && node->hasFlag(kGCNodeFlagStaticCall) &&
                 callee.kind == Pattern::Kind::Constant &&
-                (source_.program == nullptr ||
-                 !resourcesOf(*source_.program, graph_, ref).none())) {
+                (!source_.hasOwner || !resourcesOf(source_.owner, graph_, ref).none())) {
                 fail("has a term that is not an operator, a constant or a parameter");
             }
             std::vector<Pattern> args;
@@ -419,7 +418,11 @@ class SideReader {
             for (gc_node_ref_t in : graph_.withInputsOf(ref)) {
                 captures.push_back(term(in));
             }
-            return patBind(target, source_.program, std::move(captures), node->dataType());
+            const GCGraph *bindGraph = nullptr;
+            if (source_.hasOwner && source_.owner.callee) {
+                bindGraph = dynamic_cast<const GCGraph *>(source_.owner.callee(graph_, ref));
+            }
+            return patBind(target, bindGraph, std::move(captures), node->dataType());
         }
         default:
             fail("has a term that is not an operator, a constant or a parameter");

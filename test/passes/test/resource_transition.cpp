@@ -15,6 +15,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
+#include "camel/runtime/frozen_resource_owner.h"
 
 #include <algorithm>
 #include <format>
@@ -152,7 +153,7 @@ const Function *ResourceTransitionTestPass::apply(const camel::runtime::Program 
         const FunctionType *type = graph->funcType();
         const std::string builder =
             builderAnswer(*measured, type != nullptr ? runtimeWithCount(*type) : 0);
-        const std::string runtime = runtimeAnswer(rt::footprintOf(*program, graph));
+        const std::string runtime = runtimeAnswer(rt::footprintOf(frozenOwner, *graph));
         os << "MASK " << graph->name() << " builder=" << builder << " runtime=" << runtime
            << " agree=" << (builder == runtime ? "yes" : "no") << "\n";
     }

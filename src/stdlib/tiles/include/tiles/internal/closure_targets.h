@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace camel::runtime {
-class Program;
+struct ResourceOwner;
 }
 
 namespace camel::tiles {
@@ -28,7 +28,7 @@ enum class ClosureTargetScope { RuntimeCalls, GraphDependencies };
 class ClosureTargets {
   public:
     ClosureTargets(
-        const runtime::Program &program, const runtime::GCGraph &root,
+        const runtime::ResourceOwner &graphs, const runtime::GCGraph &root,
         ClosureTargetScope scope = ClosureTargetScope::RuntimeCalls);
 
     const runtime::GCGraph *at(const runtime::GCGraph &graph, runtime::gc_node_ref_t call) const;
