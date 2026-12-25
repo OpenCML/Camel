@@ -5406,6 +5406,7 @@ b42cba00fcddfd6c ok test/cases/modules/tiles/host_scalar_conversion.cml
 4b537d78723c47ae ok test/cases/modules/tiles/label_loss_pair.cml
 f48c7c0b930dc326 ok test/cases/modules/tiles/layer_norm_operators.cml
 b57df70c8f92ccc0 ok test/cases/modules/tiles/layout_grad.cml
+3b2d70cc2b1c0d55 ok test/cases/modules/tiles/leaf_read_split.cml
 db78b6cd210c635f ok test/cases/modules/tiles/loop_benchmark.cml
 5bf13a9fa7f18681 ok test/cases/modules/tiles/loop_benchmark_fault.cml
 a35611818e21bfc4 ok test/cases/modules/tiles/loop_boundaries.cml
