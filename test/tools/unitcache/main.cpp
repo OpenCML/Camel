@@ -682,7 +682,11 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     if (target == nullptr || target->root() == nullptr) {
         return;
     }
-    camel::runtime::Program &targetProgram = *const_cast<camel::runtime::Program *>(target);
+    // The entry program is published with its commit and is read-only; a unit links while its
+    // program is still a draft. Take a draft copy of the entry program's tables and root, as the
+    // builder's construction table does, and link the unit's graphs into that.
+    camel::runtime::Program &targetProgram = *targetContext->reserveProgram();
+    targetProgram                          = *target;
 
     auto reserveRange = [&](std::size_t count) -> camel::runtime::GraphId {
         const camel::runtime::GraphId first = targetContext->graphIds().allocate();
