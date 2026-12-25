@@ -248,3 +248,7 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 2026-12-25T16:30+08:00 C-583 交回收下、进 67；C-585（TSan）起
 - **C-583 交回**（lane-prl-each，`lane/C-1216-583-stream-shared`@`6fa122dc64`，基 `06b4c055fe`，11 文件）：Release `-Changed`（run `20261225_154850_48320_bdkg`，38 plan，对 5062 选面）7183/4326/38/2817，**对 357 表 NEW=0**；四新例 Release 16 条（nvm/prl × `-t1`/`-t16`）+ 五路 24/24（run `20261225_161246_46680_68z7`）；profile 计数（run `20261225_155403_31108_gyj5`）9/1/0、8320/1/1、12/0/0、12..16；规则 29 四组、规则 30（`kStreamSegmentQueueLimit=4` 单一来源）；AST/guards/traces 齐；TSan 未跑。进 67（不用换底）。
 - **C-585 起**（lane-prl-each，`lane/C-1216-585-tsan-para-prl`@`d353ed18eb`，树 `prl-each`）：P4 L429b TSan，para 组与 std::prl 在 TSan 下 0 报告。
+## 2026-12-25T16:41+08:00 关卡 C-1216-583（c9ae09e92f）：C-583：prl stream shared 交回（四例 Release 16 + 五路 24/24、profile 计 9/1/0、8320/1/1、12/0/0、12..16；-Changed 对 357 表 NEW=0；规则 29/30）；落 67（c9ae09e92f）
+
+## 2026-12-25T16:45+08:00 67 落 `c9ae09e92f`；关 C-583
+- **67 落 `c9ae09e92f`**（C-734、C-685、C-583 三条；合并提交 `555e54d9bf` p2=`6fa122dc64`，已核 is-ancestor rc=0 + 第二父；build 101.6 s；moved-entries +17）。**关 C-583**（落 67 `c9ae09e92f`；result：四例 Release 16 + 五路 24/24、profile 计 9/1/0、8320/1/1、12/0/0、12..16、-Changed 对 357 表 NEW=0、规则 29/30）。C-585（TSan）继续。

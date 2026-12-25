@@ -323,3 +323,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-25T16:30+08:00 C-732 换底读数（对 357 表 NEW=0）、等 TSan 后交回
 - **C-732**（lane-graph-fuse，`lane/C-1216-732-early-stop-count-teardown`@`3bd306835d`，基 `06b4c055fe`，诊断 `2d7a5b3867`）：`-Changed -ChangedBase 5062b13209 -NoBuild`（run `20261225_160301_46128_izfd`）6425/65，**对 357 表 NEW=0**（65 红全在表）；终树 Count+`--gc-check free` exit 0、0 行 C732、VALUE 0.060266254548775364（run `20261225_154724_47316_2tga`）；交错 60 轮基 15/60 rc139→终 0/60；`--gc-check free` 10/10 exit0 vs 基 10/10 exit134（各 7 行 C732）；AST/doc-links/guards/traces 0；TSan 待跑后交回 → 67。
+## 2026-12-25T16:45+08:00 67 落 `c9ae09e92f`；C-732 进 68；旧枝归档删（C-518 old-collector-s1、C-694 两枝）
+- **67 落 `c9ae09e92f`**（C-734、C-685、C-583）；**68 候补齐 4 条**（C-610@`1390542a9e`、C-721@`8d3c5bda667a`、C-724@`4d4b96f0e461`、C-732@`3bd306835d`），merge-seat-2 叠加 preview 终树 `602e8f0b705b`（base `c9ae09e92f`），及起。
+- **旧枝归档后删**（>100 落后、无人做）：`lane/C-1216-518-old-collector-s1`@`3641d2198f`（12-24 旧 S1 两笔 `c7c6ffc63a`+`3641d2198f`，非判拒、S1 排在 C-542/560 之后被换下）、`lane/C-1216-694-loop-base-giveback`@`2728c26671`、`lane/C-1216-694-plan-copy-check`@`1b7b82b930`；均打 `wip/…` 标签后删本地枝。**C-518 新枝 `lane/C-1216-518-old-collector-retire-s1`@`e10a82934d`（lane-graph-fuse）**：旧笔只作参照形状、不整笔 cherry-pick（旧笔在 C-542/560/633/690/711/732 之前）；含 357 表尖起、C-732 68 落点后换底取终读数。
