@@ -85,8 +85,7 @@ ResourceOwner makeFrozenResourceOwner(const Program &program) {
             return program.calleeOf(program.tableForGraph(frozen), *frozen, value);
         }
         if (const ::Function *fn = resource_detail::staticFunctionOf(graph, value)) {
-            if (const auto *target = fn->graph(); target != nullptr && program.holds(*target))
-                return target;
+            return fn->graph();
         }
         return nullptr;
     };
