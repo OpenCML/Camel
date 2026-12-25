@@ -59,21 +59,6 @@ do = "C-675 枝引入的 JIT-only 慢红：`transforms::vjp_loop_state_unread_an
 done = "该例四后端全绿（含 jit）；`-Tier all -Backends jit -Entry` 该例 PASS；`-Changed` 对 356 表 NEW=0；缓存与 JIT 入口/环境表同一来源（规则 30 写清）；规则 29 无期望改动。"
 
 [[card]]
-id = "C-1216-748"
-do = "prelude（resource-generic）写不进/命不中：删 program.cpp:2301 的 !unitHasResourceTemplate(unit) 门（不是绕：检查图只产诊断，源码/导入指纹/格式在键里，命中不必重做），declaredReady 挪到冻结签名处；核对 ①检查失败单位不写回（unit.failed 在写回前）②结论只依赖本单位源码与导入接口，其余进键。"
-done = "门删净且 declaredReady 在冻结签名处置位（prelude 读路径跑起来：cache.miss→写回检查）；核对 ①②；27 个不中单位因该门落空几个；prelude 冷写+热命中、改声明违约热跑同诊断待 C-741（图不连续，单列）；规则 29/30。"
-
-[[card]]
-id = "C-1216-750"
-do = "67（C-685 的 nvm 故障展开 0491a65839）带进 4 条新红：limit.raised.option.{nvm,fvm}、fault_in_callee.{nvm,fvm}；nvm 缺 'round 3'、limit.raised.option.nvm 在 NodeVMSchedPass::run SIGSEGV(139)；修实现或按规格改期望（规则 29 单列）。"
-done = "4 条新红转绿或按规格改期望（规则 29 单列）；-Changed 对 358 表 NEW=0；guards/AST/traces；树净。"
-
-[[card]]
-id = "C-1216-752"
-do = "358 读数（pin 5b8ff1f814）新崩：tools.unitcache.body_bytes_survive_a_write_and_a_read SIGABRT(rc=134, 3.54 s；camel-unitcache --body)；357 读绿；06b4..5b8 未改该 plan 与 unit cache 源码；查诱发提交并修，新崩不能发布。"
-done = "该例 SIGABRT 转绿（按根因修）；-Changed -Backends all 对 358 表 NEW=0；guards/AST/traces；树净。"
-
-[[card]]
 id = "C-1216-756"
 do = "C-734 拆出的独立缺陷：makeCopy 在分量答案读 P.0 时多取一层（split_internal.h Access 段约 1376–1435；923 留 read place 0 of node 18（float））；应在 copyOf[P] 上取。先修、先交。"
 done = "P.0 拷贝读改在 copyOf[P] 上；C-734 的形状改动不依赖它；读数、guards/AST/traces、规则 29/30；树净。"
