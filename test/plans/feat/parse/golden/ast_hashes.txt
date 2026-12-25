@@ -2416,6 +2416,7 @@ b43301604286fd1e ok test/cases/compile/stream/each_filter_keeps_nothing.cml
 0f803e679ae660a0 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml
 2b064075f874affa ok test/cases/compile/stream/err_stream_type_resources_pure.cml
 eec9353e7e9f4323 ok test/cases/compile/stream/fanout_effects.cml
+435d3cdbfda5eead ok test/cases/compile/stream/fanout_effects_count.cml
 95689fe6447df237 ok test/cases/compile/stream/fanout_tuple.cml
 b0d6bc22af1c2bbe ok test/cases/compile/stream/followed_by.cml
 34cb8aa0152f23f6 ok test/cases/compile/stream/for_consumes.cml
@@ -2463,6 +2464,8 @@ afd3c51f601c5fd1 ok test/cases/compile/stream/range_value.cml
 2160bad239b315db ok test/cases/compile/stream/range_value_from_array.cml
 a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 6b765b1a5ff8cac2 ok test/cases/compile/stream/resource_join_arms.cml
+937c23cf01fc52f2 ok test/cases/compile/stream/shared_detach.cml
+88a7477a50d104a4 ok test/cases/compile/stream/shared_map_pair.cml
 c816c563e7467c04 ok test/cases/compile/stream/state_read_after_loop.cml
 5e510deee4c50050 ok test/cases/compile/stream/state_read_write_consumers.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
@@ -2470,6 +2473,7 @@ afb88d802e61dc72 ok test/cases/compile/stream/stream_fault_position.cml
 5976297d06fa6ad9 ok test/cases/compile/stream/stream_of_sequence.cml
 f451cce4412e2636 ok test/cases/compile/stream/stream_type_resources.cml
 01ea0c247e6358cc ok test/cases/compile/stream/stream_type_resources_each.cml
+9ede8e45c62d7362 ok test/cases/compile/stream/take_extra.cml
 4a86618cedcd0007 ok test/cases/compile/stream/take_short_stream.cml
 19f68e2c0890ae7b ok test/cases/compile/stream/take_terminates.cml
 c2fd1bc4bc131d69 ok test/cases/compile/stream/try_stream.cml

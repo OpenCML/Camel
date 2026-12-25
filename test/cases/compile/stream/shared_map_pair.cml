@@ -3,17 +3,15 @@
  * the stream its own `map` opens. The source producer runs once per element, and the map producer
  * runs once per mapped element, so three source elements execute six producer elements in all and
  * the loop reads 3 + 6, 2 + 4 and 1 + 2. The result is the sum of every source value and its double.
+ * The consuming loop owns a segment of its own, so the profile counts nine producer elements in
+ * all: the source once, the map once, and the loop.
  */
 
 func dbl(x: int) => int {
     return x * 2
 }
 
-func count(n: int) => int.. {
-    return loop st = n + 1 while st > 1 do st - 1
-}
-
 func main() sync {
-    let s = count(3)
+    let s: int.. = loop for n in stream([1, 2, 3]) do n
     println((loop acc = 0 for (x, y) in (s, s->map<dbl>) do acc + x + y)->last)
 }

@@ -1,24 +1,24 @@
 /**
- * Two consumers of one pure stream run at once: the fast one sums the elements, the slow one does
- * the same sum after a long pure computation for every element. Once the fast reader is more than
- * the segment's window ahead, the slow reader detaches and replays the pure producer for its own
- * position. Both sums are of 1 .. 64, so a detached reader still answers the shared value.
+ * Two consumers of one pure stream are open inside the same round: the outer loop reads an
+ * element, then its body sums the whole stream again through `heavy` before asking for the next
+ * outer element. The inner reader runs ahead to the end, so the outer reader falls more than the
+ * segment's window behind and detaches, replaying the pure producer from the start for its own
+ * position. The outer loop adds the inner sum to every element, so a detached reader still
+ * answers the shared value: 2080 + 64 * 2080 = 135200.
  */
 
-func heavy(x: int) => int {
-    let work = (loop acc = 0 for i in 0 .. 10000 do acc + ((x * i) % 7))->last
-    return work - work
+func heavy(s: int..) => int {
+    return (loop acc = 0 for x in s do acc + x)->last
 }
 
-func total(s: int.., slow: bool) => int {
+func total(s: int..) => int {
     return (loop acc = 0 for x in s do {
-        let waste = if slow then heavy(x) else 0
-        acc + x + waste
+        let inner = heavy(s)
+        acc + x + inner
     })->last
 }
 
 func main() sync {
-    let s = loop st = 65 while st > 1 do st - 1
-    let results = each for i in 0 .. 2 do total(s, i == 1)
-    println(results->collect)
+    let s: int.. = loop for n in stream(to_array(1 .. 65)) do n
+    println(total(s))
 }

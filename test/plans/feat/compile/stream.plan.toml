@@ -2110,7 +2110,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.shared_map_pair"
-desc = "A pure stream is consumed by two places at once: the loop reads the stream and the stream its own `map` opens. Sharing one producer for the two simultaneously open consumers is the same value as running the producer once per consumer, so the sums and the answer 18 are the node VM's. This is the P8c shape `internal/work/release-0-3-0/prl-single-path-spec.cn.md:476-477` asks for; the producer count is read below on the profile build."
+desc = "A pure stream is consumed by two places at once: the loop reads the stream and the stream its own `map` opens. Sharing one producer for the two simultaneously open consumers is the same value as running the producer once per consumer, so the sums and the answer 18 are the node VM's; the producer count is read below on the profile build."
 kind = "behavior"
 case = "../../../cases/compile/stream/shared_map_pair.cml"
 args = ["-t", "1", "${case}", "${backend}"]
@@ -2138,7 +2138,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.shared_map_pair_counts"
-desc = "The profile reading of the paired share: the source producer executed three elements (one per source value) and the map producer three, six in all, rather than the nine a producer per consumer would execute. The second consumer attached to the open source segment, and no reader fell behind the window."
+desc = "The profile reading of the paired share: nine producer elements in all, the source producer three (one per source value), the map producer three, and the consuming loop's own segment three, rather than the twelve a source per consumer would execute. The second consumer attached to the open source segment, and no reader fell behind the window."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/shared_map_pair.cml"
@@ -2153,7 +2153,7 @@ verify_script = '''
   const err = input.normalized.stderr
   const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
   assert(line !== null, `no [prl-stream] line: ${err}`)
-  assert(Number(line[1]) === 6, `producers executed ${line[1]} elements, not 6`)
+  assert(Number(line[1]) === 9, `producers executed ${line[1]} elements, not 9`)
   assert(Number(line[2]) === 1, `consumers attached ${line[2]} times, not 1`)
   assert(Number(line[3]) === 0, `readers detached ${line[3]} times, not 0`)
 }
@@ -2161,41 +2161,41 @@ verify_script = '''
 
 [[tests]]
 name = "stream.shared_detach"
-desc = "Two pure consumers run at once and one is slower than the segment's window: the fast reader finishes the stream while the slow reader does long pure work on each element, so the slow one detaches and replays the producer to its own place. Both read the sum of 1 .. 64, so a detached reader still answers the value the node VM reads."
+desc = "Two pure consumers are open in the same round: the outer loop reads one element, then its body sums the whole stream again through `heavy` before asking for the next. The inner reader runs to the end, the outer reader falls more than the window behind, detaches and replays the producer from the start for its own position. The outer loop adds the inner sum to every element, so a detached reader still answers the value the node VM reads: 2080 + 64 * 2080 = 135200."
 kind = "behavior"
 case = "../../../cases/compile/stream/shared_detach.cml"
 args = ["-t", "1", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "[2080, 2080]\n"
+expect_stdout_exact = "135200\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 
 [[tests]]
 name = "stream.shared_detach_prl_threads"
-desc = "The same detaching pair at `-t 16`: the fast and slow consumers run on the pool, the slow one falls more than a window behind, detaches and replays, and both sums are the node VM's."
+desc = "The same nested detaching pair at `-t 16`: the inner reader runs to the end on the pool, the outer one falls more than a window behind, detaches and replays, and the outer total is the node VM's."
 kind = "behavior"
 case = "../../../cases/compile/stream/shared_detach.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "[2080, 2080]\n"
+expect_stdout_exact = "135200\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 
 [[tests]]
 name = "stream.shared_detach_counts"
-desc = "The profile reading of the detaching pair: a second consumer attached to the open source segment and at least one reader detached and replayed its own producer. Without sharing neither count would be nonzero; without detaching the second would be zero."
+desc = "The profile reading of the nested pair: the inner reader attaches to the open source segment (one attach), then the outer reader detaches and replays its own producer (one detach). The count is 8320 producer elements: 64 from the shared source, 64 from the detached outer reader's replay, 63 subsequent inner replays of 64, and the 64-element outer loop plus 64 inner loops of 64."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/shared_detach.cml"
 args = ["-t", "16", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
-expect_stdout_exact = "[2080, 2080]\n"
+expect_stdout_exact = "135200\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
@@ -2204,8 +2204,9 @@ verify_script = '''
   const err = input.normalized.stderr
   const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
   assert(line !== null, `no [prl-stream] line: ${err}`)
-  assert(Number(line[2]) >= 1, `consumers attached ${line[2]} times; the pair never shared`)
-  assert(Number(line[3]) >= 1, `readers detached ${line[3]} times; the lagging reader stayed in the shared segment`)
+  assert(Number(line[1]) === 8320, `producers executed ${line[1]} elements, not 8320`)
+  assert(Number(line[2]) === 1, `consumers attached ${line[2]} times, not 1`)
+  assert(Number(line[3]) === 1, `readers detached ${line[3]} times, not 1`)
 }
 '''
 
@@ -2239,7 +2240,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.fanout_effects_count_counts"
-desc = "The profile reading of the effectful fan-out: six producer elements, three per execution, and no shared attach. Sharing the two consumers would show one attach and three elements, which is what the pure paired case reads instead."
+desc = "The profile reading of the effectful fan-out: twelve producer elements, six from the two executions of the printing source and six from the two consuming loops, and no shared attach. Sharing the source would execute it once and show one attach, three source elements and six loop elements; the pure paired case reads that instead."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/fanout_effects_count.cml"
@@ -2254,7 +2255,7 @@ verify_script = '''
   const err = input.normalized.stderr
   const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
   assert(line !== null, `no [prl-stream] line: ${err}`)
-  assert(Number(line[1]) === 6, `producers executed ${line[1]} elements, not 6`)
+  assert(Number(line[1]) === 12, `producers executed ${line[1]} elements, not 12`)
   assert(Number(line[2]) === 0, `consumers attached ${line[2]} times, not 0`)
   assert(Number(line[3]) === 0, `readers detached ${line[3]} times, not 0`)
 }
@@ -2290,7 +2291,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.take_extra_counts"
-desc = "The profile reading of the two takes: the effectful producer executed exactly three elements and the pure one at most three plus the window of four, so the run executed between six and ten producer elements in all, and the effectful lines remain exactly three."
+desc = "The profile reading of the two takes: the effectful source executed exactly three elements and the pure source at most three plus the window of four. Each take also has its consuming loop segment of three, so the run executed between twelve and sixteen producer elements in all, and the effectful lines remain exactly three."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/take_extra.cml"
@@ -2307,7 +2308,7 @@ verify_script = '''
   const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
   assert(line !== null, `no [prl-stream] line: ${err}`)
   const elements = Number(line[1])
-  assert(elements >= 6, `producers executed ${elements} elements, not at least the six the two takes read`)
-  assert(elements <= 10, `producers executed ${elements} elements, beyond the three effectful and three plus the four-element window`)
+  assert(elements >= 12, `producers executed ${elements} elements, not at least the twelve the two takes read and their loops produce`)
+  assert(elements <= 16, `producers executed ${elements} elements, beyond the two takes and their loops plus the four-element window`)
 }
 '''

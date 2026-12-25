@@ -5,7 +5,7 @@
  */
 
 func main() sync {
-    let quiet: int.. = loop i = 1 while i <= 20 do i + 1
+    let quiet: int.. = loop for n in stream(to_array(2 .. 22)) do n
     println(quiet->take<3>->collect)
 
     let loud: int.. = loop i = 1 while i <= 20 do sync {
