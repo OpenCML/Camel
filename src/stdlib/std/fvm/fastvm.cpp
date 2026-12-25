@@ -76,7 +76,7 @@ inline camel::runtime::FastVmCodeEntry *fastVmActiveEntry(camel::runtime::GCGrap
         return nullptr;
     }
     auto &state = camel::runtime::fastVmStateOf(*graph);
-    return state.entries.empty() ? nullptr : &state.active();
+    return state.hasEntries() ? &state.active() : nullptr;
 }
 
 inline const camel::runtime::Program *fastVmActiveProgram(camel::runtime::GCGraph *graph) {
@@ -86,7 +86,7 @@ inline const camel::runtime::Program *fastVmActiveProgram(camel::runtime::GCGrap
 
 inline std::optional<size_t> fastVmEntryPcOf(camel::runtime::GCGraph *graph) {
     const auto *entry = fastVmActiveEntry(graph);
-    if (entry == nullptr || entry->entryPc == 0) {
+    if (entry == nullptr || !entry->ready.load(std::memory_order_acquire) || entry->entryPc == 0) {
         return std::nullopt;
     }
     return static_cast<size_t>(entry->entryPc - 1);
@@ -102,7 +102,7 @@ inline std::optional<size_t> fastVmEntryPcFor(
         return std::nullopt;
     }
     auto *entry = camel::runtime::fastVmStateOf(*graph).findEntry(program, tables);
-    if (entry == nullptr || entry->entryPc == 0) {
+    if (entry == nullptr || !entry->ready.load(std::memory_order_acquire) || entry->entryPc == 0) {
         return std::nullopt;
     }
     return static_cast<size_t>(entry->entryPc - 1);
@@ -122,7 +122,8 @@ inline bool fastVmSelectEntryAtPc(camel::runtime::GCGraph *graph, size_t pc) {
 
 inline std::optional<size_t> fastVmGraphLengthOf(camel::runtime::GCGraph *graph) {
     const auto *entry = fastVmActiveEntry(graph);
-    if (entry == nullptr || entry->graphLength == 0) {
+    if (entry == nullptr || !entry->ready.load(std::memory_order_acquire) ||
+        entry->graphLength == 0) {
         return std::nullopt;
     }
     return static_cast<size_t>(entry->graphLength - 1);
@@ -158,12 +159,17 @@ inline bool fastVmSelectEntryOfJit(camel::runtime::GCGraph *graph, jit::JitEntry
         return false;
     }
     auto &state = camel::runtime::fastVmStateOf(*graph);
-    for (camel::runtime::FastVmCodeEntry &entry : state.entries) {
-        if (std::atomic_ref<uintptr_t>(entry.jitEntry).load(std::memory_order_acquire) ==
-            reinterpret_cast<uintptr_t>(fn)) {
-            state.selectEntry(entry);
-            return true;
+    camel::runtime::FastVmCodeEntry *owner = nullptr;
+    state.forEachEntry([&](camel::runtime::FastVmCodeEntry &entry) {
+        if (owner == nullptr && entry.ready.load(std::memory_order_acquire) &&
+            std::atomic_ref<uintptr_t>(entry.jitEntry).load(std::memory_order_acquire) ==
+                reinterpret_cast<uintptr_t>(fn)) {
+            owner = &entry;
         }
+    });
+    if (owner != nullptr) {
+        state.selectEntry(*owner);
+        return true;
     }
     return false;
 }
@@ -308,6 +314,10 @@ inline void writeCallSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 FastVMSchedPass::~FastVMSchedPass() = default;
 
+size_t FastVMSchedPass::bytecodeCount() const {
+    return hostImage_ != nullptr ? hostImage_->codeCount() : bytecodes_.size();
+}
+
 void FastVMSchedPass::writeDeliveringLoopRecipe(
     ctx::Frame &frame, const camel::runtime::ExecLoop &construct) {
     const camel::runtime::ExecPlan &plan  = camel::execute::planOf(frame);
@@ -315,7 +325,7 @@ void FastVMSchedPass::writeDeliveringLoopRecipe(
     const camel::runtime::FastVmVersionState &regionState =
         camel::runtime::fastVmStateOf(*runtimeGraph);
     const camel::runtime::Program *regionClosure =
-        regionState.entries.empty() ? nullptr : regionState.active().program;
+        regionState.hasEntries() ? regionState.active().program : nullptr;
     if (regionClosure == nullptr) {
         regionClosure = programs_.main();
     }
@@ -560,7 +570,7 @@ FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
         dropFreedGraphs();
     }
     if (pc >= indirectSites_.size()) [[unlikely]] {
-        indirectSites_.resize(std::max(bytecodes_.size(), pc + 1));
+        indirectSites_.resize(std::max(bytecodeCount(), pc + 1));
     }
     IndirectSite &site = indirectSites_[pc];
     auto *targetGraph  = function->graph();
@@ -782,14 +792,10 @@ void FastVMSchedPass::precompile(
         // another program or table had its pcs in the image that was just replaced and is gone
         // with it, while this program's entry keeps its code.
         camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*runtimeGraph);
-        for (auto it = state.entries.begin(); it != state.entries.end();) {
-            if (it->program != &program || it->tables != program.envTables()) {
-                dropJitEntry(*it);
-                it = state.entries.erase(it);
-            } else {
-                ++it;
-            }
-        }
+        state.retireEntriesExcept(
+            &program,
+            program.envTables(),
+            [this](camel::runtime::FastVmCodeEntry &entry) { dropJitEntry(entry); });
         camel::runtime::fastVmPublishBytecodeRange(
             state,
             program,
@@ -808,7 +814,7 @@ void FastVMSchedPass::leaseCode(camel::runtime::GCGraph *graph, size_t start, si
         return; // a host's image
     }
     camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
-    if (state.entries.empty()) {
+    if (!state.hasEntries()) {
         return;
     }
     camel::runtime::FastVmCodeEntry &entry = state.active();
@@ -1233,7 +1239,7 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
                 // neither the counters nor these names (camel/profile/build_mode.h). `gc_stats`
                 // alone still decides whether a profile run prints the allocator's report.
                 if constexpr (camel::profile::kProfile) {
-                    std::cerr << "fvm_code_bytecodes=" << vm->bytecodes_.size() << '\n';
+                    std::cerr << "fvm_code_bytecodes=" << vm->bytecodeCount() << '\n';
                     std::cerr << "fvm_stream_region_opens=" << vm->streamRegionOpens_ << '\n';
                     std::cerr << "fvm_stream_producer_pulls=" << vm->streamProducerPulls_ << '\n';
                     std::cerr << "fvm_nodevm_fallbacks=" << vm->nodeVmFallbacks_ << '\n';
@@ -2159,7 +2165,7 @@ void FastVMSchedPass::attachJitEntry(camel::runtime::GCGraph *graph, JitEntryFn 
     // the pass (and, with it, the cache it names). The lease is the active entry's: a caller that
     // attaches code has just selected the entry that code was made for.
     camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
-    if (state.entries.empty()) {
+    if (!state.hasEntries()) {
         return;
     }
     auto *lease = static_cast<CodeLease *>(state.active().codeLease.get());
@@ -2375,7 +2381,7 @@ bool FastVMSchedPass::callsAcrossFaultBoundary(const camel::runtime::GCGraph *gr
     }
     const camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
     const camel::runtime::Program *entryProgram =
-        state.entries.empty() ? nullptr : state.active().program;
+        state.hasEntries() ? state.active().program : nullptr;
     const camel::runtime::Program *closure =
         entryProgram != nullptr &&
                 camel::core::mm::graphSpace().isAllocated(
@@ -2419,12 +2425,12 @@ size_t FastVMSchedPass::graphLengthOf(camel::runtime::GCGraph *graph) const {
 CompilationUnit FastVMSchedPass::jitUnitFor(
     camel::runtime::GCGraph *graph, size_t entryPc, const CompilationDebugOptions *debug) const {
     return CompilationUnit{
-        .runtimeGraph             = graph,
-        .bytecodes                = std::span<const Bytecode>(bytecodes_.data(), bytecodes_.size()),
-        .entryPc                  = entryPc,
-        .graphLength              = fastVmGraphLengthOf(graph).value_or(0),
-        .safepointFlagAddr        = &camel::core::mm::detail::autoSpaceSafepointSlowPath,
-        .debug                    = debug,
+        .runtimeGraph      = graph,
+        .bytecodes         = std::span<const Bytecode>(bytecodes_.data(), bytecodeCount()),
+        .entryPc           = entryPc,
+        .graphLength       = fastVmGraphLengthOf(graph).value_or(0),
+        .safepointFlagAddr = &camel::core::mm::detail::autoSpaceSafepointSlowPath,
+        .debug             = debug,
     };
 }
 
@@ -2513,7 +2519,7 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
             const auto &first = blockers.front();
             refusal.reason    = first.text;
             refusal.pc        = first.pc;
-            if (first.kind == "OPER" && first.pc < bytecodes_.size()) {
+            if (first.kind == "OPER" && first.pc < bytecodeCount()) {
                 refusal.rejectedOperator =
                     context_->execMgr().getNameOfAnOperator(bytecodes_[first.pc].extra()->func);
             }
@@ -2569,7 +2575,7 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
         statsNoteCompiled(entryPc);
         setJitCompileFailedOf(graph, false);
         setJitFailureReportedOf(graph, false);
-        for (size_t pc = 0; pc < bytecodes_.size();) {
+        for (size_t pc = 0; pc < bytecodeCount();) {
             Bytecode &bc = bytecodes_[pc];
             if (bc.opcode == OpCode::FUNC || bc.opcode == OpCode::TAIL) {
                 if (getFuncExtraFn(&bc) == nullptr && getFuncExtraRuntimeGraph(&bc) == graph &&
