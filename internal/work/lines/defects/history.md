@@ -520,3 +520,12 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **C-637**：不等 C-641，现枝 `3ee58d35c5` 交回（conditional 已通过；`loop_boundaries_faults_permissions` 余红在 effect/crosslane `std:struct/last_arr` GpuScopeUnsupported = C-641 范围）；终读数对 358 表 NEW=`loops.discrete_loop_state` 1 条（卡 C-753）；**C-641 由 lane-frontend-typing 接**。
 - **C-748 358 表口径**：runner 只认树内「tsv+record 且 `pushed_develop_sha` 非空」的表（树内只有 356/357；358 record 的 pushed_develop_sha 空）→ 走 (b)：照跑、`[NEW]` 按 357 原样附，红逐名对 `D:\Temp\promotion-tables\2026-12-25-promotion-358-reds.tsv` 自核，交回写「对 358 表 NEW=0」；不动 record。已报 DM 定长期口径。
 - **96dad73a6b 落点归属未明**：seat-2 说不是它（其日志无 96dad）；seat-1 说它合出 `94574c0df3` 未推；96dad 形状是 merge-batch（`5f5e24db6f94` p1=`03b396033d`、p2=`7fd32646a4`；96dad p1=`65da99e374`、p2=`5f5e24db6f94`）。已问 seat-1 日志路径并报 DM。
+## 2026-12-25T18:12+08:00 D-1225-171：C-752 归因/修法同意；fsh-dev `2cd58bbf50` 补构建输入；71 批含 2cd58bbf50+C-752+C-750
+- **C-752**：归因与修法同意（`reserveProgram` 的草稿，C-721 断言不动）。**构建输入漏了十个 `test/tools` 编译目录**，已修 fsh-dev `2cd58bbf50`（自测 rc 0；指纹版本加一，换底后首编重编一次）；**71 批装 `2cd58bbf50`、C-752、C-750**，批后核 `camel-unitcache` 真重编、该例绿；落后即起 359。fsh-dev 改构建输入 → 快车道不收（提醒原文），放合并位下一批。
+- **C-637**：现枝交回，余红归 C-641；`gpu.tiles` 按选卡规则记「未运行」，不等卡。
+- **C-585**：`markSharedTree` 普通写归本枝修，同意。
+- **C-748 等基准**：一律按**最近一次发布的表（现 357）**判；被拒的 358 不落 record、不加参数；对 358 表自核只用来点名。
+- **96dad73a6b**：非决策者推的（他从不推 integration）。查 C-725 与协调者会话是否起过 merge-batch、17:39–17:43 进程与锁记录；10 分钟无结果就停。合并工具推送前强制写归属（决策者改）。
+## 2026-12-25T18:20+08:00 C-750 要的 358 失败文字；C-734 形状问题转裁
+- **358 `limit.raised.option.*` 失败文字**（`layer-summary.json`/`worker.log`，run log `test/results/log/20261225_171330_20436_e36p/`）：nvm = `red_reason signal`、`first_failure: expected exit 0, got signal SIGSEGV (rc=139, 1.51 s)`、token_wait 4859.8 ms、stdout 只有 `start`、stderr 是重复的 `NodeVMSchedPass::run(NodeWalk&) → NodeVMSchedPass::call(GCGraph*, Frame*, Program const*, bool)` 递归栈（栈溢出）；**fvm/jit/prl 三行是断言红、因为 nvm 是参考**：`red_reason assertion`、`first_failure: differs from limit.raised.option.nvm: exit_code`（另 `stdout_normalized`），各自 stdout `start`/`4000`/`done`、stderr 空、exit 0（fvm 397 ms、token_wait 23.5 s）→ **只有 nvm 栈溢出，其余是比 nvm 红**；lambda/递归栈假设成立。
+- **C-734 形状**：转决策者裁（见 language 线 history）；裁前不改类型层。
