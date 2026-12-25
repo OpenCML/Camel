@@ -226,6 +226,17 @@ export native func fresh_result(n: Node) => bool uses [n, graph] from 'graph:fre
 /// @example may_fault(n)
 export native func may_fault(n: Node) => bool uses [n, graph] from 'graph:may_fault'
 
+/// Whether running the node is a run the program observes for its effect: an operator that
+/// writes an effect a pass may not compute ahead of time, a call or function value, or a node
+/// whose own regions hold a statement (a loop's body, a branch's arm, an each's round). A value,
+/// a port, a binding and a gate run nothing of their own. This is the question a deletion asks of
+/// a source whose last reader is going, and both sweeps ask it here: the C++ dce reads the kernel
+/// fact (`nodeRunsForItsEffect`, `camel/facts/arrangeable.h`) and this name hands the same answer
+/// to `opt.cml`. Whether a source may fault is asked separately (`may_fault`).
+/// @example-fragment n is a node of the surrounding pass
+/// @example runs_for_its_effect(n)
+export native func runs_for_its_effect(n: Node) => bool uses [n, graph] from 'graph:runs_for_its_effect'
+
 /// Whether a pass may arrange the node anywhere: drop it, move it, merge it with an identical
 /// call, or leave it with no order edge after an inline. The node must be pure *and* unable to
 /// fault (design principles 3.4); a pure operator that must run where the program writes it, one

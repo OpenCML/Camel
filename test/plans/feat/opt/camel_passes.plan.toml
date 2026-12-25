@@ -203,8 +203,9 @@ compare_to = "camel_passes.dce.by_camel"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
+# Fast: it reads one short dump (under a second) and is the property half of the Camel dce
+# comparison; leaving it in the slow layer is how a dead-value regression missed promotions.
 name = "camel_passes.dce.property"
-tier = "slow"
 desc = "What opt::dce leaves: no graph keeps a value nobody reads, and the value the program uses is still there — `kept`'s product is read by its sum and keeps both its operands."
 case = "../../../cases/opt/camel_passes/dce_subject.cml"
 args = ["${case}", "std::cxx::inline", "opt::dce", "std::jgir", "std::nop"]
@@ -219,6 +220,60 @@ args = ["${case}", "std::cxx::inline", "opt::dce", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "5\n11\n"
+
+[[tests]]
+name = "camel_passes.dce.port_reader"
+tier = "slow"
+desc = "A dead product whose operand is a parameter PORT (the entry graph takes `x` as a parameter): `opt::dce` removes the product and leaves the port and the program's result (5)."
+kind = "behavior"
+case = "../../../cases/opt/camel_passes/dce_port_reader.cml"
+args = ["${case}", "--arg", "x=3", "std::cxx::inline", "opt::dce", "std::jgir", "std::nvm"]
+expect_exit = 0
+timeout_ms = 60000
+verify_script = """
+const nl = String.fromCharCode(10)
+const text = input.normalized.stdout.trim()
+const end = text.indexOf(nl + '}' + nl)
+if (end < 0) throw new Error('dce.port_reader: the graph document has no end: ' + text.slice(0, 120))
+const doc = JSON.parse(text.slice(0, end + 2))
+const last = text.slice(end + 3)
+const main = (doc.graphs || []).find((g) => g.name === 'main')
+if (!main) throw new Error('dce.port_reader: the graph main is not in the dump: ' + (doc.graphs || []).map((g) => g.name).join(','))
+if (!(main.nodes || []).some((n) => n.kind === 'PORT')) throw new Error('dce.port_reader: main lost its parameter PORT')
+const products = (main.nodes || []).filter((n) => n.label === 'std:op/mul_l')
+if (products.length !== 0) throw new Error('dce.port_reader: the dead product reading the port is still in main: ' + products.map((n) => n.id).join(','))
+if (last !== '5') throw new Error('dce.port_reader: the program printed ' + last + ' , not 5')
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "camel_passes.dce.loop_reader"
+tier = "slow"
+desc = "A dead product reading the result of a loop that prints: `opt::dce` removes the reader but the loop stays in the graph (its chain place keeps its running), and the program prints `tick` three times and then 5."
+kind = "behavior"
+case = "../../../cases/opt/camel_passes/dce_loop_reader.cml"
+args = ["${case}", "std::cxx::inline", "opt::dce", "std::jgir", "std::nvm"]
+expect_exit = 0
+timeout_ms = 60000
+verify_script = """
+const nl = String.fromCharCode(10)
+const text = input.normalized.stdout.trim()
+const end = text.indexOf(nl + '}' + nl)
+if (end < 0) throw new Error('dce.loop_reader: the graph document has no end: ' + text.slice(0, 120))
+const doc = JSON.parse(text.slice(0, end + 2))
+const last = text.slice(end + 3)
+const main = (doc.graphs || []).find((g) => g.name === 'main')
+if (!main) throw new Error('dce.loop_reader: the graph main is not in the dump')
+if (!(main.nodes || []).some((n) => n.kind === 'LOOP')) throw new Error('dce.loop_reader: the loop with the print left the graph')
+const loop = main.nodes.find((n) => n.kind === 'LOOP')
+const readers = (main.edges || []).filter((e) => e.source === loop.id && e.kind === 'normal')
+if (readers.length < 1) throw new Error('dce.loop_reader: the loop lost its last reader; the sweep must leave the reader in place as the effect\'s last read')
+const lines = last.split(nl)
+const ticks = lines.filter((l) => l === 'tick').length
+if (ticks !== 3) throw new Error('dce.loop_reader: the loop body printed ' + ticks + ' time(s), not 3')
+if (lines[lines.length - 1] !== '5') throw new Error('dce.loop_reader: the program printed ' + lines[lines.length - 1] + ' , not 5')
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
 # ---- constant folding ----
 

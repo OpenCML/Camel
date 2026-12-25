@@ -1,0 +1,11 @@
+// A dead product reading a parameter port. `main` takes `x` as a parameter, so `x` is a PORT in
+// the entry graph; `std::cxx::inline` inlines `ignore` and leaves `x * 2` with no user.
+// `opt::dce` removes the product and leaves the port and the program's result (5).
+
+func ignore(a: int) => int {
+    return 5
+}
+
+func main(x: int) sync {
+    println(ignore(x * 2))
+}

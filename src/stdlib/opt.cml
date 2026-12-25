@@ -31,7 +31,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, NodeKind, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, erase, eval, inline_call, alive, fuse as fuse_loop, size, foldable, recursive } from graph
+import { Node, Graph, NodeKind, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, runs_for_its_effect, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, erase, eval, inline_call, alive, fuse as fuse_loop, size, foldable, recursive } from graph
 import { Rule, rewrite as rewrite_rules, saturate as saturate_rules, extract as extract_choice } from rewrite
 import { algebra as algebra_laws, distribution, optimizer_rules, simplify, nodes as nodes_cost } from rules
 import { ref, get as read_cell, set as write_cell } from state
@@ -78,17 +78,21 @@ func value_only(n: Node) => bool {
 // statement's place -- it keeps the reader instead, and the computation keeps the read that says it
 // runs.
 //
-// Two answers are "observed", not one: a computation that may fault, and a call a pass may not
-// compute ahead of time (`may_be_recomputed`: false for every operator that has an effect, and for a
-// pure one that must run where the program writes it). The clock is the second -- `time:now` may be
-// rearranged freely and is still the clock being read -- so a span nobody reads is the clock's only
-// reader, and taking it leaves the clock in the graph and in no chain
-// (`removalStrandsAnObservedRun` is the C++ side of this same rule).
+// Two answers are "observed", not one: a computation that may fault (`may_fault`), and a computation
+// that runs for its effect (`runs_for_its_effect`). The second is the kernel fact the C++ sweep asks
+// (`nodeRunsForItsEffect`; `removalStrandsAnObservedRun` is the C++ side of this same rule): an
+// operator that writes an effect a pass may not compute ahead of time -- `time:now` may be
+// rearranged freely and is still the clock being read, so a span nobody reads is the clock's only
+// reader, and taking it leaves the clock in the graph and in no chain -- and a call or function
+// value. A constant, a port, a binding and a structural node run nothing of their own; the question
+// is not "may a pass compute this value again", which a constant answers no because it computes no
+// value at all. The two sides ask one definition, so they cannot disagree about which readers a
+// removal keeps.
 func last_read_of_a_running(n: Node) => bool {
     return inputs(n)->any<func (m: Node) => bool {
-        (may_fault(m) || !may_be_recomputed(m)) && len(value_users(m)) <= 1
+        (may_fault(m) || runs_for_its_effect(m)) && len(value_users(m)) <= 1
     }> || with_inputs(n)->any<func (m: Node) => bool {
-        (may_fault(m) || !may_be_recomputed(m)) && len(value_users(m)) <= 1
+        (may_fault(m) || runs_for_its_effect(m)) && len(value_users(m)) <= 1
     }>
 }
 

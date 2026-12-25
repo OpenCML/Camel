@@ -109,6 +109,20 @@ Arrangeable operatorArrangeable(camel::ops::OperId oper);
 bool operatorHasResourceAccesses(camel::ops::OperId oper);
 Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &log);
 
+/// Whether running `node` is a run the program observes for its effect: an operator that writes an
+/// effect a pass may not compute ahead of time, a call or a function value, or a node whose own
+/// regions hold a statement (a loop's body, a branch's arm, an each's round). A value, a port, a
+/// binding and a gate run nothing of their own. This is not a kind list: the operator's record
+/// answers for an operator, and for every other kind the fact layer's statement reading
+/// (`nodeIsStatement`, itself `core.arrangeable`'s effect terms over the node's regions) answers,
+/// so a kind added later is covered by the region walk. The C++ sweep asks it of the source whose
+/// last reader is going (`runsForItsEffect`, lib/std/cxx/opt/generic/rewrite.cpp), and
+/// `graph::runs_for_its_effect` hands the same answer to the passes written in Camel: one
+/// definition, so the two cannot disagree. A node that may fault is asked separately
+/// (`nodeMayFault`), because a value nobody reads may still be the last read that keeps a faulting
+/// computation in the program.
+bool nodeRunsForItsEffect(const graph::GraphView &view, NodeId node, camel::ops::OperId oper);
+
 /// The question a placement decision asks: may a pass drop, move, merge or reorder this node, and
 /// is it one that needs no order edge after an inline? The answer is `core.arrangeable`'s
 /// conjunction at `node`, read out of the store that holds `graph` -- so every pass on either side

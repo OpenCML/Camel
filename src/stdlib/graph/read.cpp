@@ -949,6 +949,22 @@ slot_t mayFaultKernel(ArgsView &, ArgsView &norm, Context &) {
         camel::runtime::nodeMayFault(graphOf(handle, "graph.may_fault"), handle->index()));
 }
 
+/// Whether running the node is a run observed for its effect (`nodeRunsForItsEffect`,
+/// camel/facts/arrangeable.h), the same answer the C++ sweep reads. The view is the one the
+/// node's own representation holds, so a branch, a loop or an each answers by what its regions
+/// hold and the two representations cannot answer differently.
+slot_t runsForItsEffectKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle             = norm.get<Handle *>(0);
+    const NodeView node            = viewOf(handle, "graph.runs_for_its_effect");
+    const camel::core::OperId oper = operOf(node, handle, "graph.runs_for_its_effect");
+    if (node.isDraft()) {
+        return toSlot<Bool>(
+            camel::facts::nodeRunsForItsEffect(node.draft().view(), node.ref, oper));
+    }
+    const GCGraph &graph = graphOf(handle, "graph.runs_for_its_effect");
+    return toSlot<Bool>(camel::facts::nodeRunsForItsEffect(graph.view(), handle->index(), oper));
+}
+
 /// Whether a pass may arrange the node anywhere -- drop it, move it, merge it with an identical
 /// call, or leave it with no order edge after an inline: the four terms of design principles 3.4,
 /// which is `core.arrangeable` (`camel/facts/arrangeable.h`) and not a predicate of its own. A pass
@@ -1735,6 +1751,7 @@ const std::vector<ReadOp> &readOps() {
         {"may_be_recomputed", mayRecomputeKernel},
         {"fresh_result", freshResultKernel},
         {"may_fault", mayFaultKernel},
+        {"runs_for_its_effect", runsForItsEffectKernel},
         {"may_be_rearranged", mayBeRearrangedKernel},
         {"type_of", typeOfKernel},
         {"type_name", typeNameKernel},
