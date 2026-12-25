@@ -680,6 +680,22 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
                          "each_asked, each_taken and each_split are kept only by a profile build "
                          "(`npm run profile`), and this build is not one.\n";
         }
+        // The stream readings: how many elements the producers executed, how many consumers
+        // attached to a producer segment that was already open, and how many readers left the
+        // shared history to replay a producer of their own. They are observations of the run's
+        // shape, not limits it was held to.
+        if constexpr (camel::profile::kProfile) {
+            std::cerr << std::format(
+                "[prl-stream] producer_elements={} shared_attaches={} detached={}\n",
+                residentStreams.producerElements(),
+                residentStreams.sharedAttaches(),
+                residentStreams.sharedDetaches());
+        } else {
+            std::cerr
+                << "[prl-stream] counts not recorded: producer_elements, shared_attaches and "
+                   "detached are kept only by a profile build (`npm run profile`), and this build "
+                   "is not one.\n";
+        }
     }
     if (gcStats) {
         GcGate::instance().reportStats(std::cerr);

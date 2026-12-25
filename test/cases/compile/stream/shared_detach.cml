@@ -1,0 +1,24 @@
+/**
+ * Two consumers of one pure stream run at once: the fast one sums the elements, the slow one does
+ * the same sum after a long pure computation for every element. Once the fast reader is more than
+ * the segment's window ahead, the slow reader detaches and replays the pure producer for its own
+ * position. Both sums are of 1 .. 64, so a detached reader still answers the shared value.
+ */
+
+func heavy(x: int) => int {
+    let work = (loop acc = 0 for i in 0 .. 10000 do acc + ((x * i) % 7))->last
+    return work - work
+}
+
+func total(s: int.., slow: bool) => int {
+    return (loop acc = 0 for x in s do {
+        let waste = if slow then heavy(x) else 0
+        acc + x + waste
+    })->last
+}
+
+func main() sync {
+    let s = loop st = 65 while st > 1 do st - 1
+    let results = each for i in 0 .. 2 do total(s, i == 1)
+    println(results->collect)
+}

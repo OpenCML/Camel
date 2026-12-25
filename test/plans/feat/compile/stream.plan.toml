@@ -2107,3 +2107,207 @@ expect_stdout_not_contains = ["advance 3"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "stream.shared_map_pair"
+desc = "A pure stream is consumed by two places at once: the loop reads the stream and the stream its own `map` opens. Sharing one producer for the two simultaneously open consumers is the same value as running the producer once per consumer, so the sums and the answer 18 are the node VM's. This is the P8c shape `internal/work/release-0-3-0/prl-single-path-spec.cn.md:476-477` asks for; the producer count is read below on the profile build."
+kind = "behavior"
+case = "../../../cases/compile/stream/shared_map_pair.cml"
+args = ["-t", "1", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "18\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.shared_map_pair_prl_threads"
+desc = "The same paired consumption at `-t 16`: the pure stream's two open consumers share one producer, and the parallel bytes and the answer 18 are the node VM's."
+kind = "behavior"
+case = "../../../cases/compile/stream/shared_map_pair.cml"
+args = ["-t", "16", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "18\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.shared_map_pair_counts"
+desc = "The profile reading of the paired share: the source producer executed three elements (one per source value) and the map producer three, six in all, rather than the nine a producer per consumer would execute. The second consumer attached to the open source segment, and no reader fell behind the window."
+kind = "behavior"
+build = ["profile"]
+case = "../../../cases/compile/stream/shared_map_pair.cml"
+args = ["-t", "16", "${case}", "std::prl", "stats=true"]
+expect_exit = 0
+expect_stdout_exact = "18\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+verify_script = '''
+({ input, assert }) => {
+  const err = input.normalized.stderr
+  const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
+  assert(line !== null, `no [prl-stream] line: ${err}`)
+  assert(Number(line[1]) === 6, `producers executed ${line[1]} elements, not 6`)
+  assert(Number(line[2]) === 1, `consumers attached ${line[2]} times, not 1`)
+  assert(Number(line[3]) === 0, `readers detached ${line[3]} times, not 0`)
+}
+'''
+
+[[tests]]
+name = "stream.shared_detach"
+desc = "Two pure consumers run at once and one is slower than the segment's window: the fast reader finishes the stream while the slow reader does long pure work on each element, so the slow one detaches and replays the producer to its own place. Both read the sum of 1 .. 64, so a detached reader still answers the value the node VM reads."
+kind = "behavior"
+case = "../../../cases/compile/stream/shared_detach.cml"
+args = ["-t", "1", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2080, 2080]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.shared_detach_prl_threads"
+desc = "The same detaching pair at `-t 16`: the fast and slow consumers run on the pool, the slow one falls more than a window behind, detaches and replays, and both sums are the node VM's."
+kind = "behavior"
+case = "../../../cases/compile/stream/shared_detach.cml"
+args = ["-t", "16", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2080, 2080]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.shared_detach_counts"
+desc = "The profile reading of the detaching pair: a second consumer attached to the open source segment and at least one reader detached and replayed its own producer. Without sharing neither count would be nonzero; without detaching the second would be zero."
+kind = "behavior"
+build = ["profile"]
+case = "../../../cases/compile/stream/shared_detach.cml"
+args = ["-t", "16", "${case}", "std::prl", "stats=true"]
+expect_exit = 0
+expect_stdout_exact = "[2080, 2080]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+verify_script = '''
+({ input, assert }) => {
+  const err = input.normalized.stderr
+  const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
+  assert(line !== null, `no [prl-stream] line: ${err}`)
+  assert(Number(line[2]) >= 1, `consumers attached ${line[2]} times; the pair never shared`)
+  assert(Number(line[3]) >= 1, `readers detached ${line[3]} times; the lagging reader stayed in the shared segment`)
+}
+'''
+
+[[tests]]
+name = "stream.fanout_effects_count"
+desc = "A stream whose producer prints is consumed by two loops in turn. The producer is observable, so it is not a share candidate: each consumption opens its own producer, the three elements print twice, and the two loops sum 12. The count below is read on the profile build."
+kind = "behavior"
+case = "../../../cases/compile/stream/fanout_effects_count.cml"
+args = ["-t", "1", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n3\n2\n1\n12\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.fanout_effects_count_prl_threads"
+desc = "The same effectful fan-out at `-t 16`: no prefetch mark or sharing may run the printing producer for the first consumer's elements on the second consumer's behalf, and the bytes are the node VM's."
+kind = "behavior"
+case = "../../../cases/compile/stream/fanout_effects_count.cml"
+args = ["-t", "16", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n3\n2\n1\n12\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.fanout_effects_count_counts"
+desc = "The profile reading of the effectful fan-out: six producer elements, three per execution, and no shared attach. Sharing the two consumers would show one attach and three elements, which is what the pure paired case reads instead."
+kind = "behavior"
+build = ["profile"]
+case = "../../../cases/compile/stream/fanout_effects_count.cml"
+args = ["-t", "16", "${case}", "std::prl", "stats=true"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n3\n2\n1\n12\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+verify_script = '''
+({ input, assert }) => {
+  const err = input.normalized.stderr
+  const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
+  assert(line !== null, `no [prl-stream] line: ${err}`)
+  assert(Number(line[1]) === 6, `producers executed ${line[1]} elements, not 6`)
+  assert(Number(line[2]) === 0, `consumers attached ${line[2]} times, not 0`)
+  assert(Number(line[3]) === 0, `readers detached ${line[3]} times, not 0`)
+}
+'''
+
+[[tests]]
+name = "stream.take_extra"
+desc = "`take<3>` stops a pure producer after three elements; a bounded window of at most `kStreamSegmentQueueLimit` (4) extra pure elements may run ahead in a parallel build and cannot be seen, because the producer has no effects. An effectful producer under the same take prints only the three elements the take reads."
+kind = "behavior"
+case = "../../../cases/compile/stream/take_extra.cml"
+args = ["-t", "1", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2, 3, 4]\nt1\nt2\nt3\n[2, 3, 4]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.take_extra_prl_threads"
+desc = "The same two takes at `-t 16`: the pure producer may run ahead within the window, the effectful producer may not, and the effect lines are still the node VM's t1, t2 and t3."
+kind = "behavior"
+case = "../../../cases/compile/stream/take_extra.cml"
+args = ["-t", "16", "${case}", "${backend}"]
+backends = ["nvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2, 3, 4]\nt1\nt2\nt3\n[2, 3, 4]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "stream.take_extra_counts"
+desc = "The profile reading of the two takes: the effectful producer executed exactly three elements and the pure one at most three plus the window of four, so the run executed between six and ten producer elements in all, and the effectful lines remain exactly three."
+kind = "behavior"
+build = ["profile"]
+case = "../../../cases/compile/stream/take_extra.cml"
+args = ["-t", "16", "${case}", "std::prl", "stats=true"]
+expect_exit = 0
+expect_stdout_exact = "[2, 3, 4]\nt1\nt2\nt3\n[2, 3, 4]\n"
+expect_stdout_not_contains = ["t4"]
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+verify_script = '''
+({ input, assert }) => {
+  const err = input.normalized.stderr
+  const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
+  assert(line !== null, `no [prl-stream] line: ${err}`)
+  const elements = Number(line[1])
+  assert(elements >= 6, `producers executed ${elements} elements, not at least the six the two takes read`)
+  assert(elements <= 10, `producers executed ${elements} elements, beyond the three effectful and three plus the four-element window`)
+}
+'''

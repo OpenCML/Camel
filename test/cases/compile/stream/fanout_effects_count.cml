@@ -1,0 +1,20 @@
+/**
+ * A stream whose producer prints one line per element is consumed twice, one loop after the other.
+ * Its producer is observable, so each consumption opens and drives its own producer: the three
+ * elements print twice and each loop sums 6. What the program sees is the two executions, not two
+ * readers of one run.
+ */
+
+func count(n: int) => int.. sync {
+    return loop st = n + 1 while st > 1 do sync {
+        println(st - 1)
+        st - 1
+    }
+}
+
+func main() sync {
+    let s = count(3)
+    let a = (loop acc = 0 for x in s do acc + x)->last
+    let b = (loop acc = 0 for x in s do acc + x)->last
+    println(a + b)
+}

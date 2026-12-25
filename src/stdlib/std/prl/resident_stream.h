@@ -5,8 +5,11 @@
 
 #include "camel/execute/stream_runtime.h"
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace camel::execute {
@@ -42,6 +45,24 @@ class ResidentStreamScope final : public ResidentStreamPrefetcher {
     bool available() const override;
     void schedule(const std::shared_ptr<ResidentStreamSegment> &segment) override;
     void waitForBatch(const std::shared_ptr<ResidentStreamSegment> &segment) override;
+    bool sharesProducer(const ::Stream &recipe) const override;
+    std::unique_ptr<camel::core::exec::StreamActivity> openSharedProducer(
+        const ::Stream &recipe,
+        std::unique_ptr<camel::core::exec::StreamActivity> activity) override;
+    void forgetSharedProducer(const ::Stream &recipe) override;
+
+    void recordProducerElement() override;
+    void recordSharedAttach() override;
+    void recordSharedDetach() override;
+
+    /// Readings of the run's stream segments: elements every producer executed, consumers that
+    /// attached to a segment already open, and readers that detached and replayed their own
+    /// producer. They are observations only.
+    std::uint64_t producerElements() const {
+        return producerElements_.load(std::memory_order_relaxed);
+    }
+    std::uint64_t sharedAttaches() const { return sharedAttaches_.load(std::memory_order_relaxed); }
+    std::uint64_t sharedDetaches() const { return sharedDetaches_.load(std::memory_order_relaxed); }
 
   private:
     struct PrefetchJob;
@@ -55,6 +76,12 @@ class ResidentStreamScope final : public ResidentStreamPrefetcher {
     WorkPool *pool_                               = nullptr;
     std::mutex jobsMutex_;
     std::vector<std::shared_ptr<PrefetchJob>> jobs_;
+
+    std::mutex sharedMutex_;
+    std::unordered_map<const ::Stream *, std::weak_ptr<ResidentStreamSegment>> shared_;
+    std::atomic<std::uint64_t> producerElements_{0};
+    std::atomic<std::uint64_t> sharedAttaches_{0};
+    std::atomic<std::uint64_t> sharedDetaches_{0};
 };
 
 } // namespace camel::execute
