@@ -550,3 +550,10 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 2026-12-25T19:07+08:00 关卡 C-1216-752（953714e561）：71 落 953714e56139（p2 a28f238b64）；camel-unitcache 真重编（build log [1066] main.cpp.o、[1067] Linking camel-unitcache；build roots 含 test/tools；FINGERPRINT_VERSION 4）；该例绿待 seat-1 报。
 
 ## 2026-12-25T19:07+08:00 关卡 C-1216-748（953714e561）：71 落 953714e56139（p2 fcef454325，4 文件）；读数 4085/4067/8/10，[NEW] 2 皆 C-750，对 358 表 8/8。
+
+## 2026-12-25T19:14+08:00 D-1225-182：unitcache 原因已定（C-752 漏步）；开 C-764 急修；停逐枝定位
+- 原因：`test/tools/unitcache/main.cpp` 里 `targetProgram = *target;`——`Program::operator=` 按设计清空名字表（`envTables_ = nullptr`、`graphTables_.clear()`）；u_quad 按名调 u_twice 的副本没表 → `calleeOfName` 空 → 规范输出 callee 写 null、u_twice 图不进文档 → 2185 B 变 1344 B；装入/缓存没丢东西。
+- 修法一行：赋值后加 `targetProgram.adoptEnvironmentTables(*target);`（`program.h` 已有，注释写的工作副本用途）；同段注释改准（副本取的是图与根，名字表另行沿用）；**期望一条不改**。只跑该一条用例；绿→单独成批（只重编 camel-unitcache）→落点即起 359，不等别枝；仍红→输出原样报，不再二分。
+- 开 **C-764（test-tidy）**，派 lane-moved-witness（枝 `lane/C-1216-764-unitcache-unit-tables`，自 `ac25d20825`；C-754 批 2 暂停，事后续）。
+- **C-744 交回**（`109e9fe4c8`，+16/−6，`base.h`+`mir_encode.cpp`；四后端 4/4；`-Changed` 7968/7851/58/55/xfail 4/crashed 2；对 357 `[NEW] 5` 全 358 表、对 358 NEW=0；guards/AST/traces 齐；规则 29 无；30 n/a）→ 72。**C-756 交回**（`a6f5b2c588`，基 0ac4，+21/−0；7968/7851/58/55/known 4/killed 2；对 357 NEW=5 全旧红、对 358 NEW=0）→ 72。
+- 决策者推 fsh-dev `827a7ef83a`（插件：宿主重启后未送达派工自动补发；读数 10 条全绿、插件自检 10 文件 0 失败）走快车道、不进批；C-709 由它关。
