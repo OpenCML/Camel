@@ -1,0 +1,37 @@
+/**
+ * A call inside a loop passes the loop's own state port. Under `--gc kind=count` the caller
+ * retains a copy for the callee and hands that copy off (`planValueUses`, external use): the
+ * loop keeps its base and the callee gives back only the copy it was given. Three shapes, each
+ * with 0, 1 and 3 rounds: `p = f(p)`, `p = f(p, p)`, and a call whose result is dropped while
+ * the state is handed back unchanged.
+ */
+func grow(x: int[]) => int[] {
+    return x->append<0>
+}
+
+func grow_pair(x: int[], y: int[]) => int[] {
+    return x->append<0>
+}
+
+func keep(x: int[]) => int[] {
+    return x
+}
+
+func one(n: int) => int[] {
+    return if n == 0 then [] as int[] else (loop p = [] as int[] while len(p) < n do grow(p))->last
+}
+
+func two(n: int) => int[] {
+    return if n == 0 then [] as int[] else (loop p = [] as int[] while len(p) < n do grow_pair(p, p))->last
+}
+
+func unchanged(n: int) => int[] {
+    return if n == 0 then [] as int[]
+           else ((loop p = [] as int[], i = 0 while i < n do { grow(p); (p, i + 1) })->last).0
+}
+
+func main() sync {
+    println(len(one(0)), len(two(0)), len(unchanged(0)))
+    println(len(one(1)), len(two(1)), len(unchanged(1)))
+    println(len(one(3)), len(two(3)), len(unchanged(3)))
+}
