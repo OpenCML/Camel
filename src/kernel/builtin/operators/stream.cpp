@@ -11,6 +11,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/base.h"
@@ -89,6 +90,20 @@ struct EndingDrain {
     std::int64_t rounds = 0;
     slot_t terminal     = NullSlot;
     bool hasTerminal    = false;
+    // The frame a terminal is read from belongs to the activity the drain lets go before
+    // `ending` builds its record. The terminal takes a reference of its own while that frame is
+    // still alive; `endingRecord` then retains its own and this one is dropped when the drain
+    // leaves the operator. Without that reference the terminal's state is released with the
+    // frame, and the record would build from a freed value.
+    bool ownsTerminal = false;
+    EndingDrain()     = default;
+    ~EndingDrain() {
+        if (ownsTerminal) {
+            releaseReturnedValue(terminal);
+        }
+    }
+    EndingDrain(const EndingDrain &)            = delete;
+    EndingDrain &operator=(const EndingDrain &) = delete;
 };
 
 /// Drains one opened consumption. A fault answered under a boundary is thrown as its diagnostic:
@@ -121,8 +136,12 @@ void drainActivity(camel::core::exec::StreamActivity *activity, EndingDrain &dra
     }
     slot_t terminal = NullSlot;
     if (activity->endedWith(terminal)) {
-        drained.terminal    = terminal;
-        drained.hasTerminal = true;
+        if (drained.ownsTerminal) {
+            releaseReturnedValue(drained.terminal);
+        }
+        drained.terminal     = terminal;
+        drained.hasTerminal  = true;
+        drained.ownsTerminal = retainReturnedValue(terminal);
     }
 }
 
@@ -146,6 +165,10 @@ void drainRecipe(const ::Stream &recipe, EndingDrain &drained) {
             }
             // The fault is one element of the boundary's stream, at the position it reached.
             ++drained.rounds;
+            if (drained.ownsTerminal) {
+                releaseReturnedValue(drained.terminal);
+                drained.ownsTerminal = false;
+            }
             drained.hasTerminal = false;
             drained.terminal    = NullSlot;
         }
