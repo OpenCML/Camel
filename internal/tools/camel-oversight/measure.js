@@ -185,6 +185,36 @@ async function cardsAtTip(git, line, dir) {
     }
 }
 
+// What was read of a branch, kept while its tip and the lines it was compared with stay where they were:
+// every value kept is a function of those commits. Each pass keeps only the branches it met, so a deleted
+// branch is dropped, and a git call that failed is never kept.
+const KEPT = { deliveries: new Map(), lanes: new Map() }
+/// The local branches `wanted` accepts, with their tips and the time those were committed.
+async function localBranches(git, wanted) {
+    return (await git(['for-each-ref', '--format=%(refname:short) %(objectname) %(committerdate:unix)', 'refs/heads']))
+        .split('\n')
+        .filter(Boolean)
+        .map((row) => row.split(' '))
+        .filter(([name]) => !PROTECTED.includes(name) && wanted.test(name))
+        .map(([branch, tip, seconds]) => ({ branch, tip, seconds: Number(seconds) }))
+}
+/// `read` of every branch, taken again only where the tip or `lines` moved. `read` throws when it cannot tell;
+/// that branch is answered with null and asked again next time.
+async function readEach(kind, branches, lines, read) {
+    const next = new Map()
+    const answers = []
+    for (const one of branches) {
+        const key = [one.tip, ...lines].join(' ')
+        const kept = KEPT[kind].get(one.branch)
+        const value = kept && kept.key === key ? kept.value : await read(one).catch(() => null)
+        if (value !== null) next.set(one.branch, { key, value })
+        answers.push({ ...one, value })
+    }
+    KEPT[kind] = next
+    return answers
+}
+const shaOf = (git, ref) => git(['rev-parse', '--verify', '--quiet', ref]).catch(() => 'none')
+
 /// Delivery branches with the commits of their own and whether they touch code: the build, the cases
 /// or the tools (the arrival class `build` or `read`). A branch of pure pages, reports and records
 /// is not judged for noise.
@@ -200,17 +230,14 @@ async function deliveriesOf(git) {
     } catch (error) {
         return { rows: [], error: `scripts/generated-files.json could not be read from ${line}: ${firstLine(error)}` }
     }
-    const names = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']))
-        .split('\n')
-        .filter((name) => name && !PROTECTED.includes(name) && DELIVERY_BRANCH.test(name))
-    const rows = []
-    for (const branch of names) {
-        const ahead = Number(await git(['rev-list', '--count', '--no-merges', '--cherry-pick', '--right-only', `${line}...${branch}`, '^origin/develop', `^${line}`]).catch(() => 'x'))
-        if (!Number.isFinite(ahead) || ahead === 0) continue
-        const files = (await git(['diff', '--name-only', `${line}...${branch}`]).catch(() => '')).split('\n').filter(Boolean)
-        rows.push({ branch, ahead, code: ['build', 'read'].includes(arrivalClass(files, generated)) })
-    }
-    return { rows, error: null }
+    const lines = [await shaOf(git, line), await shaOf(git, 'origin/develop')]
+    const read = await readEach('deliveries', await localBranches(git, DELIVERY_BRANCH), lines, async ({ tip }) => {
+        const ahead = Number(await git(['rev-list', '--count', '--no-merges', '--cherry-pick', '--right-only', `${line}...${tip}`, '^origin/develop', `^${line}`]))
+        if (ahead === 0) return { ahead }
+        const files = (await git(['diff', '--name-only', `${line}...${tip}`])).split('\n').filter(Boolean)
+        return { ahead, code: ['build', 'read'].includes(arrivalClass(files, generated)) }
+    })
+    return { rows: read.filter((one) => one.value && one.value.ahead > 0).map((one) => ({ branch: one.branch, ...one.value })), error: null }
 }
 
 /// Lane branches not yet merged, how far each is ahead and behind, and the worst behind. Merged means
@@ -228,22 +255,19 @@ async function branchesOf(git) {
         await git(['merge-base', '--is-ancestor', 'origin/develop', 'origin/integration']).then(() => true, () => false)
     const base = integrationHoldsDevelop ? 'origin/integration' : 'origin/develop'
     const exclude = hasIntegration ? ['^origin/develop', '^origin/integration'] : ['^origin/develop']
-    const names = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']))
-        .split('\n')
-        .filter((name) => name && !PROTECTED.includes(name) && LANE_BRANCH.test(name))
-    const rows = []
-    for (const branch of names) {
-        const ahead = Number(await git(['rev-list', '--count', '--no-merges', '--cherry-pick', '--right-only', `${base}...${branch}`, ...exclude]).catch(() => 'x'))
-        if (!Number.isFinite(ahead) || ahead === 0) continue
+    const lines = [await shaOf(git, base), await shaOf(git, 'origin/develop'), await shaOf(git, 'origin/integration')]
+    const read = await readEach('lanes', await localBranches(git, LANE_BRANCH), lines, async ({ tip }) => {
+        const ahead = Number(await git(['rev-list', '--count', '--no-merges', '--cherry-pick', '--right-only', `${base}...${tip}`, ...exclude]))
+        if (ahead === 0) return { ahead }
         // Behind counts what a merge has to absorb: commits in the collaboration pages (plans and
         // reports are pushed many times an hour and do not meet a lane's code).
-        const behind = Number(await git(['rev-list', '--count', '--no-merges', `${branch}..${base}`, '--', '.', ':(exclude)internal']).catch(() => 'x'))
-        // How long the lane has waited: hours since its tip was committed. A lane that waits long says
-        // the merging is stalled, whatever the count of lanes.
-        const tipSeconds = Number(await git(['log', '-1', '--format=%ct', branch]).catch(() => 'x'))
-        const waitHours = Number.isFinite(tipSeconds) ? (Date.now() / 1000 - tipSeconds) / 3600 : null
-        rows.push({ branch, ahead, behind: Number.isFinite(behind) ? behind : null, waitHours })
-    }
+        return { ahead, behind: Number(await git(['rev-list', '--count', '--no-merges', `${tip}..${base}`, '--', '.', ':(exclude)internal'])) }
+    })
+    // How long the lane has waited: hours since its tip was committed. A lane that waits long says
+    // the merging is stalled, whatever the count of lanes.
+    const rows = read
+        .filter((one) => one.value && one.value.ahead > 0)
+        .map((one) => ({ branch: one.branch, ...one.value, waitHours: Number.isFinite(one.seconds) ? (Date.now() / 1000 - one.seconds) / 3600 : null }))
     const behinds = rows.map((row) => row.behind).filter((value) => value !== null)
     const waits = rows.filter((row) => row.waitHours !== null).sort((x, y) => y.waitHours - x.waitHours)
     const oldest = waits.length ? { branch: waits[0].branch, hours: waits[0].waitHours } : null
