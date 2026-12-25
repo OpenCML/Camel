@@ -1687,8 +1687,10 @@ class Engine {
         bool arrayGradient);
 
     camel::core::context::context_ptr_t context_;
-    /// The program the differentiated function belongs to, and that function's graph: what the
-    /// reader questions of a loop's rounds are asked in (the facts of the functions they call).
+    /// The program the differentiated function belongs to, and that function's graph. A reader
+    /// question about a loop's rounds is asked in the graph the loop is in: the graph the rewrite's
+    /// draft was decoded from (a callee's or a closure's for a derivative built for a call of it),
+    /// or this function's graph when the draft was not decoded from one.
     const rt::Program *program_;
     GCGraph *function_;
     rt::GraphDraftGroup group_;
@@ -2889,11 +2891,23 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
         // value. A reader that takes the rounds whole, hands them on, or asks a round the seed does
         // not read -- the first, or one in the middle -- sends its gradient to a place the seed
         // does not read, where it would be dropped without a diagnostic: refuse that reader here.
-        if (engine_.function() != nullptr && !loopRoundsAreReadAtTheLastOrCount(
-                                                 *engine_.function(),
-                                                 engine_.program(),
-                                                 &engine_.context()->factsStore(),
-                                                 loop)) {
+        //
+        // Asked in the graph the draft was decoded from, at the loop's source node: the draft is a
+        // copy of that graph (the function's own, or a callee's or closure's the transform takes a
+        // gradient of), and a graph the draft was not decoded from -- the caller's, when a callee
+        // is being derived -- does not hold this loop. The reader facts and the node's uses are
+        // those of the graph the loop and its readers are in.
+        const GCGraph *readersGraph =
+            draft().baseGraph() != nullptr ? draft().baseGraph() : engine_.function();
+        gc_node_ref_t readersLoop = loop;
+        if (draft().baseGraph() != nullptr && draft().sourceRefOf(loop) != kInvalidNodeRef) {
+            readersLoop = draft().sourceRefOf(loop);
+        }
+        if (readersGraph != nullptr && !loopRoundsAreReadAtTheLastOrCount(
+                                           *readersGraph,
+                                           engine_.program(),
+                                           &engine_.context()->factsStore(),
+                                           readersLoop)) {
             failAt(
                 draft().nodeOrigin(loop),
                 std::format(
