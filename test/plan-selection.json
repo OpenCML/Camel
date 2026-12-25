@@ -419,7 +419,7 @@
         {
             "comment": "The executor and entry-argument headers.",
             "paths": ["src/stdlib/std/exec/include/camel/execute/"],
-            "plans": ["smoke", "feat/linear", "feat/para"]
+            "plans": ["smoke", "feat/linear", "feat/para", "feat/consistency"]
         },
         {
             "comment": "Any other public header (init, utils, services, the standalone bridge): the compiler, the translator and the runtime, which is the smallest set every consumer of the blocks' include roots shares.",
@@ -429,12 +429,12 @@
         {
             "comment": "The node machine's exhaustion report. `nodevm.cpp` is where a run that runs out of memory turns the fault into a diagnostic, and where the report is written with the place it happened; the readings that pin it are the memory-exhausted ones, which compare the two streams (nothing on standard output, one located report on standard error). This rule is narrower than the `src/stdlib/std/nvm/` rule below (first match wins), so it comes first and adds the plans that read a fault's stream rather than only the plans that read when an object dies.",
             "paths": ["src/stdlib/std/nvm/nodevm.cpp"],
-            "plans": ["smoke", "feat/linear", "feat/compile", "feat/modules", "feat/para"]
+            "plans": ["smoke", "feat/linear", "feat/compile", "feat/modules", "feat/para", "feat/consistency"]
         },
         {
             "comment": "FastVM and the other schedulers. The scheduler is also where a collection can be asked for, which makes this the file class that decides when an object dies: `feat/opt/defun.plan.toml` reads programs whose values are function values and closures, `feat/compile/ref.plan.toml` reads the box counts a run takes and releases, and `feat/mm/graph_space.plan.toml` is the graph-space gradient case that runs a real collection. On 2026-11-15 a collection added after the entry graph returned in `nodevm.cpp` was selected by feat/linear, feat/para, feat/trans and smoke, none of which runs a program that keeps a function value alive; it passed all of them and broke eight `defun` program runs (`killed by a signal: 8`) plus one assertion, all red on a pushed HEAD until the change was reverted. The judgement this rule records is not the three plans but the class: any file that can change what may be treated as a root takes every plan that depends on when an object dies with it.",
             "paths": ["src/stdlib/std/fvm/", "src/stdlib/std/nvm/", "src/stdlib/std/prl/"],
-            "plans": ["smoke", "feat/linear", "feat/para", "feat/trans", "feat/opt/defun.plan.toml", "feat/compile/ref.plan.toml", "feat/compile/loop_filter_jit.plan.toml", "feat/mm/graph_space.plan.toml", "feat/runtime/block_scheduler.plan.toml"]
+            "plans": ["smoke", "feat/linear", "feat/para", "feat/consistency", "feat/trans", "feat/opt/defun.plan.toml", "feat/compile/ref.plan.toml", "feat/compile/loop_filter_jit.plan.toml", "feat/mm/graph_space.plan.toml", "feat/runtime/block_scheduler.plan.toml"]
         },
         {
             "comment": "The two library tools written in Camel over the graph and a profile (analysis.cml: work and critical path of a function; hot.cml: optimise only the functions a profile calls hot): their own plan counts nodes and runs the example program. The declaration plans below read every module of the library, so they follow; the plan file and its cases are selected by the mirror rules.",
@@ -499,7 +499,7 @@
         {
             "comment": "Execution, entry arguments and the standalone bridge.",
             "paths": ["src/stdlib/std/exec/"],
-            "plans": ["smoke", "feat/linear", "feat/para"]
+            "plans": ["smoke", "feat/linear", "feat/para", "feat/consistency"]
         },
         {
             "comment": "The profiler: four directories that were a tool until the split moved them into the kernel (`libcamel-split-design` 5.1 item 3), because the built-in operators and `fvm` call it at run time. The general `src/kernel/` rule below names neither of the plans that read it, so without this rule a change to the tracer would reach no plan of its own; the two named here are the set a change under `src/tools/profiler/` selected before the move.",
