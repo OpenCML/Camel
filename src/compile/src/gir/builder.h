@@ -16,6 +16,7 @@
 #include "src/compile/src/typecheck/generics.h"
 
 #include "camel/compile/cache/unit_cache.h"
+#include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
@@ -471,6 +472,13 @@ class Builder {
     /// The canonical fingerprint of the units this one imports, directly or through the imports
     /// of those units, or false when one of their interfaces is not known yet.
     bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
+    /// The unit's exported generic templates, each with the digest of its declaration as a
+    /// name-resolved declaration and the interface facts of the unexported declarations its body
+    /// reaches. The digest reads the graphs' signatures as they stand when it is taken: the
+    /// declared ones before the bodies are built, the settled ones after, and
+    /// `readUnitFromTheCache` and `finishUnitCache` each take it at their point.
+    std::vector<camel::compile::cache::UnitInterfaceTemplate>
+    templateInterfaceFacts(const ModuleUnit &unit) const;
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
     bool cacheAppliesToThisBuilder() const;
