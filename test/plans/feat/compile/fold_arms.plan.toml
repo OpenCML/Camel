@@ -28,12 +28,7 @@ args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${run_nvm}"]
 expect_exit = 0
 expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'pair 1.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "pair 1.0\n"
 timeout_ms = 20000
 
 # `rc05_seed104` of the reduced programs of that result (CC2027 eval, `test/cases/opt/
@@ -57,12 +52,7 @@ envs = ["PROGEN_I0=7"]
 expect_exit = 0
 expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]
@@ -75,12 +65,7 @@ envs = ["PROGEN_I0=7"]
 expect_exit = 0
 expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]
@@ -94,12 +79,7 @@ envs = ["PROGEN_I0=7"]
 expect_exit = 0
 expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 20000
 
 [[tests]]
@@ -111,10 +91,5 @@ args = ["${case}", "std::opt", "${run_fvm}"]
 expect_exit = 0
 expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'pair 1.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "pair 1.0\n"
 timeout_ms = 20000

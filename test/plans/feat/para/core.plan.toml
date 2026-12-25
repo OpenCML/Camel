@@ -148,12 +148,7 @@ case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 100 | 101 | 102 | 103 | 104 | 105 | 106 | 107 | 108 | 109 | 110 | 111 | 112 | 113 | 114 | 115 | 116 | 117 | 118 | 119 | 120 | 121 | 122 | 123 | 36', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n36\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -164,12 +159,7 @@ case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "${run_fvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 100 | 101 | 102 | 103 | 104 | 105 | 106 | 107 | 108 | 109 | 110 | 111 | 112 | 113 | 114 | 115 | 116 | 117 | 118 | 119 | 120 | 121 | 122 | 123 | 36', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n36\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -180,12 +170,7 @@ case = "../../../cases/para/core/map_result_order.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521] | [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -196,12 +181,7 @@ case = "../../../cases/para/core/map_result_order.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521] | [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
 # The bound is the hang guard, not a speed assertion: measured on a 32-core build host at -t 4, this
 # case's own CPU time is 1.1 s against a wall clock of 828 ms -- the work is parallel, so the CPU
 # figure sums its threads and the wall clock is the shorter side by itself. 20 s is the bound.
@@ -216,12 +196,7 @@ case = "../../../cases/para/core/map_result_order.cml"
 args = ["${case}", "${run_prl}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521] | [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -233,12 +208,7 @@ case = "../../../cases/para/core/map_result_order.cml"
 args = ["-t", "16", "${case}", "${run_prl}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521] | [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -293,12 +263,7 @@ case = "../../../cases/para/core/concurrent_calls.cml"
 args = ["-t", "4", "${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'calls that met a peer: 0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "calls that met a peer: 0\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -309,12 +274,7 @@ case = "../../../cases/para/core/concurrent_calls.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'calls that met a peer: 2', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "calls that met a peer: 2\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -326,12 +286,7 @@ case = "../../../cases/para/core/concurrent_recursion.cml"
 args = ["-t", "4", "${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'leaves that met a peer: 0 of 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "leaves that met a peer: 0 of 8\n"
 timeout_ms = 60000
 
 [[tests]]
@@ -342,12 +297,7 @@ case = "../../../cases/para/core/concurrent_recursion.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'leaves that met a peer: 8 of 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "leaves that met a peer: 8 of 8\n"
 timeout_ms = 60000
 
 [[tests]]
@@ -378,12 +328,7 @@ case = "../../../cases/para/core/sync_order_with_tasks.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'step 1 | step 2 | step 3 | 6 | independent calls that met: 2 | step 1 | step 2 | step 3 | 6 | 1 4 11 | 11', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "step 1\nstep 2\nstep 3\n6\nindependent calls that met: 2\nstep 1\nstep 2\nstep 3\n6\n1 4 11\n11\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -443,12 +388,7 @@ case = "../../../cases/para/core/arm_reads_outer_value.cml"
 args = ["-t", "4", "${case}", "std::opt", "${run_prl_fanout_all}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '1010 | 9', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1010\n9\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -460,12 +400,7 @@ case = "../../../cases/para/core/arm_reads_outer_value.cml"
 args = ["-t", "1", "${case}", "std::opt", "${run_prl_fanout_all}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '1010 | 9', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1010\n9\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -760,12 +695,7 @@ case = "../../../cases/para/core/map_chunks.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'light 60000 0 4 199 399 3421445 | kept 17142 3 59994 31038796 | steps 4000 0 111 113 932314209 | roots 3000 0 2999 534809138 | edge 0 [6] | done', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "light 60000 0 4 199 399 3421445\nkept 17142 3 59994 31038796\nsteps 4000 0 111 113 932314209\nroots 3000 0 2999 534809138\nedge 0 [6]\ndone\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -829,12 +759,7 @@ case = "../../../cases/para/core/map_chunks.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'light 60000 0 4 199 399 3421445 | kept 17142 3 59994 31038796 | steps 4000 0 111 113 932314209 | roots 3000 0 2999 534809138 | edge 0 [6] | done', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "light 60000 0 4 199 399 3421445\nkept 17142 3 59994 31038796\nsteps 4000 0 111 113 932314209\nroots 3000 0 2999 534809138\nedge 0 [6]\ndone\n"
 timeout_ms = 120000
 
 # The rows a value's count is made of, where a scheduler that only connects what the graph connects

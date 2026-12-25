@@ -11,12 +11,7 @@ case = "../../../cases/linear/match/multi_pattern.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === 'vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -30,12 +25,7 @@ case = "../../../cases/linear/match/multi_pattern.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === 'vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -47,12 +37,7 @@ kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
 args = ["${case}", "${run_inline_jit}"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === 'vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -65,12 +50,7 @@ kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === 'vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -82,12 +62,7 @@ case = "../../../cases/linear/match/wildcard_first.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '0\n0\n7\n7', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "0\n0\n7\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -99,12 +74,7 @@ case = "../../../cases/linear/match/let_multi_binding.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '1\n2\n20', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n20\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -119,12 +89,7 @@ case = "../../../cases/linear/match/wildcard_first.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '0\n0\n7\n7', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "0\n0\n7\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -137,12 +102,7 @@ case = "../../../cases/linear/match/let_multi_binding.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '1\n2\n20', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n20\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -154,12 +114,7 @@ kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
 args = ["${case}", "${run_inline_jit}"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '0\n0\n7\n7', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "0\n0\n7\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -171,12 +126,7 @@ kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
 args = ["${case}", "${run_inline_jit}"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '1\n2\n20', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n20\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -190,12 +140,7 @@ kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '0\n0\n7\n7', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "0\n0\n7\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -207,11 +152,6 @@ kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim()
-    assert(out === '1\n2\n20', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n20\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000

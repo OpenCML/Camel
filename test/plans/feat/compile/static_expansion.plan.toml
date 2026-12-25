@@ -96,12 +96,7 @@ case = "../../../cases/compile/static_expansion/match_type_case_locals.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "3\n"
 timeout_ms = 8000
 
 [[tests]]

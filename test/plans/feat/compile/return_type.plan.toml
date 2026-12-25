@@ -83,12 +83,7 @@ case = "../../../cases/compile/return_type/nested_return.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '19 0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "19 0\n"
 # 40 s: a compile-time case (a return nested 20 deep, which used to be lowered 2^20 times).
 # Measured 3.5 s in a gate run at -Jobs 8 and 5.4 s in a slower one; four times the slower
 # measurement is 21.6 s, so the old 20 s was at the margin, and 40 s is 7.4x the slow one.

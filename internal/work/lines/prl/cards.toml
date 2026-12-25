@@ -39,11 +39,6 @@ done = "ChainScope 记构造计数、析构比 > 它；drain() 错误路与正�
 after = ["C-1216-627"]
 
 [[card]]
-id = "C-1216-633"
-do = "崩复现（C-631 4/300）：MALLOC_CHECK_=3 MALLOC_PERTURB_=165、prl -t 4、batch_norm_train_both_legs；malloc_consolidate unaligned fastbin chunk；栈 free→~ProgramState→~Builder→~Context→main。找写坏堆的源并修。"
-done = "300 次 0 崩；根因+修（写坏堆处）；changed 对当时表 new=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-721"
 do = "graphTables_ 竞态（TSan b89b）：未提交 Program 不参加 programOf 查找（reserve 登记回收与可查分开），提交时表/图/根齐再一次放进可查名单后只读；草稿自查用自己那份，列 programOf 找草稿的调用逐处改（>5 先报）；C-693 的 operator=/绑图锁能证只草稿线程写就撤；验收加同图在已提交与草稿时他线程得已提交那份。"
 done = "race 消；TSan 30/30 与 30×4000 绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
