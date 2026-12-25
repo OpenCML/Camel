@@ -145,15 +145,20 @@ inline constexpr std::uint8_t kLastRoundOrCountQuestions =
     sequenceQuestion(camel::core::SequenceUse::Last) |
     sequenceQuestion(camel::core::SequenceUse::LastOr) |
     sequenceQuestion(camel::core::SequenceUse::Count);
+inline constexpr std::uint8_t kLastRoundQuestions =
+    sequenceQuestion(camel::core::SequenceUse::Last) |
+    sequenceQuestion(camel::core::SequenceUse::LastOr);
 
 /// Whether every use of the sequence `value` is a terminal reader asking one of the questions in
 /// `questions` (a bit per `SequenceUse`), through gates and member reads that forward a
 /// component. `sawReader` says whether such a reader was seen; a value nobody reads passes with
 /// `sawReader` false, so the caller says whether a delivered sequence without a reader counts.
+/// `asked`, when given, collects the questions of the readers seen: the bool answer is "every
+/// reader asks one of these", and `asked` answers "which questions were asked at all".
 template <typename CalleeOf>
 inline bool usesOfSequenceAreInWith(
     const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t value,
-    std::uint8_t questions, bool &sawReader, unsigned depth) {
+    std::uint8_t questions, bool &sawReader, unsigned depth, std::uint8_t *asked = nullptr) {
     if (depth > 64 || value == kInvalidNodeRef) {
         return false;
     }
@@ -183,6 +188,9 @@ inline bool usesOfSequenceAreInWith(
         if (question != camel::core::SequenceUse::None &&
             (sequenceQuestion(question) & questions) != 0) {
             sawReader = true;
+            if (asked != nullptr) {
+                *asked |= sequenceQuestion(question);
+            }
             continue;
         }
         // A gate forwards its input; a member read that selects a stream component of a tuple
@@ -196,7 +204,8 @@ inline bool usesOfSequenceAreInWith(
                     ref,
                     questions,
                     sawReader,
-                    depth + 1)) {
+                    depth + 1,
+                    asked)) {
                 return false;
             }
             continue;
@@ -210,7 +219,8 @@ inline bool usesOfSequenceAreInWith(
                     ref,
                     questions,
                     sawReader,
-                    depth + 1)) {
+                    depth + 1,
+                    asked)) {
                 return false;
             }
             continue;
@@ -261,7 +271,7 @@ inline bool usesOfSequenceAreTerminal(
 template <typename CalleeOf>
 inline bool loopDeliveredSequenceIsReadWith(
     const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
-    std::uint8_t questions, bool requireReader) {
+    std::uint8_t questions, bool requireReader, std::uint8_t *asked = nullptr) {
     const GCNode *loop = graph.node(ref);
     if (loop == nullptr || loop->kind != GCNodeKind::Loop || loop->dataType() == nullptr) {
         return false;
@@ -271,7 +281,15 @@ inline bool loopDeliveredSequenceIsReadWith(
         // A loop that delivers a stream has the stream as its value itself. Every use is a use of
         // the sequence; state reads after the loop are not a use of this value.
         bool sawReader = false;
-        return usesOfSequenceAreInWith(graph, calleeOf, facts, ref, questions, sawReader, 0) &&
+        return usesOfSequenceAreInWith(
+                   graph,
+                   calleeOf,
+                   facts,
+                   ref,
+                   questions,
+                   sawReader,
+                   0,
+                   asked) &&
                (!requireReader || sawReader);
     }
     const auto *tuple            = static_cast<const camel::core::type::TupleType *>(valueType);
@@ -319,7 +337,15 @@ inline bool loopDeliveredSequenceIsReadWith(
             continue;
         }
         hasSequenceUse = true;
-        if (!usesOfSequenceAreInWith(graph, calleeOf, facts, user, questions, sawReader, 0)) {
+        if (!usesOfSequenceAreInWith(
+                graph,
+                calleeOf,
+                facts,
+                user,
+                questions,
+                sawReader,
+                0,
+                asked)) {
             return false;
         }
     }
@@ -379,6 +405,42 @@ inline bool loopDeliveredSequenceAsksLastOrCount(
     const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
     gc_node_ref_t ref) {
     return loopDeliveredSequenceAsksLastOrCountWith(
+        graph,
+        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+                                      : nullptr;
+        },
+        facts,
+        ref);
+}
+
+/// Whether any reader of the loop `ref`'s delivered sequence reads its last round (`last`,
+/// `last_or`): the question a pass that seeds a state from the run's last round asks before it
+/// takes the last round's cotangent. The other readers' questions are the caller's own
+/// (`loopDeliveredSequenceAsksLastOrCount`): a count reader answers from the round count and
+/// places no cotangent on the rounds, and a sequence nobody reads has none either, so neither
+/// gives the seed a last round to read -- taking one anyway would read the last element of a run
+/// of no rounds, and fault for a gradient nobody asked for. The answer is whether a reader asks
+/// a last-round question; a reader that asks something else still answers none.
+template <typename CalleeOf>
+inline bool loopDeliveredSequenceIsReadAtLastWith(
+    const GCGraph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref) {
+    std::uint8_t asked  = 0;
+    const bool terminal = loopDeliveredSequenceIsReadWith(
+        graph,
+        calleeOf,
+        facts,
+        ref,
+        kLastRoundOrCountQuestions,
+        false,
+        &asked);
+    return terminal && (asked & kLastRoundQuestions) != 0;
+}
+
+inline bool loopDeliveredSequenceIsReadAtLast(
+    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
+    gc_node_ref_t ref) {
+    return loopDeliveredSequenceIsReadAtLastWith(
         graph,
         [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
             return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
