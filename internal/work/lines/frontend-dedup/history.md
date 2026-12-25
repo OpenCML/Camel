@@ -164,3 +164,7 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 - **C-593** 绑 lane-moved-witness（`lane/C-1216-593-anyof-callbacks`，树 `refcount-count`，自现尖 `74542450ad`）；anyOf 资源未定回调实例分不开（现在只 T,U 绑定、名 `prelude::map<T,U>`）；先只读复现（两资源不同回调同实例/同键，空资源与已定资源对照）。
 - **C-738** 仍等 defects 名额（C-741 第 2 笔、C-734 (b) 未关）；moved-witness 已预读（用例 `test/cases/opt/generic/unused_effect_chain.cml`、`unused_value_chain.plan.toml:65` slow、点名跑法）留用。**C-731/C-733/C-585 在 73 批编中**（seat-2 run 58924，base `74542450ad`，21:17 267/1071 目标）；**晋级 `20261225-130130-f231d48d`** 在 fast 层跑。
 ## 2026-12-25T21:47+08:00 关卡 C-1216-731（c19568288f）：落 c19568288f；staticGraphRefsOf 只收图内活节点读的静态槽（同 draft_session.cpp#liveStaticSlots）；删 DraftGraphBuilder::addStaticGraphRef/staticGraphRefs_、program.cpp#spliceUnitTopGraphs 拷贝、fillUnitManifest 访问；graph_walk.h#forEachRunTarget/runGraphs 删 valueHeldRefs/moduleRootValueHeldRefs（恒跟表）；8 文件 +53/−69；-Changed 对 357 NEW=0（2 条解释项）；slow 2 条红同基；guards/AST/traces 0；规则 30 两处→一处、旧路 0 引用。
+
+## 2026-12-25T22:00+08:00 C-572 段三开工（`lane/C-1216-572-3` 自 2c 尖 `2fb4ac8622`）；2c 排 73b
+- **2c 收**：`lane/C-1216-572-2c`@`2fb4ac8622`（mb 74542450ad，22 文件，树净）→ 73b（seat-2 21:57:59 起）；`-Changed` 7975/7863/53/55(37)/known 4，对 357 NEW=0、对 358 NEW=0；guards 除 plan-debt 8 条 stale prose（base 债，另开 test-tidy C-769 归 lane-reds-448）外清。
+- **段三**：新枝 `lane/C-1216-572-3`（自 2c 尖，树净）；删 `footprintOf`/`settleInferredResources`/`buildCallGraph` 与 R3 桥、`test::resource_transition`；`masking_transition` 4 条改成同一 runtime walk 的 draft/frozen 两视图比；2c 落 73b 后按落点换底；不碰 C-657/C-731。
