@@ -185,6 +185,7 @@ expect_stderr_contains = ["An atomic block was entered while another is held"]
 
 [[tests]]
 name = "atomic.known_footprint_is_measured"
+kind = "behavior"
 desc = "A call through a function value stored in a struct field is instantiated per concrete callback: the field's function type takes the resources of the callback the construction stores, so the instance of `run_twice` carries a fixed field and the atomic round can name the handles its two calls write. The callback doubles its argument, so the round answers 6."
 case = "../../../cases/effects/err_atomic_unknown_footprint.cml"
 args = ["${case}", "std::nvm"]
