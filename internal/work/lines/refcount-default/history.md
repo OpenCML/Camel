@@ -306,3 +306,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-25T08:42+08:00 关卡 C-1216-680（55fe397e10）：库预检 3 条宽模块环读清（root ensureRootGraph+11 函数图，C-319 已接受类）；C-594 pool_capture 6/6 绿；trackFinalizable 改按指针查集合（arena.h +4/−4）；-Changed 后补。
 
 ## 2026-12-25T09:48+08:00 关卡 C-1216-695（a0d75910ca）：Count 下值量催收只在非 Count；三处值量催收点加 valueVolumeAsksForCollection()；b3_spectral_norm 绿；b3 n=80/90/100 major=0；-Changed 1336/1318/10/8 NEW=0 vs 351；guards/AST/traces 0；规则 29 无/30 单谓词。
+
+## 2026-12-25T10:26+08:00 D-1225-105/112：C-633 回批（最终枝 TSan 30 跑 0 退出 UAF）；C-726 并入 C-727；另三类分诊
+- **C-726 反证（lane-loop-delivery，最终枝 `f7654` TSan 30 跑）**：0 条 exit UAF（57 warnings：count 家族 9 = retain 8+giveBack 1；非 count runtime 19/dataAs<float> 17/batchNormTrain 11/viewAt 1；0 条 releaseExternal/Block::release）；基 `55fe` 20 跑 0 条；只换底前旧树 `14e` 30 跑 2 条（9.err）。
+- **D-1225-112**：撤回“枝带”前提。① **C-633 现在回批、进 1224-56**（不等诊断/60 趟）；② **C-726 并入 C-727**（不按“已消失”关）：按 D-1225-105 修法（交出处先标共享再交、标到内层数组），诊断打印照跑定哪个交出处漏标；修后 **TSan 60 跑计数类与退出类皆 0、两卡同关**；③ dataAs<float>/batchNormTrain/viewAt 三类各取一条写明两边线程/图节点/是否同地址段：真并行读写同缓冲→单开卡，分块不重叠→写同步点。C-727 的 do/done 已按此改。

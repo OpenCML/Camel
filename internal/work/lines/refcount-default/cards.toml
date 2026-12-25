@@ -94,9 +94,9 @@ done = "读数+归因（held 实际含义）；按口径修或写明期望（规
 [[card]]
 id = "C-1216-726"
 do = "TSan 退出 UAF：finalizeValuesAtExit→Array::releaseExternal→Block::release，2 条。1224-54 前答清：读 f7654b1fb1 的 release/releaseExternal/blockForRead 改动，同复现基 55fe 跑 TSan；给两行（谁先还最后一份、谁后持裸指针）。基有→C-633 照进；枝带→撤出原枝修。"
-done = "定位并修（或规则 29 归因）；基/枝对照读数；TSan 30 那 2 条消；guards/AST/traces；规则 29/30。"
+done = "并入 C-727（D-1225-112）：同修；TSan 60 跑退出类 0、与 C-727 同关；旧树 2 条/最终枝 0/基 0 已记。"
 
 [[card]]
 id = "C-1216-727"
-do = "TSan 32 条 count 竞态（applyRefActions 20/retainTracedCount 9/giveBackTracedCount 3）：主线程普通写 vs 工作线程原子读。取其中一条写明：对象在哪一行交出、交出时计数、主线程那次写是交出前还是后；修在交出那一处（先标共享再交），不在每个读写点补原子。"
-done = "32 条归 0（TSan 30 计数类报告 0）；交出点先标共享再交；guards/AST/traces；规则 29/30。"
+do = "TSan 计数竞态（最终枝 9 条：retain 8+giveBack 1）并 C-726 退出 UAF：交给别的线程前没标共享。诊断打印定哪个交出处漏标；修在该处（先标共享再交、标到内层数组），不在每个读写点补原子；修后 TSan 60 跑计数类与退出类皆 0，两卡同关。"
+done = "计数类与退出类 TSan 60 跑皆 0；交出点先标共享再交；guards/AST/traces；规则 29/30；与 C-726 同关。"
