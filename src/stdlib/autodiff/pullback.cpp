@@ -6849,7 +6849,10 @@ GradientGraph buildGradientGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return GradientGraph{};
     }
-    camel::runtime::GraphDraftGroup closure(context, function);
+    camel::runtime::GraphDraftGroup closure(
+        context,
+        function,
+        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     return buildGradientGraph(context, closure.program(), function->graph(), withValue, hasAux);
 }
 

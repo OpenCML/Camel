@@ -6268,7 +6268,9 @@ const camel::runtime::Program *simplifyFully(
     // simplification may be what makes them.
     const auto expandedFunction = [&](const camel::runtime::Program *base) {
         const Function *result = MacroRewritePass(context).apply(base, log);
-        return result != nullptr ? result->program() : nullptr;
+        return result != nullptr && result->graph() != nullptr
+                   ? context->programOfRuntimeGraph(*result->graph())
+                   : nullptr;
     };
     program = expandedFunction(program);
     while (program != nullptr) {
@@ -6418,7 +6420,7 @@ Model exportBound(
             owner != nullptr && owner->owns(graph->id()) && owner->graph(graph->id()) == graph;
         camel::runtime::RuntimeGraphDraftSession session =
             ownerHoldsGraph ? camel::runtime::RuntimeGraphDraftSession(context, owner, graph)
-                            : camel::runtime::RuntimeGraphDraftSession(context, *fn);
+                            : camel::runtime::RuntimeGraphDraftSession(context, *fn, owner);
         if (!captures.empty()) {
             bindCaptures(session.rootDraft(), captures);
         }

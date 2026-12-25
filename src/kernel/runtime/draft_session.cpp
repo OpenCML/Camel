@@ -1501,17 +1501,18 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
 
 RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     const camel::core::context::context_ptr_t &context, const Function &function,
-    std::source_location location)
-    : RuntimeGraphDraftSession(context, function, function.graph(), location) {}
+    const Program *owner, std::source_location location)
+    : RuntimeGraphDraftSession(context, function, owner, function.graph(), location) {}
 
 RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     const camel::core::context::context_ptr_t &context, const Function &function,
-    GCGraph *runtimeRoot, [[maybe_unused]] std::source_location location)
+    const Program *owner, GCGraph *runtimeRoot, [[maybe_unused]] std::source_location location)
     : context_(context), runtimeRoot_(runtimeRoot) {
     ASSERT(context_ != nullptr, "Runtime graph draft session requires a valid context.");
     ASSERT(runtimeRoot_ != nullptr, "Runtime graph draft session requires a runtime root graph.");
+    ProgramHold ownerHold(*context_, owner);
     program_ = ProgramHold(*context_, context_->reserveProgram());
-    program_->holdClosureOf(function);
+    program_->holdClosureOf(function, ownerHold.get());
     program_->setContext(context_->handle());
     work_  = ProgramHold(*context_, context_->reserveProgram());
     *work_ = *program_;
@@ -3397,12 +3398,13 @@ GraphDraftGroup::GraphDraftGroup(
 }
 
 GraphDraftGroup::GraphDraftGroup(
-    const camel::core::context::context_ptr_t &context, const Function *base)
+    const camel::core::context::context_ptr_t &context, const Function *base, const Program *owner)
     : context_(context) {
     ASSERT(context_ != nullptr, "Graph draft group requires a valid context.");
     ASSERT(base != nullptr, "Graph draft group requires the function value it is made over.");
+    ProgramHold ownerHold(*context_, owner);
     program_ = ProgramHold(*context_, context_->reserveProgram());
-    program_->holdClosureOf(*base);
+    program_->holdClosureOf(*base, ownerHold.get());
     program_->setContext(context_->handle());
     // A group is made over the function value an earlier transform of the same pass handed on --
     // the cut of a lifted function, the transpose of a cut -- and the graphs a commit made carry
@@ -3410,7 +3412,7 @@ GraphDraftGroup::GraphDraftGroup(
     // own, so the group carries the record when one of the closure's graphs is a graph a commit
     // made: the graphs stay the pass's own edits one step later, as they did when the group
     // copied the record off the base program.
-    for (GCGraph *graph : collectReachableGraphs(*base)) {
+    for (GCGraph *graph : collectReachableGraphs(*base, ownerHold.get())) {
         if (graph != nullptr && graph->madeByPass()) {
             program_->recordMadeCommit();
             break;

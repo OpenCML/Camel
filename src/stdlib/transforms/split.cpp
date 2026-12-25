@@ -4510,7 +4510,7 @@ SplitGraph buildSplitGraph(
     ClosureScopeGuard closureScope(context, program);
     {
         SplitGraph recursion;
-        if (refuseRecursion(*function, *closureValue, os, recursion)) {
+        if (refuseRecursion(*function, *closureValue, os, recursion, *context)) {
             return recursion;
         }
     }
@@ -5475,7 +5475,10 @@ SplitGraph buildSplitGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return SplitGraph{};
     }
-    camel::runtime::GraphDraftGroup closure(context, function);
+    camel::runtime::GraphDraftGroup closure(
+        context,
+        function,
+        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     return buildSplitGraph(context, function, closure.program(), function->graph(), os);
 }
 

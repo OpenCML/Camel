@@ -136,7 +136,10 @@ TransposeGraph buildTransposeGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return TransposeGraph{};
     }
-    camel::runtime::GraphDraftGroup closure(context, function);
+    camel::runtime::GraphDraftGroup closure(
+        context,
+        function,
+        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     return buildTransposeGraph(
         context,
         function,

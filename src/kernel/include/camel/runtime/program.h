@@ -691,12 +691,14 @@ class Program final : public camel::core::rtdata::Object {
     /// its names resolve in are rebuilt from the value's table as a table set of this program's
     /// own (`copyEnvTableClosure`) and indexed by graph. A graph the value reaches through a
     /// by-name call resolves in the table that owns it as an entry, else in the table it was
-    /// reached with. The graphs are the versions the value reaches: the program the value names
-    /// resolves a by-name call's id and names the table a graph's names fall back to, and a primal
-    /// a lifted graph names is taken from the value's own tables (reachable.cpp,
-    /// walkFunctionGraphs); that program is neither held nor pinned by this program, and this
+    /// reached with. The graphs are the versions the value reaches: `owner`, the program the
+    /// value's graph belongs to, resolves a by-name call's id and names the table a graph's names
+    /// fall back to, and a primal a lifted graph names is taken from the value's own tables
+    /// (reachable.cpp, walkFunctionGraphs). `owner` is passed explicitly -- the value is not asked
+    /// for its program -- and may be null when the caller has none: the value's own table then
+    /// seeds the closure. The owner program is neither held nor pinned by this program, and this
     /// program holds those versions and takes none in.
-    void holdClosureOf(const Function &function);
+    void holdClosureOf(const Function &function, const Program *owner);
 
     /// The graph to module-table index of this program version. It selects the table a caller
     /// without a holder function value resolves through; the lookup itself is `EnvTable::lookup`.

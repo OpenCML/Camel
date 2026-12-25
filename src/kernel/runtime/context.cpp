@@ -1478,10 +1478,10 @@ Context::programOfRuntimeGraph(const camel::graph::Graph &graph) const {
     return runtimeGraphMgr_->programOf(graph);
 }
 
-const camel::runtime::Program *
-Context::programOfRuntimeGraphForFacts(const camel::graph::Graph &graph) const {
+const camel::runtime::Program *Context::programOfRuntimeGraphForFacts(
+    const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable) const {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    return runtimeGraphMgr_->programForFacts(graph);
+    return runtimeGraphMgr_->programForFacts(graph, valueTable);
 }
 
 void Context::noteFactsRuntimeProgram(const camel::runtime::Program *program) {

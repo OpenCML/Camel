@@ -6333,7 +6333,10 @@ JvpGraph buildJvpGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return JvpGraph{};
     }
-    camel::runtime::GraphDraftGroup group(context, function);
+    camel::runtime::GraphDraftGroup group(
+        context,
+        function,
+        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     return buildJvpGraphInGroup(
         context,
         group.program(),

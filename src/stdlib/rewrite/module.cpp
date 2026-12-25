@@ -138,6 +138,26 @@ namespace mm     = camel::core::mm;
 namespace rtdata = camel::core::rtdata;
 namespace data   = camel::core::data;
 
+/// The program the function's graph belongs to, as the context knows it. The closure base takes
+/// this owner explicitly; a function value is never asked for its program here. The value's own
+/// table says which program version holds it when a newer program shares the graph but carries
+/// copied tables.
+const camel::runtime::Program *ownerOf(Context &ctx, const ::Function *function) {
+    if (function == nullptr || function->graph() == nullptr) {
+        return nullptr;
+    }
+    return ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable());
+}
+
+/// The owner of the function value a handle names, or the closure the handle reads for a handle
+/// of a published graph. The handle's function is not asked for its program.
+const camel::runtime::Program *ownerOf(Context &ctx, const Handle *handle) {
+    if (handle == nullptr) {
+        return nullptr;
+    }
+    return handle->function() != nullptr ? ownerOf(ctx, handle->function()) : handle->closure();
+}
+
 /// The name one instance of a rule is written under, what the engines put in a step and what
 /// `explain` names: the rule, the type tuple it was made at, and -- for a rule that declares `with`
 /// parameters -- the values it was bound to. Both halves are the instance's key, so a reader of a
@@ -448,10 +468,10 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     // allocation and immediately before the call. An instance's condition is the graph the context
     // published for it, which no safepoint moves.
     ::Function *when                           = rule != nullptr ? rule->when() : nullptr;
-    const camel::runtime::Program *whenProgram = when != nullptr ? when->program() : call.program;
+    const camel::runtime::Program *whenProgram = call.program;
     const auto *whenGraph                      = when != nullptr ? when->graph() : call.graph;
     ASSERT(
-        whenProgram != nullptr && whenGraph != nullptr,
+        whenGraph != nullptr && (when != nullptr || whenProgram != nullptr),
         "A condition is a function of a rule value or the graph of an instance.");
     // The condition is a function *value*: what its body captured where the rule was written (a
     // rule of the module, a value of the program) lives in the closure the value was made with, and
@@ -641,16 +661,22 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
 
 /// What a rule object says, as the compiler of rules takes it. `call` is set when the rule has a
 /// condition; the closure shares it, and with it the rooted rule object.
-camel::runtime::RuleSource
-sourceOf(const RuleObject &rule, uint16_t id, const std::shared_ptr<WhenCall> &call) {
+camel::runtime::RuleSource sourceOf(
+    const RuleObject &rule, uint16_t id, const std::shared_ptr<WhenCall> &call,
+    const camel::runtime::Program *owner) {
     camel::runtime::RuleSource source;
     source.name          = std::string(rule.name());
     source.id            = id;
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
-    if (const camel::runtime::Program *program = rule.lhs()->program(); program != nullptr) {
-        source.owner    = camel::runtime::frozenResourceOwner(*program);
+    if (owner != nullptr) {
+        source.owner    = camel::runtime::frozenResourceOwner(*owner);
         source.hasOwner = true;
+    }
+    // The condition's function value is called through the program that owns its graph; the
+    // owner is passed in from the context query, not read from the function value.
+    if (call != nullptr) {
+        call->program = owner;
     }
     source.lhs           = rule.lhs()->graph();
     source.rhs           = rule.rhs()->graph();
@@ -1173,7 +1199,8 @@ std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm,
             }
             continue;
         }
-        const camel::runtime::RuleSource source = sourceOf(*rule, next++, call);
+        const camel::runtime::RuleSource source =
+            sourceOf(*rule, next++, call, ownerOf(ctx, rule->lhs()));
         camel::utils::phase::count("rules.compiled", 1);
         std::vector<camel::runtime::Rule> mine;
         for (camel::runtime::Rule &compiled : camel::runtime::compileRule(ctx, source)) {
@@ -2494,7 +2521,8 @@ struct AtPick {
 /// The `at:` parameter of a rewrite: absent when no set was given, empty when `at: []`.
 std::optional<std::vector<AtPick>> atPicksOf(
     ArgsView &with, size_t index, const camel::runtime::Program *base,
-    camel::runtime::GraphId subjectGraph, const std::vector<camel::runtime::Rule> &compiled) {
+    camel::runtime::GraphId subjectGraph, const std::vector<camel::runtime::Rule> &compiled,
+    Context &ctx) {
     if (with.size() <= index) {
         return std::nullopt;
     }
@@ -2559,9 +2587,8 @@ std::optional<std::vector<AtPick>> atPicksOf(
             throw camel::runtime::RuleCompileError(
                 "rewrite: `at:` holds a match that no longer names its graph.");
         }
-        const auto *owner =
-            graph->function() != nullptr ? graph->function()->program() : graph->closure();
-        bool inFunction = owner == base && graph->graph() == subjectGraph;
+        const auto *owner = ownerOf(ctx, graph);
+        bool inFunction   = owner == base && graph->graph() == subjectGraph;
         if (!inFunction) {
             for (const camel::runtime::GCGraph *candidate : reached) {
                 if (candidate->id() == graph->graph()) {
@@ -2591,8 +2618,7 @@ slot_t matchesKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "<rewrite::matches>",
             "the graph is not a graph of a view or edit block");
     }
-    const auto *base =
-        handle->function() != nullptr ? handle->function()->program() : handle->closure();
+    const auto *base = ownerOf(ctx, handle);
     auto *graph      = base->graph(handle->graph());
     if (graph == nullptr) {
         camel::core::error::throwRuntimeFault(
@@ -2703,7 +2729,8 @@ slot_t applyKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const TupleType *resultType = TupleType::fallible(norm.type(0));
-    const auto *base            = subjectOf(norm)->program();
+    const auto *base            = ownerOf(ctx, subjectOf(norm));
+    camel::runtime::ProgramHold baseHold(ctx, base);
     const bool strict           = with.size() > 1 && with.get<Bool>(1);
     try {
         const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
@@ -2713,7 +2740,8 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             10,
             base,
             subjectGraph != nullptr ? subjectGraph->id() : camel::runtime::kInvalidGraphId,
-            compiled);
+            compiled,
+            ctx);
         if (picks.has_value() && picks->empty()) {
             return makeOkAt(std::source_location::current(), toSlot(subjectOf(norm)), resultType);
         }
@@ -2781,7 +2809,8 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 /// plain run pays nothing for a reader that never comes.
 /// Only this module's own rule errors become error values (see `rewriteKernel`).
 slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
-    const auto *base     = subjectOf(norm)->program();
+    const auto *base = ownerOf(ctx, subjectOf(norm));
+    camel::runtime::ProgramHold baseHold(ctx, base);
     const int64_t rounds = with.size() > 1 ? with.get<Int64>(1) : 16;
     const bool strict    = with.size() > 2 && with.get<Bool>(2);
     const bool explain =
@@ -2869,7 +2898,7 @@ namespace {
 /// for a handle of another program, or of a value no step of the run named.
 std::optional<camel::runtime::gc_node_ref_t> draftNodeOf(
     const RewriteRecord &record, const camel::runtime::Program *input,
-    const camel::runtime::Program *result, const camel::graphmod::Handle *handle) {
+    const camel::runtime::Program *result, const camel::graphmod::Handle *handle, Context &ctx) {
     const auto found = record.nodeRefsByGraph.find(handle->graph());
     if (found == record.nodeRefsByGraph.end()) {
         return std::nullopt;
@@ -2877,8 +2906,7 @@ std::optional<camel::runtime::gc_node_ref_t> draftNodeOf(
     // A handle of a function value reads a closure built for it; the run records the function's
     // own program, so the identity compared here is that program (the closure's owner), not the
     // per-query satellite.
-    const auto *owner =
-        handle->function() != nullptr ? handle->function()->program() : handle->closure();
+    const auto *owner = ownerOf(ctx, handle);
     if (owner == result) {
         for (size_t draft = 0; draft < found->second.size(); ++draft) {
             if (found->second[draft] == handle->index()) {
@@ -2908,7 +2936,7 @@ std::optional<camel::runtime::gc_node_ref_t> draftNodeOf(
 ProofObject::Chain findChain(
     const RewriteRecord &record, const camel::runtime::Program *input,
     const camel::runtime::Program *result, const camel::graphmod::Handle *a,
-    const camel::graphmod::Handle *b) {
+    const camel::graphmod::Handle *b, Context &ctx) {
     using namespace camel::runtime;
     ProofObject::Chain chain;
     chain.from = std::format("%{}", a->index());
@@ -2923,8 +2951,8 @@ ProofObject::Chain findChain(
             camel::runtime::toText(b->graph()));
         return chain;
     }
-    const auto startDraft = draftNodeOf(record, input, result, a);
-    const auto goalDraft  = draftNodeOf(record, input, result, b);
+    const auto startDraft = draftNodeOf(record, input, result, a, ctx);
+    const auto goalDraft  = draftNodeOf(record, input, result, b, ctx);
     if (!startDraft || !goalDraft) {
         chain.none = std::format(
             "the run made no rewrite at {}: it is not a value any step of the run matched or "
@@ -3062,7 +3090,7 @@ slot_t explainAllKernel(ArgsView &, ArgsView &norm, Context &) {
 /// `explain(r, a, b)`: the shortest chain of rewrites of the run `r` that connects the values `a`
 /// and `b` (rewrite design 8.7). Only that chain is printed — the full record stays available as
 /// `explain_all` — and a pair no chain connects is an error value, never an empty chain.
-slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
+slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto *run    = norm.get<Struct *>(0);
     const slot_t field = run->slotAt(7);
     // The run's seventh field is `proof: Proof?`, so its declared type is what says whether the
@@ -3086,10 +3114,10 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
             "<rewrite::explain>");
     }
     auto *full                             = fromSlot<ProofObject *>(nullablePayload(field));
-    const camel::runtime::Program *program = fromSlot<::Function *>(run->slotAt(0))->program();
+    const camel::runtime::Program *program = ownerOf(ctx, fromSlot<::Function *>(run->slotAt(0)));
     const camel::runtime::Program *input   = full->input();
     const auto known                       = [&](const camel::graphmod::Handle *h) {
-        const auto *owner = h->function() != nullptr ? h->function()->program() : h->closure();
+        const auto *owner = ownerOf(ctx, h);
         return owner == program || (input != nullptr && owner == input);
     };
     if (!known(a) || !known(b)) {
@@ -3100,7 +3128,7 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
             "record of it",
             "<rewrite::explain>");
     }
-    ProofObject::Chain chain = findChain(full->record(), input, program, a, b);
+    ProofObject::Chain chain = findChain(full->record(), input, program, a, b, ctx);
     if (!chain.none.empty()) {
         return makeErrorAt(
             std::source_location::current(),
@@ -3144,8 +3172,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "why_not reads a node of the function the run produced",
             "<rewrite::why_not>");
     }
-    if ((value->function() != nullptr ? value->function()->program() : value->closure()) !=
-        fromSlot<::Function *>(run->slotAt(0))->program()) {
+    if (ownerOf(ctx, value) != ownerOf(ctx, fromSlot<::Function *>(run->slotAt(0)))) {
         return makeErrorAt(
             std::source_location::current(),
             "InvalidArgument",
@@ -3175,12 +3202,12 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         "rewrite.whyNotRule");
     const auto ruleNow    = [&ruleRoot]() { return ruleRoot.getAs<RuleObject>(); };
     const auto runNow     = [&norm]() { return norm.get<Struct *>(0); };
-    const auto programNow = [&runNow]() {
-        return fromSlot<::Function *>(runNow()->slotAt(0))->program();
+    const auto programNow = [&runNow, &ctx]() {
+        return ownerOf(ctx, fromSlot<::Function *>(runNow()->slotAt(0)));
     };
     const camel::runtime::GraphId graphId = value->graph();
     const uint32_t valueIndex             = value->index();
-    const auto draftNode                  = draftNodeOf(record, nullptr, programNow(), value);
+    const auto draftNode                  = draftNodeOf(record, nullptr, programNow(), value, ctx);
     const TupleType *resultType           = TupleType::fallible(Type::String());
     const auto answer                     = [&](std::string text) -> slot_t {
         String *out = String::from(std::move(text), mm::autoSpace());
@@ -3395,7 +3422,8 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 "rewrite.whyNotRule");
             call->vm = std::make_shared<NodeVMSchedPass>(ctx.shared_from_this());
         }
-        const camel::runtime::RuleSource source    = sourceOf(*ruleNow(), 1, call);
+        const camel::runtime::RuleSource source =
+            sourceOf(*ruleNow(), 1, call, ownerOf(ctx, ruleNow()->lhs()));
         std::vector<camel::runtime::Rule> compiled = camel::runtime::compileRule(ctx, source);
         if (compiled.empty()) {
             return answer(std::format("`{}` compiles to no rule", ruleNow()->name()));
@@ -3440,7 +3468,8 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 /// `extract` (or the pipeline, before a pass that runs or translates it) chooses one.
 slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const TupleType *resultType = TupleType::fallible(norm.type(0));
-    const auto *base            = subjectOf(norm)->program();
+    const auto *base            = ownerOf(ctx, subjectOf(norm));
+    camel::runtime::ProgramHold baseHold(ctx, base);
     const int64_t rounds        = with.get<Int64>(1);
     const bool strict           = with.size() > 2 && with.get<Bool>(2);
     try {
@@ -3622,7 +3651,8 @@ makeByCost(Context &ctx, ::Function *cost, Type *costType) {
 /// `f->extract<cost>`: one writing for every value, chosen by the cost function `cost`.
 slot_t extractKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const TupleType *resultType = TupleType::fallible(norm.type(0));
-    const auto *base            = subjectOf(norm)->program();
+    const auto *base            = ownerOf(ctx, subjectOf(norm));
+    camel::runtime::ProgramHold baseHold(ctx, base);
     CamelCostModel model(ctx, with.get<::Function *>(0), with.type(0));
     const camel::runtime::Program *extracted = camel::runtime::extractWritings(
         ctx.shared_from_this(),
@@ -6565,9 +6595,10 @@ slot_t checkRules(ArgsView &with, ArgsView &norm, Context &ctx, bool over) {
     if (over) {
         // `over: f`: the values of the function `f` have types of their own to add.
         if (norm.size() > 1) {
-            if (const ::Function *given = norm.get<::Function *>(1);
-                given != nullptr && given->program() != nullptr) {
-                programTypes = programValueTypes(*given->program());
+            if (const ::Function *given = norm.get<::Function *>(1); given != nullptr) {
+                if (const camel::runtime::Program *owner = ownerOf(ctx, given); owner != nullptr) {
+                    programTypes = programValueTypes(*owner);
+                }
             }
         }
     }
@@ -6599,11 +6630,13 @@ slot_t checkRules(ArgsView &with, ArgsView &norm, Context &ctx, bool over) {
         }
         const RuleObject *rule = ruleRoot ? ruleRoot->getAs<RuleObject>() : made;
         // The rule object is read now and not again: a function runs below, and objects move.
-        const camel::runtime::RuleSource source = sourceOf(*rule, 1, call);
+        const camel::runtime::Program *ruleOwner = ownerOf(ctx, rule->lhs());
+        camel::runtime::ProgramHold ruleOwnerHold(ctx, ruleOwner);
+        const camel::runtime::RuleSource source = sourceOf(*rule, 1, call, ruleOwner);
         // The seed follows the rule's own name.
         checkOneRule(
             ctx,
-            rule->lhs()->program(),
+            ruleOwnerHold.get(),
             source,
             samples,
             sampleStreamOf(seed, std::string_view(source.name)),

@@ -243,7 +243,12 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "transforms: first_with_as_param needs a function with a first `with` parameter that "
             "is a value");
     }
-    rt::GraphDraftGroup group(ctx.shared_from_this(), function);
+    rt::GraphDraftGroup group(
+        ctx.shared_from_this(),
+        function,
+        function->graph() != nullptr
+            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            : nullptr);
     const std::string name = std::format("{}__first_with_as_param", source->name());
     // Named after the graph it is built from, so it answers about its name the way that graph does.
     const rt::GraphId made = group.reserve(name, name, source->nameComesFromSource());
