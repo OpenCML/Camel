@@ -83,6 +83,10 @@ class FastVMHostImage {
     const camel::runtime::Program *program() const { return program_; }
     /// What an interpreter is constructed over.
     bytecode_vec_t &codes() { return codes_; }
+    /// How many bytecodes the image has published. `appendGraph` writes the vector while other
+    /// threads read the ranges already in it, so readers take the count from here rather than
+    /// from the vector's own end pointer.
+    size_t codeCount() const { return codeCount_.load(std::memory_order_acquire); }
     /// The image as a reading sees it: where each graph's bytecode sits in `codes()`.
     std::span<const BytecodeIndex> graphs() const { return graphs_; }
     /// The loop places of `graph` in the image built for the program the image names, or nullptr.
@@ -122,6 +126,8 @@ class FastVMHostImage {
     mutable std::shared_mutex tableMutex_;
     std::mutex appendMutex_;
     std::atomic<size_t> appendedGraphs_{0};
+    /// Number of codes_ published for readers; updated only under appendMutex_ after an insert.
+    std::atomic<size_t> codeCount_{0};
 };
 
 /// Installs `hook` as the calling thread's safepoint hook for its lifetime and puts back what

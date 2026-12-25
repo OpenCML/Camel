@@ -112,8 +112,7 @@ void FastVMSchedPass::statsNoteGraph(camel::runtime::GCGraph *graph, size_t pc) 
     record.name   = graph->name();
     record.pc     = pc;
     record.length = graphLengthOf(graph);
-    for (size_t p = pc; p < pc + record.length && p < bytecodes_.size();
-         p += bytecodes_[p].opsize) {
+    for (size_t p = pc; p < pc + record.length && p < bytecodeCount(); p += bytecodes_[p].opsize) {
         ++record.ops;
     }
     if (graph->hasFrameLayout()) {

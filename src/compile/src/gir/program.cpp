@@ -1274,13 +1274,12 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
             }
         }
         // The builder-side graph reference lists are what the encoder reads (the draft's own
-        // lists are not the same thing): a call or a function value a top node holds names its
-        // callee in them, so they travel to the root with the nodes.
+        // lists are not the same thing): a call a top node holds names its callee in them, so
+        // they travel to the root with the nodes. A graph a function value the root holds names
+        // is not copied here: the encoder reads that table from the root's own static slots, the
+        // same way a commit re-encodes it from the live ones.
         for (const compile_graph_ptr_t &dep : candidate.graph->dependencyGraphs()) {
             program_->rootGraph_->addDependencyGraph(dep);
-        }
-        for (const compile_graph_ptr_t &ref : candidate.graph->staticGraphRefs()) {
-            program_->rootGraph_->addStaticGraphRef(ref);
         }
         for (const compile_graph_ptr_t &ref : candidate.graph->ruleGraphs()) {
             program_->rootGraph_->addRuleGraphRef(ref);
@@ -3476,9 +3475,6 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
                 visit(target.get());
             }
             for (const compile_graph_ptr_t &target : graph->subGraphs()) {
-                visit(target.get());
-            }
-            for (const compile_graph_ptr_t &target : graph->staticGraphRefs()) {
                 visit(target.get());
             }
             for (const compile_graph_ptr_t &target : graph->ruleGraphs()) {
