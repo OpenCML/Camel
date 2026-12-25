@@ -84,3 +84,10 @@
 - **冲突裁决（D-158）**：C-571 与 C-572-2c 在 `builder_resources.cpp` 806–816 一行冲突（`hasOpenResourceParameter(type)` vs `functionTypeHasOpenFunctionSlot(type) || templateOpenCallback`）；67 不含两条，先齐者进 68、另一条 rebase 解 hunk（`hasOpenResourceParameter(type) || templateOpenCallback`）后进 69；合后两边用例各跑一遍。lane-rule-engine-b 下一张改 C-577。
 ## 2026-12-25T17:20+08:00 开卡 C-1216-749（C-577 同族更深缺口）
 - lane-rule-engine-b 探针：局部命名类型捕获外层类型参数（`outer::<T>` 内 `type Holder = { f: (y: T) => T }`）在修复识别后（C-577 改走 `forEachTypeMember`）内层函数已认成 generic，但**调用路径**仍报 `DeclaredTypeMismatch`（局部类型未按外层实例替换）；已在 language 线开 **C-1216-749**（按外层实例替换、复用同一成员走查面；C-577 识别用例不依赖它）。
+## 2026-12-25T17:56+08:00 开 C-1216-753（D-161① 无标注循环态推断失败）
+- 现象：`loops.discrete_loop_state` 去 `a: float` 标注后 line14:13 `SemanticDiag::LoopStateTypesPartial`「head states the type of 1 of its 2 states … every state or of none」；按 D-161 保留未标注例为红、不恢复标注、由本卡记（不写 KNOWN DEFECT 段）。
+## 2026-12-25T17:55+08:00 关卡 C-1216-571（f2fc07bf7b）：69b 落 f2fc07bf7b（C-571@fac7da5aa4 入尖；含补 kind 一笔；同批 C-739/C-735；moved-entries 9069→9088 加 19）；-Changed 对 357 表 NEW=0（fvm；nvm 覆盖待 359 all 读）
+
+## 2026-12-25T17:55+08:00 69b 落 `f2fc07bf7b`，关 C-571；C-753 立（D-161① 推断缺陷）
+- **C-571 落 `f2fc07bf7b`**（69b；p2 链含 `6b4396cf61`，含补 `kind` 一笔 `fac7da5aa4`）；**关 C-571**。**C-577** 随即将只取两笔（`8da9867944`、`6f711e4891`）换底到 `f2fc07bf7b` 取终读数。
+- **C-753 立**：D-161① 去 `a: float` 标注后 `loops.discrete_loop_state` 报 `SemanticDiag::LoopStateTypesPartial`（head 只给 1/2 个状态定类型）——保留未标注例为红，不恢复标注，不加 KNOWN DEFECT 段。

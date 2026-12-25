@@ -504,3 +504,13 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **69 重起**（17:47:48，pid 55572，`batch-1225-69b.log`）：base `96dad73a6b`；C-571@`fac7da5aa4`（只 `atomic.plan.toml` +1 行 `kind="behavior"`，核过）、C-739@`816567cc29`、C-735@`7ae62bc8e75`；preview 终树 `b258747d156a`；只编译不跑测试。
 - **C-746** 提交 `b4e6a03686`（27 文件含新 `src/kernel/runtime/program_graphs.cpp`，树净）；终读数 run `20261225_173907_4964_y5f4`（`-Backends all`、基 5062，旧工具口径；已带 all 沿用）。
 - **C-637** WIP 提交 `8ea5e9a0830`（`e4b2ee5007`、`b388aaadb8`、`8ea5e9a0830`；target run `20261225_174104_62400_phpg` 等槽；AST 三文件待重录）。**C-727** 下一处：内层 fork 命中外层 main 值而外层 fork 表未命中 → 外层表按 regionOf 父链映射整个子树、main 启动外层子链前先标共享；重编中。**C-624** 两笔在枝（`2582793585`、`9e7210daed`；static_map_closure 绿、try_stream 缺 0/1）。**C-572-2c** 尖 `1923046388`（窄化）。
+## 2026-12-25T17:55+08:00 关卡 C-1216-739（f2fc07bf7b）：69b 落 f2fc07bf7b（C-739@816567cc29 入尖）；同批 C-571/C-735；moved-entries 9069→9088 加 19
+
+## 2026-12-25T17:55+08:00 69b 落 `f2fc07bf7b`：C-571/C-739/C-735 三卡关；若干换底与进展
+- **69b 落 `f2fc07bf7b`**（17:55:12；p1=`6fd8936c0e`、p2=`7746d61f77e1`（`Merge lane/C-1216-735-gpu-card-rules into integration`）；is-ancestor `fac7da5aa4`/`816567cc29`/`7ae62bc8e75` 均 rc=0；`6fd8936c0e..f2fc07bf7b` 78 文件 +4194/−795；moved-entries 9069→9088 加 19；merge-batch `builds 1, 33.5 s`、总 430.0 s，只编译不读）。**关 C-571（language）、C-739（defects）、C-735（tools）**。
+- 已令：lane-rule-engine-b（C-577 只换底两笔到 `f2fc07bf7b`、以落点为 base 取 `-Changed` 对 358 表）、lane-fmt（C-572-2c 换底 `f2fc07bf7b`）、lane-fact-layer（C-748 换底 `f2fc07bf7b`）、lane-exec-unify（C-735 后置项 + C-725 继续）、lane-p6-audit（C-744 换底 `f2fc07bf7b`）。
+- **C-744 根因**：写侧非读侧——x64 `emitSetcc` 只写一字节、高位残留使 Bool 槽 0x20/0x21；`mir_encode.cpp` 统一 `setcc+movzx`（float Gt/Ge/Lt/Le 同走）+ `narrowSlotByType(Bool)` 只留低位；不动读侧/期望/诊断/闭包 key；`a0e0c84978`（amend 去掉提交信息卡号）。
+## 2026-12-25T17:55+08:00 C-752 首查：unitcache SIGABRT = C-721 新不变量被测试破坏（必现）；测试侧修 `a28f238b64`
+- **lane-moved-witness 首查**（复现 run `20261225_174558_57564_cy58`，Release，tip `65da99e3`，SIGABRT rc=134；必现）：断言 `program.h(582) Program::bind !queryable_ "A published program is read-only; a graph cannot be bound into it."`；**非计数/竞态**：unitcache 测试先 `compileForLoad(Done)` 拿已发布 `entryProgram()`，再 `const_cast` 后直接 `bind` unit 图；生产 `builder_cache.cpp` 链接目标是 builder draft，测试抄了旧可变 entry。**修法（测试侧）：用 `targetContext->reserveProgram()` 的 draft 拷贝（`targetProgram = *target`）再链接；不动 C-721 不变量、不改期望、不改 cache 源码**。提交 `27c2e5754c`→换底后 `a28f238b64`（diff 只 `test/tools/unitcache/main.cpp` +5/−1，树净）。
+- **待编译**：`camel-remote` 对 `test/tools` 改动判「these sources are already built」，单跑不重编 `camel-unitcache`（仍旧二进制 SIGABRT）→ **走编译批（70/71 候补）**；批后取该例点名/对比四类/`-Changed`（自动 all）对 358 表 NEW=0。
+- **358 表已拷共享** `D:\Temp\promotion-tables\2026-12-25-promotion-358-reds.tsv`（同目录 durations）；358 未 publish 故不在仓里。

@@ -369,3 +369,6 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 
 ## 2026-12-25T17:10+08:00 68 落 `1f61cb3fc5`；关 C-724
 - **68 落 `1f61cb3fc5`**（C-610、C-721、C-724、C-732；C-724 合并提交 `e36036c2bd` p2=`4d4b96f0e461`，已核）。**关 C-724**（落 68；result：-Changed 对 357 表 NEW=0、58 红全在表、自有 11 条全绿、discrete_loop_state 属 C-685 落 67 后转绿、规则 29 六条+放宽点名、规则 30）。落点后 lane-frontend-typing 在落点树点验 18/18。
+## 2026-12-25T17:56+08:00 D-161① 结果：无标注推断失败（LoopStateTypesPartial）→ 保留红、开 C-1216-753；C-637 目标 shapes/macro/large/oom PASS
+- **lane-frontend-typing 换底 `96dad73a6b`**（range-diff 三笔 `=`，新尖 `e10fdb2b62`，树净）；target run `20261225_175345_17448_slky`（新工具、未写 `-Backends` → 只跑 fvm）：`loops.collect.shapes.fvm`/`macro`/`large.fvm`/`oom.fvm` PASS（86.59/–/625.72/858.17 ms；nvm/jit/prl skip）；**`loops.discrete_loop_state` FAIL**：exit 1，line14:13 `SemanticDiag::LoopStateTypesPartial`「The head of this loop states the type of 1 of its 2 states … a head states the type of every state or of none.」→ **D-161① 推断缺陷**：保留 `a = w` 未标注例（仍红，不恢复标注）；旧 KNOWN DEFECT 段已删（其 derivative/fold 失败不再走到）；**不再加新 KNOWN DEFECT 段，由卡 C-1216-753（language）记**。
+- `loop_boundaries_faults_permissions` 本轮 SKIP（8 张卡被占），**C-637 目标尚未有绿读数**；下一步：等 GPU/槽空跑 C-637 目标 + shapes/large/oom 四后端（**target 要显式 `-Backends all`**；新工具仅 `-Changed` 自动 all）、AST 三文件重录、终 `-Changed`（对 358 表）。

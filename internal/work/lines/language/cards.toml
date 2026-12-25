@@ -5,11 +5,6 @@ done = "等设计页定下图编辑里怎么把一段节点变成函数再写"
 hold = "等图编辑的设计定下"
 
 [[card]]
-id = "C-1216-571"
-do = "C-557 第二段（after C-557）：开放资源判定放宽到类型里任何位置——沿类型成员统一递归（元组/数组/流/集合/enum 载荷与字段、返回位置同一路，不按种类列清单；缺成员列接口的补统一接口；做不到点名）；汇合处资源取并、定不全按没填上；返回不另增实例。"
-done = "任何位置的开放函数类型都按开放判定建模板与排序（含数组/元组/enum 载荷/流最小各一例、原样返回形参一例、Ref 后写反例）；holder_field_write/write_handle_via_slot 期望按新语义改（规则 29）；changed 对当时红表 new=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-574"
 do = "Python 宿主传回调实参（D-1224-86；没人，不排本轮）：`bindings/python/module.cpp#convertArgument` 无 `TypeCode::Function` 分支与 Python callable→Camel 函数值转换，传回调必 ArgNotConvertible。加转换并加端到端用例。"
 done = "Python 宿主可把 callable 传作函数形参（按形参资源签名）；带回调形参的函数从 Python 调用成功；非泛型/泛型导出行为不回退；changed 对当时红表 new=0；guards/AST/traces。"
@@ -39,3 +34,8 @@ done = "泛型函数值/实参可用；泛型函数类型 `type Pass = <F>(f: F)
 id = "C-1216-749"
 do = "C-577 同族更深缺口：局部命名类型捕获外层类型参数（outer::<T> 内 type Holder = { f: (y: T) => T }），修复识别后调用路径仍报 DeclaredTypeMismatch（内层已认成 generic、未按外层实例替换）；按外层实例替换该局部类型，复用同一成员走查面、不另写第二份。"
 done = "该例调用路径跑通，或给出正确的拒绝诊断；C-577 的识别用例不依赖它；用例 + changed 对当时红表 new=0 + guards/AST/traces + 规则 29/30。"
+
+[[card]]
+id = "C-1216-753"
+do = "D-161① 去 a: float 标注后 loops.discrete_loop_state 报 LoopStateTypesPartial（head 只给 1/2 个状态定了类型）；保留未标注例为红、不恢复标注；修推断使 head 已注解一态时另一态也推出。"
+done = "该例无标注 a = w 推断通过（不再 LoopStateTypesPartial），不靠加回标注；plan/AST 同步；-Changed 对当时表 NEW=0；guards/AST/traces；树净。"
