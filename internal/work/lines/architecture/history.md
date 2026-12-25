@@ -66,3 +66,4 @@
 - **C-673/C-692 已关**；**C-700 换底** `e2d9cf28bc`（父 `528f474c50`，两笔 range-diff `=`）；C-633 借 C-693 两笔后 Release 600/600（14→0）。
 ## 2026-12-25T13:20+08:00 C-737 转 lane-prl-each（空槽按线序接）；lane-fmt 专注 C-572-2
 - **C-737**（architecture，只读）：task-22 改派 lane-prl-each（13:1x），绑 dev/`lane/C-1216-737-duplicate-concepts`、工作树 `prl-each`、自 `3b6d07ef1d`；lane-fmt 仍忙 C-572-2，交回后若 C-624 已落接 C-657。清单内容照 D-1225-135 ②（前十：概念/两份各在哪个文件/哪份留/谁依赖要删的那份；typecheck +4.2k、gir +3.1k、kernel/runtime +3.4k 三处增行归因：卡号、旧路是否删）；证据文件:行；不动代码。
+## 2026-12-25T13:46+08:00 关卡 C-1216-737（c506b0560c）：duplicate-concepts 报告与 reports/README 落 integration（C-1216-737）
