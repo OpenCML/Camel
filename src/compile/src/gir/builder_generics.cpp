@@ -3325,7 +3325,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // does not change (`pure`, or resources this call does not fix) gets no binding and shares
     // the instance the position alone chose.
     const auto addOpenResourceBinding = [&](Type *declared, Type *actual, size_t nameIndex) {
-        if (declared == nullptr || actual == nullptr || !isOpenResource(declared)) {
+        if (declared == nullptr || actual == nullptr) {
             return;
         }
         Type *filled = fillOpenResources(declared, actual);
@@ -4167,7 +4167,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     const std::string instanceTypes     = typeText.empty()        ? constasValues
                                           : constasValues.empty() ? typeText
                                                                   : typeText + ", " + constasValues;
-    const std::string instanceName      = std::format("{}<{}>", tmpl->name, instanceTypes);
+    // A resource-only instance with no type argument and no resource clause to name is the
+    // function itself (`count`, not `count<>`); the brackets appear when there is an argument or
+    // a resource clause to write (`count<pure>`), which is what tells two instances apart.
+    const std::string instanceName =
+        instanceTypes.empty() ? tmpl->name : std::format("{}<{}>", tmpl->name, instanceTypes);
     std::vector<std::string> instanceTypeArgs;
     std::vector<std::string> instanceConstArgs;
     {

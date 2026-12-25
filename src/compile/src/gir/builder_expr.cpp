@@ -1133,8 +1133,20 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     // it is asked only where no scope inside the module has the name: a function of a body named
     // like an operator (`func add`, returned by its name) is that function, not the operator.
     if (lookup.form == ValueLookup::Form::Overloads) {
-        node_handle_t drefNode{currGraph_->addDrefNode(
-            std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{lookup.overloads->ops})};
+        node_handle_t drefNode;
+        if (lookup.overloads->ops != nullptr) {
+            drefNode = currGraph_->addDrefNode(
+                std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{
+                    lookup.overloads->ops});
+        } else {
+            // A name whose ordinary functions and resource-only templates make one overload set
+            // has no rule group to carry it. The DREF names the functions as a set; the templates
+            // stay in `operatorOverloads_`, where a call reads them beside the functions, the
+            // same way it reads a group's rules there.
+            auto graphs = std::make_shared<graph_vec_t>(lookup.overloads->graphs);
+            drefNode    = currGraph_->addDrefNode(
+                std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{graphs});
+        }
         registerNodeOrigin(context_, drefNode, gct, "gir.dref");
         operatorOverloads_[drefNode] = std::move(*lookup.overloads);
         LEAVE("DREF");

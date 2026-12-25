@@ -247,10 +247,15 @@ std::optional<Builder::OperatorOverloads> Builder::mergedOverloadsNamed(const st
             set.templates.push_back(tmpl);
         }
     }
-    if (set.ops == nullptr || set.ops->resolvers().empty() ||
-        (set.graphs.empty() && set.templates.empty())) {
-        // No operator group of the name to merge with, or no body of the name to merge into it:
-        // the name keeps the resolution it had.
+    const bool hasRules = set.ops != nullptr && !set.ops->resolvers().empty();
+    if (set.graphs.empty() && set.templates.empty()) {
+        // No body of the name to merge: the name keeps the resolution it had.
+        return std::nullopt;
+    }
+    if (!hasRules && (set.graphs.empty() || set.templates.empty())) {
+        // One form alone needs no set; the plain branches resolve it. A resource-only template
+        // is an ordinary function in its overload set, so a name carrying both forms is one set
+        // even when no rule group gives it a second layer to join.
         return std::nullopt;
     }
     return set;

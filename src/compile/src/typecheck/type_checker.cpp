@@ -276,9 +276,7 @@ bool functionIsGeneric(const gct::Node *func, const gct::Tree *tree) {
         camel::core::type::containsTypeVar(type)) {
         return true;
     }
-    return !func->name().empty() && !func->nativeDeclaration() && !func->ruleBinding() &&
-           func->ruleSide() == gct::RuleSide::None &&
-           camel::core::type::hasOpenResourceParameter(signature);
+    return camel::compile::isResourceGenericTemplate(func, signature, false);
 }
 
 /// Answers a `match type` guard that is a `constas` bool parameter of the instance being checked.

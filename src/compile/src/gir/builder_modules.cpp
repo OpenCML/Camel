@@ -9,6 +9,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/core/type/text.h"
 #include "camel/core/type/typecall.h"
 
 #include "camel/compile/gct/function_condition.h"
@@ -51,6 +52,38 @@ using namespace camel::core::type;
 namespace camel::compile::gir {
 
 namespace {
+
+/// The signature comparison `#impl` makes at a declaration whose resources are still open: the
+/// parameters and the result are already concrete, so the tag is refused there; which resources
+/// an instance carries is read when that instance chooses its rule. Two signatures that differ
+/// only in a resource clause therefore agree for this reading.
+bool sameImplSignatureIgnoringResources(const FunctionType *function, const FunctionType *kernel) {
+    if (function == nullptr || kernel == nullptr ||
+        function->withTypesCount() != kernel->withTypesCount() ||
+        function->normTypesCount() != kernel->normTypesCount() ||
+        function->hasConstas() != kernel->hasConstas() ||
+        function->hasExitType() != kernel->hasExitType()) {
+        return false;
+    }
+    for (size_t i = 0; i < function->withTypesCount(); ++i) {
+        if (function->withIsVarAt(i) != kernel->withIsVarAt(i) ||
+            !camel::core::type::typeEqualsIgnoringResources(
+                function->withTypeAt(i),
+                kernel->withTypeAt(i))) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < function->normTypesCount(); ++i) {
+        if (function->normIsVarAt(i) != kernel->normIsVarAt(i) ||
+            !camel::core::type::typeEqualsIgnoringResources(
+                function->normTypeAt(i),
+                kernel->normTypeAt(i))) {
+            return false;
+        }
+    }
+    return !function->hasExitType() ||
+           camel::core::type::typeEqualsIgnoringResources(function->exitType(), kernel->exitType());
+}
 
 /// Whether one and the same argument can have both types, for some instantiation of the type
 /// variables of two declarations: `T[]` and `int[]` can (`T` is `int`), `T[]` and `string`
@@ -1554,6 +1587,31 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                             own = candidate;
                             break;
                         }
+                    }
+                }
+                // A resource-only function is not a user-visible generic function: its types
+                // are concrete at the declaration and the tag is checked there, as an ordinary
+                // function's is; its instances still choose their rule when they are built.
+                if (own != nullptr && own->decl != nullptr &&
+                    camel::compile::isResourceGenericTemplate(*own->decl)) {
+                    const FunctionType *checked = shown;
+                    if (checked == nullptr) {
+                        const auto written =
+                            currentUnit()->nativeOperatorSignatures.find(kernelName);
+                        if (written != currentUnit()->nativeOperatorSignatures.end()) {
+                            checked = written->second;
+                        }
+                    }
+                    if (checked != nullptr &&
+                        !sameImplSignatureIgnoringResources(funcType, checked)) {
+                        diags_->of(SemanticDiag::ImplSignatureMismatch)
+                            .atOrigin(tag->origin)
+                            .commit(
+                                tag->kernel,
+                                functionName,
+                                checked->toString(),
+                                funcType->toString());
+                        throw BuildAbortException();
                     }
                 }
                 program_->implTemplateKernels_[own.get()] = std::move(adopted);

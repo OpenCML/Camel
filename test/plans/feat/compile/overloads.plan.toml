@@ -60,6 +60,29 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
+[[tests]]
+name = "callback_and_value_param"
+desc = "A callback parameter and an ordinary value parameter are two overloads of one name: a function type open in its resources is not a user-visible generic function when the declaration writes no `::<...>` type parameters. `f(1)` takes the integer body and `f(inc)` takes the callback body."
+kind = "behavior"
+case = "../../../cases/compile/overloads/callback_and_value_param.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_starts_with = "101 21\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "callback_and_value_param_reversed"
+desc = "The same callback parameter and ordinary value parameter overloads in the other declaration order: the callback declaration is registered first and the ordinary one after it, and each call still selects the body its argument asks for."
+kind = "behavior"
+case = "../../../cases/compile/overloads/callback_and_value_param_reversed.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_starts_with = "101 21\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
 
 [[tests]]
 name = "generic_overloads.nvm"
@@ -243,7 +266,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsMismatch"
 expect_diagnostic_line = 18
 expect_diagnostic_column = 18
-expect_output_contains = ["Function of type '(x: int) => int' cannot be called with argument types: <> (float)."]
+expect_output_contains = ["Function of type '(x: int) => int pure' cannot be called with argument types: <> (float)."]
 expect_output_not_contains = ["never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

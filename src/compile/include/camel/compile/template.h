@@ -68,12 +68,18 @@ std::vector<TemplatePtr> templatesOfEntity(const camel::core::module::Entity &en
 
 /// Whether a template is a resource-generic function: a named, non-native, non-rule function
 /// with no type parameters or type variables, no rest, `constas` or `with`-pack parameter, and
-/// an open function value in a direct `with` or ordinary parameter. Its instances differ by the
-/// resources of the function values they are given, not by types. A rule's generated side
-/// functions are not such a declaration: the rule machinery holds and applies them as function
-/// values. A function type stored in a field, mapped over, or returned is a later stage and may
-/// also make a declaration qualify.
+/// a parameter whose type reaches an open resource at any member position (`forEachTypeMember`).
+/// Its instances differ by the resources of the values they are given, not by types. A rule's
+/// generated side functions are not such a declaration: the rule machinery holds and applies
+/// them as function values.
 bool isResourceGenericTemplate(const Template &tmpl);
+
+/// The same reading for a declaration node and its signature. `headHasTypeParameters` is the
+/// declaration's own head (`::<...>`), the one fact a template already carries. This is the one
+/// place that decides the resource-generic question; the name table, the checker, overload
+/// selection and the graph builder all call it rather than writing the conditions again.
+bool isResourceGenericTemplate(
+    const gct::Node *func, camel::core::type::FunctionType *signature, bool headHasTypeParameters);
 
 /// The declaration templates one program has made, by the function node they were declared as.
 /// The store keeps them alive for the name tables and the program's graph builder.

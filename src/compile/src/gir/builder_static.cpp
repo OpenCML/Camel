@@ -496,9 +496,11 @@ void Builder::walkStaticBodyNames(
             }
         }
         if (camel::core::loopHasIterable(node->loopKind())) {
-            const std::string &element = node->loopElementName();
-            if (!element.empty() && element != GCT::kDiscardName) {
-                locals.back().insert(element);
+            for (size_t i = 0; i < node->loopElementCount(); ++i) {
+                const std::string &element = node->loopElementName(i);
+                if (!element.empty() && element != GCT::kDiscardName) {
+                    locals.back().insert(element);
+                }
             }
         }
         if (const GCT::node_ptr_t condition = node->loopCondition()) {

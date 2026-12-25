@@ -29,6 +29,7 @@
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/other.h"
+#include "camel/core/type/text.h"
 #include "camel/core/type/typevar.h"
 
 #include <algorithm>
@@ -412,6 +413,31 @@ bool sameGenericSignature(FunctionType *left, FunctionType *right) {
     return genericShapeText(left, leftSeen) == genericShapeText(right, rightSeen);
 }
 
+/// Whether two declarations have the same parameters when the resources a position carries are
+/// not read. A resource-only template stands in the ordinary overload set: two declarations that
+/// differ only in their resources are the same overload and the second is a redeclaration.
+bool sameParametersIgnoringResources(FunctionType *left, FunctionType *right) {
+    if (left == nullptr || right == nullptr || left->withTypesCount() != right->withTypesCount() ||
+        left->normTypesCount() != right->normTypesCount()) {
+        return false;
+    }
+    for (size_t i = 0; i < left->withTypesCount(); ++i) {
+        if (!camel::core::type::typeEqualsIgnoringResources(
+                left->withTypeAt(i),
+                right->withTypeAt(i))) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < left->normTypesCount(); ++i) {
+        if (!camel::core::type::typeEqualsIgnoringResources(
+                left->normTypeAt(i),
+                right->normTypeAt(i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void Builder::rejectRedeclaredFunction(
     const std::string &name, FunctionType *funcType, const GCT::node_ptr_t &gct, bool plain) {
     if (name.empty()) {
@@ -422,13 +448,34 @@ void Builder::rejectRedeclaredFunction(
         throw BuildAbortException();
     }
     // A generic function of the name is a family of functions, one per type its parameters can
-    // take, so an ordinary declaration of the same name in the same block is inside it: the
-    // language declares a name once per block (design principles 4.4, 10.2). The generic
-    // declarations were registered first, so this is where the ordinary one is refused.
+    // take, so an ordinary declaration of the same name in the same block would sit inside it.
+    // The generic declarations were registered first, so this is where the ordinary one is
+    // refused. A resource-only template is not a user-visible generic function: it takes part in
+    // the ordinary overload set as a function whose open resources are filled at the call. Only a
+    // declaration that differs from it solely in its resources is the same overload.
     if (plain && templateScope_->has(name, false)) {
-        redeclaredFuncTypes_.insert(funcType);
-        diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(name);
-        throw BuildAbortException();
+        const auto group     = templateScope_->get(name, false);
+        const auto templates = group.has_value() ? genericGroupOf(group.value()) : nullptr;
+        bool explicitGeneric = false;
+        bool duplicate       = false;
+        if (templates != nullptr) {
+            for (const auto &other : *templates) {
+                if (other == nullptr || other->decl == nullptr) {
+                    explicitGeneric = true;
+                    continue;
+                }
+                if (!camel::compile::isResourceGenericTemplate(*other->decl)) {
+                    explicitGeneric = true;
+                    continue;
+                }
+                duplicate = duplicate || sameParametersIgnoringResources(other->funcType, funcType);
+            }
+        }
+        if (explicitGeneric || duplicate) {
+            redeclaredFuncTypes_.insert(funcType);
+            diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(name);
+            throw BuildAbortException();
+        }
     }
     // A second generic declaration whose parameters are the same types is the same family of
     // signatures, one with other names for the type variables, so the second is a
@@ -440,8 +487,33 @@ void Builder::rejectRedeclaredFunction(
     if (auto group = templateScope_->get(name, false);
         group.has_value() && !genericGroupOf(group.value())->empty()) {
         const auto *ownWhen = GCT::Tree::of(gct)->whenOf(gct);
+        const bool ownResource = camel::compile::isResourceGenericTemplate(
+            gct,
+            funcType,
+            GCT::Tree::of(gct)->headTypeParamsOf(gct) != nullptr);
+        const bool ownExplicit =
+            !ownResource && (GCT::Tree::of(gct)->headTypeParamsOf(gct) != nullptr ||
+                             camel::core::type::containsTypeVar(funcType));
         for (const auto &other : *genericGroupOf(group.value())) {
-            if (other == nullptr || !sameGenericSignature(other->funcType, funcType)) {
+            if (other == nullptr) {
+                continue;
+            }
+            const bool otherResource =
+                other->decl != nullptr && camel::compile::isResourceGenericTemplate(*other->decl);
+            const bool otherExplicit =
+                !otherResource && other->decl != nullptr &&
+                (!other->headParams.empty() || camel::core::type::containsTypeVar(other->funcType));
+            // A resource-only template is not a generic function in the language's sense: a
+            // declaration that writes type parameters cannot share its name, in either order.
+            if ((ownResource && otherExplicit) || (ownExplicit && otherResource)) {
+                redeclaredFuncTypes_.insert(funcType);
+                diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(name);
+                throw BuildAbortException();
+            }
+            const bool same = ownResource && otherResource
+                                  ? sameParametersIgnoringResources(other->funcType, funcType)
+                                  : sameGenericSignature(other->funcType, funcType);
+            if (!same) {
                 continue;
             }
             if (ownWhen != nullptr) {

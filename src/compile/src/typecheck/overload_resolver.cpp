@@ -176,7 +176,7 @@ bool genericNode(const gct::Node *node, const gct::Tree *tree, FunctionType *sig
          (node->ruleBinding() || node->ruleSide() != gct::RuleSide::None))) {
         return false;
     }
-    return camel::core::type::hasOpenResourceParameter(signature);
+    return camel::compile::isResourceGenericTemplate(node, signature, false);
 }
 
 std::vector<std::string> typeParametersOf(const Candidate &candidate, FunctionType *signature) {

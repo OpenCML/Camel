@@ -20,6 +20,7 @@
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
+#include "camel/compile/template.h"
 #include "camel/core/type/members.h"
 #include "camel/runtime/resources.h"
 #include "const_eval_scope.h"
@@ -2284,15 +2285,12 @@ class Builder {
         // payload that carries one. The type-only reading below stays the ordinary one; the node
         // is what tells a declaration with a body from a native declaration or a rule's binding
         // function.
-        if (node != nullptr &&
-            (node->type() == GCT::NodeKind::DECL || node->type() == GCT::NodeKind::FUNC) &&
-            !node->nativeDeclaration() && !node->name().empty() && !isRuleSideNode(node) &&
-            type != nullptr && !camel::core::type::containsTypeVar(type)) {
-            FunctionType *function = camel::core::type::asFunctionType(type);
-            if (function != nullptr && !function->hasRest() && !function->hasConstas() &&
-                !function->hasWithRest() && camel::core::type::hasOpenResourceParameter(function)) {
-                return true;
-            }
+        if (node != nullptr && !isRuleSideNode(node) &&
+            camel::compile::isResourceGenericTemplate(
+                node,
+                camel::core::type::asFunctionType(type),
+                false)) {
+            return true;
         }
         return isGenericHere(type);
     }
