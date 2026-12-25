@@ -269,6 +269,39 @@ def main() -> int:
                 problems.append(f"{walk.name}: a literal spells `skip={word}`: the table is the only spelling")
 
         code = strip_comments(text)
+        # A translation walk: the transpose's refusal is a `TransposeRefusalCause` with its own
+        # word table, rendered into a sentence (`refusalSentence`) instead of `skip=<word>`. Its
+        # record is the same record, and the relation is the same one: one printed refusal, one
+        # record beside it, and the record's cause word is the word the printed sentence is built
+        # from -- both read `transposeRefusalWord` over the same `refusal.cause`. That table is
+        # pinned by `test/tools/transpose_refusal/check.py`; here the file is read as a walk so a
+        # record that named no cause, or a sentence with no record, is red like any other.
+        if "refusalSentence(refusal)" in code:
+            rendered = list(re.finditer(r"refusalSentence\(refusal\)", code))
+            records = list(re.finditer(r"noteRefusal\(", code))
+            sites += len(rendered)
+            if rendered:
+                printing.append(walk.name)
+            if len(rendered) != len(records):
+                problems.append(
+                    f"{walk.name}: {len(rendered)} sentence(s) and {len(records)} record(s): "
+                    "a refusal printed without a record, or a record without a printed refusal"
+                )
+            for match in records:
+                before = code[max(0, match.start() - 900) : match.start()]
+                if "transposeRefusalWord(" not in before or "atCauseWord(" not in before:
+                    problems.append(
+                        f"{walk.name}: a record beside a transpose sentence does not take its "
+                        "cause word from `transposeRefusalWord`"
+                    )
+                after = code[match.end() : match.end() + 2000]
+                if "refusalSentence(refusal)" not in after:
+                    problems.append(f"{walk.name}: a record is written with no sentence beside it")
+            for match in rendered:
+                before = code[max(0, match.start() - 2500) : match.start()]
+                if "noteRefusal(" not in before:
+                    problems.append(f"{walk.name}: a sentence is printed with no record beside it")
+            continue
         # A file that spells through the table has to include it: without this relation the other
         # relations are green on a file that does not compile, and only the build would say so.
         if "refusalCauseName(" in code and '#include "refusal_readings.h"' not in text:

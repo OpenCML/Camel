@@ -3176,6 +3176,30 @@ expect_stderr_contains = ["operator `tensor:maximum`", "the family holds no rule
 timeout_ms = 20000
 
 [[tests]]
+name = "transpose_refuses_through_a_call"
+desc = "`f` calls `g`, and `g` writes `abs`: a bare `transpose` of `f` must be refused **at the operator**, naming `tensor:abs` and the family's lack of a rule, the same refusal a bare `transpose` of `g` gives. A refusal that stopped at the call (\"this call's callee has no transpose of its own\") would hide the one fact a reader can act on, and an `abs` law that silently transposed the call would answer a gradient-shaped number for a function that has no transpose. The `expect_output_not_contains` clauses keep the sentence to truths the transpose family can see: \"not linear\" needs the forward family, and the call-level sentence is the wrong place."
+kind = "negative"
+case = "../../../cases/compile/transforms/transpose_refuses_through_a_call.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_stderr_contains = ["operator `tensor:abs`", "the family holds no rule for `tensor:abs`", "`transpose` is for linear functions", "take the gradient with `vjp`"]
+expect_output_not_contains = ["not linear", "this call's callee has no transpose"]
+timeout_ms = 20000
+
+[[tests]]
+name = "vjp_answers_abs_through_a_call"
+desc = "The other route for the same pair: `vjp` of `f` (calling `g`, which writes `abs`) answers the value and gradient that `vjp` of `g` alone answers, element for element. The call does not change what the mask answers; the case prints both and compares them, so a cut that lost the carried mask at a call, or gave the tangent the wrong cotangent, is red here while the bare-transpose case stays refused."
+kind = "behavior"
+case = "../../../cases/compile/transforms/vjp_answers_abs_through_a_call.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["direct value = 6.0 gradient = [1.0, -1.0, 1.0]", "through value = 6.0 gradient = [1.0, -1.0, 1.0]", "same = true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "last_read_answers_its_gradient"
 desc = "The gradient of a function whose body reads the last element of an array. The read is linear, so its transpose is a scatter into an array of the operand's length, and that length is the one fact the reverse side cannot compute: a transpose rule is handed the cotangent and no forward value, and `T[]` states no length in its type. The read answers it the same way the array read does -- the linear half takes the tangent in a spelling that states the count (`pick_at(dxs, len(xs) - 1, len(xs))`, the arrangement `jvp_idx_arr` uses for `xs[i]`), so the transposition has the number to build its zeros from and reads nothing of the array. At (3, 2, 5) the value is 5.0 and the gradient is [0, 0, 1]: the position read receives the cotangent and the two the body never read stay zero."
 kind = "behavior"

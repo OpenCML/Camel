@@ -1,0 +1,30 @@
+// A bare `transpose` of a function that calls a function containing `abs` is refused at the
+// operator, not at the call: the reader needs to know which operator stopped the transpose, and
+// "this call has no transpose" would hide the one fact they can act on.
+//
+// `f` calls `g`, and `g` writes `abs`; a transpose of `f` walks into `g`'s body, reaches the
+// operator, and the family holds no rule for it. The sentence is the same one a bare `transpose`
+// of `g` gives: `tensor:abs`, the family, `transpose` is for linear functions, take the gradient
+// with `vjp`.
+//
+// The right numbers for the same pair are pinned through `vjp` in
+// `vjp_answers_abs_through_a_call.cml`: a call is not where the gradient turns around, so the
+// numbers are the ones the operator's own rule answers.
+//
+//     camel test/cases/compile/transforms/transpose_refuses_through_a_call.cml
+import rulesets.transpose
+import { abs, sum } from tensor
+import { transpose } from transforms
+
+func g(x: float[3]) => float {
+    return float(sum(abs(x)))
+}
+
+func f(x: float[3]) => float {
+    return g(x)
+}
+
+func main() sync {
+    let cotangent = transpose(f)(1.0)
+    `through_call ct=1.0  {}`->format<cotangent>->println
+}

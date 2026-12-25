@@ -478,6 +478,21 @@ bool MemberWalk::nodeCallFunc(
                 callee->nameComesFromSource());
             state.callees.emplace(TransposeState::MemberKey{callee, participates}, transposed);
             if (!buildTransposeMember(state, callee, transposed, os, participates)) {
+                // A callee that stopped because its own family holds no rule for one of its
+                // operators is refused at that operator, not at this call: the caller's reader
+                // has to be told which operator has no transpose, and this call's only fault is
+                // that it calls a body that contains it. The callee's record is the one whose
+                // sentence names the step (`g`, node, `tensor:abs`); the call site keeps its
+                // node and callee in the log line beside it.
+                if (state.refusal.cause == TransposeRefusalCause::Rule &&
+                    state.refusal.graph == callee->name()) {
+                    const TransposeRefusal nested = state.refusal;
+                    refuse(TransposeRefusalCause::Rule);
+                    state.refusal = nested;
+                    os << " node=" << ref << " callee=" << callee->name() << " uri=" << nested.uri
+                       << " why=the-callee-has-no-rule\n";
+                    return false;
+                }
                 refuse(TransposeRefusalCause::CallNoTranspose);
                 os << " node=" << ref << " callee=" << callee->name() << '\n';
                 return false;

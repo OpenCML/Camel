@@ -1400,11 +1400,27 @@ bool buildTransposeMember(
                     continue;
                 }
                 if (node->kind == rt::GCNodeKind::Port) {
+                    // A stop's cotangent arrives by two channels: a delivery inside this region
+                    // files the law's answer on the port itself (`local`), and a branch this
+                    // region holds answers its stops directly (`transposeBranchInRegion` sums the
+                    // arms into `portCotangents`). The port stands after every node that reads it
+                    // (`cotangentWalkOrder`), so storing `local` here in place of the slot threw
+                    // away what the branch had already answered: a loop state's cotangent kept
+                    // the step's product alone and lost the branch's `0.5 * ds`. The two are one
+                    // cotangent and add, whichever arrived first.
                     for (size_t i = 0; i < stops.size(); ++i) {
-                        if (stops[i] == ref) {
-                            portCotangents[i] = local[ref];
+                        if (stops[i] != ref) {
+                            continue;
+                        }
+                        if (!hasLocal[ref]) {
                             break;
                         }
+                        Type *const space = cotangentTypeOf(ref);
+                        portCotangents[i] =
+                            space != nullptr
+                                ? sumOfCotangents(walkCtx, space, portCotangents[i], local[ref])
+                                : local[ref];
+                        break;
                     }
                     continue;
                 }
@@ -1953,6 +1969,13 @@ bool buildTransposeMember(
                     if (!place.has_value()) {
                         armsOk = false;
                         return {};
+                    }
+                    // A value the graph only reads -- a closure member the cut carried -- holds no
+                    // cotangent of this transposition, so the member cotangent is dropped here. The
+                    // aggregate may hold a function member and then has no cotangent space to join
+                    // its members in, which is not a refusal: nothing is answered for it.
+                    if (!wantsCotangent(read->value)) {
+                        continue;
                     }
                     std::vector<gc_node_ref_t> slots(
                         aggregateSlots(read->value),

@@ -235,6 +235,15 @@ bool answersAPairByValueAt(const camel::graph::GraphView &graph, gc_node_ref_t r
 /// callee it names.
 bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
 
+/// Whether the call `ref` names a lifted callee whose answer lifts **by component** (the source
+/// result holds a function, so `Lift<R>` is a tuple of lifted members and not the pair
+/// `(R, Tangent<R>)`). The value half's copy of such a call answers `(valueHalf, lin)`: its first
+/// member holds the lifted function members and the values of the value members, while the source
+/// graph reads the members of `Lift<R>` itself. A read of a member of that answer is answered by
+/// the member of the copy's first component, not by the copy's own second member (`lin`).
+bool callAnswerLiftsByComponent(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+
 /// The tangents of a call to a pair-answering callee: the second half of the arguments the call
 /// passes, minus the `()` slots.
 std::vector<gc_node_ref_t>
@@ -1006,6 +1015,7 @@ struct Half {
                     copyOf[ref] = captured->second;
                     return true;
                 }
+
                 return refuseAt(
                     refusal,
                     source->view(),
@@ -1026,6 +1036,7 @@ struct Half {
             // value is one like any other -- and `makeCopy` takes those out of the tuple before it
             // gets here, so a parameter port that reaches this point is one the cut does not carry.
             if (!tangent) {
+
                 return refuseAt(
                     refusal,
                     source->view(),
@@ -1341,6 +1352,73 @@ struct Half {
             // and not the shape of the ports: `split_struct_field_read` reads `forward y= 11.0` and
             // `lin dp= 4.0`, the two `jvp` alone already answered, and `split_struct_port` -- the
             // same program without the field read -- reads a struct through both halves.
+            // A read of a member of a lifted call whose answer lifts **by component** (the source
+            // result holds a function): the source reads a member of `Lift<R>`, while the value
+            // half's copy of that call answers `(valueHalf, lin)`. `valueHalf` holds the function
+            // member lifted as it stands and each value member's **value** (the tangent of a value
+            // member is the copy's `lin`, not a member of `valueHalf`). So the read is answered by
+            // the same-place member of the copy's **first** component: place 1 of the source answer
+            // is the lifted function (the linear half lifted), not the copy's own `lin`.
+            if (!tangent && read->kind == rt::MemberKind::TupleIndex && !reads.empty() &&
+                answersAPairAt(*source, program, read->value) &&
+                callAnswerLiftsByComponent(*source, program, read->value)) {
+                const gc_node_ref_t callCopy            = inputs.front();
+                const rt::DraftNode *const callCopyNode = draft.node(callCopy);
+                const Type *const copyType =
+                    callCopyNode != nullptr ? callCopyNode->header.dataType : nullptr;
+                const auto *const copyPair =
+                    copyType != nullptr && copyType->code() == TypeCode::Tuple
+                        ? tt::as_ptr<TupleType>(const_cast<Type *>(copyType))
+                        : nullptr;
+                const Type *const valueHalfType =
+                    copyPair != nullptr && copyPair->size() >= 1 ? copyPair->typeAt(0) : nullptr;
+                const auto *const valueHalfTuple =
+                    valueHalfType != nullptr && valueHalfType->code() == TypeCode::Tuple
+                        ? tt::as_ptr<TupleType>(const_cast<Type *>(valueHalfType))
+                        : nullptr;
+                Type *copyReadType               = nullptr;
+                const Type *const sourceReadType = node->dataType();
+                if (valueHalfTuple != nullptr && read->place < valueHalfTuple->size()) {
+                    Type *const memberType =
+                        const_cast<Type *>(valueHalfTuple->typeAt(read->place));
+                    if (memberType != nullptr && sourceReadType != nullptr) {
+                        if (sourceReadType->equals(memberType)) {
+                            // A function member (or an already un-lifted member): the copy's
+                            // value-half member has the source's own type.
+                            copyReadType = memberType;
+                        } else if (sourceReadType->code() == TypeCode::Tuple) {
+                            const auto *const readPair =
+                                tt::as_ptr<TupleType>(const_cast<Type *>(sourceReadType));
+                            if (readPair->size() == 2 && readPair->typeAt(0) != nullptr &&
+                                readPair->typeAt(0)->equals(memberType)) {
+                                // A value member: the source reads its lifted value
+                                // `(value, tangent)`; the value half's member is the value, and
+                                // the tangent is what `lin` computes.
+                                copyReadType = memberType;
+                            }
+                        }
+                    }
+                }
+                if (copyReadType == nullptr) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a read of a lifted answer that holds a function",
+                        "the value half's copy of the call answers `(valueHalf, lin)` and member " +
+                            std::to_string(read->place) +
+                            " of its first component is not the member the source reads");
+                }
+                const gc_node_ref_t valueHalf =
+                    draft.addMemberReadNode(const_cast<Type *>(valueHalfType), 0);
+                draft.setNormInputs(
+                    valueHalf,
+                    std::span<const gc_node_ref_t>(&callCopy, size_t(1)));
+                const gc_node_ref_t made = draft.addMemberReadNode(copyReadType, read->place);
+                draft.setNormInputs(made, std::span<const gc_node_ref_t>(&valueHalf, size_t(1)));
+                copyOf[ref] = made;
+                return true;
+            }
             if (const gc_node_ref_t call = pairTangentReadOf(*source, program, ref);
                 call != rt::kInvalidNodeRef) {
                 if (!tangent) {

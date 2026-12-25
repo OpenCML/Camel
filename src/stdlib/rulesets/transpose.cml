@@ -442,33 +442,6 @@ export rule relu_t::<T, A>(x: A) when is_float::<T>() { relu(x) => func (ct: T[.
     (where(x > 0.0, ct, 0.0))
 } }
 
-/// The transpose of `abs`: `ct` where the operand is not negative and `-ct` where it is, the two
-/// answers the engine's `absVjp` (`lib/tensor/ops/elementwise_ops.cpp` builds `where(x >= 0, dy, -dy)`)
-/// gives. The comparison is `>= 0` and not `> 0`: `abs` has a slope of `1` from the right at zero, and
-/// the engine reads the boundary that way; `relu_t` above reads its own boundary `> 0` for the same
-/// reason, from the same kind of operator, so the two laws do not drift.
-export rule abs_t::<T>(x: T[...]) when is_float::<T>() { abs(x) => func (ct: T[...]) {
-    (where(x >= 0.0, ct, -ct))
-} }
-
-/// The transpose of `log`: `ct / x`, the derivative `1 / x` applied to the cotangent -- the rule the
-/// engine's `logVjp` writes (`tensor:divide(dy, x)`), and the array reading of `log_d_t` below.
-export rule log_t::<T>(x: T[...]) when is_float::<T>() { log(x) => func (ct: T[...]) {
-    (ct / x)
-} }
-
-/// The transpose of `maximum`: the cotangent goes to the operand the operator picked, and the left one
-/// is the pick on a tie -- `where(x >= w, ct, 0)` for `x`, `where(x >= w, 0, ct)` for `w`, the two
-/// answers `extremumVjp<true>` (`lib/tensor/ops/elementwise_ops.cpp`) accumulates. `minimum_t` is the
-/// same law with the comparison flipped, which is the shape the engine's `extremumVjp<false>` writes.
-export rule maximum_t::<T>(x: T[...], w: T[...]) when is_float::<T>() { maximum(x, w) => func (ct: T[...]) {
-    (where(x >= w, ct, 0.0), where(x >= w, 0.0, ct))
-} }
-
-/// The transpose of `minimum`: `maximum_t`'s two answers with `<=` in place of `>=`.
-export rule minimum_t::<T>(x: T[...], w: T[...]) when is_float::<T>() { minimum(x, w) => func (ct: T[...]) {
-    (where(x <= w, ct, 0.0), where(x <= w, 0.0, ct))
-} }
 /// The transpose of `tanh`: `ct * (1 - y * y)` with `y = tanh(x)`, the adjoint of `jvp_tanh` and the
 /// same slope the engine's `tanhVjp` builds from its own output. The right side recomputes `tanh(x)`,
 /// an x-only value -- the shape the cut carries (`exp`, `sigmoid`).
