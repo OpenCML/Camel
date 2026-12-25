@@ -342,8 +342,18 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
+    // The value is made for this lift alone: it carries the code graph and its captured values to
+    // the transpose, and nothing else holds it. Rooted while the transpose is built -- the build
+    // allocates, and a collection may move the value -- and the count it was made with is given
+    // back through the root once the transpose has taken what it names.
+    mm::RootHandle originalRoot(
+        mm::autoSpace(),
+        original,
+        original->graph()->funcType(),
+        "transforms.jvp.original");
     auto *transposed = camel::core::rtdata::fromSlot<::Function *>(
-        transposeFunctionValue(original, ctx, transposeRuleFamily()));
+        transposeFunctionValue(originalRoot.getAs<::Function>(), ctx, transposeRuleFamily()));
+    originalRoot.getAs<::Function>()->releaseCount();
     const bool directions = carried != nullptr && carried->size() > captures;
     // The lift made here is the forward one, made for this file's own nested transform, and it is
     // handed no rule set value (`lift_transpose` takes none): the family it asks is the one the

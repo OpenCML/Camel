@@ -1,0 +1,22 @@
+/**
+ * A gradient built while the program runs is a program and graphs of the graph space, made by a
+ * draft session and dropped with it. Two workers run the rounds; each builds and drops its own
+ * drafts while the other is still ending one, and the graph space's collector reaps them. The
+ * length printed is the count of rounds that ran.
+ */
+
+import { grad } from autodiff
+
+with <x: float>
+func h() => float {
+    return x * x
+}
+
+func f(i: int) => float {
+    return grad(h)<0.5>()
+}
+
+func main() sync {
+    let vals = each for i in 0 .. 8 do f(i)
+    println(len(vals))
+}

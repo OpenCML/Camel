@@ -1544,11 +1544,20 @@ void RuntimeGraphDraftSession::adoptProgram(const Function &function) const {
     // reach; the value is the base the adoption takes in from. A graph another program's pass made
     // carries that record on itself (`GCGraph::madeByPass`), so the graph the pass's own edit made
     // is handed on as made and an inherited graph is not; the work table binds it either way.
-    for (GCGraph *graph : collectReachableGraphs(function)) {
-        if (graph == nullptr) {
+    const Program *owner = function.program();
+    if (owner == nullptr || function.graph() == nullptr) {
+        return;
+    }
+    adoptProgram(*owner, function.graph(), function.envTable());
+}
+
+void RuntimeGraphDraftSession::adoptProgram(
+    const Program &program, GCGraph *graph, const EnvTable *table) const {
+    for (GCGraph *reached : collectReachableGraphs(program, graph, table)) {
+        if (reached == nullptr) {
             continue;
         }
-        work_->bindTakenIfMissing(graph);
+        work_->bindTakenIfMissing(reached);
     }
 }
 

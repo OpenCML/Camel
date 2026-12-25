@@ -571,12 +571,15 @@ struct GraphHolds {
     /// each store that answers about it (`holdGraph`), so this is a list and not one store per
     /// graph: a second announcement must not displace the first, or the first store would never
     /// hear that the graph ended -- its `alive_` would keep an address that the graph space gives
-    /// to the next graph, and it would clear a slot through it.
-    std::unordered_map<const graph::Graph *, std::vector<Store *>> stores;
-    /// The stores the framework made for a graph and therefore owns (`storeHolding`: a draft has no
-    /// program to announce it, so its store is made here). They are destroyed in `forgetGraph`,
-    /// when the graph says it is gone.
-    std::unordered_set<Store *> made;
+    /// to the next graph, and it would clear a slot through it. A weak entry rides the store's
+    /// owner: a thread that ends a graph upgrades what it will tell while it holds this lock.
+    std::unordered_map<const graph::Graph *, std::vector<std::weak_ptr<Store>>> stores;
+    /// The store the framework made for a graph and therefore owns (`storeHolding`: a draft has no
+    /// program to announce it, so its store is made here). It is destroyed in `forgetGraph`, when
+    /// the graph that owns it says it is gone. This map is the strong owner; the entries above stay
+    /// weak so a store cannot keep itself alive, and a draft store told about another graph is not
+    /// mistaken for that graph's store.
+    std::unordered_map<const graph::Graph *, std::shared_ptr<Store>> made;
 };
 
 GraphHolds &graphHolds() {
@@ -590,7 +593,7 @@ GraphHolds &graphHolds() {
 /// (one store per context plus the drafts) and a graph's end is not on any fast path.
 struct LiveStores {
     std::mutex mutex;
-    std::vector<Store *> stores;
+    std::vector<std::weak_ptr<Store>> stores;
 };
 
 LiveStores &liveStores() {
@@ -598,17 +601,20 @@ LiveStores &liveStores() {
     return *live;
 }
 
-void addLiveStore(Store *store) {
+void addLiveStore(const std::shared_ptr<Store> &store) {
     std::lock_guard lock(liveStores().mutex);
     liveStores().stores.push_back(store);
 }
 
 void removeLiveStore(Store *store) {
     std::lock_guard lock(liveStores().mutex);
-    std::erase(liveStores().stores, store);
+    std::erase_if(liveStores().stores, [store](const std::weak_ptr<Store> &weak) {
+        const std::shared_ptr<Store> live = weak.lock();
+        return live == nullptr || live.get() == store;
+    });
 }
 
-std::vector<Store *> liveStoreList() {
+std::vector<std::weak_ptr<Store>> liveStoreList() {
     std::lock_guard lock(liveStores().mutex);
     return liveStores().stores;
 }
@@ -698,10 +704,13 @@ void holdGraph(Store &store, const graph::Graph &graph, std::uint64_t identity) 
     store.noteGraph(graph, identity);
     GraphHolds &holds = graphHolds();
     std::lock_guard lock(holds.mutex);
-    std::vector<Store *> &told = holds.stores[&graph];
-    if (std::find(told.begin(), told.end(), &store) == told.end()) {
-        told.push_back(&store);
+    std::vector<std::weak_ptr<Store>> &told = holds.stores[&graph];
+    for (const std::weak_ptr<Store> &weak : told) {
+        if (const std::shared_ptr<Store> known = weak.lock(); known.get() == &store) {
+            return;
+        }
     }
+    told.push_back(store.weak_from_this());
 }
 
 Store *storeHolding(const graph::Graph &graph) {
@@ -709,8 +718,15 @@ Store *storeHolding(const graph::Graph &graph) {
     {
         std::lock_guard lock(holds.mutex);
         const auto it = holds.stores.find(&graph);
-        if (it != holds.stores.end() && !it->second.empty()) {
-            return it->second.front();
+        if (it != holds.stores.end()) {
+            for (const std::weak_ptr<Store> &weak : it->second) {
+                if (const std::shared_ptr<Store> store = weak.lock()) {
+                    return store.get();
+                }
+            }
+        }
+        if (const auto own = holds.made.find(&graph); own != holds.made.end()) {
+            return own->second.get();
         }
         if (!runtime::graphIsDraft(graph)) {
             return nullptr;
@@ -719,11 +735,11 @@ Store *storeHolding(const graph::Graph &graph) {
         // (`program.cpp`, `holdGraph`) and its answers belong to the session it is being built in
         // (core abstractions section 2), so the framework keeps them itself and drops them with
         // the draft (`forgetGraph`, told from `~GraphDraft`).
-        Store *made = new Store(draftGraphs(), /*persistent=*/false);
+        const std::shared_ptr<Store> made = Store::create(draftGraphs(), /*persistent=*/false);
         made->noteGraph(graph, runtime::toValue(runtime::graphIdentity(graph)));
         holds.stores[&graph].push_back(made);
-        holds.made.insert(made);
-        return made;
+        holds.made.emplace(&graph, made);
+        return made.get();
     }
 }
 
@@ -731,18 +747,28 @@ void forgetGraph(const graph::Graph *graph, std::uint64_t identity) {
     if (graph == nullptr) {
         return;
     }
-    std::vector<Store *> owned;
-    std::vector<Store *> told;
+    std::vector<std::shared_ptr<Store>> owned;
+    std::vector<std::shared_ptr<Store>> told;
+    std::unordered_set<Store *> seen;
     {
         GraphHolds &holds = graphHolds();
         std::lock_guard lock(holds.mutex);
+        if (const auto own = holds.made.find(graph); own != holds.made.end()) {
+            owned.push_back(own->second);
+            if (seen.insert(own->second.get()).second) {
+                told.push_back(own->second);
+            }
+            holds.made.erase(own);
+        }
         if (const auto it = holds.stores.find(graph); it != holds.stores.end()) {
-            for (Store *store : it->second) {
-                if (const auto own = holds.made.find(store); own != holds.made.end()) {
-                    holds.made.erase(own);
-                    owned.push_back(store);
+            for (const std::weak_ptr<Store> &weak : it->second) {
+                const std::shared_ptr<Store> store = weak.lock();
+                if (store == nullptr) {
+                    continue; // already on its way out; it has nothing left to hear
                 }
-                told.push_back(store);
+                if (seen.insert(store.get()).second) {
+                    told.push_back(store);
+                }
             }
             holds.stores.erase(it);
         }
@@ -752,23 +778,27 @@ void forgetGraph(const graph::Graph *graph, std::uint64_t identity) {
     // such an anchor reads the graph's memory after it is gone. The stores that named it are
     // known without a sweep (`Store::names`: one lookup per store, and the stores are few), so a
     // graph's end costs the entries of the stores that actually hold it and not every entry of
-    // every store. Outside the holds' lock, because a store takes its own (and its destructor
-    // takes the holds' again when it takes its rows out).
-    for (Store *store : liveStoreList()) {
-        if (std::find(told.begin(), told.end(), store) != told.end()) {
+    // every store. The live list holds weak entries: pinning one here keeps it alive through the
+    // notice, and an entry that cannot be pinned is already being destroyed and has nothing left
+    // to hear. Outside the holds' lock, because a store takes its own (and its destructor takes
+    // the holds' again when it takes its rows out); `graphGone` may release a graph and re-enter
+    // here, so the lock must not be held across the notice.
+    for (const std::weak_ptr<Store> &weak : liveStoreList()) {
+        const std::shared_ptr<Store> store = weak.lock();
+        if (store == nullptr || seen.find(store.get()) != seen.end()) {
             continue;
         }
         if (!store->names(graph)) {
             continue;
         }
+        seen.insert(store.get());
         told.push_back(store);
     }
-    for (Store *store : told) {
+    for (const std::shared_ptr<Store> &store : told) {
         store->graphGone(graph, identity);
     }
-    for (Store *store : owned) {
-        delete store;
-    }
+    // `owned` and `told` release the last references after the notices; a store's destructor
+    // takes the holds' lock to remove its rows, which is why both vectors die outside it.
 }
 
 // ---- Store -----------------------------------------------------------------------------------
@@ -782,8 +812,12 @@ size_t Store::KeyHash::operator()(const Key &key) const {
 }
 
 Store::Store(GraphAccess graphs, bool persistent)
-    : graphs_(std::move(graphs)), persistent_(persistent) {
-    addLiveStore(this);
+    : graphs_(std::move(graphs)), persistent_(persistent) {}
+
+std::shared_ptr<Store> Store::create(GraphAccess graphs, bool persistent) {
+    std::shared_ptr<Store> store(new Store(std::move(graphs), persistent));
+    addLiveStore(store);
+    return store;
 }
 
 bool Store::names(const graph::Graph *graph) const {
@@ -1070,12 +1104,23 @@ Store::~Store() {
         }
     }
     // A store that goes before the graphs it was told about stops being their answer: the graph's
-    // end (`forgetGraph`) then names no store rather than a dead one.
+    // end (`forgetGraph`) then names no store rather than a dead one. Only this store leaves each
+    // row: other stores that were told about the same graph keep their entries, and the row goes
+    // when it has no store left.
     GraphHolds &holds = graphHolds();
     std::lock_guard lock(holds.mutex);
-    std::erase_if(holds.stores, [this](const auto &item) {
-        return std::find(item.second.begin(), item.second.end(), this) != item.second.end();
-    });
+    for (auto it = holds.stores.begin(); it != holds.stores.end();) {
+        std::vector<std::weak_ptr<Store>> &told = it->second;
+        std::erase_if(told, [this](const std::weak_ptr<Store> &weak) {
+            const std::shared_ptr<Store> store = weak.lock();
+            return store == nullptr || store.get() == this;
+        });
+        if (told.empty()) {
+            it = holds.stores.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void Store::checkType(KindId kind, const std::type_info &type) {

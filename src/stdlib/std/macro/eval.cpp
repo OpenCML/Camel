@@ -849,6 +849,9 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
                 ownerGraph->withInputsOf(nodeRef),
                 ownerGraph->normInputsOf(nodeRef));
         },
+        true,
+        camel::source::kInvalidOriginId,
+        // The value is made for this call alone: no one else holds the count it was made with.
         true);
     return anchorResult(value, node->dataType(), node->flags);
 }
@@ -1116,7 +1119,7 @@ slot_t MacroEvaluator::callNativeOperator(
 
 slot_t MacroEvaluator::executeFunction(
     ::Function *funcObj, const std::function<void(Frame *, GCGraph *)> &fillArgs,
-    bool requireMacroGraph, camel::source::origin_id_t callOrigin) {
+    bool requireMacroGraph, camel::source::origin_id_t callOrigin, bool ownsEntry) {
     if (!funcObj) {
         throw MacroExecutionError("Macro callee is null.");
     }
@@ -1127,6 +1130,21 @@ slot_t MacroEvaluator::executeFunction(
         funcObj,
         runtimeGraph->funcType(),
         "MacroEvaluator.function");
+    // A value the caller made for this call alone carries one count and nothing else holds it:
+    // the count is given back when the call is over -- through the root, since a collection while
+    // the macro ran may have moved the value -- including when the call ends by throwing.
+    struct EntryCount {
+        const mm::RootHandle &root;
+        bool owns;
+        ~EntryCount() {
+            if (!owns) {
+                return;
+            }
+            if (auto *entry = root.getAs<::Function>()) {
+                entry->releaseCount();
+            }
+        }
+    } entryCount{funcRoot, ownsEntry};
     if (requireMacroGraph && !runtimeGraph->isMacro()) {
         throw MacroExecutionError(
             std::format("'{}' is not marked as macro.", runtimeGraph->name()));
@@ -1329,7 +1347,9 @@ struct MacroEvaluator::NodePolicy {
                     runtimeNodeIndex);
             },
             false,
-            runtimeGraph.nodeOrigin(runtimeNodeIndex));
+            runtimeGraph.nodeOrigin(runtimeNodeIndex),
+            // The value is made for this call alone: no one else holds the count it was made with.
+            true);
         frame.set(node->dataIndex, result);
         return NodeOutcome::Continue;
     }

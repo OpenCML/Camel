@@ -200,15 +200,22 @@ class CamelPassApplier final : public GraphIRPass {
         };
         if (tool->program != nullptr && tool->graph != nullptr) {
             camel::core::mm::NoCollectionScope noCollection;
-            collectGivenProgram(
-                ::Function::create(
-                    tool->program,
-                    tool->graph,
-                    noClosure,
-                    camel::core::mm::autoSpace(),
-                    tool->program->tableForGraph(tool->graph) != nullptr
-                        ? tool->program->tableForGraph(tool->graph)
-                        : camel::runtime::tableReachedByGraph(*tool->program, tool->graph)));
+            // The graphs the library function reaches: the graph it names and the table its names
+            // resolve in, walked as the function value's closure is walked, without making a
+            // function value to carry them -- the value would be a heap value outside the pools
+            // after the walk, a holder of the program it names with no one to give it back. The
+            // table is the one a value over the graph would carry: the graph's own, else the one
+            // its names reach.
+            const camel::runtime::EnvTable *table = tool->program->tableForGraph(tool->graph);
+            if (table == nullptr) {
+                table = camel::runtime::tableReachedByGraph(*tool->program, tool->graph);
+            }
+            for (camel::runtime::GCGraph *graph :
+                 camel::runtime::collectReachableGraphs(*tool->program, tool->graph, table)) {
+                if (graph != nullptr) {
+                    givenGraphIds_.push_back(camel::runtime::toValue(graph->id()));
+                }
+            }
         }
         // The subject is the function value the pipeline holds, with the captures it was made
         // with; its closure is given to the pass, not an edit the pass made.

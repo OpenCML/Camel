@@ -663,6 +663,10 @@ void Program::abandonConstruction() {
     // is all there is to give up: nothing reaches the graphs through the program from here on,
     // and the collector frees the ones nothing else holds. The encoder's own unbound memory was
     // never put in a table, and the encoder gives it back itself.
+    std::unique_lock<std::recursive_mutex> lock;
+    if (manager_ != nullptr) {
+        lock = std::unique_lock<std::recursive_mutex>(manager_->mutex_);
+    }
     byId_.clear();
     own_.clear();
     count_ = 0;

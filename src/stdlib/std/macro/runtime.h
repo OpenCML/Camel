@@ -140,13 +140,16 @@ class MacroEvaluator {
     /// (GraphExitBehavior::FaultsBecomeErrors) is run inside one, so a fault that arises in it
     /// is the value this activation answers rather than something its callers hear about (design
     /// principles 2.2, 3.9); `callOrigin` is the position reported for such a fault, when the call
-    /// site has one.
+    /// site has one. `ownsEntry` says the caller made `funcObj` for this call alone: the count
+    /// the value was made with is given back when the call is over, read through the root the
+    /// call holds it under (a collection during the macro may have moved the value).
     slot_t executeFunction(
         ::Function *funcObj,
         const std::function<void(camel::core::context::Frame *, camel::runtime::GCGraph *)>
             &fillArgs,
         bool requireMacroGraph,
-        camel::source::origin_id_t callOrigin = camel::source::kInvalidOriginId);
+        camel::source::origin_id_t callOrigin = camel::source::kInvalidOriginId,
+        bool ownsEntry                        = false);
     /// Runs the native operator `op` (the operator `oper`) with its arguments. The call has a
     /// function-call scope of its own (camel/execute/function_call.h): an operator that calls
     /// graphs calls them in this evaluator, with its depth and its stack check; any other masks

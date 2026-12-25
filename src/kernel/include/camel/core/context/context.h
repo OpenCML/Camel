@@ -151,8 +151,9 @@ class Context : public std::enable_shared_from_this<Context> {
     /// The facts of this context's frozen graphs (camel/facts/facts.h). The destructor gives the
     /// graphs back before this member is destroyed, so a graph's end is announced to a live store;
     /// a store that went first would leave the announcement with nothing to find, which is what
-    /// `forgetGraph` is written for.
-    std::unique_ptr<camel::facts::Store> factsStore_;
+    /// `forgetGraph` is written for. The store is shared because a graph's last act can pin it
+    /// from another thread while the context is being torn down.
+    std::shared_ptr<camel::facts::Store> factsStore_;
     camel::runtime::GraphIdAllocator graphIds_;
     /// See definitions(). Created on first use.
     std::unique_ptr<camel::runtime::DefinitionStore> definitions_;

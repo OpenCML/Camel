@@ -303,8 +303,9 @@ const Function *FactsTestPass::apply(const camel::runtime::Program *program, std
     auto unboundAccess              = store.access();
     unboundAccess.functionBinding   = {};
     unboundAccess.references        = {};
-    Store unbound(unboundAccess);
-    const auto unboundEffects = unbound.obtain<camel::runtime::EffectSummary>(
+    const std::shared_ptr<Store> unboundOwner = Store::create(unboundAccess);
+    Store &unbound                            = *unboundOwner;
+    const auto unboundEffects                 = unbound.obtain<camel::runtime::EffectSummary>(
         camel::facts::effectsKind(),
         Anchor{main2, kWholeGraph});
     os << "FACTS null_binding effects " << (unboundEffects ? "present" : "absent") << "\n";
