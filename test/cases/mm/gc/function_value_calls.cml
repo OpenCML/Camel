@@ -1,0 +1,15 @@
+/**
+ * One function value, called 10000 times: every call has the same graph version and the same
+ * environment table, so it runs the one closure program built for that pair. If each call made
+ * a program of its own, the graph space would hold 10000 of them and FastVM would compile each
+ * one's bytecode.
+ */
+
+func main() sync {
+    let k = 1
+    let f = func (x: int) => int {
+        return x + k
+    }
+    let total = (loop acc = 0 for i in 0 .. 10000 do acc + f(i))->last
+    println(total)
+}
