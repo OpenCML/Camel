@@ -1,0 +1,18 @@
+/// A type variable in a named struct's field is a type variable of the function
+/// that uses it. `Holder` is local to a generic function, so its field carries the
+/// outer `T` with no type arguments of its own. `inner` must be recognized as
+/// generic (a template, not an ordinary graph) even though it has no head
+/// parameters: the variable is only in `Holder`'s field.
+///
+/// `inner` is declared and never called, so the program only shows whether the
+/// declaration is a template. `std::gir` prints no graph for a template; before
+/// the member scan saw named struct fields it printed an `inner` graph.
+func outer::<T>(x: T) => int {
+    type Holder = { f: (y: T) => T }
+    func inner(h: Holder) => int { return 1 }
+    return 1
+}
+
+func main() sync {
+    println(outer(7))
+}
