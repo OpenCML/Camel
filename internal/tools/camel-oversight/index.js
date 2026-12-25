@@ -223,8 +223,11 @@ const DEFAULTS = {
     // a count of process names matching `ctest|camel` says how busy the machine looks, and the two
     // are exactly what a reader has to tell apart -- one run's slot can carry a wide plan and a
     // sweep that never took a slot of its own. A tree whose installed script cannot be read answers
-    // -1, because "no slot is in use" is not something an unreadable table proves.
-    buildProbe: 'cat /proc/loadavg; nproc; ~/camel-work/bin/host-slots.sh status 2>/dev/null | awk \'/^test:/{f=1;seen=1;next} /^[a-z]+:/{f=0} f && NF {n++} END {print (seen ? n+0 : -1)}\'; df -Pk ~ | awk \'NR==2 {print $4}\'',
+    // -1, because "no slot is in use" is not something an unreadable table proves. The fourth line is
+    // the four space categories the tool records beside the installs and runs, in MiB; it is read from
+    // those records rather than measured, so the beat does not walk the archive. The fifth is the free
+    // space of the home directory's disk, in KiB.
+    buildProbe: 'cat /proc/loadavg; nproc; ~/camel-work/bin/host-slots.sh status 2>/dev/null | awk \'/^test:/{f=1;seen=1;next} /^[a-z]+:/{f=0} f && NF {n++} END {print (seen ? n+0 : -1)}\'; ~/camel-work/bin/host-slots.sh usage "$HOME/camel-work" 2>/dev/null; df -Pk ~ | awk \'NR==2 {print $4}\'',
     rulesFile: 'internal/collab/rules.md',
     rulesRefreshMinutes: 60,
     // The rules ride in every request and are injected again each refresh, so their size is paid on

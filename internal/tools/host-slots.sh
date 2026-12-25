@@ -24,8 +24,14 @@
 #   host-slots.sh install-lock shared|exclusive <fd> <dir>    lock that install on a descriptor the caller opened
 #   host-slots.sh retained-path <key> <tag>                   where the install kept for that key and tag lives
 #   host-slots.sh retain <key> <tag> <install>                keep a copy of an install, replacing the key's earlier one
-#   host-slots.sh retained-clean [days]                       remove kept installs not built for days (7), unless read
+#   host-slots.sh retained-clean [days]                       remove kept installs not built for days (7), unless read;
+#                                                             also let go of old instrumented installs, installs whose
+#                                                             checkout is gone, and installs over the total cap
+#   host-slots.sh retained-enforce                            enforce the retained-keeps rules without the age sweep
 #   host-slots.sh retain-promotion <revision> <install> [keep]  keep a promotion's install by its revision, and the last <keep> (2)
+#   host-slots.sh cleanup-labels <slots-root> [minutes]       remove old slot output labels whose run is over (1440)
+#   host-slots.sh cleanup-tmp <work-root> [minutes]           remove old compiled-install snapshots under .tmp (1440)
+#   host-slots.sh usage [work-root]                           print the retained, readings, slot-label and tmp sizes
 #
 # The run exports CAMEL_SLOT_KIND, CAMEL_SLOT_INDEX and CAMEL_SLOT_FD and keeps that descriptor open. The
 # `CAMEL_SLOT_*` names are what says "this run is in a slot" to everything below it;
@@ -131,7 +137,10 @@ install_lock() {
     esac
     case "$fd" in ''|*[!0-9]*) die "install-lock needs the number of an open descriptor, not '$fd'" ;; esac
     f=$(install_lock_path "$dir")
-    flock -n $flag "$fd" && return 0
+    if flock -n $flag "$fd"; then
+        [ "$mode" = shared ] && mark_retained_read "$dir"
+        return 0
+    fi
     n=$(install_readers "$f")
     if [ "$mode" = exclusive ] && [ "$n" -gt 0 ]; then
         echo "host-slots: waiting for $n reading(s) of $dir to finish" >&2
@@ -141,6 +150,7 @@ install_lock() {
         echo "host-slots: waiting for the build writing $dir to finish before it is read" >&2
     fi
     flock $flag "$fd" || die "could not lock $dir"
+    [ "$mode" = shared ] && mark_retained_read "$dir"
 }
 
 # --- the install a build keeps for its own tree --------------------------------------------------
@@ -174,6 +184,93 @@ retained_path() {
     echo "$(retained_root)/$(retained_name "$1")/$(retained_name "$2")"
 }
 
+# Which retained install was read last. A directory's own time says when it was built, not when a run
+# last read it, and a retained install that is read every day must not be let go before one nobody has
+# opened for a week. Every read of a retained install touches a marker under `<retained>/.reads`, named
+# after the install's full path; a marker that was never written falls back to the install's time, so
+# an archive that predates the markers still has an order. The markers are not installs and no count
+# or cleanup treats them as one.
+retained_read_marker() {
+    local dir="$1" root
+    root=$(retained_root)
+    case "$dir" in
+        "$root"/*) ;;
+        *) return 0 ;;
+    esac
+    printf '%s/.reads/%s\n' "$root" "$(printf '%s' "${dir#/}" | tr '/' '_')"
+}
+
+mark_retained_read() {
+    local marker
+    marker=$(retained_read_marker "$1")
+    [ -n "$marker" ] || return 0
+    mkdir -p "$(dirname -- "$marker")" 2>/dev/null || return 0
+    touch -- "$marker" 2>/dev/null || true
+}
+
+retained_last_used() {
+    local dir="$1" marker
+    marker=$(retained_read_marker "$dir")
+    if [ -n "$marker" ] && [ -f "$marker" ]; then
+        find -- "$marker" -printf '%T@\n' 2>/dev/null | head -n 1
+    else
+        find -- "$dir" -maxdepth 0 -printf '%T@\n' 2>/dev/null | head -n 1
+    fi
+}
+
+# What a kept install and its buildtree cost is measured once, when they are written, and the record
+# lives inside the directory it describes. A tool that replaces that directory as a whole (an older
+# retain, or any copy made outside this file) replaces the record with it, so a copy without a record
+# is measured once on first sight and recorded then. A record beside the directory could outlive the
+# directory it described and be counted as the size of the new copy. The walk is paid once per item,
+# not once per write, and a missing record is measured for that item alone.
+install_size_record() { printf '%s/.camel-size\n' "$1"; }
+
+install_size_kib() {
+    local dir="$1" sc size mtime
+    sc=$(install_size_record "$dir")
+    if [ -f "$sc" ]; then
+        read -r size _ < "$sc" 2>/dev/null || true
+        case "$size" in
+            ''|*[!0-9]*) ;;
+            *) printf '%s\n' "$size"; return 0;;
+        esac
+    fi
+    # The directory's time is its build time and the fallback read order for an install without a
+    # marker; writing the record must not make an old install look new.
+    mtime=$(stat -c %Y -- "$dir" 2>/dev/null)
+    size=$(du -sk -- "$dir" 2>/dev/null | awk '{print $1}')
+    case "$size" in ''|*[!0-9]*) size=0;; esac
+    printf '%s\n' "$size" > "$sc" 2>/dev/null || true
+    [ -n "$mtime" ] && touch -d "@$mtime" -- "$dir" 2>/dev/null || true
+    printf '%s\n' "$size"
+}
+
+kept_tree_size_kib() {
+    local dir="$1" total=0 size
+    size=$(install_size_kib "$dir")
+    total=$((total + size))
+    if [ -d "$dir.buildtree" ]; then
+        size=$(install_size_kib "$dir.buildtree")
+        total=$((total + size))
+    else
+        rm -f -- "$dir.buildtree.size" 2>/dev/null || true
+    fi
+    printf '%s\n' "$total"
+}
+
+# Let go of one kept install and what was kept beside it. The time marker and any legacy size files
+# beside it are retained metadata, not copies of the reading, and go with the install; the size record
+# inside it goes with the directory.
+drop_kept_install() {
+    local dir="$1" marker
+    marker=$(retained_read_marker "$dir")
+    rm -rf -- "$dir" "$dir.buildtree"
+    rm -f -- "$dir.size" "$dir.buildtree.size"
+    [ -n "$marker" ] && rm -f -- "$marker"
+    rmdir -- "$(dirname -- "$dir")" 2>/dev/null || true
+}
+
 # retain <key> <tag> <install>: keep a copy of <install> as that key's install of that tag, and print where
 # it is. It never waits: it takes the first of the key's places that no reading holds. A promotion's
 # install is named by its revision, so one that is held is already the install asked for and stays.
@@ -192,10 +289,15 @@ retain() {
             exec 5>>"$f" || exit 1
             flock -n -x 5 || exit 3
             rm -rf "$new"
-            cp -a -- "$src" "$new" && touch "$new" && rm -rf "$dest" && mv -- "$new" "$dest"
+            cp -a -- "$src" "$new" && rm -f -- "$(install_size_record "$new")" && touch "$new" && rm -rf "$dest" "$dest.buildtree" "$dest.size" "$dest.buildtree.size" && mv -- "$new" "$dest"
         ) || rc=$?
         if [ "$rc" = 0 ] || { [ "$rc" = 3 ] && [ "$key" = "$PROMOTION_KEY" ]; }; then
+            if [ "$rc" = 0 ]; then
+                install_size_kib "$dest" >/dev/null
+                mark_retained_read "$dest"
+            fi
             echo "$dest"
+            [ "$rc" = 0 ] && retained_enforce >&2 || true
             return 0
         fi
         [ "$rc" = 3 ] || { rm -rf "$new"; die "retain: could not keep $src as $dest"; }
@@ -231,6 +333,243 @@ retain_promotion() {
     return 0
 }
 
+# The retained installs are bounded by what can be built again, not by how many trees once asked for
+# one. A copy is let go only while no reading holds it; a promotion's install is not a copy any eviction
+# may take, and an instrumented build is kept only for the day after it was made. Where a checkout has
+# gone, its copies can never be read again and go at once. What remains is bounded by total size: the
+# install read longest ago goes first, and every write to the retained area re-applies the bound.
+retained_checkout_keys() {
+    local root="${CAMEL_CHECKOUT_ROOT:-}" d n key
+    [ -n "$root" ] && [ -d "$root" ] || return 0
+    root=${root%/}
+    for d in "$root"/*/; do
+        [ -d "$d" ] || continue
+        n=$(basename -- "${d%/}")
+        case "$n" in .*|bin|tmp) continue;; esac
+        key="$(printf '%s' "$n" | tr -c 'A-Za-z0-9._-' '_')-$(printf '%s' "$root/$n" | cksum | cut -d' ' -f1)"
+        printf '%s\n' "$key"
+    done
+}
+
+# try_drop_kept <dir>: let go of one kept install only if no reading or build holds it now. The lock
+# is asked for without waiting, and the answer is the exit status.
+try_drop_kept() {
+    local d="$1" f
+    f=$(install_lock_path "$d")
+    (
+        exec 5>>"$f" || exit 1
+        flock -n -x 5 || exit 1
+        drop_kept_install "$d"
+    ) 2>/dev/null
+}
+
+retained_enforce() {
+    need_flock
+    local root now cutoff tag key base live="" d f m used total cap_bytes cap_kib size bt btsize u
+    local promote
+    root=$(retained_root)
+    [ -d "$root" ] || return 0
+    now=$(date +%s)
+    cutoff=$((now - 86400))
+    promote="$PROMOTION_KEY"
+    if [ -n "${CAMEL_CHECKOUT_ROOT:-}" ] && [ -d "${CAMEL_CHECKOUT_ROOT:-}" ]; then
+        live=$(retained_checkout_keys)
+        [ -n "$live" ] || echo "[host-slots] retained: no checkout under ${CAMEL_CHECKOUT_ROOT}; leaving checkout-gone copies alone" >&2
+    fi
+    while IFS= read -r -d '' d; do
+        [ -d "$d" ] || continue
+        tag=$(basename -- "$d")
+        key=$(basename -- "$(dirname -- "$d")")
+        case "$tag" in *.buildtree|*.buildtree.new|*.new.[0-9]*) continue;; esac
+        [ "$key" = "$promote" ] && continue
+        # An install whose checkout no longer exists can never be read by the tree that built it, and
+        # its sources are gone with the checkout. Both this rule and the instrumented-age rule still
+        # leave an install that a reading or a build holds.
+        if [ -n "$live" ]; then
+            base=$key
+            if ! printf '%s\n' "$live" | grep -qxF -- "$base"; then
+                case "$base" in *.[0-9]) base=${base%.*};; esac
+            fi
+            if ! printf '%s\n' "$live" | grep -qxF -- "$base"; then
+                if try_drop_kept "$d"; then
+                    echo "[host-slots] retained: removed $key/$tag (checkout gone)" >&2
+                    continue
+                fi
+                continue
+            fi
+        fi
+        case "$tag" in
+            debug|sanitize-address|sanitize-thread)
+                m=$(stat -c %Y -- "$d" 2>/dev/null || echo 0)
+                if [ "$m" -lt "$cutoff" ] && try_drop_kept "$d"; then
+                    echo "[host-slots] retained: removed $key/$tag (instrumented, older than one day)" >&2
+                fi
+                ;;
+        esac
+    done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -print0 2>/dev/null)
+
+    cap_bytes="${CAMEL_RETAINED_CAP_BYTES:-42949672960}"
+    case "$cap_bytes" in ''|*[!0-9]*) cap_bytes=42949672960;; esac
+    cap_kib=$((cap_bytes / 1024))
+    total=0
+    while IFS= read -r -d '' d; do
+        [ -d "$d" ] || continue
+        case "$(basename -- "$d")" in *.buildtree|*.buildtree.new|*.new.[0-9]*) continue;; esac
+        size=$(kept_tree_size_kib "$d")
+        total=$((total + size))
+    done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -print0 2>/dev/null)
+    [ "$total" -le "$cap_kib" ] && return 0
+    while IFS=$'\t' read -r used d; do
+        [ -n "$d" ] || continue
+        [ "$total" -le "$cap_kib" ] && break
+        size=$(kept_tree_size_kib "$d")
+        if try_drop_kept "$d"; then
+            total=$((total - size))
+            echo "[host-slots] retained: removed $d (over the $((cap_kib / 1024)) MiB cap, least recently read)" >&2
+        fi
+    done < <(
+        find "$root" -mindepth 2 -maxdepth 2 -type d -print0 2>/dev/null | while IFS= read -r -d '' d; do
+            tag=$(basename -- "$d")
+            key=$(basename -- "$(dirname -- "$d")")
+            case "$tag" in *.buildtree|*.buildtree.new|*.new.[0-9]*) continue;; esac
+            [ "$key" = "$promote" ] && continue
+            u=$(retained_last_used "$d")
+            printf '%s\t%s\n' "${u:-0}" "$d"
+        done | sort -n
+    )
+    [ "$total" -le "$cap_kib" ] || echo "[host-slots] retained: $total KiB remains over the ${cap_kib} KiB cap; every remaining copy is read, kept, or not removable" >&2
+    return 0
+}
+
+# cleanup_labels <slots-root> [minutes]: old output labels under a build slot's out/ are a build from
+# before the current one. The tags a live build uses are never labels; any other label whose own node
+# is older than the grace and whose install no reading holds is let go.
+cleanup_labels() {
+    need_flock
+    local root="${1:-}" minutes="${2:-1440}" out p name f
+    [ -n "$root" ] && [ -d "$root" ] || return 0
+    case "$minutes" in ''|*[!0-9]*) die "cleanup-labels needs a number of minutes, not '$minutes'" ;; esac
+    for out in "$root"/build-*/out; do
+        [ -d "$out" ] || continue
+        for p in "$out"/*; do
+            [ -e "$p" ] || [ -L "$p" ] || continue
+            name=$(basename -- "$p")
+            case "$name" in latest|debug|sanitize-address|sanitize-thread|*.size) continue;; esac
+            [ -n "$(find -- "$p" -maxdepth 0 -mmin +"$minutes" -print -quit 2>/dev/null)" ] || continue
+            f=$(install_lock_path "$p")
+            (
+                exec 5>>"$f" || exit 1
+                flock -n -x 5 || exit 1
+                rm -rf -- "$p" "$p.size"
+            ) 2>/dev/null || continue
+            echo "[host-slots] removed old slot label: $p" >&2
+        done
+    done
+    return 0
+}
+
+# cleanup_tmp <work-root> [minutes]: a compiled-install snapshot under .tmp (a directory carrying the
+# install's build-info) is a build product and can be made again. It is let go once nothing in it has
+# been written for the grace and no process holds it. A source tree or a graph snapshot is not an
+# install; it is left alone because this tool cannot prove that it can be made again.
+cleanup_tmp() {
+    local root="${1:-}" minutes="${2:-1440}" d
+    [ -n "$root" ] && [ -d "$root/.tmp" ] || return 0
+    case "$minutes" in ''|*[!0-9]*) die "cleanup-tmp needs a number of minutes, not '$minutes'" ;; esac
+    root="$root/.tmp"
+    for d in "$root"/*; do
+        [ -d "$d" ] || continue
+        [ -f "$d/build-info.json" ] || continue
+        [ -n "$(find "$d" -type f -print -quit 2>/dev/null)" ] || continue
+        [ -z "$(find "$d" -type f -mmin -"$minutes" -print -quit 2>/dev/null)" ] || continue
+        command -v lsof >/dev/null 2>&1 || continue
+        [ -n "$(timeout 20 lsof -t +D "$d" 2>/dev/null)" ] && continue
+        rm -rf -- "$d" "$d.size"
+        echo "[host-slots] removed old compiled snapshot: $d" >&2
+    done
+    return 0
+}
+
+# A category's entry can have a size record beside it (the readings archive writes one per run; a slot
+# label or a tmp snapshot gets one the first time this tool counts it). A missing record is measured
+# once and written, so later reads add the small records and never walk the trees again.
+# Read one item's size record into SIDECAR_SIZE_KIB without a subshell. The usage loops read
+# thousands of records; a command substitution per item costs minutes on the build host.
+sidecar_read() {
+    local path="$1" sc size
+    sc="$path.size"
+    [ -f "$sc" ] || return 1
+    read -r size _ < "$sc" 2>/dev/null || true
+    case "$size" in ''|*[!0-9]*) return 1;; esac
+    SIDECAR_SIZE_KIB="$size"
+}
+
+sidecar_size_kib() {
+    local path="$1" sc size newest
+    sc="$path.size"
+    if sidecar_read "$path"; then
+        printf '%s\n' "$SIDECAR_SIZE_KIB"
+        return 0
+    fi
+    size=$(du -sk -- "$path" 2>/dev/null | awk '{print $1}')
+    case "$size" in ''|*[!0-9]*) size=0;; esac
+    newest=$(find "$path" -type f -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1)
+    [ -n "$newest" ] || newest=$(date +%s)
+    printf '%s\t%s\n' "$size" "$newest" > "$sc" 2>/dev/null || true
+    printf '%s\n' "$size"
+}
+
+# usage [work-root]: the four space holders a lane can act on, in MiB, read from the size records. The
+# readings and tmp categories are the work root's; the retained category is the slot directory's
+# sibling; the slot labels are the tags a live build does not use (the active latest/debug/sanitize tags
+# are not counted here). The retained records live inside each install and buildtree; a missing one
+# (an item written by a tool that replaced the directory without a record) is measured once and
+# written, not the whole category. The output is one line of key=MiB pairs, which the oversight band
+# reads.
+usage() {
+    local workroot="${1:-$HOME/camel-work}" root out p name size retained_kib=0 readings_kib=0 labels_kib=0 tmp_kib=0 free_mb
+    workroot=${workroot%/}
+    root=$(retained_root)
+    if [ -d "$root" ]; then
+        while IFS= read -r -d '' p; do
+            [ -d "$p" ] || continue
+            case "$(basename -- "$p")" in *.buildtree|*.buildtree.new|*.new.[0-9]*) continue;; esac
+            size=$(kept_tree_size_kib "$p")
+            retained_kib=$((retained_kib + size))
+        done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -print0 2>/dev/null)
+    fi
+    if [ -d "$workroot/.readings" ]; then
+        while IFS= read -r -d '' p; do
+            [ -d "$p" ] || continue
+            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
+            readings_kib=$((readings_kib + size))
+        done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+    fi
+    for out in "$workroot"/.slots/build-*/out; do
+        [ -d "$out" ] || continue
+        for p in "$out"/*; do
+            [ -e "$p" ] || [ -L "$p" ] || continue
+            name=$(basename -- "$p")
+            case "$name" in latest|debug|sanitize-address|sanitize-thread|*.size) continue;; esac
+            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
+            labels_kib=$((labels_kib + size))
+        done
+    done
+    if [ -d "$workroot/.tmp" ]; then
+        for p in "$workroot/.tmp"/*; do
+            [ -e "$p" ] || [ -L "$p" ] || continue
+            name=$(basename -- "$p")
+            case "$name" in *.size) continue;; esac
+            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
+            tmp_kib=$((tmp_kib + size))
+        done
+    fi
+    free_mb=$(df -Pm -- "$HOME" 2>/dev/null | awk 'NR == 2 { print $4 }')
+    printf 'retained_MB=%s readings_MB=%s slots_old_MB=%s tmp_MB=%s free_MB=%s\n' \
+        "$(( (retained_kib + 1023) / 1024 ))" "$(( (readings_kib + 1023) / 1024 ))" \
+        "$(( (labels_kib + 1023) / 1024 ))" "$(( (tmp_kib + 1023) / 1024 ))" "${free_mb:-0}"
+}
+
 # retained_clean <days>: remove each retained install that was last kept more than <days> days ago and
 # that no reading holds. The lock is asked for without waiting: a held install is left, whatever its age.
 retained_clean() {
@@ -239,16 +578,13 @@ retained_clean() {
     case "$days" in ''|*[!0-9]*) die "retained-clean needs a number of days, not '$days'" ;; esac
     root=$(retained_root)
     [ -d "$root" ] || return 0
-    while IFS= read -r d; do
+    while IFS= read -r -d '' d; do
         [ -n "$d" ] || continue
+        case "$(basename -- "$d")" in *.buildtree|*.buildtree.new|*.new.[0-9]*) continue;; esac
         [ "$(basename -- "$(dirname -- "$d")")" = "$PROMOTION_KEY" ] && continue
-        f=$(install_lock_path "$d")
-        (
-            exec 5>>"$f" || exit 1
-            flock -n -x 5 || exit 1
-            rm -rf "$d"
-        ) 2>/dev/null && rmdir "$(dirname -- "$d")" 2>/dev/null
-    done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -mtime +"$days" 2>/dev/null)
+        try_drop_kept "$d" || true
+    done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -mtime +"$days" -print0 2>/dev/null)
+    retained_enforce >&2 || true
     return 0
 }
 
@@ -280,20 +616,21 @@ make_room() {
     [ "$have" -ge "$need" ] && return 0
     root=$(retained_root)
     [ -d "$root" ] || return 1
-    while IFS= read -r d; do
+    while IFS=$'\t' read -r used d; do
         [ -n "$d" ] || continue
-        d=${d#* }
+        case "$(basename -- "$d")" in *.buildtree|*.buildtree.new|*.new.[0-9]*) continue;; esac
         [ "$(basename -- "$(dirname -- "$d")")" = "$PROMOTION_KEY" ] && continue
-        case "$d" in *.new.[0-9]*) continue ;; esac
-        f=$(install_lock_path "$d")
-        (
-            exec 5>>"$f" || exit 1
-            flock -n -x 5 || exit 1
-            rm -rf "$d"
-        ) 2>/dev/null && rmdir "$(dirname -- "$d")" 2>/dev/null
+        try_drop_kept "$d" || true
         have=$(avail_kib "$path")
         [ "$have" -ge "$need" ] && return 0
-    done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -printf '%T@ %p\n' 2>/dev/null | sort -n)
+    done < <(
+        find "$root" -mindepth 2 -maxdepth 2 -type d -print0 2>/dev/null | while IFS= read -r -d '' d; do
+            case "$(basename -- "$d")" in *.buildtree|*.buildtree.new|*.new.[0-9]*) continue;; esac
+            [ "$(basename -- "$(dirname -- "$d")")" = "$PROMOTION_KEY" ] && continue
+            u=$(retained_last_used "$d")
+            printf '%s\t%s\n' "${u:-0}" "$d"
+        done | sort -n
+    )
     return 1
 }
 
@@ -497,10 +834,64 @@ st_retain_replaces() {
     [ "$(cat "$p/build-info.json")" = one ] || return 1
     st_retain keyA latest "$b" || return 1
     [ "$(cat "$p/build-info.json")" = two ] && [ ! -e "$p/only-in-old" ] || return 1
-    [ "$(ls "$(dirname "$p")" | wc -l)" = 1 ] || return 1
+    [ "$(find "$(dirname "$p")" -mindepth 1 -maxdepth 1 -type d | wc -l)" = 1 ] || return 1
     # another key's copy is its own
     st_retain keyB latest "$a" || return 1
     [ "$(cat "$p/build-info.json")" = two ]
+}
+
+# A tool that replaces an install directory as a whole leaves no record inside the new copy; an old
+# record beside the directory is from the copy that went. usage and the cap must measure the new copy
+# once and record that, not read the stale outer file.
+st_old_replace_latest() {   # st_old_replace_latest <key> <tag>
+    local p new
+    p=$(st_retained_path "$1" "$2") || return 1
+    new="$p.replaced.$$"
+    rm -rf -- "$new"
+    mkdir -p "$new" || return 1
+    echo replaced > "$new/build-info.json"
+    head -c 4194304 /dev/zero > "$new/blob" 2>/dev/null ||
+        dd if=/dev/zero of="$new/blob" bs=1024 count=4096 2>/dev/null || return 1
+    printf '2048\n' > "$p.size"
+    rm -rf -- "$p"
+    mv -- "$new" "$p"
+}
+
+st_stale_record_usage() {
+    local old base src p out value before after ok=0
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/stale-usage.XXXXXX") || return 1
+    mkdir -p "$base/slots"
+    st_dir="$base/slots"
+    src="$base/src"; mkdir -p "$src"; echo x > "$src/build-info.json"
+    st_retain keyU latest "$src" || { st_dir="$old"; return 1; }
+    p=$(st_retained_path keyU latest)
+    st_old_replace_latest keyU latest || { st_dir="$old"; return 1; }
+    before=$(stat -c %Y -- "$p" 2>/dev/null)
+    out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" usage "$base/work" 2>/dev/null)
+    after=$(stat -c %Y -- "$p" 2>/dev/null)
+    value=$(printf '%s\n' "$out" | sed -n 's/.*retained_MB=\([0-9][0-9]*\).*/\1/p')
+    if [ "${value:-0}" -ge 4 ] && [ -f "$p/.camel-size" ] && [ "$before" = "$after" ]; then
+        [ "$(cat "$p/.camel-size" 2>/dev/null)" -ge 4096 ] && ok=1
+    fi
+    st_dir="$old"
+    [ "$ok" = 1 ]
+}
+
+st_stale_record_enforce() {
+    local old base src p ok=0
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/stale-enforce.XXXXXX") || return 1
+    mkdir -p "$base/slots"
+    st_dir="$base/slots"
+    src="$base/src"; mkdir -p "$src"; echo x > "$src/build-info.json"
+    st_retain keyE latest "$src" || { st_dir="$old"; return 1; }
+    p=$(st_retained_path keyE latest)
+    st_old_replace_latest keyE latest || { st_dir="$old"; return 1; }
+    CAMEL_RETAINED_CAP_BYTES=$((3 * 1024 * 1024)) CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-enforce >/dev/null 2>&1
+    [ ! -e "$p" ] && ok=1
+    st_dir="$old"
+    [ "$ok" = 1 ]
 }
 
 # A reading that holds the retained install neither loses it nor keeps the next build waiting: the new
@@ -589,7 +980,118 @@ st_make_room_reports_short() {
     ! CAMEL_AVAIL_KIB_COMMAND="echo 10" CAMEL_SLOT_DIR="$st_dir" bash "$0" make-room "$st_dir" 40
 }
 
+# Put a marker's time at a chosen age; the order of retained installs is the order they were read.
+st_mark_read_time() {
+    local p marker
+    p=$(st_retained_path "$1" "$2") || return 1
+    marker="$(dirname -- "$(dirname -- "$p")")/.reads/$(printf '%s' "${p#/}" | tr '/' '_')"
+    mkdir -p "$(dirname -- "$marker")" || return 1
+    touch -d "$3" -- "$marker"
+}
+
+# The cap is applied by a write: the least recently read installs go, the one a reading holds and the
+# most recently read ones stay. The order comes from the read markers, not from the build time.
+st_cap_least_recently_read() {
+    local old base src a b c held reader total_kib install_kib cap_bytes
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/cap.XXXXXX") || return 1
+    mkdir -p "$base/slots"
+    st_dir="$base/slots"
+    src="$base/src"; mkdir -p "$src"; printf 'x\n' > "$src/build-info.json"
+    head -c 65536 /dev/zero > "$src/blob" 2>/dev/null || dd if=/dev/zero of="$src/blob" bs=1024 count=64 2>/dev/null
+    for k in capA capB capC capHeld; do
+        st_retain "$k" latest "$src" || { st_dir="$old"; return 1; }
+    done
+    a=$(st_retained_path capA latest); b=$(st_retained_path capB latest)
+    c=$(st_retained_path capC latest); held=$(st_retained_path capHeld latest)
+    st_mark_read_time capA latest '5 days ago'; st_mark_read_time capB latest '4 days ago'
+    st_mark_read_time capC latest '3 days ago'; st_mark_read_time capHeld latest '2 days ago'
+    reader=$(st_reader 6 "$held" "$base/ready-cap")
+    total_kib=$(du -sk "$(dirname -- "$(dirname -- "$a")")" | awk '{print $1}')
+    install_kib=$(du -sk "$a" | awk '{print $1}')
+    cap_bytes=$(( (total_kib - install_kib * 2 + 1) * 1024 ))
+    CAMEL_RETAINED_CAP_BYTES="$cap_bytes" CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-enforce >/dev/null 2>&1
+    kill "$reader" 2>/dev/null
+    local ok=0
+    [ ! -e "$a" ] && [ ! -e "$b" ] && [ -d "$c" ] && [ -d "$held" ] && ok=1
+    st_dir="$old"
+    [ "$ok" = 1 ]
+}
+
+# An instrumented install is kept for a day after it was made and then let go; the same age on a
+# latest install is not a reason to remove it. The buildtree beside an instrumented install goes with it.
+st_instrumented_age() {
+    local old base src latest dbg asan tsan
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/instr.XXXXXX") || return 1
+    mkdir -p "$base/slots"
+    st_dir="$base/slots"
+    src="$base/src"; mkdir -p "$src"; echo x > "$src/build-info.json"
+    st_retain keyI latest "$src" || { st_dir="$old"; return 1; }
+    st_retain keyI debug "$src" || { st_dir="$old"; return 1; }
+    st_retain keyI sanitize-address "$src" || { st_dir="$old"; return 1; }
+    st_retain keyI sanitize-thread "$src" || { st_dir="$old"; return 1; }
+    latest=$(st_retained_path keyI latest); dbg=$(st_retained_path keyI debug)
+    asan=$(st_retained_path keyI sanitize-address); tsan=$(st_retained_path keyI sanitize-thread)
+    mkdir -p "$dbg.buildtree"; echo x > "$dbg.buildtree/file"
+    touch -d '2 days ago' "$latest" "$dbg" "$asan" "$tsan"
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-enforce >/dev/null 2>&1
+    local ok=0
+    [ -d "$latest" ] && [ ! -e "$dbg" ] && [ ! -e "$dbg.buildtree" ] && [ ! -e "$asan" ] && [ ! -e "$tsan" ] && ok=1
+    st_dir="$old"
+    [ "$ok" = 1 ]
+}
+
+# A kept install whose checkout is gone goes at once, buildtree and all; the one whose checkout is
+# still present stays, even though it is just as old.
+st_checkout_gone() {
+    local old base src live gone live_key gone_key live_dir
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/checkout.XXXXXX") || return 1
+    mkdir -p "$base/slots" "$base/checkouts/live"
+    st_dir="$base/slots"
+    src="$base/src"; mkdir -p "$src"; echo x > "$src/build-info.json"
+    live_key="live-$(printf '%s' "$base/checkouts/live" | cksum | cut -d' ' -f1)"
+    gone_key="gone-$(printf '%s' "$base/checkouts/gone" | cksum | cut -d' ' -f1)"
+    st_retain "$live_key" latest "$src" || { st_dir="$old"; return 1; }
+    st_retain "$gone_key" latest "$src" || { st_dir="$old"; return 1; }
+    live_dir=$(st_retained_path "$live_key" latest)
+    gone_dir=$(st_retained_path "$gone_key" latest)
+    mkdir -p "$gone_dir.buildtree"; echo x > "$gone_dir.buildtree/file"
+    touch -d '2 days ago' "$live_dir" "$gone_dir"
+    CAMEL_CHECKOUT_ROOT="$base/checkouts" CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-enforce >/dev/null 2>&1
+    local ok=0
+    [ -d "$live_dir" ] && [ ! -e "$gone_dir" ] && [ ! -e "$gone_dir.buildtree" ] && ok=1
+    st_dir="$old"
+    [ "$ok" = 1 ]
+}
+
+# A slot label from a build other than the active tags is let go after the grace, with the current
+# tags left alone; a summary file in out/ is a label of that shape too.
+st_cleanup_labels_old() {
+    local old base out
+    old="$st_dir"
+    base=$(mktemp -d "$st_dir/labels.XXXXXX") || return 1
+    mkdir -p "$base/slots" "$base/work/.slots/build-1/out/old-label" "$base/work/.slots/build-1/out/latest"
+    st_dir="$base/slots"
+    out="$base/work/.slots/build-1/out"
+    echo x > "$out/old-label/file"; echo x > "$out/old-label-summary.json"; echo x > "$out/latest/file"
+    touch -d '2 days ago' "$out/old-label" "$out/old-label-summary.json" "$out/latest"
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" cleanup-labels "$base/work/.slots" 1440 >/dev/null 2>&1
+    local ok=0
+    [ ! -e "$out/old-label" ] && [ ! -e "$out/old-label-summary.json" ] && [ -d "$out/latest" ] && ok=1
+    st_dir="$old"
+    [ "$ok" = 1 ]
+}
+
 self_test() {
+    # The scratch retained installs are fixtures: their keys name no checkout of this machine, and
+    # their sizes and free space are not this machine's either. A host run exports
+    # CAMEL_CHECKOUT_ROOT for the real work root, and a retained write re-applies that rule, so an
+    # inherited root would take every fixture for an install whose checkout is gone. Clear the
+    # caller's settings before making the scratch directory; st_checkout_gone and
+    # st_make_room_oldest_first put back the one setting their own check is about.
+    unset CAMEL_CHECKOUT_ROOT CAMEL_RETAINED_CAP_BYTES CAMEL_AVAIL_KIB_COMMAND CAMEL_SLOT_DIR
     st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
     trap 'rm -rf "$st_dir"' EXIT
     st_check "one tree packed twice fingerprints the same whatever its files' times" st_same_tree_same_fingerprint
@@ -599,11 +1101,17 @@ self_test() {
     st_check "a reader that dies gives the install back" st_dead_reader_releases
     st_check "a build's exclusive lock turned shared lets readers in and keeps writers out" st_downgrade_keeps_the_install
     st_check "a retained install of a key is replaced by the next one of that key" st_with_slots st_retain_replaces
+    st_check "usage measures an install replaced without its record, not a stale file beside it" st_stale_record_usage
+    st_check "the cap measures an install replaced without its record, not a stale file beside it" st_stale_record_enforce
     st_check "keeping an install neither waits for a reading of the earlier one nor takes it away" st_with_slots st_retain_beside_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
     st_check "promotion installs are kept by revision, the newest two, and the age cleanup leaves them" st_with_slots st_promotion_keeps_two
     st_check "making room lets go of the oldest retained install first, sparing a held one and the promotion installs" st_with_slots st_make_room_oldest_first
     st_check "making room says so when the room is still short after everything that may go has gone" st_with_slots st_make_room_reports_short
+    st_check "the cap lets go of the least recently read installs, sparing a held one and newer reads" st_cap_least_recently_read
+    st_check "an instrumented install older than a day and its buildtree go, while a latest of that age stays" st_instrumented_age
+    st_check "an install whose checkout is gone goes at once, while one whose checkout remains stays" st_checkout_gone
+    st_check "old slot labels go after the grace, while the active tags stay" st_cleanup_labels_old
     echo "selftest: $st_checks checks, $st_failed failed"
     [ "$st_failed" = 0 ]
 }
@@ -628,6 +1136,18 @@ case "${1:-}" in
         ;;
     retained-clean)
         retained_clean "${2:-7}"
+        ;;
+    retained-enforce)
+        retained_enforce
+        ;;
+    cleanup-labels)
+        cleanup_labels "${2:-}" "${3:-1440}"
+        ;;
+    cleanup-tmp)
+        cleanup_tmp "${2:-}" "${3:-1440}"
+        ;;
+    usage)
+        usage "${2:-}"
         ;;
     retain-promotion)
         retain_promotion "${2:-}" "${3:-}" "${4:-2}"
