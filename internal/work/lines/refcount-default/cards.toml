@@ -90,8 +90,3 @@ done = "并入 C-727（D-1225-112）：同修；TSan 60 跑退出类 0、与 C-7
 id = "C-1216-727"
 do = "TSan 计数竞态（最终枝 9 条：retain 8+giveBack 1）并 C-726 退出 UAF：交给别的线程前没标共享。诊断打印定哪个交出处漏标；修在该处（先标共享再交、标到内层数组），不在每个读写点补原子；修后 TSan 60 跑计数类与退出类皆 0，两卡同关。"
 done = "计数类与退出类 TSan 60 跑皆 0；交出点先标共享再交；guards/AST/traces；规则 29/30；与 C-726 同关。"
-
-[[card]]
-id = "C-1216-732"
-do = "early_stop_train（rq3）在 --gc kind=count 下 SIGSEGV（~Context→runDeferredReleases→release→insertAndCoalesce）；旧认领 C-1216-390 无人做；挡 C-518。58 落点重跑；加诊断开关检查（归还前核不在空闲链/长度/邻块头，首次不符停并打种类、分配点、上次归还调用点）；分三种归属报两调用点。"
-done = "归属与两调用点查清（同块还两次／长度不对／还后又被写）并修好；计数模式 early_stop_train 不崩；点名挡 C-518；读数齐、guards/AST/traces、规则 29/30。"

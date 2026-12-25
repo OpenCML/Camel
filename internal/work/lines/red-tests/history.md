@@ -365,3 +365,7 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 
 ## 2026-12-25T16:30+08:00 C-724 换尖 `f1dc0322ecd9`（合笔后）
 - **C-724**（lane-frontend-typing，`lane/C-1216-724-nonautodiff-reds`）：合笔为 2 笔（`dac11d8729` compile/runtime: carry a loop's position type… + `f1dc0322ec` test: …），24 文件 +331/−113，基 `06b4c055fe`，树净；merge-seat-2 在 `d353ed18eb` 上 7 条叠加全清、终树 `8b601daf04cd`（含 C-732@`3bd306835d`）；等终读数进 67。
+## 2026-12-25T17:08+08:00 关卡 C-1216-724（1f61cb3fc5）：C-724：nonautodiff reds（循环状态头类型/collect 值语义；-Changed 对 357 表 NEW=0、58 红全在表；自有 11 条全绿；discrete_loop_state 属 C-685 缺口落 67 后转绿；规则 29 六条+放宽点名；规则 30）；落 68（1f61cb3fc5）
+
+## 2026-12-25T17:10+08:00 68 落 `1f61cb3fc5`；关 C-724
+- **68 落 `1f61cb3fc5`**（C-610、C-721、C-724、C-732；C-724 合并提交 `e36036c2bd` p2=`4d4b96f0e461`，已核）。**关 C-724**（落 68；result：-Changed 对 357 表 NEW=0、58 红全在表、自有 11 条全绿、discrete_loop_state 属 C-685 落 67 后转绿、规则 29 六条+放宽点名、规则 30）。落点后 lane-frontend-typing 在落点树点验 18/18。

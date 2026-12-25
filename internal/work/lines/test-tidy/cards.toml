@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-610"
-do = "D-1224-119 二(5)：查仓库流程的测试移出语言测试集；用例目录和跑它的计划对上；没有计划引用的用例删。"
-done = "移出/对齐/删除清单与依据；点名读数；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-612"
 do = "C-1216-606 复核：mm.blocks view_escape_aborts_alias 的 desc 说短别名、源码只注册 std::gc::views_escape、args 非别名；核清后改 args/desc（规则 29 单列）或删重复（留 blocks.view_escape_aborts）。"
 done = "根因写进交回；改法按规则 29 列原文/新文/依据；点名读数；guards/AST/traces。"
