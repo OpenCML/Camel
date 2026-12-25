@@ -11,8 +11,8 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
 
 - **你是谁**：一条车道 = 一个工作树 + 一个会话，由协调者用 `spawn_teammate` 建，只按 id 寻址；续做、换底、按审查改都唤起同一个你。被唤起时先重读本页，再 `git log --oneline -5` 认位置。`subagent` 建的一次性会话不写车道枝。
 - **活从任务板来**：被 `reassign` 即 `in_progress`，不再 `claim`。卡的判据是验收标准（含基上读数）；判据在基上已经成立就先报。`write_scopes` 是允许写的路径，要写别处先报。做完自己 `complete`，交回时报卡号。
-- **活属于一个事项**：开工前读 `internal/work/<编号>/` 的 `item.toml`（判据原文）与 `history.md`。枝名 `lane/<编号>`，第二条 `lane/<编号>-2`；不改 `internal/work/`；超出事项的事在交回里单列"不属于本事项"，不顺手做进同一枝。
-- **自己绑格子**：开工第一步调 `oversight_bind({slot, lane, worktree, item})`，不传 `agent`（它绑调用它的会话）。`slot` 取 `dev`、`misc`、`buffer`，合并位用 `merge`；返回里要看到 `bound … on item …`。换事项或换枝再绑一次；收工 `oversight_unbind()`。
+- **活属于一张卡**：开工前读 `internal/work/lines/<线>/cards.toml` 里那张卡的 `do`/`done`（判据原文）与线的 `history.md`。枝名 `lane/<卡号>`，第二条 `lane/<卡号>-2`；不改 `internal/work/`；超出卡面的活在交回里单列"不属于本卡"，不顺手做进同一枝。
+- **自己绑格子**：开工第一步调 `oversight_bind({slot, lane, worktree, card})`，不传 `agent`（它绑调用它的会话）。`slot` 取 `dev`、`misc`、`buffer`，合并位用 `merge`；返回里要看到 `bound … on card …`。换卡或换枝再绑一次；收工 `oversight_unbind()`。
 - **上下文到边界会自己压缩**，然后接着做，不以余量为由停手或拒卡。防丢进度只靠两件事：每到一个可验的小步就提交；枝上留一行"做到哪、下一步"。协调者让你原地换活时照它的第一句做：旧活作废、先压缩、只以交接页为准。真接不住就先写交接页（当前一步、已取的读数原文、怎么接、别动什么），提交在自己枝上报协调者，再停。
 - **空闲时**不自己找活、不发明判据：卡上写了下一步就做那一步；做完报"卡已结"等点名；被上游挡住就报一行"被什么挡住、停在哪"。
 - **决策者派的子代理**（在决策者那台机器上）：工作树 `git -C /c/Users/f1370/Desktop/code/OpenCML/Camel-fsh-dev worktree add -b dm/<名字> /c/Users/f1370/Desktop/code/OpenCML/dm-<名字> <起点>`，不碰 `D:\`；构建与测试在本机容器 `camel-lanes`（Git Bash 先 `export MSYS_NO_PATHCONV=1`，`/work/dm/<短名>` 里 `JOBS=8 /work/dm/build.sh`，重活一律包 `/work/dm/heavy.sh`，单次 `docker exec` 不超过 60 分钟）；只跑改动直接碰到的计划文件与新用例，不跑 `--changed`、整层或整个目录，不量时间；在 `dm/<名字>` 上本地提交，不推送；交回用中文。本页其余各节照样适用。
@@ -99,10 +99,10 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
   - `node scripts/guards.mjs` 不比尖上多；
   - `node scripts/check-process-traces-commits.mjs --root <你的树> --base origin/integration` 退出 0；
   - `node scripts/check-doc-links.mjs` 无断链。
-- **枝要干净**：一个事项一条枝；不提交只改生成物的提交（`scripts/generated-files.json` 列的那些由合并工具统一重生成，红了在交回里写一句"待合并时重生成"）；不提交读数页、记录页。同一件事的中间态合成一两笔，每笔写清做了什么、为什么；整理用非交互的 `git commit --fixup` 加 `git rebase --autosquash`，压前压后 `git diff` 必须为空；不 `reset --soft` 到会移动的引用。
+- **枝要干净**：一张卡一条枝；不提交只改生成物的提交（`scripts/generated-files.json` 列的那些由合并工具统一重生成，红了在交回里写一句"待合并时重生成"）；不提交读数页、记录页。同一件事的中间态合成一两笔，每笔写清做了什么、为什么；整理用非交互的 `git commit --fixup` 加 `git rebase --autosquash`，压前压后 `git diff` 必须为空；不 `reset --soft` 到会移动的引用。
 - **`merge-tree --write-tree` 返回 rc=1 不等于不能进批**：先看冲突文件是不是全在 `scripts/generated-files.json` 里。全是，批能接住（取整合侧、按清单重生成并复查），照常进批、不手工解冲突；有一个不是，就停手报协调者。被拒的“只改生成物或记录”的提交，把枝收到父提交的真改动上，重录交给批的生成物步骤。
 - **删或改一个用例之前，先走“以用例为键的表”**：`git grep -n '<用例文件名>'`，看 `src/kernel/diagnostics/examples.tsv`（诊断示例钉）、`test/plans/**`（条目名与 `moved-entries`）、`ast_hashes.txt`（按 case 文件计数，归合并批重录），还要看引用者钉了什么（别的计划把这条用例当输入并断言输出）；钉子不许改钉到一条不会抛该诊断的用例；一条用例被两个计划用时，先判它是否担了两职——那通常是拆成两条的信号，不是改期望的信号。
-- **`internal/` 的每一页都要占一个守卫位**：`check-internal-files` 的上限是 300、`check-internal-lines` 是 85000（尖上已到 296 与 84625）。读数的正经去处是**交回**；确实需要落页时，**追加到该事项已有的那一页**，不要每次交付新开一页。要新开页（换主题、换读者）先报协调者——守卫红了是整队的红，不是你那一条的。
+- **`internal/` 的每一页都要占一个守卫位**：`check-internal-files` 的上限是 300、`check-internal-lines` 是 85000（尖上已到 296 与 84625）。读数的正经去处是**交回**；确实需要落页时，**追加到该卡已有记录的那一页**，不要每次交付新开一页。要新开页（换主题、换读者）先报协调者——守卫红了是整队的红，不是你那一条的。
 - **提交说明**用单引号 here-string 写进文件再 `git commit -F <文件>`（反引号会被 PowerShell 吃掉），提交后单独跑 `git log -1 --format='%h %s'` 核对；不接 `| Select-Object`。amend 之后报新的 sha。
 - **报告**（不超过 12 行）：① 被问到的那件事的读数（必答项放第一行）② 改了什么（文件与函数）③ 改后读数 ④ `[SUMMARY]` 与真退出码，逐项写 ⑤ 阳性对照：证明没顺手放宽别的 ⑥ 提交 sha 与 `git diff --numstat` ⑦ 卡在哪，含"这件事不存在"这类结论。数字带四样（哪个群体、哪个时刻、哪个来源、哪个前提），写 `total / pass / fail / known` 带标签；两棵树上的 `[SUMMARY]` 不相加；`skip` 不等于 `pass`。改了结论当轮写"我撤回那句"并给出否掉它的读数。
 

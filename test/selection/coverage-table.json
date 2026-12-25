@@ -1041,7 +1041,6 @@
         {"kind":"file","pattern":"CONTRIBUTING.md","scope":"","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/portability.plan.toml","test/plans/smoke"],"cases":5},
         {"kind":"file","pattern":"docs/diagnostics.md","scope":"docs","files":1,"plans":["test/plans/feat/compile/diag_catalog.plan.toml","test/plans/feat/docs_links.plan.toml"],"cases":0},
         {"kind":"file","pattern":"docs/stdlib-reference.md","scope":"docs","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/modules/stdlib_registry.plan.toml"],"cases":5},
-        {"kind":"file","pattern":"internal/backlog.md","scope":"internal","files":1,"plans":["test/plans/feat/docs_links.plan.toml"],"cases":0},
         {"kind":"file","pattern":"internal/tools/camel-pass-scan.test.mjs","scope":"internal/tools","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/selfchecks.plan.toml"],"cases":35},
         {"kind":"file","pattern":"internal/tools/red-table-context.mjs","scope":"internal/tools","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/selfchecks.plan.toml"],"cases":35},
         {"kind":"file","pattern":"internal/tools/red-table-context.test.mjs","scope":"internal/tools","files":1,"plans":["test/plans/feat/docs_links.plan.toml","test/plans/feat/tools/selfchecks.plan.toml"],"cases":35},

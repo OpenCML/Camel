@@ -86,8 +86,8 @@ const bind = (table, agent, slot, lane) => applyEntry(table, { kind: 'bind', at:
 
 // ---- the lanes-below rule -------------------------------------------------------------------
 const rule = RULES.find((r) => r.id === 'lanes-below')
-const unattended = { rows: [{ id: 'x', stage: '开发', hands: [], overrun: [] }], orphans: [] }
-const verdict = (devRunning, bufferRunning, items = unattended) => {
+const waiting = { memo: { front: { waiting: ['C-1-1'] } } }
+const verdict = (devRunning, bufferRunning, lines = waiting) => {
     const table = new Map()
     const members = []
     for (let i = 0; i < devRunning; i += 1) {
@@ -97,7 +97,7 @@ const verdict = (devRunning, bufferRunning, items = unattended) => {
     for (let i = 0; i < bufferRunning; i += 1) members.push(child(`b${i}`))
     const placed = classify(members, table)
     const lanes = { running: members.length, total: members.length, slots: placed.slots, lanes: placed.members }
-    return rule.check({ m: {}, lanes, items, limits: DEFAULT_LIMITS })
+    return rule.check({ m: {}, lanes, lines, limits: DEFAULT_LIMITS })
 }
 check('the limit is fourteen development slots and the old names are gone', DEFAULT_LIMITS.devSlots === 14 && !('minLanes' in DEFAULT_LIMITS) && !('maxLanes' in DEFAULT_LIMITS))
 check('13 dev slots running with buffer children: fires', verdict(13, 4) !== null)
@@ -114,14 +114,22 @@ check('buffer children do not make up for empty dev slots', verdict(3, 9) !== nu
     bind(table, 'd0', 'dev', 'lane/a')
     bind(table, 'd1', 'dev', 'lane/b')
     const placed = classify([child('d0'), child('d1', 'idle')], table)
-    const v = rule.check({ m: {}, lanes: { running: 1, total: 2, slots: placed.slots, lanes: placed.members }, items: unattended, limits: DEFAULT_LIMITS })
+    const v = rule.check({ m: {}, lanes: { running: 1, total: 2, slots: placed.slots, lanes: placed.members }, lines: waiting, limits: DEFAULT_LIMITS })
     check('the text names idle dev lanes and the empty count', v && v.text.includes('lane/b') && v.text.includes('空槽 12 个'), v && v.text)
 }
 
-check('empty slots with every open item attended: does not fire', verdict(3, 0, { rows: [{ id: 'x', stage: '开发', hands: ['a'], overrun: [] }], orphans: [] }) === null)
-check('items not yet in design or development do not count as unattended', verdict(3, 0, { rows: [{ id: 'x', stage: '合并', hands: [], overrun: [] }, { id: 'y', stage: '讨论', hands: [], overrun: [] }], orphans: [] }) === null)
-check('the reminder names the unattended items', (verdict(3, 0) || {}).text?.includes('没人经手的设计、开发事项 1 件：x'))
-check('an unreadable item table says nothing', verdict(3, 0, { unreadable: 'x' }) === null)
+check('empty slots with every waiting card attended: does not fire', verdict(3, 0, { memo: { front: { waiting: [] } } }) === null)
+check('without lines: says nothing', verdict(3, 0, null) === null)
+check('the reminder names the waiting cards', (verdict(3, 0) || {}).text?.includes('没人做的卡 1 张：C-1-1'))
+const idle = RULES.find((r) => r.id === 'coordinator-idle')
+const idleTarget = { status: 'idle', since: 0 }
+const idleLanes = { slots: { dev: { running: 0, total: 0 } } }
+check('coordinator-idle names the waiting cards', (() => {
+    const found = idle.check({ target: idleTarget, now: 5 * 60_000, lanes: idleLanes, lines: waiting, limits: DEFAULT_LIMITS })
+    return found && found.text.includes('没人做的卡 1 张：C-1-1')
+})())
+check('coordinator-idle is silent when every card has a lane', idle.check({ target: idleTarget, now: 5 * 60_000, lanes: idleLanes, lines: { memo: { front: { waiting: [] } } }, limits: DEFAULT_LIMITS }) === null)
+check('coordinator-idle is silent while a lane runs', idle.check({ target: idleTarget, now: 5 * 60_000, lanes: { slots: { dev: { running: 1, total: 1 } } }, lines: waiting, limits: DEFAULT_LIMITS }) === null)
 
 // ---- the reading's time on every text made from it ------------------------------------------
 {

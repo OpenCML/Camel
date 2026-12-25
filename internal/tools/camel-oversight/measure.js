@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The readings the watch rules are stated in, taken from the repository, the backlog, the build
+// The readings the watch rules are stated in, taken from the repository, the build
 // panel's state files and the build host. Every git call is asynchronous: a synchronous `git fetch`
 // stalls the whole DSH process -- every session, the GUI, the routes -- for as long as the network
 // takes.
@@ -235,7 +235,7 @@ async function branchesOf(git) {
     for (const branch of names) {
         const ahead = Number(await git(['rev-list', '--count', '--no-merges', '--cherry-pick', '--right-only', `${base}...${branch}`, ...exclude]).catch(() => 'x'))
         if (!Number.isFinite(ahead) || ahead === 0) continue
-        // Behind counts what a merge has to absorb: commits outside internal/ (the backlog, plans and
+        // Behind counts what a merge has to absorb: commits in the collaboration pages (plans and
         // reports are pushed many times an hour and do not meet a lane's code).
         const behind = Number(await git(['rev-list', '--count', '--no-merges', `${branch}..${base}`, '--', '.', ':(exclude)internal']).catch(() => 'x'))
         // How long the lane has waited: hours since its tip was committed. A lane that waits long says
@@ -269,67 +269,6 @@ async function mergedOf(git) {
         .map((name) => name.replace(/^origin\//, ''))
         .filter((name) => name && name !== 'HEAD' && name !== 'origin' && !PROTECTED.includes(name))
     return { mergedLocal, mergedRemote }
-}
-
-/// The backlog's rows, by id: status and the stamp of the last update. Read as pushed, like the rules
-/// and the hot-reloaded files: the main checkout is the author's workspace and may stand on another
-/// branch, or hold an edit nobody pushed.
-async function backlogOf(git) {
-    // The record is the line documents are pushed to: integration, or develop where there is none. The
-    // coordinator's docs branch is read instead only while it holds rows not pushed yet (it descends
-    // from that line); a docs branch left behind is an old record, not a newer one.
-    const isRef = (ref) => git(['rev-parse', '--verify', '--quiet', ref]).then(() => true, () => false)
-    const line = (await isRef('origin/integration')) ? 'origin/integration' : 'origin/develop'
-    const docsAhead = (await isRef('docs/coordinator')) &&
-        await git(['merge-base', '--is-ancestor', line, 'docs/coordinator']).then(() => true, () => false)
-    const text = await git(['show', `${docsAhead ? 'docs/coordinator' : line}:internal/backlog.md`])
-    const rows = new Map()
-    const ownRows = new Set()
-    for (const line of text.split('\n')) {
-        if (!line.trim().startsWith('|')) continue
-        // The id is in the first cell, possibly in code or bold marks; a table of any width counts.
-        const cells = line.split('|').map((cell) => cell.trim().replace(/[`*]/g, ''))
-        // The whole first word is the id: a sub-item such as `D-<year>-<n>④` is its own row and must not
-        // overwrite the item it was split from.
-        const id = /^([DC]-\d+-\d+\S*)/.exec(cells[1] || '')
-        if (!id) continue
-        // The documented table has seven columns (status fifth, stamp sixth); a narrower one is read
-        // by content: the status is the cell that names one, the stamp the cell that holds one.
-        const wide = cells.length >= 9
-        const statusCell = wide ? cells[5] : cells.slice(2).find((cell) => /待做|在做|卡住|完成|open|doing|todo|blocked|done|resolved/i.test(cell)) || ''
-        const status = statusCell
-        const stampCell = wide ? cells[6] : cells.slice(2).find((cell) => /\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(cell)) || ''
-        const stamp = /(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(stampCell)
-        const updated = stamp ? new Date(+stamp[1], +stamp[2] - 1, +stamp[3], +stamp[4], +stamp[5]).getTime() : null
-        const row = {
-            status,
-            doing: /在做|doing|progress/i.test(status),
-            blocked: /卡住|blocked/i.test(status),
-            done: /完成|done|resolved/i.test(status),
-            updated,
-        }
-        rows.set(id[0], row)
-        // A row for a sub-item or a group (`D-<year>-<n>/<n>/<n>`) also records the item it belongs to,
-        // unless that item has a row of its own, which wins wherever it stands.
-        const base = /^[DC]-\d+-\d+/.exec(id[0])[0]
-        if (base !== id[0] && !ownRows.has(base)) rows.set(base, row)
-        if (base === id[0]) ownRows.add(base)
-    }
-    return rows
-}
-
-/// The work items as the pushed line records them (internal/work), with each one's branch states and
-/// stage limits, and the lane and dm branches no item claims. The computation is items.js's, handed in
-/// by the caller: this file is loaded as a single copy and cannot import its neighbour.
-async function itemsOf(git, items, now) {
-    const lines = { integration: 'origin/integration', develop: 'origin/develop' }
-    const hasIntegration = await git(['rev-parse', '--verify', '--quiet', lines.integration]).then(() => true, () => false)
-    const source = items.gitSource(git, hasIntegration ? lines.integration : lines.develop)
-    // Where the lines hold the work there is nothing to read here: asking git about every branch of every
-    // item took most of a beat, for reminders the lines' own cards now give.
-    if (await git(['cat-file', '-e', `${source.label}:internal/work/lines/policy.toml`]).then(() => true, () => false)) return { unconfigured: true }
-    const all = await items.readAll(git, source, lines, now, 30)
-    return { ref: source.label, rows: all.rows, orphans: await items.orphanBranches(git, all, lines), ids: all.ids }
 }
 
 /// What the build panel's state files say, with each file's age: a queue that stopped being written
@@ -491,7 +430,7 @@ async function toolVersionOf(host, git, repo) {
 
 /// One full reading. `fetch` refreshes origin first; its outcome is part of the reading, because
 /// every other number is read from the references it refreshes.
-export async function measure({ repo, fetch = true, stateDir = '', buildHost = '', buildProbe = '', itemsModule = null, refsRefreshed = null }) {
+export async function measure({ repo, fetch = true, stateDir = '', buildHost = '', buildProbe = '', refsRefreshed = null }) {
     const git = (args) => run('git', args, { cwd: repo })
     // A caller that already refreshed the references this beat says so with `refsRefreshed`: the outcome
     // is taken from it and nothing is fetched twice. A caller that does not (an older host) gets the fetch.
@@ -700,7 +639,6 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         ),
         branches: await timed('branches', async () => await attempt(() => branchesOf(git))),
         merged: await timed('merged', async () => await attempt(() => mergedOf(git))),
-        backlog: await timed('backlog', async () => await attempt(() => backlogOf(git))),
         // What the last pass of scripts/fast-lane.mjs wrote; null where it has never run.
         fastLane: await attempt(async () => {
             const common = path.resolve(repo, await git(['rev-parse', '--git-common-dir']))
@@ -710,7 +648,6 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
             })
             return raw === null ? null : JSON.parse(raw)
         }),
-        items: await timed('items', async () => itemsModule ? await remote(() => itemsOf(git, itemsModule, Date.now())) : { unconfigured: true }),
         panel: await timed('panel', async () => await attempt(() => buildPanelOf(repo, stateDir))),
         host: await timed('host', async () => buildHost ? await attempt(() => buildHostOf(buildHost, buildProbe)) : { unconfigured: true }),
         // The pool and the tool digest: two readings whose mismatch made the pool look idle

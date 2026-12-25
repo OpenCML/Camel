@@ -377,12 +377,7 @@
             "plans": ["feat/tools/selftest.plan.toml", "feat/docs_links.plan.toml"]
         },
         {
-            "comment": "The backlog (internal/backlog.md): a row there is a statement about work, and the file is a page like any other -- `scripts/check-doc-links.mjs --citations` reads every `*.md` path the tree cites, and `scripts/conflict-markers.mjs` walks it with the same set of extensions. It had no rule, so a change that touched only backlog rows and plan pages matched nothing at all: `--changed` widened to the whole fast layer while the merge side read 'this merge selects no plan'. That is a documentation merge which cannot be measured and therefore cannot be advanced -- the gap is that it cannot be measured, not that the selection is slow. feat/docs_links is the plan that reads it.",
-            "paths": ["internal/backlog.md"],
-            "plans": ["feat/docs_links.plan.toml"]
-        },
-        {
-            "comment": "The plan pages (internal/plans/): the pages a dispatch is written on, and the reports beside them. They are read the same way the backlog is -- `--citations` resolves every `*.md` path mentioned in them, and the conflict-marker walk covers them -- so a change to a page is a documentation change with a plan that reads it, not a change no rule matches. Widening to the fast layer instead would run the widest row of the covering table for a page whose only reader is a link check.",
+            "comment": "The plan pages (internal/plans/): the pages a dispatch is written on, and the reports beside them. They are pages like any other -- `--citations` resolves every `*.md` path mentioned in them, and the conflict-marker walk covers them -- so a change to a page is a documentation change with a plan that reads it, not a change no rule matches. Widening to the fast layer instead would run the widest row of the covering table for a page whose only reader is a link check.",
             "paths": ["internal/plans/"],
             "plans": ["feat/docs_links.plan.toml"]
         },
@@ -770,8 +765,8 @@
             "plans": ["smoke", "feat/docs_links.plan.toml", "feat/tools/portability.plan.toml"]
         },
         {
-            "comment": "The records the merge seats see land while a merge runs: the backlog row file, the dated plans and the reports. They are pages, and the only plan that reads them is docs_links -- its `--citations` walk reads every tracked `.md` (a page that cites a path is a promise the file exists, and one that cites `path#Symbol` a promise the symbol is there), `scripts/conflict-markers.mjs` walks the same files for the leftovers of an unfinished merge. Naming it is also what lets a merge whose push was refused be re-landed and re-read instead of re-run: `merge-lane.ps1` re-runs exactly the plans the landed files select, and a rule-less class does not select a plan, it widens to the whole fast layer, which is a full run under the name of a partial one. Nothing else reads these pages: no plan runs a backlog row, and smoke is a compiler layer, so it is not named here (unlike the reader-facing docs rule above, which names it because that rule is written for the report gate).",
-            "paths": ["internal/backlog.md", "internal/plans/", "internal/reports/"],
+            "comment": "The records the merge seats see land while a merge runs: the dated plans and the reports. They are pages, and the only plan that reads them is docs_links -- its `--citations` walk reads every tracked `.md` (a page that cites a path is a promise the file exists, and one that cites `path#Symbol` a promise the symbol is there), `scripts/conflict-markers.mjs` walks the same files for the leftovers of an unfinished merge. Naming it is also what lets a merge whose push was refused be re-landed and re-read instead of re-run: `merge-lane.ps1` re-runs exactly the plans the landed files select, and a rule-less class does not select a plan, it widens to the whole fast layer, which is a full run under the name of a partial one. Nothing else reads these pages: no plan runs a plans page, and smoke is a compiler layer, so it is not named here (unlike the reader-facing docs rule above, which names it because that rule is written for the report gate).",
+            "paths": ["internal/plans/", "internal/reports/"],
             "plans": ["feat/docs_links.plan.toml"]
         },
         {

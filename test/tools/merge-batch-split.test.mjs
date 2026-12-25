@@ -122,8 +122,8 @@ const runHostCommand = `node "${hostCommand}"`
 fs.writeFileSync(path.join(stubDir, 'pwsh.cmd'), `@echo off\r\n${runHostCommand}\r\n`)
 fs.writeFileSync(path.join(stubDir, 'pwsh'), `#!/bin/sh\nexec ${runHostCommand}\n`, { mode: 0o755 })
 // The push hook the repository enforces for real: the seat carries it, so the split's children push
-// through the same shape rules a batch does. Its work-panel check runs this seat's own reader.
-write(maker, 'scripts/work.mjs', 'process.exit(0);\n')
+// through the same shape rules a batch does.
+write(maker, 'scripts/gen.mjs', 'process.exit(0);\n')
 write(
     maker,
     'scripts/generated-files.json',
@@ -132,8 +132,8 @@ write(
             generated: [
                 {
                     file: 'gen/host.txt',
-                    regenerate: 'node scripts/work.mjs',
-                    check: 'node scripts/work.mjs',
+                    regenerate: 'node scripts/gen.mjs',
+                    check: 'node scripts/gen.mjs',
                     host: true,
                 },
             ],

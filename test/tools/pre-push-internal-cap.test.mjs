@@ -8,8 +8,7 @@
  * Every push here goes from a throw-away repository to a throw-away bare repository. The hook is the
  * real `scripts/hooks/pre-push`; the fixture carries copies of `scripts/guards.mjs`,
  * `scripts/check-internal-size.mjs`, its baseline and its helpers so the cap numbers and the count
- * stay in one place. The fixture's `scripts/work.mjs` is a stub: the work-panel check has its own
- * test. Nothing in the real internal tree is read or moved.
+ * stay in one place. Nothing in the real internal tree is read or moved.
  *
  * The checks:
  *
@@ -77,9 +76,6 @@ function copyFixtureScripts(work) {
         fs.copyFileSync(path.join(REPO, 'scripts', name), path.join(work, 'scripts', name))
     }
     fs.cpSync(path.join(REPO, 'scripts', 'lib'), path.join(work, 'scripts', 'lib'), { recursive: true })
-    // The work-panel check is another test's subject; this fixture only needs its answer for a tree
-    // with nothing in flight.
-    fs.writeFileSync(path.join(work, 'scripts', 'work.mjs'), 'process.exit(0);\n')
 }
 
 /**

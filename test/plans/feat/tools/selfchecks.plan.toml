@@ -111,7 +111,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.selection_docs_only"
 tier = "slow"
-desc = "A change that is only backlog rows and dated plan pages selects feat/docs_links and not the fast layer under another name, and no file of the change is left unmatched."
+desc = "A change that is only dated plan pages and report rows selects feat/docs_links and not the fast layer under another name, and no file of the change is left unmatched."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/selection-docs-only.test.mjs"
@@ -1194,19 +1194,6 @@ timeout_ms = 120000
 
 
 
-[[tests]]
-name = "selfchecks.work_items"
-tier = "slow"
-desc = "`scripts/work.test.mjs`: the work-item command line lists open items by stage with the overdue first, reports a branch whose content is already in integration, one that is behind and one that does not exist, `new` refuses an existing or malformed id, and `--json` carries what the text says."
-kind = "behavior"
-tool = "node"
-case = "../../../../scripts/work.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = [" pass ", " fail 0"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 180000
-
 # A case that exits non-zero with nothing said about the exit code is a red, and the red names the
 # field that would have made it a reading. The three writings of the field -- a number, the word
 # "script" for an entry whose verify script judges it, and nothing at all for the ordinary end of a
@@ -1397,19 +1384,6 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 
-
-[[tests]]
-name = "selfchecks.work_check"
-tier = "slow"
-desc = "`test/tools/work-check.test.mjs`: `scripts/work.mjs --check` answers the gate's question about internal/work -- every item.toml must read, read by the one reader in internal/tools/camel-oversight/items.js -- and an item file whose array is spread over lines (legal TOML, outside the reader's subset, the shape that took four items out of the channel table) exits 1 with the file, the line and the column, while the same item written in the subset exits 0 with its one line. Both fixtures are throw-away repositories read through `--root`, so the check touches nothing in the checkout."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/work-check.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["work-check: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.backend_differential_selection"

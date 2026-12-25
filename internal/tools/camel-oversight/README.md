@@ -10,10 +10,10 @@ speaks back, and both are pushed as they happen.
 
 | Route | Method | Answers |
 |---|---|---|
-| `/oversee/state` | GET | the claimed session (idle/running, since when), its live lanes (subagents), open alerts, recent reminders, the latest measurements, every root session, recent turns, unacknowledged dispatches |
+| `/oversee/state` | GET | the claimed session (idle/running, since when), its live lanes (subagents), the lines and cards it can read, open alerts, recent reminders, the latest measurements, every root session, recent turns, unacknowledged dispatches |
 | `/oversee/tail?n=50` | GET | the last n session events, one line each |
-| `/oversee/say` | POST | `{"id": "D-1123-43", "text": "...", "mode": "queue", "item": "prl-handoff"}` queues a dispatch prefixed `[decision-maker · D-1123-43 · 事项 prl-handoff]` (`item` is optional; without it the prefix has no item); `mode: "steer"` delivers at the nearest step; a repeated id is dropped. The acknowledgement carries the dispatch's item |
-| `/oversee/bind` | POST | `{"item": "prl-handoff", "agent": "dm-prl", "lane"?: "dm/x", "worktree"?: "..."}` registers a helper of the decision-maker on a work item: slot `dm`, outside the development slots; the item must exist on the pushed line |
+| `/oversee/say` | POST | `{"id": "D-YYYY-N", "text": "...", "mode": "queue", "about": "C-YYYY-N"}` queues a dispatch prefixed `[decision-maker · D-YYYY-N · C-YYYY-N]`; `about` names the card or line it is filed under and is judged against the pushed lines (a missing or unknown card is refused), and the refusal names it when the pushed line carries no lines; `mode: "steer"` delivers at the nearest step; a repeated id is dropped. The acknowledgement carries `about` |
+| `/oversee/bind` | POST | `{"agent": "dm-prl", "card"?: "C-YYYY-N", "lane"?: "dm/x", "worktree"?: "..."}` registers a helper of the decision-maker on a card: slot `dm`, outside the development slots; the card must exist on the pushed line |
 | `/oversee/unbind` | POST | `{"agent": "dm-prl"}` removes a `dm` row |
 | `/oversee/acks` | GET | acknowledgements and the coordinator's own messages |
 | `/oversee/events` | GET | server-sent events: acknowledgements, `oversight_tell`, reminders, the claimed session ending, and a `beat` after each measurement |
@@ -25,18 +25,32 @@ Model tools: `oversight_claim`, `oversight_ack`, `oversight_tell`, `oversight_re
 seats, counted apart), `dev` (the standing development slots, as many as `limits.devSlots` says -- the one
 number the band and the `lanes-below` reminder judge "full" against), `misc` (the standing chores lane) and `buffer` (the rest,
 not kept full and not counted toward the development slots). The binding table is the one place a lane is
-bound to a child: `oversight_bind({ slot, lane?, worktree?, item?, agent? })` writes a row (`agent` is the child's id or
-name; `lane` is the branch, required for `dev` and `misc`; `item` is the work item's number under `internal/work/`, required for `dev`, `misc` and `dm`, and it has to exist on `origin/integration`; calling it again for the same agent replaces the
+bound to a child: `oversight_bind({ slot, lane?, worktree?, card?, blocks?, force?, agent? })` writes a row (`agent` is the child's id or
+name; `lane` is the branch, required for `dev` and `misc`; `card` is the id of the card the lane works on, required for `dev` and `misc` unless the branch is named after it, and it has to exist on the pushed lines; calling it again for the same agent replaces the
 row), `oversight_unbind({ agent })` removes it (after a merge). A child with no row counts as `buffer`; a row
 whose child no longer exists is listed as `stale`, not dropped. Every call is a log entry and the table is
 rebuilt from the log at load. `/oversee/state` carries it as `lanes.slots` (running and total per slot),
-`lanes.stale` and, per child, its `slot`, `lane` and `item`. The `dm` rows are the decision-maker's own helpers, registered through `/oversee/bind`: they are not children of the coordinator, so they are never stale and `lanes.external` lists them apart from the slots.
+`lanes.stale` and, per child, its `slot`, `lane` and `card`. The `dm` rows are the decision-maker's own helpers, registered through `/oversee/bind`: they are not children of the coordinator, so they are never stale and `lanes.external` lists them apart from the slots.
 
-**The items** (`items.js`). A work item is a directory `internal/work/<id>/` (`item.toml`, `history.md`; the specification is `internal/work/README.md`). `items.js` is the one implementation of reading them, of each item's branch states against `origin/integration` and `origin/develop`, and of the stage limits; `scripts/work.mjs` is its command line. Every beat the plugin reads the items off the pushed line with `git show` (never the working tree), joins who is on each item from the binding table (a child bound with `item`, or a `dm` row), and carries the table in `/oversee/state` as `items`: `open`, `overrun`, `orphans` (the `lane/*` and `dm/*` branches no item claims and that are not yet in integration) and one row per open item with its stage, owner, hands, minutes in the stage, overrun texts and branch states. `items.js` imports only Node built-ins, so the hot-reload copy of it works alone; `measure.js` is handed the module rather than importing it, for the same reason.
+**The lines and cards** (`lines.js`). A line is a row of `internal/work/lines/<line>/line.toml`; its cards
+are in `cards.toml` and its readings in `history.md` (the specification is `internal/work/README.md`).
+`lines.js` is the one implementation of reading them, of the card states against the pushed branches
+and the binding table, and of the gate's refusal texts; `scripts/lines.mjs` is its command line. Every
+beat the plugin reads the lines off the pushed line with `git show` (never the working tree), joins
+who is on each card from the binding table (a child bound with `card`, or a `dm` row), and carries the
+reading in `/oversee/state` as `lines`: `report`, `hands` (who holds which card and what the branch
+says it is), `strays` (a running child bound to no card, or to another card than its worktree names),
+`halted` (standing lines that are stopped), `trees` and the last `gates`. The queue also names the
+cards waiting for a hand. `lines.js` imports only Node built-ins, so the hot-reload copy of it works
+alone; `measure.js` is handed the module rather than importing it, for the same reason.
 
-Before anything reads a reference, each beat fetches `origin` into the checkout it watches once (`git fetch --no-tags --prune`, 45 s limit; references only, never the working tree) and tells `measure.js` it did (`refsRefreshed`), which then does not fetch again; a host that does not say so gets the measurement's own fetch. A fetch still running makes the next beat skip, and a failed or timed-out one keeps the old references and shows as `refsStale` in the reading, so the items' merged column, the behind counts and the hot-reloaded files are never silently a beat old. **The watch.** Every `watchSeconds` (300) the plugin measures the repository (develop's age, fsh-dev not
-yet merged, the main checkout, lane branches ahead and behind, merged branches not deleted), the backlog,
-the lanes and the build host (`measure.js`), and runs the rules (`rules.js`). Three of the rules read the item table: `item-overrun` (an item past its stage's limit), `lanes-below` (the development slots are not full *and* an item in design or development has nobody on it; it names those items, and says nothing when the slots are full or every such item has a hand) and `branch-orphan` (a `lane/` or `dm/` branch no item accounts for). `branch-noisy` is quiet and reads the branches: a `lane/` or `dm/` branch that touches code (the build, cases or tools, by `arrivalClass`) and has `maxAhead` (8) or more commits of its own beyond integration is named with its count, to be tidied before it is handed back; what it merged in from others is not counted. A rule that finds nothing
+Before anything reads a reference, each beat fetches `origin` into the checkout it watches once (`git fetch --no-tags --prune`, 45 s limit; references only, never the working tree) and tells `measure.js` it did (`refsRefreshed`), which then does not fetch again; a host that does not say so gets the measurement's own fetch. A fetch still running makes the next beat skip, and a failed or timed-out one keeps the old references and shows as `refsStale` in the reading, so the cards' merged column, the behind counts and the hot-reloaded files are never silently a beat old. **The watch.** Every `watchSeconds` (300) the plugin measures the repository (develop's age, fsh-dev not
+yet merged, the main checkout, lane branches ahead and behind, merged branches not deleted), the lines
+and cards, the lanes and the build host (`measure.js`), and runs the rules (`rules.js`). Three of the
+rules read the lines and the binding table: `lines` (a standing line stopped, the lines unreadable, or a
+stray binding), `lanes-below` (the development slots are not full *and* a card is waiting for a hand;
+it names those cards, and says nothing when the slots are full or every waiting card has one) and
+`coordinator-idle` (the coordinator is idle while a card is waiting for a hand). `branch-noisy` is quiet and reads the branches: a `lane/` or `dm/` branch that touches code (the build, cases or tools, by `arrivalClass`) and has `maxAhead` (8) or more commits of its own beyond integration is named with its count, to be tidied before it is handed back; what it merged in from others is not counted. A rule that finds nothing
 says nothing, so a healthy hour costs the coordinator no context. A finding becomes a reminder once it has
 held for the rule's `hold` and was not delivered within its `cooldown`; all reminders due in one beat go
 out as one message prefixed `[oversight · 提醒]`, at the loudest level among them:
@@ -59,8 +73,8 @@ Once an hour, while the coordinator is at work, the watch also re-states the sta
 replaces the coordinator's scheduled prompts; the thresholds live in `rules.js` and nowhere else.
 
 **The panel** (`client.js`). Above the composer of the claimed session, a band: the coordinator idle or
-running, development slots running/limit (`开发 x/8`) beside the merge, misc and buffer counts, the open items and how many are past their limit (`事项 在办 N / 超限 M`), develop's age, unacknowledged dispatches, the build host's load, open alerts,
-the plugin's version, and a **reload button** (see below). Click the band for each alert, each open item with its people and branches, the recent
+running, development slots running/limit (`开发 x/8`) beside the merge, misc and buffer counts, develop's age, unacknowledged dispatches, the build host's load, open alerts,
+the plugin's version, and a **reload button** (see below). Click the band for each alert, the recent
 reminders and each child with its slot and lane. Toasts at the top right for every reminder, acknowledgement and coordinator
 message; an urgent reminder stays until clicked.
 
@@ -152,4 +166,4 @@ events gets one `missed` summary instead of a replay.
 
 ## Self-checks
 
-The plugin's own checks live beside it and are run by hand when the plugin changes, not by the language's test plans: `node internal/tools/camel-oversight/self-check.mjs` runs every `*.test.mjs` beside the plugin in its own process and reports which failed. The checks cover the dispatch rules and their limits, the binding and item reads, the live reload and pushed-reference refresh, the promotion reader and the test-time caps. A single check can still be run on its own, for example `node internal/tools/camel-oversight/stuck.test.mjs`.
+The plugin's own checks live beside it and are run by hand when the plugin changes, not by the language's test plans: `node internal/tools/camel-oversight/self-check.mjs` runs every `*.test.mjs` beside the plugin in its own process and reports which failed. The checks cover the dispatch rules and their limits, the binding and line reads, the live reload and pushed-reference refresh, the promotion reader and the test-time caps. A single check can still be run on its own, for example `node internal/tools/camel-oversight/stuck.test.mjs`.

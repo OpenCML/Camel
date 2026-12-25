@@ -100,7 +100,7 @@ fi
 # is deleted after the deadline. Nothing here reads a clock: a relaxation that expired by date would
 # leave a push in the same tree behaving differently from one made a second earlier.
 #
-# The names: `js-syntax`, `promotion-record`, `work-panel`.
+# The names: `js-syntax`, `promotion-record`.
 relaxed_check() {
     hook_top=$(git rev-parse --show-toplevel 2>/dev/null) || hook_top=''
     [ -n "$hook_top" ] || return 1
@@ -223,7 +223,7 @@ check_no_force_push
 #
 # A conflict marker is the defect no build catches: `<<<<<<<` is a valid line in most of what this
 # repository stores, so a run of the layer says nothing about it. On 2026-11-30 a merge arrived on
-# `integration` with the markers of the merge itself inside `internal/work/tools/item.toml`: the
+# `integration` with the markers of the merge itself inside a work record under `internal/work`: the
 # test layer never opened the file, and the reading that would have noticed was taken on the lane's
 # branch, before the merge. Nothing on the way in asked the question, so it is asked here, at the
 # one moment every arrival passes: the push. Documentation and code are asked alike -- the merge
@@ -667,47 +667,26 @@ EOF3
 if [ -n "$integration_pushes" ]; then
     check_owner_rule_change
 fi
-# --- the item files this push carries must read ---------------------------------
+# --- the lines and cards this push carries must read ---------------------------------
 #
-# `internal/work/<id>/item.toml` is the channel's table of what is in flight, and one reader reads it
-# (internal/tools/camel-oversight/items.js): one key per line, arrays on one line. A file outside that
-# subset takes its item out of the table for everyone, and four items stopped being listed because their
-# `branches = [` was spread over lines -- the file looked as right as TOML allows and the reader stopped
-# at it. Nothing on the way in asked the question, so it is asked here, at the one moment every arrival
-# passes: the push, on the tree doing the push, with the command the tool already exposes.
-# This is a content red and not a tool error: the reading names the file, the line and the column, and the
-# push waits for the file to be fixed. A `node` that is not there refuses rather than passing silently,
-# because a check that did not run must not read like one that passed.
-check_work_panel() {
-    nothing_to_judge work-panel && return 0
+# `internal/work/lines` holds the one unit of work: a line, its cards and its history. One reader reads
+# them (scripts/lines.mjs), and a file it cannot take leaves the watch on the last one that read. The
+# check runs at the one moment every arrival passes: the push, on the tree doing the push, with the
+# command the tool already exposes. The reading names the file and the line, and the push waits for the
+# file to be fixed. A `node` that is not there refuses rather than passing silently, because a check
+# that did not run must not read like one that passed.
+check_work_lines() {
+    nothing_to_judge work-lines && return 0
     top=$(git rev-parse --show-toplevel 2>/dev/null) || top=''
     if [ -z "$top" ]; then
-        echo "pre-push: refusing to push to $integration_ref: the tree doing the push could not be found, so internal/work could not be read." >&2
+        echo "pre-push: refusing to push to $integration_ref: the tree doing the push could not be found, so internal/work/lines could not be read." >&2
         exit 1
     fi
     if ! command -v node >/dev/null 2>&1; then
-        echo "pre-push: refusing to push to $integration_ref: node is not on PATH, so internal/work could not be checked." >&2
-        echo 'pre-push: the item files are read by internal/tools/camel-oversight/items.js through scripts/work.mjs.' >&2
+        echo "pre-push: refusing to push to $integration_ref: node is not on PATH, so internal/work/lines could not be checked." >&2
+        echo 'pre-push: the lines and cards are read by scripts/lines.mjs.' >&2
         exit 1
     fi
-    report=$(node "$top/scripts/work.mjs" --check --no-fetch 2>&1)
-    state=$?
-    if [ "$state" -ne 0 ]; then
-        if relaxed_check work-panel; then
-            echo "pre-push: warning: internal/work does not read (work-panel is relaxed tonight):" >&2
-            printf '%s\n' "$report" | sed -e 's/^/pre-push: /' >&2
-            echo 'pre-push: named rather than refused tonight; fix the file before the switch is removed.' >&2
-            return 0
-        fi
-        echo "pre-push: refusing to push to $integration_ref: internal/work does not read." >&2
-        printf '%s\n' "$report" | sed -e 's/^/pre-push: /' >&2
-        echo 'pre-push: one reader (internal/tools/camel-oversight/items.js) reads every item file, and it reads' >&2
-        echo 'pre-push: "one key per line, arrays on one line"; a file outside that subset takes its item out of' >&2
-        echo 'pre-push: the channel table. Fix the file and push again.' >&2
-        exit 1
-    fi
-    # The lines and their cards have rules of writing of their own, and one reader too: a file it cannot
-    # take leaves the watch on the last one that read.
     [ -d "$top/internal/work/lines" ] || return 0
     if ! report=$(node "$top/scripts/lines.mjs" check --root "$top" 2>&1); then
         echo "pre-push: refusing to push to $integration_ref: internal/work/lines breaks a rule of writing." >&2
@@ -717,7 +696,7 @@ check_work_panel() {
 }
 
 if [ -n "$integration_pushes" ]; then
-    check_work_panel
+    check_work_lines
 fi
 
 # --- a change the build reads arrives on `integration` built -----------------------
@@ -1053,7 +1032,7 @@ if [ -z "$develop_push" ]; then
     if [ -n "$tag_only" ]; then
         check_integration_shape
         check_owner_rule_change
-        check_work_panel
+        check_work_lines
         check_integration_built
         echo 'pre-push: a push of tags only: allowed (nothing judged above)' >&2
     fi

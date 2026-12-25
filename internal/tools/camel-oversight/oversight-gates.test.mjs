@@ -88,8 +88,8 @@ try {
     git('init', '-q')
     git('config', 'core.autocrlf', 'false')
     fs.writeFileSync(path.join(root, 'internal-tools'), '')
-    const own = Object.fromEntries(['rules.js', 'measure.js', 'items.js', 'lines.js'].map((name) => [`internal/tools/camel-oversight/${name}`, fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n')]))
-    push({ ...own, 'internal/work/release/item.toml': 'title = "r"\nowner = "coordinator"\nstage = "开发"\nsince = "2026-01-01T00:00+08:00"\n' }, 'before the lines')
+    const own = Object.fromEntries(['rules.js', 'measure.js', 'lines.js'].map((name) => [`internal/tools/camel-oversight/${name}`, fs.readFileSync(path.join(here, name), 'utf8').replace(/\r\n/g, '\n')]))
+    push({ ...own }, 'before the lines')
     for (const id of ['a', 'b', 'c', 'd']) child(id)
     fs.writeFileSync(logFile, `${JSON.stringify({ kind: 'claim', session: 'boss', at: 1 })}\n`)
     const plugin = await import(pathToFileURL(path.join(here, 'index.js')).href)
@@ -98,7 +98,7 @@ try {
 
     let state = await beat()
     check('without lines the state has none', state.lines === null, state.lines)
-    check('without lines a dispatch is filed under an item', (await say('D-1', { item: 'release' })).status === 202 && (await say('D-2', {})).status === 400)
+    check('without lines a dispatch cannot be filed', (await say('D-1', { about: 'lang' })).status === 409 && (await say('D-2', { text: '' })).status === 400)
 
     const files = {
         [`${L}/policy.toml`]: 'mode = "watch"\n',
@@ -131,7 +131,7 @@ try {
     check('the branch named after a card names it, and the defect line fills', /^bound b/.test(await bind({ agent: 'b', slot: 'dev', lane: 'lane/C-1-2-words' })))
     check('and is full', /名额已满/.test(await bind({ agent: 'c', slot: 'dev', lane: 'lane/C-1-3', card: 'C-1-3' })))
     check('a defect that blocks passes', /^bound c/.test(await bind({ agent: 'c', slot: 'dev', lane: 'lane/C-1-3', card: 'C-1-3', blocks: '发布' })))
-    check('a dispatch names a line or a card', (await say('D-3', { item: 'release' })).status === 409 && (await say('D-4', { about: 'lang' })).status === 202)
+    check('a dispatch names a line or a card', (await say('D-3', {})).status === 409 && (await say('D-4', { about: 'lang' })).status === 202)
     check('what it is about reaches the coordinator', boss.got.at(-1).includes('D-4 · lang'), boss.got.at(-1))
     const forced = await bind({ agent: 'a', slot: 'dev', lane: 'lane/x', worktree: path.join(top, 'wd'), card: 'C-1-4', force: 'the owner asked' })
     state = await beat()
