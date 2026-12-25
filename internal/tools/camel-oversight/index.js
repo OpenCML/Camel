@@ -182,6 +182,18 @@ export function unansweredDispatches(delivered, acks, superseded, session, now, 
         .sort((a, b) => a.at - b.at)
 }
 
+// The dispatches a host restart took out of the session's own queue: filed to this session before the
+// plugin started, recent, neither answered nor replaced, never seen leaving the queue (`arrived`
+// holds the message ids that did), and not waiting in it now. One the session read in the last minute
+// before the restart is listed too: read twice is harmless, never read is not.
+export function lostInRestart(delivered, acks, superseded, session, arrived, isQueued, startedAt, hours) {
+    const since = startedAt - hours * 3_600_000
+    return [...delivered.values()]
+        .filter((entry) => entry.session === session && entry.messageId && entry.at >= since && entry.at < startedAt)
+        .filter((entry) => !acks.has(entry.id) && !superseded.has(entry.id) && !arrived.has(entry.messageId) && !isQueued(entry.messageId))
+        .sort((a, b) => a.at - b.at)
+}
+
 // The part of the rules page that travels with every request and every refresh: the text before its
 // first level-2 heading, followed by a line naming where the rest is. The rest is read when it is
 // needed, not carried on each step. If that part alone is over `maxBytes`, nothing of it travels and
@@ -338,6 +350,9 @@ export function apply(ctx, rawConfig) {
         for (const id of [...acks.keys()]) if (!delivered.has(id)) acks.delete(id)
     }
     const superseded = new Map() // id -> the id of the dispatch that replaced it before it was read
+    const arrived = new Set() // the message ids of dispatches seen to have left the queue, so read
+    const startedAt = Date.now()
+    let restartChecked = false // whether the queue a restart may have emptied has been looked at
     let claimed = null // the session that called oversight_claim last
     let dmLastSeen = null // the last request the oversight client made
     const promptReach = { target: 0, other: 0, none: 0 } // whom the prompt context was assembled for
@@ -362,6 +377,8 @@ export function apply(ctx, rawConfig) {
                 if (entry.kind === 'ack') acks.set(entry.id, entry)
                 if (entry.kind === 'superseded') superseded.set(entry.id, entry.by)
                 if (entry.kind === 'claim') claimed = entry.session
+                if (entry.kind === 'arrived') arrived.add(entry.messageId)
+                if (entry.kind === 'injected' && entry.messageId && delivered.has(entry.id)) delivered.get(entry.id).messageId = entry.messageId
                 if (entry.kind === 'tell') {
                     if (entry.tellKey) told.add(entry.tellKey)
                     tells.push(entry)
@@ -951,12 +968,38 @@ export function apply(ctx, rawConfig) {
             agent.inject(message)
             entry.messageId = message.id
             entry.mode = 'injected'
-            record({ kind: 'injected', id: entry.id, at: now, turnMinutes: minutes })
+            record({ kind: 'injected', id: entry.id, at: now, turnMinutes: minutes, messageId: message.id })
         }
+    }
+
+    // What waits in a session's queue is in the host's memory only, so a restart of the host drops it
+    // while the ledger still says delivered. Once the session is back, the first pass sends again what
+    // was lost; every pass writes down which dispatches have left the queue, which is how the next
+    // start tells the read ones from the lost ones.
+    const accountForQueue = () => {
+        const agent = target()
+        if (!agent || !agent.inbox) return
+        if (!restartChecked) {
+            const lost = lostInRestart(delivered, acks, superseded, String(agent.id), arrived, (id) => stillQueued(agent, id), startedAt, REDELIVER_HOURS)
+            redeliver(agent, lost, '在宿主重启时可能没有送到')
+            restartChecked = true
+        }
+        for (const entry of delivered.values()) {
+            if (!entry.messageId || entry.session !== String(agent.id) || arrived.has(entry.messageId) || stillQueued(agent, entry.messageId)) continue
+            arrived.add(entry.messageId)
+            record({ kind: 'arrived', id: entry.id, messageId: entry.messageId, at: Date.now() })
+        }
+        const kept = new Set([...delivered.values()].map((entry) => entry.messageId))
+        for (const id of arrived) if (!kept.has(id)) arrived.delete(id)
     }
 
     // Same rule as the beat below: a check that throws is logged, never left to stop the host.
     ctx.effect(() => ctx.timer.interval(() => {
+        try {
+            accountForQueue()
+        } catch (error) {
+            ctx.logger && ctx.logger.warn(`camel-oversight: accounting for the queue failed: ${error && error.message}`)
+        }
         try {
             deliverIntoLongTurns()
         } catch (error) {
@@ -1469,9 +1512,10 @@ export function apply(ctx, rawConfig) {
     // in one message so the queue limit is not spent on a backlog, and each is filed under the new
     // session and message so the queue and the owed list read them where they now are.
     const REDELIVER_HOURS = 6
-    const redeliverUnanswered = (agent) => {
+    const redeliverUnanswered = (agent) =>
+        redeliver(agent, unansweredDispatches(delivered, acks, superseded, String(agent.id), Date.now(), REDELIVER_HOURS), '发给了上一个会话')
+    const redeliver = (agent, owed, why) => {
         const session = String(agent.id)
-        const owed = unansweredDispatches(delivered, acks, superseded, session, Date.now(), REDELIVER_HOURS)
         if (owed.length === 0) return 0
         const body = owed.map((entry) => `[${config.sender} · ${entry.id}${entry.about ? ` · ${entry.about}` : ''}] ${entry.text}`).join('\n\n')
         const message = Object.freeze({
@@ -1479,7 +1523,7 @@ export function apply(ctx, rawConfig) {
             role: 'user',
             source: Object.freeze({ kind: 'user' }),
             content: Object.freeze([
-                Object.freeze({ type: 'text', text: `以下 ${owed.length} 条派工发给了上一个会话、没有回执，原文重发（逐条回执）：\n\n${body}` }),
+                Object.freeze({ type: 'text', text: `以下 ${owed.length} 条派工${why}、没有回执，原文重发（逐条回执）：\n\n${body}` }),
             ]),
         })
         agent.followup(message)
@@ -1516,6 +1560,9 @@ export function apply(ctx, rawConfig) {
                 pendingCalls.clear()
                 void refreshRules(Date.now(), true)
                 record({ kind: 'claim', session: claimed, at: Date.now() })
+                // A claim by another session sends again what the old one was owed; there is no queue of
+                // its own a restart could have emptied.
+                if (previous !== claimed) restartChecked = true
                 const carried = previous && previous !== claimed ? redeliverUnanswered(agent) : 0
                 return {
                     result: `the oversight channel now targets session ${claimed}${carried ? `; ${carried} dispatches the previous session left unanswered were delivered again, in one message` : ''}`,
