@@ -1059,9 +1059,12 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // What a body reaches is the runtime walk's answer (runtime/resources.cpp#FootprintWalk): its
     // fixpoint covers the callees of this unit and of earlier units, recursively, with the cache
     // keyed by the revision of the whole closure. A body that wrote no clause -- or only `uses
-    // only` -- carries that answer as its signature; a set the clause language cannot write
-    // (`anyOf`) leaves the signature as it is, and a body with an open callback does not publish
-    // its caller-dependent reach.
+    // only` -- carries that answer as its signature; a set that names a class the clause language
+    // has no word for (`anyOf`) is written on an ordinary function too, so two values whose sets
+    // differ keep distinct signatures and the instances made from them stay distinct (design
+    // principles 5.2). A resource-generic template keeps its signature open: its resources are the
+    // variables an instance fills, not a fixed set of this body. A body with an open callback does
+    // not publish its caller-dependent reach.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
     settling_                  = true;
@@ -1076,14 +1079,21 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
             continue;
         }
         const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
-        if (!measured.anyOf.empty() || measured.usedOpenCallback ||
-            camel::core::type::hasOpenFunctionParameter(graph->funcType())) {
+        if (measured.usedOpenCallback ||
+            (!measured.anyOf.empty() &&
+             (graph->funcType() == nullptr ||
+              camel::core::type::hasOpenFunctionParameter(graph->funcType())))) {
             continue;
         }
         // The capability is not published: it is not one of the resources a caller has to be
         // told about -- a caller reads it from the measurement or from the clause the declaration
         // wrote -- and a signature that showed `spelling` for a body that wrote no clause would be
-        // a type claiming a promise its source never made (design principles 9.5).
+        // a type claiming a promise its source never made (design principles 9.5). A set with a
+        // class the clause language cannot name (`anyOf`) is still written on an ordinary
+        // function: two values whose undetermined classes or other resources differ are different
+        // values, and an instance made from one must not be shared with the other. A
+        // resource-generic template keeps its signature open instead: its resources are the
+        // variables an instance fills, not a fixed set this body reaches.
         camel::core::sem::ResourceSignature published =
             runtime::bodySignature(owner, graph->view());
         published.spelling = false;
