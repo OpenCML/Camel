@@ -1426,6 +1426,27 @@ struct Half {
                 copyOf[ref] = made;
                 return true;
             }
+            // The value of a lifted value member: a call whose answer lifts by component reads
+            // each value member as `(value, Tangent<value>)`, and the value half's copy of that
+            // member is the value alone -- its tangent is the call's linear half, not a member of
+            // what the half answers (the handler above). A read of place 0 of that member is
+            // therefore the copy of the member itself, not a read of a float.
+            if (!tangent && read->kind == rt::MemberKind::TupleIndex && read->place == 0 &&
+                !reads.empty()) {
+                const gc_node_ref_t member         = read->value;
+                const rt::GCNode *const memberNode = source->node(member);
+                if (memberNode != nullptr &&
+                    nodeOperatorOf(*source, member) == NodeOperator::Access &&
+                    liftedMemberOf(const_cast<Type *>(memberNode->dataType())).value) {
+                    const std::optional<MemberRead> inner = memberReadOf(*source, member);
+                    if (inner.has_value() && inner->kind == rt::MemberKind::TupleIndex &&
+                        answersAPairAt(*source, program, inner->value) &&
+                        callAnswerLiftsByComponent(*source, program, inner->value)) {
+                        copyOf[ref] = inputs.front();
+                        return true;
+                    }
+                }
+            }
             if (const gc_node_ref_t call = pairTangentReadOf(*source, program, ref);
                 call != rt::kInvalidNodeRef) {
                 if (!tangent) {
