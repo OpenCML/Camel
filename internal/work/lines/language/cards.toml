@@ -34,3 +34,8 @@ done = "该例调用路径跑通，或给出正确的拒绝诊断；C-577 的识
 id = "C-1216-753"
 do = "按 D-171：删 LoopStateTypesPartial（诊断、两处报错、生成诊断页）；无标注循环态取初值类型、标注按写的（static loop 同）；初值 []/null 无标注仍报错点名；检查器与建图器同处判；err_state_types_partial 改正例、不加新例；discrete_loop_state 无标注转绿，露 0.0 留红写卡、不改期望。"
 done = "discrete_loop_state 无标注转绿（不再 LoopStateTypesPartial）；err_state_types_partial 正例过；无新用例；plan/AST 同步；-Changed 对 357 表 NEW=0；规则 29/30；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-765"
+do = "Python 调泛型导出（C-747 续，C-747 挡着的是它）：`DefinitionStore::libraryFunction` 现拒泛型模板（`is generic; a definition has one graph`），设计仍有 DESIGN-QUESTION(generic-export)；待设计定后实现；负例先钉拒绝。"
+done = "Python 能调泛型导出（按定稿设计）；负例（未定时）仍点名拒绝；读数齐。"
