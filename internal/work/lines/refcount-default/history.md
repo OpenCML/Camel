@@ -326,3 +326,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-25T16:45+08:00 67 落 `c9ae09e92f`；C-732 进 68；旧枝归档删（C-518 old-collector-s1、C-694 两枝）
 - **67 落 `c9ae09e92f`**（C-734、C-685、C-583）；**68 候补齐 4 条**（C-610@`1390542a9e`、C-721@`8d3c5bda667a`、C-724@`4d4b96f0e461`、C-732@`3bd306835d`），merge-seat-2 叠加 preview 终树 `602e8f0b705b`（base `c9ae09e92f`），及起。
 - **旧枝归档后删**（>100 落后、无人做）：`lane/C-1216-518-old-collector-s1`@`3641d2198f`（12-24 旧 S1 两笔 `c7c6ffc63a`+`3641d2198f`，非判拒、S1 排在 C-542/560 之后被换下）、`lane/C-1216-694-loop-base-giveback`@`2728c26671`、`lane/C-1216-694-plan-copy-check`@`1b7b82b930`；均打 `wip/…` 标签后删本地枝。**C-518 新枝 `lane/C-1216-518-old-collector-retire-s1`@`e10a82934d`（lane-graph-fuse）**：旧笔只作参照形状、不整笔 cherry-pick（旧笔在 C-542/560/633/690/711/732 之前）；含 357 表尖起、C-732 68 落点后换底取终读数。
+## 2026-12-25T17:08+08:00 关卡 C-1216-732（1f61cb3fc5）：C-732：early_stop 诊断开关 --gc-check free + 静态值 borrowed 单入口；--gc-check free 终树 exit0/0 行 vs 基 exit134/7 行；交错 60 轮 15/60→0/60；-Changed 对 357 表 NEW=0；TSan exit0/0 条；规则 29/30；落 68（1f61cb3fc5）
+
+## 2026-12-25T17:10+08:00 68 落 `1f61cb3fc5`；关 C-732
+- **68 落 `1f61cb3fc5`**（C-610、C-721、C-724、C-732；C-732 合并提交即尖 `1f61cb3fc5` p1=`e36036c2bd` p2=`3bd306835d`，已核）。**关 C-732**（落 68；result：`--gc-check free` 终树 exit0/0 行 vs 基 exit134/7 行、交错 60 轮 15/60→0/60、-Changed 对 357 表 NEW=0、TSan exit0/0 条、规则 29/30）。C-518 换底到 68 落点取终读数。

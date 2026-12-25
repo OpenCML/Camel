@@ -252,3 +252,7 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 
 ## 2026-12-25T16:45+08:00 67 落 `c9ae09e92f`；关 C-583
 - **67 落 `c9ae09e92f`**（C-734、C-685、C-583 三条；合并提交 `555e54d9bf` p2=`6fa122dc64`，已核 is-ancestor rc=0 + 第二父；build 101.6 s；moved-entries +17）。**关 C-583**（落 67 `c9ae09e92f`；result：四例 Release 16 + 五路 24/24、profile 计 9/1/0、8320/1/1、12/0/0、12..16、-Changed 对 357 表 NEW=0、规则 29/30）。C-585（TSan）继续。
+## 2026-12-25T17:08+08:00 关卡 C-1216-721（1f61cb3fc5）：C-721：graphTables_ 竞态（未提交 Program 不参加 programOf 查找、提交时表/图/根一起放进可查名单后只读）交回（-Changed 对 357 表 NEW=0、TSan 30/30、30×4000、7 条命中 0、48 表绿；规则 29/30）；落 68（1f61cb3fc5）
+
+## 2026-12-25T17:10+08:00 68 落 `1f61cb3fc5`；关 C-721
+- **68 落 `1f61cb3fc5`**（C-610、C-721、C-724、C-732；C-721 合并提交 `0873432632` p2=`8d3c5b667a`... 实为 `8d3c5bda667a`，已核 is-ancestor rc=0 + 第二父；build 1041.5 s）。**关 C-721**（落 68；result：graphTables_ 竞态、-Changed 对 357 表 NEW=0、TSan 30/30、30×4000、7 条命中 0、48 表绿；规则 29/30）。C-585 换底到 68 落点重取 TSan（含 C-721 面）。
