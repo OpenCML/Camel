@@ -560,7 +560,8 @@ param(
     # (`-Tier all`, a stress plan): forwarded to the runner as `--approved-by`, which enforces it.
     [string]$ApprovedBy = '',
     # Comma-separated back ends the plan run keeps (`--backends` of the runner): of the cases that run
-    # over several back ends, only these copies start. Empty is not "every back end": the run reads the
+    # over several back ends, only these copies start. Empty leaves the choice to the runner: `-Changed`
+    # reads every one when the change touches a back end (`--list-backends`), and any other run reads the
     # tree's default back end (`default_backend` of test/vars.toml), and `-Backends all` reads every one.
     [string]$Backends = '',
     # Skip the build and run the plan against whatever is already built there. Refuses (exit 4)

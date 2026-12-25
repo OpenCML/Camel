@@ -2900,9 +2900,9 @@ function printProvenance(options) {
  *   - `default (<name>)` -- no `--backends` was given and the selection named no widening: the run
  *     reads `default_backend` of test/vars.toml, the back end `std::run` takes when no pass is
  *     written;
- *   - `all (because <path> (<back end>) changed)` -- the merge or promotion selection found a path
+ *   - `all (because <path> (<back end>) changed)` -- the selection of a change found a path
  *     that implements a back end, so its plan run reads every one. The sentence is the selection's
- *     own (`CAMEL_TEST_BACKENDS_WHY`, set by `test/runner.mjs --as-merge`), not recomputed here from
+ *     own (`CAMEL_TEST_BACKENDS_WHY`, set by `test/runner.mjs`), not recomputed here from
  *     a different base: the run says what the selection said;
  *   - `<names> (asked on the command line)` -- the caller named them, and a caller's word is what the
  *     run reads.

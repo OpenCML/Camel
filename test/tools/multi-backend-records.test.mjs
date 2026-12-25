@@ -13,7 +13,7 @@
  * Run with `node test/tools/multi-backend-records.test.mjs`.
  */
 
-import { asMergeBackends, backendsAskedIn } from '../runner.mjs'
+import { asMergeBackends, backendsAskedIn, changedRunBackends } from '../runner.mjs'
 
 const checks = []
 function check(name, holds, detail) {
@@ -36,6 +36,19 @@ function check(name, holds, detail) {
     check('--backends=a,b is read as the ask', backendsAskedIn(['--tier', 'fast', '--backends=nvm,fvm']) === 'nvm,fvm', String(backendsAskedIn(['--tier', 'fast', '--backends=nvm,fvm'])))
     check('--backends a,b is read as the ask', backendsAskedIn(['--backends', 'nvm,fvm', '--tier', 'fast']) === 'nvm,fvm', String(backendsAskedIn(['--backends', 'nvm,fvm'])))
     check('no --backends reads as no ask', backendsAskedIn(['--tier', 'fast']) === null, String(backendsAskedIn(['--tier', 'fast'])))
+}
+
+// `--changed` with no list reads what the change touches; a list the caller gave stands.
+{
+    const nvm = ['docs/test-plans.md', 'src/stdlib/std/nvm/nodevm.cpp']
+    const widened = changedRunBackends(['--tier', 'fast'], nvm)
+    check(
+        'a changed run over a back end\'s sources reads every back end and says which path asked',
+        widened !== null && widened.args.join(' ') === '--backends all' && widened.why.includes('src/stdlib/std/nvm/nodevm.cpp (nvm)'),
+        JSON.stringify(widened),
+    )
+    check('a changed run that touches no back end keeps the default', changedRunBackends(['--tier', 'fast'], ['docs/test-plans.md']) === null)
+    check('a changed run keeps the list the caller gave', changedRunBackends(['--backends', 'fvm'], nvm) === null)
 }
 
 let failed = 0
