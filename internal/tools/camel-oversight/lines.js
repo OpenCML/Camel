@@ -382,7 +382,14 @@ export function haltedLines(lines, hands, refs, busy, memo, now) {
     const halted = new Map()
     const next = {}
     const states = new Map(lines.map((line) => [line.id, cardStates(lines, line, refs, hands)]))
-    for (const line of lines) next[line.id] = { waiting: line.pause ? [] : states.get(line.id).filter((one) => one.state === '没人做').map((one) => one.card.id) }
+    for (const line of lines) {
+        next[line.id] = {
+            waiting: line.pause ? [] : states.get(line.id).filter((one) => one.state === '没人做').map((one) => one.card.id),
+            // Every branch of the card is on integration and nobody works on it: it is finished and not closed,
+            // or it has steps left that no list of waiting cards shows. An hour is left for the one who closes it.
+            landed: states.get(line.id).filter((one) => one.state === '已合入' && now - one.landedAt >= HOUR).map((one) => one.card.id),
+        }
+    }
     for (const line of lines.filter((one) => one.kind === 'standing')) {
         const had = memo[line.id] ?? {}
         // An empty seat no lane could fill is not a stop: every card left waits for another one.
@@ -409,8 +416,9 @@ function cardStates(lines, line, refs, hands) {
     const ids = cardIds(lines)
     return line.cards.map((card) => {
         const open = refs.open.filter((one) => cardOfBranch(ids, one.name) === card.id)
-        const landed = [...refs.landed.keys()].some((name) => cardOfBranch(ids, name) === card.id)
-        return { card, state: cardState(card, { hands: hands.filter((row) => row.card === card.id && !refs.landed.has(row.on)).length, open, landed }, (id) => ids.includes(id)) }
+        const times = [...refs.landed].filter(([name]) => cardOfBranch(ids, name) === card.id).map(([, at]) => at)
+        const landed = times.length > 0
+        return { card, landedAt: Math.max(0, ...times), state: cardState(card, { hands: hands.filter((row) => row.card === card.id && !refs.landed.has(row.on)).length, open, landed }, (id) => ids.includes(id)) }
     })
 }
 
