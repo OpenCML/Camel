@@ -28,6 +28,7 @@
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
@@ -301,13 +302,12 @@ struct Value {
     size_t tensor = SIZE_MAX;
     std::vector<Value> fields;
     // Borrowed function graph and captured values, used only while reading the graph.
-    rt::GCGraph *function              = nullptr;
-    // program-holder-exempt: borrow-or-foreign-type -- the graph and its program are read only
-    // while this value is being built.
-    const rt::Program *functionProgram = nullptr; // the program `function` is a graph of
+    rt::GCGraph *function = nullptr;
+    /// The graph owner the function value was made in: the base a by-name call inside it resolves
+    /// in. A closure a Bind node makes has no function value yet and keeps this owner.
+    std::shared_ptr<const rt::ResourceOwner> functionOwner;
     /// The function value a host slot loaded, when there is one: its graph and environment table
-    /// are the base a by-name call inside it resolves in. A closure a Bind node makes has no
-    /// function value yet and keeps `functionProgram`.
+    /// are the base a by-name call inside it resolves in.
     const ::Function *functionValue = nullptr;
     bool loopElement = false; // Exact i64 body port, materialized only by an explicit conversion.
     bool invocationValue = false; // Data supplied as an ordinary argument, not an index constant.
@@ -491,31 +491,31 @@ class Compiler {
     /// context, never from the process's operator table. Null for a compiler that only binds
     /// arguments and asks no rule.
     std::shared_ptr<camel::core::context::Context> context_;
-    /// The program the graphs being compiled are of; null for a compiler that reads no graph.
-    // program-holder-exempt: borrow-or-foreign-type -- the graphs compiled are of a program the
-    // caller holds for the compile, or of the closure this compiler roots.
-    const rt::Program *runtimeBase_ = nullptr;
+    /// The graph owner the compiler reads through; empty for a compiler that reads no graph.
+    rt::ResourceOwner runtimeOwner_;
     Compiler(
-        camel::facts::Store &store, const rt::Program *graphs, const ::Function *function,
+        camel::facts::Store &store, const rt::ResourceOwner &graphs, const ::Function *function,
         const std::shared_ptr<camel::core::context::Context> &context)
-        : facts(store), context_(context), runtimeBase_(graphs) {
+        : facts(store), context_(context), runtimeOwner_(graphs) {
         if (function != nullptr && function->graph() != nullptr && context != nullptr) {
             runtimeClosure_ = camel::runtime::ProgramHold(*context, context->reserveProgram());
             runtimeClosure_->holdClosureOf(*function);
             runtimeClosure_->setContext(context->handle());
-            runtimeBase_ = runtimeClosure_.get();
+            runtimeOwner_ = rt::frozenResourceOwner(*runtimeClosure_);
         }
     }
     Compiler(
-        camel::facts::Store &store, const rt::Program *graphs,
+        camel::facts::Store &store, const rt::ResourceOwner &graphs,
         const std::shared_ptr<camel::core::context::Context> &context)
         : Compiler(store, graphs, nullptr, context) {}
     /// A compiler opened on a function value: the closure the value reaches is the base.
     Compiler(camel::facts::Store &store, const ::Function *function)
         : Compiler(
-              store, nullptr, function,
+              store, rt::ResourceOwner{}, function,
               function != nullptr && function->program() != nullptr ? function->program()->context()
                                                                     : nullptr) {}
+
+    bool readsGraphs() const { return runtimeOwner_.callee != nullptr; }
     std::unordered_set<rt::GCGraph *> active;
     std::unordered_set<::Function *> loadingFunctions;
     std::unordered_map<core::OperId, size_t> contracts;
@@ -883,19 +883,16 @@ class Compiler {
 
     Value call(
         rt::GCGraph *g, const std::vector<Value> &with, const std::vector<Value> &norm,
-        const std::vector<Value> &captures = {}, const rt::Program *home = nullptr) {
+        const std::vector<Value> &captures = {},
+        const rt::ResourceOwner &home      = rt::ResourceOwner{}) {
         // The graphs `g` calls are named in the program it is of.
         struct HomeScope {
-            // program-holder-exempt: borrow-or-foreign-type -- the scope only saves and restores
-            // the compiler's borrowed program pointer.
-            const rt::Program *&current;
-            // program-holder-exempt: borrow-or-foreign-type -- the value `current` had when the
-            // scope opened; the pointer itself is borrowed.
-            const rt::Program *saved;
-            ~HomeScope() { current = saved; }
-        } homeScope{runtimeBase_, runtimeBase_};
-        if (home)
-            runtimeBase_ = home;
+            rt::ResourceOwner &current;
+            rt::ResourceOwner saved;
+            ~HomeScope() { current = std::move(saved); }
+        } homeScope{runtimeOwner_, runtimeOwner_};
+        if (home.callee)
+            runtimeOwner_ = home;
         if (!g || active.contains(g) || active.size() >= 64)
             throw UnsupportedComputation(
                 "recursive or excessively deep calls are not supported by tiles yet");
@@ -930,7 +927,7 @@ class Compiler {
         rt::GCGraph *g, const std::vector<Value> &with, const std::vector<Value> &norm,
         const std::vector<Value> &captures, const ::Function *home) {
         if (home == nullptr) {
-            return call(g, with, norm, captures, static_cast<const rt::Program *>(nullptr));
+            return call(g, with, norm, captures, rt::ResourceOwner{});
         }
         const auto context =
             context_ != nullptr
@@ -940,7 +937,7 @@ class Compiler {
             throw std::runtime_error("tiles: a function value call needs its closure context");
         }
         camel::runtime::GraphDraftGroup closure(context, home);
-        return call(g, with, norm, captures, closure.program());
+        return call(g, with, norm, captures, rt::frozenResourceOwner(*closure.program()));
     }
 
     Value placeholder(ty::Type *type) {
@@ -1078,8 +1075,7 @@ class Compiler {
         const rt::LoopView view(*frame.graph, id);
         // The body's effects are the `core.regionEffects` fact at the loop that owns the region: a
         // region is not an anchor of its own, and this must not compute a copy of the answer.
-        const rt::fact::RegionEffects regions =
-            rt::fact::regionEffectsOf(facts, *runtimeBase_, *frame.graph, id);
+        const rt::fact::RegionEffects regions = rt::fact::regionEffectsOf(facts, *frame.graph, id);
         const auto counted = countedWhileOf(*frame.graph, view);
         if ((view.kind() != core::LoopKind::For && !counted) || view.stateCount() == 0 ||
             view.collectionCount() || !regions.body.pure() || (counted && !regions.cond.pure()))
@@ -1104,7 +1100,7 @@ class Compiler {
             if (region->domain.size() != static_cast<size_t>(*domain->extent))
                 throw std::runtime_error("core loop domain disagrees with static array");
         }
-        Compiler nested(facts, runtimeBase_, context_);
+        Compiler nested(facts, runtimeOwner_, context_);
         nested.active = active;
         std::vector<Value> initials, states, captures;
         std::vector<size_t> inputs;
@@ -1292,22 +1288,27 @@ class Compiler {
                     with.push_back(eval(f, in));
                 for (auto in : ins)
                     norm.push_back(eval(f, in));
-                out = call(
-                    runtimeBase_->calleeOf(runtimeBase_->tableForGraph(*g), *g, id),
-                    with,
-                    norm);
+                const auto *callee =
+                    runtimeOwner_.callee
+                        ? dynamic_cast<const rt::GCGraph *>(runtimeOwner_.callee(*g, id))
+                        : nullptr;
+                out = call(const_cast<rt::GCGraph *>(callee), with, norm);
                 break;
             }
             case rt::GCNodeKind::Bind: {
                 const auto bound = rt::bindOf(*g, id);
-                auto *target = bound && runtimeBase_ ? runtimeBase_->graph(bound->target) : nullptr;
-                if (!target || node->dataType()->code() != ty::TypeCode::Function ||
+                const auto *target =
+                    bound && runtimeOwner_.callee
+                        ? dynamic_cast<const rt::GCGraph *>(runtimeOwner_.callee(*g, id))
+                        : nullptr;
+                if (!target || target->id() != bound->target ||
+                    node->dataType()->code() != ty::TypeCode::Function ||
                     bound->captures.size() != target->closureNodes().size())
                     throw std::runtime_error("invalid closure binding");
                 out = Value{
-                    .type            = node->dataType(),
-                    .function        = target,
-                    .functionProgram = runtimeBase_};
+                    .type          = node->dataType(),
+                    .function      = const_cast<rt::GCGraph *>(target),
+                    .functionOwner = std::make_shared<rt::ResourceOwner>(runtimeOwner_)};
                 out.fields.reserve(bound->captures.size());
                 for (auto capture : bound->captures)
                     out.fields.push_back(eval(f, capture));
@@ -1328,7 +1329,12 @@ class Compiler {
                     norm.push_back(eval(f, input));
                 out = fn.functionValue != nullptr
                           ? call(fn.function, with, norm, fn.fields, fn.functionValue)
-                          : call(fn.function, with, norm, fn.fields, fn.functionProgram);
+                          : call(
+                                fn.function,
+                                with,
+                                norm,
+                                fn.fields,
+                                fn.functionOwner ? *fn.functionOwner : rt::ResourceOwner{});
                 break;
             }
             case rt::GCNodeKind::Oper: {
@@ -1527,8 +1533,8 @@ class Compiler {
         // The node's faulty term, read at the graph node once: `core.operatorEffects` is the same
         // reading `core.arrangeable`'s fault term takes (`runtime::nodeMayFault`), so a conversion
         // is answered by the pair of types the graph node converts between.
-        const bool mayFault = runtimeBase_ != nullptr &&
-                              rt::fact::operatorEffectsOf(facts, *runtimeBase_, graph, id).mayFault;
+        const bool mayFault =
+            readsGraphs() && rt::fact::operatorEffectsOf(facts, graph, id).mayFault;
         for (size_t i = first; i < program.nodes.size(); ++i) {
             auto &node       = program.nodes[i];
             node.permissions = recipe && recipe->kind == LoweringKind::Softmax
@@ -2499,7 +2505,13 @@ class Compiler {
 
             // Specialize the canonical Tensor definition for this invocation. Its empty-input
             // arm is an alias; the other arm uses the declared max, exp, sum and divide laws.
-            return call(definition->graph, {}, bound, {}, definition->program);
+            return call(
+                definition->graph,
+                {},
+                bound,
+                {},
+                definition->program != nullptr ? rt::frozenResourceOwner(*definition->program)
+                                               : rt::ResourceOwner{});
         }
         if (kind == Kind::CrossEntropyLabels) {
             const bool grad   = opcode == "ce_labels_grad";
@@ -2870,9 +2882,9 @@ std::optional<size_t> runtimeShapeOperand(
 }
 
 std::string operatorEligibility(
-    const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    camel::facts::Store &facts, bool invocationShapes,
-    std::span<const rt::gc_node_ref_t> metadataInputs) {
+    const rt::ResourceOwner &graphs, const std::shared_ptr<camel::core::context::Context> &context,
+    const rt::GCGraph &graph, rt::gc_node_ref_t id, camel::facts::Store &facts,
+    bool invocationShapes, std::span<const rt::gc_node_ref_t> metadataInputs) {
     using Kind           = LoweringKind;
     const auto *lowering = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper);
     if (!lowering || !lowering->supported())
@@ -2902,7 +2914,7 @@ std::string operatorEligibility(
     // Reuse the direct compiler's shape and index validation, with payloads deferred.
     // Embedded scalar and list attributes have their actual values in either path.
     core::mm::NoCollectionScope noCollection;
-    Compiler compiler(facts, &program, program.context());
+    Compiler compiler(facts, graphs, context);
     std::vector<Value> args;
     try {
         checkAttributeFates(graph, id);
@@ -3038,10 +3050,10 @@ std::string operatorEligibility(
 // Read-only capability probing uses the very same recurrence compiler with deferred
 // boundary inputs. It creates no graph, function, CUDA context, or retained GC reference.
 std::string loopEligibility(
-    const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    camel::facts::Store &facts) {
+    const rt::ResourceOwner &graphs, const std::shared_ptr<camel::core::context::Context> &context,
+    const rt::GCGraph &graph, rt::gc_node_ref_t id, camel::facts::Store &facts) {
     try {
-        Compiler compiler(facts, &program, program.context());
+        Compiler compiler(facts, graphs, context);
         Frame frame{.graph = const_cast<rt::GCGraph *>(&graph)};
         const rt::LoopView view(graph, id);
         if ((view.kind() != core::LoopKind::For && view.kind() != core::LoopKind::While) ||
@@ -3176,7 +3188,7 @@ void bindRegionArguments(
     // instantiation, inference, scheduling or source generation is visited here. It asks no
     // type rule, so it takes no context: a compiler with no rule to ask says so rather than
     // answering from another context's.
-    Compiler bindings(facts, nullptr, nullptr);
+    Compiler bindings(facts, rt::ResourceOwner{}, nullptr);
     std::vector<size_t> sources;
     sources.reserve(program.parameterInputs.size());
     for (size_t i = 0; i < arguments.size(); ++i) {

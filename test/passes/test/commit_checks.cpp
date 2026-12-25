@@ -33,6 +33,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/resources.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/type_agreement.h"
 
 #include "camel/graph/graph_view.h"
@@ -67,7 +68,8 @@ bool writesOutside(const Program &program, const GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
-    for (const camel::core::sem::ResourceAccess &access : footprintOf(program, graph).accesses) {
+    const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
+    for (const camel::core::sem::ResourceAccess &access : footprintOf(owner, *graph).accesses) {
         if (access.resource.cls == camel::core::sem::ResourceClass::Ambient &&
             camel::core::sem::writes(access.mode)) {
             return true;
@@ -1887,7 +1889,8 @@ const Function *ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *p
     // Two clauses the callee's type can carry: the body's own, and that plus a write of the console.
     // Neither is the reading under test; the reading is which one the value names after the second
     // materialization and an encode.
-    sem::ResourceSignature first = bodySignature(*program, *callee);
+    const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(*program);
+    sem::ResourceSignature first              = bodySignature(owner, *callee);
     if (first.mode != sem::ResourceSignature::Mode::Concrete) {
         out << "value_retype_twice: graph '" << callee->name()
             << "' has no concrete body signature, so there is no clause to widen\n"

@@ -30,6 +30,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/resources.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
@@ -3043,8 +3044,16 @@ void RuntimeGraphDraftSession::askCommitChecks(
     // under them are the same reads. One walk for the commit, and every ask below reuses it; a
     // commit that asks about one graph passes nothing and gets the one walk it always had.
     std::optional<CommitCheckWalks> sharedWalks;
+    const camel::runtime::ResourceOwner committedOwner =
+        camel::runtime::frozenResourceOwner(*committed);
+    const camel::runtime::ResourceOwner checkedOwner =
+        camel::runtime::frozenResourceOwner(*checked);
+    std::optional<camel::runtime::ResourceOwner> beforeOwner;
+    if (program_) {
+        beforeOwner.emplace(camel::runtime::frozenResourceOwner(*program_));
+    }
     if (asked.size() > 1) {
-        sharedWalks.emplace(*committed, program_);
+        sharedWalks.emplace(committedOwner, beforeOwner ? &*beforeOwner : nullptr);
     }
     for (const auto &[graph, copy] : asked) {
         // A graph this commit made has no version in the program it started from and no draft that
@@ -3133,12 +3142,12 @@ void RuntimeGraphDraftSession::askCommitChecks(
         // may call a version it publishes); the tiered reading resolves it in `committed`, as it
         // always has.
         if (const auto violation = commitViolation(
-                checkAll ? *checked : *committed,
+                checkAll ? checkedOwner : committedOwner,
                 *copy,
                 made,
                 changed,
                 owned ? nullptr : graph,
-                program_,
+                beforeOwner ? &*beforeOwner : nullptr,
                 tier.effects,
                 tier.order,
                 notes.data(),
@@ -3300,6 +3309,7 @@ bool judgeImplBodyEffects(const Program &program, const core::context::context_p
         return false;
     }
     const camel::runtime::Program *judged = &program;
+    const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(*judged);
     for (GCGraph *body : judged->implBodies()) {
         if (body == nullptr || !body->hasNodePayload()) {
             continue;
@@ -3322,10 +3332,10 @@ bool judgeImplBodyEffects(const Program &program, const core::context::context_p
         if (!declared.functionSlots.empty()) {
             continue;
         }
-        const GraphFootprint footprint = footprintOf(*judged, body);
+        const GraphFootprint footprint = footprintOf(owner, *body);
         std::vector<core::sem::Resource> allocated;
         for (auto it = body->nodes().begin(); it != body->nodes().end(); ++it) {
-            const NodeResources made = resourcesOf(*judged, *body, it.ref());
+            const NodeResources made = resourcesOf(owner, *body, it.ref());
             if (made.allocates) {
                 allocated.push_back(*made.allocates);
             }
@@ -3613,8 +3623,10 @@ void GraphDraftGroup::encode() {
         // The same sharing as the session commit above: every graph of the group is published by
         // this one commit, so one walk answers all of them (none when the group holds one graph).
         std::optional<CommitCheckWalks> sharedWalks;
+        const camel::runtime::ResourceOwner programOwner =
+            camel::runtime::frozenResourceOwner(*program_);
         if (order_.size() > 1) {
-            sharedWalks.emplace(*program_);
+            sharedWalks.emplace(programOwner);
         }
         for (GraphId id : order_) {
             const GCGraph &graph = *member(id).encoded;
@@ -3625,7 +3637,7 @@ void GraphDraftGroup::encode() {
                 }
             }
             if (const auto violation = commitViolation(
-                    *program_,
+                    programOwner,
                     graph,
                     made,
                     {},

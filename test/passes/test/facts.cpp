@@ -299,7 +299,8 @@ const Function *FactsTestPass::apply(const camel::runtime::Program *program, std
         probe(os, store, "two_commits_same_program_f", k.kind, {Anchor{f2, 0}});
     }
 
-    // ---- An owner with no function binding: a computation needing it answers nothing ------
+    // ---- An owner with no function binding: the effect and resource walks read the graph access
+    // alone, so the computations still answer and no null binding is dereferenced.
     auto unboundAccess              = store.access();
     unboundAccess.functionBinding   = {};
     unboundAccess.references        = {};

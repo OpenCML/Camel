@@ -86,6 +86,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
@@ -1787,7 +1788,9 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 // The body's resources read before the rewrite: what the closure reaches through
                 // each capture is what it will reach through the parameter that capture becomes,
                 // and that is what the clause has to say afterwards (`capturesAsParameters`).
-                parameterizeCaptures(draft, camel::runtime::footprintOf(*program, graph));
+                const camel::runtime::ResourceOwner owner =
+                    camel::runtime::frozenResourceOwner(*program);
+                parameterizeCaptures(draft, camel::runtime::footprintOf(owner, *graph));
             }
 
             // The values this graph builds, and the calls through them.

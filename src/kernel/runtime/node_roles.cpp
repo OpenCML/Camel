@@ -62,13 +62,13 @@ NodeRoleRegistry::NodeRoleRegistry() {
              // 3.3). A node that touches nothing is no effect; every other answer is one, and the
              // fact says which. The union is one fact, so no reader keeps a third
              // predicate of its own in step with it (architecture 2.3).
-             if (site.graph == nullptr || site.program == nullptr || site.facts == nullptr) {
+             if (site.graph == nullptr || site.facts == nullptr) {
                  // No store holds this graph (a draft), so there is no fact to read: the role says
                  // nothing rather than working the union out a second time.
                  return std::nullopt;
              }
              const std::optional<NodeResources> resources =
-                 fact::nodeResourcesOf(*site.facts, *site.program, *site.graph, ref);
+                 fact::nodeResourcesOf(*site.facts, *site.graph, ref);
              if (!resources.has_value()) {
                  return std::nullopt;
              }

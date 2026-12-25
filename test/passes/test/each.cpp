@@ -66,6 +66,7 @@
 #include <string_view>
 #include <vector>
 #include "camel/core/operator_names.h"
+#include "camel/runtime/frozen_resource_owner.h"
 
 namespace {
 
@@ -517,13 +518,15 @@ const Function *EachNodeTestPass::apply(const camel::runtime::Program *program, 
     // body: the rounds have no order, so every round runs it.
     {
         const GCGraph *callee = nullptr;
+        const camel::runtime::ResourceOwner owner =
+            camel::runtime::frozenResourceOwner(*program);
         for (const GCGraph *candidate : program->graphs()) {
             if (candidate == nullptr || candidate == program->root() ||
                 candidate == published->root() || candidate->funcType() == nullptr) {
                 continue;
             }
             const camel::runtime::GraphFootprint footprint =
-                camel::runtime::footprintOf(*program, candidate);
+                camel::runtime::footprintOf(owner, *candidate);
             bool writes = footprint.external || !footprint.anyOf.empty();
             for (const sem::ResourceAccess &access : footprint.accesses) {
                 writes = writes || access.mode != camel::core::sem::AccessMode::Read;

@@ -12,8 +12,7 @@
 #include "camel/core/type/tree.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/node_operator_view.h"
-#include "camel/runtime/program.h"
-#include "camel/runtime/reachable.h"
+#include "camel/runtime/resources.h"
 #include "tiles/internal/placement.h"
 
 #include <algorithm>
@@ -75,8 +74,11 @@ std::optional<size_t> fieldOf(Graph &graph, const transforms::MemberRead &read) 
 
 class Flow {
   public:
-    Flow(const rt::Program &program, Graph &root) : program_(program), root_(root) {
-        for (auto *graph : rt::collectReachableGraphs(program, program.graph(root.id()))) {
+    Flow(const rt::ResourceOwner &graphs, Graph &root) : owner_(graphs), root_(root) {
+        Graph *start = held(root.id());
+        if (start == nullptr)
+            start = &root;
+        for (const auto *graph : rt::ownerReachableGraphs(graphs, start)) {
             graphs_.push_back(graph);
             values_.emplace(graph, std::vector<Facts>(graph->nodeCount()));
             live_.emplace(graph, rt::liveNodesOf(*graph));
@@ -121,10 +123,10 @@ class Flow {
             std::unordered_set<Graph *> hasDetachedParent;
             for (auto *graph : graphs_)
                 if (!active(*graph))
-                    program_.traceGraphs(*graph, [&](Graph *child) {
-                        if (child != graph && !active(*child))
+                    for (const auto *child : rt::ownerReferences(owner_, *graph)) {
+                        if (child != nullptr && child != graph && !active(*child))
                             hasDetachedParent.insert(child);
-                    });
+                    }
             bool seeded = false;
             for (auto *graph : graphs_)
                 if (!active(*graph) && !hasDetachedParent.contains(graph)) {
@@ -147,8 +149,8 @@ class Flow {
     const std::vector<Node> &live(Graph &graph) const { return live_.at(&graph); }
     bool active(Graph &graph) const { return active_.contains(&graph); }
     Set targets(Graph &graph, Node node) const {
-        if (const auto *direct = calleeGraphOf(program_, graph, node))
-            return {program_.graph(direct->id())};
+        if (const auto *direct = calleeGraphOf(owner_, graph, node))
+            return {held(direct->id())};
         const auto arguments = graph.withInputsOf(node);
         if (graph.node(node)->kind != Kind::Call || arguments.empty())
             return {};
@@ -194,7 +196,7 @@ class Flow {
         if (type->code() == ty::TypeCode::Function) {
             auto *function     = slot == NullSlot ? nullptr : td::fromSlot<::Function *>(slot);
             const auto *target = function != nullptr && function->graph() != nullptr
-                                     ? program_.graph(function->graph()->id())
+                                     ? held(function->graph()->id())
                                      : nullptr;
             changed_ |= facts(out)[path].insert(target).second;
             if (target && function->tuple() && function->tupleType()) {
@@ -314,7 +316,7 @@ class Flow {
             return;
         }
         if (const auto bind = rt::bindOf(graph, id)) {
-            changed_ |= facts(out)[{}].insert(program_.graph(bind->target)).second;
+            changed_ |= facts(out)[{}].insert(held(bind->target)).second;
             for (size_t i = 0; i < bind->captures.size(); ++i)
                 copy({&graph, bind->captures[i]}, out, {}, i);
             return;
@@ -358,7 +360,8 @@ class Flow {
                 escape({&graph, input});
     }
 
-    const rt::Program &program_;
+    Graph *held(rt::GraphId id) const { return rt::ownerGraphById(owner_, id); }
+    const rt::ResourceOwner &owner_;
     Graph &root_;
     std::vector<Graph *> graphs_;
     std::vector<Graph *> detachedEntries_;
@@ -371,8 +374,8 @@ class Flow {
 } // namespace
 
 ClosureTargets::ClosureTargets(
-    const rt::Program &program, const rt::GCGraph &root, ClosureTargetScope scope) {
-    Flow flow(program, root);
+    const rt::ResourceOwner &graphs, const rt::GCGraph &root, ClosureTargetScope scope) {
+    Flow flow(graphs, root);
     complete_ =
         flow.solve() && (scope == ClosureTargetScope::RuntimeCalls || flow.solveDependencies());
     if (!complete_)

@@ -12,6 +12,7 @@
 namespace camel::runtime {
 class GCGraph;
 class Program;
+struct ResourceOwner;
 }
 
 namespace camel::tiles {
@@ -32,18 +33,18 @@ void markShapeParameters(
 std::vector<size_t> shapeParameters(Function *function, camel::facts::Store &facts);
 void markQueuedRegion(Function *function, camel::facts::Store &facts);
 bool isQueuedRegion(Function *function, camel::facts::Store &facts);
-/// The graph object each graph of `program` holds as its current version, keyed by itself: the
-/// seed for following a sequence of commits from the versions of `program` to the versions the
+/// The graph object each graph the owner holds as its current version, keyed by itself: the
+/// seed for following a sequence of commits from the versions of the owner to the versions the
 /// last commit delivered.
-camel::runtime::CommittedGraphs trackGraphs(const camel::runtime::Program &program);
+camel::runtime::CommittedGraphs trackGraphs(const camel::runtime::ResourceOwner &graphs);
 /// Advances `tracked` by one commit handoff, so every tracked graph whose current version the
 /// commit replaced names the delivered version.
 void advanceTrackedGraphs(
     camel::runtime::CommittedGraphs &tracked, const camel::runtime::CommittedGraphs &moved);
-/// The graph objects of `tracked` whose current version `program` holds, keyed by the version
+/// The graph objects of `tracked` whose current version the owner holds, keyed by the version
 /// they started as. A graph that ended as the version it started as has no entry.
 camel::runtime::CommittedGraphs deliveredGraphs(
-    const camel::runtime::CommittedGraphs &tracked, const camel::runtime::Program &program);
+    const camel::runtime::CommittedGraphs &tracked, const camel::runtime::ResourceOwner &graphs);
 /// Carries the whole-graph facts a region scope is known by -- its compiled template, its host
 /// shape parameters and whether it is queued -- from each graph version in `moved` to the version
 /// the commit delivered, when the two versions have the same content (`runtime::sameContent`).

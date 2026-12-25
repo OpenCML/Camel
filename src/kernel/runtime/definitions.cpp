@@ -556,7 +556,7 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     // The effects (design 9.2): within the operator's. Read as the graph's fact (`core.effects`),
     // the answer every other reader of this graph's effects gets.
     const auto traits           = table.find(oper);
-    const EffectSummary effects = fact::graphEffects(context_.factsStore(), *program, graph);
+    const EffectSummary effects = fact::graphEffects(context_.factsStore(), graph);
     if (traits && traits->pure && (effects.external || effects.writesVariables)) {
         return refuse("the operator is pure and its definition has an effect");
     }

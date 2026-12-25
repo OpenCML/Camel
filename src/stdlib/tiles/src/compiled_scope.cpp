@@ -12,6 +12,7 @@
 #include "camel/facts/registration.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/resources.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
@@ -126,10 +127,10 @@ camel::facts::Anchor targetAnchor(Function *function) {
 }
 } // namespace
 
-rt::CommittedGraphs trackGraphs(const rt::Program &program) {
+rt::CommittedGraphs trackGraphs(const rt::ResourceOwner &graphs) {
     rt::CommittedGraphs tracked;
-    for (rt::GCGraph *graph : program.graphs())
-        tracked.emplace(graph, graph);
+    for (const rt::GCGraph *graph : rt::ownerGraphs(graphs))
+        tracked.emplace(graph, const_cast<rt::GCGraph *>(graph));
     return tracked;
 }
 
@@ -148,9 +149,9 @@ void advanceTrackedGraphs(rt::CommittedGraphs &tracked, const rt::CommittedGraph
 }
 
 rt::CommittedGraphs
-deliveredGraphs(const rt::CommittedGraphs &tracked, const rt::Program &program) {
+deliveredGraphs(const rt::CommittedGraphs &tracked, const rt::ResourceOwner &graphs) {
     std::unordered_set<const rt::GCGraph *> delivered;
-    for (rt::GCGraph *graph : program.graphs())
+    for (const rt::GCGraph *graph : rt::ownerGraphs(graphs))
         delivered.insert(graph);
     rt::CommittedGraphs moved;
     for (const auto &[original, current] : tracked)

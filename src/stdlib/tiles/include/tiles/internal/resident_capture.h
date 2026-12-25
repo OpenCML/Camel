@@ -15,6 +15,7 @@ class Context;
 
 namespace camel::runtime {
 class RuntimeGraphDraftSession;
+struct ResourceOwner;
 }
 
 namespace camel::tiles {
@@ -22,7 +23,8 @@ namespace camel::tiles {
 class ClosureTargets;
 
 bool mayWriteCapturedObjects(
-    const runtime::Program &program, const ClosureTargets &targets, const runtime::GCGraph &root);
+    const runtime::ResourceOwner &graphs, const ClosureTargets &targets,
+    const runtime::GCGraph &root);
 
 // When `out` is non-null it receives the handoff from the versions of `program` to the versions
 // the commit delivered; empty when the call made no commit.
@@ -41,8 +43,8 @@ struct RegionInputCapture {
 };
 
 std::vector<RegionInputCapture> regionInputCaptures(
-    const runtime::Program &program, const runtime::GCGraph &graph, std::span<const size_t> members,
-    std::span<const size_t> inputs);
+    const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph,
+    std::span<const size_t> members, std::span<const size_t> inputs);
 
 struct OriginalCapture {
     runtime::GCGraph *graph;
@@ -51,11 +53,11 @@ struct OriginalCapture {
 };
 
 bool preservesCaptureObservations(
-    runtime::RuntimeGraphDraftSession &session, const runtime::Program &preview,
+    runtime::RuntimeGraphDraftSession &session, const runtime::ResourceOwner &graphs,
     const runtime::GCGraph &root, std::span<const OriginalCapture> originals);
 
 std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
-    runtime::RuntimeGraphDraftSession &session, const runtime::Program &preview,
+    runtime::RuntimeGraphDraftSession &session, const runtime::ResourceOwner &graphs,
     const runtime::GCGraph &root, core::OperId retain);
 
 } // namespace camel::tiles

@@ -10,6 +10,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/opt/generic.h"
 #include "camel/runtime/canonical.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
@@ -41,7 +42,8 @@ void writeCallTargets(const runtime::Program &program, core::OperId executor, st
     // Use the same frozen graph order and node numbering as the standard JGIR dump.
     const auto graphs = rt::runGraphs(program, root);
     const rt::CanonicalProgram canonical(program, *root);
-    const ClosureTargets targets(program, *root);
+    const auto owner = rt::frozenResourceOwner(program);
+    const ClosureTargets targets(owner, *root);
     std::unordered_map<const rt::GCGraph *, size_t> ordinal;
     std::vector<size_t> submissions;
     submissions.reserve(graphs.size());
@@ -66,9 +68,11 @@ void writeCallTargets(const runtime::Program &program, core::OperId executor, st
             const auto kind = graph.node(node)->kind;
             if (kind != Kind::Func && kind != Kind::Call)
                 continue;
-            const auto *callee = kind == Kind::Func
-                                     ? program.calleeOf(program.tableForGraph(graph), graph, node)
-                                     : targets.at(graph, node);
+            const auto *callee =
+                kind == Kind::Func
+                    ? (owner.callee ? dynamic_cast<const rt::GCGraph *>(owner.callee(graph, node))
+                                    : nullptr)
+                    : targets.at(graph, node);
             const auto found = ordinal.find(callee);
             nlohmann::json row{
                 {"caller", caller},
@@ -106,6 +110,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
         : RuntimeGraphRewritePass(context), preferred_(std::move(preferred)),
           constantBudgetBytes_(constantBudgetBytes), safeFp_(safeFp), reportCalls_(reportCalls) {}
     const Function *apply(const runtime::Program *program, std::ostream &out) override {
+        const auto owner = runtime::frozenResourceOwner(*program);
         // A `#on(tiles::gpu(0))` scope's gradient is not expanded here: `grad` and `with_grad` are
         // macro operators, and the pass that builds their derived graph ahead of time is
         // `std::macro` (design principles 8), which the pipeline writes before this one. This pass
@@ -118,13 +123,13 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // makes the answer observable, and a later step is where refusal and selection act on
         // it. A derived graph the expansion published is a graph like any other here, and the
         // report shows the placement it inherited from its primal (plan 2.3).
-        out << placementReport(*program);
+        out << placementReport(owner);
         // The residency conclusion of the same program (plan 3.2): which block each value lives
         // in, which values change class at a boundary, and what a call between two graphs of one
         // class moves (nothing: a parameter follows its argument's block). Printed beside the
         // placement report, before the rewrite, and empty for a program that writes no fact, so
         // an untagged program's output is unchanged. It reads the graph; it inserts no node yet.
-        out << residencyReport(*program);
+        out << residencyReport(owner);
         // What the segmentation decides depends on which operators are still in the graph, and one
         // family of them is not an operator at all: a fact of an argument's type (`shape`, `numel`,
         // `dim`) is a constant the type folder answers, and the device path has no program for it
@@ -172,7 +177,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // A commit delivers new graph versions; the region facts a later compile reads are
         // carried from the versions of `result` to the versions the last commit delivered.
         runtime::ProgramHold resultHold(*context_, result);
-        runtime::CommittedGraphs tracked = trackGraphs(*result);
+        runtime::CommittedGraphs tracked = trackGraphs(runtime::frozenResourceOwner(*result));
         runtime::CommittedGraphs moved;
         const auto *compiled = settleDeclarations(*context_, result, &moved);
         advanceTrackedGraphs(tracked, moved);
@@ -196,7 +201,9 @@ class RegionPass final : public RuntimeGraphRewritePass {
             compiledHold = runtime::ProgramHold(*context_, compiled);
         }
         if (compiled)
-            carryTargetFacts(context_->factsStore(), deliveredGraphs(tracked, *compiled));
+            carryTargetFacts(
+                context_->factsStore(),
+                deliveredGraphs(tracked, runtime::frozenResourceOwner(*compiled)));
         if (reportCalls_ && compiled)
             writeCallTargets(
                 *compiled,
