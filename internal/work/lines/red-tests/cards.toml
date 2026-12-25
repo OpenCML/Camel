@@ -40,8 +40,8 @@ done = "该例绿；同 plan 复核；-Changed new=0；规则 29/30。"
 
 [[card]]
 id = "C-1216-641"
-do = "tiles:inspect/source 拒纯 loop（static_loop_device、multi_state_loop_device、nested_loop_state）：GraphNoDeviceProgram requires a pure static For loop；compiler.cpp:1061-1070 regions.body.pure() 为假。查因修。"
-done = "三例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
+do = "tiles 循环只读终值：编译循环问 terminal_readers.h#loopDeliveredSequenceIsTerminal（不另写判断、不按 last 名认）：只终值读者→设备循环只带状态不造收集数组；last 接终状态、轮数/判空接静态轮数；须轮数静态已知且≥1，否则原拒绝点名；要整列照旧拒绝；计次 while 同问。含 C-718 crosslane。"
+done = "static_loop_device、multi_state_loop_device、nested_loop_state 与 loop_boundaries 的 crosslane 绿；三例写法/期望不改；C-637 conditional→->last 同笔改注释；-Changed NEW=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-649"
@@ -59,11 +59,11 @@ do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各�
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-718"
-do = "GPU 层 351 读数 loop_boundaries_faults_permissions 红（gpu/tiles.plan.toml:863，loop_checks.py，四后端的 LOOP 边界与权限检查）；与 C-641 同墙还是另一因，查因修。"
-done = "该例绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-719"
 do = "C-664 补：exporter.cpp#keptStateShape 维度合并——两边都已知且相同才写数，否则留空（ONNX 允许未知维）；现把循环体交回已知维写到初值/入口/Loop 输出，初值是别的长度时错。加用例：初值长度未知且与循环体交回不同，跑 0 轮与 2 轮，导出后 ONNX Runtime 与 Camel 比对。"
 done = "按“两边都已知且同才写数”改；新用例绿（0/2 轮 ORT vs Camel）；原绿两条若翻红报哪个算子必须要该维（不再往初值写）；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-724"
+do = "12 条非求导：literal_context 类型 4、linear.collect 流作值 4、discrete_loop_state 头类型 1、hof_compact 计数 3；四成因各一笔；literal_context 与 discrete_loop_state 先看同处否；linear.collect 对照 C-685 二段、同处归它；不并进 667/668/669。"
+done = "12 条各自归因修绿（或 linear.collect 归 C-685）；读数；guards/AST/traces；规则 29/30。"

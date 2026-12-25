@@ -301,3 +301,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-25T08:28+08:00 C-694 诊断改为“对象序号”；B 停
 - **D-1225-86**：C-694 的 B 方案停（`applyRefActionsImpl` 约 3857–3863 已有“本帧 `loopOwnsBase(obj)` 为真且 Handoff rows returnsBase → Retain 一份、循环底数留着”）；它没拦住说明执行 value38 那行时本帧登记表里无此对象。**先排除“同一个 ffe40 是同一个对象”**：诊断构建临时给每个对象创建时发递增序号（侧表按地址记当前序号），Retain/Handoff/GiveBack/循环登记/替换/settle/释放 连序号打，跑 c0（太大就减 states/steps 到仍会崩的最小值）；只答三句：旧状态序号几/最后归零释放行列；该序号每份引用加减、多还是哪次；多还那行按计划该还谁的；答完前不改语义代码。value38 是 append 类造出的新值（made=1、uses=1），交被调后归零是对的。
 - C-518 验收 lane-reds-448 并行（等 C-700 -Changed 后 C-695 读齐 → 现尖强制 Count 列全剩余崩溃），不等 C-694。
+## 2026-12-25T08:42+08:00 关卡 C-1216-700（fc064dedb0）：闭包求导持有程序：applier/pullback 走 tableForGraph→tableReachedByGraph→rootTable 表链 + collectReachableGraphs 一处；-Changed 7142/7042/81/19 NEW=0；guards/AST/traces。
+
+## 2026-12-25T08:42+08:00 关卡 C-1216-680（55fe397e10）：库预检 3 条宽模块环读清（root ensureRootGraph+11 函数图，C-319 已接受类）；C-594 pool_capture 6/6 绿；trackFinalizable 改按指针查集合（arena.h +4/−4）；-Changed 后补。
+
+## 2026-12-25T09:48+08:00 关卡 C-1216-695（a0d75910ca）：Count 下值量催收只在非 Count；三处值量催收点加 valueVolumeAsksForCollection()；b3_spectral_norm 绿；b3 n=80/90/100 major=0；-Changed 1336/1318/10/8 NEW=0 vs 351；guards/AST/traces 0；规则 29 无/30 单谓词。

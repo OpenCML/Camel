@@ -7,3 +7,13 @@ done = "重启后未送达的派工补投或状态标明未送达，二者之一
 id = "C-1216-722"
 do = "free-device.mjs 报“无空闲卡”时把占卡进程一起打出：nvidia-smi --query-compute-apps 的 gpu_uuid/pid/process_name/used_memory + ps 取用户/启动时间/命令行开头；只读，不碰别人的进程；门槛 1024 MiB 不动。"
 done = "报无空闲卡时带占卡进程（含用户/启动/命令行）；自测（假 nvidia-smi/ps 输出）过；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-723"
+do = "TSan 构建把主检出 build/test-modules/*.cmo 写成带 TSan 符号，随后 release 跑出 4 条假红（impl_body_effect）：按构建种类分目录，或构建种类变了他就重编，二选一；别靠人记得重置。"
+done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假红）；自测/读数；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-725"
+do = "tools 常驻线续：磁盘与旧树清单——清点 worktree/旧树、磁盘占用、各树归属、可清与保留，先只读出清单报协调者；清理由协调者定。"
+done = "清单出（树/归属/大小/占用枝）；按决定清理并留记录。"
