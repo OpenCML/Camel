@@ -126,27 +126,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -157,27 +142,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -189,27 +159,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -221,27 +176,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -253,27 +193,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -285,27 +210,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -317,27 +227,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -349,27 +244,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -381,27 +261,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -413,27 +278,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -445,27 +295,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -477,27 +312,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -509,27 +329,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -541,27 +346,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -573,27 +363,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -605,27 +380,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -637,27 +397,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -669,27 +414,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -701,27 +431,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -733,27 +448,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -765,27 +465,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce", "std::opt", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -797,27 +482,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -829,27 +499,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -861,27 +516,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -893,27 +533,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -925,27 +550,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -957,27 +567,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -989,27 +584,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -1021,27 +601,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
@@ -1053,27 +618,12 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
+verify_script = """
 ({ input, assert }) => {
-const tokenize = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*|-?[0-9]+(?:\.[0-9]+)?/g) || []
-const actual = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const expected = '2.0 | 10.0 10.0 | 20.0 20.0'.split(' | ')
-assert(actual.length === expected.length, `printed ${actual.length} lines, expected ${expected.length}: ${JSON.stringify(actual)}`)
-for (let i = 0; i < expected.length; i++) {
-  const want = tokenize(expected[i])
-  const got = tokenize(actual[i])
-  assert(want.length === got.length, `line ${i + 1} is ${JSON.stringify(actual[i])}, expected ${JSON.stringify(expected[i])}`)
-  for (let j = 0; j < want.length; j++) {
-    if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(want[j])) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(want[j])))
-      assert(Math.abs(Number(got[j]) - Number(want[j])) <= tolerance, `line ${i + 1} value ${j + 1} is ${got[j]}, expected ${want[j]}`)
-    } else {
-      assert(got[j] === want[j], `line ${i + 1} token ${j + 1} is ${JSON.stringify(got[j])}, expected ${JSON.stringify(want[j])}`)
-    }
-  }
+const out = input.normalized.stdout.trim().split('\n').join(' | ')
+assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 }
-}
-'''
+"""
 timeout_ms = 20000
 
 [[tests]]
