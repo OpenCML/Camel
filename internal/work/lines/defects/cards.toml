@@ -34,11 +34,6 @@ do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户
 done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
 
 [[card]]
-id = "C-1216-704"
-do = "opt::cse 后图版本仍带 writings（C-691 观察；缺陷，storage.cn.md §5、opt.cml=cse 末步 extract）。①列哪几张图还带表、谁拿着；②饱和与提取图集合是否同一，否则改同一份、共用 C-702 那段；③若已没人够得着，查 severalWritingsOf 的 collectReachableGraphs。"
-done = "定因；cse 后 writings 清或按规范说明；带用例读数；-Changed NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-716"
 do = "test/probe/gir-milestone 227 SIGABRT unparsed；查因修。"
 done = "该探针绿或按原则归因；guards/AST/traces；规则 29/30。"
@@ -49,6 +44,11 @@ do = "test/probe/gir-milestone 228 SIGSEGV unparsed；查因修。"
 done = "该探针绿或按原则归因；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-720"
-do = "transpose last_arr 一行（实缺 last_arr 长度，不是 no-cotangent-space）：14 条 = last_arr 9（含旧 5）+ floatgate 1 + loop bool condition 4；prelude::last 归 C-685；DEBT 改指本卡；查因修。"
-done = "15 条绿；DEBT 债命中→0 或改指；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+id = "C-1216-733"
+do = "oper.cpp 取末元素转置只认循环收集数组；同一条位置律对任何数组成立、长度就是正向值的长度。用例：grad last(xs)，xs 是参数、xs 是 map 的结果各一条；若被点名拒绝，就去掉来源判断，循环轮数只留作正向数组不在手时的取法。"
+done = "两例 grad last(xs) 落并先跑：过了，或去掉来源判断（循环轮数仅作正向数组不在手时的取法）；读数、规则 29/30。"
+
+[[card]]
+id = "C-1216-734"
+do = "接 C-667 六条 nested，按 skeleton.cn.md §4/6.1：split 后一半不再重算 Lift(forward)(w,ct)——前一半调 split(Lift(forward)) 前半得原值与残差，后一半只调其后半传 dw 与残差；函数成员按捕获定半、没人读跳过不拒；先查内层变换展开是否太晚（b9 留 transforms:jvp 即根）。"
+done = "六条 nested 转绿摘 known_fail；split 后一半只调被调函数后一半（dw+残差）；函数成员按 6.1；内层图已展开；guards/AST/traces、规则 29/30。"
