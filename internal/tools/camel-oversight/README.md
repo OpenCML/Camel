@@ -93,8 +93,7 @@ message; an urgent reminder stays until clicked.
 
 ## Updating it
 
-The plugin is loaded from a directory that holds only pushed content -- `D:\Projects\camel-oversight-live\`
-by default -- because the main checkout holds merges in flight and lane half-work, and DSH's replacement
+The plugin is loaded from a directory that holds only pushed content (`liveDir`) because the main checkout holds merges in flight and lane half-work, and DSH's replacement
 does not fall back to the code it replaced.
 
 1. **The files arrive by themselves.** Each beat compares the plugin directory on the pushed line
@@ -111,7 +110,7 @@ does not fall back to the code it replaced.
    session sees changed model tools only once it starts afresh.
 
 A tree that passes the checks and whose `apply()` still throws leaves the plugin down;
-`D:\Projects\camel-oversight-live.previous\` holds the tree that ran before, for a manual restore.
+`<liveDir>.previous` holds the tree that ran before, for a manual restore.
 
 DSH conventions this plugin depends on: a tool's `render(args, value)` returns content blocks
 (`[{ type: 'text', text }]`); `agent.inject` / `followup` / `steer` take a user message
