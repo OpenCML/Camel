@@ -486,15 +486,23 @@ cleanup_tmp() {
 # A category's entry can have a size record beside it (the readings archive writes one per run; a slot
 # label or a tmp snapshot gets one the first time this tool counts it). A missing record is measured
 # once and written, so later reads add the small records and never walk the trees again.
+# Read one item's size record into SIDECAR_SIZE_KIB without a subshell. The usage loops read
+# thousands of records; a command substitution per item costs minutes on the build host.
+sidecar_read() {
+    local path="$1" sc size
+    sc="$path.size"
+    [ -f "$sc" ] || return 1
+    read -r size _ < "$sc" 2>/dev/null || true
+    case "$size" in ''|*[!0-9]*) return 1;; esac
+    SIDECAR_SIZE_KIB="$size"
+}
+
 sidecar_size_kib() {
     local path="$1" sc size newest
     sc="$path.size"
-    if [ -f "$sc" ]; then
-        read -r size _ < "$sc" 2>/dev/null || true
-        case "$size" in
-            ''|*[!0-9]*) ;;
-            *) printf '%s\n' "$size"; return 0;;
-        esac
+    if sidecar_read "$path"; then
+        printf '%s\n' "$SIDECAR_SIZE_KIB"
+        return 0
     fi
     size=$(du -sk -- "$path" 2>/dev/null | awk '{print $1}')
     case "$size" in ''|*[!0-9]*) size=0;; esac
@@ -523,7 +531,7 @@ usage() {
     if [ -d "$workroot/.readings" ]; then
         while IFS= read -r -d '' p; do
             [ -d "$p" ] || continue
-            size=$(sidecar_size_kib "$p")
+            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
             readings_kib=$((readings_kib + size))
         done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
     fi
@@ -533,7 +541,7 @@ usage() {
             [ -e "$p" ] || [ -L "$p" ] || continue
             name=$(basename -- "$p")
             case "$name" in latest|debug|sanitize-address|sanitize-thread|*.size) continue;; esac
-            size=$(sidecar_size_kib "$p")
+            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
             labels_kib=$((labels_kib + size))
         done
     done
@@ -542,7 +550,7 @@ usage() {
             [ -e "$p" ] || [ -L "$p" ] || continue
             name=$(basename -- "$p")
             case "$name" in *.size) continue;; esac
-            size=$(sidecar_size_kib "$p")
+            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
             tmp_kib=$((tmp_kib + size))
         done
     fi

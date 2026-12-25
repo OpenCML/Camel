@@ -5980,15 +5980,23 @@ readings_record_size() {
     printf '%s\t%s\n' "$size" "$newest"
 }
 
-readings_unit_record() {
-    local unit="$1" dry="$2" sc size newest
+# Read one run's size record into READINGS_REC without a subshell. The cap reads thousands of records;
+# a command substitution per run costs minutes on the build host, so loops call this and fall back to
+# readings_unit_record only for a run that has no record yet.
+readings_read_record() {
+    local unit="$1" sc size newest
     sc="$unit.size"
-    if [ -f "$sc" ]; then
-        IFS=$'\t' read -r size newest < "$sc" 2>/dev/null || true
-        case "$size" in
-            ''|*[!0-9]*) ;;
-            *) printf '%s\t%s\n' "$size" "${newest:-0}"; return 0;;
-        esac
+    [ -f "$sc" ] || return 1
+    IFS=$'\t' read -r size newest < "$sc" 2>/dev/null || true
+    case "$size" in ''|*[!0-9]*) return 1;; esac
+    READINGS_REC="$size"$'\t'"${newest:-0}"
+}
+
+readings_unit_record() {
+    local unit="$1" dry="$2" size newest
+    if readings_read_record "$unit"; then
+        printf '%s\n' "$READINGS_REC"
+        return 0
     fi
     if [ "$dry" = True ]; then
         size=$(du -sk -- "$unit" 2>/dev/null | awk '{print $1}')
@@ -6016,7 +6024,7 @@ readings_cap() {
     mkdir -p "$logroot"
     while IFS= read -r -d '' unit; do
         [ -d "$unit" ] || continue
-        rec=$(readings_unit_record "$unit" "$dry")
+        if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
         size=${rec%%$'\t'*}
         case "$size" in ''|*[!0-9]*) continue;; esac
         total_kib=$((total_kib + size))
@@ -6036,7 +6044,7 @@ readings_cap() {
             case " $referenced " in *" $n "*) ref=1;; esac
         fi
         [ "$ref" = 0 ] || continue
-        rec=$(readings_unit_record "$unit" "$dry")
+        if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
         size=${rec%%$'\t'*}
         case "$size" in ''|*[!0-9]*) size=0;; esac
         size_mb=$(( (size + 1023) / 1024 ))
@@ -6061,7 +6069,7 @@ readings_cap() {
                 case " $referenced " in *" $n "*) ref=1;; esac
             fi
             [ "$ref" = 0 ] || continue
-            rec=$(readings_unit_record "$unit" "$dry")
+            if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
             newest=${rec#*$'\t'}
             printf '%s\t%s\n' "${newest:-0}" "$unit"
         done | sort -n
@@ -6074,7 +6082,7 @@ readings_cap() {
             [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
             case " $referenced " in *" $n "*) ;; *) continue;; esac
             readings_is_success "$unit" || continue
-            rec=$(readings_unit_record "$unit" "$dry")
+            if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
             before_kib=${rec%%$'\t'*}
             case "$before_kib" in ''|*[!0-9]*) before_kib=0;; esac
             trim_files=0; trim_kb=0; trim_mb=0
@@ -6111,7 +6119,7 @@ readings_cap() {
                 [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
                 case " $referenced " in *" $n "*) ;; *) continue;; esac
                 readings_is_success "$unit" || continue
-                rec=$(readings_unit_record "$unit" "$dry")
+                if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
                 newest=${rec#*$'\t'}
                 printf '%s\t%s\n' "${newest:-0}" "$unit"
             done | sort -n
