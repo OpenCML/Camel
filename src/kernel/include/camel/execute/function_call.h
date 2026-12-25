@@ -5,15 +5,22 @@
 
 #pragma once
 #include "camel/core/rtdata.h"
+#include "camel/runtime/graph.h"
 #include <functional>
 #include <span>
 class Function;
+namespace camel::runtime {
+class Program;
+}
 namespace camel::core::context {
 class Context;
 }
 namespace camel::execute {
-using FunctionInvoker =
-    std::function<slot_t(Function *, std::span<const slot_t>, std::span<const slot_t>)>;
+/// Calls a graph function value in the closure of its graph and environment table. The closure
+/// program is the one `closureProgramFor` gives for that pair; the invoker reads callee graphs,
+/// entries and tables from it rather than from the value's maker.
+using FunctionInvoker = std::function<slot_t(
+    Function *, const camel::runtime::Program *, std::span<const slot_t>, std::span<const slot_t>)>;
 class FunctionCallScope {
   public:
     // An empty invoker masks an outer scope for an operator without callsGraphs.

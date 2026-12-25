@@ -488,3 +488,32 @@ assert(field('graph_programs_max') < 100, `${field('graph_programs_max')} progra
 }
 """
 timeout_ms = 60000
+
+[[tests]]
+name = "graph_space.function_value_calls_do_not_pile_up"
+desc = "One function value called 10000 times: every call has the same graph version and environment table, so the closure program is built and compiled once. If each call made a program of its own, the graph space would hold 10000 programs and FastVM would compile a bytecode image for each; the sweeps and the bytecode vector would show it."
+kind = "behavior"
+build = ["profile"]
+case = "../../../cases/mm/gc/function_value_calls.cml"
+args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
+
+expect_exit = 0
+expect_stdout_contains = ["50005000"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const err = input.normalized.stderr
+const field = (name) => {
+  const m = new RegExp(name + '=([0-9.]+)').exec(err)
+  assert(m !== null, `no ${name} in stderr: ${err}`)
+  return Number(m[1])
+}
+assert(field('graph_collections') >= 1, 'no sweep of the graph space was counted')
+assert(field('graph_programs_max') < 20, `${field('graph_programs_max')} programs stayed alive of 10000 calls of one function value`)
+assert(field('graph_programs_final') < 20, `${field('graph_programs_final')} programs were left after the run`)
+const code = /fvm_code_bytecodes=([0-9]+)/.exec(err)
+assert(code !== null, `no bytecode statistics in stderr: ${err}`)
+assert(Number(code[1]) < 40000, `the bytecode vector held ${code[1]} entries for one function value called 10000 times`)
+}
+"""
+timeout_ms = 60000

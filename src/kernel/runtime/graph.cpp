@@ -30,6 +30,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/region_roots.h"
+#include "closure_programs.h"
 #include "graph/node_kind_table.h"
 #include "runtime/graph_build.h"
 
@@ -4317,6 +4318,10 @@ GCGraph::~GCGraph() {
         freeNodeArray(array);
         array = next;
     }
+    // The closure programs of this version go with it: they are kept by the version, not by a
+    // root or a run of their own.
+    delete closurePrograms_.load(std::memory_order_acquire);
+    closurePrograms_.store(nullptr, std::memory_order_relaxed);
 }
 
 GraphDraft::~GraphDraft() {
@@ -4481,6 +4486,12 @@ void GCGraph::updateRefs(
             return relocate(ref, refType, info);
         };
         staticArea_->updateRefs(traceStatic, staticDataType());
+    }
+    // The closure programs of this version, one per environment table: they are the version's
+    // own (made for the pair of this graph and a table), so a version that is reached keeps them
+    // and the tables they rebuilt, and one that is not reached lets them go with it.
+    if (ClosurePrograms *closures = closurePrograms_.load(std::memory_order_acquire)) {
+        closures->trace(relocate, type, *this);
     }
 }
 

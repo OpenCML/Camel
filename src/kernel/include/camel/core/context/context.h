@@ -415,6 +415,10 @@ class Context : public std::enable_shared_from_this<Context> {
     const camel::runtime::Program *loadEntryProgram();
     /// A new, empty Program owned by the context, for whoever builds one.
     camel::runtime::Program *reserveProgram();
+    /// A new, empty Program for the closure of one function value: not rooted by the context or
+    /// the manager, kept by the graph version that is the closure's root (program.h,
+    /// closureProgramFor).
+    camel::runtime::Program *reserveClosureProgram();
     /// See GCGraphManager::trackDetached / releaseDetached.
     void trackDetachedRuntimeProgram(const camel::runtime::Program *program);
     void releaseDetachedRuntimeGraphs();

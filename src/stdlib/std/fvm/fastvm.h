@@ -399,7 +399,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // a different rule.
     struct IndirectSite {
         const void *key                 = nullptr; // the Function's graph the record was made for
-        const camel::runtime::Program *program = nullptr; // and the program whose table it reads
+        const camel::runtime::Program *program = nullptr; // and the closure whose table it reads
         camel::runtime::GCGraph *target = nullptr;
         size_t entryPc                  = 0;
         struct Port {
@@ -413,7 +413,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // The record of the site at `pc`, made for `function` when there is none or it was made for
     // another graph. The checks that fail a call whose arguments disagree with its callee run here.
     IndirectSite &indirectSiteFor(
-        size_t pc, Function *function, ctx::Frame *callerFrame, data_arr_t nargs, data_arr_t wargs,
+        size_t pc, Function *function, const camel::runtime::Program *closure,
+        ctx::Frame *callerFrame, data_arr_t nargs, data_arr_t wargs,
         camel::runtime::gc_data_idx_t callResult);
     // The frame of the call a site makes, filled from its record.
     void fillIndirectFrame(
@@ -669,7 +670,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     compileLate(camel::runtime::GCGraph *graph, const camel::runtime::Program *program = nullptr);
     /// The loop places the hosted image owns for `graph`; nullptr when there is no image or none.
     const std::vector<LoopPc> *hostImageLoopPcsOf(camel::runtime::GCGraph *graph) const;
-    HigherOrderCallSite higherOrderCallSite(Function *func);
+    HigherOrderCallSite higherOrderCallSite(Function *func, const camel::runtime::Program *closure);
 
     void push(size_t pc, ctx::Frame *frame);
     std::pair<size_t, ctx::Frame *> pop();
@@ -683,8 +684,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// arguments and `wargs` the sites the call names -- `wargs[0]` is the function and the rest
     /// are the call's `with` arguments, the layout `populateIndirectCallFrame` reads.
     void runFaultBoundaryCall(
-        data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, ctx::Frame &currFrame,
-        bool resultIsDropped);
+        data_idx_t self, Function *func, const camel::runtime::Program *closure, data_arr_t nargs,
+        data_arr_t wargs, ctx::Frame &currFrame, bool resultIsDropped);
     /// A call whose callee graph's exit turns faults into errors, for a call site that fills the
     /// callee frame its own way: the frames of the call are the ones a fault inside it unwinds and
     /// the caller's are not (`FramePool::IsolationFloor`, taken before the frame is acquired), the
@@ -1062,10 +1063,6 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
     // Frames of direct calls and tail calls: used by the interpreter loops with and without
     // the JIT, and by compiled code.
-    /// The graph of a function value, whose program the run then knows.
-    camel::runtime::GCGraph *graphOfFunction(Function *function) {
-        return programs_.graphOf(function);
-    }
     inline ctx::Frame *acquireFrameForCall(camel::runtime::GCGraph *graph) {
         GUARD(graph != nullptr, "Runtime graph is null.");
         return framePool_.acquire(graph->frameLayout());
