@@ -21,6 +21,9 @@
  *                                                     compiled either (its own case in the build
  *                                                     decision's test).
  *
+ *   the refused lane a plan with a field finding + a source -> refused by the plan-field check before
+ *                                                     the build, with the lane named.
+ *
  * Nothing is read on this path at all -- the merge seat builds and does not read, and the push hook
  * asks a merge for a build record rather than for a `Lane-Reading` line -- so what this file asserts
  * about a reading is that none is written and none is run.
@@ -108,6 +111,17 @@ write(maker, 'scripts/generated-files.json', JSON.stringify({ generated: [] }, n
 // The entry points a build runs: a scope that cannot read them sends every batch to a build.
 for (const entry of ['scripts/build.js', 'scripts/collect-out.js', 'scripts/diagnostics-catalog.mjs']) write(maker, entry, 'export {}\n')
 write(maker, '.gitignore', 'test/results/\n')
+// The plan-field check, in the two lines the tool reads: a finding for each plan that says it is one.
+write(
+    maker,
+    'test/tools/check-plan-fields.mjs',
+    `import fs from 'node:fs'\nimport path from 'node:path'\n` +
+        `const root = process.argv[process.argv.indexOf('--root') + 1]\n` +
+        `const dir = path.join(root, 'test/plans/feat')\n` +
+        `const found = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((name) => fs.readFileSync(path.join(dir, name), 'utf8').includes('no-kind'))\n` +
+        `console.log('plan-fields fields=1')\n` +
+        `for (const name of found) console.log('plan-field test/plans/feat/' + name + ':1 the entry has no kind')\n`,
+)
 write(maker, 'internal/reports/2026-12-01-promotion-1.record.json', JSON.stringify({ pushed_develop_sha: '0000000000000000000000000000000000000001' }) + '\n')
 write(maker, 'internal/reports/2026-12-01-promotion-1-reds.tsv', '# plan\ttest\n')
 write(maker, 'docs/.gitkeep', '')
@@ -124,13 +138,14 @@ function lane(name, files, note) {
 lane('lane/pages', { 'docs/page.md': '# a page\n' }, 'add a page')
 lane('lane/records', { 'internal/reports/2026-12-01-note.md': '# a note\n' }, 'add a report')
 lane('lane/mixed', { 'docs/more.md': '# more\n', 'src/thing.cpp': 'int thing() { return 1; }\n' }, 'a page and some code')
+lane('lane/refused', { 'test/plans/feat/y.plan.toml': 'id = "feat.y" # no-kind\n', 'src/other.cpp': 'int other() { return 2; }\n' }, 'a plan with a missing field and some code')
 lane('lane/plan', { 'test/plans/feat/x.plan.toml': 'id = "feat.x"\ntier = "fast"\n' }, 'a plan')
 
 git(maker, ['checkout', '--quiet', 'integration'])
 git(maker, ['push', '--quiet', 'origin', 'integration'])
 execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat])
 identity(seat)
-for (const name of ['lane/pages', 'lane/records', 'lane/mixed', 'lane/plan']) git(seat, ['fetch', '--quiet', 'origin', `${name}:${name}`])
+for (const name of ['lane/pages', 'lane/records', 'lane/mixed', 'lane/plan', 'lane/refused']) git(seat, ['fetch', '--quiet', 'origin', `${name}:${name}`])
 
 function run(laneName, extra = []) {
     fs.rmSync(buildLog, { force: true })
@@ -182,6 +197,14 @@ check('its merge carries no Lane-Reading line', mixed.result?.tip && trailerOf(m
 const plan = run('lane/plan')
 check('a batch that changes a plan is not the documentation path', !/landing it as a documentation merge/.test(plan.out), plan.out)
 check('it is not compiled either, and says so', plan.builds === 0 && plan.status === 0 && /no compile:/.test(plan.out), `${plan.builds} build(s): ${plan.out}`)
+
+check('a clean plan is asked of the plan-field check', /check-plan-fields\.mjs: 0 finding\(s\)/.test(plan.out), plan.out)
+
+// --- a plan the plan-field check refuses, beside a source: refused before the build -----------------
+const refused = run('lane/refused')
+check('a plan-field finding refuses the batch', refused.status === 2 && /the entry has no kind/.test(refused.out), refused.out)
+check('nothing was built for it', refused.builds === 0, `${refused.builds} build(s): ${refused.out}`)
+check('the lane that brought it is named', refused.result?.attribution?.firstFailingLane === 'lane/refused', JSON.stringify(refused.result))
 
 fs.rmSync(root, { recursive: true, force: true })
 
