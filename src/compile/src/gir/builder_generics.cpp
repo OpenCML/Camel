@@ -644,22 +644,6 @@ void Builder::buildModuleDeclarationChecks(ModuleUnit &unit) {
     drainPendingDeclarationChecks();
 }
 
-bool Builder::unitHasResourceTemplate(const ModuleUnit &unit) const {
-    if (unit.module == nullptr) {
-        return false;
-    }
-    for (const auto &[declarationTemplate, tmpl] : program_->girTemplates_) {
-        if (tmpl == nullptr || tmpl->decl == nullptr || declarationTemplate == nullptr ||
-            tmpl->module.get() != unit.module.get() || !tmpl->localDeclaration.empty()) {
-            continue;
-        }
-        if (camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 compile_graph_ptr_t
 Builder::ensureGlobalResourceTemplateInstance(const generic_template_ptr_t &tmpl) {
     if (tmpl == nullptr || tmpl->decl == nullptr || tmpl->funcType == nullptr ||

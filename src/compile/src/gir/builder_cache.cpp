@@ -578,6 +578,49 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
     return true;
 }
 
+void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
+    if (program_ == nullptr || unit.module == nullptr) {
+        return;
+    }
+    auto &info                                          = program_->cacheUnits_[&unit];
+    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
+    bool same                                           = owned.size() == declared.size();
+    for (std::size_t i = 0; same && i < declared.size(); ++i) {
+        same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
+    }
+    if (same) {
+        info.declaredExitMangles.resize(owned.size());
+        for (std::size_t i = 0; i < owned.size(); ++i) {
+            info.declaredExitMangles[i] = exitMangleOf(owned[i]->funcType());
+        }
+    }
+    // The interface the declarations have now, before any body is built. A hit compares this
+    // fingerprint with the record's; the cached body's interface is the one after the bodies, so it
+    // is not the same bytes. Its signature is the effect data's check that a hit reproduces what
+    // the bodies wrote.
+    camel::compile::cache::UnitInterface declaredIface;
+    std::string declaredDetail;
+    if (camel::compile::cache::unitInterfaceFromExports(
+            *unit.module,
+            exports(),
+            declared,
+            declaredIface,
+            declaredDetail)) {
+        const camel::compile::cache::UnitInterfaceEncoding encoded =
+            camel::compile::cache::encodeUnitInterface(declaredIface);
+        if (encoded.encoded) {
+            info.declaredInterfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
+            info.declaredReady                = true;
+        } else {
+            declaredDetail = "the declaration interface cannot be encoded: " + encoded.detail;
+        }
+    } else {
+        declaredDetail = "the declaration interface cannot be built: " + declaredDetail;
+    }
+    info.declaredDetail = declaredDetail;
+}
+
 bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr || !cacheReadEnabled_) {
         return false;
@@ -645,36 +688,6 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     for (std::size_t i = 0; i < declared.size(); ++i) {
         contiguous = contiguous && graphNumber(declared[i]) == first + i;
     }
-    if (same) {
-        info.declaredExitMangles.resize(owned.size());
-        for (std::size_t i = 0; i < owned.size(); ++i) {
-            info.declaredExitMangles[i] = exitMangleOf(owned[i]->funcType());
-        }
-    }
-    // The interface the declarations have now, before any body is built. A hit compares this
-    // fingerprint with the record's; the cached body's interface is the one after the bodies, so it
-    // is not the same bytes. Its signature is the effect data's check that a hit reproduces what
-    // the bodies wrote.
-    camel::compile::cache::UnitInterface declaredIface;
-    std::string declaredDetail;
-    if (camel::compile::cache::unitInterfaceFromExports(
-            *unit.module,
-            exports(),
-            declared,
-            declaredIface,
-            declaredDetail)) {
-        const camel::compile::cache::UnitInterfaceEncoding encoded =
-            camel::compile::cache::encodeUnitInterface(declaredIface);
-        if (encoded.encoded) {
-            info.declaredInterfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
-            info.declaredReady                = true;
-        } else {
-            declaredDetail = "the declaration interface cannot be encoded: " + encoded.detail;
-        }
-    } else {
-        declaredDetail = "the declaration interface cannot be built: " + declaredDetail;
-    }
-    info.declaredDetail = declaredDetail;
     camel::compile::cache::UnitCacheKeys keys =
         camel::compile::cache::keysForUnit(unit.module->path());
     keys.importsFingerprint = imports;
@@ -702,7 +715,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             interfaceFingerprintOf(reading.body.interfaceBytes)) {
             why = "the record's interface fingerprint is not its interface's";
         } else if (!info.declaredReady) {
-            why = declaredDetail;
+            why = info.declaredDetail;
         } else if (!same || !contiguous) {
             why = "the unit's graphs are not its declared function graphs in one stretch";
         } else if (reading.record.declaredInterfaceFingerprint.empty()) {
@@ -1408,6 +1421,13 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         auto &info = found->second;
         if (info.hit || info.written) {
+            continue;
+        }
+        // Only a unit whose body the compiler built is a candidate: finishUnitCache takes the
+        // facts of that body, and a unit that was declared and never built -- the ambient prelude,
+        // a module that is only declared -- has no body to write. The declared facts it carries
+        // were frozen for the read path, not for a write.
+        if (!info.arrangementReady) {
             continue;
         }
         const bool isEntry = context_->mainModule() == unit->module;
