@@ -381,9 +381,9 @@ std::string resultCotangentRefusal(const camel::core::type::Type *result);
 /// refuse an `index_into` over an array whose extent only the caller knows. The kernel passes true;
 /// nothing else does.
 TransposeGraph buildTransposeGraph(
-    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
-    bool promisedToTheOperator = false);
+    const camel::core::context::context_ptr_t &context, const ::Function *origin,
+    const camel::runtime::Program *program, camel::runtime::GCGraph *function, std::ostream &os,
+    const camel::core::RuleFamily &family, bool promisedToTheOperator = false);
 /// Builds the transpose of `function`'s graph with the function value itself as the base: its
 /// Program and table are the base the result is made over.
 TransposeGraph buildTransposeGraph(

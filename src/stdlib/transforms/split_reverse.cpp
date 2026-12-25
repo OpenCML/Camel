@@ -129,6 +129,7 @@ Ref stagePullback(
     // written through `reinterp` names by the type of the value it carries.
     auto transposed = buildTransposeGraph(
         ctx.shared_from_this(),
+        nullptr,
         source,
         linear,
         readings(),

@@ -265,3 +265,14 @@
 - 发布：develop=`76e27e97c352`、tag `promotion/357`、records 落点 `06b4c055fe`、retention 掉 355。
 - vanished 3：`autodiff.function_value_recursion_is_refused_by_name`（C-745 转绿）+ `runtime.held_graphs.the_commit_retracts_no_body_the_program_holds`、`runtime.held_graphs.the_four_bodies_the_program_holds`（seg2 用例随整次撤回落走）。
 - 之后读数一律对 357 表（97 行）比、基 `5062b13209`；`e00dd7e9ea` 树内只有 356 表（`newestPromotionTable` 读树内 reports），要 357 表须用 `06b4c055fe` 或其后。
+
+## 2026-12-25T18:10+08:00 353→357 发布、358 拒发（新红新崩）、70 起批
+- **353**（pin `646763d6c9`，记录 `eb8f84e208`）；**354**（pin `5c805c8ff3`，记录 `bcde405f51`）；**355**（pin `282ffc37eb`，记录 `ca9a183898`）；**356**（pin `acadb6a35e`，记录 `9378dacea1`）；**357**（pin `76e27e97c3`，job `20261225-072329-76e27e97`，9885/9731/97/53/known 4，no new red，记录 `06b4c055fe`，tag `promotion/357`）。**358**（pin `5b8ff1f814`，job `20261225-091326-5b8ff1f8`，17:13→17:39:56）**verdict `new red and new crash`、未 publish**；develop 仍 `76e27e97c352`；8 新红 = `limit.raised.option.{nvm,fvm,jit,prl}`、`fault_in_callee.{nvm,fvm}`、`inspect_loop_state`（负载，无卡）、`tools.unitcache.body_bytes_survive_a_write_and_a_read`（SIGABRT）。
+- 新红定案：C-752（测试破坏 C-721 新不变量、测试侧修 `a28f238b64`、排 71 编译批）；C-750（nvm 4 行，单枝合后即起 359）。
+- 落点：61 `f45a014d37`、62 `b0142c02af`、C-675 `6978b2547f`、C-717 `5062b13209`、C-572-2 `dfd29aaa39`（15:10 `233e904335` 撤回）、C-745 `e2a0d40d09`、fsh-dev `76e27e97c3`、66 `9f1e9a05f7`（C-743）、67 `c9ae09e92f`、68 `1f61cb3fc5`、C-612 `03b396033d`（快车道 17:35）、fsh-dev `96dad73a6b`（17:43；归属待查；最小运行补验 17:53）、69b `f2fc07bf7b`（C-571/C-739/C-735）；70 起 18:03（先 C-566）。
+- 关 C-571（`f2fc07bf7b`）、C-583（`c9ae09e92f`）、C-685（`c9ae09e92f`）、C-610（`1f61cb3fc5`）、C-612（`03b396033d`）、C-721/C-724/C-732（`1f61cb3fc5`）、C-739/C-735（`f2fc07bf7b`）等 38 张。
+## 2026-12-25T18:30+08:00 70 批落点、C-754 第一批快车道落点；96dad 归属查清（fast-lane watch 自动合）
+- **70 落点**：`bee400ef91`（18:22:18）；p1=`c932612e6c`（文档批）、p2=`da34f4a95ada`（p1=`9383c5314c`、p2=`ee2b9361ec` = lane/C-1216-566-s5e-function-values）；`Merge the batch built at da34f4a95ada: lane/C-1216-566-s5e-function-values`；is-ancestor（ee2b9361ec/da34f4a95ada/c932612e6c/9383c5314c）全 rc=0；`c932612e6c..bee400ef91` = 16 文件 +209/−120（= 枝身同数）；构建 954.1 s（宿主清仓重建）exit 0、regen 56.4 s exit 0、traces 4 笔 2 read 2 merge 0 traces、moved-entries 9088→9088 0/0/0；中途尖被文档批推到 c932612e6c，首次 push 被拒后自动重并再推。C-566 关（bee400ef91）。
+- **C-754 第一批（快车道）落点**：`5b09d0ec69`（p1=`bee400ef91`、p2=`4f606fa355`；is-ancestor rc=0；diff 恰 1 文件 `test/plans/feat/opt/inline.plan.toml` +488/−31；moved 0/0/0）。
+- **96dad 归属**：常驻快车道 `scripts/fast-lane.mjs --watch` 自动合（D-173）；不再追。
+- 文档批 `3c83d1b0f5`（docs，4 文件 histories；于 `5b09d0ec69` 上合）。

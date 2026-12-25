@@ -226,6 +226,7 @@ bool buildTransposeMember(
             const size_t known = found.size();
             camel::runtime::GraphDraftGroup scratch(state.context, state.program);
             TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
+            probe.origin                                = state.origin;
             probe.calleeNeeds[{function, participates}] = found;
             std::ostringstream probeLog;
             // A probe is a scratch graph no source names, so its name comes from no source place.
@@ -3145,7 +3146,7 @@ bool transposePairCall(
     // The cut. The criterion answered that the callee *is* a pair; whether the cut can be built is
     // the cut's own question, and its answer -- in its own words -- is this call's answer. It is
     // never a reason to fall back on another rule for the same call.
-    SplitGraph cut = buildSplitGraph(state.context, state.program, call.callee, os);
+    SplitGraph cut = buildSplitGraph(state.context, state.origin, state.program, call.callee, os);
     if (cut.forward == nullptr || cut.backward == nullptr) {
         return fail(
             cut.stop.why.empty()

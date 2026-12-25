@@ -93,9 +93,12 @@ gc_node_ref_t branchConditionOf(const rt::GCGraph *graph, gc_node_ref_t join);
 /// Whether `function` is recursive in a shape the cut does not enter -- it calls itself in a place
 /// that is not the last thing its arm does, calls itself twice on one path, or calls a function
 /// that calls it back -- and if so, fills `refusal` with the sentence and the call it stands at and
-/// prints the reading. False when `function` is not recursive.
+/// prints the reading. False when `function` is not recursive. Names are resolved through the
+/// function value `origin`, whose closure holds `function`: the graph a call names is the graph
+/// the value's tables answer for it, and the graph a lift was made from is the one its closure
+/// reaches.
 bool refuseRecursion(
-    const rt::GCGraph &function, const rt::Program &program, std::ostream &os, SplitGraph &refusal);
+    const rt::GCGraph &function, const ::Function &origin, std::ostream &os, SplitGraph &refusal);
 
 /// The node's data inputs: its norm inputs followed by its with inputs, in order.
 std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_node_ref_t ref);

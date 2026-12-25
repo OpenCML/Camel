@@ -104,21 +104,9 @@ const EnvTable *tableReachedByGraph(const Program &program, const GCGraph *graph
     if (const EnvTable *table = enclosingTableOf(program, graph); table != nullptr) {
         return table;
     }
-    // A lifted graph names the primal it was lifted from: it was made beside that graph and reads
-    // its names in the same module table even when no outer chain names it.
-    for (const GraphId lineage : graph->lineageRefs()) {
-        const GCGraph *source = program.graph(lineage);
-        if (source == nullptr || source == graph) {
-            continue;
-        }
-        const EnvTable *table = program.tableForGraph(source);
-        if (table == nullptr) {
-            table = enclosingTableOf(program, source);
-        }
-        if (table != nullptr) {
-            return table;
-        }
-    }
+    // A lift's primal is no business of this lookup: the value's closure walk reaches it from the
+    // value's own tables and gives it that table (`walkFunctionGraphs`), so no graph is taken out
+    // of the program by a lineage id here.
     // A transform's graph copies a direct call by name; the table that owns the named entry is
     // the table the call resolves in.
     const EnvTableSet *tables = program.envTables();
@@ -153,9 +141,10 @@ namespace {
 /// Walks the graphs a function value reaches from `root`. A table the value reaches gives the
 /// home table of each graph it names; with `wholeTable` every graph a reached table names is a
 /// seed of the walk (the whole-program closure), without it only the graphs the calls from `root`
-/// reach are walked (the used closure). The walk also answers, for every graph it visited, the
-/// table that graph's by-name calls resolve in: the table that owns the graph as an entry, else
-/// the table the graph was reached with.
+/// reach are walked (the used closure). A lifted graph's primal is one of the graphs a reached
+/// table names, taken from that table by the lineage id. The walk also answers, for every graph
+/// it visited, the table that graph's by-name calls resolve in: the table that owns the graph as
+/// an entry, else the table the graph was reached with.
 struct FunctionGraphWalk {
     std::vector<GCGraph *> graphs;
     std::unordered_map<const GCGraph *, const EnvTable *> home;
@@ -174,9 +163,18 @@ FunctionGraphWalk walkFunctionGraphs(
     // even when no call from its own graph reaches them.
     std::vector<const EnvTable *> tables;
     std::unordered_set<const EnvTable *> seenTables;
+    // The graph each table the value reaches names under its id: a primal a lifted graph names is
+    // found here, from the value's own tables, and its table is the table that names it. No
+    // lineage source is taken out of a program by id.
+    std::unordered_map<GraphId, std::pair<GCGraph *, const EnvTable *>> named;
     const auto addTable = [&](const EnvTable *table) {
         if (table != nullptr && seenTables.insert(table).second) {
             tables.push_back(table);
+            for (const EnvEntry &entry : table->entries()) {
+                if (entry.graph != nullptr) {
+                    named.emplace(entry.graph->id(), std::make_pair(entry.graph, table));
+                }
+            }
         }
     };
     addTable(rootTable);
@@ -259,15 +257,18 @@ FunctionGraphWalk walkFunctionGraphs(
         }
         // A lifted graph names the primal it was lifted from, and that source is part of the
         // value's closure: a transform that reads the lift's lineage (the lift of a transpose)
-        // must reach the graph the lineage names from the value's own tables.
+        // must reach the graph the lineage names from the value's own tables. The source is the
+        // graph a table of the value names under that id, and its table is the table that names
+        // it; a source no table of the value names is no graph of the value's closure and is not
+        // pulled in from a program by id.
         for (const GraphId lineage : graph->lineageRefs()) {
-            const Program *owner = program;
-            GCGraph *next        = owner != nullptr ? owner->graph(lineage) : nullptr;
-            if (next == nullptr) {
+            const auto source = named.find(lineage);
+            if (source == named.end()) {
                 continue;
             }
-            const EnvTable *table = owner->tableForGraph(next);
-            if (table != nullptr && tableOf.emplace(next, table).second) {
+            GCGraph *next         = source->second.first;
+            const EnvTable *table = source->second.second;
+            if (tableOf.emplace(next, table).second) {
                 pending.emplace_back(next, table);
             } else {
                 add(next);
