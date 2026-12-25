@@ -37,8 +37,9 @@
 // `camel` and `dot` are taken from PATH, or from $CAMEL and $DOT, or from `--camel <path>` and
 // `--dot <path>`; `--images <dir>` compares (or writes) under another directory, which is how the
 // planted-drift case of the plan below proves the check can go red. `--check` needs `camel` only --
-// it draws nothing, it compares -- and `dot` is needed to write a picture; the gate runs the check
-// in test/plans/feat/docs/tutorial_images.plan.toml, and a picture that has drifted fails there.
+// it draws nothing, it compares -- and `dot` is needed to write a picture; the repo plan
+// test/plans/repo/docs/tutorial_images.plan.toml runs the check, and a picture that has drifted
+// fails there.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

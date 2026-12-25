@@ -14,9 +14,9 @@ Test plans describe how the repository test runner executes Camel cases, compare
 
 When adding a new feature or test case, manually run the case from the command line first, inspect the raw execution flow and stdout/stderr, then write the plan assertions that lock in the intended behavior.
 
-## Four Kinds Of Plan
+## Five Kinds Of Plan
 
-A test answers one of four questions, and the answer decides where it lives, which machine reads it
+A test answers one of five questions, and the answer decides where it lives, which machine reads it
 and whether anything reads it automatically. The reasoning is in `docs/design/testing/README.cn.md`;
 this section is the filing rules the tree is held to.
 
@@ -26,6 +26,7 @@ this section is the filing rules the tree is held to.
 | regression | one fixed defect has not come back | `test/plans/regress/**` | the build host, under the same layer rules as functional |
 | performance | time, CPU, memory, scaling | `test/plans/perf/**` | only the workstation measurement line; never the build host |
 | stress | the collector and the allocator hold up under a long, heavy run (soaks, forced-collection modes, large live sets) | `test/plans/stress/**` | nothing automatic: only someone who names the plan, while working on the module it presses on |
+| repo-process | this repository's own processes -- its plans, its tools, its documents -- not the language | `test/plans/repo/**` | only a run that names `test/plans/repo`; no layer, no whole-tree reading and no gate phase reads it |
 
 The rules, each one enforced where it is cheap to:
 
@@ -44,6 +45,15 @@ The rules, each one enforced where it is cheap to:
   Each stress plan says in its header why it is not read by default. The poison sweep
   (`feat/mm/gc_poison_sweep`) is a memory-safety check, not a stress plan: it stays in `feat/`, with
   its sampled copies in the slow layer.
+- **A repo-process plan checks the repository, not the language.** The gate's own scripts and tool
+  self-checks (`test/plans/repo/tools/**`), the plan-inventory walk (`repo/gate/**`) and the docs
+  walks (`repo/docs_links`, `repo/docs_headers`, `repo/docs_ai_reference`, `repo/docs/tutorial_images`)
+  live under `test/plans/repo/`, with their cases and fixtures beside them under `test/cases/repo/**`
+  and `test/plans/repo/**`. They are not part of the language suite: `test/plans`, `all`, `npm run
+  test` and every release gate layer leave them out, and a run reads them only when it names the
+  directory or a plan under it. Their `tier` lines stay as written, because `--changed` still selects
+  them: the merge gate reads the fast entries of a repo plan a change selected, and leaves its slow
+  ones alone; `node scripts/test.js test/plans/repo --tier all` reads the whole repo suite.
 - **`regress/` and `stress/` mirror the tree they came from.** The regression plan of
   `feat/<path>/<stem>.plan.toml` is `regress/<path>/<stem>.plan.toml`; a stress plan moved out of
   `feat/mm/gc.plan.toml` is `stress/mm/gc.plan.toml`, and one moved out of `gpu/` is under
@@ -55,19 +65,24 @@ The rules, each one enforced where it is cheap to:
   a regression id is `regress.<dir>.<stem>`, a performance id `perf.<dir>.<stem>` (or
   `perf.<stem>` for a plan directly in `perf/`) and a stress id `stress.<dir>.<stem>`. Because the
   kind is in the id, the same stem in two kinds cannot give two tests one name, and a test keeps a
-  readable name when it moves. Regression, performance and stress plans must declare their `id`; ids
-  are unique across the tree. `node test/tools/plan-kinds.mjs` prints the problems, and the runner
-  self-test fails on them.
+  readable name when it moves. A repo-process plan declares its `id` too and keeps the unprefixed
+  id it had before it moved out of the language suite, so its test names do not change with the
+  move; the kind is not written into a repo id, and ids are unique across the tree. Regression,
+  performance, stress and repo-process plans must declare their `id`. `node test/tools/plan-kinds.mjs`
+  prints the problems, and the runner self-test fails on them.
 - **Selection.** `--changed` selects `regress/` exactly as it selects `feat/`: a directory rule that
   mirrors a source path into `test/plans/feat` mirrors it into `test/plans/regress` too
-  (`MIRRORED_KINDS` in `test/tools/plan-kinds.mjs`). `perf/` and `stress/` stay unselectable.
-- **The whole tree leaves out performance and stress.** With no target, with `all`, or with
-  `test/plans`, the runner reads every plan outside `test/plans/perf/` and `test/plans/stress/`;
-  either is read only when a target names it (`test/plans/perf`, `--perf`, a stress plan's path). The
-  daily whole-tree reading, the promotion layer command and the release gate all name the tree this
-  way, so asking for "everything" cannot start a timing verdict or a soak. `WHOLE_TREE_EXCLUDED_KINDS`
-  in `test/tools/plan-kinds.mjs` is the one definition. To resume a stress plan as an automatic
-  reading, move it back under `feat/` with its tier.
+  (`MIRRORED_KINDS` in `test/tools/plan-kinds.mjs`). `perf/` and `stress/` stay unselectable;
+  `repo/` plans are selected by the rules that name them, which use their `repo/` paths, and a
+  `test/cases/repo/` directory rule mirrors a repo case back to the plan it belongs to.
+- **The whole tree leaves out performance, stress and repo-process plans.** With no target, with
+  `all`, or with `test/plans`, the runner reads every plan outside `test/plans/perf/`,
+  `test/plans/stress/` and `test/plans/repo/`; each is read only when a target names it
+  (`test/plans/perf`, `--perf`, a stress plan's path, `test/plans/repo`). The daily whole-tree
+  reading, the promotion layer command and the release gate all name the tree this way, so asking
+  for "everything" cannot start a timing verdict, a soak or a walk over the repository's own
+  processes. `WHOLE_TREE_EXCLUDED_KINDS` in `test/tools/plan-kinds.mjs` is the one definition. To
+  resume a stress plan as an automatic reading, move it back under `feat/` with its tier.
 - **Moving entries.** A batch that moves entries between plans records `old name -> new name` in
   `test/selection/moved-entries.json` and is reported with
   `node scripts/check-moved-entries.mjs --before <ref> --after <ref>`: the entries the batch adds,
@@ -148,8 +163,8 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   minutes (measured on a machine that other worktrees were using at the same time, so it
   took longer).
 - `slow` is the release gate's layer: the plan files `scripts/release-gate.mjs` names in
-  `SLOW_PLANS`. Read from the tree, that list has **246 rows** and the
-  files it names hold **8,280 entries** -- 3,411 `slow`, 4,860 `fast` and 9 `milestone`;
+  `SLOW_PLANS`. Read from the tree, that list has **214 rows** and the
+  files it names hold **9,136 entries** -- 3,247 `slow`, 5,880 `fast` and 9 `milestone`;
   `scripts/plan-inventory.mjs#SLOW_PLANS` is the truth and those numbers are one reading of it, so
   read the list rather than these figures. The layer is started as **one command, not one plan
   after another**: `scripts/release-gate.mjs#slowArgv` is every named file, then `--tier slow --jobs N`, and
@@ -159,9 +174,9 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   slow entries run here and the fast phase keeps its own.
   **What is serial in this layer is a test, not a plan**: one whose plan or `[[tests]]` entry says
   `parallel = false` takes every slot and starts only when no other test is running
-  (`test/tools/run-tests.mjs#isSerial`). Seven entries in six of these files say so, for four
+  (`test/tools/run-tests.mjs#isSerial`). Six entries in five of these files say so, for four
   reasons -- a path outside the test's own scratch that its neighbours read (`opt/pass_params`
-  twice, `tools/autodiff_migration_ledger`), a figure the neighbours move (`consistency/runner`, a
+  twice), a figure the neighbours move (`consistency/runner`, a
   sum over its own process tree; `modules/stdlib_registry`, a count that falls when the host is
   loaded), a speedup that needs more than one core (`perf/para_speedup`), and one kept for the
   layer's throughput rather than for its numbers (`mm/gc_pacing`). It is everything whose result is
@@ -174,8 +189,7 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
 - **What the slow layer also holds, and why.** Beyond the cases over 2 s, it holds the work that is large
   but answers a question the developer loop does not ask each time: the corpus sweeps (one case per
   file of `examples`, `tutorial_examples`, `exemplars`, `showcase_*`), the drivers that read the whole tree
-  (`docs_links`, `docs_headers`, `docs_ai_reference`, the plan and tool self-checks, the diagnostic
-  catalog, the stdlib registry), the timing readings, the entries marked `known_fail`, and the entries that
+  (`modules/stdlib_registry`), the timing readings, the entries marked `known_fail`, and the entries that
   rerun a program under `--gc-stress` or `--gc-check` -- they guard that no raw pointer is held across a
   safepoint while the collector moves objects, which only a collection-heavy run can show. A program that
   one plan runs under three or more pass chains keeps its first two in the fast layer and the rest here. The
@@ -909,7 +923,7 @@ directories and 8.8 GB, every one of them written that morning: a bound a person
 a bound for one afternoon.
 
 The bound is a property, not a count of what happens to be there: `retention.policy` and
-`retention.runner` (`test/plans/feat/tools/retention.plan.toml`) prune the same planted tree under two
+`retention.runner` (`test/plans/repo/tools/retention.plan.toml`) prune the same planted tree under two
 bounds -- one that must remove and one that must not -- and then run the real runner twice into a
 scratch tree, with `CAMEL_TEST_RESULTS_ROOT` and `CAMEL_TEST_RUN_DIRS_KEEP=1`, and check what survived.
 
@@ -1178,8 +1192,8 @@ the rule, or add the class and its reason to the self-test.
 That check is why the file rules now cover the classes the first rule set could not have known about: the
 `stdlib/<module>.cml` declaration bodies (`feat/modules` plus `feat/compile`) and their computed
 halves in `stdlib/signatures/` (the registry plan, which runs `--verify-ops` and `--verify-doc`),
-the documentation and release-gate scripts (`feat/docs_links`), the gate entry and its helpers
-under `internal/tools/` (`feat/docs_links` too, and for the reason the rule states: no plan can run
+the documentation and release-gate scripts (`repo/docs_links`), the gate entry and its helpers
+under `internal/tools/` (`repo/docs_links` too, and for the reason the rule states: no plan can run
 a PowerShell gate, but the conflict-marker and citation walkers both read those `.ps1`, `.md` and
 `.json` files, so that is the plan a change there runs and the whole of the guard it gets), the
 debugger race harness (`feat/tools/debugger`), exemplars, root Markdown and assets, the public
@@ -2560,7 +2574,7 @@ The table above is copied into that script, so `--verify-runner` fails by name w
 gated blocks change: a guard whose table outlives the code it describes is the defect it exists to
 catch, one level up.
 
-**It is also a plan**: `feat/tools/plan_fields.plan.toml` (`tools.plan_fields`, fast) runs the
+**It is also a plan**: `repo/tools/plan_fields.plan.toml` (`tools.plan_fields`, slow) runs the
 ratcheted tree reading as `plan_fields.tree` and `--verify-runner` as `plan_fields.table`. `-Check
 all` was the only door before that plan existed, and a door somebody has to remember to ask for is
 not a wall: the count moved from 331 to 333 inside one lane's merge and every gate stayed green.
@@ -2756,7 +2770,7 @@ So the runner keeps `cwd: REPO_ROOT` (`runOneTest`), and the second half carries
 of the whole `feat` tree left fourteen files in the repository root -- twelve models from
 `test/cases/modules/onnx/ort_*.cml` (saved with `save<out: 'affine.onnx'>` and similar literals) and `子 目录/嵌套 文件.txt`
 and `数据 文件 🐪.txt` from `env_paths.cml`, which writes beside `get_cwd()` -- because
-`test/plans/feat/tools/plan_refs_sweep.plan.toml` starts one `camel` per case in the tree
+`test/plans/repo/tools/plan_refs_sweep.plan.toml` starts one `camel` per case in the tree
 (`scripts/check-plan-refs.mjs`) and those 3,844 case programs were executed from the checkout root.
 That script now runs each case in a directory of its own under `CAMEL_TEST_TMPDIR`, removed with the
 case: what a case writes lands where the test's other output goes and goes with it. Any other harness

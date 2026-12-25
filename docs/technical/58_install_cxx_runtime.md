@@ -99,4 +99,4 @@ a wheel gains the same bytes before compression (the pitfall row estimates
 | the rpath entries | `CMakeLists.txt` (`libcamel`), `src/tools/libcamel_tool.cmake#target_link_libcamel_runtime` (tools) |
 | the copy into `libs/`, and the distribution-directory rule | `scripts/collect-out.js#collectCxxRuntimeLibrary`, `#isSystemLibraryDir` |
 | the check | `scripts/cxx-runtime-guard.mjs#cxxRuntimeVerdict`, `#elfInterpreter`; called from `scripts/collect-out.js` |
-| the case that holds it | `test/plans/feat/tools/install_runtime.plan.toml` |
+| the case that holds it | `test/plans/repo/tools/install_runtime.plan.toml` |
