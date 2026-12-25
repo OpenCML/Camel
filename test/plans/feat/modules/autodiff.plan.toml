@@ -1236,6 +1236,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "loop_grad_run_first_refused"
+desc = "A reader of the first round: `head(rs)` where `head(s) = s[0]`, of rs = [x, 2x, 6x] whose first round is x (the true gradient is 1.0). A first-element reader is a terminal reader -- the facts record `first` for a function that indexes element zero of its sequence parameter -- but its cotangent belongs at the first round, and the reverse pass seeds each state from the run's last round alone, which would read the last element's zero cotangent and answer 0.0. The loop is refused by name where it is written, and a gradient injected at each round is not implemented yet."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/loop_grad_run_first_refused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stderr_normalized"]
+expect_exit = 1
+expect_stderr_contains = ["a 'loop' value is read other than by its last round or its round count", "of the first round", "a gradient injected at each round is not implemented yet"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "loop_grad_zero_rounds"
 desc = "A loop over an empty array runs no round: the tape is empty, the reverse pass does not run, and the gradient of the parameter the body would have used is zero, not the seed."
 kind = "behavior"

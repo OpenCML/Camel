@@ -1031,146 +1031,21 @@ bool runIsTheStateValue(
     return true;
 }
 
-/// The question a reader of a sequence asks: a native operator states it on its record, a function
-/// with a body gets it from its graph (`core.sequenceUse`); a node that is neither has no question
-/// this transformation can read.
-template <typename CalleeOf>
-camel::core::SequenceUse sequenceQuestionWith(
-    const GCGraph &graph, CalleeOf &&calleeOf,
-    const rt::terminal_readers_detail::SequenceFactReader &facts, gc_node_ref_t ref) {
-    const rt::GCNode *node = graph.node(ref);
-    if (node == nullptr || node->kind == rt::GCNodeKind::Dead) {
-        return camel::core::SequenceUse::None;
-    }
-    if (node->kind == rt::GCNodeKind::Oper) {
-        return camel::core::OperatorTable::instance().sequenceUseOf(
-            rt::payload_detail::operOf(graph, ref));
-    }
-    if (node->kind == rt::GCNodeKind::Func) {
-        if (const GCGraph *callee = calleeOf(graph, ref); callee != nullptr) {
-            return facts.of(*callee);
-        }
-    }
-    return camel::core::SequenceUse::None;
-}
-
-/// Names what the reverse pass can carry out of a loop: the last round's value, and the questions
-/// whose answer is the last round or the round count (`terminal_readers.h`). A reader that takes
-/// the rounds whole, stores them or asks a round other than the last would have its gradient land
-/// at a place the seed does not read, so it is refused where it is written. `badReader` names the
-/// node that reads the rounds the way the seed cannot carry.
-bool loopRoundsAreReadByLastOnly(
+/// Names what the reverse pass can carry out of a loop's delivered sequence: the questions whose
+/// answer the seed at the run's last round can carry -- `last` and `last_or` put the cotangent at
+/// the last round, the round count has none to place. A `First` reader is a terminal reader too,
+/// but its cotangent belongs at the first round, which this seed does not read; a reader of the
+/// rounds whole, or of a round in the middle, is not terminal at all. Both are refused where the
+/// loop is written (`terminal_readers.h` answers the question).
+bool loopRoundsAreReadAtTheLastOrCount(
     const GCGraph &graph, const rt::Program *program, camel::facts::Store *store,
-    gc_node_ref_t loop, gc_node_ref_t &badReader) {
-    using camel::core::SequenceUse;
-    const LoopView view(graph, loop);
-    if (!view.valueIsTuple() || view.collectionCount() == 0) {
-        return true;
-    }
-    const size_t parts           = view.valueComponentCount();
-    const size_t firstCollection = parts - view.collectionCount();
+    gc_node_ref_t loop) {
     const rt::terminal_readers_detail::SequenceFactReader facts(&graph, program, store);
-    const auto calleeOf = [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-        return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
-                                  : nullptr;
-    };
-    const auto hasInput =
-        [](const GCGraph &g, gc_node_ref_t node, gc_node_ref_t value, bool &asCapture) {
-            const auto norm = g.normInputsOf(node);
-            const auto with = g.withInputsOf(node);
-            asCapture       = std::find(with.begin(), with.end(), value) != with.end();
-            return std::find(norm.begin(), norm.end(), value) != norm.end() || asCapture;
-        };
-    // The uses of a sequence the loop delivers: a terminal reader whose question is the last round
-    // or the count, and a gate in between. A use that hands the sequence on whole is no use the
-    // reverse pass can seed from.
-    std::function<bool(gc_node_ref_t, unsigned)> sequenceUsesAreLastOnly =
-        [&](gc_node_ref_t value, unsigned depth) -> bool {
-        if (depth > 64) {
-            return false;
-        }
-        for (gc_node_ref_t y = 0; y < graph.nodeCount(); ++y) {
-            const rt::GCNode *node = graph.node(y);
-            if (node == nullptr || node->kind == rt::GCNodeKind::Dead) {
-                continue;
-            }
-            bool asCapture = false;
-            if (!hasInput(graph, y, value, asCapture)) {
-                continue;
-            }
-            if (asCapture) {
-                badReader = y;
-                return false;
-            }
-            if (node->kind == rt::GCNodeKind::Gate) {
-                if (!sequenceUsesAreLastOnly(y, depth + 1)) {
-                    return false;
-                }
-                continue;
-            }
-            if (!rt::terminal_readers_detail::readsSequenceTerminally(
-                    graph,
-                    program,
-                    facts,
-                    y,
-                    value)) {
-                badReader = y;
-                return false;
-            }
-            const SequenceUse question = sequenceQuestionWith(graph, calleeOf, facts, y);
-            if (question != SequenceUse::Last && question != SequenceUse::LastOr &&
-                question != SequenceUse::Count) {
-                badReader = y;
-                return false;
-            }
-        }
-        return true;
-    };
-    // The loop's value: its state components may be read freely (a state's own place seeds the
-    // state), its collection components must be read the way the seed can carry.
-    std::function<bool(gc_node_ref_t, unsigned)> valueUsesAreCarried = [&](gc_node_ref_t value,
-                                                                           unsigned depth) -> bool {
-        if (depth > 64) {
-            return false;
-        }
-        for (gc_node_ref_t y = 0; y < graph.nodeCount(); ++y) {
-            const rt::GCNode *node = graph.node(y);
-            if (node == nullptr || node->kind == rt::GCNodeKind::Dead) {
-                continue;
-            }
-            bool asCapture = false;
-            if (!hasInput(graph, y, value, asCapture)) {
-                continue;
-            }
-            if (asCapture) {
-                badReader = y;
-                return false;
-            }
-            if (node->kind == rt::GCNodeKind::Gate) {
-                if (!valueUsesAreCarried(y, depth + 1)) {
-                    return false;
-                }
-                continue;
-            }
-            if (const auto read = rt::memberReadOf(graph, y);
-                read.has_value() && read->kind == rt::MemberKind::TupleIndex &&
-                read->value == value && read->place < parts) {
-                if (read->place >= firstCollection && !sequenceUsesAreLastOnly(y, 0)) {
-                    return false;
-                }
-                continue;
-            }
-            badReader = y;
-            return false;
-        }
-        return true;
-    };
-    if (rt::valueBehindGates(graph, graph.exitNodeRef()) == loop ||
-        rt::valueBehindGates(graph, graph.outputNodeRef()) == loop) {
-        badReader = loop;
-        return false;
-    }
-    return valueUsesAreCarried(loop, 0);
+    return rt::terminal_readers_detail::loopDeliveredSequenceAsksLastOrCount(
+        graph,
+        program,
+        facts,
+        loop);
 }
 
 // ---------------------------------------------------------------- forward rewrite
@@ -3011,25 +2886,23 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
                     whereIs(draft().nodeOrigin(loop))));
         }
         // The seed reads the last round's place of the run and the state's own place of the loop's
-        // value. A reader that takes the rounds whole, hands them on, or asks a round other than
-        // the last sends its gradient to a place the seed does not read, where it would be dropped
-        // without a diagnostic: refuse that reader here.
-        gc_node_ref_t badReader = kInvalidNodeRef;
-        if (engine_.function() != nullptr && !loopRoundsAreReadByLastOnly(
+        // value. A reader that takes the rounds whole, hands them on, or asks a round the seed does
+        // not read -- the first, or one in the middle -- sends its gradient to a place the seed
+        // does not read, where it would be dropped without a diagnostic: refuse that reader here.
+        if (engine_.function() != nullptr && !loopRoundsAreReadAtTheLastOrCount(
                                                  *engine_.function(),
                                                  engine_.program(),
                                                  &engine_.context()->factsStore(),
-                                                 loop,
-                                                 badReader)) {
+                                                 loop)) {
             failAt(
                 draft().nodeOrigin(loop),
                 std::format(
                     "a 'loop' value is read other than by its last round or its round count{}; "
                     "the reverse pass seeds each state from the run's last round alone, so a "
                     "reader "
-                    "of the rounds whole, or of a round other than the last, would have its "
-                    "gradient dropped without a diagnostic. Read the last round or the round "
-                    "count; a gradient injected at each round is not implemented yet",
+                    "of the rounds whole, of the first round, or of a round other than the last "
+                    "would have its gradient dropped without a diagnostic. Read the last round or "
+                    "the round count; a gradient injected at each round is not implemented yet",
                     whereIs(draft().nodeOrigin(loop))));
         }
     }
