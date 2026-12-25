@@ -1,14 +1,14 @@
 {
   "kind": "promotion",
-  "promotion": 353,
-  "tip": "646763d6c996599ca0b7c212eb30b60a3b416ddd",
+  "promotion": 355,
+  "tip": "282ffc37ebfafe8641bb28d6d8a677d257d98f90",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "all",
-    "why": "all (because src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/fvm/hosted.h (fvm), src/stdlib/std/fvm/version_state.h (fvm), src/compile/include/camel/compile/gir/draft_graph_builder.h (shared), src/compile/src/gir/builder.h (shared) and 12 more changed)",
-    "note": "1401 entries of the fast layer declare more than one back end (4702 copies); the reading names all, so the other copies are not read",
+    "read": "fvm",
+    "why": "default (fvm)",
+    "note": "1401 entries of the fast layer declare more than one back end (4702 copies); the reading names fvm, so the other copies are not read",
     "entries_declaring_more_than_one": 1401,
     "copies": 4702,
     "names": [
@@ -539,28 +539,26 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 509,
-    "hash": "5fb099edf68453e96853d917f2d7be398fa1d86db018710650708355dfb8ebbb"
+    "hash": "156b7e076dbc6377e959f7a9e9985d158de715263683f9fb443ee2b30bd8b139"
   },
   "jobs": 16,
-  "measured_at": "2026-12-25T02:59:40.363Z",
+  "measured_at": "2026-12-25T04:02:17.603Z",
   "readings": {
-    "total": 9846,
-    "pass": 9671,
-    "fail": 118,
-    "red": 118,
+    "total": 6564,
+    "pass": 6441,
+    "fail": 68,
+    "red": 68,
     "not_run": 0,
     "skip": 53,
-    "known": 4,
+    "known": 2,
     "host": "tangshan88",
     "known_names": [
       "compositions compositions.grad_of_grad_quartic.fvm",
-      "compositions compositions.grad_of_grad_quartic.nvm",
-      "compositions compositions.grad_vmap_f.fvm",
-      "compositions compositions.grad_vmap_f.nvm"
+      "compositions compositions.grad_vmap_f.fvm"
     ]
   },
   "comparison": {
-    "against": "2026-12-25-promotion-352-reds.tsv",
+    "against": "2026-12-25-promotion-354-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -568,15 +566,53 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "vanished_reds": 13,
+    "unread_reds": 37,
+    "unread_red_names": [
+      "compile.literal_context context.loop_state.jit",
+      "compile.literal_context context.loop_state.nvm",
+      "compile.literal_context context.loop_state.prl",
+      "consistency.entry entry.error_json.jit",
+      "consistency.entry entry.error_json.nvm",
+      "consistency.entry entry.error_json.prl",
+      "linear.loop_collect loops.collect.shapes.jit",
+      "linear.loop_collect loops.collect.shapes.nvm",
+      "linear.loop_collect loops.collect.shapes.prl",
+      "linear.loops loops.hof_compact_element_view.jit",
+      "linear.loops loops.hof_compact_element_view.nvm",
+      "loop_gradient loop_gradient.body_effect_runs_once_per_round.nvm",
+      "loop_gradient loop_gradient.for_while.nvm",
+      "loop_gradient loop_gradient.loop_array_append_gradient.nvm",
+      "loop_gradient loop_gradient.struct_weight.nvm",
+      "loop_gradient loop_gradient.two_states.nvm",
+      "loop_gradient loop_gradient.two_tangent_states.nvm",
+      "loop_gradient loop_gradient.while_condition.nvm",
+      "modules.autodiff loop_grad_closure_in_body.jit",
+      "modules.autodiff loop_grad_closure_in_body.nvm",
+      "modules.autodiff loop_grad_closure_in_body.prl",
+      "modules.autodiff loop_grad_composite_read.nvm",
+      "modules.autodiff loop_grad_in_place.jit",
+      "modules.autodiff loop_grad_in_place.nvm",
+      "modules.autodiff loop_grad_in_place.prl",
+      "modules.autodiff loop_grad_struct_state.jit",
+      "modules.autodiff loop_grad_struct_state.nvm",
+      "modules.autodiff loop_grad_struct_state.prl",
+      "modules.autodiff_library_reverse autodiff.loop_branch.nvm",
+      "modules.autodiff_library_reverse autodiff.loop_branch_in_machine.nvm",
+      "modules.autodiff_library_reverse autodiff.loop_collect_grad.nvm",
+      "modules.autodiff_library_reverse autodiff.loop_in_place.nvm",
+      "modules.autodiff_library_reverse autodiff.struct_discrete_member.nvm",
+      "modules.autodiff_library_reverse autodiff.struct_loop_state.nvm",
+      "modules.autodiff_library_reverse autodiff.two_loops.nvm",
+      "transforms open_shape_loop_round_counts.nvm",
+      "transforms vjp_loop_escape.reads_outer.nvm"
+    ],
+    "unread_note": "baseline read all, this reading read fvm; 37 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-25-promotion-353-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-25-promotion-355-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -596,11 +632,9 @@
     ],
     "total": 203,
     "skipped": 51,
-    "against": 352,
+    "against": 354,
     "new_reds": [],
-    "no_longer_red": [
-      "c2_training_cpu_cuda"
-    ]
+    "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -614,21 +648,21 @@
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 210
+    "seconds": 234
   },
-  "red_table": "internal/reports/2026-12-25-promotion-353-reds.tsv",
-  "red_table_rows": 118,
-  "durations_file": "internal/reports/2026-12-25-promotion-353-durations.tsv",
-  "durations_on": "record/promotion-353-646763d6c996",
-  "next_promotion_compares_against": "internal/reports/2026-12-25-promotion-353-reds.tsv",
-  "cards_read_at": "646763d6c996599ca0b7c212eb30b60a3b416ddd",
+  "red_table": "internal/reports/2026-12-25-promotion-355-reds.tsv",
+  "red_table_rows": 68,
+  "durations_file": "internal/reports/2026-12-25-promotion-355-durations.tsv",
+  "durations_on": "record/promotion-355-282ffc37ebfa",
+  "next_promotion_compares_against": "internal/reports/2026-12-25-promotion-355-reds.tsv",
+  "cards_read_at": "282ffc37ebfafe8641bb28d6d8a677d257d98f90",
   "cards_at_publish": {
-    "read_at": "646763d6c996599ca0b7c212eb30b60a3b416ddd",
+    "read_at": "282ffc37ebfafe8641bb28d6d8a677d257d98f90",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "55fe397e10bdc6bf7ec6e0ed13f7526937a75e0e",
-  "pushed_develop_sha": "646763d6c996599ca0b7c212eb30b60a3b416ddd",
+  "develop_before": "5c805c8ff3159080308e9ee43b19b89a655ef743",
+  "pushed_develop_sha": "282ffc37ebfafe8641bb28d6d8a677d257d98f90",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
