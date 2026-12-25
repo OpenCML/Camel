@@ -86,13 +86,28 @@ slot_t refKernel(ArgsView &, ArgsView &norm, Context &) {
     return rtdata::toSlot(box);
 }
 
-/// `get(r)`: the content of the box `r` points at.
-slot_t getKernel(ArgsView &, ArgsView &norm, Context &) { return boxOf(norm, 0).get(); }
+/// `get(r)`: the content of the box `r` points at. An operator's result owns a reference of its
+/// own (the execution plan gives it back at its last use), so a content that carries a count is
+/// retained for the answer; the box keeps the reference that holds it.
+slot_t getKernel(ArgsView &, ArgsView &norm, Context &) {
+    RefBox &box        = boxOf(norm, 0);
+    const slot_t value = box.get();
+    if (box.contentType() != nullptr && box.contentType()->isGCTraced()) {
+        box.retainChild(rtdata::fromSlot<camel::core::rtdata::Object *>(value), box.contentType());
+    }
+    return value;
+}
 
-/// `set(r, v)`: write `v` into the box, and answer `v`.
+/// `set(r, v)`: write `v` into the box, and answer `v`. The box retains `v` for its content, and
+/// the answer is a reference of the operator's own result. Keep both: the caller's base is given
+/// back at the use that passed `v`, not handed to the box.
 slot_t setKernel(ArgsView &, ArgsView &norm, Context &) {
     const slot_t value = norm.slot(1);
-    boxOf(norm, 0).set(value);
+    RefBox &box        = boxOf(norm, 0);
+    box.set(value);
+    if (box.contentType() != nullptr && box.contentType()->isGCTraced()) {
+        box.retainChild(rtdata::fromSlot<camel::core::rtdata::Object *>(value), box.contentType());
+    }
     return value;
 }
 
