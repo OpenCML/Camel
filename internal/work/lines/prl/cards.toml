@@ -22,12 +22,6 @@ done = "fvm 目录不再有进程级可写静态量；若后端代码页确为�
 after = ["C-1216-585"]
 
 [[card]]
-id = "C-1216-629"
-do = "C-600 身后：~ChainScope 用 uncaught_exceptions()>0 判展开，应记构造时个数、析构比大于它（否则展开中新开作用域正常返回也走宽松路、漏报）；handoff.cpp inlineChains.drain() 分开：first->error 非空才排空，正常走完用同一断言、正常路不悄悄等。随 C-1216-627 一起做。"
-done = "ChainScope 记构造计数、析构比 > 它；drain() 错误路与正常路分开、正常路不悄悄等；-Changed 对当时红表 new=0；guards/AST；规则 29/30。"
-after = ["C-1216-627"]
-
-[[card]]
 id = "C-1216-751"
 do = "prl.nested_depth_three（para/prl_handoff_functional）SIGABRT 已两次（C-610 读数 run 与 C-566 读数 run，同一处 FastVMSchedPass::callBorrowedEachRange；12-24 起偶现）；真缺陷、不靠重跑放过；C-585 之后做。"
 done = "该例普通与 TSan 构建下不再 SIGABRT（根因修）或按规格改期望（规则 29 单列）；-Changed 对当时晋级表 NEW=0；guards/AST/traces；树净。"

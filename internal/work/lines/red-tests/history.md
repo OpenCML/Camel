@@ -385,3 +385,8 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 
 ## 2026-12-25T21:02+08:00 C-641（含 C-718）交回；C-572-2c 交回（见 architecture）
 - **C-641（含 C-718）交回**（lane-frontend-typing）：枝 `lane/C-1216-641-tiles-loop-terminal`@`ef1435487f2e`（基 `d143fed152`，3 文件 +308/−18，树净）；四 GPU 目标绿（run `20261225_193901_35544_5dyc` PASS；run `20261225_205112_47524_aont` 3/3 PASS）；`-Changed` run `20261225_203230_46004_tqlv`：7968/7857/52/55(37)/known 4，非 357 的 5 条 = C-750（4）+ C-752（1），71 已修；guards/AST/traces 0；规则 29 无期望改动、30 `terminal_readers.h` 一处。**处置**：换底现尖、解 `src/stdlib/tiles/src/compiler.cpp` 与 C-746 冲突后重跑 `-Changed`（NEW=0）+四目标 → 入 74（73 批已起）。
+## 2026-12-26T02:03+08:00 关卡 C-1216-537（a6b8a24d02）：导出从图认出数组收集；cc_backward_export.ort 不在晋级 357 红表
+
+## 2026-12-26T02:03+08:00 关卡 C-1216-638（7e006d341f）：C-1216-702 落后该例转绿，不在晋级 357 红表
+
+## 2026-12-26T02:03+08:00 关卡 C-1216-529（ad53593185）：三个 main 先初始化；余下一例由 C-1216-611 修，四例点名 4/4

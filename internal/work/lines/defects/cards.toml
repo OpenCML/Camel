@@ -1,14 +1,4 @@
 [[card]]
-id = "C-1216-617"
-do = "按 D-1224-133 二（A）：defunctionalize 第(1)步只从根图沿调用与函数值引用可走到的图收集函数值与变体；Program::reachableFrom 会跟 ruleGraphs，不能直接用——给同一遍历加是否跟随规则引用的参数；走不到的图若直引签名会改写的函数也收进（到不动点）；:820/:1031/:1395/:1584 逐处说明；不改 jvp 忽略 PICK 臂。"
-done = "C-509 目标与 346 新红转绿；真捕获 float 的闭包流进 use 的核对（jvp 报无切向量则另开卡）；[NEW]=0；guards/AST/traces；规则29 单列。"
-
-[[card]]
-id = "C-1216-652"
-do = "C-617 续：defunctionalize 的 mentionsFamily 与 mentions 近同段、深度>8 返“不含”、都不看结构体/枚举里的函数字段 → 签名改一半。合成一个函数，用类型替换同套遍历答“替换后变不变”，去深度上限；加用例：结构体字段带函数类型的参数。"
-done = "合一处、去深度上限；新用例绿；-Changed new=0；guards/AST/traces；规则 30。"
-
-[[card]]
 id = "C-1216-667"
 do = "nested/transforms：补 transpose 函数值规则，6 条转绿。条目：nested.nest_square、nest_cube、nest_quartic、compositions.nested_grad_min、nested_grad_through_a_binding、compositions.hessian_of_a_quadratic"
 done = "上述 6 条转绿并摘除 known_fail 即关卡。"
