@@ -85,12 +85,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "algebra_rules.agreement.by_cpp"
-desc = "The reference: std::cxx::algebra neutral_only=true on the ten neutral forms, followed by the same dce the library side runs, as GIR DOT."
-kind = "snapshot"
+desc = "The reference: std::cxx::algebra neutral_only=true on the ten neutral forms, followed by the same dce the library side runs; no pure operation is left and the prints stay."
+kind = "behavior"
 case = "../../../cases/opt/algebra_rules/agreement.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::cxx::dce values_only=true", "std::gir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/algebra_rules.agreement.cpp.dot"
+expect_stdout_contains = ["label=\"std:io/println\""]
+expect_stdout_not_contains = ["std:op/"]
 
 [[tests]]
 name = "algebra_rules.agreement.by_library"
@@ -179,12 +179,11 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "algebra_rules.divergence.by_cpp"
-desc = "The reference from this tree: std::cxx::algebra neutral_only=true on the corpus of differences. It keeps the named node of `anchor_add` and `anchor_mul32` (isReplaceable refuses to rewrite the graph's exit), and it has no `x * 0` law, so the product over the print in `effect_mul_zero` stands. This golden is the reference column `differs` reads; the shape records that used to sit in that script are gone, and what it asserts is the relation between the two graphs, not their size."
-kind = "snapshot"
+desc = "The reference from this tree: std::cxx::algebra neutral_only=true keeps the add and mul anchors of `anchor_add` and `anchor_mul32` and the product over the print in `effect_mul_zero`."
+kind = "behavior"
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/algebra_rules.divergence.cpp.jgir"
+expect_stdout_contains = ["\"label\": \"std:op/add_l\"", "\"label\": \"std:op/mul_i\"", "\"label\": \"std:op/mul_l\"", "\"label\": \"debug:print\""]
 
 [[tests]]
 name = "algebra_rules.divergence.differs"

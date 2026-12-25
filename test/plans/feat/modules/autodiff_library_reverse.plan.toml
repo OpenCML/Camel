@@ -253,12 +253,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.function_value_recursion_is_refused_by_name"
-desc = "`grad` of a recursive function that passes a function value on, under the library. Two defects stood in front of the refusal: the lift read the callee value of a call through a value as a function type without checking its code (an unchecked cast in a release build, so the compiler died of a signal), and the call site handed the empty tuple to an `int` parameter because the empty tangent a function argument had cached was reused for the `int` after it. The lift now builds, and the cut stops at the recursion by name (`split` has no rule for the linear half of `iterate`); the engine answers this program, so the refusal is the open item and this entry pins that it is a refusal."
+desc = "`grad` of a recursive function that passes a function value on, under the library. Two defects stood in front of the refusal: the lift read the callee value of a call through a value as a function type without checking its code (an unchecked cast in a release build, so the compiler died of a signal), and the call site handed the empty tuple to an `int` parameter because the empty tangent a function argument had cached was reused for the `int` after it. The lift now builds, and the cut stops at the recursion by name (`split` has no rule for the linear half of `iterate`); the engine answers this program, so the refusal is the open item and this entry pins that it is a refusal. The name in the refusal is the instance's name as the compiler gives it: a resource instance is named by its clause, not by its whole function type (`isResourceBinding` in `src/compile/src/gir/builder_generics.cpp`, where a function or stream binding is named by `toString(resources())` while the instance key keeps the whole bound type), so the `pure` clause names the instance `iterate<pure>` and the function the cut names is `jvp_of_iterate<pure>`. The expectation here was the older whole-type spelling `jvp_of_iterate<(v: float) => float pure>`; the refusal, its exit code and its message are unchanged, only the instance name in it is the clause text the naming gives."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_function_value_recursion.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_iterate<(v: float) => float pure>\""]
+expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_iterate<pure>\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

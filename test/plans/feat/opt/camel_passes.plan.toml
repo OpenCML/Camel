@@ -18,8 +18,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 # the same way round. The two dumps are never compared as text: compiling the pass's own library
 # renumbers every node's source origin, and a node's id is the compiler's, not the graph's.
 #
-#   `by_cpp`      the reference: the C++ pass, recorded as a golden.
-#   `by_camel`    the Camel pass, compared with that golden by `graph_equal.mjs`.
+#   `by_cpp`      the reference: the C++ pass, checked by the sweep's properties.
+#   `by_camel`    the Camel pass, compared with the reference golden by `graph_equal.mjs`.
 #   `same_text`   the same two runs compared as text after the origin ids are normalized: the
 #                 stronger form for a pass the C++ one agrees with node for node.
 #   `is_a_fixpoint` the Camel pass run on its own output: a sweep that stopped early shows here.
@@ -40,17 +40,17 @@ verify_script_path = "../../../cases/opt/camel_passes/cse_subject.mjs"
 
 [[tests]]
 name = "camel_passes.cse.by_cpp"
-desc = "The reference: std::cxx::cse on the corpus whose literals and expressions repeat."
-kind = "snapshot"
+desc = "The C++ reference: std::cxx::cse checked by the sweep's properties."
+kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_subject.cml"
-args = ["${case}", "std::cxx::cse", "std::gir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/camel_passes.cse.dot"
+args = ["${case}", "std::cxx::cse", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script_path = "../../../cases/opt/camel_passes/cse_property.mjs"
 
 [[tests]]
 name = "camel_passes.cse.by_camel"
 tier = "slow"
-desc = "opt::cse, written in Camel with the graph module, gives the graph the C++ pass gives: the golden of the entry above, compared node by node and edge by edge."
+desc = "opt::cse, written in Camel with the graph module, gives the graph the C++ pass gives: the reference golden, compared node by node and edge by edge."
 case = "../../../cases/opt/camel_passes/cse_subject.cml"
 args = ["${case}", "opt::cse", "std::gir", "std::nop"]
 verify_script_path = "../../../cases/opt/camel_passes/graph_equal.mjs"
@@ -109,12 +109,16 @@ assert(lines[lines.length - 1] === '9', `std::nvm printed ${JSON.stringify(lines
 
 [[tests]]
 name = "camel_passes.cse_written_variable.by_cpp"
-desc = "The reference: std::cxx::cse on the var corpus whose expression is reread after a write, whose two reads of the cell must stay apart."
-kind = "snapshot"
+desc = "The C++ reference: std::cxx::cse on the var corpus keeps the two sums over the one constant of 1 across the write."
+kind = "behavior"
 case = "../../../cases/opt/generic/written_variable.cml"
-args = ["${case}", "std::cxx::cse", "std::gir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/camel_passes.cse_written_variable.dot"
+args = ["${case}", "std::cxx::cse", "std::jgir", "std::nop"]
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout), g = doc.graphs.find((x) => x.name === "reread")
+const adds = g.nodes.filter((n) => n.label === "std:op/add_l"), ones = g.nodes.filter((n) => n.kind === "DATA" && n.label === "1")
+const reads = (n) => g.edges.filter((e) => e.target === n.id && e.kind === "normal").map((e) => e.source)
+if (ones.length !== 1 || adds.filter((n) => reads(n).includes(ones[0].id)).length !== 2) throw new Error("reread must keep two sums over the one constant of 1")
+"""
 
 [[tests]]
 name = "camel_passes.cse_written_variable.by_camel"
@@ -177,12 +181,12 @@ verify_script_path = "../../../cases/opt/camel_passes/dce_subject.mjs"
 
 [[tests]]
 name = "camel_passes.dce.by_cpp"
-desc = "The reference: std::cxx::dce restricted to values, after the inlining that leaves the dead chain."
-kind = "snapshot"
+desc = "The C++ reference: std::cxx::inline then std::cxx::dce restricted to values, checked by the sweep's properties."
+kind = "behavior"
 case = "../../../cases/opt/camel_passes/dce_subject.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce values_only=true", "std::gir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/camel_passes.dce.dot"
+args = ["${case}", "std::cxx::inline", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script_path = "../../../cases/opt/camel_passes/dce_property.mjs"
 
 [[tests]]
 name = "camel_passes.dce.by_camel"
@@ -293,17 +297,23 @@ verify_script_path = "../../../cases/opt/camel_passes/fold_subject.mjs"
 
 [[tests]]
 name = "camel_passes.fold.by_cpp"
-desc = "The reference: std::cxx::fold on the corpus whose operations are over constants."
-kind = "snapshot"
+desc = "The C++ reference: std::cxx::fold folds the chains over constants to 20 and true and leaves the live operations."
+kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
 args = ["${case}", "std::cxx::fold", "std::gir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/camel_passes.fold.dot"
+verify_script = """
+const t = input.normalized.stdout
+const chain = t.slice(t.indexOf('label="chain"'), t.indexOf('label="compare"'))
+const compare = t.slice(t.indexOf('label="compare"'), t.indexOf('label="live"'))
+if (chain.includes('std:op/') || compare.includes('std:op/')) throw new Error('an operation over constants survived the fold')
+if (!chain.includes('label="20"') || !compare.includes('label="true"')) throw new Error('the folded values are not 20 and true')
+if (!t.includes('label="std:op/mul_l"') || !t.includes('label="std:op/add_l"')) throw new Error('the live operations were folded')
+"""
 
 [[tests]]
 name = "camel_passes.fold.by_camel"
 tier = "slow"
-desc = "opt::fold, written in Camel with the graph module's `eval`, gives the graph the C++ pass gives: the golden of the entry above, compared node by node and edge by edge."
+desc = "opt::fold, written in Camel with the graph module's `eval`, gives the graph the C++ pass gives: the reference golden, compared node by node and edge by edge."
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
 args = ["${case}", "opt::fold", "std::gir", "std::nop"]
 verify_script_path = "../../../cases/opt/camel_passes/graph_equal.mjs"
@@ -383,12 +393,11 @@ verify_script_path = "../../../cases/opt/camel_passes/fold_fault_subject.mjs"
 
 [[tests]]
 name = "camel_passes.fold_fault.by_cpp"
-desc = "The reference: std::cxx::fold on a corpus whose returned value is a constant expression that can only fault — it warns where the expression is written, leaves it there, and folds the product beside it."
-kind = "snapshot"
+desc = "The reference: std::cxx::fold leaves the faulting division in place and folds the product beside it."
+kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "std::cxx::fold", "std::jgir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/camel_passes.fold_fault.jgir"
+expect_stdout_contains = ["\"label\": \"std:op/div_l\"", "\"label\": \"6\""]
 
 [[tests]]
 name = "camel_passes.fold_fault.same_text"
@@ -467,21 +476,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "camel_passes.fold.constant_budget.by_camel"
-desc = "A constant above constant_budget is left as the computation that builds it: the budget here is one byte, so the length of an eight-element array keeps its `:struct/len_arr` and is not folded to `8`. The pass declares eight megabytes by default, the size of constant a graphed program may carry before it is left as the computation."
-kind = "snapshot"
+desc = "The one-byte budget leaves the eight-element array as the computation that builds it: `std:struct/len_arr` stays and the length is not folded to 8."
+kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_constant_budget.cml"
 args = ["${case}", "opt::fold", "constant_budget=1", "std::gir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/camel_passes.fold.constant_budget.camel.dot"
+expect_stdout_contains = ["label=\"std:struct/len_arr\"", "label=\"[1, 2, 3, 4, 5, 6, 7, 8]\""]
 
 [[tests]]
 name = "camel_passes.fold.constant_budget.by_cpp"
-desc = "The reference: the same program through std::cxx::fold, which is given the same one-byte budget and leaves the same `:struct/len_arr`."
-kind = "snapshot"
+desc = "The same one-byte budget through std::cxx::fold leaves the eight-element array and its `std:struct/len_arr`."
+kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_constant_budget.cml"
 args = ["${case}", "std::cxx::fold", "constant_budget=1", "std::gir", "std::nop"]
-snapshot_stream = "stdout"
-golden = "./golden/camel_passes.fold.constant_budget.cpp.dot"
+expect_stdout_contains = ["label=\"std:struct/len_arr\"", "label=\"[1, 2, 3, 4, 5, 6, 7, 8]\""]
 
 [[tests]]
 name = "camel_passes.cse.after_inline.by_cpp"

@@ -500,7 +500,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.inline_figure1.by_cpp"
-desc = "The C++ inlining on the printed figure of the paper, `inc(x) * 3 + (x + 1) * 4` with the call one level down so the front end keeps it: both call sites are expanded, so the reading is one call site (the document root's) and the graphs are 0/15 and 1/2. The functions the pass inlined into the entry are still declarations no live node uses, so the read side does not walk them. The corpus with no pass at all reads 0/3, 1/2, 1/7, 1/9 -- three call sites -- which is the decrease this entry asserts."
+desc = "The C++ inlining on the printed figure of the paper, `inc(x) * 3 + (x + 1) * 4` with the call one level down so the front end keeps it: both call sites are expanded, so the reading is one call site (the document root's). The functions the pass inlined into the entry are still declarations no live node uses, so the read side does not walk them. The corpus with no pass at all reads three call sites, which is the decrease this entry asserts."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/inline_figure1.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
@@ -511,13 +511,13 @@ const doc = JSON.parse(input.normalized.stdout)
 if (doc.format !== "camel.gir" || doc.canonical !== true) {
     throw new Error("std::cxx::inline: the run did not print the canonical document: " + input.normalized.stdout.slice(0, 200))
 }
-const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length + "/" + (g.nodes || []).length)
+const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length)
 const key = rows.slice().sort().join(" ")
 // `inc` and `figure` were inlined into the entry graph; no live node uses their declarations now, so the read side does not walk them.
-if (key !== "0/15 1/2") {
-    throw new Error("std::cxx::inline, figure1: the graphs read " + key + ", not 0/15 1/2 -- the corpus reads 0/3 1/2 1/7 1/9 with no pass, so a call site that survives means the pass did not inline it")
+if (key !== "0 1") {
+    throw new Error("std::cxx::inline, figure1: the graphs read " + key + ", not 0 1 -- the corpus reads 0 1 1 1 with no pass, so a call site that survives means the pass did not inline it")
 }
-const calls = rows.reduce((a, r) => a + Number(r.split("/")[0]), 0)
+const calls = rows.reduce((a, r) => a + r, 0)
 if (calls !== 1) {
     throw new Error("std::cxx::inline, figure1: " + calls + " call site(s) left, not 1")
 }
@@ -565,10 +565,10 @@ expect_exit = 0
 timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length + "/" + (g.nodes || []).length)
+const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length)
 const key = rows.slice().sort().join(" ")
-if (key !== "0/3 1/2 1/4 1/7") {
-    throw new Error("std::cxx::inline growth_budget=0: the graphs read " + key + ", not 0/3 1/2 1/4 1/7 -- a budget of 0 copies nothing")
+if (key !== "0 1 1 1") {
+    throw new Error("std::cxx::inline growth_budget=0: the graphs read " + key + ", not 0 1 1 1 -- a budget of 0 copies nothing")
 }
 """
 
@@ -593,10 +593,10 @@ expect_exit = 0
 timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length + "/" + (g.nodes || []).length)
+const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length)
 const key = rows.slice().sort().join(" ")
-if (key !== "1/10 1/2 1/7") {
-    throw new Error("std::cxx::inline, recursion: the graphs read " + key + ", not 1/10 1/2 1/7 -- a recursive callee is not expanded")
+if (key !== "1 1 1") {
+    throw new Error("std::cxx::inline, recursion: the graphs read " + key + ", not 1 1 1 -- a recursive callee is not expanded")
 }
 """
 

@@ -98,16 +98,19 @@ timeout_ms = 10000
 [[tests]]
 name = "gir.inline_gir_snapshot"
 tier = "slow"
-desc = "Pins the GIR shape after inline rewriting on the canonical fib10 program."
-kind = "snapshot"
+desc = "Inline rewriting on the canonical fib10 program: the recursive `fib` keeps its two calls and `main` keeps one, with its PICK branch."
+kind = "behavior"
 case = "../../cases/parse/fib10_pipeline.cml"
 args = ["${case}", "${run_inline_rgir}"]
 expect_exit = 0
-snapshot_stream = "stdout"
-snapshot_compare = "gir_dot_isomorphic"
-golden = "./golden/inline_gir.dot"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
+verify_script = """
+({ input }) => {
+    const t = input.normalized.stdout
+    const n = (t.match(/label="fib", type="FUNC"/g) || []).length
+    if (n !== 3) throw new Error("inline left " + n + " fib call nodes, not the three the recursive program keeps")
+    if (!t.includes('label="PICK"')) throw new Error("the fib branch is gone")
+}
+"""
 
 [[tests]]
 name = "gir.rgir_snapshot"

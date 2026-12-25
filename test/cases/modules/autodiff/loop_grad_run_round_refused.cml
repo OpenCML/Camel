@@ -1,0 +1,16 @@
+/**
+ * A reader of a loop's run at a round other than the last. The reverse pass seeds each state from
+ * the run's last round alone, so this reader's cotangent lands at a place the seed does not read.
+ * `rs` is `[x, 2x, 6x]`, so `rs[1]` is `2x` and its gradient is 2.0; before, the gradient came back
+ * 0.0 with no diagnostic. Now the loop is refused by name where it is written, and a gradient
+ * injected at each round is not implemented yet.
+ */
+import { grad } from autodiff
+
+with <x: float>
+func f() => float {
+    let rs = loop q = x for d in [1.0, 2.0, 3.0] do q * d
+    return rs[1]
+}
+
+func main() sync { println(grad(f)<1.0>()) }

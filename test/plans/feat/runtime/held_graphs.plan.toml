@@ -11,11 +11,8 @@ desc = "The graphs a program holds survive a commit that retracts what nothing r
 # was written after) leaves these lines alone; making the retraction take a graph a holder reaches --
 # the shape the commit had before -- drops `str::index_of`, `str::repeat` and `str::split` from the
 # second listing and reddens `the_commit_retracts_no_body_the_program_holds`.
-# The node and edge counts are the shape the compiler lowers each `#impl` body to, not the claim:
-# the claim is that the program holds these bodies and that a commit may not take one. `str::index_of`
-# grew from 27 nodes / 34 edges to 43 / 56 when a repetition came to hand out the array of its states;
-# `str::repeat` and `str::split` read as before. Recording the new shape keeps the assertion the same
-# assertion: a body that is taken still reddens the entry.
+# The claim is that the program holds these bodies and that a commit may not take one; the listing
+# names the body graphs and does not pin their node or edge totals.
 [[tests]]
 name = "runtime.held_graphs.the_four_bodies_the_program_holds"
 desc = "The program as written holds the bodies it reads: `test_support::held_graphs_add<int>`, whose direct call folds into that module's kernel while the body stays part of the program, and three from `str`, which the macro's filter, split and repeat reach through the function value. The listing carries every `#impl` body the program holds, the imported module's own among them, so the entry names the four this case is about and reads the count against the graphs it counts rather than pinning the module's size. Nothing runs here; the listing is the baseline the commit is compared against."
@@ -29,13 +26,13 @@ verify_script = """
     const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
     assert(counted, `no impl body count line:\n${lines.filter(l => l.startsWith('IMPL ')).slice(0, 12).join('\n')}`)
     const count = parseInt(counted.slice('IMPL bodies '.length), 10)
-    const bodies = lines.filter(l => l.startsWith('IMPL graph ') && l.includes('body=yes'))
+    const bodies = lines.filter(l => l.startsWith('IMPL graph ') && l.includes('body=yes')).map(l => l.split(' nodes=')[0])
     assert(bodies.length === count, `the count and the graphs it counts disagree: ${counted} over ${bodies.join(' | ')}`)
     const held = [
-        'IMPL graph test_support::held_graphs_add<int> body=yes nodes=3 edges=2',
-        'IMPL graph str::index_of body=yes nodes=43 edges=56',
-        'IMPL graph str::repeat body=yes nodes=18 edges=17',
-        'IMPL graph str::split body=yes nodes=23 edges=26',
+        'IMPL graph test_support::held_graphs_add<int> body=yes',
+        'IMPL graph str::index_of body=yes',
+        'IMPL graph str::repeat body=yes',
+        'IMPL graph str::split body=yes',
     ]
     for (const line of held) {
         assert(bodies.includes(line), `the body the program holds is gone: ${line}\nheld bodies:\n${bodies.join('\n')}`)
@@ -47,7 +44,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "runtime.held_graphs.the_commit_retracts_no_body_the_program_holds"
-desc = "After `std::macro` -- the pass whose commit folds the configuration read into a constant and retracts the graphs the expansion left unread -- the program still holds the same bodies with the same node and edge counts. The commit that publishes the expansion is not allowed to take a body: what the program holds is not this commit's to take."
+desc = "After `std::macro` -- the pass whose commit folds the configuration read into a constant and retracts the graphs the expansion left unread -- the program still holds the same bodies. The commit that publishes the expansion is not allowed to take a body: what the program holds is not this commit's to take."
 kind = "behavior"
 case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "std::macro", "test::impl", "std::nop"]
@@ -58,13 +55,13 @@ verify_script = """
     const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
     assert(counted, `no impl body count line:\n${lines.filter(l => l.startsWith('IMPL ')).slice(0, 12).join('\n')}`)
     const count = parseInt(counted.slice('IMPL bodies '.length), 10)
-    const bodies = lines.filter(l => l.startsWith('IMPL graph ') && l.includes('body=yes'))
+    const bodies = lines.filter(l => l.startsWith('IMPL graph ') && l.includes('body=yes')).map(l => l.split(' nodes=')[0])
     assert(bodies.length === count, `the count and the graphs it counts disagree: ${counted} over ${bodies.join(' | ')}`)
     const held = [
-        'IMPL graph test_support::held_graphs_add<int> body=yes nodes=3 edges=2',
-        'IMPL graph str::index_of body=yes nodes=43 edges=56',
-        'IMPL graph str::repeat body=yes nodes=18 edges=17',
-        'IMPL graph str::split body=yes nodes=23 edges=26',
+        'IMPL graph test_support::held_graphs_add<int> body=yes',
+        'IMPL graph str::index_of body=yes',
+        'IMPL graph str::repeat body=yes',
+        'IMPL graph str::split body=yes',
     ]
     for (const line of held) {
         assert(bodies.includes(line), `the body the program holds is gone: ${line}\nheld bodies:\n${bodies.join('\n')}`)

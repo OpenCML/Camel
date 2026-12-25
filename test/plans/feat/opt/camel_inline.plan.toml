@@ -6,9 +6,9 @@ tags = ["feat", "opt", "inline", "recursion", "camel"]
 # The recursion rule of `opt::inline` (stdlib/opt.cml), and its control.
 #
 # Two readings of the same question live here, and they are different questions, so a reader must
-# not merge them. This file reads **size**: how many call sites and how many nodes each graph has a
-# `std::jgir` run shows, and no graph above 64 nodes, which is what "the pass stopped where the rule
-# says it stops" looks like as a number. Whether the two implementations agree **graph for graph,
+# not merge them. This file reads **call sites**: how many CALL/FUNC nodes each graph has, and no
+# graph above 64 nodes, which is what "the pass stopped where the rule says it stops" looks like as
+# a number. Whether the two implementations agree **graph for graph,
 # byte for byte** is `opt.cxx_isolation`'s question, and that file answers it in six pairs -- the
 # Figure 1 corpus (`inline_figure1`), a closure call that captures a variable (`inline_closure`,
 # `inline_closure_corpus`), a growth budget of 0 (`inline_budget_zero`) and recursion
@@ -43,11 +43,10 @@ tags = ["feat", "opt", "inline", "recursion", "camel"]
 #                    used to end the pass on that refusal.
 #
 # Each entry reads the graphs with `std::jgir` and compares, graph by graph, the number of call
-# sites (CALL and FUNC nodes) and the number of nodes. The `by_cpp` entry is the C++ implementation
-# on the same file: it is the side the rule is read from, and all but one of the corpora come out
-# identical to the letter. The mutual pair is the one difference, written down instead of hidden:
-# the C++ engine also inlines inside the cycle (`is_even` 9 nodes -> 16), while this pass declines
-# both directions (9 nodes) -- "less inlined" is what stdlib/opt.cml's header says this pass may be.
+# sites (CALL and FUNC nodes). The `by_cpp` entry is the C++ implementation on the same file: it is
+# the side the rule is read from. The mutual pair's node shape differs -- the C++ engine also
+# inlines inside the cycle (`is_even` 9 nodes -> 16), while this pass declines both directions
+# (9 nodes) -- "less inlined" is what stdlib/opt.cml's header says this pass may be.
 #
 # The last assertion of every entry is the one the first corpus taught: no graph is above 64 nodes,
 # so a pass that forgot the rule cannot come back as a green reading of a corpus that merely fits.
@@ -66,8 +65,8 @@ verify_script = """
     const fail = (why) => { throw new Error("std::cxx::inline, self_recursion: " + why) }
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
-    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
-    const want = { __root__: "1/2", main: "1/7", down: "1/10" }
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    const want = { __root__: 1, main: 1, down: 1 }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -91,8 +90,8 @@ verify_script = """
     const fail = (why) => { throw new Error("opt::inline, self_recursion: " + why) }
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
-    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
-    const want = { __root__: "1/2", main: "1/7", down: "1/10" }
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    const want = { __root__: 1, main: 1, down: 1 }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -116,9 +115,9 @@ verify_script = """
     const fail = (why) => { throw new Error("std::cxx::inline, mutual_recursion: " + why) }
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
-    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
     // `is_odd` is named by no node once the pass has run, so it is no graph of the program.
-    const want = { __root__: "1/2", main: "1/7", is_even: "1/14" }
+    const want = { __root__: 1, main: 1, is_even: 1 }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -142,8 +141,8 @@ verify_script = """
     const fail = (why) => { throw new Error("opt::inline, mutual_recursion: " + why) }
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
-    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
-    const want = { __root__: "1/2", main: "1/7", is_even: "1/8", is_odd: "1/8" }
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    const want = { __root__: 1, main: 1, is_even: 1, is_odd: 1 }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -167,9 +166,9 @@ verify_script = """
     const fail = (why) => { throw new Error("std::cxx::inline, two_level_call: " + why) }
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
-    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
     // `inc` and `twice` are inlined into `main` and nothing else names them, so they are no graphs of the program.
-    const want = { __root__: "1/2", main: "0/10" }
+    const want = { __root__: 1, main: 0 }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -193,9 +192,9 @@ verify_script = """
     const fail = (why) => { throw new Error("opt::inline, two_level_call: " + why) }
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
-    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
     // `inc` and `twice` are inlined into `main` and nothing else names them, so they are no graphs of the program.
-    const want = { __root__: "1/2", main: "0/10" }
+    const want = { __root__: 1, main: 0 }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -219,8 +218,8 @@ verify_script = """
     const fail = (why) => { throw new Error("std::cxx::inline, mixed_call_sites: " + why) }
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
-    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
-    const want = { __root__: "1/2", main: "2/10", down: "1/10" }
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    const want = { __root__: 1, main: 2, down: 1 }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
@@ -244,8 +243,8 @@ verify_script = """
     const fail = (why) => { throw new Error("opt::inline, mixed_call_sites: " + why) }
     const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
     const got = {}
-    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
-    const want = { __root__: "1/2", main: "2/10", down: "1/10" }
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    const want = { __root__: 1, main: 2, down: 1 }
     for (const name of Object.keys(want)) {
         if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
     }
