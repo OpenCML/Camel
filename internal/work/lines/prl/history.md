@@ -256,3 +256,9 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 
 ## 2026-12-25T17:10+08:00 68 落 `1f61cb3fc5`；关 C-721
 - **68 落 `1f61cb3fc5`**（C-610、C-721、C-724、C-732；C-721 合并提交 `0873432632` p2=`8d3c5b667a`... 实为 `8d3c5bda667a`，已核 is-ancestor rc=0 + 第二父；build 1041.5 s）。**关 C-721**（落 68；result：graphTables_ 竞态、-Changed 对 357 表 NEW=0、TSan 30/30、30×4000、7 条命中 0、48 表绿；规则 29/30）。C-585 换底到 68 落点重取 TSan（含 C-721 面）。
+## 2026-12-25T17:30+08:00 开卡 C-1216-751（prl.nested_depth_three SIGABRT 两次，真缺陷；C-585 之后做）
+- **C-1216-751**（prl；do：`prl.nested_depth_three`（para/prl_handoff_functional）SIGABRT 两次，同一处 `FastVMSchedPass::callBorrowedEachRange`；真缺陷、不靠重跑放过；C-585 之后做）：两次原文（lane-reds-448 报）：
+  - ① run `20261225_160400_63360_pjoc`（C-610 `-Changed`，树 `1390542a9e`，build-2，`expected exit 0, got signal SIGABRT (rc=134, 1.57 s)`）
+  - ② run `20261225_164431_20716_qnxl`（C-566 `-Changed`，树 `ee2b9361ec`，build-1，`expected exit 0, got signal SIGABRT (rc=134, 1.32 s)`）
+  - 两次同一条 invariant：`Location : ../src/stdlib/std/fvm/gotovm.cpp(1125)` / `Function : FastVMSchedPass::CallResult FastVMSchedPass::callBorrowedEachRange(size_t, Frame *, const camel::runtime::ExecLoop *, const HostedRe…)` / `Guarantee : pcs != nullptr` / `Reading : The image this run executes has no places for its loops.`；栈：`callBorrowedEachRange`（两帧）→ `FastVMSchedPass::callEachRange` → `BytecodeHandoff::runEachRange` → `BytecodeHandoff::runEachRangeTask` → `BytecodeHandoff::runEachSnatch` → `camel::execute::WorkPool::runTask` → `runToken` → `runWorker`（工作池线程）；单独复跑 `20261225_162449_43308_9hip`（树 `1390542a9e`，load 64.8）3/3 pass。case `test/cases/para/prl/nested_three_deep.cml`。
+- **D-1225-162 ⑤**：两次即真缺陷、不靠重跑放过；C-585 之后做。

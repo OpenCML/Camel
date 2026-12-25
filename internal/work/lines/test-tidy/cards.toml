@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-612"
-do = "C-1216-606 复核：mm.blocks view_escape_aborts_alias 的 desc 说短别名、源码只注册 std::gc::views_escape、args 非别名；核清后改 args/desc（规则 29 单列）或删重复（留 blocks.view_escape_aborts）。"
-done = "根因写进交回；改法按规则 29 列原文/新文/依据；点名读数；guards/AST/traces。"
