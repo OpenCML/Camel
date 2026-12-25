@@ -237,3 +237,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-25T18:12+08:00 D-1225-171：C-755 口径改；fsh-dev `2cd58bbf50` 修构建输入（十个 test/tools 编译目录）
 - **C-755** 按 D-171 改卡（host refcount-base 不删；frontend-typing 与 5 闲置树逐核后无 --force remove；根散文件/80 旧目录先列页报 DM 再删、读数/补丁/bundle/唯一副本不删、可再生日志直删不存档；过期 lease 可清；nopub2.git/gate bisect 只列不动）。
 - **fsh-dev `2cd58bbf50`**（决策者）：`camel-remote`/构建输入漏了十个 `test/tools` 编译目录 → 已修（自测 rc 0，指纹版本 +1，换底首编重编一次）；改构建输入，快车道不收 → **71 批**（与 C-752、C-750 同批）。
+## 2026-12-25T18:25+08:00 C-755 事故记录：误 Clean host refcount-base（C-750 run 在跑）；根文件/目录已存档删；6 树未删
+- lane-exec-unify 报：误对 host 镜像 `refcount-base` 走 `camel-remote -Clean`（D-171① 明说不删；当时 C-750 的 run `15508-20261225180614` 在跑；未杀进程）；删 1,137 MB、保存 1,329 条 readings。**已令：停余下 host 清理、记入 C-755 清单、不补镜像（下一趟 run 重建）；已通知 lane-reds-448 核探针读数/必要时重跑。**
+- 已完成：根 5,292 个旧文件与 79 个旧目录存档 `D:\Temp\camel-wt-20261225`（原文 `D:\Temp\camel-wt-archive-20261225`）并删原物，durable 5 个根脚本保留；6 棵树打了 archive 标签、**未删**（逐核后 remove）；过期 lease 未清。
