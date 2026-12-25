@@ -51,6 +51,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/facts/facts.h"
+#include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/operator_instance.h"
@@ -828,7 +829,18 @@ camel::facts::KindId factKindOf(
                 if (!context || anchors.size() != 1 || anchors[0].graph == nullptr) {
                     return std::nullopt;
                 }
-                const Program *program = context->programOfRuntimeGraph(*anchors[0].graph);
+                // A draft graph is not held by a committed program, so `programOf` answers null
+                // for it; the fact evaluates over the program the draft itself names, which is the
+                // one the graph version was decoded from. A frozen graph asks the facts program:
+                // a committed program, or an encoded transform group's finished program that is
+                // not committed (the program that holds the graph the transform built).
+                const Program *program = nullptr;
+                if (const auto *draft =
+                        dynamic_cast<const camel::runtime::GraphDraft *>(anchors[0].graph)) {
+                    program = draft->program();
+                } else {
+                    program = context->programOfRuntimeGraphForFacts(*anchors[0].graph);
+                }
                 if (program == nullptr) {
                     return std::nullopt;
                 }

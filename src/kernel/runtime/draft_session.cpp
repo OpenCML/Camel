@@ -2227,6 +2227,11 @@ const Program *RuntimeGraphDraftSession::runCommit(
     }
     committed->recordMadeCommit();
     resetAfterCommit(committed, encoding);
+    // The commit's program is now the session's program and has its tables, graph index and root
+    // in place; no writer follows. Publish it once, so a reader of a graph as a value answers this
+    // commit instead of the program it replaced. A staged run returned above and is not published:
+    // it delivers nothing.
+    context_->publishRuntimeProgram(committed);
     return program_;
 }
 
@@ -3642,6 +3647,10 @@ void GraphDraftGroup::encode() {
         member(id).transaction->edit().releaseStaticSlotCounts();
     }
     encoded_ = true;
+    // The group's program is finished and read-only now, and the facts store resolves facts about
+    // the graphs a transform built in it through this program. It is not committed: this is the
+    // facts-only visibility, not `programOf`.
+    context_->noteFactsRuntimeProgram(program_.get());
 }
 
 GCGraph *GraphDraftGroup::encoded(GraphId id) const {

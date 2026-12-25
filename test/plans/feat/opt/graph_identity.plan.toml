@@ -43,7 +43,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "graph_identity.program"
-desc = "A Program answers by the graph's identity. Per graph: the program holds that value and the context names this program for it. Per call site: the program answers a callee, and the two routes -- `Program::calleeOf` by identity, `GraphView::calleeOf` by the record with the program as resolver -- name the same graph value. Per call site, every other graph of the program is asked about the same ref where that ref is not a call: the answer is none (`crossed=0`), which is the line that goes red when the answer comes from a node's pointer or number in another graph. Then the sites are grouped by the value they named (`sameness ... shared=2`): two places in the source, one graph -- an answer keyed on a node or a text could not produce that grouping. And a draft of the program's root is handed over as the same kind of value -- the same nodes, a different identity: the program does not hold it and no program is named for it (`foreign draft=1 holds=0 program=0`), which is the line that goes red when the handle is taken as an address of the one representation the program happens to hold."
+desc = "A Program answers by the graph's identity. Per graph: the program holds that value and the context names this program for it. Per call site: the program answers a callee, and the two routes -- `Program::calleeOf` by identity, `GraphView::calleeOf` by the record with the program as resolver -- name the same graph value. Per call site, every other graph of the program is asked about the same ref where that ref is not a call: the answer is none (`crossed=0`), which is the line that goes red when the answer comes from a node's pointer or number in another graph. Then the sites are grouped by the value they named (`sameness ... shared=2`): two places in the source, one graph -- an answer keyed on a node or a text could not produce that grouping. And a draft of the program's root is handed over as the same kind of value -- the same nodes, a different identity: the program does not hold it and no program is named for it (`foreign draft=1 holds=0 program=0`), which is the line that goes red when the handle is taken as an address of the one representation the program happens to hold. Finally a session is opened over the program and its graph is asked for while that draft holds the same graph: the answer must be the committed program (`shared draft=1 program=1`), and the same question from another thread while the session is open must still answer the committed program (`shared-thread draft=1 program=1`); these are the lines that go red when the published list still includes a draft."
 kind = "behavior"
 case = "../../../cases/opt/generic/graph_identity.cml"
 args = ["${case}", "test::program_identity", "std::nvm"]
@@ -53,8 +53,10 @@ expect_exit = 0
 # each; its three call sites each answer a callee and the two routes name one value; a ref asked of
 # another graph where it is not a call answers none; two places in the source named `twice` and both
 # answered the same graph (`shared=2`); a draft of the root -- the same nodes, another identity --
-# is held by no program and named by none; and the totals say the readings were taken on a program
-# with calls. Index 11 is `main` (the 4 the root reaches plus the prelude's 8 declared functions).
-expect_output_contains = ["[PI] graph 11 holds=1 program=1", "[PI] call graph=11 ref=2 answer=1 routes=1", "[PI] cross graph=11 ref=2 other=0 answer=none", "[PI] foreign draft=1 holds=0 program=0", "[PI] sameness callees=2 sites=3 shared=2", "[PI] agree=1 graphs=12 calls=3 crossed=0 routes=3 retained=2 foreign=1"]
+# is held by no program and named by none; a session's draft holding the same root graph still
+# leaves the committed program as the answer, on this thread and on another; and the totals say
+# the readings were taken on a program with calls. Index 11 is `main` (the 4 the root reaches plus
+# the prelude's 8 declared functions).
+expect_output_contains = ["[PI] graph 11 holds=1 program=1", "[PI] call graph=11 ref=2 answer=1 routes=1", "[PI] cross graph=11 ref=2 other=0 answer=none", "[PI] foreign draft=1 holds=0 program=0", "[PI] shared draft=1 program=1", "[PI] shared-thread draft=1 program=1", "[PI] sameness callees=2 sites=3 shared=2", "[PI] agree=1 graphs=12 calls=3 crossed=0 routes=3 retained=2 foreign=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

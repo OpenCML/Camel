@@ -42,6 +42,11 @@
  *   [PI] foreign draft=1 holds=0 program=0
  *        a draft of the program's root, handed over as the same kind of value: the program does not
  *        hold it and the context names no program for it.
+ *   [PI] shared draft=1 program=1
+ *        while a session is open over the program, the graph it holds is still asked for and the
+ *        answer is the committed program, not the draft's working copy that also holds it.
+ *   [PI] shared-thread draft=1 program=1
+ *        the same question from another thread while the session is open: still the committed one.
  *   [PI] sameness callees=K sites=S shared=G
  *        K graph values answered S call sites, and the largest group of sites that named one value
  *        is G. The plan pins G where its case names one graph twice.
@@ -59,7 +64,9 @@
 #include "camel/graph/gc_graph_view.h"
 
 #include <algorithm>
+#include <atomic>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -197,6 +204,34 @@ const Function *ProgramIdentityTestPass::apply(const camel::runtime::Program *pr
         }
         os << "[PI] foreign draft=1 holds=" << (holdsIt ? 1 : 0)
            << " program=" << (named ? 1 : 0) << "\n";
+    }
+    // The other half of the draft rule: a graph the committed program holds is still in the
+    // working copy a session opens over it. A reader asking for that graph while the draft is
+    // open must answer the committed program -- not the newest program that happens to hold the
+    // same graph, which is the draft -- because the draft is still being written.
+    bool sharedCommitted = false;
+    {
+        camel::runtime::RuntimeGraphDraftSession session(context_, program);
+        const GCGraph *root = program->root();
+        sharedCommitted =
+            root != nullptr && context_->programOfRuntimeGraph(asValue(*root)) == program;
+        if (!sharedCommitted) {
+            ++failures;
+        }
+        os << "[PI] shared draft=1 program=" << (sharedCommitted ? 1 : 0) << "\n";
+        // And from another thread while the session is open: a reader of the graph as a value must
+        // still be answered the committed program, never the draft's working program.
+        std::atomic<bool> otherThread{false};
+        std::thread reader([&] {
+            otherThread.store(
+                root != nullptr && context_->programOfRuntimeGraph(asValue(*root)) == program);
+        });
+        reader.join();
+        const bool sharedCrossThread = otherThread.load();
+        if (!sharedCrossThread) {
+            ++failures;
+        }
+        os << "[PI] shared-thread draft=1 program=" << (sharedCrossThread ? 1 : 0) << "\n";
     }
     // Two places in the source, one graph: the sites are grouped by the value they named, so
     // "different text, one value" is a count and not an opinion. `shared` is the largest group --

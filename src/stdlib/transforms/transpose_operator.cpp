@@ -158,10 +158,18 @@ class TransposeResolver final : public FuncTypeResolver {
 /// ever made (a program that takes a gradient in each of its rounds held every round's graphs, and
 /// each sweep walked them all). A graph the manager frees is told to the table
 /// (`FreedGraphWatch`), which drops the entries that named it as the source or as the member.
+///
+/// The member was made in the program `buildTransposeGraph` returned, and that program is the one
+/// that holds it and the tables it resolves names in. A transpose group is an uncommitted program,
+/// so `programOf(member)` does not answer it; the entry keeps the program it was made in instead
+/// (the member graph is held by that program, so the pointer is read only while the entry's graph
+/// is alive). A graph later carried into a committed program is still named by the entry's program
+/// until this entry is dropped, and its member is the same graph version.
 struct TransposeMemo {
     struct Entry {
         camel::runtime::GCGraph *member = nullptr;
         camel::runtime::GraphId id      = camel::runtime::kInvalidGraphId;
+        const camel::runtime::Program *program = nullptr;
         /// What the walk printed when it built the member: the reading describes *this* member,
         /// and a caller that asked about the same version is handed it again.
         std::string reading;
@@ -235,8 +243,7 @@ transposeFunction(::Function *function, Context &ctx, const camel::core::RuleFam
         memo.dropFreed();
         if (const auto known = memo.bySource.find(function->graph());
             known != memo.bySource.end()) {
-            if (const camel::runtime::Program *program =
-                    ctx.programOfRuntimeGraph(*known->second.member)) {
+            if (const camel::runtime::Program *program = known->second.program) {
                 readings() << known->second.reading;
                 return transposeMemberValue(function, program, known->second.member);
             }
@@ -399,8 +406,11 @@ transposeFunction(::Function *function, Context &ctx, const camel::core::RuleFam
     // of walking the body again, for as long as a value reaches the member.
     {
         std::lock_guard lock(memo.mutex);
-        memo.bySource[function->graph()] =
-            TransposeMemo::Entry{built.graph, built.graph->id(), walked + op.str()};
+        memo.bySource[function->graph()] = TransposeMemo::Entry{
+            built.graph,
+            built.graph->id(),
+            built.program.get(),
+            walked + op.str()};
     }
     return value;
 }
