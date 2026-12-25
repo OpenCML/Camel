@@ -4167,23 +4167,14 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // first value is anything else keeps its own type, whatever the position says.
     std::vector<Type *> stateExpected(k, nullptr);
     std::vector<bool> literalAtPosition(k, false);
-    // The head may state the type of its states (`loop acc: int[] = []`): the stated type is the
-    // state's type, the first value has to be held by it, and the body's next value is checked
-    // against it as against any other state's. A head states the type of every state or of none,
-    // and a head that states some is refused here, before the states are read as if all had been.
+    // The head may state the type of any of its states (`loop acc: int[] = []`): a stated state
+    // has that type, its first value has to be held by it, and its next value is checked against
+    // it; a state that writes no type takes the type of its first value. A partial head is how a
+    // loop mixes a type it needs written with one its first value gives.
     std::vector<Type *> statedTypes(k, nullptr);
-    const size_t statedCount = gct->loopStateTypeCount();
-    if (statedCount != 0) {
-        if (statedCount != k) {
-            diags_->of(SemanticDiag::LoopStateTypesPartial)
-                .atOrigin(gct->origin())
-                .commit(std::to_string(statedCount), std::to_string(k));
-            throw BuildAbortException();
-        }
-        for (size_t j = 0; j < k; ++j) {
-            const GCT::node_ptr_t stated = gct->loopStateType(j);
-            statedTypes[j]               = stated == nullptr ? nullptr : stated->dataType();
-        }
+    for (size_t j = 0; j < k; ++j) {
+        const GCT::node_ptr_t stated = gct->loopStateType(j);
+        statedTypes[j]               = stated == nullptr ? nullptr : stated->dataType();
     }
     // A state written as the empty array literal (`loop acc = []`) has no type of its own and the
     // loop's position must not give it one: the empty literal stays untyped, so only a type the

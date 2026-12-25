@@ -1282,7 +1282,7 @@ b3d5b77596d0afeb ok test/cases/compile/escapes/plain.cml
 84b82225892f8b8a ok test/cases/compile/escapes/unknown.cml
 6ccf3374fd018895 ok test/cases/compile/escapes/valid.cml
 a935fadb5d532357 ok test/cases/compile/expected_type_loop/err_state_type.cml
-8a34d2292ca81d5a ok test/cases/compile/expected_type_loop/err_state_types_partial.cml
+f1621e5a6854563d ok test/cases/compile/expected_type_loop/err_state_types_partial.cml
 0e838af2c0c82a01 ok test/cases/compile/expected_type_loop/err_untyped_empty_state.cml
 22b70e09aadf2c13 ok test/cases/compile/expected_type_loop/growing_rounds.cml
 adfeb68a07dd849a ok test/cases/compile/expected_type_loop/loop_parts.cml

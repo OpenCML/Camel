@@ -1979,9 +1979,12 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     setOriginFromAst(context_, loopNode, ast, camel::source::OriginKind::GctNode, "gct.loop");
     // The head may write the type of its states (`loop acc: int[] = []`): each is resolved where
     // the loop stands, in the order the states are written, and stands as a TYPE child after the
-    // body. A head that writes none adds nothing, so a loop without one keeps the node it had.
+    // body, tagged with the state it belongs to. A head that writes none adds nothing, so a loop
+    // without one keeps the node it had.
     std::vector<node_ptr_t> stateTypeNodes;
-    for (const auto &typeAst : load->stateTypes()) {
+    const auto &stateTypes = load->stateTypes();
+    for (size_t j = 0; j < stateTypes.size(); ++j) {
+        const auto &typeAst = stateTypes[j];
         if (typeAst == nullptr) {
             continue;
         }
@@ -1992,6 +1995,7 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
             typeAst,
             camel::source::OriginKind::GctNode,
             "gct.loop.state.type");
+        typeNode->setLoopStateIndex(static_cast<uint16_t>(j + 1));
         stateTypeNodes.push_back(typeNode);
     }
     const ValueUseScope valueUseScope(*this);
@@ -2535,9 +2539,12 @@ node_ptr_t Builder::visitStaticLoop(const AST::node_ptr_t &ast) {
     valueUse_ = {};
 
     // The head may write the type of its states: each is resolved where the loop stands, in the
-    // order the states are written, and stands as a TYPE child after the body.
+    // order the states are written, and stands as a TYPE child after the body, tagged with the
+    // state it belongs to.
     std::vector<node_ptr_t> stateTypeNodes;
-    for (const auto &typeAst : load->stateTypes()) {
+    const auto &stateTypes = load->stateTypes();
+    for (size_t j = 0; j < stateTypes.size(); ++j) {
+        const auto &typeAst = stateTypes[j];
         if (typeAst == nullptr) {
             continue;
         }
@@ -2548,6 +2555,7 @@ node_ptr_t Builder::visitStaticLoop(const AST::node_ptr_t &ast) {
             typeAst,
             camel::source::OriginKind::GctNode,
             "gct.static.loop.state.type");
+        typeNode->setLoopStateIndex(static_cast<uint16_t>(j + 1));
         stateTypeNodes.push_back(typeNode);
     }
 

@@ -188,7 +188,6 @@ SemanticDiag::LoopNameRepeated	test/cases/compile/static_expansion/static_loop_n
 SemanticDiag::LoopSequenceNotIterable	test/cases/linear/loops/err_not_iterable.cml
 SemanticDiag::LoopStateBodySpread	test/cases/compile/spread_literal/err_loop_body_spread_state.cml
 SemanticDiag::LoopStateTypeMismatch	test/cases/compile/expected_type_loop/err_state_type.cml
-SemanticDiag::LoopStateTypesPartial	test/cases/compile/expected_type_loop/err_state_types_partial.cml
 SemanticDiag::LoopStateWithoutType	test/cases/linear/loops/err_untyped_state.cml
 SemanticDiag::MatchCaseAfterWildcard	test/cases/compile/enum/warn_after_wildcard.cml
 SemanticDiag::MatchCaseTypeMismatch	test/cases/compile/match_guard/case_type_mismatch.cml

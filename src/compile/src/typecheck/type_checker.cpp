@@ -6781,7 +6781,7 @@ struct TypeChecker::Impl {
         // The body is walked with the state types. A state whose first value gives no type stays
         // without one; the builder reports it as untyped.
         walkParts();
-        for (size_t j = 0; j < node->loopStateTypeCount(); ++j) {
+        for (size_t j = 0; j < node->loopStateCount(); ++j) {
             walkDefaultChild(node->loopStateType(j), place);
         }
         // A carried write's type can come from the value it wrote when the outer binding had none:
