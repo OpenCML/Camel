@@ -5,3 +5,6 @@
 transforms	vjp_api.the_two_tables_are_compared	C-1216-682
 modules.autodiff	benchmark_gradients_vs_torch	C-1216-682
 modules.autodiff	loop_residual_grad.tape	C-1216-685
+runtime.cost_probes	cost_probes.cse_leaves_stats_one_writing	C-1216-766
+opt.camel_passes	camel_passes.cse_function_value.single_writing	C-1216-766
+opt.camel_passes	camel_passes.cse_function_value.stats_after_cse	C-1216-766
