@@ -414,6 +414,12 @@ class Builder {
     struct ModuleUnit;
 
   public:
+    /// Takes the interface the unit's declarations have, where the module's signatures are frozen
+    /// and before any body is built: the exit type each declared function graph's declaration
+    /// gives it, and the fingerprint of the interface the export surface names for this unit. The
+    /// cache read compares a record's declared interface with that fingerprint and the cache write
+    /// records it, so both sides read the same one reading.
+    void freezeDeclaredInterface(ModuleUnit &unit);
     /// Takes the cache's answer for this unit, after the module is declared and its imports are
     /// known. A `Hit` is accepted only when the body names the unit's own declared function graphs
     /// and its interface is the one this source exports; the unit's function bodies are then not
@@ -2130,9 +2136,6 @@ class Builder {
     void drainPendingDeclarationChecks();
     // Checks the resource-generic templates a module's top level declared, after its body.
     void buildModuleDeclarationChecks(ModuleUnit &unit);
-    // Whether the module declares a resource-generic template at its top level (a template inside
-    // a function body is registered when its enclosing body is built).
-    bool unitHasResourceTemplate(const ModuleUnit &unit) const;
     // One real instance of a resource-generic template with every open callback filled as the
     // host reads it: the callback may reach any resource. Returned from the export map afterwards.
     compile_graph_ptr_t ensureGlobalResourceTemplateInstance(const generic_template_ptr_t &tmpl);

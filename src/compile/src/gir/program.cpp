@@ -902,6 +902,9 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
     // (and its rule entries) exists: the rules a body instantiates carry the family fact from
     // the moment they are registered.
     unit.declaresRuleSet = camel::compile::gir::moduleDeclaresRuleSet(*module, exports(), tree);
+    // The declarations are complete and their signatures are the ones the bodies will be built
+    // against: the interface the cache reads and writes is taken here, before any body exists.
+    freezeDeclaredInterface(unit);
 }
 
 // ---- Step two: build ----
@@ -2298,7 +2301,7 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     // The cache's question is asked here, after the module is declared and its imports are known
     // (the imports were built before it, so their interfaces are fingerprints the key can use). A
     // hit does not open the per-unit `gir` row: no function body of the unit is built.
-    if (!unitHasResourceTemplate(unit) && readUnitFromTheCache(unit)) {
+    if (readUnitFromTheCache(unit)) {
         return true;
     }
     // The time report names each unit's build and keeps the outer `gir` line as the program's
