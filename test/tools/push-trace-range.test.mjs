@@ -117,6 +117,9 @@ function fixture(baseSource) {
         'scripts/hooks/pre-push',
         'test/selection/moved-entries.json',
         ...hookChainScripts(root),
+        // Started by `check-process-traces-commits.mjs` as a child, so neither the hook's text nor an
+        // import names it.
+        'scripts/check-process-traces.mjs',
     ])
     put(dir, 'src/a.c', baseSource)
     git(dir, 'add', '-A')
@@ -167,7 +170,8 @@ function publish(fx) {
     const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'push-trace-remote-'))
     git(bare, 'init', '--quiet', '--bare')
     git(fx.dir, 'remote', 'add', 'gh', bare)
-    git(fx.dir, 'push', '--quiet', 'gh', 'HEAD:refs/heads/x')
+    // A new ref is read from where it left the published trunk, so the fixture publishes one.
+    git(fx.dir, 'push', '--quiet', 'gh', 'HEAD:refs/heads/x', 'HEAD:refs/heads/integration')
     return bare
 }
 
@@ -250,7 +254,7 @@ try {
         project,
         0,
         `(delete) ${zeros} refs/heads/x ${zeros}`,
-        (t) => !/scanned|process traces/.test(t),
+        (t) => !/trace\(s\) in the lines|process traces/.test(t),
     )
 
     // What a push adds is measured against every remote-tracking ref, not against the tip the target
@@ -263,7 +267,7 @@ try {
         const overPublished = hook(fx, `refs/heads/release ${fx.base} refs/heads/release ${zeros}`)
         check(
             'a fast-forward over published commits is not read as new lines',
-            overPublished.status === 0 && /nothing judged/.test(overPublished.text) && !/scanned/.test(overPublished.text),
+            overPublished.status === 0 && /nothing judged/.test(overPublished.text) && !/trace\(s\) in the lines/.test(overPublished.text),
             `exit ${overPublished.status}: ${overPublished.text.trim().slice(0, 2000)}`,
         )
         const sameCommit = hook(fx, `refs/heads/x ${fx.base} refs/heads/x ${fx.base}`)
@@ -284,7 +288,7 @@ try {
         const readClean = hook(fx, `refs/heads/x ${clean} refs/heads/x ${fx.base}`)
         check(
             'a commit on top of published history is judged, and passes when it is clean',
-            readClean.status === 0 && /scanned/.test(readClean.text) && !/nothing judged/.test(readClean.text),
+            readClean.status === 0 && /\b1 read\b/.test(readClean.text) && !/nothing judged/.test(readClean.text),
             `exit ${readClean.status}: ${readClean.text.trim().slice(0, 2000)}`,
         )
         put(fx.dir, 'src/a.c', `${cleanBase}${note(`Held on ${stamp(2026)}.`)}int third(void) { return 2; }\n`)
@@ -294,7 +298,7 @@ try {
         const readTraced = hook(fx, `refs/heads/x ${traced} refs/heads/x ${clean}`)
         check(
             'a trace written on top of published history is still refused',
-            readTraced.status === 1 && /scanned/.test(readTraced.text) && /Held on/.test(readTraced.text),
+            readTraced.status === 1 && /\b1 read\b/.test(readTraced.text) && /Held on/.test(readTraced.text),
             `exit ${readTraced.status}: ${readTraced.text.trim().slice(0, 2000)}`,
         )
     }
@@ -358,7 +362,7 @@ try {
             git(fx.dir, 'add', '-A')
             git(fx.dir, 'commit', '--quiet', '-m', 'published change with a trace')
             const published = git(fx.dir, 'rev-parse', 'HEAD')
-            git(fx.dir, 'push', '--quiet', 'gh', 'HEAD:refs/heads/x')
+            git(fx.dir, 'push', '--quiet', 'gh', 'HEAD:refs/heads/x', 'HEAD:refs/heads/integration')
             git(fx.dir, 'checkout', '--quiet', 'lane')
             git(fx.dir, 'merge', '--quiet', '--no-ff', '--no-edit', 'main')
             return { fx, published, tip: git(fx.dir, 'rev-parse', 'HEAD') }
@@ -397,7 +401,7 @@ try {
         const got = push(fx, `${cleanBase}int other(void) { return 1; }\n`, 'gh', project)
         check(
             'a fixture missing a script the hook runs is refused for that, so a pass above is the chain and not a gap',
-            got.status === 1 && /check-process-traces/.test(got.text) && !/process traces in comments/.test(got.text),
+            got.status === 1 && /check-process-traces/.test(got.text) && !/trace\(s\) in the lines/.test(got.text),
             `exit ${got.status}: ${got.text.trim().slice(0, 2000)}`,
         )
     }
@@ -412,7 +416,7 @@ try {
         const moved = pushMove(fx)
         check(
             'a file moved without changing a line is not refused for the comments it already held',
-            !/process traces in comments/.test(moved.text),
+            moved.status === 0 && /\b0 trace\(s\) in the lines/.test(moved.text),
             `the move was read as new lines: ${moved.text.trim().slice(0, 400)}`,
         )
     }
@@ -422,7 +426,7 @@ try {
         const movedEdited = pushMove(fx, note('This used to be a bug here.'))
         check(
             'a move that also writes a traced line is refused on that line, naming the file and the line',
-            /process traces in comments: 1/.test(movedEdited.text) &&
+            /\b1 trace\(s\) in the lines/.test(movedEdited.text) &&
                 /src[\\/]b\.c:\d+:/.test(movedEdited.text) &&
                 /used to be a bug here/.test(movedEdited.text),
             `exit ${movedEdited.status}: ${movedEdited.text.trim().slice(0, 400)}`,
