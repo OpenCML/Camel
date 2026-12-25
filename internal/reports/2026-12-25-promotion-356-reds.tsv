@@ -1,4 +1,4 @@
-# 122 failed in this layer; 4 taken in as known; 118 left in this table
+# 104 failed in this layer; 4 taken in as known; 100 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -13,7 +13,6 @@ defun	defun.effects.kept	exit	expected exit 0, got exit 1
 defun	defun.nested_signature.lowered	assertion	verification exited 1
 defun	defun.widened_parameter.wrapped	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
-floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.fvm	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.jit	exit	expected exit 0, got exit 1
@@ -37,10 +36,6 @@ loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exi
 loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.nvm	exit	expected exit 0, got exit 1
-modules.autodiff	loop_grad_closure_in_body.fvm	assertion	expect_stdout_exact differs: first difference at offset 59 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\\n", got "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=0.0 scalarOut=0.0\\n"
-modules.autodiff	loop_grad_closure_in_body.jit	assertion	expect_stdout_exact differs: first difference at offset 59 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\\n", got "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=0.0 scalarOut=0.0\\n"
-modules.autodiff	loop_grad_closure_in_body.nvm	assertion	expect_stdout_exact differs: first difference at offset 59 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\\n", got "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=0.0 scalarOut=0.0\\n"
-modules.autodiff	loop_grad_closure_in_body.prl	assertion	expect_stdout_exact differs: first difference at offset 59 (expected 77 chars, got 77 chars): expected "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\\n", got "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=0.0 scalarOut=0.0\\n"
 modules.autodiff	loop_grad_composite_read.fvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_composite_read.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_in_place.fvm	exit	expected exit 0, got exit 1
@@ -61,14 +56,10 @@ modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, 
 modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_collect_grad.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_collect_grad.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_in_place.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.struct_discrete_member.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.struct_discrete_member.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.struct_loop_state.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.struct_loop_state.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
@@ -105,16 +96,7 @@ transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
 transforms	reading_refusal_is_one_cause_in_one_table	exit	expected exit 0, got exit 1
 transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'skip=state'
-transforms	transpose_loop_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape'
-transforms	transpose_loop_escape.a_value_read_makes_it_nonlinear.nvm	assertion	output does not contain 'cause=parameter-value-not-promised'
-transforms	transpose_loop_escape.names_the_value_one_read.nvm	exit	expected exit 0, got exit 1
-transforms	transpose_loop_escape.one_value_read_twice_is_one_capture.nvm	exit	expected exit 0, got exit 1
-transforms	transpose_loop_escape.second_state_of_the_same_loop.nvm	exit	expected exit 0, got exit 1
-transforms	transpose_loop_escape.two_states_before_the_escape.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_refuses_a_nonlinear_operator	assertion	stderr does not contain 'operator `tensor:abs`'
 transforms	transpose_refuses_maximum	assertion	stderr does not contain 'operator `tensor:maximum`'
-transforms	transpose_runs_a_loop_rounds_backwards.nvm	exit	expected exit 0, got exit 1
-transforms	transpose_unread_state_answers_zero.fvm	exit	expected exit 0, got exit 1
-transforms	transpose_unread_state_answers_zero.nvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_escape.reads_outer.fvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_escape.reads_outer.nvm	exit	expected exit 0, got exit 1
