@@ -3461,7 +3461,8 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         const auto targets = camel::runtime::runGraphs(
             *base,
             subjectOf(norm)->graph(),
-            /*moduleRootValueHeldRefs=*/false);
+            /*moduleRootValueHeldRefs=*/false,
+            /*currentFunctionVersions=*/false);
         for (auto *graph : targets) {
             if (isRuleSide(*graph)) {
                 continue;

@@ -62,7 +62,7 @@ inline std::vector<GCGraph *> reachableGraphs(const Program &program, GCGraph *r
 template <class Visit>
 void forEachRunTarget(
     const Program &program, const GCGraph &graph, Visit &&visitor, bool valueHeldRefs = true,
-    bool currentFunctionVersions = false) {
+    bool currentFunctionVersions = true) {
     const EnvTable *table = program.tableForGraph(graph);
     std::unordered_set<const GCGraph *> seen;
     const auto note = [&](const GCGraph *target) {
@@ -84,8 +84,9 @@ void forEachRunTarget(
         // A function constant still names the version its value was made with while the program
         // holds the next one: a saturation commits the next version with its writings before their
         // extraction, and the value's target is rebound when a version is executable again. A
-        // rewrite's walk asks for the version the program holds, so the extraction reaches the
-        // graph the saturation wrote; the default printer walk keeps the value's own target.
+        // read-only walk asks for the version the program holds, so a dump and the extraction both
+        // see the graph the saturation wrote; the saturation itself walks the carried values and
+        // asks for `currentFunctionVersions = false`.
         if (currentFunctionVersions && target != nullptr) {
             if (const GCGraph *current = program.versionOf(*target); current != nullptr) {
                 target = current;
@@ -104,14 +105,14 @@ void forEachRunTarget(
 /// compiler's collection of every graph's static refs, see `forEachRunTarget`), while every graph
 /// the root's live nodes reach keeps its table. A rewrite that runs in one pass and extracts in
 /// the next asks for that form: the two walks must name the same graphs before and after the
-/// saturation commit re-encodes the root. `currentFunctionVersions = true` also reads a function
-/// constant's body at the version this program holds (the saturation commit has the next version,
-/// while the value names the last executable one): an extraction after a saturation asks for that
-/// form, while the saturation itself and the default printer walk leave the value's target as it
-/// is.
+/// saturation commit re-encodes the root. `currentFunctionVersions = true` (the default for a
+/// read-only walk) also reads a function constant's body at the version this program holds: a
+/// saturation commit has the next version while the value names the last executable one, so an
+/// extraction after a saturation and a dump both ask for that form. A saturation itself walks the
+/// carried values and passes `false`.
 inline std::vector<GCGraph *> runGraphs(
     const Program &program, GCGraph *root, bool moduleRootValueHeldRefs = true,
-    bool currentFunctionVersions = false) {
+    bool currentFunctionVersions = true) {
     std::vector<GCGraph *> graphs;
     if (!root) {
         return graphs;
