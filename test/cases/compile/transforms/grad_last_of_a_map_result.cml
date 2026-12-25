@@ -1,0 +1,21 @@
+// The gradient of a function whose body reads the last element of an array produced with
+// `map`. The sequence is neither a parameter nor a loop's collection; its length is still the
+// forward array's own length. `double` multiplies each element by two, so at w = (3, 2, 5) the
+// last position of xs is 10.0 and the gradient is [0, 0, 2].
+import { grad } from autodiff
+
+func double(x: float) => float {
+    return 2.0 * x
+}
+
+with <w: float[]>
+func read_last_of_map() => float {
+    let xs = w->map<double>
+    return last(xs)
+}
+
+func main() sync {
+    let w = [3.0, 2.0, 5.0]
+    let dw = grad(read_last_of_map)<w>()
+    println(`d/dw = [${dw[0]:.1f}, ${dw[1]:.1f}, ${dw[2]:.1f}]`)
+}
