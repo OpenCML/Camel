@@ -1073,7 +1073,7 @@ if (plansForChanges(['no/such/directory/file.txt']) !== null) {
 // plan is here for a different reason: editing the plan file itself must fall back too, and only
 // the rule for its own harness may name it (checked below).
 for (const file of [
-    'benchmarks/train.py',
+    'benchmarks/run.py',
     'test/plans/perf/fib.plan.toml',
     'test/plans/stress/gpu/tiles_regions.plan.toml',
     'test/plans/stress/mm/gc.plan.toml',
@@ -1196,10 +1196,6 @@ const RULELESS_ALLOWED = [
     {
         match: /^test\/cases\/opt\/progen\/(README\.md|findings\.json)$/,
         why: 'the progen corpus documentation and its findings index are read by the manual progen tool; the finding and judgement programs next to them are named by rules',
-    },
-    {
-        match: /^test\/cases\/perf\//,
-        why: 'the perf cases are run by perf plans only, and perf is manual',
     },
     {
         match: /^test\/plans\/perf\//,
