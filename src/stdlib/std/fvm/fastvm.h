@@ -511,6 +511,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // The image this pass interprets, when a host owns it (hosted.cpp). Null for the pass's own
     // bytecode, which keeps its entries in process-shared version state as before.
     FastVMHostImage *hostImage_ = nullptr;
+    /// The number of bytecodes this pass may read. A host publishes it atomically: its image
+    /// appends ranges while other threads run the ranges already there, so a reader must not ask
+    /// the shared vector for its size. A pass that owns its bytecode has no such writer.
+    size_t bytecodeCount() const;
     std::vector<slot_t> tailArgValuesScratch_;
 
     /// What a graph version's JIT compilation refused it for: the function the graph is, the

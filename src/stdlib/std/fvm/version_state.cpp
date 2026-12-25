@@ -78,7 +78,12 @@ FastVmVersionState &fastVmStateOf(const GCGraph &graph) {
 
 FastVmCodeEntry &
 fastVmCompileEntryOf(const GCGraph &graph, const Program &program, const EnvTableSet *tables) {
-    return fastVmStateOf(graph).ensureEntryForCompile(&program, tables, environmentTableEpoch());
+    FastVmCodeEntry &entry =
+        fastVmStateOf(graph).ensureEntryForCompile(&program, tables, environmentTableEpoch());
+    // The compiler is about to clear and fill the entry's compiler tables. A run on another
+    // thread must not read them until the bytecode range is published and `ready` is set again.
+    entry.ready.store(false, std::memory_order_release);
+    return entry;
 }
 
 void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcept {

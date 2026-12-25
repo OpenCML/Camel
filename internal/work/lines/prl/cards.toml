@@ -5,11 +5,6 @@ done = "上述各格在工作站读一次报数；不达标定根因；读数落
 after = ["C-1216-461"]
 
 [[card]]
-id = "C-1216-585"
-do = "P4 L429b TSan：`para` 一组与 `std::prl` 在 TSan 构建下无报告（现仓库只有 `test/tools/work_pool/tsan_stress.cpp`，无 para/std::prl 计划在 TSan 组）。"
-done = "TSan 下 para 组与 std::prl 用例跑完 0 报告（给 run 原文）；构建与命令落 history。"
-
-[[card]]
 id = "C-1216-586"
 do = "P4 L430：每线程报做自己的/帮别人的/停着的时间与 CPU 时间（现 `[prl] threads:` 只有 busy_ms/idle_ms），并给 `-t16` merge_sort 的 CPU ≤1.1×(own+help) 读数。"
 done = "三种时间与 CPU 逐线程报出；merge_sort -t16 满足 ≤1.1×(own+help) 或给出根因。"

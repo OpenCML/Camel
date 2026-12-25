@@ -53,15 +53,13 @@ inline std::vector<GCGraph *> reachableGraphs(const Program &program, GCGraph *r
 /// (`collectStaticGraphRefs`, the same table `Program::traceGraphs` walks), so this walk follows
 /// that table for the value-held graphs instead of walking closures a second way.
 ///
-/// The module root's table is the exception a caller may leave out: the compiler fills it with the
-/// static refs of every graph in the program (`src/compile/src/gir/program.cpp`), not only with
-/// the values the root's own nodes hold, and a commit re-encodes the root from its live static
-/// slots. A walk that follows the root's table into graphs no live node of the root uses is
-/// therefore not the same set after the commit. `valueHeldRefs = false` leaves that table out; the
-/// root's live nodes and the value-held graphs they reach are still followed.
+/// The table of every graph, the module root included, holds the graphs its own static values
+/// name: the compiler encodes it from the graph's static slots, and a commit re-encodes it from
+/// the live ones (`src/kernel/runtime/draft_session.cpp#collectDraftStaticGraphRefs`), so a walk
+/// sees the same graphs before and after a commit.
 template <class Visit>
 void forEachRunTarget(
-    const Program &program, const GCGraph &graph, Visit &&visitor, bool valueHeldRefs = true,
+    const Program &program, const GCGraph &graph, Visit &&visitor,
     bool currentFunctionVersions = true) {
     const EnvTable *table = program.tableForGraph(graph);
     std::unordered_set<const GCGraph *> seen;
@@ -71,10 +69,8 @@ void forEachRunTarget(
         }
         visitor(const_cast<GCGraph *>(target));
     };
-    if (valueHeldRefs) {
-        for (GCGraph *held : graph.staticGraphRefs()) {
-            note(held);
-        }
+    for (GCGraph *held : graph.staticGraphRefs()) {
+        note(held);
     }
     for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
         const gc_node_ref_t ref = it.ref();
@@ -101,18 +97,12 @@ void forEachRunTarget(
 /// the read-only view of a program as it runs, for counts and dumps; a program still keeps its
 /// declarations (`Program::keptGraphs`) even when no node uses them.
 ///
-/// `moduleRootValueHeldRefs = false` leaves out the module root's own value-held table (the
-/// compiler's collection of every graph's static refs, see `forEachRunTarget`), while every graph
-/// the root's live nodes reach keeps its table. A rewrite that runs in one pass and extracts in
-/// the next asks for that form: the two walks must name the same graphs before and after the
-/// saturation commit re-encodes the root. `currentFunctionVersions = true` (the default for a
-/// read-only walk) also reads a function constant's body at the version this program holds: a
-/// saturation commit has the next version while the value names the last executable one, so an
-/// extraction after a saturation and a dump both ask for that form. A saturation itself walks the
-/// carried values and passes `false`.
-inline std::vector<GCGraph *> runGraphs(
-    const Program &program, GCGraph *root, bool moduleRootValueHeldRefs = true,
-    bool currentFunctionVersions = true) {
+/// `currentFunctionVersions = true` (the default for a read-only walk) also reads a function
+/// constant's body at the version this program holds: a saturation commit has the next version
+/// while the value names the last executable one, so an extraction after a saturation and a dump
+/// both ask for that form. A saturation itself walks the carried values and passes `false`.
+inline std::vector<GCGraph *>
+runGraphs(const Program &program, GCGraph *root, bool currentFunctionVersions = true) {
     std::vector<GCGraph *> graphs;
     if (!root) {
         return graphs;
@@ -121,7 +111,6 @@ inline std::vector<GCGraph *> runGraphs(
     graphs.push_back(root);
     visited.insert(root);
     for (size_t i = 0; i < graphs.size(); ++i) {
-        const bool valueHeldRefs = moduleRootValueHeldRefs || graphs[i] != program.root();
         forEachRunTarget(
             program,
             *graphs[i],
@@ -130,7 +119,6 @@ inline std::vector<GCGraph *> runGraphs(
                     graphs.push_back(next);
                 }
             },
-            valueHeldRefs,
             currentFunctionVersions);
     }
     return graphs;

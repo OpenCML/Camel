@@ -217,15 +217,35 @@ void collectCompileStaticGraphRefsRecursive(
     }
 }
 
-/// The graphs a compile graph refers to statically: its declared static refs plus the graphs of
-/// Function values held in its static slots -- the ones that are graphs of this program. Sizing and
-/// emission must agree on this list.
-std::vector<graph_ptr_t> staticGraphRefsOf(const graph_ptr_t &source) {
-    std::vector<graph_ptr_t> refs = source->staticGraphRefs();
+/// The graphs a compile graph refers to statically: the graphs of Function values held in the
+/// static slots its own live nodes read -- the ones that are graphs of this program, and only
+/// those. A slot no live node of this graph reads is not a reference of this graph: the module
+/// root's static slots also hold the values the spliced unit top graphs read (a function value a
+/// top node passed on), and a commit re-encodes the root from the slots its own nodes use, so
+/// reading every slot here would make the root name graphs a commit drops
+/// (`src/kernel/runtime/draft_session.cpp#collectDraftStaticGraphRefs`). Sizing and emission
+/// must agree on this list.
+std::vector<graph_ptr_t>
+staticGraphRefsOf(const graph_ptr_t &source, std::span<const draft_node_ref_t> liveNodes) {
+    std::vector<graph_ptr_t> refs;
     std::unordered_set<const Object *> visited;
     const auto staticTypes = source->view().staticSlotTypes();
     const auto staticSlots = source->view().staticSlots();
+    std::vector<bool> live(staticSlots.size(), false);
+    for (const draft_node_ref_t sourceId : liveNodes) {
+        const auto *header = source->view().header(sourceId);
+        if (header == nullptr || header->dataIndex >= 0) {
+            continue;
+        }
+        const size_t slot = static_cast<size_t>(-static_cast<int64_t>(header->dataIndex));
+        if (slot < live.size()) {
+            live[slot] = true;
+        }
+    }
     for (size_t i = 1; i < staticSlots.size() && i < staticTypes.size(); ++i) {
+        if (!live[i]) {
+            continue;
+        }
         collectCompileStaticGraphRefsRecursive(refs, staticSlots[i], staticTypes[i], visited);
     }
     return refs;
@@ -547,7 +567,9 @@ class EncodeSession {
         for (auto &prepared : prepared_) {
             const auto &deps                          = prepared.source->dependencyGraphs();
             const auto &subs                          = prepared.source->subGraphs();
-            const std::vector<graph_ptr_t> staticRefs = staticGraphRefsOf(prepared.source);
+            const std::vector<graph_ptr_t> staticRefs = staticGraphRefsOf(
+                prepared.source,
+                std::span<const draft_node_ref_t>{prepared.liveNodes});
             const std::vector<graph_ptr_t> ruleRefs   = prepared.source->ruleGraphs();
             std::vector<camel::runtime::GraphId> depPtrs;
             depPtrs.reserve(deps.size());

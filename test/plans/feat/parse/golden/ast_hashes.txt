@@ -2690,6 +2690,8 @@ c5193a9d8a7c1f44 ok test/cases/compile/transforms/grad_array_two_elements_first.
 282f60c8bf537ffa ok test/cases/compile/transforms/grad_array_with_int.cml
 3e71f2dee108ffa4 ok test/cases/compile/transforms/grad_constant_beside_a_value.cml
 ac44701759ee8008 ok test/cases/compile/transforms/grad_has_aux.cml
+b42f75e22f48bf9c ok test/cases/compile/transforms/grad_last_of_a_map_result.cml
+6cbf49b98af84af3 ok test/cases/compile/transforms/grad_last_of_a_parameter.cml
 b4c5e5642dac66fa ok test/cases/compile/transforms/grad_loop_escape_reads_outer.cml
 2792a72d5c93923a ok test/cases/compile/transforms/grad_of_a_division.cml
 7339aca9cfd155c7 ok test/cases/compile/transforms/grad_of_an_array_parameter.cml
