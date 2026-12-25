@@ -3460,15 +3460,11 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         std::vector<camel::runtime::ActionRuleReport> actionReports;
         // Saturation and the extraction that follows it range over the same graphs: the ones the
         // function runs (`graph_walk.h#forEachRunTarget`), rather than every graph its module
-        // declares. The module root's own value-held table is compiler-made and re-encoded from
-        // the root's live values at commit; it is left out so the set does not change under the
-        // commit the extraction follows. A declaration no node uses has no reader; giving it a
-        // writing leaves a table the function's extraction does not reach and a later pass still
-        // refuses (`hasWritings`).
+        // declares. A declaration no node uses has no reader; giving it a writing leaves a table
+        // the function's extraction does not reach and a later pass still refuses (`hasWritings`).
         const auto targets = camel::runtime::runGraphs(
             *base,
             subjectOf(norm)->graph(),
-            /*moduleRootValueHeldRefs=*/false,
             /*currentFunctionVersions=*/false);
         for (auto *graph : targets) {
             if (isRuleSide(*graph)) {
