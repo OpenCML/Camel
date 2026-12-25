@@ -57,3 +57,8 @@ done = "①同段收成一个函数；②保证写明并落地，新用例过；
 id = "C-1216-705"
 do = "并入 C-693（同枝）；forgetGraph 的 liveStoreList() 快照与 holds.stores 是裸指针，另一线程在 forgetGraph 末尾 delete 草稿 store → 锁住已析构 mutex。改 store 共享持有（shared_ptr+weak_ptr、锁内升级、出锁通知、升不上跳过）；~Store 的 erase_if 只去自己。"
 done = "4000 探针多轮不崩；30 stress 多轮 30/30；两线程各建毁草稿的 TSan 最小用例留进计划并跑；-Changed 对 349 表 NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-721"
+do = "TSan 抓于 b89b00a65e：worker facts `.name` 回调 tableForGraph 读 graphTables_（programOf 后无锁）vs 主线程 RuntimeGraphDraftSession ctor→adoptEnvironmentTables 无锁写 graphTables_；写法早于 C-693/705；修并发同步。"
+done = "race 消；TSan 30/30 与 30×4000 绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
