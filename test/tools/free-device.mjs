@@ -28,6 +28,7 @@
  */
 
 import { spawn } from '../../scripts/lib/child-process.mjs'
+import os from 'node:os'
 import { pathToFileURL } from 'node:url'
 
 /** A card with less than this much memory in use is idle enough to take a context of ours. */
@@ -260,19 +261,22 @@ function commandPrefix(command) {
 /**
  * What the busy reason says about the processes a reader has to ask about. One line: the reason
  * is already printed on the `[SKIP]` line, and a reader of a plan log sees one process per card
- * with its gpu uuid, pid, process name, memory, user, start time and the beginning of its command.
+ * with its gpu uuid, pid, process name, memory, user and start time. The beginning of the command is
+ * printed for this account's own processes only: another person's command line may name their files or
+ * carry a secret, and a plan log is copied around. The user and the start time are enough to ask.
  */
-export function formatOccupants(cards, apps, processes, psError = '') {
+export function formatOccupants(cards, apps, processes, psError = '', ownUser = os.userInfo().username) {
     const byUuid = new Map(cards.map((card) => [card.uuid, card]))
     const parts = apps.map((app) => {
         const card = byUuid.get(app.gpuUuid)
         const process = processes.get(app.pid)
         const who = process
-            ? `user ${process.user}; started ${process.started}; command ${commandPrefix(process.command)}`
-            : 'user/start/command unknown (ps gave no line for this pid)'
+            ? `user ${process.user}; started ${process.started}` +
+              (process.user === ownUser ? `; command ${commandPrefix(process.command)}` : '')
+            : 'user/start unknown (ps gave no line for this pid)'
         return (
             `card ${card ? card.ordinal : '?'} gpu_uuid ${app.gpuUuid}: pid ${app.pid} ` +
-            `process_name ${app.processName || '<none>'} used_memory ${app.usedMemory} MiB; ${who}`
+            `process_name ${app.processName.split('/').pop() || '<none>'} used_memory ${app.usedMemory} MiB; ${who}`
         )
     })
     let text =
