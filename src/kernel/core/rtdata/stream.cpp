@@ -14,7 +14,7 @@ Stream *Stream::createSequenceAt(
     if (source == nullptr) {
         throw std::bad_alloc();
     }
-    return camel::rt::makeSizedAt<Stream>(
+    Stream *stream = camel::rt::makeSizedAt<Stream>(
         site,
         sizeof(Stream),
         alignof(Stream),
@@ -27,6 +27,10 @@ Stream *Stream::createSequenceAt(
             return stream;
         },
         allocator);
+    // The stream holds the sequence it reads; the sequence outlives the caller's use of it only
+    // through this reference, since a stream is a value the frame may keep after the call.
+    stream->retainChild(source, sourceType);
+    return stream;
 }
 
 Stream *Stream::createSequence(
@@ -95,7 +99,7 @@ Stream *Stream::createTryAt(
     if (child == nullptr) {
         throw std::bad_alloc();
     }
-    return camel::rt::makeSizedAt<Stream>(
+    Stream *stream = camel::rt::makeSizedAt<Stream>(
         site,
         sizeof(Stream),
         alignof(Stream),
@@ -107,6 +111,9 @@ Stream *Stream::createTryAt(
             return stream;
         },
         allocator);
+    // The boundary reads the child's elements, so the child has to live as long as this recipe.
+    stream->retainChild(child);
+    return stream;
 }
 
 Stream *Stream::createTry(
@@ -236,7 +243,23 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
         copy->markRegionObject();
         allocator.noteRegionObject(copy, sizeof(Stream));
     }
+    // A copy of a recipe holds the same sequence or child; it takes its own reference to it.
+    if (sequence_ != nullptr) {
+        copy->retainChild(sequence_, sequenceType_);
+    }
+    if (child_ != nullptr) {
+        copy->retainChild(child_);
+    }
     return reinterpret_cast<rtdata::Object *>(copy);
+}
+
+void Stream::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
+    if (sequence_ != nullptr) {
+        rtdata::dropCountedReference(sequence_, queue);
+    }
+    if (child_ != nullptr) {
+        rtdata::dropCountedReference(child_, queue);
+    }
 }
 
 void Stream::print(std::ostream &os, const type::Type *type) const {

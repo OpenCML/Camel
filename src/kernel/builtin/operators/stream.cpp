@@ -37,6 +37,7 @@ slot_t __stream__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
         return NullSlot;
     }
     Array *sequence = norm.hostArray(0);
+    bool madeSequence = false;
     if (sequence == nullptr) {
         // The sequence the program wrote is empty and was handed on as no array at all: a stream
         // of no element still has a sequence to read no position from, and an array of no element
@@ -45,6 +46,7 @@ slot_t __stream__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
             std::source_location::current(),
             camel::rt::detail::valueAllocator(),
             0);
+        madeSequence = true;
     }
     const auto *arrayType = static_cast<const ArrayType *>(sequenceType);
     Stream *stream        = Stream::createSequenceAt(
@@ -54,6 +56,10 @@ slot_t __stream__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
         arrayType->firstDimensionElement(),
         sequence->size(),
         camel::rt::detail::valueAllocator());
+    if (madeSequence) {
+        // The stream took its own hold of the empty sequence; this one was only the maker's.
+        sequence->releaseCount();
+    }
     return toSlot(static_cast<Object *>(stream));
 }
 
