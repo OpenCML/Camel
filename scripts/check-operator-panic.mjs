@@ -174,7 +174,7 @@ const CAMEL = /\.cml$/
  * A directory of build residue: a copy of the tree, or something no source lives in. The word
  * `build*` names the build output directories (`build`, `build2`, `build-debug`, `build.cmake`,
  * `cmake-build-debug`); a directory whose name merely starts with the same letters is not one, so
- * `test/cases/tools/build_stamp/` -- a test case -- stays in scope.
+ * `test/cases/repo/tools/build_stamp/` -- a test case -- stays in scope.
  */
 const BUILD_RESIDUE = /^(?:\.cache|out|third_party|node_modules|build\d*|build[-.].*|cmake-build.*)$/
 

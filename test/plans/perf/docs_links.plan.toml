@@ -2,7 +2,7 @@ id = "perf.docs_links"
 order = 920
 tier = "slow"
 tags = ["feat", "docs"]
-desc = "The cost bounds (CPU time) of the entries that test/plans/feat/docs_links.plan.toml keeps as functional checks: the same programs and arguments, moved here so that only a machine nobody else is using judges how long they take."
+desc = "The cost bounds (CPU time) of the entries that test/plans/repo/docs_links.plan.toml keeps as functional checks: the same programs and arguments, moved here so that only a machine nobody else is using judges how long they take."
 
 # Moved from the functional plan unchanged; the functional plan keeps the same entry without its budget.
 

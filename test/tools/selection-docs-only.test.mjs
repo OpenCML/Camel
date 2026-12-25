@@ -8,7 +8,7 @@
 // those files and `--changed` widened to the whole fast layer while the merge side reported that
 // the merge selected no plan. A documentation merge could then be run against a layer three
 // hundred plans wide, or not measured at all -- and a merge that cannot be measured cannot be
-// advanced. The two rules that close it name `feat/docs_links`, the plan whose `--citations` case
+// advanced. The two rules that close it name `repo/docs_links`, the plan whose `--citations` case
 // reads every page and the paths those pages mention.
 //
 // The assertions are written so that the next reader who wants to relax this rule meets the
@@ -23,12 +23,12 @@ import { plansForChanges } from '../runner.mjs'
 
 const docsOnly = ['internal/plans/2026-11-24-daily-review.cn.md', 'internal/reports/2026-12-23-coordinator.cn.md']
 
-test('a diff of only plan pages and reports selects feat/docs_links', () => {
+test('a diff of only plan pages and reports selects repo/docs_links', () => {
     const selection = plansForChanges(docsOnly)
     assert.ok(selection, 'null here is what becomes the whole fast layer: a docs change must select a plan')
     const selected = [...selection.names, ...selection.targets].join(' ')
     assert.ok(
-        selected.includes('feat/docs_links'),
+        selected.includes('repo/docs_links'),
         `docs_links is the plan that reads these files, and ${selected || '(nothing)'} is not it`
     )
 })

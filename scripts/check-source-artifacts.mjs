@@ -28,7 +28,7 @@
 //
 // The build runs this at the end of `copyBuildArtifacts` (scripts/common.js), so a step that
 // starts writing next to the sources fails that build with the file named. The
-// `feat/tools/portability` plan runs it too.
+// `repo/tools/portability` plan runs it too.
 
 import fs from 'node:fs'
 import path from 'node:path'

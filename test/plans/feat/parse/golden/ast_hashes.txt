@@ -6267,11 +6267,11 @@ bc7e3cf15cb8667d ok test/exemplars/03_export_capability/program.cml
 4d600442da0f319b ok test/exemplars/08_structured_control_flow/program.cml
 d7e348c61f883bb5 ok test/passes/impl_body.cml
 de14a36e200a6704 ok test/passes/impl_body_ok.cml
-054baf9325fe088a ok test/plans/feat/docs_links/fixture/stdlib_ambiguous/array.cml
-edfa3cc0b7e69cbc ok test/plans/feat/docs_links/fixture/stdlib_ambiguous/prelude.cml
-3c2ce204a5077f15 ok test/plans/feat/docs_links/fixture/stdlib_ambiguous/tensor.cml
-af2c35160953322f ok test/plans/feat/docs_links/fixture/stdlib_autoimport/prelude.cml
-608e25655ca15b5e ok test/plans/feat/docs_links/fixture/stdlib_autoimport/types.cml
+054baf9325fe088a ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/array.cml
+edfa3cc0b7e69cbc ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/prelude.cml
+3c2ce204a5077f15 ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/tensor.cml
+af2c35160953322f ok test/plans/repo/docs_links/fixture/stdlib_autoimport/prelude.cml
+608e25655ca15b5e ok test/plans/repo/docs_links/fixture/stdlib_autoimport/types.cml
 6e263c1ae7d47aea ok test/plans/feat/format/golden/compose_and_return_type.cml
 63b8dacdf699e172 ok test/plans/feat/format/golden/each_arrived.cml
 592b46fa17eb8a07 ok test/plans/feat/format/golden/each_family.cml

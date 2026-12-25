@@ -41,7 +41,7 @@ desc = "Every example beside the tutorial runs as the file it is: what a tutoria
 # `--dump-after-each-pass` and `std::profile` on `14_passes.cml` and `15_model.cml` print per-pass dumps
 # and timings that the chapters introduce as illustrations, and a recorded text of those would pin a
 # figure the pages are free to change. The page fences themselves are compiled by
-# `test/plans/feat/docs_links.plan.toml`.
+# `test/plans/repo/docs_links.plan.toml`.
 #
 # The goldens hold standard output, which is what a page's `text` block shows for most of these files.
 # Five of them also warn on standard error -- `04_block_return.cml`, `06_callee_decides.cml`,

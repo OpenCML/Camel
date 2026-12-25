@@ -37,6 +37,11 @@
             "plans": "feat/opt/"
         },
         {
+            "comment": "A repo plan's case: `test/cases/repo/<path>/` mirrors `test/plans/repo/<path>.plan.toml`, the same way `test/cases/` mirrors `test/plans/feat/`. The repo plans check this repository's own processes (plans, tools, documents) and not the language; this rule comes before the generic test/cases rule so a repo case resolves to its repo plan and not to a feat plan that never reads it.",
+            "paths": ["test/cases/repo/"],
+            "plans": "repo/"
+        },
+        {
             "comment": "A test case: its directory is looked up under test/plans/feat (compile, linear, modules/tensor, modules/nn.plan.toml, tools/unicode -> tools, ...). Its `also` names the plan that reads every case of the tree: `feat/parse/frontend.plan.toml` hashes every `.cml` file of the repository into `test/plans/feat/parse/golden/ast_hashes.txt`, so a case that lands without being recorded there is a file that changed with nothing reading it. That hole is asymmetric, which is what makes it worth a rule: a change to the golden itself already selects the parse directory (a non-plan file under test/plans selects the plans that own it), so the only case nobody saw was the one nobody recorded. `--tier fast` keeps the plan's fuzz test in the layer it belongs to; its snapshot test is 1.3 s, measured on the gate host.",
             "paths": ["test/cases/"],
             "plans": "feat/",
@@ -120,9 +125,9 @@
             "plans": ["feat/parse/frontend.plan.toml", "feat/trans/cml.plan.toml"]
         },
         {
-            "comment": "The ratio gate's arithmetic and its check: the plan that starts the check is feat/tools/selfchecks, which holds dozens of other checks, most of them slow, so it follows `--tier` and only its fast entries run for an edit here.",
+            "comment": "The ratio gate's arithmetic and its check: the plan that starts the check is repo/tools/selfchecks, which holds dozens of other checks, most of them slow, so it follows `--tier` and only its fast entries run for an edit here.",
             "paths": ["scripts/lib/perf-ratio.mjs", "test/tools/perf-ratio.test.mjs"],
-            "plans": [{ "plan": "feat/tools/selfchecks.plan.toml", "layer": true }]
+            "plans": [{ "plan": "repo/tools/selfchecks.plan.toml", "layer": true }]
         },
         {
             "comment": "The count guards of the training step read measurement programs that live under test/cases/tools/perf: the directory rule resolves that directory to feat/tools, whose plans do not read them, and the plans measured there are perf plans, which a case change never selects. The guards judge counts, not time, so an edit to a program a guard reads names that guard by ownership (`ownCases`) beside whatever the directory rule selects.",
@@ -157,7 +162,7 @@
         {
             "comment": "The plan-refs sweep: its case is the tool itself, so a change there selects the plan that runs it -- the same shape as the other tool cases in this list. The sweep is a plan of its own because its bound (1200000 ms, four times the CPU it spends starting one `camel` per case) would make any plan that also names it slow-cost, and every plan is read at the layer `--tier` names.",
             "paths": ["scripts/check-plan-refs.mjs", "scripts/check-plan-refs-anchor.mjs"],
-            "plans": ["feat/tools/plan_refs_sweep.plan.toml"]
+            "plans": ["repo/tools/plan_refs_sweep.plan.toml"]
         },
         {
             "comment": "The arrangeable sweep: its case is the tool itself, so a change there selects the plan that runs it, the same shape as the plan-refs sweep above. It is a plan of its own for the same cost reason (it starts one `camel` per tracked `.cml`, and every plan is read at the layer `--tier` names), and the fact kind whose rows it sums is read by the files this rule also names: the sweep is what says whether every node of the tree still gets an answer from that kind, and which kind, operator and family each answer came from.",
@@ -211,26 +216,26 @@
         },        {
             "comment": "The plan-normaliser guard: its case is the tool itself, so a change there selects the plan that runs it. Its two fixture trees under test/tools/selftest/plan-normalizers are read by that plan as well, which is why the selftest rule below names it too. The plan is fast, so the rule carries no layer.",
             "paths": ["test/tools/check-plan-normalizers.mjs"],
-            "plans": ["feat/tools/plan_normalizers.plan.toml"]
+            "plans": ["repo/tools/plan_normalizers.plan.toml"]
         },
         {
-            "comment": "The plan-field guard and the count it ratchets against: both are read by `feat/tools/plan_fields` alone, and the baseline is a tracked file, so naming it here is also what keeps it out of the rule-less class the self-test refuses. The plan is fast, so the rule carries no layer.",
+            "comment": "The plan-field guard and the count it ratchets against: both are read by `repo/tools/plan_fields` alone, and the baseline is a tracked file, so naming it here is also what keeps it out of the rule-less class the self-test refuses. The plan is fast, so the rule carries no layer.",
             "paths": ["test/tools/check-plan-fields.mjs", "test/tools/plan-fields-baseline.json"],
-            "plans": ["feat/tools/plan_fields.plan.toml"]
+            "plans": ["repo/tools/plan_fields.plan.toml"]
         },        {
             "comment": "The parse-check harness, the selftest fixtures and the load-class guard: a change here runs smoke, the runner plan, the load-class plan (its cases are the selftest fixtures) and the front-end plan (its slow fuzz test is filtered under --tier fast).",
             "paths": ["test/tools/parsecheck/", "test/tools/jitcov/workloads.cml", "test/tools/selftest/", "test/tools/check-load-class.mjs"],
-            "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/load_class.plan.toml", "feat/tools/plan_normalizers.plan.toml", "feat/parse/frontend.plan.toml", "feat/tools/selfchecks.plan.toml"]
+            "plans": ["smoke", "feat/consistency/runner.plan.toml", "repo/tools/load_class.plan.toml", "repo/tools/plan_normalizers.plan.toml", "feat/parse/frontend.plan.toml", "repo/tools/selfchecks.plan.toml"]
         },
         {
-            "comment": "The runner itself and the self-test: the plans that exercise the runner and the smoke set. `feat/tools/plan_fields` is here too, because its second entry reads `test/tools/run-tests.mjs` itself: a field that moves out of a kind-gated block, or a fourth gated kind, is a red there, and a change to the runner is the only thing that can cause it. `feat/tools/selfchecks` starts the two self-tests that read the selection engine and the runner, so a change to either is the change they exist to be run on; it follows `--tier`, because its one slow entry copies `test/tools` and starts the engine several times.",
+            "comment": "The runner itself and the self-test: the plans that exercise the runner and the smoke set. `repo/tools/plan_fields` is here too, because its second entry reads `test/tools/run-tests.mjs` itself: a field that moves out of a kind-gated block, or a fourth gated kind, is a red there, and a change to the runner is the only thing that can cause it. `repo/tools/selfchecks` starts the two self-tests that read the selection engine and the runner, so a change to either is the change they exist to be run on; it follows `--tier`, because its one slow entry copies `test/tools` and starts the engine several times.",
             "paths": ["test/tools/run-tests.mjs", "test/tools/selftest/", "test/tools/toml-lite.mjs", "test/tools/gir-dot.mjs", "test/plan-selection.json", "test/runner.mjs", "test/vars.toml", "scripts/test.js", "package.json"],
-            "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_fields.plan.toml", "feat/tools/selfchecks.plan.toml"]
+            "plans": ["smoke", "feat/consistency/runner.plan.toml", "repo/tools/plan_fields.plan.toml", "repo/tools/selfchecks.plan.toml"]
         },
         {
             "comment": "The diagnostic-form checker reads the tools that parse a diagnostic out of a run: a change to it, or to a tool it names, re-runs the plan that holds its reading.",
             "paths": ["test/tools/check-diagnostic-form-readers.mjs"],
-            "plans": ["feat/tools/diagnostic_form_readers.plan.toml"]
+            "plans": ["repo/tools/diagnostic_form_readers.plan.toml"]
         },
         {
             "comment": "The self-tests of the derivative tables (`vjp_api.*` of feat/compile/transforms): each of the four is a `case` of that plan. `check-vjp-parity.mjs` runs `scripts/vjp-parity.mjs` on a copy of the rulesets and of the exemption list, `check-vjp-ruleset.mjs` the two ruleset imports, and the two refusal checks the tables the refusals are written in. A change to any of them must run the plan whose readings they are; smoke and the runner plan are the two the general `test/tools/` rule reached before, and they stay, because the first matching rule replaces it for a file.",
@@ -248,26 +253,26 @@
             "plans": ["feat/modules/stdlib_registry.plan.toml", "smoke", "feat/consistency/runner.plan.toml"]
         },
         {
-            "comment": "The tooling's own tests, three rules for three families: a `*.test.mjs` beside the tool it tests is read by `feat/tools/selfchecks` and by nothing else, so an edit to the test or to the tool under it must run that plan -- otherwise the file that checks the tool is green only because nothing reads it. Each rule re-lists the plans its family reached before (`smoke` from the `scripts/` rule, `smoke` and the runner plan from the general `test/tools/` rule, `feat/docs_links` from the `internal/tools/` rule), because the first matching rule replaces the general one for a file. The `*.test.ps1` files are the class these rules leave out: a plan cannot start one (the build host has no pwsh, and the runner resolves a tool that is neither `node` nor `python` inside the install), and `scripts/plan-inventory.mjs#selfCheckProblems` names every one of them with that reason.",
+            "comment": "The tooling's own tests, three rules for three families: a `*.test.mjs` beside the tool it tests is read by `repo/tools/selfchecks` and by nothing else, so an edit to the test or to the tool under it must run that plan -- otherwise the file that checks the tool is green only because nothing reads it. Each rule re-lists the plans its family reached before (`smoke` from the `scripts/` rule, `smoke` and the runner plan from the general `test/tools/` rule, `repo/docs_links` from the `internal/tools/` rule), because the first matching rule replaces the general one for a file. The `*.test.ps1` files are the class these rules leave out: a plan cannot start one (the build host has no pwsh, and the runner resolves a tool that is neither `node` nor `python` inside the install), and `scripts/plan-inventory.mjs#selfCheckProblems` names every one of them with that reason.",
             "paths": [
                 "test/tools/reading-normal.mjs",
                 "test/tools/reading-normal.test.mjs",
                 "test/tools/selection-docs-only.test.mjs"
             ],
-            "plans": ["feat/tools/selfchecks.plan.toml", "smoke", "feat/consistency/runner.plan.toml"]
+            "plans": ["repo/tools/selfchecks.plan.toml", "smoke", "feat/consistency/runner.plan.toml"]
         },
         {
-            "comment": "The next two families of the rule above: the checks beside the tools of `internal/tools` and of `scripts`, and the tools they cover. `feat/tools/selfchecks` starts them; `feat/docs_links` is what the `internal/tools/` rule reached before (its citation and conflict-marker walks read those `.ps1` and `.mjs` files), and `smoke` is what the `scripts/` rule reached before.",
+            "comment": "The next two families of the rule above: the checks beside the tools of `internal/tools` and of `scripts`, and the tools they cover. `repo/tools/selfchecks` starts them; `repo/docs_links` is what the `internal/tools/` rule reached before (its citation and conflict-marker walks read those `.ps1` and `.mjs` files), and `smoke` is what the `scripts/` rule reached before.",
             "paths": [
                 "internal/tools/sync-oversight-live.mjs",
                 "internal/tools/camel-pass-scan.test.mjs",
                 "internal/tools/red-table-context.mjs",
                 "internal/tools/red-table-context.test.mjs"
             ],
-            "plans": ["feat/tools/selfchecks.plan.toml", "feat/docs_links.plan.toml"]
+            "plans": ["repo/tools/selfchecks.plan.toml", "repo/docs_links.plan.toml"]
         },
         {
-            "comment": "The checks of the `scripts/` tools: the merge gate's readers, the case-selection record and the two counters. No plan but the one that starts them reads either half of a pair, so a change to a test or to the tool it tests runs `feat/tools/selfchecks`; `smoke` stays because the `scripts/` rule reached it before.",
+            "comment": "The checks of the `scripts/` tools: the merge gate's readers, the case-selection record and the two counters. No plan but the one that starts them reads either half of a pair, so a change to a test or to the tool it tests runs `repo/tools/selfchecks`; `smoke` stays because the `scripts/` rule reached it before.",
             "paths": [
                 "scripts/camel-pass-scan.mjs",
                 "scripts/camel-pass-keep.mjs",
@@ -280,17 +285,17 @@
                 "scripts/promotion-record.mjs",
                 "scripts/selection-cases.mjs"
             ],
-            "plans": ["feat/tools/selfchecks.plan.toml", "smoke"]
+            "plans": ["repo/tools/selfchecks.plan.toml", "smoke"]
         },
         {
             "comment": "The one door a console window is hidden at: every script starts its children through `scripts/lib/child-process.mjs`, and `test/tools/child-process-window.test.mjs` pins that default -- a caller's own `windowsHide` still wins, and the shell form a build runs through starts from the same options. A change to either half runs the plan that starts the test, so a call site that reaches past the wrapper, or a wrapper that drops the option while reshuffling its arguments, is read before a merge rather than by whoever the window flashed at.",
             "paths": ["scripts/lib/child-process.mjs", "test/tools/child-process-window.test.mjs"],
-            "plans": ["feat/tools/selfchecks.plan.toml"]
+            "plans": ["repo/tools/selfchecks.plan.toml"]
         },
         {
-            "comment": "The DAP race harness that `feat/tools/load_class` drives under load. It lives in test/tools/debugger but is not one of the debugger's DAP cases: the debugger plan reached it only because the directory rule below covers the directory, and that plan is kept here so the change runs no less than it did.",
+            "comment": "The DAP race harness that `repo/tools/load_class` drives under load. It lives in test/tools/debugger but is not one of the debugger's DAP cases: the debugger plan reached it only because the directory rule below covers the directory, and that plan is kept here so the change runs no less than it did.",
             "paths": ["test/tools/debugger/race-harness.mjs"],
-            "plans": ["feat/tools/load_class.plan.toml", "feat/tools/debugger.plan.toml"]
+            "plans": ["repo/tools/load_class.plan.toml", "feat/tools/debugger.plan.toml"]
         },
         {
             "comment": "The argument-domain table of the command line: `cli.arg_domains_match_the_cli` runs it and holds it against what the binary refuses, so a change to the table must run feat/tools/cli.",
@@ -365,21 +370,21 @@
         {
             "comment": "The other test harnesses (cppexec, parsecheck, jitcov, gcbench, ...): no plan tests a harness directly, and naming the plan that invokes one would mean naming most of feat/. The smallest honest check is smoke plus the runner plan, which is what a harness change can break first. The specific debugger and LSP clients above are narrower because their plans own them. Three plans that run a harness file of their own are named by ownership (`ownCases`), so their own case reaches them and nothing else in this directory does: `feat/compile/cpp_timed` (test/tools/cpp_timed.py), `feat/modules/install_diag` (test/tools/installcheck/install_diag.py) and `feat/opt/commit_fault_shapes` (test/tools/faultshapes/...).",
             "paths": ["test/tools/"],
-            "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "feat/docs_headers.plan.toml", { "plan": "feat/compile/cpp_timed.plan.toml", "ownCases": true }, { "plan": "feat/modules/install_diag.plan.toml", "ownCases": true }, { "plan": "feat/opt/commit_fault_shapes.plan.toml", "ownCases": true }]
+            "plans": ["smoke", "feat/consistency/runner.plan.toml", "repo/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "repo/docs_headers.plan.toml", { "plan": "feat/compile/cpp_timed.plan.toml", "ownCases": true }, { "plan": "feat/modules/install_diag.plan.toml", "ownCases": true }, { "plan": "feat/opt/commit_fault_shapes.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The selection records (`test/selection/moved-entries.json` and the tables beside it) are read by the tools that answer which plan reads a moved file, so a change to one of them is read at the plans that run those tools: the self-checks and the smoke plan. Without this rule such a branch changed a file no rule reached, and `--changed` refused the empty selection instead of reading it.",
             "paths": ["test/selection/"],
-            "plans": ["feat/tools/selfchecks.plan.toml", "smoke"]
+            "plans": ["repo/tools/selfchecks.plan.toml", "smoke"]
         },        {
-            "comment": "The gate entry and the helpers beside it (internal/tools): the tools that move a tree to the build host, build and run plans there, the local build and test helpers, the watcher, the settings loader, the example settings file and their README. No plan exercises what they DO -- they are the harness that runs the plans, they run on the workstation under PowerShell, and the build host has no pwsh -- and naming smoke here would be the shape of a guard that guards nothing. What two plans do read them: `feat/tools/selftest` runs the self-checks of the gate's machinery that fit the fast layer (measured: the selection rules, the hook contract, the build report, the case-writes guard, and `internal/tools/camel-pass-scan` -- all under the 2 s a fast case may cost), and `feat/docs_links` reads them as files, which is why this was a rule and not a rule-less class: scripts/conflict-markers.mjs walks every tracked file whose extension it knows (.md, .ps1 and .json are all in that set) and scripts/check-doc-links.mjs --citations reads .ps1 and .md from the repository root, and both are cases of feat/docs_links. Measured: one hunk head appended to a `.ps1` under internal/tools is reported as its own `path:line`, and one stale `*.md` citation in a .ps1 or a .md under internal/tools is reported by name. **The rule once named feat/docs_links alone**, and every case of that plan is `tier = slow`, so a merge that touched only a gate script selected a plan the fast layer does not hold and read `[tier] fast: 0 plan file(s)` / exit 2 -- the zero-coverage shape, with a plan named in the record. `feat/tools/selftest` is the fast-layer answer, docs_links stays because the walks above are still the only check that reads these files as files. A self-check of this family that costs more than 2 s is not in the fast plan and its plan's `desc` says why; a `.test.ps1` here cannot be started by any plan on the gate at all (no pwsh). A file added here that neither covers is a new hole, and must not be read as covered because this rule exists.",
+            "comment": "The gate entry and the helpers beside it (internal/tools): the tools that move a tree to the build host, build and run plans there, the local build and test helpers, the watcher, the settings loader, the example settings file and their README. No plan exercises what they DO -- they are the harness that runs the plans, they run on the workstation under PowerShell, and the build host has no pwsh -- and naming smoke here would be the shape of a guard that guards nothing. What two plans do read them: `repo/tools/selftest` runs the self-checks of the gate's machinery that fit the fast layer (measured: the selection rules, the hook contract, the build report, the case-writes guard, and `internal/tools/camel-pass-scan` -- all under the 2 s a fast case may cost), and `repo/docs_links` reads them as files, which is why this was a rule and not a rule-less class: scripts/conflict-markers.mjs walks every tracked file whose extension it knows (.md, .ps1 and .json are all in that set) and scripts/check-doc-links.mjs --citations reads .ps1 and .md from the repository root, and both are cases of repo/docs_links. Measured: one hunk head appended to a `.ps1` under internal/tools is reported as its own `path:line`, and one stale `*.md` citation in a .ps1 or a .md under internal/tools is reported by name. **The rule once named repo/docs_links alone**, and every case of that plan is `tier = slow`, so a merge that touched only a gate script selected a plan the fast layer does not hold and read `[tier] fast: 0 plan file(s)` / exit 2 -- the zero-coverage shape, with a plan named in the record. `repo/tools/selftest` is the fast-layer answer, docs_links stays because the walks above are still the only check that reads these files as files. A self-check of this family that costs more than 2 s is not in the fast plan and its plan's `desc` says why; a `.test.ps1` here cannot be started by any plan on the gate at all (no pwsh). A file added here that neither covers is a new hole, and must not be read as covered because this rule exists.",
             "paths": ["internal/tools/"],
-            "plans": ["feat/tools/selftest.plan.toml", "feat/docs_links.plan.toml"]
+            "plans": ["repo/tools/selftest.plan.toml", "repo/docs_links.plan.toml"]
         },
         {
             "comment": "The plan pages (internal/plans/): the pages a dispatch is written on, and the reports beside them. They are pages like any other -- `--citations` resolves every `*.md` path mentioned in them, and the conflict-marker walk covers them -- so a change to a page is a documentation change with a plan that reads it, not a change no rule matches. Widening to the fast layer instead would run the widest row of the covering table for a page whose only reader is a link check.",
             "paths": ["internal/plans/"],
-            "plans": ["feat/docs_links.plan.toml"]
+            "plans": ["repo/docs_links.plan.toml"]
         },
         {
             "comment": "The public headers mirror the blocks: a header a pass or the runtime includes is as wide as the source file that includes it. These rules mirror the source rules below, so a header change selects the same plans as the implementation it declares. They come first because the layout map (`docs/design/architecture/layout-map.cn.md`, table B) put each block's headers inside the block's own directory (`kernel/include/`, `parse/include/`, `compile/include/`, `lib/<module>/include/`): a rule is matched by prefix, so a header rule placed after its block's source rule would never fire. The front end is the block this sentence is the exception to: it is one rule for the whole of `src/parse/`, header and source, because a change to the grammar is a change to every tool that reads the syntax, and that list belongs in one place. It also covers the block's `CMakeLists.txt`, which no rule named before -- a change there widened to the whole fast layer. The tools, and what each reads: `feat/tools/lsp` (the syntax index every definition, hover, highlight and reference answer comes from), `feat/format` (camel-fmt prints the tree the parser built, and the corpus it is checked on is written in the grammar under test), `feat/trans/cml` (`std::cml` prints a program to text and that text is compiled back), `feat/tools/debugger` (a breakpoint and a step are placed by source position), `feat/modules/stdlib_registry` (`scripts/stdlib-reference.mjs --verify-docs` compiles the `@example` of every declaration, and `--verify-doc` regenerates the reference page from the sources) and `feat/trans/source_spelling` (the samples `std::cml`, camel-format and progen write are compiled back). The ruling this rule is: on 2026-11-23 `9622bd21c9` rewrote a lambda as `func (x) { x * x }` and its gate ran `feat/parse` and `feat/compile` only; both were green, while the syntax index kept walking a lambda body only when it saw a `=>` and every name inside a lambda body lost its reference -- definition, hover, highlight and references answered nothing, on every lambda in the tree, and no plan was asked.",
@@ -631,17 +636,17 @@
         {
             "comment": "The link checker: docs_links compiles and runs the snippets and checks the links of every page it walks.",
             "paths": ["scripts/check-doc-links.mjs"],
-            "plans": ["feat/docs_links.plan.toml"]
+            "plans": ["repo/docs_links.plan.toml"]
         },
         {
             "comment": "Two more cases of docs_links that live under scripts/: `scripts/conflict-markers.mjs` (docs.no_unfinished_merge_left_in_the_tree) and `scripts/law-cotangent-ports.mjs` (docs.every_laws_port_agrees_with_its_body). The general `scripts/` rule below sent them to smoke alone, which starts neither; smoke stays named here because the first matching rule replaces that one.",
             "paths": ["scripts/conflict-markers.mjs", "scripts/law-cotangent-ports.mjs"],
-            "plans": ["feat/docs_links.plan.toml", "smoke"]
+            "plans": ["repo/docs_links.plan.toml", "smoke"]
         },
         {
             "comment": "The snippet checker is a case of two plans, not one: docs_links compiles and runs the pages' snippets, and `docs_ai_reference.example_does_not_compile` is a reading of the same checker over the AI reference. It cannot ride the rules above, because a change to the link checker must not select the AI-reference plan.",
             "paths": ["scripts/check-doc-snippets.mjs"],
-            "plans": ["feat/docs_links.plan.toml", "feat/docs_ai_reference.plan.toml"]
+            "plans": ["repo/docs_links.plan.toml", "repo/docs_ai_reference.plan.toml"]
         },
         {
             "comment": "The stdlib reference generator and the migration guard: stdlib_registry runs --verify-ops, --verify-doc and stdlib-declarations --check. The computed halves it reads are checked by the same plan.",
@@ -656,38 +661,38 @@
         {
             "comment": "The autodiff migration ledger reads the old autodiff cases and prints what stops them: a change to it re-runs the plans those cases live in.",
             "paths": ["scripts/autodiff-migration-ledger.mjs"],
-            "plans": ["feat/modules/autodiff.plan.toml", "feat/modules/autodiff_value_with.plan.toml", "feat/modules/autodiff_inspection.plan.toml", "feat/tools/autodiff_migration_ledger.plan.toml"]
+            "plans": ["feat/modules/autodiff.plan.toml", "feat/modules/autodiff_value_with.plan.toml", "feat/modules/autodiff_inspection.plan.toml", "repo/tools/autodiff_migration_ledger.plan.toml"]
         },
         {
             "comment": "The reference for AI readers and the script that generates its four regions from the token table, the parser productions, the diagnostics registry and the stdlib page: docs_ai_reference re-checks the regions, the diagnostic names and the character budget, and compiles every counter-example against the compiler; docs_links compiles and runs the page's snippets like any other reader-facing page.",
             "paths": ["scripts/camel-for-ai.mjs"],
-            "plans": ["feat/docs_ai_reference.plan.toml", "feat/docs_links.plan.toml"]
+            "plans": ["repo/docs_ai_reference.plan.toml", "repo/docs_links.plan.toml"]
         },
         {
             "comment": "The member-initializer sweep: its case is the tool itself, so a change there selects the plan that runs it -- the same shape as the standard-include check below. The plan is fast (the text reading takes 1.2 s over the whole tree), so the rule carries no layer.",
             "paths": ["scripts/check-member-init.mjs"],
-            "plans": ["feat/tools/member_init.plan.toml"]
+            "plans": ["repo/tools/member_init.plan.toml"]
         },
         {
             "comment": "The standard-include check: portability.std_includes runs it over src, include, modules and tools. The source-tree artifact check is the same kind of property of the sources, and portability.source_artifacts runs it. The checker's --clean delegates to scripts/clean.js, whose own plan pins the tiers and the tracked-file rule.",
             "paths": ["scripts/check-std-includes.mjs", "scripts/check-source-artifacts.mjs", "scripts/clean.js", "scripts/lib/source-roots.mjs"],
-            "plans": ["feat/tools/portability.plan.toml", "feat/tools/clean.plan.toml"]
+            "plans": ["repo/tools/portability.plan.toml", "repo/tools/clean.plan.toml"]
         },
         {
-            "comment": "The diagnostics registry and the example pins: compile.diag_catalog runs --check, the failure-path proof, --verify-doc and --coverage; the registry is the one declaration file, the pins are the one record of which case each page example shows, and the generated tables live beside the code they number. `docs.diagnostics_catalog` of feat/docs_links runs the same script, so a change to the tool or to either table selects both plans; the failure-path proof is the one path that stays with feat/compile, because docs_links does not run it.",
+            "comment": "The diagnostics registry and the example pins: compile.diag_catalog runs --check, the failure-path proof, --verify-doc and --coverage; the registry is the one declaration file, the pins are the one record of which case each page example shows, and the generated tables live beside the code they number. `docs.diagnostics_catalog` of repo/docs_links runs the same script, so a change to the tool or to either table selects both plans; the failure-path proof is the one path that stays with feat/compile, because docs_links does not run it.",
             "paths": ["scripts/diagnostics-catalog.mjs", "src/kernel/diagnostics/registry.tsv", "src/kernel/diagnostics/examples.tsv"],
-            "plans": ["feat/compile/diag_catalog.plan.toml", "feat/docs_links.plan.toml"]
+            "plans": ["feat/compile/diag_catalog.plan.toml", "repo/docs_links.plan.toml"]
         },
         
         {
-            "comment": "The header sweep: docs.headers runs headers.mjs --check over the tree, and --check --root over its own fixture (test/plans/feat/headers/fixture).",
+            "comment": "The header sweep: docs.headers runs headers.mjs --check over the tree, and --check --root over its own fixture (test/plans/repo/docs_headers/fixture).",
             "paths": ["scripts/headers.mjs"],
-            "plans": ["feat/docs_headers.plan.toml"]
+            "plans": ["repo/docs_headers.plan.toml"]
         },
         {
-            "comment": "The plan inventory: feat/gate/plan_inventory runs scripts/plan-inventory.mjs -- the one implementation of the four fates a plan file can have and of the check that every plan file has one, which the release gate imports rather than restating. A new plan that lands without a fate must redden the commit that lands it, so this is the fast-layer entry for that check, and a change to the tables or the check selects it. The case ledger lives in the same module, and feat/gate/case_ledger is its own fast-layer entry: a case that lands with nothing that reads it must redden the commit that lands it, the same way.",
+            "comment": "The plan inventory: repo/gate/plan_inventory runs scripts/plan-inventory.mjs -- the one implementation of the four fates a plan file can have and of the check that every plan file has one, which the release gate imports rather than restating. A new plan that lands without a fate must redden the commit that lands it, so this is the fast-layer entry for that check, and a change to the tables or the check selects it. The case ledger lives in the same module, and repo/gate/case_ledger is its own fast-layer entry: a case that lands with nothing that reads it must redden the commit that lands it, the same way.",
             "paths": ["scripts/plan-inventory.mjs"],
-            "plans": ["feat/gate/plan_inventory.plan.toml", "feat/gate/case_ledger.plan.toml"]
+            "plans": ["repo/gate/plan_inventory.plan.toml", "repo/gate/case_ledger.plan.toml"]
         },
         {
             "comment": "The conformance matrix: gate.conformance runs the checker over the recorded readings, so a change to the checker, to the manifest or to a case must run that plan. The cases and the manifest live under test/conformance, outside test/cases, where no case directory rule reaches them.",
@@ -697,12 +702,12 @@
         {
             "comment": "The build stamp and the -NoBuild guard: build_stamp drives scripts/build-info.js on a fake checkout, and the option record it compares comes from scripts/common.js (with scripts/cmake-opts.js reading the same values for the -D flags) and is written by scripts/collect-out.js at the end of every build. The general rule below sends scripts/ to smoke, which never reads the stamp.",
             "paths": ["scripts/build-info.js", "scripts/common.js", "scripts/cmake-opts.js", "scripts/collect-out.js"],
-            "plans": ["feat/tools/build_stamp.plan.toml"]
+            "plans": ["repo/tools/build_stamp.plan.toml"]
         },
         {
-            "comment": "The bisect driver: feat/tools/camel_remote_entry is the only reader of `#parseArgs`' wrapper default, and the general rule below sends scripts/ to smoke, which never starts a bisect. Without this rule a change that moved the default back to the copy beside the worktrees would run a plan that cannot see it -- the reading the case pins would be selected only when the case itself was edited.",
+            "comment": "The bisect driver: repo/tools/camel_remote_entry is the only reader of `#parseArgs`' wrapper default, and the general rule below sends scripts/ to smoke, which never starts a bisect. Without this rule a change that moved the default back to the copy beside the worktrees would run a plan that cannot see it -- the reading the case pins would be selected only when the case itself was edited.",
             "paths": ["scripts/bisect-merge.mjs"],
-            "plans": ["feat/tools/camel_remote_entry.plan.toml"]
+            "plans": ["repo/tools/camel_remote_entry.plan.toml"]
         },
         {
             "comment": "The two-table gate and the list it decides by (`scripts/vjp-parity.mjs`, `scripts/vjp-parity-exemptions.tsv`): their only reader is `test/tools/check-vjp-parity.mjs`, which is a case of feat/compile/transforms (`vjp_api.the_two_tables_are_compared`) -- the plan runs the gate over the real tree, over a copy with a law nothing answers (reported by name, exit 1) and over a copy whose exemption list holds that law (not reported). The general rule below sent both to smoke, so before this rule a change to the gate, or to one row of the list, ran no plan that starts it: the gate's own self-test was the one thing the change never reached. Smoke stays named because the first matching rule replaces that general one.",
@@ -752,42 +757,42 @@
         {
             "comment": "The chapter examples beside the tutorial (docs/tutorial/examples/*.cml): the plan that runs each of them as a file and pins what it prints, plus the documentation check, because a page links to the file it shows and a rename or a deletion breaks that link, plus the picture check, because a picture is drawn from the example beside it. This rule is narrower than the general docs rule and comes before it, so a tutorial page itself still selects that rule.",
             "paths": ["docs/tutorial/examples/"],
-            "plans": ["feat/tutorial_examples.plan.toml", "feat/docs_links.plan.toml", "feat/docs/tutorial_images.plan.toml"]
+            "plans": ["feat/tutorial_examples.plan.toml", "repo/docs_links.plan.toml", "repo/docs/tutorial_images.plan.toml"]
         },
         {
             "comment": "The tool that draws the tutorial's pictures and the pictures themselves: docs.tutorial_images re-dumps every example its sheet names and requires images/<name>.dot to be what comes out, so an edit to the tool or to a picture has to run it. It draws nothing -- the comparison is of DOT, and the redraw needs Graphviz -- so it rides the fast layer.",
             "paths": ["docs/tutorial/tools/", "docs/tutorial/images/"],
-            "plans": ["feat/docs/tutorial_images.plan.toml"]
+            "plans": ["repo/docs/tutorial_images.plan.toml"]
         },
         {
             "comment": "The generated stdlib reference: stdlib_registry.registry.reference_is_generated re-runs --verify-doc, so a hand edit fails there; docs_links is the ordinary documentation check.",
             "paths": ["docs/stdlib-reference.md"],
-            "plans": ["feat/modules/stdlib_registry.plan.toml", "feat/docs_links.plan.toml"]
+            "plans": ["feat/modules/stdlib_registry.plan.toml", "repo/docs_links.plan.toml"]
         },
         {
             "comment": "The generated diagnostics catalog: compile.diag_catalog.catalog.doc_is_generated re-runs --verify-doc.",
             "paths": ["docs/diagnostics.md"],
-            "plans": ["feat/compile/diag_catalog.plan.toml", "feat/docs_links.plan.toml"]
+            "plans": ["feat/compile/diag_catalog.plan.toml", "repo/docs_links.plan.toml"]
         },
         {
             "comment": "A design page and its sources are edited together; a design change selects the documentation checks the general docs rule runs.",
             "paths": ["docs/design/"],
-            "plans": ["smoke", "feat/docs_links.plan.toml", "feat/tools/portability.plan.toml"]
+            "plans": ["smoke", "repo/docs_links.plan.toml", "repo/tools/portability.plan.toml"]
         },
         {
             "comment": "The records the merge seats see land while a merge runs: the dated plans and the reports. They are pages, and the only plan that reads them is docs_links -- its `--citations` walk reads every tracked `.md` (a page that cites a path is a promise the file exists, and one that cites `path#Symbol` a promise the symbol is there), `scripts/conflict-markers.mjs` walks the same files for the leftovers of an unfinished merge. Naming it is also what lets a merge whose push was refused be re-landed and re-read instead of re-run: `merge-lane.ps1` re-runs exactly the plans the landed files select, and a rule-less class does not select a plan, it widens to the whole fast layer, which is a full run under the name of a partial one. Nothing else reads these pages: no plan runs a plans page, and smoke is a compiler layer, so it is not named here (unlike the reader-facing docs rule above, which names it because that rule is written for the report gate).",
             "paths": ["internal/plans/", "internal/reports/"],
-            "plans": ["feat/docs_links.plan.toml"]
+            "plans": ["repo/docs_links.plan.toml"]
         },
         {
             "comment": "Documentation checks. The root Markdown files are scanned by the same guards (README, CONTRIBUTING, the code of conduct, and the source package's REPRODUCE.md, whose commands and paths docs_links reads like any other page); agents/ is the development guide. llms.txt is the root index of the reference for AI readers, so a change to it is a documentation change. Smoke is included because a documentation change is usually part of a code change and the report's gate runs it; it is ten tests, not a mirror of the tree.",
             "paths": ["docs/", "AGENTS.md", "agents/", "README.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "benchmarks/cc/REPRODUCE.md", "llms.txt"],
-            "plans": ["smoke", "feat/docs_links.plan.toml", "feat/tools/portability.plan.toml"]
+            "plans": ["smoke", "repo/docs_links.plan.toml", "repo/tools/portability.plan.toml"]
         },
         {
             "comment": "Images the documents link to: docs_links checks that a relative link's target file exists, so adding or removing an asset is a documentation-link change. Images have no plan of their own.",
             "paths": ["assets/"],
-            "plans": ["feat/docs_links.plan.toml"]
+            "plans": ["repo/docs_links.plan.toml"]
         },
         {
             "comment": "The build definitions: every backend may be affected, so the smoke set and the runtime plans. conanfile.txt pins the packages the same build links.",
