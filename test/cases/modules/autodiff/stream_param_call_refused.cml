@@ -1,17 +1,23 @@
 /**
  * A call that receives a stream whose elements can carry a gradient must not be treated as a
- * constant when the stream depends on the differentiated value. The derivative has no rule for
- * such a call yet, so it refuses it here and names the call; before the refusal the call was
- * skipped and the stream's contribution to the gradient was silently dropped. The stream comes
- * from a loop, the shape a derivative reads: a `stream([...])` construct still in the graph is
- * refused earlier, asking for `opt::fuse`.
+ * constant when the stream depends on the differentiated value. The callee here is `map`, which
+ * reads its stream with an `each` whose body computes: only an `each` that hands out its element
+ * itself has a rule yet, so the derivative refuses the call and names it; before the refusal the
+ * call was skipped and the stream's contribution to the gradient was silently dropped. The stream
+ * comes from a loop, the shape a derivative reads: a `stream([...])` construct still in the graph
+ * is refused earlier, asking for `opt::fuse`. Consumers whose body is the element (`->last`,
+ * `collect`, `fold`) differentiate through their calls and are covered by the stream-reader cases.
  */
 import { with_grad } from autodiff
+
+func scale(x: float) => float {
+    return x * 2.0
+}
 
 with <w: float>
 func loss(a: float) => float {
     let s = loop v = w while v < 10.0 do v * 2.0 + a
-    return s->last
+    return s->map<scale>->last
 }
 
 func main() sync {

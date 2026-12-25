@@ -17,7 +17,9 @@
 #include "camel/core/operator_traits.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/resolver.h"
+#include "camel/runtime/each_body.h"
 #include "camel/runtime/stream_constructs.h"
 #include "camel/runtime/terminal_readers.h"
 #include "camel/runtime/writings.h"
@@ -230,9 +232,35 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // tables those calls resolve in -- not every graph the program happens to hold.
     const camel::runtime::GCGraph *graph = function->graph();
     camel::runtime::requireSingleWriting(*function, ctx, withValue ? "with_grad" : "grad");
-    if (const auto stream =
-            camel::runtime::firstStreamConstructForDerivative(*graph, *function, &ctx.factsStore());
+    // The derivative carries a delivered loop's sequence itself: its run of the states after each
+    // round is read by `last`, `collect` and `fold`, not only by the terminal readers. A loop that
+    // delivers a stream is therefore not the fusion wall here; the reverse walk refuses the
+    // consumers it has no rule for (a computed EACH at its call).
+    if (const auto stream = camel::runtime::firstStreamConstructForDerivative(
+            *graph,
+            *function,
+            &ctx.factsStore(),
+            /*loopsAreReadable=*/true);
         stream.found()) {
+        // A call whose callee reads the stream with a computing EACH is refused by name at the call
+        // (stage one). This is the last point the call is still a call: the gradient's inlining
+        // replaces it with the callee's body, and the EACH that would then be met has no name.
+        const camel::runtime::GCNode *wall = graph->node(stream.node);
+        if (wall != nullptr && (wall->kind == camel::runtime::GCNodeKind::Func ||
+                                wall->kind == camel::runtime::GCNodeKind::Call)) {
+            const camel::runtime::Program *program = function->program();
+            const camel::runtime::GCGraph *callee =
+                program == nullptr
+                    ? nullptr
+                    : program->calleeOf(program->tableForGraph(*graph), *graph, stream.node);
+            if (callee != nullptr && camel::runtime::hasComputedEach(callee->view())) {
+                const auto *streamType = camel::core::type::asStreamType(stream.type);
+                refuseStreamCallAt(
+                    graph->nodeOrigin(stream.node),
+                    callee->name(),
+                    streamType == nullptr ? nullptr : streamType->elemType());
+            }
+        }
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
             std::string("autodiff: grad cannot differentiate ") + stream.construct +

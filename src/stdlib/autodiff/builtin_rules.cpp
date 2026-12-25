@@ -786,6 +786,10 @@ void registerBuiltinVjpRules() {
     // float-width rules above are the same conversion written narrower: the rule reads the input's
     // type for the way back instead of being filed under a URI per pair of widths.
     registry.setRule(kCastOperatorUri, castVjp);
+    // `stream(xs)` makes the stream recipe of an array. A stream's tangent is the array of its
+    // positions' tangents, so the tangent of this stream is the tangent of `xs` as it is: the
+    // gradient of the array is the gradient of the stream, passed back unchanged.
+    registry.setRule(kStreamOperatorUri, identityVjp);
     registry.setRule(IndexArr, idxArrayVjp);
     // `t[idx]` takes whole slabs along the axis it names, so its adjoint scatters them back into
     // the array's gradient along the same axis.

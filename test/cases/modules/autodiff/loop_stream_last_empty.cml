@@ -1,0 +1,18 @@
+/**
+ * A loop that runs no round delivers an empty sequence: `->last` is the empty-sequence fault, not
+ * the initial state (`repetition` 2.1: the sequence holds the states after the rounds, not the
+ * initial one; `last_arr` faults on an array with no element). The same holds on the derivative's
+ * path: `with_grad` runs the forward read, so the fault is raised there and no gradient is made.
+ */
+import { with_grad } from autodiff
+
+with <w: float>
+func loss(limit: float) => float {
+    let s = loop acc = w while acc < limit do acc + 1.0
+    return s->last
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<1.0>(0.5)
+    println('unreached {} {}'->format<v, g>)
+}

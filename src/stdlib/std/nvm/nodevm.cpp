@@ -763,6 +763,21 @@ slot_t NodeVMSchedPass::call(
     }
 }
 
+/// Acquires the frame of a callee activation above an isolation floor and runs `start` with it.
+/// Every activation a call opens is acquired this way, whether or not the call crosses a fault
+/// boundary: a fault such an activation ends with is handed to the caller's call node, which goes
+/// on with the nodes that do not depend on it, so unwinding must give back only this activation's
+/// frames. A tail call opens no activation; it runs in a frame the call that opened it acquired
+/// here, under that call's floor.
+template <typename Start>
+slot_t withCallFrame(
+    camel::core::context::FramePool &pool, const camel::runtime::FrameLayout *layout,
+    Start &&start) {
+    const camel::core::context::FramePool::IsolationFloor floor(pool);
+    camel::core::context::Frame *const frame = pool.acquire(layout);
+    return start(frame);
+}
+
 struct NodeVMSchedPass::NodePolicy {
     NodeVMSchedPass &owner;
     NodeWalk &walk;
@@ -970,39 +985,45 @@ struct NodeVMSchedPass::NodePolicy {
         if (isolatedCall) {
             // The frame is acquired above the pool's floor and outside the boundary's scope
             // (camel/execute/fault_isolation.h, `runAcrossBoundary`).
-            const camel::core::context::FramePool::IsolationFloor floor(owner.framePool_);
-            camel::core::context::Frame *calleeFrame =
-                owner.framePool_.acquire(funcRuntimeGraph->frameLayout());
-            callResult = camel::execute::runAcrossBoundary(exitType, true, [&] {
-                camel::execute::fillFrameForIndirectCall(
-                    currFrame,
-                    calleeFrame,
-                    currRuntimeGraph,
-                    nodeRef);
-                camel::execute::prepareCallFrame(
-                    *currPlan,
-                    currFrame,
-                    static_cast<uint32_t>(i),
-                    *funcRuntimeGraph->execPlan(),
-                    calleeFrame,
-                    false);
-                return owner.call(funcRuntimeGraph, calleeFrame, closure);
-            });
+            callResult = withCallFrame(
+                owner.framePool_,
+                funcRuntimeGraph->frameLayout(),
+                [&](camel::core::context::Frame *calleeFrame) {
+                    return camel::execute::runAcrossBoundary(exitType, true, [&] {
+                        camel::execute::fillFrameForIndirectCall(
+                            currFrame,
+                            calleeFrame,
+                            currRuntimeGraph,
+                            nodeRef);
+                        camel::execute::prepareCallFrame(
+                            *currPlan,
+                            currFrame,
+                            static_cast<uint32_t>(i),
+                            *funcRuntimeGraph->execPlan(),
+                            calleeFrame,
+                            false);
+                        return owner.call(funcRuntimeGraph, calleeFrame, closure);
+                    });
+                });
         } else {
-            Frame *funcFrame = owner.framePool_.acquire(funcRuntimeGraph->frameLayout());
-            camel::execute::fillFrameForIndirectCall(
-                currFrame,
-                funcFrame,
-                currRuntimeGraph,
-                nodeRef);
-            camel::execute::prepareCallFrame(
-                *currPlan,
-                currFrame,
-                static_cast<uint32_t>(i),
-                *funcRuntimeGraph->execPlan(),
-                funcFrame,
-                false);
-            callResult = owner.call(funcRuntimeGraph, funcFrame, closure);
+            callResult = withCallFrame(
+                owner.framePool_,
+                funcRuntimeGraph->frameLayout(),
+                [&](camel::core::context::Frame *funcFrame) {
+                    camel::execute::fillFrameForIndirectCall(
+                        currFrame,
+                        funcFrame,
+                        currRuntimeGraph,
+                        nodeRef);
+                    camel::execute::prepareCallFrame(
+                        *currPlan,
+                        currFrame,
+                        static_cast<uint32_t>(i),
+                        *funcRuntimeGraph->execPlan(),
+                        funcFrame,
+                        false);
+                    return owner.call(funcRuntimeGraph, funcFrame, closure);
+                });
         }
         callResult =
             camel::execute::finishCallResult(callResult, currPlan->dropsCallResultAt(i), currFrame);
@@ -1124,7 +1145,6 @@ struct NodeVMSchedPass::NodePolicy {
         const camel::core::type::Type *exitType =
             planSaysBoundary ? currPlan->exitTypeAt(i)
                              : camel::execute::exitValueType(*runtimeTarget);
-        Frame *funcFrame      = nullptr;
         const auto argSlots   = currPlan->directCallArgSlotsOf(i);
         const auto targetPlan = runtimeTarget->execPlan();
         const auto *layout    = targetPlan.get();
@@ -1135,31 +1155,47 @@ struct NodeVMSchedPass::NodePolicy {
             // so the call always gets an activation of its own here, which is what a boundary
             // needs to have something to unwind. The frame is acquired above the pool's floor and
             // outside the boundary's scope (camel/execute/fault_isolation.h, `runAcrossBoundary`).
-            const camel::core::context::FramePool::IsolationFloor floor(framePool_);
-            camel::core::context::Frame *calleeFrame =
-                framePool_.acquire(runtimeTarget->frameLayout());
-            callResult = camel::execute::runAcrossBoundary(exitType, true, [&] {
-                bindDirectCallFrameSlots(currFrame, calleeFrame, layout, argSlots, callArgScratch_);
-                camel::execute::prepareCallFrame(
-                    *currPlan,
-                    currFrame,
-                    static_cast<uint32_t>(i),
-                    *layout,
-                    calleeFrame,
-                    false);
-                return owner.call(runtimeTarget, calleeFrame, currProgram);
-            });
+            callResult = withCallFrame(
+                framePool_,
+                runtimeTarget->frameLayout(),
+                [&](camel::core::context::Frame *calleeFrame) {
+                    return camel::execute::runAcrossBoundary(exitType, true, [&] {
+                        bindDirectCallFrameSlots(
+                            currFrame,
+                            calleeFrame,
+                            layout,
+                            argSlots,
+                            callArgScratch_);
+                        camel::execute::prepareCallFrame(
+                            *currPlan,
+                            currFrame,
+                            static_cast<uint32_t>(i),
+                            *layout,
+                            calleeFrame,
+                            false);
+                        return owner.call(runtimeTarget, calleeFrame, currProgram);
+                    });
+                });
         } else {
-            funcFrame = framePool_.acquire(runtimeTarget->frameLayout());
-            bindDirectCallFrameSlots(currFrame, funcFrame, layout, argSlots, callArgScratch_);
-            camel::execute::prepareCallFrame(
-                *currPlan,
-                currFrame,
-                static_cast<uint32_t>(i),
-                *layout,
-                funcFrame,
-                false);
-            callResult = owner.call(runtimeTarget, funcFrame, currProgram);
+            callResult = withCallFrame(
+                framePool_,
+                runtimeTarget->frameLayout(),
+                [&](camel::core::context::Frame *funcFrame) {
+                    bindDirectCallFrameSlots(
+                        currFrame,
+                        funcFrame,
+                        layout,
+                        argSlots,
+                        callArgScratch_);
+                    camel::execute::prepareCallFrame(
+                        *currPlan,
+                        currFrame,
+                        static_cast<uint32_t>(i),
+                        *layout,
+                        funcFrame,
+                        false);
+                    return owner.call(runtimeTarget, funcFrame, currProgram);
+                });
         }
 
         callResult =

@@ -1,0 +1,57 @@
+/**
+ * The three readers of one loop's state run -- `->last`, `fold` and the terminal read (`ending`,
+ * written as the carried name `z` read after the loop) -- agree with hand calculation for zero,
+ * one and three rounds, and their gradients with respect to the initial state `w` do too.
+ *
+ * The loop is `acc = w; while acc < limit do acc + 1.0`, so three rounds leave states
+ * `[w+1, w+2, w+3]`; the gradient of each read is exact (no finite-difference approximation is
+ * involved). The terminal read needs a carried name to be read after the loop, so `endingRead`
+ * keeps the state after each round in `z`; its declared state and body are the same.
+ *
+ * Values: last 1 -> 2, last 3 -> 4; fold 0 -> 0, fold 1 -> 2, fold 3 -> 9; ending 0 -> initial
+ * `w` = 1, ending 1 -> 2, ending 3 -> 4. Gradients of w: last 1 and 3 -> 1; fold 0 -> 0, fold 1 ->
+ * 1, fold 3 -> 3; ending 0, 1 and 3 -> 1.
+ */
+import { with_grad } from autodiff
+
+with <w: float>
+func lastRead(limit: float) => float {
+    let s = loop acc = w while acc < limit do acc + 1.0
+    return s->last
+}
+
+with <w: float>
+func foldRead(limit: float) => float {
+    let s = loop acc = w while acc < limit do acc + 1.0
+    return s->fold<func (acc: float, x: float) => float { acc + x }, 0.0>
+}
+
+with <w: float>
+func endingRead(limit: float) => float {
+    var z = w
+    let s = loop acc = w while acc < limit do {
+        let next = acc + 1.0
+        z = next
+        next
+    }
+    return z
+}
+
+func main() sync {
+    let (last1, last1Grad) = with_grad(lastRead)<1.0>(1.5)
+    let (last3, last3Grad) = with_grad(lastRead)<1.0>(3.5)
+    let (fold0, fold0Grad) = with_grad(foldRead)<1.0>(0.5)
+    let (fold1, fold1Grad) = with_grad(foldRead)<1.0>(1.5)
+    let (fold3, fold3Grad) = with_grad(foldRead)<1.0>(3.5)
+    let (ending0, ending0Grad) = with_grad(endingRead)<1.0>(0.5)
+    let (ending1, ending1Grad) = with_grad(endingRead)<1.0>(1.5)
+    let (ending3, ending3Grad) = with_grad(endingRead)<1.0>(3.5)
+    println('last 1 value {} grad {}'->format<last1, last1Grad>)
+    println('last 3 value {} grad {}'->format<last3, last3Grad>)
+    println('fold 0 value {} grad {}'->format<fold0, fold0Grad>)
+    println('fold 1 value {} grad {}'->format<fold1, fold1Grad>)
+    println('fold 3 value {} grad {}'->format<fold3, fold3Grad>)
+    println('ending 0 value {} grad {}'->format<ending0, ending0Grad>)
+    println('ending 1 value {} grad {}'->format<ending1, ending1Grad>)
+    println('ending 3 value {} grad {}'->format<ending3, ending3Grad>)
+}

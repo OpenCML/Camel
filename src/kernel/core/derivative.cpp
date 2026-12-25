@@ -9,9 +9,10 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
-#include "camel/core/type/intern.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/intern.h"
 #include "camel/utils/type.h"
 
 #include <algorithm>
@@ -224,6 +225,21 @@ Type *computeTangent(Type *primal, Audience audience) {
         return isStruct ? static_cast<Type *>(factory.build())
                         : static_cast<Type *>(TupleType::create(std::move(elements)));
     }
+    case TypeCode::Stream: {
+        // The tangent of a stream is the array of its positions' tangents: a stream is a sequence
+        // whose positions a consumer pulls one at a time, and a finite one has as many of them as
+        // its producer's rounds (design principles 9.9). The tangent space is the element's
+        // alone: the terminal is the value handed over when the stream ends, read through the
+        // terminal port and not a position, so it is no part of the sequence's tangent. An element
+        // without a tangent leaves the stream without one too.
+        const auto *stream  = type::asStreamType(primal);
+        Type *elem          = stream->elemType();
+        Type *elementAnswer = elem ? computeTangent(elem, audience) : nullptr;
+        if (elementAnswer == nullptr) {
+            return nullptr;
+        }
+        return ArrayType::create(elementAnswer);
+    }
     case TypeCode::Array: {
         const ArrayType *array = tt::as_ptr<ArrayType>(primal);
         Type *elem             = array->elemType();
@@ -415,6 +431,11 @@ bool carriesGradient(Type *type) {
     }
     if (const ArrayType *array = type::asArrayType(type)) {
         return carriesGradient(array->elemType());
+    }
+    if (type->code() == TypeCode::Stream) {
+        // A stream carries a gradient exactly when its positions do: its tangent is the array of
+        // their tangents, so the elements' answer is the whole question.
+        return carriesGradient(type::asStreamType(type)->elemType());
     }
     if (isAggregate(type)) {
         for (size_t i = 0; i < aggregateSize(type); ++i) {

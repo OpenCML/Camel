@@ -37,6 +37,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/each_body.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/terminal_readers.h"
@@ -49,7 +50,6 @@
 #include "camel/core/operator_names.h"
 #include <algorithm>
 #include <atomic>
-#include <cstdio>
 #include <deque>
 #include <format>
 #include <functional>
@@ -85,11 +85,14 @@ using camel::core::error::throwRuntimeFault;
 using camel::core::rtdata::fromSlot;
 using camel::core::rtdata::toSlot;
 using camel::core::sem::ResourceSignature;
+using rt::eachIsTheElement;
 using rt::gc_node_ref_t;
 using rt::GCGraph;
+using rt::hasComputedEach;
 using rt::kInvalidNodeRef;
 using rt::LoopView;
 using type::ArrayType;
+using type::asArrayType;
 using type::asStreamType;
 using type::FunctionType;
 using type::FunctionTypeFactory;
@@ -776,9 +779,8 @@ bool carriesGradient(Type *type) { return camel::core::carriesGradient(type); }
 /// rule for what happens to the elements' gradients, so the derivative must refuse it rather
 /// than treat the call as a constant (design principles 9.9).
 template <typename Active>
-std::optional<gc_node_ref_t>
-activeStreamArgument(GCGraph *callee, std::span<const gc_node_ref_t> inputs, Active &&active) {
-    const std::vector<Type *> ports = portTypesOf(callee->view());
+std::optional<gc_node_ref_t> activeStreamArgument(
+    const std::vector<Type *> &ports, std::span<const gc_node_ref_t> inputs, Active &&active) {
     if (inputs.size() != ports.size()) {
         return std::nullopt;
     }
@@ -791,16 +793,25 @@ activeStreamArgument(GCGraph *callee, std::span<const gc_node_ref_t> inputs, Act
     return std::nullopt;
 }
 
+template <typename Active>
+std::optional<gc_node_ref_t>
+activeStreamArgument(GCGraph *callee, std::span<const gc_node_ref_t> inputs, Active &&active) {
+    const std::vector<Type *> ports = portTypesOf(callee->view());
+    return activeStreamArgument(ports, inputs, std::forward<Active>(active));
+}
+
 /// The refusal for a call that is passed a stream whose elements can carry a gradient and which
-/// reaches a differentiated value: a call with a stream argument has no rule yet, so treating it
-/// as a constant would drop the gradient without a sign (design principles 9.9).
+/// reaches a differentiated value, where the callee reads it with an EACH whose body computes:
+/// that EACH has no rule yet, so treating the call as a constant would drop the gradient without a
+/// sign (design principles 9.9).
 std::string streamCallRefusal(std::string_view calleeName, Type *elementType) {
     return std::format(
         "cannot differentiate through this call of '{}': it is passed a stream of '{}' whose "
-        "elements can carry a gradient and which depends on a differentiated parameter, but a "
-        "call with a stream argument has no derivative rule; that stream's contribution to the "
-        "gradient would be dropped without a diagnostic. Read the stream with a consumer the "
-        "derivative has a rule for, or stop depending on the differentiated value",
+        "elements can carry a gradient and which depends on a differentiated parameter, and the "
+        "callee reads it with an 'each' whose body computes (only an 'each' that hands out the "
+        "element itself has a rule yet); that stream's contribution to the gradient has no "
+        "derivative rule and would be dropped without a diagnostic. Read the stream with a "
+        "consumer the derivative has a rule for, or stop depending on the differentiated value",
         calleeName,
         elementType == nullptr ? std::string("unknown") : elementType->toString());
 }
@@ -1014,6 +1025,17 @@ struct LoopBodyPlan {
     /// Builder::collectLoopAppends): they come before the tape and are not residuals of this
     /// pullback. The tape is what the reverse pass reads.
     std::vector<Type *> existingCollectionTypes;
+    /// Whether this plan adds the run of the states as a collection of its own: a loop whose value
+    /// is a stream and whose value has a reader other than the compiler's terminal read. The
+    /// builder collects nothing for a stream-delivering loop (Builder::collectLoopAppends), so the
+    /// run is the plan's own slot, before the tape; the readers then read a stream over it.
+    bool runCollection = false;
+    /// The value one round's run entry holds (the loop's value element, which the sequence readers
+    /// read) and how many leading states it covers. The carried names are terminal-only and are not
+    /// part of a stream's positions, so a run entry is the declared state prefix, not always the
+    /// whole state tuple.
+    Type *runElementType = nullptr;
+    size_t runStateCount = 0;
     std::vector<Type *> existingCollectionElemTypes;
     /// For each slot the builder already gave the loop: the builder's record of what it holds
     /// (the round's value for the slot, read against the round's state values).
@@ -1141,6 +1163,8 @@ class ForwardRewrite {
     /// A loop left alone because its value has no gradient channel: a gradient that reaches what it
     /// reads must be refused, not dropped.
     const std::unordered_set<gc_node_ref_t> &untapedLoops() const { return untaped_; }
+    /// An EACH whose body hands out the element itself: its transpose is the identity.
+    const std::unordered_set<gc_node_ref_t> &identityEaches() const { return identityEaches_; }
 
     /// Call sites keyed by the node carrying the call's value.
     const std::unordered_map<gc_node_ref_t, CallSite> &sites() const { return sites_; }
@@ -1232,6 +1256,22 @@ class ForwardRewrite {
     /// block's chain broken (docs/design/effects/edges.cn.md 1, 4.6).
     void takeSyncPlace(gc_node_ref_t from, gc_node_ref_t to) const {
         draft().takeStatementPlace(from, to);
+    }
+
+    /// A direct call that stands in for a call of a closure takes the closure value's waits in the
+    /// block it stands in, and only those: a closure value made outside a region can wait for an
+    /// outer effect, and that wait is the region owner's. Propagating it into the region would
+    /// make `appendWait` fall back to an order edge from outside the region (draft.cpp), which a
+    /// region forbids. This is the one place the decision is made, for both the static and the
+    /// closure call rewrites.
+    void inheritBlockWaits(gc_node_ref_t to, gc_node_ref_t closureValue) const {
+        const uint32_t region = draft().nodeRegion(to);
+        for (gc_node_ref_t before : orderingOf(closureValue)) {
+            if (draft().nodeRegion(before) != region) {
+                continue;
+            }
+            (void)draft().appendWait(to, before);
+        }
     }
 
     /// The function a function value is, where the graph itself says so: a constant function, or a
@@ -1357,6 +1397,7 @@ class ForwardRewrite {
     std::unordered_map<gc_node_ref_t, CallSite> sites_;
     std::unordered_map<gc_node_ref_t, LoopReaders> loopReaders_; // see askLoopReaders
     std::unordered_set<gc_node_ref_t> untaped_;
+    std::unordered_set<gc_node_ref_t> identityEaches_;
     std::unordered_set<gc_node_ref_t> reach_; // see dependsOnTangentPort
     bool reachComputed_ = false;
     std::deque<mm::RootHandle> roots_;
@@ -1421,12 +1462,13 @@ class Backward final : public VjpBuilder {
         const std::unordered_map<gc_node_ref_t, CallSite> &sites, const GraphScope &scope,
         std::vector<Refusal> &refusals, std::vector<gc_node_ref_t> differentiated,
         bool residualPorts = false, std::unordered_set<gc_node_ref_t> boundary = {},
-        std::unordered_set<gc_node_ref_t> untaped = {})
+        std::unordered_set<gc_node_ref_t> untaped        = {},
+        std::unordered_set<gc_node_ref_t> identityEaches = {})
         : engine_(engine), forwardTransaction_(forward), targetTransaction_(target), sites_(sites),
           inPlace_(&forward == &target), scope_(scope), refusals_(refusals),
           differentiated_(differentiated.begin(), differentiated.end()),
           residualPorts_(residualPorts), boundary_(std::move(boundary)),
-          untapedLoops_(std::move(untaped)) {}
+          untapedLoops_(std::move(untaped)), identityEaches_(std::move(identityEaches)) {}
 
     /// Target-graph node holding the primal value `primal`.
     gc_node_ref_t ref(gc_node_ref_t primal);
@@ -1624,6 +1666,7 @@ class Backward final : public VjpBuilder {
     std::unordered_set<gc_node_ref_t> boundary_;
     /// Loops whose value has no gradient channel and that were therefore left alone.
     std::unordered_set<gc_node_ref_t> untapedLoops_;
+    std::unordered_set<gc_node_ref_t> identityEaches_;
     /// The forward node whose rule is producing gradients right now (an operator's rule or a
     /// custom rule call), for the location of a refused accumulation; kInvalidNodeRef outside.
     gc_node_ref_t producing_ = kInvalidNodeRef;
@@ -1741,7 +1784,7 @@ class Engine {
     /// (so the body pullback takes the element as one more port).
     const LoopBodyPlan &loopBodyPlanFor(
         rt::GraphTransaction &transaction, gc_node_ref_t loop, size_t stateCount, bool iterates,
-        bool arrayGradient);
+        bool arrayGradient, bool runCollection, Type *deliveredElementType);
     /// The group of graphs this transformation adds to the program.
     rt::GraphDraftGroup &group() { return group_; }
     /// Where the forward graph of the pullback `graph` holds the values that pullback captures, in
@@ -1777,7 +1820,7 @@ class Engine {
     void build(Pending &pending);
     LoopBodyPlan buildLoopBody(
         rt::GraphTransaction &transaction, gc_node_ref_t loop, size_t stateCount, bool iterates,
-        bool arrayGradient);
+        bool arrayGradient, bool runCollection, Type *deliveredElementType);
 
     camel::core::context::context_ptr_t context_;
     /// The program the differentiated function belongs to, and that function's graph. A reader
@@ -2223,6 +2266,7 @@ void ForwardRewrite::run() {
     std::vector<gc_node_ref_t> calls;
     std::vector<gc_node_ref_t> indirect;
     std::vector<gc_node_ref_t> loops;
+    std::vector<gc_node_ref_t> eaches;
     std::unordered_set<gc_node_ref_t> arms;
     for (gc_node_ref_t id = 0; id < draft().nodeSlotCount(); ++id) {
         if (!draft().alive(id) || !member(id)) {
@@ -2255,8 +2299,10 @@ void ForwardRewrite::run() {
             loops.push_back(id);
             break;
         case camel::graph::NodeKind::Each:
-            // Collected with the nodes the scan has no work for, for the reason the LOOP arm
-            // states: `rewriteLoop` takes a LOOP node and refuses anything else.
+            // An EACH whose body is the element itself copies its space into an array; its
+            // transpose is the identity, recorded here for the backward pass. Any other EACH has
+            // no rule yet (a call whose body has one is refused at the call).
+            eaches.push_back(id);
             break;
         case camel::graph::NodeKind::Data:
         case camel::graph::NodeKind::Port:
@@ -2265,6 +2311,11 @@ void ForwardRewrite::run() {
         case camel::graph::NodeKind::Gate:
         case camel::graph::NodeKind::Join:
             break;
+        }
+    }
+    for (gc_node_ref_t each : eaches) {
+        if (eachIsTheElement(draft().view(), each)) {
+            identityEaches_.insert(each);
         }
     }
     for (gc_node_ref_t call : indirect) {
@@ -2451,16 +2502,50 @@ struct ReverseLoop {
     /// have. The forward rewrite refuses a loop whose run is read there and whose record says
     /// nothing about what it holds.
     bool runReadAtLast = false;
+    /// The element type of the run's collection, and how many leading states it covers: the run
+    /// of a stream-delivered loop holds the declared states the sequence hands out (the carried
+    /// names are terminal-only), while a builder collection of one state covers that state alone.
+    Type *runElementType = nullptr;
+    size_t runStates     = 0;
     /// The array a `for` iterates, when its gradient is carried: the primal type (so the zero
     /// tangent of the array can be taken from it), the component of the reverse state the array's
     /// gradient travels in, its position in the site's tangents, and the position of one round's
     /// element gradient in the body pullback's result.
     Type *iterableType = nullptr;
+    /// The array of the iterable's tangent (the tangent of a stream is the array of its
+    /// positions' tangents); the zero the array gradient starts from has this type.
+    Type *iterableTangentType = nullptr;
+    /// The array whose length the zero tangent of the iterable is taken from: the primal array
+    /// for an array iterable, or an array of the same length for a stream (the run of the states,
+    /// the array under a `stream(xs)`, or the tape when only its length is known).
+    Type *iterableBaseType = nullptr;
     size_t arraySlot   = kNoSlot;
     std::optional<size_t> arrayTangent;
     std::optional<size_t> elementTangent;
     TupleType *bodyTangentsType = nullptr; // the result type of body.pb
 };
+
+/// The array of per-round run cotangents, when the value's gradient has a run the reverse loop
+/// must read one place at a time. The reverse loop carries it as a state: inside the body the
+/// reader's place is a state port, so a gradient computed outside the loop (or inlined to the
+/// loop's own node) is not read from inside the region. A run whose element is not the array's
+/// tangent, or a loop with no run, has no such state.
+Type *reverseRunGradientType(const ReverseLoop &loop) {
+    if (loop.runPart == kNoSlot || loop.dyType == nullptr ||
+        loop.dyType->code() != TypeCode::Tuple) {
+        return nullptr;
+    }
+    Type *const runTangent   = tt::as_ptr<TupleType>(loop.dyType)->typeAt(loop.runPart);
+    Type *const stateTangent = machineryTangentTypeOf(loop.stateValueType);
+    if (runTangent == nullptr || runTangent->code() != TypeCode::Array || stateTangent == nullptr ||
+        loop.runElementType == nullptr || loop.runStates == 0) {
+        return nullptr;
+    }
+    Type *const runElement        = tt::as_ptr<ArrayType>(runTangent)->elemType();
+    Type *const runElementTangent = machineryTangentTypeOf(loop.runElementType);
+    return runElementTangent != nullptr && typeEquals(runElement, runElementTangent) ? runTangent
+                                                                                     : nullptr;
+}
 
 gc_node_ref_t addLoopInt(rt::GraphTransaction &transaction, int64_t value) {
     auto &draft = transaction.edit();
@@ -2482,8 +2567,9 @@ void stampLoopOrigin(rt::GraphTransaction &transaction, uint64_t origin) {
 }
 
 /// The state of a reverse loop: the round index, then the gradients it carries, states first,
-/// then captures, then the iterated array, as the body pullback's result names them. A value
-/// without a tangent has no component: its gradient is never needed.
+/// then captures, then the iterated array, then (when a sequence reader adds a run cotangent) the
+/// run's gradient array, as the body pullback's result names them. A value without a tangent has
+/// no component: its gradient is never needed.
 std::vector<Type *> reverseStateTypes(const ReverseLoop &loop) {
     std::vector<Type *> types{Type::Int64()};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
@@ -2498,6 +2584,9 @@ std::vector<Type *> reverseStateTypes(const ReverseLoop &loop) {
     }
     if (loop.arrayTangent) {
         types.push_back(loop.tangentsType->typeAt(*loop.arrayTangent));
+    }
+    if (Type *const runGradient = reverseRunGradientType(loop)) {
+        types.push_back(runGradient);
     }
     return types;
 }
@@ -2624,18 +2713,68 @@ void buildReverseBody(
         ports.push_back(addPort(transaction, type));
     }
     draft.setRegionPorts(region, ports);
-    // The gradient of the state this round produced, taken out of the components that carry it.
+    // The gradient of the state this round produced, one component per state that carries one.
+    std::vector<gc_node_ref_t> stateGradients(loop.stateTypes.size(), kInvalidNodeRef);
+    for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
+        if (loop.stateSlot[j] != kNoSlot) {
+            stateGradients[j] = ports[loop.stateSlot[j]];
+        }
+    }
+    // The sequence reader's cotangent for this round: the run's t-th place is the state after
+    // round t. Add it to the state's cotangent before transposing that round; both a terminal
+    // reader (which seeded the state place) and a sequence reader therefore add naturally, and a
+    // loop with no reader of either kind has zeros everywhere. A run whose element is the whole
+    // state value is the one a sequence reader reads; a run of the declared state prefix (a
+    // stream's positions exclude the carried names) sends each component to its own state. The
+    // run's gradient is the reverse loop's last state, passed in as a port by the closure: a
+    // gradient of the loop's own value read directly inside this region would order it after the
+    // forward loop from inside the region, which the graph does not allow.
+    gc_node_ref_t wholeRoundGradient = kInvalidNodeRef;
+    if (Type *const runTangent = reverseRunGradientType(loop)) {
+        Type *const stateTangent = machineryTangentTypeOf(loop.stateValueType);
+        Type *const runElement   = tt::as_ptr<ArrayType>(runTangent)->elemType();
+        const gc_node_ref_t run  = ports.back();
+        const std::array<gc_node_ref_t, 2> at{run, ports.front()};
+        const gc_node_ref_t roundGradient =
+            addOper(transaction, runElement, camel::core::uri::IndexArr, at);
+        if (loop.runStates == loop.stateTypes.size() && stateTangent != nullptr &&
+            typeEquals(runElement, stateTangent)) {
+            wholeRoundGradient = roundGradient;
+        } else if (loop.runStates <= loop.stateTypes.size()) {
+            for (size_t j = 0; j < loop.runStates; ++j) {
+                if (stateGradients[j] == kInvalidNodeRef) {
+                    continue;
+                }
+                gc_node_ref_t component = roundGradient;
+                if (loop.runStates > 1) {
+                    const auto position = machineryTangentElementIndex(loop.runElementType, j);
+                    if (!position) {
+                        continue;
+                    }
+                    component = addAccs(transaction, runElement, roundGradient, *position);
+                }
+                if (machineryTangentTypeOf(loop.stateTypes[j]) == nullptr) {
+                    continue;
+                }
+                stateGradients[j] =
+                    addTangentSum(transaction, loop.stateTypes[j], stateGradients[j], component);
+            }
+        }
+    }
     gc_node_ref_t dy = kInvalidNodeRef;
     if (loop.stateTypes.size() == 1) {
-        dy = ports[loop.stateSlot[0]];
+        dy = stateGradients.front();
     } else {
         std::vector<gc_node_ref_t> components;
         for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
-            if (loop.stateSlot[j] != kNoSlot) {
-                components.push_back(ports[loop.stateSlot[j]]);
+            if (stateGradients[j] != kInvalidNodeRef) {
+                components.push_back(stateGradients[j]);
             }
         }
         dy = addAggregate(transaction, machineryTangentTypeOf(loop.stateValueType), components);
+    }
+    if (wholeRoundGradient != kInvalidNodeRef) {
+        dy = addTangentSum(transaction, loop.stateValueType, dy, wholeRoundGradient);
     }
     std::vector<gc_node_ref_t> args{dy};
     for (size_t c = 0; c < loop.residualTypes.size(); ++c) {
@@ -2691,10 +2830,12 @@ void buildReverseBody(
         // by the type code, and a tensor and an array of records share the array code until the
         // ownership predicate tells the two apart, so the numeric-array test is that question asked
         // here, where the iterated value's own type is in hand.
+        Type *const gradientArrayType =
+            loop.iterableTangentType != nullptr ? loop.iterableTangentType : loop.iterableType;
         const TangentSpace *const space =
-            DerivativeRegistry::instance().findTangentSpace(loop.iterableType);
-        const std::string scatterUri = (isNumericArrayType(loop.iterableType) &&
-                                        machineryTangentTypeOf(loop.iterableType) != nullptr &&
+            DerivativeRegistry::instance().findTangentSpace(gradientArrayType);
+        const std::string scatterUri = (isNumericArrayType(gradientArrayType) &&
+                                        machineryTangentTypeOf(gradientArrayType) != nullptr &&
                                         space != nullptr && !space->scatterUri.empty())
                                            ? std::string(space->scatterUri)
                                            : std::string(camel::core::uri::TangentScatterAddArr);
@@ -2703,6 +2844,11 @@ void buildReverseBody(
             loop.tangentsType->typeAt(*loop.arrayTangent),
             scatterUri,
             scatter));
+    }
+    if (reverseRunGradientType(loop) != nullptr) {
+        // The run's gradient is the same array every round; it is a state only to reach the body
+        // as a port, and the next round reads the same places.
+        next.push_back(ports.back());
     }
     draft.setRegionResult(region, packState(transaction, stateTypes, next));
     draft.setInsertRegion(0);
@@ -2864,7 +3010,21 @@ void buildReverseClosure(
         initial.push_back(addZeroTangent(transaction, loop.captureTypes[c], capturePorts[c]));
     }
     if (loop.arrayTangent) {
-        initial.push_back(addZeroTangent(transaction, loop.iterableType, iterablePort));
+        const std::array<gc_node_ref_t, 1> shape{iterablePort};
+        const gc_node_ref_t zero = addOper(
+            transaction,
+            loop.tangentsType->typeAt(*loop.arrayTangent),
+            camel::core::uri::TangentZerosArr,
+            shape);
+        draft.setNodeOrigin(zero, loop.origin);
+        initial.push_back(zero);
+    }
+    // The run cotangent is a state of the reverse loop: its body reads the round's place from
+    // the state port, and the value's gradient is read here, outside the region. The closure's
+    // argument is a port; after inlining it can be the loop's own value, which a region must not
+    // read directly (a state carries it in).
+    if (Type *const runTangent = reverseRunGradientType(loop)) {
+        initial.push_back(addAccs(transaction, runTangent, dy, loop.runPart));
     }
     const Type *valueType =
         stateTypes.size() == 1 ? stateTypes.front() : TupleType::create(stateTypes);
@@ -2946,22 +3106,66 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     // left out: nothing that can carry a gradient flows into it.
     const auto iterable      = view.iterable();
     Type *const iterableType = iterable ? typeOf(transaction_, *iterable) : nullptr;
-    // Only an array's iteration has a reverse here: the element of a tensor iterated by its first
-    // axis is a slice, and iterating any other value goes through that kind's own operator. Such a
-    // value reaches the loop as the array that operator produced, or is refused where the operator
-    // has no derivative rule.
-    const bool carryArray = iterableType != nullptr && iterableType->code() == TypeCode::Array &&
-                            carriesGradient(iterableType) && dependsOnTangentPort(*iterable);
+    // An array and a stream iterate by position for the reverse here: the stream's tangent is the
+    // array of its positions' tangents, so both take the array's element-gradient path below.
+    // The element of a tensor iterated by its first axis is a slice; iterating it goes through
+    // that kind's own operator and is not a gradient this loop carries.
+    const bool streamIterable = iterableType != nullptr && iterableType->code() == TypeCode::Stream;
+    const bool carryArray     = iterableType != nullptr &&
+                                (iterableType->code() == TypeCode::Array || streamIterable) &&
+                                carriesGradient(iterableType) && dependsOnTangentPort(*iterable);
     // The builder may already have given the loop collection slots (an empty-array state whose
     // only use is `append`, Builder::collectLoopAppends). They are part of the loop's value,
     // before the tape, and are preserved here.
     const size_t existingCollections = view.collectionCount();
-    const LoopBodyPlan &bodyPlan     = engine_.loopBodyPlanFor(
+    // A loop whose value is a stream delivered nothing the builder collected (a delivering loop
+    // collects nothing: Builder::collectLoopAppends). Its readers read the sequence of its states
+    // after each round -- the stream it hands on -- and an empty run is an empty sequence there.
+    // The compiler's own terminal read (`ending`, which every state read after the loop uses) is
+    // the one reader that reads the terminal state instead. When the value has any other reader,
+    // the plan collects the state after every round into a run of its own, before the tape, and
+    // the readers read a stream over that run; when only `ending` reads it, no run is made: no one
+    // reads an earlier round, so there is nothing to keep (design principles 3.1). The decision is
+    // the reader kind's, never a name's.
+    Type *const loopValueType = typeOf(transaction_, loop);
+    const bool streamDelivered =
+        loopValueType != nullptr && loopValueType->code() == TypeCode::Stream;
+    const camel::core::OperId endingOper =
+        camel::core::OperatorTable::instance().intern(camel::core::kEndingOperatorUri);
+    const auto isEnding = [&](gc_node_ref_t user) {
+        const std::span<const std::byte> payload = draft().payloadOf(user);
+        return payload.size() >= sizeof(rt::GCOperBody) &&
+               reinterpret_cast<const rt::GCOperBody *>(payload.data())->oper == endingOper;
+    };
+    bool sequenceReader = false;
+    if (streamDelivered) {
+        for (gc_node_ref_t user : draft().normUsersOf(loop)) {
+            if (!isEnding(user)) {
+                sequenceReader = true;
+                break;
+            }
+        }
+        if (!sequenceReader) {
+            for (gc_node_ref_t user : draft().withUsersOf(loop)) {
+                if (!isEnding(user)) {
+                    sequenceReader = true;
+                    break;
+                }
+            }
+        }
+    }
+    const bool runCollection     = streamDelivered && sequenceReader;
+    Type *const deliveredElement = runCollection && asStreamType(loopValueType) != nullptr
+                                       ? asStreamType(loopValueType)->elemType()
+                                       : nullptr;
+    const LoopBodyPlan &bodyPlan = engine_.loopBodyPlanFor(
         transaction_,
         loop,
         view.stateCount(),
         view.iterable().has_value(),
-        carryArray);
+        carryArray,
+        runCollection,
+        deliveredElement);
     const size_t k = bodyPlan.stateTypes.size();
     const size_t m = bodyPlan.captureTypes.size();
     // A state with no tangent whose next value depends on an active value loses that value's
@@ -3111,6 +3315,24 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     const bool valueWasTheState = k == 1 && bodyPlan.existingCollectionTypes.empty();
     const uint64_t origin       = draft().nodeOrigin(loop);
     gc_node_ref_t state         = kInvalidNodeRef;
+    // A stream-delivering loop's sequence is the run this plan collects: the reader sees a stream
+    // made from that array, on the element type the loop handed on. A reader that reads the whole
+    // sequence (a call, a return, an exit) reads this stream; the compiler's own terminal read
+    // reads the terminal state instead, and is answered below.
+    gc_node_ref_t runArray      = kInvalidNodeRef;
+    gc_node_ref_t sequenceValue = kInvalidNodeRef;
+    if (bodyPlan.runCollection) {
+        runArray = addAccs(
+            transaction_,
+            bodyPlan.collectionTypes[existingCollections],
+            loop,
+            static_cast<uint32_t>(k + existingCollections));
+        draft().setNodeOrigin(runArray, origin);
+        const std::array<gc_node_ref_t, 1> streamArgs{runArray};
+        sequenceValue =
+            addOper(transaction_, loopValueType, camel::core::kStreamOperatorUri, streamArgs);
+        draft().setNodeOrigin(sequenceValue, origin);
+    }
     if (k > 1) {
         // More than one state: the value was a tuple of them and stays one, so the readers it has
         // already project it, and the fill that gathers the first k components is the state.
@@ -3148,19 +3370,25 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
         // whose type is one state: an `:op/access` of a scalar is no read at all, and the executor
         // refuses it (`ACCS source node must be composite`). `redirectCallValue` skips a version
         // read for this same reason (`readsCallVersion`).
+        // The compiler's terminal read is answered after the tapes are read; it is not a sequence
+        // reader and is not redirected here. A stream-delivering loop has no projection of its
+        // value (a stream is not composite), so every other reader takes the stream over the run.
+        const gc_node_ref_t readers = sequenceValue != kInvalidNodeRef ? sequenceValue : state;
         for (gc_node_ref_t user : copyOf(draft().normUsersOf(loop))) {
-            if (operAccessPlaceOf(user).has_value()) {
+            if (isEnding(user) || operAccessPlaceOf(user).has_value()) {
                 continue;
             }
-            draft().replaceInput(rt::DraftEdgeKind::Data, user, loop, state, rt::PortRole::Normal);
+            draft()
+                .replaceInput(rt::DraftEdgeKind::Data, user, loop, readers, rt::PortRole::Normal);
         }
         for (gc_node_ref_t user : copyOf(draft().withUsersOf(loop))) {
-            if (operAccessPlaceOf(user).has_value()) {
+            if (isEnding(user) || operAccessPlaceOf(user).has_value()) {
                 continue;
             }
-            draft().replaceInput(rt::DraftEdgeKind::Data, user, loop, state, rt::PortRole::Context);
+            draft()
+                .replaceInput(rt::DraftEdgeKind::Data, user, loop, readers, rt::PortRole::Context);
         }
-        redirectAnchors(loop, state);
+        redirectAnchors(loop, readers);
         if (k == 1) {
             draft().setNormInputs(state, std::span<const gc_node_ref_t>(&loop, 1));
         } else {
@@ -3179,14 +3407,57 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
         draft().setNodeOrigin(state, origin);
     }
     std::vector<gc_node_ref_t> tapes;
+    const size_t runOffset = bodyPlan.runCollection ? 1u : 0u;
     for (size_t c = 0; c < bodyPlan.tapeCollectionTypes.size(); ++c) {
         const gc_node_ref_t tape = addAccs(
             transaction_,
             bodyPlan.tapeCollectionTypes[c],
             loop,
-            static_cast<uint32_t>(k + existingCollections + c));
+            static_cast<uint32_t>(k + existingCollections + runOffset + c));
         draft().setNodeOrigin(tape, origin);
         tapes.push_back(tape);
+    }
+    // The compiler's terminal read (`ending`) is the one reader that reads the terminal state and
+    // not the sequence: every state read after a loop is built through it. Its result is the pair
+    // `(terminal, rounds)`, so give its users that pair assembled from the state the loop left and
+    // the number of rounds; zero rounds leave the initial state, which is exactly the terminal a
+    // loop that ran no round hands over, and the count is the run's length (or the tape's, when
+    // only the terminal is read and no run was collected).
+    if (streamDelivered) {
+        const gc_node_ref_t roundSource =
+            bodyPlan.runCollection ? runArray : (tapes.empty() ? kInvalidNodeRef : tapes.front());
+        if (roundSource != kInvalidNodeRef) {
+            const std::array<gc_node_ref_t, 1> lenArgs{roundSource};
+            const gc_node_ref_t rounds =
+                addOper(transaction_, Type::Int64(), camel::core::uri::StructLenArr, lenArgs);
+            draft().setNodeOrigin(rounds, origin);
+            for (gc_node_ref_t reader : copyOf(draft().normUsersOf(loop))) {
+                if (!isEnding(reader)) {
+                    continue;
+                }
+                const std::vector<gc_node_ref_t> pair{state, rounds};
+                Type *const pairType      = typeOf(transaction_, reader);
+                const gc_node_ref_t value = addAggregate(transaction_, pairType, pair);
+                draft().setNodeOrigin(value, origin);
+                for (gc_node_ref_t user : copyOf(draft().normUsersOf(reader))) {
+                    draft().replaceInput(
+                        rt::DraftEdgeKind::Data,
+                        user,
+                        reader,
+                        value,
+                        rt::PortRole::Normal);
+                }
+                for (gc_node_ref_t user : copyOf(draft().withUsersOf(reader))) {
+                    draft().replaceInput(
+                        rt::DraftEdgeKind::Data,
+                        user,
+                        reader,
+                        value,
+                        rt::PortRole::Context);
+                }
+                redirectAnchors(reader, value);
+            }
+        }
     }
     // How the reverse pass sees the loop: one slot per gradient it carries, and where in the
     // body pullback's result each comes from.
@@ -3197,18 +3468,33 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     reverse.collectionTypes = bodyPlan.tapeCollectionTypes;
     reverse.stateValueType  = bodyPlan.stateValueType;
     // The run of the states is the collection the builder made for it
-    // (`Builder::collectLoopAppends`), and the builder's collections come before the tape in the
-    // value (see `existingCollections` above): the run is the value's first collection, whatever
-    // the tape slots are. Two things follow, and the second is the one that was missed: a loop the
-    // builder gave no collection has no run at all -- the tape is not one -- and the place the
-    // run's cotangent holds is a place in the value's *tangent*, which drops the members it carries
-    // nothing for (a discrete state of a tuple state), so it is not the value's place `k`. The
-    // type answers that index, the same way it answers the seed's per-state places.
-    reverse.runPart = bodyPlan.existingCollectionTypes.empty()
-                          ? kNoSlot
-                          : machineryTangentElementIndex(site.valueType, k).value_or(kNoSlot);
+    // (`Builder::collectLoopAppends`), or -- for a stream-delivering loop -- the run this plan
+    // adds before the tape (see `runCollection` above). Either way the run comes before the tape
+    // in the value: the builder's collections first, then this plan's run. A loop with neither
+    // has no run at all -- the tape is not one -- and the place the run's cotangent holds is a
+    // place in the value's *tangent*, which drops the members it carries nothing for (a discrete
+    // state of a tuple state), so it is not the value's place `k`. The type answers that index,
+    // the same way it answers the seed's per-state places.
+    const size_t runPlace = bodyPlan.runCollection
+                                ? k + existingCollections
+                                : (bodyPlan.existingCollectionTypes.empty() ? kNoSlot : k);
+    reverse.runPart =
+        runPlace == kNoSlot
+            ? kNoSlot
+            : machineryTangentElementIndex(site.valueType, runPlace).value_or(kNoSlot);
     reverse.run           = runRecord;
     reverse.runReadAtLast = runReadAtLast;
+    // The run cotangent state belongs to the plan's run of a stream-delivered loop: its element
+    // is the delivered states (the declared prefix), and the reverse body adds each round's run
+    // cotangent to the states. A builder run is seeded by the additive seed above, from the
+    // state's own place and the run's last place; it gets no such state here.
+    if (bodyPlan.runCollection) {
+        ASSERT(
+            bodyPlan.runStateCount <= k,
+            "autodiff: a loop's run states do not fit the loop's states.");
+        reverse.runElementType = bodyPlan.runElementType;
+        reverse.runStates      = bodyPlan.runStateCount;
+    }
     // The reverse loop's cotangent is the loop value's own: the tuple the site is about. Its first
     // place is what seeds a state (see the seed below), not a shrunken declaration here.
     reverse.dyType =
@@ -3222,8 +3508,108 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     reverse.captureSlot.resize(m, kNoSlot);
     reverse.statePart.resize(k, 0);
     reverse.bodyTangentsType = bodyPlan.graphs.tangentsType;
+    // The reverse loop's array gradient starts at zero of the iterable's length. For an array
+    // that length comes from the array itself; for a stream it comes from an array of the same
+    // length -- the array under `stream(xs)`, the run of the states when its element is the
+    // stream's element, or the tape (its length is the number of rounds). The stream's tangent is
+    // the array of its positions' tangents, exactly like the array's.
+    gc_node_ref_t iterableCapture = iterable ? *iterable : kInvalidNodeRef;
     if (carryArray) {
-        reverse.iterableType   = iterableType;
+        reverse.iterableTangentType = machineryTangentTypeOf(iterableType);
+        if (streamIterable) {
+            const StreamType *const stream = asStreamType(iterableType);
+            Type *const element            = stream == nullptr ? nullptr : stream->elemType();
+            gc_node_ref_t base             = kInvalidNodeRef;
+            const auto isElementArray      = [&](gc_node_ref_t value) {
+                const auto *array = asArrayType(typeOf(transaction_, value));
+                return element != nullptr && array != nullptr &&
+                       typeEquals(array->elemType(), element);
+            };
+            // The array under `stream(xs)`: the exact primal positions the stream reads.
+            const gc_node_ref_t source = ungated(draft(), *iterable);
+            if (kindOf(transaction_, source) == camel::graph::NodeKind::Oper) {
+                const std::span<const std::byte> payload = draft().payloadOf(source);
+                if (payload.size() >= sizeof(rt::GCOperBody) &&
+                    reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri() ==
+                        camel::core::kStreamOperatorUri) {
+                    const std::span<const gc_node_ref_t> streamInputs =
+                        draft().normInputsOf(source);
+                    if (streamInputs.size() == 1 && isElementArray(streamInputs.front())) {
+                        base = streamInputs.front();
+                    }
+                }
+            }
+            // A state that is the run of elements (the collector `last` and `collect` read through,
+            // and any reader whose state holds the elements themselves): its length is the rounds
+            // and its elements are the shapes the zero takes.
+            if (base == kInvalidNodeRef) {
+                for (size_t j = 0; j < k; ++j) {
+                    if (asArrayType(bodyPlan.stateTypes[j]) == nullptr) {
+                        continue;
+                    }
+                    const gc_node_ref_t stateArray = addAccs(
+                        transaction_,
+                        bodyPlan.stateTypes[j],
+                        loop,
+                        static_cast<uint32_t>(j));
+                    if (isElementArray(stateArray)) {
+                        base = stateArray;
+                        break;
+                    }
+                }
+            }
+            // A tape that collected the elements themselves (the primal an element's pullback
+            // reads again, as `fold` does when its combiner computes with the element): its length
+            // is the rounds and its elements are the same primal positions.
+            if (base == kInvalidNodeRef) {
+                for (size_t c = 0; c < tapes.size(); ++c) {
+                    if (isElementArray(tapes[c])) {
+                        base = tapes[c];
+                        break;
+                    }
+                }
+            }
+            // The run of a loop that itself delivers a stream: its element is the stream element
+            // when the state is what the loop hands on.
+            if (base == kInvalidNodeRef && runArray != kInvalidNodeRef &&
+                isElementArray(runArray)) {
+                base = runArray;
+            }
+            // No array of the stream's elements exists (a consumer whose state and tapes hold only
+            // sums): for an element whose zero is a constant (a scalar) the positions can be made
+            // from the round count alone. The zero array this makes is already a cotangent, so the
+            // reverse closure's zero of it is that same zero.
+            if (base == kInvalidNodeRef && !tapes.empty() && element != nullptr) {
+                if (const auto zero = camel::core::zeroTangentConstantOf(element)) {
+                    const gc_node_ref_t witness = draft().materializeStaticValue(*zero, element);
+                    const std::array<gc_node_ref_t, 1> lenArgs{tapes.front()};
+                    const gc_node_ref_t rounds = addOper(
+                        transaction_,
+                        Type::Int64(),
+                        camel::core::uri::StructLenArr,
+                        lenArgs);
+                    const std::array<gc_node_ref_t, 2> zeroArgs{witness, rounds};
+                    base = addOper(
+                        transaction_,
+                        reverse.iterableTangentType,
+                        camel::core::uri::TangentZerosN,
+                        zeroArgs);
+                }
+            }
+            if (base == kInvalidNodeRef) {
+                failAt(
+                    origin,
+                    "a loop over a stream whose elements can carry a gradient needs an array of "
+                    "the same length to give the stream's gradient: pass the stream as "
+                    "'stream(xs)' (or have it delivered by a loop), or stop depending on the "
+                    "differentiated value");
+            }
+            iterableCapture      = base;
+            reverse.iterableType = typeOf(transaction_, base);
+        } else {
+            reverse.iterableType = iterableType;
+        }
+        reverse.iterableBaseType = reverse.iterableType;
         reverse.arrayTangent   = site.tangentIndex(m + k);
         reverse.elementTangent = bodyPlan.graphs.tangentIndex(m + k);
         ASSERT(
@@ -3268,11 +3654,11 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
             closureTypes.push_back(bodyPlan.captureTypes[c]);
         }
     }
-    // The iterated array itself: its zero tangent has the array's length, taken at run time from
-    // the value the forward loop walked.
+    // The array whose length the iterable's zero tangent is taken from (the array itself, or the
+    // array standing for a stream's positions).
     if (carryArray) {
-        captures.push_back(*iterable);
-        closureTypes.push_back(iterableType);
+        captures.push_back(iterableCapture);
+        closureTypes.push_back(reverse.iterableType);
     }
     TupleType *const closureType = TupleType::create(closureTypes);
     auto closure                 = rt::GraphTransaction::open(closureKey);
@@ -3399,9 +3785,7 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
     draft().setNormInputs(direct, copyOf(draft().normInputsOf(call)));
     // The call ran after its callee value was there; keep what that value waited for.
     takeSyncPlace(call, direct);
-    for (gc_node_ref_t before : orderingOf(withInputs.front())) {
-        (void)draft().appendWait(direct, before);
-    }
+    inheritBlockWaits(direct, withInputs.front());
     draft().replaceAllValueUses(call, direct);
     if (draft().outputNode() == call) {
         draft().setOutputNode(direct);
@@ -3433,6 +3817,27 @@ void ForwardRewrite::rewriteClosureCall(
     std::vector<Type *> portTypes = portTypesOf(graph->view());
     for (gc_node_ref_t capture : graph->closureNodes()) {
         portTypes.push_back(graph->node(capture)->dataType());
+    }
+    {
+        std::vector<gc_node_ref_t> closureInputs;
+        const std::vector<gc_node_ref_t> withInputs = copyOf(draft().withInputsOf(call));
+        if (!withInputs.empty()) {
+            closureInputs.insert(closureInputs.end(), withInputs.begin() + 1, withInputs.end());
+        }
+        for (gc_node_ref_t input : draft().normInputsOf(call)) {
+            closureInputs.push_back(input);
+        }
+        closureInputs.insert(closureInputs.end(), captures.begin(), captures.end());
+        const auto streamInput =
+            activeStreamArgument(portTypes, closureInputs, [&](gc_node_ref_t input) {
+                return dependsOnTangentPort(input);
+            });
+        if (streamInput.has_value() && hasComputedEach(graph->view())) {
+            const auto *stream = asStreamType(typeOf(transaction_, *streamInput));
+            failAt(
+                draft().nodeOrigin(call),
+                streamCallRefusal(graph->name(), stream == nullptr ? nullptr : stream->elemType()));
+        }
     }
     const bool carriesFlow =
         machineryTangentTypeOf(type->loweredExitType()) != nullptr && anyTangent(portTypes);
@@ -3466,9 +3871,7 @@ void ForwardRewrite::rewriteClosureCall(
     draft().setNormInputs(direct, norm);
     // The call ran after the closure was built; keep what the closure waited for.
     takeSyncPlace(call, direct);
-    for (gc_node_ref_t before : orderingOf(calleeValue)) {
-        (void)draft().appendWait(direct, before);
-    }
+    inheritBlockWaits(direct, calleeValue);
     // Everything that named the call names the direct call now: its users, the site records that
     // already read its value, the graph's own result, and the region whose result it is (a loop
     // body or an arm whose value is the closure call). `split` then carries the same uses to the
@@ -3548,9 +3951,10 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
     // each `var` parameter (FunctionType::loweredExitType), which flows to the caller's names.
     Type *valueType        = type->loweredExitType();
     const auto refuseActiveStreamArgument = [&]() {
-        if (machineryTangentTypeOf(valueType) == nullptr) {
-            return;
-        }
+        // The refusal is about the stream a call is passed, not about the call's result: a call
+        // whose callee reads the stream with a computing `each` is refused even when the result
+        // has no tangent of its own (a stream result, whose tangent is the array of its elements'
+        // position tangents) and even when the call would otherwise be differentiated.
         std::vector<gc_node_ref_t> callInputs = copyOf(draft().withInputsOf(call));
         for (gc_node_ref_t input : draft().normInputsOf(call)) {
             callInputs.push_back(input);
@@ -3558,7 +3962,7 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
         const auto streamInput = activeStreamArgument(callee, callInputs, [&](gc_node_ref_t input) {
             return dependsOnTangentPort(input);
         });
-        if (!streamInput.has_value()) {
+        if (!streamInput.has_value() || !hasComputedEach(callee->view())) {
             return;
         }
         const auto *stream = asStreamType(typeOf(transaction_, *streamInput));
@@ -3768,7 +4172,8 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
             std::move(differentiated),
             /*residualPorts=*/false,
             boundary,
-            arm.rewrite->untapedLoops());
+            arm.rewrite->untapedLoops(),
+            arm.rewrite->identityEaches());
         backward.seed(value, dy);
         std::vector<gc_node_ref_t> order = valueOrder(transaction_, value, region);
         order.insert(order.begin(), shared.begin(), shared.end());
@@ -4632,7 +5037,7 @@ gc_node_ref_t Backward::activeStreamInput(gc_node_ref_t call) const {
         return kInvalidNodeRef;
     }
     GCGraph *const callee = calleeOf(forwardTransaction_, call);
-    if (callee == nullptr) {
+    if (callee == nullptr || !hasComputedEach(callee->view())) {
         return kInvalidNodeRef;
     }
     std::vector<gc_node_ref_t> inputs = copyOf(forward().withInputsOf(call));
@@ -4782,6 +5187,20 @@ camel::core::OperId Backward::operId(gc_node_ref_t node) const {
 }
 
 void Backward::visit(gc_node_ref_t node) {
+    if (identityEaches_.contains(node)) {
+        // The EACH copies its space into the array of its elements; the array's cotangent is
+        // the space's cotangent unchanged. An EACH over a stream is the one reader that keeps a
+        // stream's element gradients: the stream's tangent is the array of its positions'
+        // tangent, and this array is the same one.
+        if (!gradients_.contains(node)) {
+            return;
+        }
+        const std::span<const gc_node_ref_t> inputs = forward().normInputsOf(node);
+        if (!inputs.empty()) {
+            accumulate(inputs.front(), gradient(node));
+        }
+        return;
+    }
     if (auto site = sites_.find(node); site != sites_.end()) {
         visitCallSite(node, site->second);
         return;
@@ -5424,7 +5843,8 @@ void Engine::build(Pending &pending) {
         std::move(differentiated),
         /*residualPorts=*/false,
         {},
-        rewrite.untapedLoops());
+        rewrite.untapedLoops(),
+        rewrite.identityEaches());
     backward.seed(value, dy);
     const auto edges = siteEdges(rewrite.sites());
     backward.run(valueOrder(*pending.source, value, 0, &edges));
@@ -5520,7 +5940,7 @@ void Engine::build(Pending &pending) {
 
 const LoopBodyPlan &Engine::loopBodyPlanFor(
     rt::GraphTransaction &transaction, gc_node_ref_t loop, size_t stateCount, bool iterates,
-    bool arrayGradient) {
+    bool arrayGradient, bool runCollection, Type *deliveredElementType) {
     const auto key = std::make_pair(&transaction, loop);
     if (auto it = loopBodyPlans_.find(key); it != loopBodyPlans_.end()) {
         ASSERT(
@@ -5529,6 +5949,12 @@ const LoopBodyPlan &Engine::loopBodyPlanFor(
         ASSERT(
             (it->second.elementType != nullptr) == arrayGradient,
             "autodiff: one loop body used with and without its iterated array's gradient.");
+        ASSERT(
+            it->second.runCollection == runCollection,
+            "autodiff: one loop body used with and without the run of its states.");
+        ASSERT(
+            it->second.runElementType == deliveredElementType,
+            "autodiff: one loop body used with two different delivered value elements.");
         return it->second;
     }
     if (!loopBodiesBeingBuilt_.insert(key).second) {
@@ -5536,7 +5962,14 @@ const LoopBodyPlan &Engine::loopBodyPlanFor(
             "a 'loop' whose body needs its own tape (a loop nested in the body of the same loop) "
             "cannot be differentiated");
     }
-    LoopBodyPlan plan = buildLoopBody(transaction, loop, stateCount, iterates, arrayGradient);
+    LoopBodyPlan plan = buildLoopBody(
+        transaction,
+        loop,
+        stateCount,
+        iterates,
+        arrayGradient,
+        runCollection,
+        deliveredElementType);
     loopBodiesBeingBuilt_.erase(key);
     return loopBodyPlans_.emplace(key, std::move(plan)).first->second;
 }
@@ -5548,8 +5981,9 @@ const LoopBodyPlan &Engine::loopBodyPlanFor(
 // are what the forward loop collects, so the tape is arrays of those types.
 LoopBodyPlan Engine::buildLoopBody(
     rt::GraphTransaction &transaction, gc_node_ref_t loop, size_t stateCount, bool iterates,
-    bool arrayGradient) {
+    bool arrayGradient, bool runCollection, Type *deliveredElementType) {
     LoopBodyPlan plan;
+    plan.runCollection = runCollection;
     auto &draft = transaction.edit();
     const LoopView view(draft, loop);
     const uint32_t bodyRegion = view.bodyRegion();
@@ -5569,6 +6003,32 @@ LoopBodyPlan Engine::buildLoopBody(
     }
     plan.stateValueType =
         stateCount == 1 ? plan.stateTypes.front() : TupleType::create(plan.stateTypes);
+    if (runCollection) {
+        // The run holds the value the loop's sequence hands out, one entry per round: the first
+        // declared states, not the carried names (those are handed out only by the terminal read).
+        // Match that value against the leading state types; a single state may itself be a tuple,
+        // so try every prefix and stop at the first that has the delivered element's type.
+        plan.runElementType = deliveredElementType;
+        size_t declared     = 0;
+        for (size_t d = 1; d <= stateCount && deliveredElementType != nullptr; ++d) {
+            Type *candidate = d == 1 ? plan.stateTypes.front()
+                                     : TupleType::create(
+                                           std::vector<Type *>(
+                                               plan.stateTypes.begin(),
+                                               plan.stateTypes.begin() + d));
+            if (typeEquals(candidate, deliveredElementType)) {
+                declared = d;
+                break;
+            }
+        }
+        if (declared == 0) {
+            fail(
+                "a stream whose sequence is read needs a loop that declares the states the stream "
+                "hands out; this loop's value is its body's value (or its states do not match the "
+                "value its reader sees)");
+        }
+        plan.runStateCount = declared;
+    }
     plan.dyType = carriesGradient(plan.stateValueType) ? machineryTangentTypeOf(plan.stateValueType)
                                                        : nullptr;
     if (plan.dyType == nullptr) {
@@ -5712,7 +6172,8 @@ LoopBodyPlan Engine::buildLoopBody(
         std::move(differentiated),
         /*residualPorts=*/true,
         boundarySet,
-        rewrite.untapedLoops());
+        rewrite.untapedLoops(),
+        rewrite.identityEaches());
     backward.seed(stateValue, dy);
     std::vector<gc_node_ref_t> order = valueOrder(transaction, stateValue, bodyRegion);
     order.insert(order.begin(), boundary.begin(), boundary.end());
@@ -5751,10 +6212,27 @@ LoopBodyPlan Engine::buildLoopBody(
         rewrittenFunctionType(param_vec_t{}, pullbackParams, plan.graphs.tangentsType));
 
     // The body the loop runs: the next state, then the values one round collects. The builder's
-    // collections, if any, stay first; the tape follows.
+    // collections, if any, stay first; then the run of the states this plan adds for a
+    // stream-delivering loop; the tape follows. A round's run value is the state the round leaves,
+    // the same value the next state is made of, so the run holds one state value per round.
     std::vector<gc_node_ref_t> components = stateNext;
     components.insert(components.end(), existingValues.begin(), existingValues.end());
     plan.collectionElemTypes = plan.existingCollectionElemTypes;
+    if (plan.runCollection) {
+        gc_node_ref_t runValue = stateValue;
+        if (plan.runStateCount > 0 && plan.runStateCount < stateCount) {
+            if (plan.runStateCount == 1) {
+                runValue = stateNext.front();
+            } else {
+                const std::vector<gc_node_ref_t> prefix(
+                    stateNext.begin(),
+                    stateNext.begin() + plan.runStateCount);
+                runValue = addAggregate(transaction, plan.runElementType, prefix);
+            }
+        }
+        components.push_back(runValue);
+        plan.collectionElemTypes.push_back(plan.runElementType);
+    }
     for (gc_node_ref_t residual : residuals) {
         components.push_back(residual);
         plan.collectionElemTypes.push_back(typeOf(transaction, residual));
@@ -5767,7 +6245,8 @@ LoopBodyPlan Engine::buildLoopBody(
         components.push_back(addLoopInt(transaction, 1));
     }
     plan.tapeCollectionTypes.clear();
-    for (size_t c = plan.existingCollectionElemTypes.size(); c < plan.collectionElemTypes.size();
+    for (size_t c = plan.existingCollectionElemTypes.size() + (plan.runCollection ? 1u : 0u);
+         c < plan.collectionElemTypes.size();
          ++c) {
         if (plan.collectionElemTypes[c] == nullptr) {
             fail("autodiff: internal error: a loop tape slot has no element type.");
@@ -5888,7 +6367,8 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
                           : std::vector<gc_node_ref_t>{withPorts.front()},
         /*residualPorts=*/false,
         {},
-        rewrite.untapedLoops());
+        rewrite.untapedLoops(),
+        rewrite.identityEaches());
     Type *valueType  = typeOf(*transaction, value);
     // The seed is the differential of the value the program returns: one for a float. **A value
     // whose derivative is zero by definition takes no seed** -- a zero contributes nothing to the
@@ -6300,6 +6780,10 @@ gradientSignature(FunctionType *function, bool withValue, bool hasAux) {
         signature.functionType = signature.functionType->withResources(carried);
     }
     return signature;
+}
+
+void refuseStreamCallAt(uint64_t origin, std::string_view calleeName, Type *elementType) {
+    failAt(origin, streamCallRefusal(calleeName, elementType));
 }
 
 GradientGraph buildGradientGraph(
