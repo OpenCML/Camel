@@ -4231,6 +4231,8 @@ d084e3c78c1fd00a ok test/cases/modules/autodiff/loop_grad_struct_state.cml
 1b21988af72bbefa ok test/cases/modules/autodiff/loop_grad_tuple_state.cml
 ae367a1dcf855ab4 ok test/cases/modules/autodiff/loop_grad_zero_rounds.cml
 4c71c0d5c47030cd ok test/cases/modules/autodiff/loop_residual_grad.cml
+0e2cb5855fcaccfe ok test/cases/modules/autodiff/loop_stream_last_empty.cml
+9ed6b89833ae6b8c ok test/cases/modules/autodiff/loop_stream_readers.cml
 5c41653003848e05 ok test/cases/modules/autodiff/macro_round_lifetime_gc.cml
 adc997097611e44f ok test/cases/modules/autodiff/math_erf.cml
 61969638987783b8 ok test/cases/modules/autodiff/math_sqrt.cml
@@ -4259,7 +4261,7 @@ dd0719dc8b2ecaa0 ok test/cases/modules/autodiff/second_order_refused_vjp.cml
 bb227055a8a2e03c ok test/cases/modules/autodiff/slice_grad.cml
 16b1027f3bda1e90 ok test/cases/modules/autodiff/slice_grad_negative_step.cml
 b6175dc3be3ac67d ok test/cases/modules/autodiff/slice_open_end.cml
-ea7e4d65993360b1 ok test/cases/modules/autodiff/stream_param_call_refused.cml
+0d740ad3637e6be5 ok test/cases/modules/autodiff/stream_param_call_refused.cml
 4ef501b4419fba9b ok test/cases/modules/autodiff/struct_member_read_grad.cml
 354a6f2a4e5fd997 ok test/cases/modules/autodiff/tensor_grad_check.cml
 8113c790a800a726 ok test/cases/modules/autodiff/top_level_uses_the_rule.cml
