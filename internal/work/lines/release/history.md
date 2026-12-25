@@ -285,3 +285,8 @@
 - **已关**：C-750、C-752、C-748、C-637（均 `953714e56139`）。**C-744 交回**（`109e9fe4c8`，+16/−6，四后端 4/4，`-Changed` 7968/7851/58/55/xfail 4/crashed 2；对 357 `[NEW] 5` 全 358 表、对 358 NEW=0；guards/AST/traces 齐）→ **72**；**C-756 交回** `a6f5b2c588` → **72**；lane-p6-audit 已起 C-733。
 - **D-180 照办**：b5b3→C-734 改绑；空车道补常驻线（function-value C-563/lane-nvm-residual、test-tidy C-754 批 2/lane-moved-witness、frontend-dedup 第二席 C-731/lane-reds-448；C-731 与 C-624 文件不重叠不用等）；C-738 回池；新活两小件（宿主实例资源、=== 可重载）等三线补满再放。**tools 常驻线停**：exec-unify 在 C-747，14/14 满，tools 余卡偏元层——已报决策者，默认 C-747 不停、其后回 tools。
 - **lane-fmt C-572-2c**：C-571 order 断言允许去掉（规则 29；枝主 lane-rule-engine-b 已确认）；旧支 `lane/C-1216-572-2` 令其自删；对现尖 `resources.cpp` 冲突按 C-746 落点解。
+## 2026-12-25T19:41+08:00 C-764 落 `eea0b9f765`（unitcache 2/2 绿）；359 起（19:40:44）
+- **C-764 落 `eea0b9f765`**（19:38:10；7 文件? 否：1 文件 `test/tools/unitcache/main.cpp` +4/−2；规则 15：p1 `84fa2f70e4`、p2 `fe342751e0` ancestor rc=0；moved 9092→9092 0/0/0；build 17.0 s，保留 build 指纹同树）。**落点复跑** run `20261225_193908_43932_g8sq`：`record_survives_a_write_and_a_read` 141.94 ms PASS、`body_bytes_survive_a_write_and_a_read` 376.95 ms PASS，2/2、exit 0、reds 0。**C-764 关（eea0b9f765）**；moved-witness 回 C-754 批 2（`f464b960ea`）。
+- **359 已起**（19:40:44，`promote.mjs start --publish --jobs 16 --tip eea0b9f765…`，job `20261225-114045-eea0b9f7`，将 publish develop）；seat-1 盯到 done 报 verdict/新红新崩/publish/三数/GPU 与对 357、358 两表消失红净减。
+- **72 已令起**（seat-2）：C-744@`109e9fe4c8`、C-756@`a6f5b2c588`、C-753@`ec2d2552556c`；C-727/C-572-2c（交回句未到）与 C-585/C-624/C-731/C-734 等归 73。
+- 文档批 `8e212fbb3a` 已推（C-709 关、C-753/C-764 交回、C-747 裁定取 B + C-765 开卡、C-757 进展）。
