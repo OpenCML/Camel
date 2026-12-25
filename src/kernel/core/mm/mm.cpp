@@ -166,6 +166,8 @@ bool selectAllocatorChecks(const AllocatorChecks &checks) {
 
 const AllocatorChecks &allocatorChecks() { return selectedChecks; }
 
+bool freeListDiagnosticsEnabled() noexcept { return selectedChecks.checkFree; }
+
 bool selectBlockSpaceLimit(size_t bytes) {
     if (blockSpaceCreated.load(std::memory_order_acquire)) {
         return false;

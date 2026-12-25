@@ -78,9 +78,11 @@ export const ARG_DOMAINS = [
             ['foreign', null],
             ['mark', null],
             ['counts', null],
+            ['free', null],
             ['verify', ['before', 'pre', 'after', 'post', 'both']],
         ]),
-        summary: 'foreign, config, mark, counts or verify=before|after|both (also pre, post)',
+        summary:
+            'foreign, config, mark, counts, free or verify=before|after|both (also pre, post)',
     },
     {
         option: '--gc-stress',

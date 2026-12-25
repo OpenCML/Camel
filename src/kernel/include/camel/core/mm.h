@@ -148,6 +148,11 @@ struct AllocatorChecks {
     // value whose count is still positive (`--gc-check counts`). This is the check mode, not the
     // count collector: the normal mark-sweep still runs.
     bool checkCounts              = false; // report count and mark disagreements
+    // Check every individual release against the block the space allocated: the block must not be
+    // in the free list, its length must match the allocation record, and the free-list neighbours
+    // must still describe themselves (`--gc-check free`). A diagnostic switch: off unless asked
+    // for.
+    bool checkFree                = false; // report the first release that does not match its block
     bool printConfig              = false; // print the resolved configuration at start
     // Print the foreign resources the program had not released when it stopped, beside the
     // counters that say how many were made and how many went: the reading of a mechanism that is
