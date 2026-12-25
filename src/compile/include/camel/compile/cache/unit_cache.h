@@ -34,6 +34,7 @@
 #pragma once
 
 #include "camel/compile/cache/unit_body.h"
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/resource_semantics.h"
 
 #include <cstdint>
@@ -152,8 +153,10 @@ struct UnitRecord {
     /// as that page defines the key. Sorted and without repeats when rendered, so that two records
     /// of the same unit compare equal.
     std::vector<std::string> genericInstances;
-    /// The compiler warnings the unit's compile produced, in the order it produced them. The
-    /// reader hands them back unchanged; printing them is the loader's job.
+    /// The compiler warnings the unit's compile produced, in the order it produced them, each one
+    /// the document `Diagnostic::toJson` wrote for it. The reader hands them back unchanged;
+    /// `decodeWarningDocument` turns one back into the diagnostic, and adding it to the unit's
+    /// diagnostics container is the loader's job.
     std::vector<std::string> warnings;
 };
 
@@ -253,11 +256,18 @@ struct UnitCacheReading {
     bool bodyPresent = false;
 };
 
-/// The warnings a read must print, so that a load from the cache says exactly what the compile that
-/// filled it said (`docs/design-principles.cn.md` §10.3, "命中缓存时原样重放编译期警告"). Empty for
-/// every answer that carries no record. Printing them is the loader's job, and printing is not
-/// here.
+/// The recorded warnings a read must replay, each the document its compile wrote for the
+/// diagnostic, in the order it produced them, so that a load from the cache says exactly what the
+/// compile that filled it said (`docs/design-principles.cn.md` §10.3, "命中缓存时原样重放编译期
+/// 警告"). Empty for every answer that carries no record.
 std::vector<std::string> warningsToReplay(const UnitCacheReading &reading);
+
+/// Decodes one recorded warning's document back into the diagnostic it was: its type and code,
+/// severity, name, message, place, suggestion, notes, related locations and fixes. False when the
+/// text is not a document this build wrote; a reader then takes the reading as a miss. Adding the
+/// diagnostic to a diagnostics container applies this run's warning policy and the report is
+/// rendered with this run's format, as a compile from source would have been.
+bool decodeWarningDocument(std::string_view document, camel::core::error::Diagnostic &diagnostic);
 
 /// The switch `--no-cache` turns off. One flag covers both sides: a run that may not read what was
 /// written may not write what it will not read, so turning one off turns the other off with it.

@@ -1024,6 +1024,171 @@ bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why) {
     return true;
 }
 
+namespace {
+
+/// One range of a warning document: `{"start":{"line":..,"character":..},"end":{..}}`.
+bool decodeDocumentRange(const nlohmann::json &range, camel::core::error::CharRange &out) {
+    if (!range.is_object()) {
+        return false;
+    }
+    const auto start = range.find("start");
+    const auto end   = range.find("end");
+    if (start == range.end() || end == range.end() || !start->is_object() || !end->is_object()) {
+        return false;
+    }
+    const auto position = [](const nlohmann::json &place, camel::core::error::CharPos &at) {
+        const auto line   = place.find("line");
+        const auto column = place.find("character");
+        if (line == place.end() || column == place.end() || !line->is_number_unsigned() ||
+            !column->is_number_unsigned()) {
+            return false;
+        }
+        at.line      = line->get<std::size_t>();
+        at.character = column->get<std::size_t>();
+        return true;
+    };
+    return position(*start, out.start) && position(*end, out.end);
+}
+
+/// The document one recorded warning is, back as the diagnostic its compile made. Every field is
+/// read with its type checked: a document this build did not write is refused, never half taken.
+bool decodeWarningJson(const nlohmann::json &doc, camel::core::error::Diagnostic &out) {
+    using namespace camel::core::error;
+    if (!doc.is_object()) {
+        return false;
+    }
+    Diagnostic warning;
+    const std::string codeText = doc.value("code", std::string());
+    if (codeText.size() != 10 || codeText[0] != '0' || (codeText[1] != 'x' && codeText[1] != 'X')) {
+        return false;
+    }
+    std::uint32_t code = 0;
+    for (std::size_t i = 2; i < codeText.size(); ++i) {
+        const char c      = codeText[i];
+        std::uint32_t hex = 0;
+        if (c >= '0' && c <= '9') {
+            hex = static_cast<std::uint32_t>(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            hex = static_cast<std::uint32_t>(c - 'a' + 10);
+        } else if (c >= 'A' && c <= 'F') {
+            hex = static_cast<std::uint32_t>(c - 'A' + 10);
+        } else {
+            return false;
+        }
+        code = (code << 4) | hex;
+    }
+    warning.type               = extractDiagType(code);
+    warning.specific           = extractSpecific(code);
+    const std::string severity = doc.value("severity", std::string());
+    if (severity == "Error") {
+        warning.severity = Severity::Error;
+    } else if (severity == "Warn") {
+        warning.severity = Severity::Warn;
+    } else if (severity == "Info") {
+        warning.severity = Severity::Info;
+    } else if (severity == "Hint") {
+        warning.severity = Severity::Hint;
+    } else {
+        return false;
+    }
+    warning.message = doc.value("message", std::string());
+    CharRange range;
+    const auto rangeIt = doc.find("range");
+    if (rangeIt == doc.end() || !decodeDocumentRange(*rangeIt, range)) {
+        return false;
+    }
+    warning.range   = range;
+    const auto data = doc.find("data");
+    if (data == doc.end() || !data->is_object()) {
+        return false;
+    }
+    warning.name          = data->value("name", std::string());
+    warning.stage         = data->value("stage", std::string());
+    warning.moduleName    = data->value("moduleName", std::string());
+    warning.modulePath    = data->value("modulePath", std::string());
+    warning.suggestion    = data->value("suggestion", std::string());
+    warning.relatedElided = data->value("relatedElided", false);
+    warning.promoted      = data->value("promotedFromWarning", false);
+    if (const auto notes = data->find("notes"); notes != data->end() && notes->is_array()) {
+        for (const auto &note : *notes) {
+            if (!note.is_string()) {
+                return false;
+            }
+            warning.notes.push_back(note.get<std::string>());
+        }
+    }
+    if (const auto fixes = data->find("fixes"); fixes != data->end() && fixes->is_array()) {
+        for (const auto &fix : *fixes) {
+            if (!fix.is_object()) {
+                return false;
+            }
+            DiagFix entry;
+            entry.title      = fix.value("title", std::string());
+            const auto edits = fix.find("edits");
+            if (edits == fix.end() || !edits->is_array()) {
+                return false;
+            }
+            for (const auto &edit : *edits) {
+                if (!edit.is_object()) {
+                    return false;
+                }
+                DiagEdit change;
+                CharRange changeRange;
+                const auto changeIt = edit.find("range");
+                if (changeIt == edit.end() || !decodeDocumentRange(*changeIt, changeRange)) {
+                    return false;
+                }
+                change.range       = changeRange;
+                change.replacement = edit.value("replacement", std::string());
+                entry.edits.push_back(std::move(change));
+            }
+            warning.fixes.push_back(std::move(entry));
+        }
+    }
+    if (const auto related = doc.find("relatedInformation");
+        related != doc.end() && related->is_array()) {
+        for (const auto &label : *related) {
+            if (!label.is_object()) {
+                return false;
+            }
+            const auto location = label.find("location");
+            if (location == label.end() || !location->is_object()) {
+                return false;
+            }
+            DiagLabel entry;
+            entry.message = label.value("message", std::string());
+            entry.path    = location->value("path", std::string());
+            CharRange labelRange;
+            const auto labelIt = location->find("range");
+            if (labelIt == location->end() || !decodeDocumentRange(*labelIt, labelRange)) {
+                return false;
+            }
+            entry.range = labelRange;
+            warning.related.push_back(std::move(entry));
+        }
+    }
+    if (const auto cause = doc.find("cause"); cause != doc.end() && cause->is_object()) {
+        auto inner = std::make_shared<Diagnostic>();
+        if (!decodeWarningJson(*cause, *inner)) {
+            return false;
+        }
+        warning.cause = std::move(inner);
+    }
+    out = std::move(warning);
+    return true;
+}
+
+} // namespace
+
+bool decodeWarningDocument(std::string_view document, camel::core::error::Diagnostic &diagnostic) {
+    try {
+        const nlohmann::json doc = nlohmann::json::parse(document.begin(), document.end());
+        return decodeWarningJson(doc, diagnostic);
+    } catch (const std::exception &) {
+        return false;
+    }
+}
+
 std::vector<std::string> warningsToReplay(const UnitCacheReading &reading) {
     if (!reading.recordPresent) {
         return {};
