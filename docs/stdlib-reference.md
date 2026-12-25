@@ -7906,6 +7906,24 @@ pass may drop, move or merge away, whatever the purity of its operator.
 - Example (a fragment, not compiled): `may_fault(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `runs_for_its_effect`
+
+```camel
+runs_for_its_effect: (n: Node) => bool uses [n, graph]
+```
+
+Whether running the node is a run the program observes for its effect: an operator that
+writes an effect a pass may not compute ahead of time, a call or function value, or a node
+whose own regions hold a statement (a loop's body, a branch's arm, an each's round). A value,
+a port, a binding and a gate run nothing of their own. This is the question a deletion asks of
+a source whose last reader is going, and both sweeps ask it here: the C++ dce reads the kernel
+fact (`nodeRunsForItsEffect`, `camel/facts/arrangeable.h`) and this name hands the same answer
+to `opt.cml`. Whether a source may fault is asked separately (`may_fault`).
+
+- With effects: uses [n, graph].
+- Example (a fragment, not compiled): `runs_for_its_effect(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `may_be_rearranged`
 
 ```camel

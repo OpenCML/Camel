@@ -933,7 +933,7 @@ overload_set: (s: string) => string
 zen: () => string pure
 ```
 
-**`graph`** — import { ... } from graph — 73 name(s)
+**`graph`** — import { ... } from graph — 74 name(s)
 
 ```text
 nodes: (d: Graph) => Node[] uses [d, graph]
@@ -955,6 +955,7 @@ is_pure: (n: Node) => bool uses [n, graph]
 may_be_recomputed: (n: Node) => bool uses [n, graph]
 fresh_result: (n: Node) => bool uses [n, graph]
 may_fault: (n: Node) => bool uses [n, graph]
+runs_for_its_effect: (n: Node) => bool uses [n, graph]
 may_be_rearranged: (n: Node) => bool uses [n, graph]
 is_anchor: (n: Node) => bool uses [n, graph]
 is_written_slot: (n: Node) => bool uses [n, graph]
