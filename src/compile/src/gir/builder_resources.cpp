@@ -585,13 +585,14 @@ void Builder::checkInferredResources() {
     // A lambda written in place has no clause of its own to write: its signature is the one the
     // position it stands in expects (design principles 5.9), so the capability it reads is the
     // enclosing body's, and that body is the one this check asks -- a lambda's reach joins it
-    // through the argument it is handed as. The bodies written in place are the values
-    // `lambdaGraphs_` holds (they are the ones the program wrote `(x) => ...` for).
+    // through the argument it is handed as. A graph whose construction node is a lambda (its
+    // body's name is empty) is written in place. The construction map is the one source: it keeps
+    // every graph built from the node, including a lambda that an instance or a second build
+    // made again from the same node.
     std::unordered_set<const DraftGraphBuilder *> writtenInPlace;
-    writtenInPlace.reserve(lambdaGraphs_.size());
-    for (const auto &[node, body] : lambdaGraphs_) {
-        (void)node;
-        if (body != nullptr) {
+    writtenInPlace.reserve(graphGctOf_.size());
+    for (const auto &[body, node] : graphGctOf_) {
+        if (body != nullptr && node != nullptr && node->name().empty()) {
             writtenInPlace.insert(body);
         }
     }

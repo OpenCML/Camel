@@ -182,6 +182,7 @@ std::optional<Builder::OperatorOverloads> Builder::mergedOverloadsNamed(const st
         return std::nullopt;
     }
     OperatorOverloads set;
+    set.name = name;
     // The functions of the name, from the innermost scope out -- layers 1 and 2, both this
     // module's. Not `operatorOverloadsOf`: that one gathers every layer, which is the rule for
     // an operator (`operatorDrefOf`) and not for an ordinary name.

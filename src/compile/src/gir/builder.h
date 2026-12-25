@@ -5976,7 +5976,6 @@ class Builder {
         compile_graph_ptr_t shortestHelperGraph_;
         std::set<std::pair<const void *, uint32_t>> intervalLiteralNodes_;
         std::map<std::pair<node_handle_t, std::string>, node_handle_t> staticAccessCache_;
-        std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> lambdaGraphs_;
         std::unordered_map<std::string, bool> predicateCache_;
         size_t predicateRuns_      = 0;
         size_t predicateCacheHits_ = 0;
@@ -6119,8 +6118,6 @@ class Builder {
         program_->intervalLiteralNodes_;
     std::map<std::pair<node_handle_t, std::string>, node_handle_t> &staticAccessCache_ =
         program_->staticAccessCache_;
-    std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> &lambdaGraphs_ =
-        program_->lambdaGraphs_;
     std::unordered_map<std::string, bool> &predicateCache_ = program_->predicateCache_;
     size_t &predicateRuns_                                 = program_->predicateRuns_;
     size_t &predicateCacheHits_                            = program_->predicateCacheHits_;

@@ -260,12 +260,12 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const doc = JSON.parse(input.normalized.stdout)
-    const graph = (doc.graphs || []).find(g => g.name === 'keep<>')
+    const graph = (doc.graphs || []).find(g => g.name === 'keep')
     assert(graph, `the keep instance is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
     const callbackPort = (graph.nodes || []).find(n => n.kind === 'PORT' && n.label === 'f')
     assert(callbackPort && callbackPort.outputType === '(x: int) => int',
         `the open position filled the callback: ${JSON.stringify(callbackPort && callbackPort.outputType)}`)
-    assert(graph.name === 'keep<>', `the open position named a specialized instance: ${graph.name}`)
+    assert(graph.name === 'keep', `the open position named a specialized instance: ${graph.name}`)
     const call = (graph.nodes || []).find(n => n.kind === 'CALL')
     assert(call && (call.accesses || []).some(a => a.anyValue === true),
         `the open callback call is not conservative: ${JSON.stringify(call && call.accesses)}`)

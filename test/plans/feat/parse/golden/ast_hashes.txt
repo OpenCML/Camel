@@ -1981,6 +1981,8 @@ b3101140f1653d76 ok test/cases/compile/overload_guard/range_fold_legal.cml
 94ece3e760a964fb ok test/cases/compile/overload_guard/range_fold_literal_initial.cml
 ce21a6ff5b5b914d ok test/cases/compile/overloads/ambiguous_composite.cml
 45c1718023c0cce3 ok test/cases/compile/overloads/ambiguous_literal.cml
+401c23684cf865f2 ok test/cases/compile/overloads/callback_and_value_param.cml
+67da606559740863 ok test/cases/compile/overloads/callback_and_value_param_reversed.cml
 0d22bf4d4258ab27 ok test/cases/compile/overloads/decorated_call_mismatch.cml
 b12121471d733bc0 ok test/cases/compile/overloads/decorated_overloads.cml
 cade02a3e8b9ee42 ok test/cases/compile/overloads/exact_over_entering.cml
@@ -2420,7 +2422,7 @@ eec9353e7e9f4323 ok test/cases/compile/stream/fanout_effects.cml
 b0d6bc22af1c2bbe ok test/cases/compile/stream/followed_by.cml
 34cb8aa0152f23f6 ok test/cases/compile/stream/for_consumes.cml
 4525d7c23900b008 ok test/cases/compile/stream/for_loop.cml
-dbd6b9790feec80f ok test/cases/compile/stream/generic_open_resource_passthrough.cml
+8311ba6309769c23 ok test/cases/compile/stream/generic_open_resource_passthrough.cml
 b23a579a3205e9f5 ok test/cases/compile/stream/generic_open_resources.cml
 7766679f3be14138 ok test/cases/compile/stream/generic_open_resources_pure.cml
 e8b9de100a42bdea ok test/cases/compile/stream/generic_stream.cml

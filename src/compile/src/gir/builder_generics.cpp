@@ -2347,6 +2347,42 @@ constexpr std::string_view kClauseBindingPrefix = "$resources:";
 constexpr std::string_view kValueBindingPrefix    = "$value:";
 constexpr std::string_view kValueKeyBindingPrefix = "$valuekey:";
 
+/// Whether the body of `func` reads the parameter named `name`: a `DREF` of that name anywhere
+/// below the body. A parameter the body never reads has no resource that could reach the
+/// function's own footprint or its exit, so the resources a call gives its position need not
+/// enter the instance. A declaration with no body (a native implementation, or a node that
+/// carries no body child) does not say what it reads, so it is treated as reading every
+/// parameter. The walk skips the signature child (the declaration's type); a name a nested
+/// declaration shadows can only make it say "read", never "unread".
+bool bodyReadsParameter(const GCT::node_ptr_t &func, const std::string &name) {
+    if (name.empty()) {
+        return false;
+    }
+    if (func == nullptr || func->nativeDeclaration() || func->size() <= 1) {
+        return true;
+    }
+    const std::function<bool(const GCT::node_ptr_t &)> visit = [&](const GCT::node_ptr_t &node) {
+        if (node == nullptr) {
+            return false;
+        }
+        if (node->type() == GCT::NodeKind::DREF && node->name() == name) {
+            return true;
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            if (visit(node->at(i))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (size_t i = 1; i < func->size(); ++i) {
+        if (visit(func->at(i))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// `funcType` with each such parameter taking the type the call's actual value fixed, `with`
 /// parameters and ordinary ones alike (release principles 3.3: a parameter's open resources are
 /// read at the call, whichever kind of parameter and whichever member of its type carries them;
@@ -3334,6 +3370,14 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         }
         const std::string argName(signature->argNameAt(nameIndex));
         if (argName.empty()) {
+            return;
+        }
+        // A parameter the body never reads carries its resources nowhere: filling its position
+        // would only add a clause to the instance's name and its printed signature, which is what
+        // a function whose only open position is unread (`take(s: int..)` returning a constant)
+        // has always printed without. The open position still makes the declaration a resource
+        // template; only a read parameter enters the instance's key.
+        if (!bodyReadsParameter(tmpl->func, argName)) {
             return;
         }
         bindings.emplace_back(std::string(kClauseBindingPrefix) + argName, filled);

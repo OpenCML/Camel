@@ -563,6 +563,14 @@ void Builder::rejectRedeclaredFunction(
             throw BuildAbortException();
         }
     }
+    // A template declaration builds no graph of its own: its instances are the graphs. The
+    // placeholders `registerOrdinaryFunctionGraphs` made belong to the ordinary declarations of
+    // the block, so a template registration must not take one of them: doing so retypes that
+    // ordinary declaration's graph and leaves the following ordinary declarations with the
+    // placeholders of the wrong signatures.
+    if (!plain) {
+        return;
+    }
     // A graph this block pre-registered stands for a declaration of the block, and the declaration
     // is what says which graph of the name it is: `registerOrdinaryFunctionGraphs` reads a type
     // before the body is built, so the resources the body writes are not in it yet. The i-th
@@ -1507,9 +1515,6 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     // fact is not a node attribute (`attr::fateOf` records that), so it stays cold metadata of
     // the graph rather than an attribute of a node.
     graph->edit().setDeclarationFacts(tags.declaration);
-    if (name.empty()) {
-        lambdaGraphs_[gct] = graph.get();
-    }
     leaveScope();
 
     // The decorators make the decorated function; a decorated block applies its own where it is
