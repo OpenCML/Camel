@@ -2279,9 +2279,11 @@ class Builder {
             return true;
         }
         // A resource-generic function: a named function with a body, no type variable, no rest,
-        // `constas` or `with`-pack parameter, and an open callback in a direct parameter. The
-        // type-only reading below stays the ordinary one; the node is what tells a declaration
-        // with a body from a native declaration or a rule's binding function.
+        // `constas` or `with`-pack parameter, and a parameter whose type reaches an open resource
+        // at any member position -- the callback itself, a stream, a field, an element or a
+        // payload that carries one. The type-only reading below stays the ordinary one; the node
+        // is what tells a declaration with a body from a native declaration or a rule's binding
+        // function.
         if (node != nullptr &&
             (node->type() == GCT::NodeKind::DECL || node->type() == GCT::NodeKind::FUNC) &&
             !node->nativeDeclaration() && !node->name().empty() && !isRuleSideNode(node) &&

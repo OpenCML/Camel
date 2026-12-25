@@ -2365,17 +2365,29 @@ FunctionType *adoptCallbackClauses(
         const std::string_view param = std::string_view(name).substr(kClauseBindingPrefix.size());
         if (bound->code() != TypeCode::Function && bound->code() != TypeCode::Stream) {
             // An open function inside a parameter of any other kind (a struct field, an array's
-            // element, a map value, an enum payload): the binding is the parameter's whole type
-            // with the resources the call fixed, and the parameter takes it as it stands.
+            // element, a map value, an enum payload): the binding's type says what the call fixed,
+            // and the parameter keeps the types its instantiation already substituted while the
+            // binding fills its open members. The bound type still carries the template's type
+            // variables, so replacing the parameter with it would undo the instantiation.
             for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
-                if (funcType->argNameAt(i) == param && funcType->withTypeAt(i) != bound) {
-                    funcType = funcType->withWithTypeAt(i, bound);
+                Type *own = funcType->withTypeAt(i);
+                if (funcType->argNameAt(i) != param || own == nullptr) {
+                    continue;
+                }
+                Type *filled = fillOpenResources(own, bound);
+                if (filled != own) {
+                    funcType = funcType->withWithTypeAt(i, filled);
                 }
             }
             for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
-                if (funcType->argNameAt(funcType->withTypesCount() + i) == param &&
-                    funcType->normTypeAt(i) != bound) {
-                    funcType = funcType->withNormTypeAt(i, bound);
+                Type *own = funcType->normTypeAt(i);
+                if (funcType->argNameAt(funcType->withTypesCount() + i) != param ||
+                    own == nullptr) {
+                    continue;
+                }
+                Type *filled = fillOpenResources(own, bound);
+                if (filled != own) {
+                    funcType = funcType->withNormTypeAt(i, filled);
                 }
             }
             continue;
@@ -2393,7 +2405,10 @@ FunctionType *adoptCallbackClauses(
                     own->code() != TypeCode::Stream) {
                     continue;
                 }
-                funcType = funcType->withWithTypeAt(i, bound);
+                Type *filled = fillOpenResources(own, bound);
+                if (filled != own) {
+                    funcType = funcType->withWithTypeAt(i, filled);
+                }
             }
             for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
                 Type *own = funcType->normTypeAt(i);
@@ -2401,7 +2416,10 @@ FunctionType *adoptCallbackClauses(
                     own == nullptr || own->code() != TypeCode::Stream) {
                     continue;
                 }
-                funcType = funcType->withNormTypeAt(i, bound);
+                Type *filled = fillOpenResources(own, bound);
+                if (filled != own) {
+                    funcType = funcType->withNormTypeAt(i, filled);
+                }
             }
             continue;
         }
@@ -2419,7 +2437,10 @@ FunctionType *adoptCallbackClauses(
                 own->code() != TypeCode::Function) {
                 continue;
             }
-            funcType = funcType->withWithTypeAt(i, bound);
+            Type *filled = fillOpenResources(own, bound);
+            if (filled != own) {
+                funcType = funcType->withWithTypeAt(i, filled);
+            }
         }
         for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
             Type *own = funcType->normTypeAt(i);
@@ -2427,7 +2448,10 @@ FunctionType *adoptCallbackClauses(
                 own->code() != TypeCode::Function) {
                 continue;
             }
-            funcType = funcType->withNormTypeAt(i, bound);
+            Type *filled = fillOpenResources(own, bound);
+            if (filled != own) {
+                funcType = funcType->withNormTypeAt(i, filled);
+            }
         }
     }
     return funcType;
