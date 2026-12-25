@@ -214,11 +214,9 @@ StructType *StructType::withFieldTypes(std::span<Type *const> fieldTypes) const 
         }
     }
     if (decl_ == nullptr) {
-        return allocate(
-            fields,
-            refs,
-            nullptr,
-            std::vector<Type *>(typeArgs_.begin(), typeArgs_.end()));
+        // An anonymous struct's identity is its fields; intern the changed shape through the same
+        // path as every other anonymous struct, so a graph node can name the filled type by id.
+        return fromFactoryData(fields, refs);
     }
     // The value type of a declaration still carries the declaration's identity, but its fields say
     // which resources the value's callbacks reach; it is not the declaration instance and must not
