@@ -3,6 +3,7 @@
 
 // The self-check of lines.js. Run: node internal/tools/camel-oversight/oversight-lines.test.mjs
 import assert from 'node:assert/strict'
+import { RULES } from './rules.js'
 import { HOUR, MINUTE, handsOf, haltedLines, judgeBind, judgeSay, loadLines, readRefs, readTrees, strays, bindProblem, cardOfBranch, cardState, problems, readLine, report, sayProblem, stopped, writeCards } from './lines.js'
 
 let ran = 0
@@ -166,6 +167,15 @@ check('a look keeps, for every line, the cards a lane could start on and none ha
     const waiting = (all) => Object.fromEntries(Object.entries(haltedLines(all, rows.slice(0, 1), none, [], {}, HOUR).memo).map(([id, one]) => [id, one.waiting]))
     assert.deepEqual(waiting(lines), { front: ['C-1216-4'], bugs: ['C-1216-50', 'C-1216-51'], lang: [] })
     assert.deepEqual(waiting([{ ...bugs, pause: 'p' }]), { bugs: [] })
+})
+check('a look names the open cards whose branches have all landed, an hour after the last one', () => {
+    const landed = { open: [], landed: new Map([['lane/C-1216-50-x', HOUR]]) }
+    const names = (refs, hands, now) => haltedLines(lines, hands, refs, [], {}, now).memo.bugs.landed
+    assert.deepEqual(names(landed, rows.slice(0, 1), 2 * HOUR), ['C-1216-50'])
+    assert.deepEqual(names(landed, rows.slice(0, 1), 2 * HOUR - MINUTE), [])
+    assert.deepEqual(names({ ...landed, open: [{ name: 'lane/C-1216-50-y', at: HOUR, handedBack: true }] }, rows.slice(0, 1), 2 * HOUR), [])
+    const said = RULES.find((one) => one.id === 'landed-cards').check({ lines: { memo: { bugs: { landed: ['C-1216-50'] }, front: {} } } })
+    assert.match(said.text, /1 张：C-1216-50/)
 })
 check('a gate that watches lets through what a gate that refuses stops, and a reason passes both', () => {
     const take = { agent: 'a', slot: 'dev', card: 'C-1216-60' }

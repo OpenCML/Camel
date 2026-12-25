@@ -352,12 +352,28 @@ export const RULES = [
         cooldown: 60,
         check: ({ lines }) => {
             if (!lines) return null
-            const found = [...(lines.halted || [])].map(([id, why]) => ({ key: `halted:${id}:${JSON.stringify(lines.memo[id])}`, text: `常驻线停着：${why}` }))
+            const found = [...(lines.halted || [])].map(([id, why]) => ({ key: `halted:${id}:${JSON.stringify({ ...lines.memo[id], landed: undefined })}`, text: `常驻线停着：${why}` }))
             if (lines.error) found.push({ key: `error:${lines.error}`, text: `线与卡的文件读不通，沿用上一次读到的：${lines.error}` })
             const loose = (lines.strays || []).map((one) => one.text)
             if (found.length === 0 && loose.length === 0) return null
             const key = [...found.map((one) => one.key), ...(lines.strays || []).map((one) => one.key)].join(' ')
             return { key, text: [...found.map((one) => one.text), ...loose].join('\n'), tells: found }
+        },
+    },
+    {
+        // Cards whose branches are all on integration and that are still open. Nothing is closed here: only
+        // a reader of the card can say whether it is finished.
+        id: 'landed-cards',
+        level: 'quiet',
+        hold: 0,
+        cooldown: 360,
+        check: ({ lines }) => {
+            const ids = Object.values((lines && lines.memo) || {}).flatMap((one) => one.landed ?? [])
+            if (ids.length === 0) return null
+            return {
+                key: ids.join(' '),
+                text: `枝已合入、卡还开着 ${ids.length} 张：${ids.join('、')}。做完的关卡；还有剩下步骤的写进卡里、开下一条枝接着做，它现在不在没人做的清单里。`,
+            }
         },
     },
     {
