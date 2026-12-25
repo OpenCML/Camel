@@ -31,6 +31,13 @@
 #include "camel/core/graph_id.h"
 #include "camel/core/resource_semantics.h"
 
+#include <cstdint>
+#include <functional>
+
+namespace camel::graph {
+class Graph;
+}
+
 namespace camel::compile::gir {
 
 namespace sem = camel::core::sem;
@@ -48,5 +55,16 @@ const sem::ResourceSignature *measuredReachOf(camel::runtime::GraphId graph);
 /// GraphId belongs to one program (core/graph_id.h) and a later compile in the same process may
 /// give the same id to another body.
 void clearMeasuredReaches();
+
+/// TEST-ONLY: the graphs `graph` reaches directly, reported through `add`; the builder's footprint
+/// cache walks this relation to hash a graph's whole reachable closure.
+using ClosureDependencies = std::function<void(
+    const camel::graph::Graph &, const std::function<void(const camel::graph::Graph &)> &add)>;
+
+/// TEST-ONLY: the revision the builder's footprint cache gives `graph` (see `resource_owner.cpp`).
+/// Two graphs that reach each other get the same revision, and a change to either moves both.
+std::uint64_t closureRevisionOf(
+    const camel::graph::Graph &graph, const ClosureDependencies &dependencies,
+    std::uint64_t generation);
 
 } // namespace camel::compile::gir

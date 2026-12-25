@@ -67,6 +67,8 @@ namespace camel::runtime {
 
 namespace sem = camel::core::sem;
 
+struct ResourceOwner;
+
 /// One access of a node to a resource, resolved in the node's graph.
 struct NodeAccess {
     sem::Resource resource;
@@ -85,6 +87,11 @@ struct NodeAccess {
     /// spec, and the promise is the resource's; whether two accesses commute is `sem::commute`'s
     /// answer, never a flag read here.
     sem::ResourceModifiers modifiers;
+    /// The access is the reading of a function value handed to a call whose own resources are
+    /// open: it stands for what that value's caller may run, not for a resource this node names.
+    bool open = false;
+    /// The access is the synthetic reading of an outside effect when no access names one.
+    bool global = false;
 
     bool operator==(const NodeAccess &) const = default;
 };
@@ -101,6 +108,22 @@ struct NodeResources {
     /// The accesses come from declarations (and the footprints of graphs built from them); false
     /// when any part is the conservative reading of something undeclared or unknown.
     bool declared = true;
+    /// The node reads the spelling of a value.
+    bool spelling = false;
+    /// The node hands a call a value whose function type leaves the callback's reach open.
+    bool usedOpenCallback = false;
+    /// The node's reading includes the conservative value of something that names no resources:
+    /// every class the program can hold, and (unless `unknownOpen`) an outside effect.
+    /// `unknownOpen` marks that contribution as the caller's, not the node's own promise.
+    bool unknownAll  = false;
+    bool unknownOpen = false;
+    /// The part of `external` that comes from a value the node's caller supplies.
+    bool openExternal = false;
+    /// The ambient reads the reading observed and then removed from `accesses`: they are not part
+    /// of a signature's promise and are reported where the read is written.
+    std::vector<NodeAccess> observedReads;
+    /// Why the node's reading is not complete, one entry per statement the reading could not name.
+    std::vector<std::string> unknown;
 
     /// Touches no resource: no access, nothing allocated, no external effect (how the result
     /// relates to the operands' resources is not a touch).
@@ -146,6 +169,18 @@ void addFunctionCallArguments(
 /// The resources of node `node` of `graph` (see the file comment).
 NodeResources resourcesOf(const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
+/// A function value standing at one of a node's operands: the function type it carries, the clause
+/// that type writes for the position, and the graph the owner resolves behind the value (null when
+/// the program names none).
+struct FunctionValueAt {
+    const core::type::FunctionType *function = nullptr;
+    core::FunctionValueClause site;
+    const camel::graph::Graph *body = nullptr;
+};
+std::optional<FunctionValueAt> functionValueAt(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node,
+    const sem::ResourceBinding &where);
+
 /// What running `graph` once does to resources it receives (bindings Norm, With and Capture are
 /// its norm ports, with ports and closure ports), to ambient state, and outside the program.
 /// Accesses to resources the graph makes itself are not part of `accesses`; regions are whole.
@@ -169,6 +204,18 @@ struct GraphFootprint {
     std::optional<sem::Resource> allocates;
     bool external = false;
     bool declared = true;
+    /// The graph reads spelling.
+    bool spelling = false;
+    /// The graph hands a call a value whose function type leaves the callback's reach open.
+    bool usedOpenCallback = false;
+    /// The graph's reading includes the conservative value of something that names no resources;
+    /// `unknownOpen` marks that value as one the graph's caller supplies.
+    bool unknownAll  = false;
+    bool unknownOpen = false;
+    /// The classes of `anyOf` that stand for a value the graph's caller supplies (`unknownAll`
+    /// with `unknownOpen`), and the part of `external` that stands for one.
+    std::vector<sem::ResourceClass> openAnyOf;
+    bool openExternal = false;
 
     bool operator==(const GraphFootprint &) const = default;
 };

@@ -109,6 +109,13 @@ compile_graph_ptr_t Builder::functionValueGraphOf(node_handle_t node) const {
     if (nodeIsKind(node, runtime::GCNodeKind::Bind)) {
         return nodeGraphOf(node)->funcTarget(node);
     }
+    // A static slot holds a pointer only when the node's type says it is a function value: a
+    // literal's slot carries the literal itself, and reading it as an object would be a value of
+    // another kind reinterpreted as an address.
+    const core::type::Type *type = nodeTypeOf(node);
+    if (type == nullptr || type->code() != core::type::TypeCode::Function) {
+        return nullptr;
+    }
     const std::optional<slot_t> value = staticValueOf(node);
     if (!value.has_value()) {
         return nullptr;
