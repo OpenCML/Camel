@@ -2014,6 +2014,8 @@ void Builder::EffectAnalysis::settleInferredResources(ModuleUnit &unit) {
     // its first unit, not here: an earlier unit's published measurements are still this compile's.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
+    settling_                  = true;
+    ++resourceGeneration_;
     bodies_.clear();
     for (const compile_graph_ptr_t &graph : unit.builtBodies) {
         bodies_.push_back(graph.get());
@@ -2139,6 +2141,8 @@ void Builder::EffectAnalysis::settleInferredResources(ModuleUnit &unit) {
             graph->setResources(published);
         }
     }
+    settling_ = false;
+    ++resourceGeneration_;
 }
 
 void Builder::EffectAnalysis::buildCallGraph() {

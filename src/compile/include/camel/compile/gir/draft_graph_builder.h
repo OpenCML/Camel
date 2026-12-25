@@ -66,6 +66,9 @@ class DraftOwners {
     void add(const runtime::GraphDraft *draft, DraftGraphBuilder *builder, uint64_t epoch);
     void remove(const runtime::GraphDraft *draft);
     DraftGraphBuilder *find(const runtime::DraftNodeRef &node) const;
+    /// The builder that owns the live draft at this address; null when none is registered. The
+    /// caller holds the draft, so the address names this draft.
+    DraftGraphBuilder *find(const runtime::GraphDraft *draft) const;
 
   private:
     struct State;
