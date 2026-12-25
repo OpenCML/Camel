@@ -320,3 +320,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-25T11:16+08:00 关卡 C-1216-711（5c805c8ff3）：C-711 Count 下大对象归还减 largeBytesSinceSweep_；点名 3.20 s PASS；-Changed 1465/1447/10/8 NEW=0；规则 29 无既有期望改动；落点 5c805c8f
 
 ## 2026-12-25T12:56+08:00 关卡 C-1216-694（f45a014d37）：C-694：loop state 传参交接；markov 16/50 exit 0；三小×四后端全绿；-Changed 对 355 表 NEW=0；early_stop 点名 C-1216-732；落 61
+
+## 2026-12-25T16:30+08:00 C-732 换底读数（对 357 表 NEW=0）、等 TSan 后交回
+- **C-732**（lane-graph-fuse，`lane/C-1216-732-early-stop-count-teardown`@`3bd306835d`，基 `06b4c055fe`，诊断 `2d7a5b3867`）：`-Changed -ChangedBase 5062b13209 -NoBuild`（run `20261225_160301_46128_izfd`）6425/65，**对 357 表 NEW=0**（65 红全在表）；终树 Count+`--gc-check free` exit 0、0 行 C732、VALUE 0.060266254548775364（run `20261225_154724_47316_2tga`）；交错 60 轮基 15/60 rc139→终 0/60；`--gc-check free` 10/10 exit0 vs 基 10/10 exit134（各 7 行 C732）；AST/doc-links/guards/traces 0；TSan 待跑后交回 → 67。
