@@ -31,6 +31,17 @@ export function applyEntry(table, entry) {
 // A row names a child by its id or by its name.
 const matches = (row, member) => row.agent === member.id || row.agent === member.name
 
+// The stale rows whose child has been gone for a day. `missingSince` is the caller's memory of when each
+// was first seen without its child; it starts empty with the process, so a restart, after which the
+// children come back one by one, drops nothing.
+export const STALE_ROW_HOURS = 24
+export function expiredRows(stale, missingSince, now) {
+    const names = new Set(stale.map((row) => row.agent))
+    for (const name of [...missingSince.keys()]) if (!names.has(name)) missingSince.delete(name)
+    for (const name of names) if (!missingSince.has(name)) missingSince.set(name, now)
+    return stale.filter((row) => now - missingSince.get(row.agent) >= STALE_ROW_HOURS * 3_600_000)
+}
+
 // Put each child in its slot and report the rows that name no live child. `members` are
 // `{ id, name, activity, ... }`; the result's `members` carry `slot`, `lane`, `worktree`, `card` as well,
 // and `external` lists the rows of the other side's helpers.

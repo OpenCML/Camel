@@ -2,25 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * What `POST /oversee/reload` does, and in which order.
+ * How a pushed change of the plugin reaches the live directory: the watch's beat publishes it.
  *
- * The route can only be reached from a running DSH, but what it decides does not need one: `apply()`
- * takes a context, and every decision the route makes -- refuse a broken tree with the file and the
- * line, do nothing when the content has not moved, refuse to "reload" when the process did not load
- * from the live directory, and answer BEFORE the restart -- is made from `ctx` and from the sync
- * script's outcome. So the plugin is imported here with a stub context, and the route is called with
- * the request and response a web server would hand it.
+ * What the beat decides does not need a running DSH: the plugin is imported here with a stub context,
+ * its beat is run, and `/oversee/state` is read. Three properties are pinned, each of them a way to lose
+ * the plugin:
  *
- * Four properties are the ones worth pinning, because each of them is a way to lose the plugin:
- *
- *   1. a sync that fails leaves the live directory alone, and says `file:line`;
- *   2. a sync that changes nothing, on a process that loaded that very commit, asks for nothing -- a push
- *      that leaves the plugin untouched must not ask anyone to restart a coordinator mid-turn;
- *   3. a plugin that is not loaded from the live directory refuses rather than re-importing the old
- *      files and reporting success;
- *   4. the route never reconciles the plugin in place (`ctx.hmr.reconcileProfile`): doing so took the
- *      whole host process down, so when the files on disk are not the ones running the answer asks for
- *      a restart made on purpose.
+ *   1. a tree that fails its checks leaves the live directory alone, and the state says `file:line`;
+ *   2. a process that was not loaded from the live directory leaves that directory alone;
+ *   3. the plugin is never reconciled in place (`ctx.hmr.reconcileProfile`): doing so took the whole host
+ *      process down, so a newer version is reported as waiting for a restart.
  *
  * The home directory is redirected first, so the plugin's machine-local config (log path, repo) and
  * the log it appends to are the test's own; nothing here reads or writes `%USERPROFILE%\.camel-oversight`.
@@ -165,13 +156,15 @@ function fixture() {
     git('init', '-q')
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@local/camel-oversight', type: 'module' }) + '\n')
     write('index.js', good)
-    write('measure.js', 'export const measure = () => ({})\n')
-    write('rules.js', 'export const RULES = []\n')
+    write('measure.js', 'export const measure = () => ({ at: Date.now() })\n')
+    // The rules are the plugin's own: the beat runs them and the state is read through them.
+    const rules = fs.readFileSync(path.join(pluginDir, 'rules.js'), 'utf8')
+    write('rules.js', rules)
     write('client.js', "window.__ModuleLoader__.load({ id: '@local/camel-oversight', factory() { return {} } })\n")
     const first = commit('fixture: good')
     // The pushed line has moved on: the hot-reload reading is "the file this process imported is
     // not the file the ref holds", and that pair has to exist in the fixture.
-    write('rules.js', 'export const RULES = ["moved on"]\n')
+    write('rules.js', `${rules}\n// moved on\n`)
     const movedOn = commit('fixture: rules moved on')
     git('update-ref', 'refs/remotes/origin/integration', movedOn)
     write('index.js', 'export const name = "camel-oversight"\nexport function apply( {\n')
@@ -184,87 +177,75 @@ function fixture() {
 async function run() {
     const fix = fixture()
 
-    // ---- 1. a good sync, from a process that is NOT loaded from the live directory ----------------
-    const liveA = path.join(sandbox, 'live-a')
-    const routesA = await instance({ loadFrom: pluginDir, liveDir: liveA })
-    const first = await call(routesA, '/oversee/reload')
-    check('the sync puts the committed tree in the live directory', fs.existsSync(path.join(liveA, 'index.js')) && fs.existsSync(path.join(liveA, 'package.json')))
-    check('the record beside the live directory names the commit', fs.readFileSync(`${liveA}.sync.json`, 'utf8').includes(first.body.sha))
-    check('a plugin loaded from elsewhere refuses to claim a reload', first.status === 409 && first.body.reload === 'refused', JSON.stringify(first.body))
-    check(
-        'the refusal names both directories',
-        typeof first.body.reason === 'string' && first.body.reason.includes(pluginDir) && first.body.reason.includes(liveA),
-        String(first.body.reason),
-    )
-
-    // ---- 2. the same commit again is not a reload -------------------------------------------------
-    const second = await call(routesA, '/oversee/reload')
-    check('an unchanged tree on a process loaded from elsewhere still refuses', second.status === 409 && second.body.changed === false && second.body.reload === 'refused', JSON.stringify(second.body))
-
-    // ---- 3. the band's version field ----------------------------------------------------------------
-    const state = await call(routesA, '/oversee/state', 'GET')
-    const plugin = state.body.plugin || {}
-    check('state carries the version the last sync published', plugin.synced === second.body.sha, JSON.stringify(plugin))
-    check('a process that started before the sync reports no loaded version', plugin.loaded === null, JSON.stringify(plugin.loaded))
-    check('state says the plugin is not loaded from the live directory', plugin.fromLive === false, JSON.stringify(plugin.fromLive))
-    check('state names the loading path', plugin.loading === pluginDir, JSON.stringify(plugin.loading))
-
-    // ---- 4. a tree that does not parse is refused, with the file and the line -----------------------
-    const liveB = path.join(sandbox, 'live-b')
-    const routesB = await instance({ loadFrom: pluginDir, liveDir: liveB, repoPath: fix.root, ref: fix.unparsable })
-    const bad = await call(routesB, '/oversee/reload')
-    check('an unparsable index.js is refused', bad.status === 409 && bad.body.ok === false && bad.body.stage === 'check', JSON.stringify(bad.body))
-    check('the refusal names the file and the line', bad.body.file === 'index.js' && Number(bad.body.line) > 0, JSON.stringify(bad.body))
-    check('the refusal says the live directory was not touched', bad.body.liveUnchanged === true, JSON.stringify(bad.body.liveUnchanged))
-    check('the live directory does not exist after a refusal', !fs.existsSync(liveB))
-    process.stdout.write(`     refusal read: ${bad.body.message}\n`)
-
-    // ---- 5. a tree that parses and throws is refused at the import gate ----------------------------
-    const liveC = path.join(sandbox, 'live-c')
-    const routesC = await instance({ loadFrom: pluginDir, liveDir: liveC, repoPath: fix.root, ref: fix.throwing })
-    const boom = await call(routesC, '/oversee/reload')
-    check('an index.js that throws on import is refused before the live directory moves', boom.status === 409 && boom.body.stage === 'import' && !fs.existsSync(liveC), JSON.stringify(boom.body))
-    check('the import refusal names a line too', Number(boom.body.line) >= 1, JSON.stringify(boom.body.line))
-    process.stdout.write(`     refusal read: ${boom.body.message}\n`)
-
-    // ---- 6. loaded from the live directory: the reload path, including the order of the two --------
-    const liveD = path.join(sandbox, 'live-d')
-    fs.mkdirSync(liveD, { recursive: true })
-    // Every module the plugin imports, so a module added to the plugin is copied without editing this list.
-    for (const name of fs.readdirSync(pluginDir).filter((entry) => entry.endsWith('.js') || entry === 'package.json')) {
-        fs.copyFileSync(path.join(pluginDir, name), path.join(liveD, name))
+    const published = async (routes) => {
+        const beat = routes.beats.filter((fn) => fn.length === 0).pop()
+        await beat()
+        // `beat` is started with `void`; the record or the refusal is what says the publishing ended.
+        for (let i = 0; i < 100; i += 1) {
+            const { body } = await call(routes, '/oversee/state', 'GET')
+            const plugin = body.plugin
+            if (!plugin) throw new Error(`/oversee/state: ${JSON.stringify(body)}`)
+            if (plugin.pending || plugin.refused) return plugin
+            await new Promise((resolve) => setTimeout(resolve, 200))
+        }
+        return (await call(routes, '/oversee/state', 'GET')).body.plugin
     }
+    // A live directory holding this checkout's plugin, as a process loaded from it finds it.
+    const liveCopy = (name) => {
+        const dir = path.join(sandbox, name)
+        fs.mkdirSync(dir, { recursive: true })
+        for (const file of fs.readdirSync(pluginDir).filter((entry) => entry.endsWith('.js') || entry === 'package.json')) {
+            fs.copyFileSync(path.join(pluginDir, file), path.join(dir, file))
+        }
+        return dir
+    }
+    const text = (dir) => fs.readFileSync(path.join(dir, 'index.js'), 'utf8')
     const calls = []
-    const hmr = {
-        runExclusive: (operation) => operation(),
-        reconcileProfile: async (ids) => {
-            calls.push({ ids, at: Date.now() })
-            return { warnings: [], pending: [] }
-        },
+    const hmr = { runExclusive: (operation) => operation(), reconcileProfile: async (ids) => (calls.push(ids), { warnings: [], pending: [] }) }
+
+    // ---- 1. a changed tree is published, and waits for a restart ------------------------------------
+    const liveA = liveCopy('live-a')
+    const routesA = await instance({ loadFrom: liveA, liveDir: liveA, repoPath: fix.root, ref: fix.first, hmr })
+    const good = await published(routesA)
+    check('the beat puts the pushed tree in the live directory', text(liveA).includes('void ctx') && good.synced === fix.first, JSON.stringify(good))
+    check('the state says a newer version waits', good.pending === true && good.refused === null, JSON.stringify(good))
+    check('the plugin is never reconciled in place', calls.length === 0, JSON.stringify(calls))
+    check('no reload route is registered', !routesA.has('/oversee/reload'))
+
+    // ---- 2. a process that loaded what is published has nothing waiting -----------------------------
+    const liveSame = liveCopy('live-same')
+    fs.copyFileSync(`${liveA}.sync.json`, `${liveSame}.sync.json`)
+    const routesSame = await instance({ loadFrom: liveSame, liveDir: liveSame, repoPath: fix.root, ref: fix.first })
+    const same = (await call(routesSame, '/oversee/state', 'GET')).body.plugin
+    check('a process that loaded the published tree has nothing waiting', same.pending === false && same.loaded === fix.first, JSON.stringify(same))
+
+    // ---- 3. a tree that does not parse, and one that throws on import, are refused ------------------
+    for (const [name, commit] of [['unparsable', fix.unparsable], ['throwing', fix.throwing]]) {
+        const live = liveCopy(`live-${name}`)
+        const before = text(live)
+        const refused = await published(await instance({ loadFrom: live, liveDir: live, repoPath: fix.root, ref: commit }))
+        check(`the ${name} tree is refused with a line`, Boolean(refused.refused) && Number(refused.refused.line) > 0, JSON.stringify(refused))
+        check(`the ${name} tree leaves the live directory alone`, text(live) === before && refused.pending === false)
     }
-    const routesD = await instance({ loadFrom: liveD, liveDir: liveD, hmr })
-    const reloaded = await call(routesD, '/oversee/reload')
-    check('a plugin loaded from the live directory is told to restart', reloaded.status === 200 && reloaded.body.reload === 'restart-needed', JSON.stringify(reloaded.body))
-    check('the answer names the loading path', reloaded.body.loadedFrom === liveD, JSON.stringify(reloaded.body.loadedFrom))
-    await new Promise((resolve) => setTimeout(resolve, 700))
-    check('the route never reconciles the plugin in place', calls.length === 0, JSON.stringify(calls))
 
-    // ---- 7. a process running an older live directory than the last sync reads as "pending" --------
-    // This is the band's 待重载: `loaded` is read once, when the instance starts; `synced` follows the
-    // record. A sync that lands between the two is exactly the state the button has to resolve, and a
-    // process with no hmr service must say so instead of pretending it reloaded.
-    const routesE = await instance({ loadFrom: liveD, liveDir: liveD, repoPath: fix.root, ref: fix.first, hmr: null })
-    const before = (await call(routesE, '/oversee/state', 'GET')).body.plugin || {}
-    check('a process loaded from the live directory reports the version it loaded', typeof before.loaded === 'string' && before.loaded === before.synced, JSON.stringify(before))
-    const unavailable = await call(routesE, '/oversee/reload')
-    check('a sync that moved the live directory asks for a restart, with or without an hmr service', unavailable.status === 200 && unavailable.body.reload === 'restart-needed', JSON.stringify(unavailable.body))
-    const after = (await call(routesE, '/oversee/state', 'GET')).body.plugin || {}
-    check('state then reads the synced version as newer than the loaded one', after.synced === fix.first && after.loaded !== after.synced, JSON.stringify(after))
-    const routesSame = await instance({ loadFrom: liveD, liveDir: liveD, repoPath: fix.root, ref: fix.first, hmr: null })
-    const current = await call(routesSame, '/oversee/reload')
-    check('a process that loaded the commit the live directory holds is asked for nothing', current.status === 200 && current.body.changed === false && current.body.reload === 'not-needed', JSON.stringify(current.body))
+    // ---- 4. a process loaded from elsewhere publishes nothing ---------------------------------------
+    const liveB = path.join(sandbox, 'live-b')
+    const routesB = await instance({ loadFrom: pluginDir, liveDir: liveB, repoPath: fix.root, ref: fix.first })
+    await routesB.beats.filter((fn) => fn.length === 0).pop()()
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    check('a process loaded from elsewhere leaves the live directory alone', !fs.existsSync(liveB))
 
-    // ---- 8. the hot reload seeds from the file it imported, not from the pushed version -----------
+    // ---- 5. a binding row goes after its child has been gone for a day ------------------------------
+    const { expiredRows } = await import(toUrl(path.join(pluginDir, 'slots.js')))
+    const seen = new Map()
+    const row = { agent: 'gone' }
+    const hour = 3_600_000
+    check('a row first seen without its child is kept', expiredRows([row], seen, 0).length === 0)
+    check('it goes after a day', expiredRows([row], seen, 24 * hour).length === 1)
+    expiredRows([], seen, 25 * hour)
+    check('a child that came back starts the day again', expiredRows([row], seen, 26 * hour).length === 0)
+
+    // ---- 6. the hot reload seeds from the file it imported, not from the pushed version -----------
     // The live directory holds the version an earlier sync published; the ref has moved on. A seed
     // taken from the pushed blob made the two agree for ever without one import, which is how the
     // rules stayed on the old version with every beat reporting nothing to do.

@@ -10,11 +10,8 @@
  * from `D:\Projects\Camel\internal\tools\camel-oversight\`, because the main checkout holds merges in
  * flight and lane half-work: a reloader that watches it would load code that has not passed the gate.
  * This script is the one way content reaches that directory, and it is called from two places that
- * need the same guarantees: the plugin's own `POST /oversee/reload` (the primary path, a button on
- * the band) and, by hand, from a shell.
- *
- * The merge seat's tool deliberately does not call it: the owner chose the button, so the merge position
- * stays out of this (that is the button's own job).
+ * need the same guarantees: the plugin's own watch, when the pushed plugin directory has changed, and,
+ * by hand, a shell. The merge tools do not call it.
  *
  * What it does, in this order, and why the order matters:
  *
