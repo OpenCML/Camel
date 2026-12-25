@@ -226,3 +226,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **C-735**（lane-exec-unify，`lane/C-1216-735-gpu-card-rules`）：③④ 实现与文档已提交、树净；runner 自测在 tangshan88 已覆盖锁与 OOM fixture；首跑仅两条自测期望错（锁等启动竞态、not-run-only 退 2 非 0），已修；第二趟被既有 400 s `runner.plan` 界切在负载 43→68（selftest wall 399.8 s、calibration 310.8 s，无产品失败）；现负载 83，等较静窗口取最终干净自测读数；C-743 侧已完；未交回。
 ## 2026-12-25T17:35+08:00 C-1216-725 派 lane-exec-unify（tools）
 - **C-1216-725**（tools 常驻线）：磁盘与旧树清单——只读清点 worktree/旧树、磁盘占用、各树归属（谁的/什么线/最新尖/有无未提交/有无占锁或活进程）、可清与保留；先出清单报协调者，清理由协调者定。枝 `lane/C-1216-725-tree-inventory`，树 `conv2d-shaped`；C-612 交回后接。
+## 2026-12-25T17:55+08:00 关卡 C-1216-735（f2fc07bf7b）：69b 落 f2fc07bf7b（C-735@7ae62bc8e75 入尖）；同批 C-571/C-739；moved-entries 9069→9088 加 19
+
+## 2026-12-25T17:55+08:00 69b 落 `f2fc07bf7b`，关 C-735；fsh-dev 最小运行已补验
+- **C-735 落 `f2fc07bf7b`**（69b；`7746d61f77e1`）；**关 C-735**；后置项（首趟晋级 card-busy skip 实数、task-24）已令 lane-exec-unify 补。
+- **fsh-dev 最小运行补验**（规则 10）：seat-1 于 `96dad73a6b` 跑 `camel-remote.ps1 -Path …\merge-seat-1 -Build release -Kind merge -RunCamel test/cases/modules/graph_pass/typed_target.cml`：`RUN_EXIT=0`、`TREE_STATE=clean stage=after-plan`、`state=read`、`HOST_NAME=tangshan88`、取回 `run.exit=0`（21 s，日志 `D:\Temp\merge-seat-1\minrun-96dad.log`）；96dad 那批日志未找到。
