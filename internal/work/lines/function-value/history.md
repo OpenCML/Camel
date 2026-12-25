@@ -171,3 +171,6 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 - **C-710 计数**：全量 29 次一图两表碰撞、different=0、function-value 站点 0，均 offer 站点/names=0/same-target；报错支不可达（`1b.table_call_resolves` 不变式）；按 D-1225-87 两支保留。C-688 已落 `2e6db318b146`（在 351 里）→ C-710 换底到现尖，`commit_made_no_append` appended 4→0（graphs=5 保；规则 29 单列，依据 D-1225-71 + C-710 读数）。
 - **C-675 键定 (图版本,环境表)**、不加模块来源、不再等计数，即收尾交回；与 C-710 都动 `program.cpp` → 先齐先走、另一枝换底后只补 `-Changed`。
 - 观察：`mm.graph_space` slow 例 `graph_space.function_value_keeps_program`（`test::keepfn`，`std::nvm`，30s）在 `2e6db318b1` 卡死（nvm/jit/fvm；nop 正常；4000 次 gradient）→ 判为 pre-C-675 每轮重编、归 C-675 验收（`mm.graph_space` 整份含 slow 绿），不开新卡。
+## 2026-12-25T09:24+08:00 关卡 C-1216-701（d1a191792c）：region_outline.cpp 拷/读分家（一处拷贝一处改写）；c2 算式逐项从形状/新增 leaf_read_split_rewrite 值对 8 条；-Changed 8 站红+ast 补；22/22 PASS；规则 29 单列。
+
+## 2026-12-25T09:54+08:00 关卡 C-1216-651（14f2bb714d）：表只沿 graphTables 持有关系下传、rootTable/tableReachedByGraph 回退删净；rebind 只用 value 自身模块表/enclosingTable，走不到由 GUARD 报错；walkFunctionGraphs 直接调用走 program->calleeOf；vmap 恢复闭包路；-Changed 4659/2412/41/2206 NEW=0 vs 352；AST 6303/0；guards/traces 0；规则 29 无、30 未动 src/compile；C-566 不关。

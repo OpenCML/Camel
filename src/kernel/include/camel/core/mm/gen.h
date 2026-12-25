@@ -297,6 +297,13 @@ class GenerationalAllocatorWithGC : public IAllocator {
     // Block bytes allocated since the end of the last collection (see blockBytesAtCollection_).
     size_t blockBytesGrowthUnlocked() const;
 
+    // Whether the bytes a value space took since the last collection may ask for a major
+    // collection. Only MarkSweep frees what they may hold: in Count mode a value dies at its
+    // count and the collection sweeps the graph space alone (majorGCUnlocked), so the elder,
+    // promoted-block and large-object budgets ask nothing there; the graph space is paced by
+    // its own budget (GCGraphManager::noteGrowth, --gc graph_mb).
+    bool valueVolumeAsksForCollection() const;
+
     // Adds the bytes `block` has not been counted for to the block budget and asks
     // for a major once the window is full. A block reached through several views is thus
     // counted once, by identity, and a growth after the takeover adds only the delta.
