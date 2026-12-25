@@ -88,7 +88,7 @@ git(maker, ['remote', 'add', 'origin', remote])
 // The generated file's check: it passes, counts its runs, and on the second one makes the stop file.
 write(
     maker,
-    'scripts/work.mjs',
+    'scripts/gen.mjs',
     [
         "import fs from 'node:fs';",
         `const mode = fs.readFileSync(${JSON.stringify(modeFile)}, 'utf8');`,
@@ -102,7 +102,7 @@ write(
 write(
     maker,
     'scripts/generated-files.json',
-    JSON.stringify({ generated: [{ file: 'gen/out.txt', regenerate: 'node scripts/work.mjs', check: 'node scripts/work.mjs' }] }, null, 4) + '\n',
+    JSON.stringify({ generated: [{ file: 'gen/out.txt', regenerate: 'node scripts/gen.mjs', check: 'node scripts/gen.mjs' }] }, null, 4) + '\n',
 )
 write(maker, 'gen/out.txt', 'generated\n')
 write(maker, '.gitignore', 'test/results/\n')

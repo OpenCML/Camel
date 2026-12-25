@@ -175,7 +175,7 @@ const header = '// Copyright (c) the OpenCML Organization\n// SPDX-License-Ident
 // inherited from a directory this file happened to be started in.
 //
 // The fixture carries the tree's whole `scripts/` directory, because the source that holds the rules
-// calls the other checkers beside it (`headers.mjs`, `check-moved-entries.mjs`, `work.mjs`); the
+// calls the other checkers beside it (`headers.mjs`, `check-moved-entries.mjs`); the
 // checker under measurement is then replaced by the stand-in. That furniture is in the first commit
 // and the pushed commit adds one file, so the checks that judge added files judge that file alone.
 function buildFixture(hookSource, sourceText) {
@@ -188,7 +188,7 @@ function buildFixture(hookSource, sourceText) {
     // The checks the fixture cannot satisfy are answered as the tree's own switch answers them: a
     // relaxation names a check that cannot run here, and the run goes on with a warning. The
     // process-trace check is not in this list: it is the one under measurement.
-    write(dir, 'scripts/hooks/relaxed', 'work-panel\njs-syntax\n');
+    write(dir, 'scripts/hooks/relaxed', 'js-syntax\n');
     // The two checkers a push to the project's remote starts: the process traces a commit adds, and
     // the plan entries a batch removes or renames without a row. Each is stood in for at the name the
     // hook calls, and each stand-in runs the real one from `checker-real/`, so one run gives both

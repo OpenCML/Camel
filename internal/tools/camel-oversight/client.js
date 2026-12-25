@@ -176,7 +176,6 @@ window.__ModuleLoader__.load({
             const alerts = s.alerts || []
             const worst = alerts.some((a) => a.level === 'urgent') ? 'urgent' : alerts.some((a) => a.level === 'wake') ? 'wake' : alerts.length ? 'quiet' : 'ok'
             const slots = lanes.slots || null
-            const items = s.items || null
             // The number is the server's `limits.devSlots`, sent with the lanes; the band keeps no copy of
             // it, so a reading without it shows the count alone rather than a limit nobody set.
             const devSlots = typeof lanes.devSlots === 'number' ? lanes.devSlots : null
@@ -223,7 +222,6 @@ window.__ModuleLoader__.load({
                     chip('决策者', dmText, dmTone),
                     chip('开发', slots ? (devSlots !== null ? `${slots.dev.running}/${devSlots}` : `${slots.dev.running}`) : '—', lanesTone),
                     chip('其他', slots ? others : '—'),
-                    chip('事项', items && items.rows ? `在办 ${items.open} / 超限 ${items.overrun}` : '—', items && items.overrun ? 'wake' : items && items.rows ? 'ok' : undefined),
                     chip('待合', branches ? `${branches.unmerged} 条${gateShut ? ' · 闸门关' : ''}` : '—', gateShut ? 'urgent' : 'ok'),
                     chip('develop', develop),
                     chip('未回执', String(unacked), unacked ? 'wake' : 'ok'),
@@ -289,14 +287,6 @@ window.__ModuleLoader__.load({
                     ((s.reading && s.reading.panel && s.reading.panel.running) || [])
                         .map((run) => `${run.worktree || '?'}（${run.phase || '?'}${run.slot !== null && run.slot !== undefined ? `，槽 ${run.slot}` : ''}${run.queueSeconds ? `，已等 ${Math.round(run.queueSeconds / 60)} 分钟` : ''}）`)
                         .join('、') || '无'),
-                h('div', { style: { fontWeight: 600, marginTop: 6 } }, s.items && s.items.rows ? `事项（在办 ${s.items.open}，超限 ${s.items.overrun}）` : '事项'),
-                s.items && s.items.rows
-                    ? h('div', { style: { opacity: 0.85 } },
-                          s.items.rows.map((row) => h('div', { key: row.id, style: { color: row.overrun.length ? color.wake : undefined } },
-                              `${row.overrun.length ? '! ' : ''}${row.id} · ${row.stage} · ${row.owner === 'coordinator' ? '协调者' : '决策者'} · ${row.hands.length ? row.hands.join('、') : '无人经手'} · 停 ${Math.round((row.stayMinutes || 0) / 60)} 小时` +
-                              `${row.branches.length ? ` · ${row.branches.join(' | ')}` : ''}${row.overrun.length ? ` — ${row.overrun.join('；')}` : ''}`)),
-                          s.items.orphans && s.items.orphans.length ? h('div', null, `没有归属的分支：${s.items.orphans.join('、')}`) : null)
-                    : h('div', { style: { opacity: 0.7 } }, '读不到'),
                 h('div', { style: { fontWeight: 600, marginTop: 6 } }, '会话与车道'),
                 h('div', { style: { opacity: 0.85 } },
                     ((s.lanes && s.lanes.lanes) || []).map((l) => `${l.name || l.path || l.id}（${SLOT_NAMES[l.slot] || l.slot}${l.lane ? ` ${l.lane}` : ''}，${l.activity === 'running' ? '在跑' : '闲'}）`).join('、') || '无活子代理',

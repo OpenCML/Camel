@@ -98,11 +98,6 @@ function build(message, under) {
     for (const [key, value] of [['user.name', 'records test'], ['user.email', 'records@example.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) {
         git(dir, ['config', key, value]);
     }
-    // The work-panel check runs `node <toplevel>/scripts/work.mjs --check`, and this fixture has no
-    // panel to read; that rule belongs to `test/tools/work-check.test.mjs`, so the stub is that tool's
-    // answer for a tree with nothing in flight.
-    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'scripts', 'work.mjs'), 'process.exit(0);\n');
     fs.writeFileSync(path.join(dir, 'base.txt'), 'base\n');
     const tip = commit(dir, 'the tip');
     git(dir, ['checkout', '--quiet', '-b', 'lane/code', tip]);
@@ -160,8 +155,6 @@ check(
 const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'pre-push-records-docs-'));
 git(docs, ['init', '--quiet', '--initial-branch=integration']);
 for (const [key, value] of [['user.name', 'records test'], ['user.email', 'records@example.invalid']]) git(docs, ['config', key, value]);
-fs.mkdirSync(path.join(docs, 'scripts'), { recursive: true });
-fs.writeFileSync(path.join(docs, 'scripts', 'work.mjs'), 'process.exit(0);\n');
 fs.writeFileSync(path.join(docs, 'base.txt'), 'base\n');
 const docsTip = commit(docs, 'the tip');
 git(docs, ['checkout', '--quiet', '-b', 'lane/page', docsTip]);

@@ -39,7 +39,7 @@ const FUNCTION_CHECKS = [
     'new-file-headers',
     'integration-shape',
     'owner-rule-change',
-    'work-panel',
+    'work-lines',
     'integration-built',
     'internal-cap',
 ]

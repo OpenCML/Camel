@@ -84,8 +84,8 @@
 
 ## 7. 协作怎么走
 
-- 决策者的派工、催办、返工经决策者通道（`internal/tools/camel-oversight/`）直接送进协调者会话；协调者当轮用 `oversight_ack` 回执，接手的以同一编号记进 `internal/backlog.md`。
-- 手上全部的活（包括自己发现的红基线、闸门欠账、`known_fail`、搁置的分支）只记在 `internal/backlog.md`。车道在跑与否由通道实时读出，不手写表；车道的读数写进合并提交说明。
+- 决策者的派工、催办、返工经决策者通道（`internal/tools/camel-oversight/`）直接送进协调者会话；协调者当轮用 `oversight_ack` 回执，接手的以同一编号记进卡（`internal/work/lines/<线>/cards.toml`）或线。
+- 手上全部的活（包括自己发现的红基线、闸门欠账、`known_fail`、搁置的分支）只记在线上、落成卡（`internal/work/lines/`，用 `node scripts/lines.mjs` 读）。车道在跑与否由通道实时读出，不手写表；车道的读数写进合并提交说明。
 - 流转与格式见协作目录的 README；协作协议与通道的用法见协作协议的入口页。本清单 §0 说的"先查旧页、先搜裁定"照旧：索引在提交记录里，裁定在设计文档里。
 
 ## 8. 闸门、分支卫生、合并位（只追加）

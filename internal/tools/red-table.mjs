@@ -14,8 +14,7 @@
 //   * .git/camel-passed/<sha>.json -- the gate's own record of each merge: lane, plan set, cases moved;
 //   * test/results/log/<run>/run.json + fail/<plan>/<case>/{meta.json,stderr.txt} -- every recorded
 //     test run: the commit it ran on, whether the tree was dirty, which plans it selected, and per
-//     failing case the runner's failure lines and the program's stderr;
-//   * internal/backlog.md -- so a red with an owner points at that row instead of being described twice.
+//     failing case the runner's failure lines and the program's stderr.
 //
 // A row is a (plan, case) whose **most recent** record says fail. Deliberate reds -- the harness's own
 // failure fixtures and every `known_fail` mark (the `xfail/` store) -- are subtracted and counted
@@ -405,24 +404,8 @@ for (const [key, rec] of xfailLatest) {
 }
 
 // ---------------------------------------------------------------- classification
-const BACKLOG = new Map();
-{
-  const p = join(REPO, 'internal', 'backlog.md');
-  if (existsSync(p)) {
-    for (const line of readFileSync(p, 'utf8').split('\n')) {
-      const m = line.match(/^\|\s*((?:C|D)-\d{4}-\d+[^|\s]*)\s*\|/);
-      if (m) BACKLOG.set(m[1], line);
-    }
-  }
-}
 const DEBT = [
-  { id: 'C-1123-64', re: /Unresolved reference: 'to_array'|random\.cml:114/, what: '`to_array` was withdrawn by `D-1123-49`' },
-  { id: 'C-1123-56', re: /\(Range\)|has no elements to take|does not match the function's declared return type 'int\[\]'|no candidate of 'len' applies to \(<> \(Range\)/, what: 'the `Range` line (`D-1123-61`/`D-1123-90` 的债)' },
-  { id: 'C-1123-1', re: /no derivative rule for operator ':op\/access_key'/, what: 'no derivative rule for `:op/access_key`' },
-  { id: 'C-1123-63', re: /transpose_loop_escape|no-cotangent-space/, what: 'a loop-state port has no cotangent space' },
-  { id: 'C-1123-18', re: /exemplars|no such directory/, what: '`exemplars/` moved and ten cases still look for it' },
-  { id: 'C-1123-33', re: /Expected '\]' before ':'|range\(3, -1, -1\)/, what: 'a backward slice cannot name the position before the first' },
-  { id: 'C-1124-56', re: /graph_space|grad_in_a_loop/, what: 'nvm graph space segfaults at the 1 MB threshold' },
+  { id: 'C-1216-720', re: /transpose_loop_escape|no-cotangent-space/, what: 'a loop-state port has no cotangent space' },
 ];
 const ENV = [
   { re: /onnxruntime|onnx runtime/i, what: 'onnxruntime missing' },
@@ -596,7 +579,7 @@ L(`| 记录的最新 / 最老观测 | ${stamp(newestObs)} / ${stamp(oldestObs ==
 L(`| 读到的记录 | 闸门读数 ${readingFiles.length} 份（${new Set(readingFiles.map((r) => r.develop)).size} 个 develop 提交）、闸门放行记录 ${passedFiles.length} 份、跑样本 ${runs.length} 次（${failCaseCount} 条失败用例记录） |`);
 L(`| 跑样本的位置 | ${logRoots.length ? logRoots.map((p) => `\`${rel(relative(REPO, p))}\``).join('、') : '没有 `test/results/log`'} |`);
 L();
-L(`**为什么锚点不是尖端**：闸门在**合并之前**测那个合并的第一父，所以 \`develop\` 的尖端要等下一次合并才会被读到 —— 最新一个有读数的提交是 \`${anchor.sha.slice(0, 12)}\`，落后尖端 ${anchorDistance} 个提交。这中间每一笔都可能已经修好某条红、也可能带进来新的，所以「是」/「否」说的是**锚点那个提交**，不是尖端。仪器的年龄不等于被观察者的年龄（\`C-1124-69\`）。`);
+L(`**为什么锚点不是尖端**：闸门在**合并之前**测那个合并的第一父，所以 \`develop\` 的尖端要等下一次合并才会被读到 —— 最新一个有读数的提交是 \`${anchor.sha.slice(0, 12)}\`，落后尖端 ${anchorDistance} 个提交。这中间每一笔都可能已经修好某条红、也可能带进来新的，所以「是」/「否」说的是**锚点那个提交**，不是尖端。仪器的年龄不等于被观察者的年龄。`);
 L();
 L('## 一、口径');
 L();
@@ -608,7 +591,7 @@ L('**七列**：');
 L();
 L('- `失败方式(一行原文)`：那一行原文。闸门读数只存 `expected exit 0, got exit 1` 这一句、不存 stderr，所以这一列取**最近一条带诊断的记录**（stderr 的 `Guarantee :` / `error:` 一行，或 runner 自己的失败行）；`记录 id` 列仍是**最近一次**观测。两者不是同一条时，原因就是这个。');
 L('- `在 develop 的这个提交上还成立吗`：`是`/`否` 只由**恰好测在这个提交上**的记录给出（闸门每次合并前会在它那一步的 develop 提交上测它选中的计划）；测在别的提交上的一律 `未知`。');
-L('- `归类`：说的是**这条红是什么**，与「今天还在不在」是两件事。`真缺陷`＝有诊断或不变式点名了拒绝，且没有任何 backlog 行认领它；`债`＝有 backlog 行，于是指到那个 id、不重复描述；`环境缺件`＝缺卡/缺库/缺读数/时间余量；`夹具或探针`＝故意红（第四节）；`说不清`＝记录里只有一句退出码，或者那一行不点名任何拒绝。');
+L('- `归类`：说的是**这条红是什么**，与「今天还在不在」是两件事。`真缺陷`＝有诊断或不变式点名了拒绝，且不落在已知的债里；`债`＝落在已知的债里，于是指到那个 id、不重复描述；`环境缺件`＝缺卡/缺库/缺读数/时间余量；`夹具或探针`＝故意红（第四节）；`说不清`＝记录里只有一句退出码，或者那一行不点名任何拒绝。');
 L('- `记录 id` 后面的 `†`：那是一次跑在**脏树**上的样本（`run.json.dirty = true`），它证明的是那棵树，严格说不算 `develop`。');
 L();
 L('## 二、数');
@@ -623,14 +606,9 @@ L(`- 故意红的夹具 **${fixtures.length}** 条（第四节，不进上表）
 L(`- 闸门那份锚点读数测的是 ${anchorPlanIds.size} 个计划、${anchorAll.size} 条用例（这就是「是」/「否」能覆盖的全部）；`);
 L();
 if (Object.keys(byDebt).length) {
-  L(`债指到的 id：${Object.entries(byDebt).sort((a, b) => b[1] - a[1]).map(([id, n]) => `\`${id}\`（${n} 条）`).join('、')}。表里只写 id，不重复描述 —— 那些红的形状在 backlog 那几行里。`);
+  L(`债指到的 id：${Object.entries(byDebt).sort((a, b) => b[1] - a[1]).map(([id, n]) => `\`${id}\`（${n} 条）`).join('、')}。表里只写 id，不重复描述。`);
   L();
-  const missing = ['C-1124-57', 'C-1124-67'].filter((id) => !BACKLOG.has(id));
-  if (missing.length) {
-    L(`派工里点名的「\`C-1124-57\`…\`C-1124-67\` 那 11 条常年红」在这份 \`internal/backlog.md\` 里**还没有行**：\`D-1124-3\` 的 ④ 说「拆出的 11 条 backlog 行 \`C-1124-57\`…\`67\`」已交，而同一行的备注写着「这批行还没写进本表」，编号却已经用掉了 \`C-1124-68\`/\`C-1124-69\`。所以表里指不到它们 —— 指到的是实际存在的行（上面那几个 id）。`);
-    L();
-  }
-  L('**一条判读（2026-11-24，手写，不由本脚本重算）**：`opt.splice_place` 那 29 条红里有 12 条压在 `src/stdlib/perf.cml:37` 的 `(0 .. repeat)->reduce<accumulate, []>` 上。它**不**是 `C-1123-64` 那条 `to_array` 债的另一种表现：`reduce` 解析得到，只是 `Range` 上的那个重载（`prelude.cml:1112`）不收 reducer 与初值；`to_array` 则根本没解析到，而它就在 `prelude.cml:1068` 里（`0b2fd35bbc`，11-23 18:10 起就在）。一条是**查找**，一条是**候选选择** —— 两个机制、两种修法，把 `to_array` 修好不会让 `perf.cml:37` 变绿，反之亦然。证据与缺的那条读数见 backlog `C-1124-70`。');
+  L('**一条判读（2026-11-24，手写，不由本脚本重算）**：`opt.splice_place` 那 29 条红里有 12 条压在 `src/stdlib/perf.cml:37` 的 `(0 .. repeat)->reduce<accumulate, []>` 上。它**不**是 `to_array` 未解析的另一种表现：`reduce` 解析得到，只是 `Range` 上的那个重载（`prelude.cml:1112`）不收 reducer 与初值；`to_array` 则根本没解析到，而它就在 `prelude.cml:1068` 里（`0b2fd35bbc`，11-23 18:10 起就在）。一条是**查找**，一条是**候选选择** —— 两个机制、两种修法，把 `to_array` 修好不会让 `perf.cml:37` 变绿，反之亦然。');
   L();
 }
 L('### 红最多的十个计划');

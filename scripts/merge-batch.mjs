@@ -152,8 +152,8 @@
  *
  * A lane that touches the build, the cases or the tools (arrivalClass build or read) and carries a commit of its own (merge base to its tip, along the first parent, so what it
  * merged in from others is not read) whose every changed file is a generated file, or lies under
- * the records directories (reports and work items), is skipped before the build with that commit's
- * hash and title: a code lane delivers its change, and readings go to the item's history. A commit that mixes such files with code, cases or pages is
+ * the records directories (reports and a line's history), is skipped before the build with that commit's
+ * hash and title: a code lane delivers its change, and readings go to the line's history. A commit that mixes such files with code, cases or pages is
  * not noise and does not stop the lane.
  *
  * A lane that would revert a file: before a lane is merged, its version of every file it changes is
@@ -212,7 +212,6 @@ import { processTracesReason, readProcessTraces } from './lib/process-traces.mjs
 import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS, isBuildInput } from './common.js'
 import { buildTouch, generatorTouch } from './lib/build-scope.mjs'
 import { runWatchedSync } from './lib/job.mjs'
-import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
 import { enforced as guardsEnforced, enforcedAgainst as guardsEnforcedAgainst, ratchet as guardsRatchet, sentence as guardsSentence, snapshot as guardsSnapshot, writeBaseline as writeGuardsBaseline } from './lib/guards-ratchet.mjs'
 
@@ -697,34 +696,6 @@ function revertRisks(onto, laneSha) {
     return { risks, unread: '' }
 }
 
-/// The `internal/work/<id>/item.toml` files the batch touches and that the reader cannot take, with where
-/// the reader stopped. The reader is `parseItemToml` itself -- imported, not written a second time -- so
-/// what the batch refuses and what the channel's item table reads are one judgement.
-function brokenItemFiles(laneSha) {
-    const base = git(['merge-base', 'HEAD', laneSha], { allowFailure: true }).out
-    const files = git(['diff', '--name-only', base, laneSha])
-        .out.split('\n')
-        .filter((file) => /^internal\/work\/[^/]+\/item\.toml$/.test(file))
-    const broken = []
-    for (const file of files) {
-        const shown = git(['show', `${laneSha}:${file}`], { allowFailure: true })
-        if (shown.code !== 0) continue
-        try {
-            parseItemToml(shown.out)
-        } catch (error) {
-            broken.push({
-                file,
-                line: error && error.line ? error.line : null,
-                column: error && error.column ? error.column : null,
-                excerpt: (error && error.excerpt) || '',
-                problem: String((error && error.message) || error),
-            })
-        }
-    }
-    return broken
-}
-
-
 /**
  * Whether the tip added a line since the base that the lane's version of the file does not hold. A
  * merge that keeps the lane's version whole undoes the tip's change exactly when it drops such a line;
@@ -807,22 +778,6 @@ function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
                 reason: `would revert ${risks.length} file(s): ${risks.map((one) => one.file).join(', ')} -- the lane is behind the tree it is merged onto, so it needs a human: re-read it on the new tip, or pass --allow-revert to merge it anyway`,
                 revert: risks.map((one) => one.file),
             }
-        }
-    }
-    // An item file the batch touches must parse, read with the one reader (`parseItemToml`) that the
-    // channel, `scripts/work.mjs` and the watch also read: landing a file it cannot take would stop the
-    // item table for everybody, and the batch is the last place before the line. Only the commits that
-    // touch `internal/work/<id>/item.toml` are asked; a lane that changes no item is not slowed down.
-    const brokenItems = brokenItemFiles(laneSha)
-    if (brokenItems.length > 0) {
-        for (const one of brokenItems) {
-            process.stdout.write(`merge-batch: item file does not parse: ${one.file}${one.line ? `:${one.line}:${one.column}` : ''} -- ${one.problem}\n`)
-            if (one.excerpt) process.stdout.write(`merge-batch:   the line starts: ${one.excerpt}\n`)
-        }
-        return {
-            ok: false,
-            reason: `internal/work item file does not parse in ${lane.branch}: ${brokenItems.map((one) => `${one.file}${one.line ? `:${one.line}:${one.column}` : ''}`).join(', ')} -- one reader (internal/tools/camel-oversight/items.js) reads every item file, so a broken one stops the channel's item table; fix it on the lane and hand it over again`,
-            itemFiles: brokenItems.map((one) => one.file),
         }
     }
     const titles = git(['log', '--no-merges', '--format=%s (%h)', `HEAD..${laneSha}`]).out
@@ -2048,8 +2003,8 @@ function main() {
     }
 
     // A lane's own commits (merge base to tip, first parent, no merges) that change only records (the
-    // reports, and a work item's own record: `internal/work/<id>/item.toml` and
-    // `internal/work/<id>/history.md`), which a records branch delivers and a lane does not. A page written
+    // reports, and a line's own history: `internal/work/lines/<line>/history.md`), which a records branch
+    // delivers and a lane does not. A page written
     // under internal/work/ (a design or a plan) is not a record and is delivered like any page. A commit
     // that changes only generated files is not one of them: the batch regenerates those files on the
     // merged tree whatever a lane committed, so such a commit costs nothing and is carried like any other.
@@ -2064,7 +2019,7 @@ function main() {
         if (laneFiles.code !== 0 || !['build', 'read'].includes(arrivalClass(laneFiles.out.split('\n').filter(Boolean), generated.map((one) => one.file)))) return null
         const listed = git(['rev-list', '--first-parent', '--no-merges', `${base.out}..${sha}`], { allowFailure: true })
         if (listed.code !== 0 || !listed.out) return null
-        const workRecord = (file) => file.startsWith('internal/work/') && /\/(item\.toml|history\.md)$/.test(file)
+        const workRecord = (file) => /^internal\/work\/lines\/[^/]+\/history\.md$/.test(file)
         const noisy = (file) => file.startsWith('internal/reports/') || workRecord(file)
         const hits = []
         for (const commit of listed.out.split('\n')) {
@@ -2099,7 +2054,7 @@ function main() {
             // lane rule that a branch does not commit them is not its rule.
             const noise = args.recordsBranches.includes(lane.branch) ? null : noiseCommits(sha)
             if (noise) {
-                skipped.push({ branch: lane.branch, reason: `it carries commits that change only records (internal/reports/, a work item's item.toml or history.md), which a lane does not commit: ${noise}` })
+                skipped.push({ branch: lane.branch, reason: `it carries commits that change only records (internal/reports/, a line's history.md), which a lane does not commit: ${noise}` })
                 continue
             }
             const result = mergeOne(lane, sha, args.integration, baseSha, args.allowRevert)
@@ -2370,7 +2325,7 @@ function main() {
     if (args.push && merged.length > 0 && !stackLost) {
         stopIfAsked('the push')
         // A batch builds and reads for minutes, and integration may move meanwhile. When what arrived
-        // touches nothing the build reads (a page, a backlog row), the batch is merged onto the new tip
+        // touches nothing the build reads (a page, a line's history), the batch is merged onto the new tip
         // as one merge: its first parent is the tip integration now has, as the hook asks of every
         // arrival, and its tree differs from the batch's only in what the build does not read. The
         // build and the reading recorded for the batch's tip therefore hold for that merge too, and are

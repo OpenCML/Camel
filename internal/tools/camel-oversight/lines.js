@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Lines and cards: reading them, checking them, computing the state of a card, and deciding which
-// binding and which dispatch is refused. `internal/work/lines-spec.cn.md` is the specification.
+// binding and which dispatch is refused. `internal/work/README.md` is the specification.
 //
 // The caller hands in git as a function of its arguments, and the live children. The
 // file imports nothing: the plugin runs from a copy of this directory and loads this file again, without a
