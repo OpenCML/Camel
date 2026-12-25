@@ -83,12 +83,7 @@ backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_not_contains = ["never runs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end\n"
 timeout_ms = 10000
 
 
@@ -102,12 +97,7 @@ args = ["${case}", "${run_jit}"]
 expect_exit = 0
 expect_output_not_contains = ["never runs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -120,12 +110,7 @@ args = ["${case}", "std::prl"]
 expect_exit = 0
 expect_output_not_contains = ["never runs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === 'main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -136,12 +121,7 @@ case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'one | two | three | four | five | six | seven | eight | nine | twothreefivesixseveneight', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -152,12 +132,7 @@ case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'one | two | three | four | five | six | seven | eight | nine | twothreefivesixseveneight', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -169,12 +144,7 @@ case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'one | two | three | four | five | six | seven | eight | nine | twothreefivesixseveneight', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -186,12 +156,7 @@ case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'one | two | three | four | five | six | seven | eight | nine | twothreefivesixseveneight', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -203,12 +168,7 @@ case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::macro", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'one | two | three | four | five | six | seven | eight | nine | twothreefivesixseveneight', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -220,12 +180,7 @@ case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'one | two | three | four | five | six | seven | eight | nine | twothreefivesixseveneight', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -237,10 +192,5 @@ case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'one | two | three | four | five | six | seven | eight | nine | twothreefivesixseveneight', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000

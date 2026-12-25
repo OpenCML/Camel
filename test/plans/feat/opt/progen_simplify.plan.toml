@@ -11,12 +11,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -27,12 +22,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -44,12 +34,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -61,12 +46,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -78,12 +58,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -95,12 +70,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -112,12 +82,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -129,12 +94,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}", "std::opt", "std::cxx::fold", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -146,12 +106,7 @@ case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -162,12 +117,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -178,12 +128,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -194,12 +139,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 # Slow layer: over the 2 s the fast layer allows -- 2.09 s of
 # child wall clock.
@@ -213,12 +153,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 # Slow layer: over the 2 s the fast layer allows -- 2.01 s of
 # child wall clock.
@@ -233,12 +168,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -250,12 +180,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -267,12 +192,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -284,12 +204,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::opt", "std::cxx::fold", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -301,12 +216,7 @@ case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'a|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "a\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -317,12 +227,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -333,12 +238,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -350,12 +250,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -367,12 +262,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -384,12 +274,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -401,12 +286,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -418,12 +298,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -435,12 +310,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::opt", "std::cxx::fold", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -452,12 +322,7 @@ case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
@@ -468,12 +333,7 @@ case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'false|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "false\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -484,12 +344,7 @@ case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'false|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "false\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -501,12 +356,7 @@ case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'false|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "false\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -518,12 +368,7 @@ case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'false|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "false\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -535,12 +380,7 @@ case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'false|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "false\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -551,12 +391,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -567,12 +402,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -584,12 +414,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -601,12 +426,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -618,12 +438,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -635,12 +450,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -651,12 +461,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '1|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -667,12 +472,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '1|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -684,12 +484,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '1|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -701,12 +496,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '1|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -718,12 +508,7 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '1|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -735,10 +520,5 @@ case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === '1|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 8000

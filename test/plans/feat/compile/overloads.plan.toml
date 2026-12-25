@@ -69,12 +69,7 @@ case = "../../../cases/compile/overloads/generic_overloads.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "generic_overloads sgd=1 adam=2 m=0.9", `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "generic_overloads sgd=1 adam=2 m=0.9\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -85,12 +80,7 @@ case = "../../../cases/compile/overloads/generic_overloads_same_param_name.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "generic_overloads sgd=1 adam=2 m=0.9", `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "generic_overloads sgd=1 adam=2 m=0.9\n"
 timeout_ms = 8000
 
 [[tests]]

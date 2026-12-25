@@ -126,12 +126,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -142,12 +137,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -159,12 +149,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -176,12 +161,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -193,12 +173,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -210,12 +185,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -227,12 +197,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -244,12 +209,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -261,12 +221,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -278,12 +233,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -295,12 +245,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -312,12 +257,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -329,12 +269,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -346,12 +281,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -363,12 +293,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -380,12 +305,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -397,12 +317,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -414,12 +329,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -431,12 +341,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -448,12 +353,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -465,12 +365,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce", "std::opt", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -482,12 +377,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -499,12 +389,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -516,12 +401,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -533,12 +413,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -550,12 +425,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -567,12 +437,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -584,12 +449,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -601,12 +461,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -618,12 +473,7 @@ case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -634,12 +484,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -650,12 +495,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -667,12 +507,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -684,12 +519,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -701,12 +531,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -718,12 +543,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -735,12 +555,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -752,12 +567,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -769,12 +579,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -786,12 +591,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -803,12 +603,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -820,12 +615,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -837,12 +627,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -854,12 +639,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -871,12 +651,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -888,12 +663,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -905,12 +675,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -922,12 +687,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -939,12 +699,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -956,12 +711,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -973,12 +723,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce", "std::opt", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -990,12 +735,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1007,12 +747,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1024,12 +759,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1041,12 +771,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1058,12 +783,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::inline", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1075,12 +795,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1092,12 +807,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1109,12 +819,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1126,12 +831,7 @@ case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1420,12 +1120,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1436,12 +1131,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1453,12 +1143,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1470,12 +1155,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1487,12 +1167,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1504,12 +1179,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1521,12 +1191,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1538,12 +1203,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1555,12 +1215,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1572,12 +1227,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1589,12 +1239,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1606,12 +1251,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1623,12 +1263,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1640,12 +1275,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1657,12 +1287,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1674,12 +1299,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1691,12 +1311,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1708,12 +1323,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1725,12 +1335,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1742,12 +1347,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1759,12 +1359,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce", "std::opt", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1776,12 +1371,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1793,12 +1383,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1810,12 +1395,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1827,12 +1407,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1844,12 +1419,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1861,12 +1431,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1878,12 +1443,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1895,12 +1455,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1912,12 +1467,7 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1928,12 +1478,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1944,12 +1489,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1961,12 +1501,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1978,12 +1513,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -1995,12 +1525,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2012,12 +1537,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2029,12 +1549,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2046,12 +1561,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2063,12 +1573,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2080,12 +1585,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2097,12 +1597,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2114,12 +1609,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2131,12 +1621,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2148,12 +1633,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2165,12 +1645,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2182,12 +1657,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2199,12 +1669,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2216,12 +1681,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2233,12 +1693,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2250,12 +1705,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2267,12 +1717,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce", "std::opt", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2284,12 +1729,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2301,12 +1741,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2317,12 +1752,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 # Slow layer: over the 2 s the fast layer allows -- 2.08 s of
 # child wall clock.
@@ -2337,12 +1767,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2354,12 +1779,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::inline", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2370,12 +1790,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 # Slow layer: over the 2 s the fast layer allows -- 2.10 s of
 # child wall clock.
@@ -2390,12 +1805,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2406,12 +1816,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 # Slow layer: over the 2 s the fast layer allows -- 2.01 s of
 # child wall clock.
@@ -2426,12 +1831,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2443,12 +1843,7 @@ case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2496,12 +1891,7 @@ expect_exit = 0
 # consumers only project its members, so the SSA exit shape stays as it is.
 expect_output_contains = ["compiled & cached graph 'down' as framed code", "compiled & cached graph 'plain' as frameless code", "compiled & cached graph 'read' as framed code"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').filter(l => /^[0-9]+$/.test(l)).join(' ')
-assert(out === '0 7 7', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "0\n7\n7\n"
 timeout_ms = 20000
 # The verifier is three lines over the case's own output, but that output carries the JIT's 304-line
 # disassembly, so what the 5 s default bounds is spawning node and handing it that text. On the
@@ -2518,12 +1908,7 @@ case = "../../../cases/modules/autodiff/var_tensor_read.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'plain call: value 1.0 sum(acc) 3.0 | with_grad: value 4.0 sum(acc) 4.5 grad 3.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 sum(acc) 3.0\nwith_grad: value 4.0 sum(acc) 4.5 grad 3.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2534,12 +1919,7 @@ case = "../../../cases/modules/autodiff/var_tensor_read.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'plain call: value 1.0 sum(acc) 3.0 | with_grad: value 4.0 sum(acc) 4.5 grad 3.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 sum(acc) 3.0\nwith_grad: value 4.0 sum(acc) 4.5 grad 3.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2551,12 +1931,7 @@ case = "../../../cases/modules/autodiff/var_tensor_read.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'plain call: value 1.0 sum(acc) 3.0 | with_grad: value 4.0 sum(acc) 4.5 grad 3.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 sum(acc) 3.0\nwith_grad: value 4.0 sum(acc) 4.5 grad 3.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2567,12 +1942,7 @@ case = "../../../cases/modules/autodiff/var_tensor_read.cml"
 args = ["${case}", "std::opt", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'plain call: value 1.0 sum(acc) 3.0 | with_grad: value 4.0 sum(acc) 4.5 grad 3.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "plain call: value 1.0 sum(acc) 3.0\nwith_grad: value 4.0 sum(acc) 4.5 grad 3.0\n"
 timeout_ms = 20000
 # Slow layer: over the 2 s the fast layer allows -- 2.14 s of
 # child wall clock.
@@ -2586,12 +1956,7 @@ case = "../../../cases/modules/autodiff/grad_tuple_read.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0 | pair: 3.0 2.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0\npair: 3.0 2.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2602,12 +1967,7 @@ case = "../../../cases/modules/autodiff/grad_tuple_read.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0 | pair: 3.0 2.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0\npair: 3.0 2.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2619,12 +1979,7 @@ case = "../../../cases/modules/autodiff/grad_tuple_read.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0 | pair: 3.0 2.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0\npair: 3.0 2.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2636,12 +1991,7 @@ case = "../../../cases/modules/autodiff/grad_tuple_read.cml"
 args = ["${case}", "std::opt", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0 | pair: 3.0 2.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "with_grad: value 1.0 grad 3.0 by name 1.0 grad by name 3.0\npair: 3.0 2.0\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -2750,12 +2100,7 @@ case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'use: 10 counter 3 | climb 3: 0 counter 3 | climb 5: 0 counter 5 | around 3: 7 counter 33', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 counter 5\naround 3: 7 counter 33\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2766,12 +2111,7 @@ case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'use: 10 counter 3 | climb 3: 0 counter 3 | climb 5: 0 counter 5 | around 3: 7 counter 33', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 counter 5\naround 3: 7 counter 33\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2783,12 +2123,7 @@ case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'use: 10 counter 3 | climb 3: 0 counter 3 | climb 5: 0 counter 5 | around 3: 7 counter 33', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 counter 5\naround 3: 7 counter 33\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2800,12 +2135,7 @@ case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'use: 10 counter 3 | climb 3: 0 counter 3 | climb 5: 0 counter 5 | around 3: 7 counter 33', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 counter 5\naround 3: 7 counter 33\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2817,12 +2147,7 @@ case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::inline", "std::cxx::inline", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'use: 10 counter 3 | climb 3: 0 counter 3 | climb 5: 0 counter 5 | around 3: 7 counter 33', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 counter 5\naround 3: 7 counter 33\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2834,12 +2159,7 @@ case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'use: 10 counter 3 | climb 3: 0 counter 3 | climb 5: 0 counter 5 | around 3: 7 counter 33', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 counter 5\naround 3: 7 counter 33\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2850,12 +2170,7 @@ case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'f: 101 counter 6 | g: 101.0 counter 4', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "f: 101 counter 6\ng: 101.0 counter 4\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2866,12 +2181,7 @@ case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'f: 101 counter 6 | g: 101.0 counter 4', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "f: 101 counter 6\ng: 101.0 counter 4\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2883,12 +2193,7 @@ case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
 args = ["${case}", "std::opt", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'f: 101 counter 6 | g: 101.0 counter 4', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "f: 101 counter 6\ng: 101.0 counter 4\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2899,12 +2204,7 @@ case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'f: 101 counter 6 | g: 101.0 counter 4', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "f: 101 counter 6\ng: 101.0 counter 4\n"
 timeout_ms = 8000
 # Slow layer: over the 2 s the fast layer allows -- 2.00 s of
 # child wall clock.
@@ -2919,12 +2219,7 @@ case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'f: 101 counter 6 | g: 101.0 counter 4', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "f: 101 counter 6\ng: 101.0 counter 4\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2951,12 +2246,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2967,12 +2257,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -2984,12 +2269,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3001,12 +2281,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3018,12 +2293,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3035,12 +2305,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3052,12 +2317,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3069,12 +2329,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3086,12 +2341,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3103,12 +2353,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3120,12 +2365,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3137,12 +2377,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3154,12 +2389,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::opt", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3171,12 +2401,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::opt", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3188,12 +2413,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::opt", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3205,12 +2425,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::opt", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3222,12 +2437,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::opt", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3239,12 +2449,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -3256,12 +2461,7 @@ case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
 timeout_ms = 8000
 
 [[tests]]

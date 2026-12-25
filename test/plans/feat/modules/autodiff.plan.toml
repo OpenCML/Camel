@@ -845,12 +845,7 @@ args = ["${case}", "std::cxx::inline", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -862,12 +857,7 @@ case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::cxx::inline", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -879,12 +869,7 @@ case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0\n"
 timeout_ms = 6000
 
 
@@ -896,12 +881,7 @@ case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -912,12 +892,7 @@ case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -929,12 +904,7 @@ case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -946,12 +916,7 @@ case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::cxx::small", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -963,12 +928,7 @@ case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -980,12 +940,7 @@ case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -997,12 +952,7 @@ case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1013,12 +963,7 @@ case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1029,12 +974,7 @@ case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1046,12 +986,7 @@ case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::cxx::specialize", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1064,12 +999,7 @@ args = ["${case}", "std::cxx::specialize", "std::cxx::fold", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
 
 
@@ -1082,12 +1012,7 @@ args = ["${case}"]
 envs = ["STEPS=3"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1099,12 +1024,7 @@ args = ["${case}", "std::macro", "std::opt", "std::nvm"]
 envs = ["STEPS=3"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1117,12 +1037,7 @@ args = ["${case}", "std::cxx::specialize", "std::cxx::inline", "std::nvm"]
 envs = ["STEPS=3"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1136,12 +1051,7 @@ backends = ["nvm", "fvm"]
 envs = ["STEPS=3"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
 
 
@@ -1155,12 +1065,7 @@ args = ["${case}", "std::opt", "std::jit"]
 envs = ["STEPS=3"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1172,12 +1077,7 @@ case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
 
 [[tests]]
@@ -1188,12 +1088,7 @@ case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0.7692267, 0.780836, 0.77707076] | [2.7822266, 1.7102305, -0.8943019] | [2.8903537, 2.2424502, 2.4619071] | [0.24714534, 0.20941703, 0.11465219] | [0.855341, 0.47992235, -0.6467736]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -1204,12 +1099,7 @@ case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0.7692267, 0.780836, 0.77707076] | [2.7822266, 1.7102305, -0.8943019] | [2.8903537, 2.2424502, 2.4619071] | [0.24714534, 0.20941703, 0.11465219] | [0.855341, 0.47992235, -0.6467736]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -1221,12 +1111,7 @@ case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0.7692267, 0.780836, 0.77707076] | [2.7822266, 1.7102305, -0.8943019] | [2.8903537, 2.2424502, 2.4619071] | [0.24714534, 0.20941703, 0.11465219] | [0.855341, 0.47992235, -0.6467736]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -1238,12 +1123,7 @@ case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::opt", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0.7692267, 0.780836, 0.77707076] | [2.7822266, 1.7102305, -0.8943019] | [2.8903537, 2.2424502, 2.4619071] | [0.24714534, 0.20941703, 0.11465219] | [0.855341, 0.47992235, -0.6467736]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -1654,12 +1534,7 @@ case = "../../../cases/modules/autodiff/grad_effects_kept.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'loss | helper | helper: done | loss: helper returned | 0.5579508543014526 | loss | helper | helper: done | loss: helper returned | [1.7692266, 1.7808359, 1.7770708] | loss | helper | helper: done | loss: helper returned | (0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "loss\nhelper\nhelper: done\nloss: helper returned\n0.5579508543014526\nloss\nhelper\nhelper: done\nloss: helper returned\n[1.7692266, 1.7808359, 1.7770708]\nloss\nhelper\nhelper: done\nloss: helper returned\n(0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1670,12 +1545,7 @@ case = "../../../cases/modules/autodiff/grad_effects_kept.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'loss | helper | helper: done | loss: helper returned | 0.5579508543014526 | loss | helper | helper: done | loss: helper returned | [1.7692266, 1.7808359, 1.7770708] | loss | helper | helper: done | loss: helper returned | (0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "loss\nhelper\nhelper: done\nloss: helper returned\n0.5579508543014526\nloss\nhelper\nhelper: done\nloss: helper returned\n[1.7692266, 1.7808359, 1.7770708]\nloss\nhelper\nhelper: done\nloss: helper returned\n(0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1687,12 +1557,7 @@ case = "../../../cases/modules/autodiff/grad_effects_kept.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'loss | helper | helper: done | loss: helper returned | 0.5579508543014526 | loss | helper | helper: done | loss: helper returned | [1.7692266, 1.7808359, 1.7770708] | loss | helper | helper: done | loss: helper returned | (0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "loss\nhelper\nhelper: done\nloss: helper returned\n0.5579508543014526\nloss\nhelper\nhelper: done\nloss: helper returned\n[1.7692266, 1.7808359, 1.7770708]\nloss\nhelper\nhelper: done\nloss: helper returned\n(0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1704,12 +1569,7 @@ case = "../../../cases/modules/autodiff/grad_effects_kept.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'loss | helper | helper: done | loss: helper returned | 0.5579508543014526 | loss | helper | helper: done | loss: helper returned | [1.7692266, 1.7808359, 1.7770708] | loss | helper | helper: done | loss: helper returned | (0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "loss\nhelper\nhelper: done\nloss: helper returned\n0.5579508543014526\nloss\nhelper\nhelper: done\nloss: helper returned\n[1.7692266, 1.7808359, 1.7770708]\nloss\nhelper\nhelper: done\nloss: helper returned\n(0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1720,12 +1580,7 @@ case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '1 | 2 | 19.0 | 6.0 | 2 | 6.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n19.0\n6.0\n2\n6.0\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1736,12 +1591,7 @@ case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '1 | 2 | 19.0 | 6.0 | 2 | 6.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n19.0\n6.0\n2\n6.0\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1753,12 +1603,7 @@ case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '1 | 2 | 19.0 | 6.0 | 2 | 6.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n19.0\n6.0\n2\n6.0\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1770,12 +1615,7 @@ case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '1 | 2 | 19.0 | 6.0 | 2 | 6.0', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n2\n19.0\n6.0\n2\n6.0\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1829,12 +1669,7 @@ case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[1.9345258, 1.9592321, 1.9512241] | [3.5810165, 2.369704, -0.5429288] | [0.24714534, 0.20941703, 0.11465219] | [2.8903537, 2.2424502, 2.4619071] | [1.1652992, 1.1783961, 1.1741533] | [1.25, 0.625, -0.875] | [0.6224288, 0.47459483, 0.115042746] | [1.1652992, 1.1783961, 1.1741533] | [0.46280712, 0.46815383, 0.46641457] | [0.23816949, 0.23876452, 0.23857346]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1859,12 +1694,7 @@ case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[1.9345258, 1.9592321, 1.9512241] | [3.5810165, 2.369704, -0.5429288] | [0.24714534, 0.20941703, 0.11465219] | [2.8903537, 2.2424502, 2.4619071] | [1.1652992, 1.1783961, 1.1741533] | [1.25, 0.625, -0.875] | [0.6224288, 0.47459483, 0.115042746] | [1.1652992, 1.1783961, 1.1741533] | [0.46280712, 0.46815383, 0.46641457] | [0.23816949, 0.23876452, 0.23857346]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1876,12 +1706,7 @@ case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[1.9345258, 1.9592321, 1.9512241] | [3.5810165, 2.369704, -0.5429288] | [0.24714534, 0.20941703, 0.11465219] | [2.8903537, 2.2424502, 2.4619071] | [1.1652992, 1.1783961, 1.1741533] | [1.25, 0.625, -0.875] | [0.6224288, 0.47459483, 0.115042746] | [1.1652992, 1.1783961, 1.1741533] | [0.46280712, 0.46815383, 0.46641457] | [0.23816949, 0.23876452, 0.23857346]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1893,12 +1718,7 @@ case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[1.9345258, 1.9592321, 1.9512241] | [3.5810165, 2.369704, -0.5429288] | [0.24714534, 0.20941703, 0.11465219] | [2.8903537, 2.2424502, 2.4619071] | [1.1652992, 1.1783961, 1.1741533] | [1.25, 0.625, -0.875] | [0.6224288, 0.47459483, 0.115042746] | [1.1652992, 1.1783961, 1.1741533] | [0.46280712, 0.46815383, 0.46641457] | [0.23816949, 0.23876452, 0.23857346]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1909,12 +1729,7 @@ case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'loss1 | apply | apply: first call done | loss1: applied | [1.1652992, 1.1783961, 1.1741533] | loss2 | make | loss2: made | [0.24714534, 0.20941703, 0.11465219] | loss3 | loss3: built | [1.9345258, 1.9592321, 1.9512241]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "loss1\napply\napply: first call done\nloss1: applied\n[1.1652992, 1.1783961, 1.1741533]\nloss2\nmake\nloss2: made\n[0.24714534, 0.20941703, 0.11465219]\nloss3\nloss3: built\n[1.9345258, 1.9592321, 1.9512241]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1925,12 +1740,7 @@ case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'loss1 | apply | apply: first call done | loss1: applied | [1.1652992, 1.1783961, 1.1741533] | loss2 | make | loss2: made | [0.24714534, 0.20941703, 0.11465219] | loss3 | loss3: built | [1.9345258, 1.9592321, 1.9512241]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "loss1\napply\napply: first call done\nloss1: applied\n[1.1652992, 1.1783961, 1.1741533]\nloss2\nmake\nloss2: made\n[0.24714534, 0.20941703, 0.11465219]\nloss3\nloss3: built\n[1.9345258, 1.9592321, 1.9512241]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1942,12 +1752,7 @@ case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'loss1 | apply | apply: first call done | loss1: applied | [1.1652992, 1.1783961, 1.1741533] | loss2 | make | loss2: made | [0.24714534, 0.20941703, 0.11465219] | loss3 | loss3: built | [1.9345258, 1.9592321, 1.9512241]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "loss1\napply\napply: first call done\nloss1: applied\n[1.1652992, 1.1783961, 1.1741533]\nloss2\nmake\nloss2: made\n[0.24714534, 0.20941703, 0.11465219]\nloss3\nloss3: built\n[1.9345258, 1.9592321, 1.9512241]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -1959,12 +1764,7 @@ case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'loss1 | apply | apply: first call done | loss1: applied | [1.1652992, 1.1783961, 1.1741533] | loss2 | make | loss2: made | [0.24714534, 0.20941703, 0.11465219] | loss3 | loss3: built | [1.9345258, 1.9592321, 1.9512241]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "loss1\napply\napply: first call done\nloss1: applied\n[1.1652992, 1.1783961, 1.1741533]\nloss2\nmake\nloss2: made\n[0.24714534, 0.20941703, 0.11465219]\nloss3\nloss3: built\n[1.9345258, 1.9592321, 1.9512241]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -2155,12 +1955,7 @@ case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0.7692267, 0.780836, 0.77707076] | [0.6864027, 0.7285644, 0.7143563]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -2171,12 +1966,7 @@ case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0.7692267, 0.780836, 0.77707076] | [0.6864027, 0.7285644, 0.7143563]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -2188,12 +1978,7 @@ case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0.7692267, 0.780836, 0.77707076] | [0.6864027, 0.7285644, 0.7143563]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
 timeout_ms = 12000
 
 [[tests]]
@@ -2205,12 +1990,7 @@ case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '[0.7692267, 0.780836, 0.77707076] | [0.6864027, 0.7285644, 0.7143563]', `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
 timeout_ms = 12000
 
 [[tests]]

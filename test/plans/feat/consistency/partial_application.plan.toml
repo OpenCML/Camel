@@ -183,12 +183,7 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "6.0 8.0 1.5", `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "6.0 8.0 1.5\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -202,12 +197,7 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "6\n16.0\n4.5", `unexpected output: ${out}`)
-}
-"""
+expect_stdout_exact = "6\n16.0\n4.5\n"
 timeout_ms = 30000
 
 [[tests]]

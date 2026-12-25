@@ -388,12 +388,7 @@ case = "../../../cases/compile/var/branch_carry_taken_writes.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '1', `the arm that ran wrote 1 and the read after the branch takes it: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -404,12 +399,7 @@ case = "../../../cases/compile/var/branch_carry_untaken_keeps_initialiser.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '7', `the arm that ran wrote nothing, so the read takes the initialiser 7, not the other arm's 1 and not 0: ${out}`)
-}
-"""
+expect_stdout_exact = "7\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -420,12 +410,7 @@ case = "../../../cases/compile/var/branch_carry_both_arms_then.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '1', `the then arm wrote 1 and the read after the branch takes it: ${out}`)
-}
-"""
+expect_stdout_exact = "1\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -436,12 +421,7 @@ case = "../../../cases/compile/var/branch_carry_both_arms_else.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '2', `the else arm wrote 2 and the read after the branch takes it: ${out}`)
-}
-"""
+expect_stdout_exact = "2\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -452,12 +432,7 @@ case = "../../../cases/compile/var/branch_carry_value_written_before.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '9', `the arm that ran wrote nothing and 9 was written before the branch, so the read takes 9: ${out}`)
-}
-"""
+expect_stdout_exact = "9\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -499,12 +474,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '0', `the enclosing x was never assigned, so it is still 0: ${out}`)
-}
-"""
+expect_stdout_exact = "0\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -564,12 +534,7 @@ case = "../../../cases/compile/var/loop_phi_two_sources.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '13', `10 before the loop plus 0+1+2 in the body is 13; 8 means the entry value was the initialiser 5, 6/9/11 mean a round's increment went to the head twice or not at all: ${out}`)
-}
-"""
+expect_stdout_exact = "13\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -596,12 +561,7 @@ case = "../../../cases/compile/var/loop_nested.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '6', `three rounds of two additions: 6, not 1 (only the last round), not 2 or 3 (the value stopped at the outer body): ${out}`)
-}
-"""
+expect_stdout_exact = "6\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -612,12 +572,7 @@ case = "../../../cases/compile/var/loop_branch_write.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '22', `10 + 1 + 10 + 1: ${out}`)
-}
-"""
+expect_stdout_exact = "22\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -660,12 +615,7 @@ case = "../../../cases/compile/var/loop_append_copies.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '3 [0, 1, 2]', `three rounds, three elements, in the order they were appended: ${out}`)
-}
-"""
+expect_stdout_exact = "3 [0, 1, 2]\n"
 timeout_ms = 30000
 
 # The head's phi read off the graph itself: the LOOP node has two normal inputs (the declared `i`
