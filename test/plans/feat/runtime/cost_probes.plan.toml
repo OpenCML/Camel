@@ -160,3 +160,17 @@ assert(Number(counts[2]) >= 1, `no graph in the published program: ${counts[0]}`
 assert(Number(counts[5]) >= 1, `the check loop walked no entry: ${counts[0]}`)
 }
 """
+
+# `opt::cse` is `saturate_rules<[]>` followed by `extract_choice<nodes_cost>` (`src/stdlib/opt.cml`), so
+# the program it returns has one writing per value on the graphs it runs. `std::stats` is a pass that
+# reads one writing per value and refuses a program whose graphs still carry several; before this
+# regression it refused the wide corpus here, whose function values reach graphs the pass did not
+# walk, after `opt::cse` had given one of them a writing. The program is not narrowed: `std::stats` is
+# handed the program `opt::cse` returned, and the counts line is the one the stats pass prints.
+[[tests]]
+name = "cost_probes.cse_leaves_stats_one_writing"
+desc = "opt::cse on the wide commit-check corpus, then std::stats: the stats pass accepts the program cse returned and counts its graphs; no graph cse's function values reach still carries several writings."
+case = "../../../cases/runtime/commit_check/all_graphs.cml"
+args = ["--commit-check", "all", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "std::stats", "std::nop"]
+expect_exit = 0
+expect_output_contains = ["GRAPH_STATS "]

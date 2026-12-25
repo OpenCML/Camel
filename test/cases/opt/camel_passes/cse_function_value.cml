@@ -1,0 +1,20 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// A function value carries a graph with one computation written twice. The pass reaches the graph
+// through the value (`main` hands `repeated` to `apply`), merges the two writings, and leaves a
+// program a pass after it can take: `std::stats` refuses a program whose graphs still carry several
+// writings, and `std::nvm` runs the one writing the merge left.
+//
+//   repeated(2) = (2 + 1) * (2 + 1) = 9
+func repeated(x: int) => int {
+    return (x + 1) * (x + 1)
+}
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func main() sync {
+    println(apply(repeated, 2))
+}

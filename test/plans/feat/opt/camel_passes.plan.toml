@@ -84,6 +84,30 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "42\n49\n27\n42\n"
 
 [[tests]]
+name = "camel_passes.cse_function_value.single_writing"
+tier = "slow"
+desc = "opt::cse on a graph a function value carries: `repeated` keeps one `x + 1` and one product that reads it twice, the two writings the function value's graph had merged into one."
+case = "../../../cases/opt/camel_passes/cse_function_value.cml"
+args = ["${case}", "opt::cse", "std::jgir", "std::nop"]
+verify_script_path = "../../../cases/opt/camel_passes/cse_function_value.mjs"
+
+[[tests]]
+name = "camel_passes.cse_function_value.stats_after_cse"
+tier = "slow"
+desc = "After opt::cse the program has one writing per value on the graphs the function value reaches: std::stats, a pass that refuses several writings, takes the program and prints its counts, and std::nvm computes the one writing left (9)."
+case = "../../../cases/opt/camel_passes/cse_function_value.cml"
+args = ["${case}", "opt::cse", "std::stats", "std::nvm"]
+expect_exit = 0
+expect_output_contains = ["GRAPH_STATS "]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(/\\r?\\n/)
+assert(lines.some((line) => line.startsWith('GRAPH_STATS ')), `std::stats printed no counts: ${input.normalized.stdout}`)
+assert(lines[lines.length - 1] === '9', `std::nvm printed ${JSON.stringify(lines[lines.length - 1])}, not 9`)
+}
+"""
+
+[[tests]]
 name = "camel_passes.cse_written_variable.by_cpp"
 desc = "The reference: std::cxx::cse on the var corpus whose expression is reread after a write, whose two reads of the cell must stay apart."
 kind = "snapshot"
