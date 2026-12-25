@@ -523,6 +523,56 @@ bool hasOpenResourceParameter(const FunctionType *function) {
     return false;
 }
 
+namespace {
+
+bool hasOpenFunctionVisiting(const Type *type, std::unordered_set<const Type *> &visited) {
+    if (type == nullptr || visited.contains(type)) {
+        return false;
+    }
+    if (type->code() == TypeCode::Function) {
+        const sem::ResourceSignature &signature =
+            static_cast<const FunctionType *>(type)->resources();
+        // A callback whose clause uses its own parameter or a captured value, names classes
+        // without a resource, or reaches outside the program without naming what it reaches does
+        // not have a resource set the caller can name. An open signature is the same. A callback
+        // whose only resources are named ambient ones (a named ambient resource carries `external`
+        // in its signature) has a set that can be named.
+        if (signature.mode != sem::ResourceSignature::Mode::Concrete || !signature.params.empty() ||
+            !signature.captures.empty() || !signature.anyOf.empty() ||
+            (signature.external && signature.ambient.empty())) {
+            return true;
+        }
+    }
+    visited.insert(type);
+    bool open = false;
+    forEachTypeMember(type, [&](const Type *member) {
+        if (!open && hasOpenFunctionVisiting(member, visited)) {
+            open = true;
+        }
+    });
+    return open;
+}
+
+} // namespace
+
+bool hasOpenFunctionParameter(const FunctionType *function) {
+    if (function == nullptr) {
+        return false;
+    }
+    std::unordered_set<const Type *> visited;
+    for (size_t i = 0; i < function->withTypesCount(); ++i) {
+        if (hasOpenFunctionVisiting(function->withTypeAt(i), visited)) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < function->normTypesCount(); ++i) {
+        if (hasOpenFunctionVisiting(function->normTypeAt(i), visited)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Type *fillOpenResources(Type *pattern, const Type *actual) {
     if (pattern == nullptr || actual == nullptr) {
         return pattern;

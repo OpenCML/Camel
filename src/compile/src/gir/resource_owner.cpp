@@ -5,11 +5,12 @@
 
 #include "builder_support.h"
 #include "camel/compile/gir/draft_graph_builder.h"
+#include "camel/compile/gir/resource_transition.h"
 #include "camel/runtime/resources.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -22,6 +23,37 @@ namespace {
 
 std::uint64_t mixHash(std::uint64_t hash, std::uint64_t value) {
     hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
+    return hash;
+}
+
+std::uint64_t closureRevisionOfGraphs(
+    const graph::Graph &graph, const ClosureDependencies &dependencies, std::uint64_t generation) {
+    // The whole reachable closure is hashed as one set, in pointer order: two bodies that reach
+    // each other hash the same set, so a change to either changes both keys, and a caller that
+    // reaches a callee includes the callee's revisions in its own key. Nothing is memoised: a graph
+    // may still be edited while another body reads its footprint, and a key that remembered only
+    // the graph it was first computed for would keep the stale reading the cache is meant to
+    // refuse.
+    std::vector<const graph::Graph *> seen;
+    std::unordered_set<const graph::Graph *> visited;
+    std::vector<const graph::Graph *> work{&graph};
+    while (!work.empty()) {
+        const graph::Graph *current = work.back();
+        work.pop_back();
+        if (current == nullptr || !visited.insert(current).second) {
+            continue;
+        }
+        seen.push_back(current);
+        dependencies(*current, [&](const graph::Graph &target) { work.push_back(&target); });
+    }
+    std::sort(seen.begin(), seen.end(), [](const graph::Graph *a, const graph::Graph *b) {
+        return reinterpret_cast<std::uintptr_t>(a) < reinterpret_cast<std::uintptr_t>(b);
+    });
+    std::uint64_t hash = mixHash(0xcbf29ce484222325ULL, generation);
+    for (const graph::Graph *member : seen) {
+        hash = mixHash(hash, static_cast<std::uint32_t>(runtime::graphIdentity(*member)));
+        hash = mixHash(hash, runtime::graphRevision(*member));
+    }
     return hash;
 }
 
@@ -62,6 +94,10 @@ runtime::ResourceOwner Builder::resourceOwner() {
             return target != nullptr ? &target->view() : nullptr;
         }
         case camel::graph::NodeKind::Bind: {
+            const core::type::Type *type = nodeTypeOf(handle);
+            if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
+                return nullptr;
+            }
             DraftOwnersScope scope(draftOwners());
             const compile_graph_ptr_t target = functionValueGraphOf(handle);
             return target != nullptr ? &target->view() : nullptr;
@@ -80,6 +116,10 @@ runtime::ResourceOwner Builder::resourceOwner() {
         }
         node_handle_t handle = builder->view().ref(node);
         if (!handle) {
+            return nullptr;
+        }
+        const core::type::Type *type = nodeTypeOf(handle);
+        if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
             return nullptr;
         }
         DraftOwnersScope scope(draftOwners());
@@ -183,29 +223,16 @@ runtime::ResourceOwner Builder::resourceOwner() {
         return out;
     };
 
-    struct RevisionState {
-        std::function<std::uint64_t(const graph::Graph &)> compute;
-        std::unordered_map<const graph::Graph *, std::uint64_t> memo;
-        std::unordered_set<const graph::Graph *> active;
-    };
-    const auto revisionState = std::make_shared<RevisionState>();
-    revisionState->compute =
-        [this, builderOf, revisionState](const graph::Graph &graph) -> std::uint64_t {
-        const auto cached = revisionState->memo.find(&graph);
-        if (cached != revisionState->memo.end()) {
-            return cached->second;
-        }
-        if (!revisionState->active.insert(&graph).second) {
-            return 0;
-        }
-        std::uint64_t hash = mixHash(
-            static_cast<std::uint32_t>(runtime::graphIdentity(graph)),
-            runtime::graphRevision(graph));
-        hash                       = mixHash(hash, effects().resourceGeneration_);
-        DraftGraphBuilder *builder = builderOf(graph);
-        if (builder != nullptr) {
+    const ClosureDependencies closureDependencies =
+        [this, builderOf](
+            const graph::Graph &current,
+            const std::function<void(const graph::Graph &)> &add) {
+            DraftGraphBuilder *builder = builderOf(current);
+            if (builder == nullptr) {
+                return;
+            }
             DraftOwnersScope scope(draftOwners());
-            const graph::GraphView &view = graph.view();
+            const graph::GraphView &view = current.view();
             for (runtime::gc_node_ref_t ref : view.nodes()) {
                 node_handle_t handle = builder->view().ref(ref);
                 if (!handle) {
@@ -218,14 +245,14 @@ runtime::ResourceOwner Builder::resourceOwner() {
                     }
                     const DraftGraphBuilder::FuncTarget &target = builder->funcTarget(handle);
                     if (target != nullptr) {
-                        hash = mixHash(hash, revisionState->compute(target->view()));
+                        add(target->view());
                     }
                     break;
                 }
                 default: {
                     const compile_graph_ptr_t target = functionValueGraphOf(handle);
                     if (target != nullptr) {
-                        hash = mixHash(hash, revisionState->compute(target->view()));
+                        add(target->view());
                     }
                     break;
                 }
@@ -234,7 +261,7 @@ runtime::ResourceOwner Builder::resourceOwner() {
             const auto addOrigin = [&](const node_handle_t &handle) {
                 DraftGraphBuilder *origin = DraftGraphBuilder::fromRef(handle, draftOwners());
                 if (origin != nullptr) {
-                    hash = mixHash(hash, revisionState->compute(origin->view()));
+                    add(origin->view());
                 }
             };
             if (const auto captured = program_->capturedValues_.find(builder);
@@ -249,17 +276,17 @@ runtime::ResourceOwner Builder::resourceOwner() {
                     addOrigin(origin->second);
                 }
             }
-        }
-        revisionState->active.erase(&graph);
-        revisionState->memo.emplace(&graph, hash);
-        return hash;
+        };
+    const auto closureRevisionOf = [this, closureDependencies](const graph::Graph &graph) {
+        return closureRevisionOfGraphs(graph, closureDependencies, effects().resourceGeneration_);
     };
 
-    owner.closureRevision = [revisionState](const graph::Graph &graph) -> std::uint64_t {
-        return revisionState->compute(graph);
+    owner.closureRevision = [closureRevisionOf](const graph::Graph &graph) -> std::uint64_t {
+        return closureRevisionOf(graph);
     };
     owner.cachedFootprint =
-        [this, revisionState](const graph::Graph &graph) -> std::optional<runtime::GraphFootprint> {
+        [this,
+         closureRevisionOf](const graph::Graph &graph) -> std::optional<runtime::GraphFootprint> {
         if (effects().settling_) {
             return std::nullopt;
         }
@@ -269,13 +296,13 @@ runtime::ResourceOwner Builder::resourceOwner() {
         }
         const auto found = effects().resourceFootprints_.find(id);
         if (found == effects().resourceFootprints_.end() ||
-            found->second.closure != revisionState->compute(graph)) {
+            found->second.closure != closureRevisionOf(graph)) {
             return std::nullopt;
         }
         return found->second.footprint;
     };
     owner.cacheFootprint =
-        [this, revisionState](const graph::Graph &graph, runtime::GraphFootprint footprint) {
+        [this, closureRevisionOf](const graph::Graph &graph, runtime::GraphFootprint footprint) {
             if (effects().settling_) {
                 return;
             }
@@ -284,11 +311,16 @@ runtime::ResourceOwner Builder::resourceOwner() {
                 return;
             }
             effects().resourceFootprints_[id] = EffectAnalysis::CachedResourceFootprint{
-                .closure   = revisionState->compute(graph),
+                .closure   = closureRevisionOf(graph),
                 .footprint = std::move(footprint),
             };
         };
     return owner;
+}
+
+std::uint64_t closureRevisionOf(
+    const graph::Graph &graph, const ClosureDependencies &dependencies, std::uint64_t generation) {
+    return closureRevisionOfGraphs(graph, dependencies, generation);
 }
 
 } // namespace camel::compile::gir

@@ -580,8 +580,149 @@ void Builder::checkPendingAnnotationResources() {
     pendingAnnotationResources_.clear();
 }
 
+void Builder::checkFunctionArgumentPromises() {
+    using sem::ResourceSignature;
+    if (currentUnit() == nullptr) {
+        return;
+    }
+    // `uses only [...]` and `pure` hold a function value handed to a call to the promise, at the
+    // argument that supplies it: the declaration's open parameter is narrowed by the actual
+    // argument's resources, so a write the promise leaves out is refused where the call is made.
+    // A value with no clause is the resource generic, filled with "global" where nothing better
+    // is known, and is refused the same way.
+    for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        if (graph == nullptr || isDeclarationCheckGraph(graph)) {
+            continue;
+        }
+        const auto &draft = graph->transaction().graph();
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            const node_handle_t node = draft.ref(id);
+            if (nodeKindOf(node) != runtime::GCNodeKind::Func) {
+                continue;
+            }
+            const compile_graph_ptr_t callee = graph->funcTarget(node);
+            if (callee == nullptr || callee->funcType() == nullptr) {
+                continue;
+            }
+            const FunctionType *calleeType = callee->funcType();
+            const auto &constraint         = calleeType->resources();
+            // A `pure` signature is the empty one, and an inferred empty set has the same shape:
+            // only a body that wrote no clause is in `inferredSignatures_`, so only a declared
+            // `pure` (whose empty signature is its promise) joins `uses only` in constraining the
+            // actual arguments.
+            const bool declaredPromise =
+                constraint.onlySet ||
+                (constraint.pure() && !effects().inferredSignatures().contains(callee.get()));
+            if (!declaredPromise) {
+                continue;
+            }
+            bool reported           = false;
+            const auto checkOperand = [&](draft_node_ref_t operand) {
+                if (reported || operand == 0) {
+                    return;
+                }
+                Type *type = nodeTypeOf(draft.ref(operand));
+                if (type == nullptr || type->code() != TypeCode::Function) {
+                    return;
+                }
+                const auto *source = tt::as_ptr<FunctionType>(type);
+                if (source == nullptr) {
+                    return;
+                }
+                const auto &actual = source->resources();
+                if (actual.mode == ResourceSignature::Mode::Concrete &&
+                    sem::covers(constraint, actual)) {
+                    return;
+                }
+                std::string resource;
+                bool write             = false;
+                const bool purePromise = constraint.pure();
+                if (actual.mode != ResourceSignature::Mode::Concrete) {
+                    // Nothing is known about this function value's resources: the conservative
+                    // reading is the global resource, not a pass.
+                    resource = "global";
+                    write    = true;
+                }
+                for (const auto &use : actual.ambient) {
+                    if (write || use.modifiers.observed) {
+                        break;
+                    }
+                    if (purePromise && !sem::writes(use.mode)) {
+                        continue;
+                    }
+                    if (!sem::onlyAllowsAccess(
+                            constraint,
+                            sem::writes(use.mode),
+                            sem::ResourceClass::Ambient,
+                            use.name)) {
+                        resource = sem::resourceDisplayName(use.name);
+                        write    = sem::writes(use.mode);
+                        break;
+                    }
+                }
+                if (resource.empty()) {
+                    for (const auto &use : actual.params) {
+                        if (purePromise && !sem::writes(use.mode)) {
+                            continue;
+                        }
+                        if (use.cls == sem::ResourceClass::Handle && !sem::onlyAllowsAccess(
+                                                                         constraint,
+                                                                         sem::writes(use.mode),
+                                                                         sem::ResourceClass::Handle,
+                                                                         use.name)) {
+                            resource = use.name;
+                            write    = sem::writes(use.mode);
+                            break;
+                        }
+                    }
+                }
+                if (resource.empty()) {
+                    for (sem::ResourceClass cls : actual.anyOf) {
+                        if (!sem::onlyAllowsAccess(constraint, false, cls, {})) {
+                            resource = std::format("any {}", sem::resourceClassName(cls));
+                            break;
+                        }
+                    }
+                }
+                if (purePromise && resource.empty()) {
+                    // A `pure` refusal is always a write; when no named resource explains it, the
+                    // write is the unknown external one.
+                    resource = "global";
+                    write    = true;
+                }
+                reported = true;
+                std::vector<std::string_view> names;
+                names.reserve(calleeType->argNamesCount());
+                for (size_t i = 0; i < calleeType->argNamesCount(); ++i) {
+                    names.push_back(calleeType->argNameAt(i));
+                }
+                sem::SignatureText text;
+                text.argNames = names;
+                diags_->of(SemanticDiag::UsesOnlyViolated)
+                    .atOrigin(draft.nodeOrigin(id))
+                    .commit(
+                        write ? "a write to" : "a read of",
+                        resource.empty() ? std::string("a resource") : resource,
+                        sem::toString(constraint, text));
+            };
+            const auto with = draft.withInputsOf(id);
+            const auto norm = draft.normInputsOf(id);
+            for (size_t i = 0; i < calleeType->withTypesCount() && i < with.size(); ++i) {
+                checkOperand(with[i]);
+            }
+            for (size_t i = 0; i < calleeType->normTypesCount() && i < norm.size(); ++i) {
+                checkOperand(norm[i]);
+            }
+        }
+    }
+}
+
 void Builder::checkInferredResources() {
     using sem::ResourceSignature;
+    checkFunctionArgumentPromises();
     // A lambda written in place has no clause of its own to write: its signature is the one the
     // position it stands in expects (design principles 5.9), so the capability it reads is the
     // enclosing body's, and that body is the one this check asks -- a lambda's reach joins it
@@ -637,13 +778,23 @@ void Builder::checkInferredResources() {
         // not refused for the callback's own resources, while a direct use the clause leaves out
         // is still measured and still refused.
         //
+        // An instance of a template whose declaration has an open function parameter is not the
+        // declaration: the callback is bound to the concrete argument and the body is measured
+        // with it, so the instance's type has no open slot left to tell the callback's resources
+        // apart. They belong to the argument and are checked at the call; this instance reads the
+        // body's own part, like a declaration with an open slot.
+        //
         // The host's instance of a resource-generic template is not the declaration: the host
         // resolves its callback to the widest signature it can pass, and the body is measured
         // with that concrete callback. Those classes are not the declaration's own, and the
         // declaration-check graph reports the direct uses; this instance keeps the measure
         // without them rather than counting the host's callback as a direct write.
         ResourceSignature accessed = measured->second;
-        const bool hasOpenCallback = camel::core::type::hasOpenResourceParameter(type);
+        const bool templateOpenCallback =
+            tmpl != nullptr && tmpl->funcType != nullptr &&
+            camel::core::type::hasOpenResourceParameter(tmpl->funcType);
+        const bool hasOpenCallback =
+            camel::core::type::hasOpenResourceParameter(type) || templateOpenCallback;
         if (hasOpenCallback) {
             const auto own = effects().inferredOwnResources().find(graph.get());
             // The own reach is filled with the measured map, before the callback part joins it;

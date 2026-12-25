@@ -1,0 +1,18 @@
+/**
+ * A direct call reads the reach of the function it names: `fill` writes the console, so
+ * `caller`'s body reaches it and its `pure` is refused at its own clause. The callee's body is
+ * not the caller's to write, and its name is not a reason to read past it.
+ */
+
+func fill() => int {
+    println('cache')
+    return 1
+}
+
+func caller() => int pure {
+    return fill()
+}
+
+func main() sync {
+    let _ = caller()
+}
