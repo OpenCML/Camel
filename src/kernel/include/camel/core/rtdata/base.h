@@ -170,13 +170,15 @@ class Object {
 
     /// The value's count, in the three states of the object header (design: value representation,
     /// section 1.2, the encoding Lean 4 uses). A value is made with one holder, the thread that
-    /// made it: `count_ > 0` is that thread's holders, and adding or dropping one is a plain add on
-    /// a plain field. `count_ < 0` means the value was marked shared before another thread could
-    /// get it, `|count_|` is the number of holders, and every change is atomic. `count_ == 0` means
-    /// the value is not counted at all (a static value, a type, an object of the graph or the meta
+    /// made it: `count_ > 0` is the holders it has before the shared mark, and `count_ < 0` means
+    /// the value was marked shared, `|count_|` being the number of holders. `count_ == 0` means the
+    /// value is not counted at all (a static value, a type, an object of the graph or the meta
     /// space), and the operations do nothing.
-    /// A read can meet another thread's atomic change once the value is shared, so every read is
-    /// an atomic relaxed load; a positive value's add and sub stay plain (only its maker holds it).
+    /// Every change and every read is an atomic operation, including while the count is positive:
+    /// a range frame or a late handoff mark can reach a value another thread is already giving
+    /// back, so a plain positive add or sub would race with that give-back even before the sign
+    /// flip. All three states therefore change by compare-and-exchange on this one header, and
+    /// only the thread that reaches zero records it and returns true.
     int32_t loadCount() const noexcept {
         return std::atomic_ref<int32_t>(const_cast<int32_t &>(count_))
             .load(std::memory_order_relaxed);
@@ -253,11 +255,22 @@ class Object {
 
     /// One holder more.
     void retainCount() noexcept {
-        const int32_t now = loadCount();
-        if (now > 0) {
-            count_ = now + 1;
-        } else if (now < 0) {
-            std::atomic_ref<int32_t>(count_).fetch_sub(1, std::memory_order_relaxed);
+        auto shared = std::atomic_ref<int32_t>(count_);
+        int32_t now = shared.load(std::memory_order_relaxed);
+        while (true) {
+            if (now > 0) {
+                if (shared.compare_exchange_weak(now, now + 1, std::memory_order_relaxed)) {
+                    return;
+                }
+                continue;
+            }
+            if (now < 0) {
+                if (shared.compare_exchange_weak(now, now - 1, std::memory_order_relaxed)) {
+                    return;
+                }
+                continue;
+            }
+            return;
         }
     }
 
@@ -265,23 +278,34 @@ class Object {
     /// in the header for the check mode, design section 2.5). Release code queues the value; the
     /// collector and the check mode drop the count without releasing the value.
     bool dropCount() noexcept {
-        const int32_t now = loadCount();
-        if (now > 1) {
-            count_ = now - 1;
+        auto shared = std::atomic_ref<int32_t>(count_);
+        int32_t now = shared.load(std::memory_order_relaxed);
+        while (true) {
+            if (now > 1) {
+                if (shared.compare_exchange_weak(now, now - 1, std::memory_order_relaxed)) {
+                    return false;
+                }
+                continue;
+            }
+            if (now == 1) {
+                if (shared.compare_exchange_weak(now, 0, std::memory_order_acq_rel)) {
+                    flags_ = static_cast<uint8_t>(flags_ | kFlagCountZero);
+                    return true;
+                }
+                continue;
+            }
+            if (now < 0) {
+                if (shared.compare_exchange_weak(now, now + 1, std::memory_order_acq_rel)) {
+                    if (now == -1) {
+                        flags_ = static_cast<uint8_t>(flags_ | kFlagCountZero);
+                        return true;
+                    }
+                    return false;
+                }
+                continue;
+            }
             return false;
         }
-        if (now == 1) {
-            count_ = 0;
-            flags_ = static_cast<uint8_t>(flags_ | kFlagCountZero);
-            return true;
-        }
-        if (now < 0) {
-            if (std::atomic_ref<int32_t>(count_).fetch_add(1, std::memory_order_acq_rel) == -1) {
-                flags_ = static_cast<uint8_t>(flags_ | kFlagCountZero);
-                return true;
-            }
-        }
-        return false;
     }
 
     /// One holder less. While the collector still traces values it owns their lifetime
@@ -308,9 +332,8 @@ class Object {
         releaseReferences(queue);
     }
 
-    /// Makes every later change atomic: the sign flip, and nothing else. Which of the values this
-    /// one holds travel with it is the kind's answer (design section 2.3, `markShared` beside the
-    /// kind).
+    /// Marks the count shared. Which of the values this one holds travel with it is the kind's
+    /// answer (design section 2.3, `markShared` beside the kind).
     /// The sign flip is itself a compare-and-exchange on the header: a fork can mark a value while
     /// another holder is already changing a shared count, and a load followed by a plain write
     /// would both lose that change and race with it. A count already negative is left alone.
