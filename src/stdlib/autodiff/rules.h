@@ -27,11 +27,9 @@
 
 namespace camel::autodiff {
 
-/// The rule of the function graph `graph`, nullptr when its declaration has no `#vjp(rule)`.
-/// `program` holds both the function graph and the rule graph.
-::Function *ruleOf(const camel::runtime::Program *program, const camel::runtime::GCGraph *graph);
-
-/// The rule of the function value `function`, nullptr when it has none.
+/// The rule of the function value `function`, nullptr when its declaration has no `#vjp(rule)`.
+/// The rule is read from the value's closure: the rule graph is one its graph names
+/// (`GCGraph::ruleGraphs`), and the table the rule resolves its names in is the value's.
 ::Function *ruleOf(const ::Function *function);
 
 /// Whether the function graph `graph` has a rule (`#vjp(rule)` on its declaration).

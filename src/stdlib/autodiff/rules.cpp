@@ -19,31 +19,6 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
     return graph != nullptr && !graph->ruleGraphs().empty();
 }
 
-::Function *ruleOf(const camel::runtime::Program *program, const camel::runtime::GCGraph *graph) {
-    if (program == nullptr || graph == nullptr || graph->ruleGraphs().empty()) {
-        return nullptr;
-    }
-    // The first graph the declaration names is the rule (`#vjp(rule)` has one parameter).
-    auto *ruleGraph = graph->ruleGraphs().front();
-    if (ruleGraph == nullptr) {
-        return nullptr;
-    }
-    // A rule is a function of the program, not a closure: an empty closure layout.
-    auto *closure =
-        camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
-    const camel::runtime::EnvTable *table = program->tableForGraph(graph);
-    if (table == nullptr) {
-        table = program->tableForGraph(ruleGraph);
-    }
-    if (table == nullptr) {
-        table = camel::runtime::tableReachedByGraph(*program, graph);
-    }
-    if (table == nullptr && graph == program->root()) {
-        table = program->rootTable();
-    }
-    return ::Function::create(program, ruleGraph, closure, camel::core::mm::autoSpace(), table);
-}
-
 ::Function *ruleOf(const ::Function *function) {
     if (function == nullptr || function->graph() == nullptr || function->program() == nullptr) {
         return nullptr;

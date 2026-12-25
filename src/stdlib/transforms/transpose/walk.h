@@ -108,6 +108,11 @@ struct TransposeState {
     std::string shapeType;
     /// The helper variant graphs this transposition made, shared by every member it builds.
     HelperVariantCache helperVariants;
+    /// The function value whose closure this build reads its names through: the value the operator
+    /// was opened on. A build handed only a program and a graph (the cut the split stages for
+    /// itself, `split_reverse.cpp#stagePullback`) has none, and the cut it builds reads the closure
+    /// of the value its graph would be.
+    const ::Function *origin = nullptr;
 };
 
 /// One call of a callee that answers the pair (value, tangent), as a call site describes it to
