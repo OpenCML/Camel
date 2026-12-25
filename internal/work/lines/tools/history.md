@@ -240,3 +240,4 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-25T18:25+08:00 C-755 事故记录：误 Clean host refcount-base（C-750 run 在跑）；根文件/目录已存档删；6 树未删
 - lane-exec-unify 报：误对 host 镜像 `refcount-base` 走 `camel-remote -Clean`（D-171① 明说不删；当时 C-750 的 run `15508-20261225180614` 在跑；未杀进程）；删 1,137 MB、保存 1,329 条 readings。**已令：停余下 host 清理、记入 C-755 清单、不补镜像（下一趟 run 重建）；已通知 lane-reds-448 核探针读数/必要时重跑。**
 - 已完成：根 5,292 个旧文件与 79 个旧目录存档 `D:\Temp\camel-wt-20261225`（原文 `D:\Temp\camel-wt-archive-20261225`）并删原物，durable 5 个根脚本保留；6 棵树打了 archive 标签、**未删**（逐核后 remove）；过期 lease 未清。
+## 2026-12-25T18:24+08:00 关卡 C-1216-725（bee400ef91）：只读清单交回（无提交、树净；记录在 tools/history 18:12）：worktree 31（主检出+25 注册+gate 3+G 2）、Camel-wt 105 目录/19.1 GiB、host 22 checkout/29.0 GiB、租约 119 条全过期、5 merged 闲置树、frontend-typing detached 1,637 MiB、host 旧镜像 2,738 MiB、nopub2.git 39 MiB、gate bisect 54.8 MiB；清理另开 C-1216-755
