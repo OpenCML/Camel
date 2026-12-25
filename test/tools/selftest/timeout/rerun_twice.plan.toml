@@ -19,3 +19,12 @@ desc = "It runs past both bounds: the case stays red, and its line says both att
 args = ["${case}", "6000"]
 timeout_ms = 2000
 expect_exit = 0
+
+[[tests]]
+name = "timeout.compared_twice"
+kind = "differential"
+desc = "Its reference is killed at both bounds: the difference stands, and the case stays red."
+args = ["${case}", "0"]
+timeout_ms = 2000
+compare_to = "timeout.twice"
+compare_fields = ["exit_code"]

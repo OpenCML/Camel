@@ -2517,10 +2517,26 @@ function formatMetric(result) {
  * exit code has already answered its question; a verification script's timeout is that script's
  * bound (it fails the case through `verifyFailureLines`), not the case's, and is left alone.
  *
+ * A case whose only failures are "differs from its reference" is re-run when that reference timed
+ * out: it was compared with what a killed process had written, and the reference is about to be read
+ * again. It waits with the reference and runs after it, against the reading that decides.
+ *
  * A marked known failure is not re-run: its red is already excused, and a second attempt would
  * answer a different question ("has the mark healed?") whose rule is `known_fail_ends_when`.
  */
 function rerunCandidate(entry, options) {
+    return timedOutOnce(entry, options) || comparedWithTimeout(entry, options)
+}
+
+function comparedWithTimeout(entry, options) {
+    if (options.compileOnly || entry.test.__knownFail) return false
+    const outcome = entry.outcome
+    if (!outcome || outcome.status !== 'fail' || !outcome.result) return false
+    if (outcome.result.comparisonOnly !== true) return false
+    return entry.dependencies.some((reference) => timedOutOnce(reference, options))
+}
+
+function timedOutOnce(entry, options) {
     if (options.compileOnly) return false
     const outcome = entry.outcome
     if (!outcome || outcome.status !== 'fail' || !outcome.result) return false
@@ -2566,7 +2582,11 @@ function formatLoad(load) {
  * attempt a timeout would be the one reading this runner must never produce.
  */
 function rerunNote(status, result, load, first) {
-    const opening = !first || first.timedOut === true ? 'timed out on the first pass' : 'failed on the first pass'
+    const opening = !first || first.timedOut === true
+        ? 'timed out on the first pass'
+        : first.comparisonOnly === true
+          ? 'its reference timed out on the first pass'
+          : 'failed on the first pass'
     if (status === 'pass') {
         return `${opening}, passed in ${formatDurationMs(result.wallMs)} on re-run (${formatLoad(load)})`
     }
@@ -3261,7 +3281,7 @@ function printRunSummary(summary, transcript, knownCounts = null) {
     // disagreement.
     const timedOut =
         summary.timedOut > 0
-            ? `, timed out: ${summary.timedOut}${summary.rerun > 0 ? ` (of ${summary.rerun} first-pass timeouts)` : ''}`
+            ? `, timed out: ${summary.timedOut}${summary.rerunTimedOut > 0 ? ` (of ${summary.rerunTimedOut} first-pass timeouts)` : ''}`
             : ''
     const crashed = summary.crashed > 0 ? `, killed by a signal: ${summary.crashed}` : ''
     // The states a second attempt was given, as its own two fields and never inside `pass`:
@@ -4306,10 +4326,22 @@ function sameDiagnosticFile(reported, wanted) {
 }
 
 /**
- * The reason a comparing test is skipped when the test it compares to was skipped in this run: a
- * condition of the host that kept the target from running says nothing about the comparison.
+ * Whether a comparison target left nothing to compare with: it was skipped, the host's load made its
+ * kill unreadable, or its card refused it. What a killed process had written is not a reading.
+ */
+function hasNoReading(base) {
+    return base.status === 'skip' || base.status === 'notcomparable' || base.status === 'notrun'
+}
+
+/**
+ * The reason a comparing test is skipped when the test it compares to has no reading in this run: a
+ * condition of the host that kept the target from being read says nothing about the comparison.
  */
 function compareTargetSkipReason(targetName, target) {
+    if (target.status === 'notcomparable') {
+        return `the test it compares to (${targetName}) could not be read: ${target.notComparable}`
+    }
+    if (target.status === 'notrun') return `the test it compares to (${targetName}) was not run: ${target.notRunReason}`
     return `the test it compares to (${targetName}) was skipped: ${target.reason}`
 }
 
@@ -4541,15 +4573,19 @@ async function validateTest(test, result, context) {
             if (!cmp.ok) failures.push(cmp.message)
         }
     }
+    // How many of the failures below say only that this case and its reference read differently: when
+    // they are all of them, the verdict is as good as the reference's own reading (`rerunCandidate`).
+    let comparisonFailures = 0
     if (test.kind === 'differential') {
         const base = lookupCompleted(context, test.compare_to)
-        if (base && base.status === 'skip') {
+        if (base && hasNoReading(base)) {
             skipReason = compareTargetSkipReason(test.compare_to, base)
         } else if (!base) {
             failures.push(`compare_to target not found: ${test.compare_to}`)
         } else {
             for (const field of test.compare_fields || []) {
                 if (!compareField(field, result, base)) {
+                    comparisonFailures++
                     failures.push(`differential field mismatch: ${field}`)
                 }
             }
@@ -4559,13 +4595,14 @@ async function validateTest(test, result, context) {
         // A test with `backends`: every back end after the first must agree with the first on
         // the listed fields.
         const base = lookupCompleted(context, test.__backendReference)
-        if (base && base.status === 'skip') {
+        if (base && hasNoReading(base)) {
             skipReason = skipReason ?? compareTargetSkipReason(test.__backendReference, base)
         } else if (!base) {
             failures.push(`reference back end did not run: ${test.__backendReference}`)
         } else {
             for (const field of test.backends_agree || []) {
                 if (!compareField(field, result, base)) {
+                    comparisonFailures++
                     failures.push(`differs from ${test.__backendReference}: ${field}`)
                 }
             }
@@ -4624,6 +4661,7 @@ async function validateTest(test, result, context) {
     }
     failures.kind = failures.length > 0 ? kind : null
     failures.skipReason = skipReason
+    failures.comparisonOnly = failures.length > 0 && comparisonFailures === failures.length
     return failures
 }
 
@@ -5157,7 +5195,8 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         else if (logContext.options.compileOnly) redReason = 'exit'
         else redReason = failures.kind === 'exit' ? 'exit' : 'assertion'
     }
-    return { ...result, failures, status, notComparable, load: loadRecord, redReason }
+    const comparisonOnly = failures.comparisonOnly === true
+    return { ...result, failures, status, notComparable, load: loadRecord, redReason, comparisonOnly }
 }
 
 /**
@@ -7296,8 +7335,9 @@ async function executePlans(plans, options, sharedVars, logDir) {
         capped: 0, cappedRows: [], capReached: false, capLimitMs: testCapMs(),
         // How many cases were given a second attempt because their first attempt timed out, and
         // how many of those came back green. The green one is already in `pass`; these two say that
-        // it was not green first time (see `printRunSummary`).
-        rerun: 0, rerunPassed: 0,
+        // it was not green first time (see `printRunSummary`). `rerunTimedOut` is the part of
+        // `rerun` whose own bound took it; the rest were compared with one of those.
+        rerun: 0, rerunPassed: 0, rerunTimedOut: 0,
         // One row per known failure this run accepted: the name the `[XFAIL]` line printed and the
         // sentence the plan wrote for what would end it. Collected where the verdict is counted,
         // because that is the one place that knows the mark fired -- a roster read off the plan tree
@@ -8011,7 +8051,12 @@ async function executePlans(plans, options, sharedVars, logDir) {
     // attempt would have decided given room. It is a run, not an excuse: a case that fails again
     // stays red, and one that dies by a signal on the second attempt is a failure too.
     clearInterval(capTimer)
-    const rerunWaiting = entries.filter((entry) => entry.rerunPending === true)
+    // The cases compared with one of them come after all of them: each reads its reference's second attempt.
+    const rerunPending = entries.filter((entry) => entry.rerunPending === true)
+    const rerunWaiting = [
+        ...rerunPending.filter((entry) => entry.outcome.result.timedOut === true),
+        ...rerunPending.filter((entry) => entry.outcome.result.timedOut !== true),
+    ]
     for (const entry of rerunWaiting) {
         const { plan, test } = entry
         if (cap.tripped) {
@@ -8162,9 +8207,23 @@ async function executePlans(plans, options, sharedVars, logDir) {
         // One case, one verdict, one line: the summary counts the case once (`total` does not move
         // with an attempt), `rerun` counts the attempt, and the verdict it reached counts once.
         summary.rerun += 1
+        if (first.timedOut === true) summary.rerunTimedOut += 1
         if (status === 'pass') {
             summary.pass += 1
             summary.rerunPassed += 1
+        } else if (status !== 'fail') {
+            // Neither green nor red: the reference it is compared with could not be read, or the
+            // host's load decided the second kill as well. Counted under its own word.
+            summary[status] += 1
+            if (status === 'notcomparable') {
+                summary.notComparableRows.push({
+                    name: listedName(plan, test),
+                    sentence: result.notComparable,
+                    load1: result.load ? result.load.load1 : null,
+                    nproc: result.load ? result.load.nproc : null,
+                    availableCores: result.load ? result.load.availableCores : null,
+                })
+            }
         } else {
             summary.fail += 1
             if (result.timedOut) summary.timedOut += 1
