@@ -874,6 +874,43 @@ bool readLoopCut(
             }
         }
     }
+    // Whether the backward half can compute a value in its own graph: its closure reads no port of
+    // a region. The graph's own ports are the function's parameters -- a tangent the backward half
+    // takes, a value one the cut hands on -- and a `with` port or a capture it declares; a port of
+    // a region (a round's, an element's, a condition's) is not the backward half's, whose loop
+    // walks the tape and declares none of them. A value that reads one stays a residual the
+    // forward half hands on, since the backward half cannot build it from what it has.
+    std::unordered_map<gc_node_ref_t, bool> rebuildable;
+    const std::function<bool(gc_node_ref_t)> backwardCanRebuild = [&](gc_node_ref_t ref) -> bool {
+        if (ref >= function->nodeCount() || function->node(ref) == nullptr) {
+            return true;
+        }
+        if (const auto known = rebuildable.find(ref); known != rebuildable.end()) {
+            return known->second;
+        }
+        rebuildable[ref]       = true; // a cycle answers "yes" rather than recursing; none exists
+        const rt::GCNode *node = function->node(ref);
+        bool ok                = true;
+        if (node->kind == rt::GCNodeKind::Port) {
+            // A parameter's value is not the backward half's to read: the cut hands it on as a
+            // residual, so a value that reads one stays a residual too.
+            const auto at = std::find(graphPorts.begin(), graphPorts.end(), ref);
+            ok =
+                function->nodeRegion(ref) == 0 &&
+                (at == graphPorts.end() ||
+                 parameterOfPort(function->funcType(), static_cast<size_t>(at - graphPorts.begin()))
+                     .second);
+        } else if (node->kind != rt::GCNodeKind::Data) {
+            for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                if (!backwardCanRebuild(input)) {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        rebuildable[ref] = ok;
+        return ok;
+    };
     std::vector<gc_node_ref_t> invariants;
     for (gc_node_ref_t ref : tangentOutside) {
         const rt::GCNode *node = function->node(ref);
@@ -904,17 +941,20 @@ bool readLoopCut(
                 continue;
             }
         }
-        if (parameterValueOf(ref) == Residual::kNotAParameter && !forwardNeeded.contains(ref)) {
+        if (parameterValueOf(ref) == Residual::kNotAParameter && !forwardNeeded.contains(ref) &&
+            backwardCanRebuild(ref)) {
             continue;
         }
         invariants.push_back(ref);
     }
     for (gc_node_ref_t ref : hoisted) {
-        if (parameterValueOf(ref) == Residual::kNotAParameter && !forwardNeeded.contains(ref)) {
+        if (parameterValueOf(ref) == Residual::kNotAParameter && !forwardNeeded.contains(ref) &&
+            backwardCanRebuild(ref)) {
             // A tangent operand of the round that depends on invariants alone: the backward
             // half computes it in its own graph, the forward half never has a tangent to build
-            // it from. A value parameter is not such an operand: it always crosses, because the
-            // backward half reads it through the residual.
+            // it from. A value the backward half cannot build -- it reads a port of a region --
+            // or a value parameter still crosses: the backward half reads it through the
+            // residual.
             continue;
         }
         invariants.push_back(ref);
@@ -1872,9 +1912,16 @@ bool LoopSubCut::buildForward(
     // The statement the round runs -- a print, a write -- is part of the forward half: the
     // lifted graph put it on the order of the gate the body's result waits behind, and the
     // gate forwards the pair. The forward half's loop hands the value half on, so the gate
-    // is rebuilt here over that value with the same waits, copied into this body. A round
-    // that ran the statement twice, or not at all, is what this keeps from happening, and
-    // the backward half -- which walks the tape -- carries none of it.
+    // is rebuilt here over that value with the waits carried into this body. A round that ran
+    // the statement twice, or not at all, is what this keeps from happening, and the backward
+    // half -- which walks the tape -- carries none of it.
+    //
+    // A wait that names a node this body does not hold is not the statement's: a terminal
+    // record's gate waits on the collection the cut replaces with its tape, whose order would
+    // put that collection's node -- a round port, an outer value -- inside the forward body,
+    // and the scheduler then reads it as a node of the round. The one carried is the wait on
+    // what the round runs, copied into the body region. A gate left with no wait orders
+    // nothing and is not built.
     gc_node_ref_t forwardBodyResult = bodyResult;
     if (cut.bodyGate != rt::kInvalidNodeRef && waitsOnAStatement(*function, cut.bodyGate)) {
         const StatementPreds preds = statementPredsOf(*function, cut.bodyGate);
@@ -1882,8 +1929,19 @@ bool LoopSubCut::buildForward(
         const auto carry = [&](const std::vector<gc_node_ref_t> &from,
                                std::vector<gc_node_ref_t> &into) {
             for (gc_node_ref_t pred : from) {
+                // A wait on a node of the function's own body -- outside the loop -- is not the
+                // round's: the loop's own gate carries it (`waitsOnAStatement(*function,
+                // cut.loop)` above), and a collection the cut replaces sits there. What the round
+                // waits for is a node of its own body.
+                if (pred >= function->nodeCount() || function->node(pred) == nullptr ||
+                    function->nodeRegion(pred) == 0) {
+                    continue;
+                }
                 if (!forward.copyHalf(pred, built)) {
                     return false;
+                }
+                if (draft.nodeRegion(forward.copyOf[pred]) != region) {
+                    continue;
                 }
                 into.push_back(forward.copyOf[pred]);
             }
@@ -1894,16 +1952,18 @@ bool LoopSubCut::buildForward(
             stop();
             return false;
         }
-        const gc_node_ref_t gate =
-            draft.addGateNode(forwardBodyType, draft.allocateRuntimeSlot(forwardBodyType));
-        draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&bodyResult, 1));
-        if (!order.empty()) {
-            draft.setOrderInputs(gate, order);
+        if (!order.empty() || !sync.empty()) {
+            const gc_node_ref_t gate =
+                draft.addGateNode(forwardBodyType, draft.allocateRuntimeSlot(forwardBodyType));
+            draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&bodyResult, 1));
+            if (!order.empty()) {
+                draft.setOrderInputs(gate, order);
+            }
+            if (!sync.empty()) {
+                draft.setSyncInputs(gate, sync);
+            }
+            forwardBodyResult = gate;
         }
-        if (!sync.empty()) {
-            draft.setSyncInputs(gate, sync);
-        }
-        forwardBodyResult = gate;
     }
     draft.setInsertRegion(0);
     draft.setRegionPorts(region, regionPorts);

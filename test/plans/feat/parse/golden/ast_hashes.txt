@@ -766,7 +766,7 @@ c1633a670b7ccd4b ok src/stdlib/tiles.cml
 153083a889fb31ee ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
 fe024716c7c8454c ok src/stdlib/types.cml
-2275ad8f67a258c5 ok src/stdlib/vjp.cml
+d9204cb00f0ab8aa ok src/stdlib/vjp.cml
 3d7fc84abb0bcce9 ok src/stdlib/autodiff/signatures/autodiff.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
 6ab6137d1efb4e2f no src/stdlib/nn/signatures/nn.cml
@@ -774,7 +774,7 @@ fe024716c7c8454c ok src/stdlib/types.cml
 cc2aad2147a1b35a ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
-3afad3464e317a92 ok src/stdlib/rulesets/transpose.cml
+9def20f7395300fb ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 ea1151f7383fedad ok src/stdlib/tiles/signatures/tiles.cml
@@ -2897,6 +2897,7 @@ a4c501185fc1e6a7 ok test/cases/compile/transforms/transpose_product_fixed_shape.
 ebaf40b0c359061c ok test/cases/compile/transforms/transpose_refuses_a_nonlinear_operator.cml
 ab2af4738e9a7ddb ok test/cases/compile/transforms/transpose_refuses_a_parameter_value_it_cannot_be_handed.cml
 39d481f3bbab1d0d ok test/cases/compile/transforms/transpose_refuses_maximum.cml
+7ebaa02e37c12f32 ok test/cases/compile/transforms/transpose_refuses_through_a_call.cml
 502fe9ce4d985723 ok test/cases/compile/transforms/transpose_slice_and_index_take_from_type.cml
 13ec214f9f801e8b ok test/cases/compile/transforms/transpose_still_turns_add_tensor.cml
 688a6b73f0f42f0e ok test/cases/compile/transforms/transpose_still_turns_linear_operators.cml
@@ -2917,6 +2918,7 @@ fb16d36de9b92630 ok test/cases/compile/transforms/var_parameter_is_refused_by_na
 885bfa7548fdcb61 ok test/cases/compile/transforms/vector_matrix_product_gradient.cml
 702be26184be19e9 ok test/cases/compile/transforms/vjp_analytic_gradient.cml
 b3af52f752d43646 ok test/cases/compile/transforms/vjp_answers_abs_log_maximum_and_minimum.cml
+b1fdf379bb1b33ca ok test/cases/compile/transforms/vjp_answers_abs_through_a_call.cml
 e0857ec0e1e06718 ok test/cases/compile/transforms/vjp_arities.cml
 dbf09d8faf309f43 ok test/cases/compile/transforms/vjp_carries_its_ruleset.cml
 38c6cd0e6fe1cd0a ok test/cases/compile/transforms/vjp_const_function_answers_zero.cml
@@ -4165,7 +4167,7 @@ bd898f5afcfc33ff ok test/cases/modules/autodiff/library_or_in_stop_condition.cml
 d8a1fecbe58ab053 ok test/cases/modules/autodiff/library_record_array.cml
 620ad70f2617a4d0 ok test/cases/modules/autodiff/library_record_whole_and_member.cml
 cb28c9da13f3c159 ok test/cases/modules/autodiff/library_refuses_fold.cml
-f5bd6b79bb6dec68 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
+785bb1bd4add4d22 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 6fd5d8862b133054 ok test/cases/modules/autodiff/library_refuses_tree_recursion.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
 979b1a39d33c731a ok test/cases/modules/autodiff/library_refuses_write_in_loop.cml
