@@ -184,10 +184,20 @@ expect_diagnostic_column = 9
 expect_stderr_contains = ["An atomic block was entered while another is held"]
 
 [[tests]]
-name = "atomic.unknown_footprint_is_refused"
-desc = "A call through a function value stored in a struct field that names no clause touches anything, so the round's footprint is not known and it is refused instead of given a guess; a direct function-typed parameter is instantiated per concrete callback, while the field stays open."
-kind = "negative"
+name = "atomic.known_footprint_is_measured"
+kind = "behavior"
+desc = "A call through a function value stored in a struct field is instantiated per concrete callback: the field's function type takes the resources of the callback the construction stores, so the instance of `run_twice` carries a fixed field and the atomic round can name the handles its two calls write. The callback doubles its argument, so the round answers 6."
 case = "../../../cases/effects/err_atomic_unknown_footprint.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "6\n"
+expect_output_not_contains = ["AtomicUnknownFootprint"]
+
+[[tests]]
+name = "atomic.unknown_footprint_is_refused"
+desc = "A call through a function value stored in a struct field is instantiated per concrete callback, but a reference cell's content can be written after the cell is made: the value read back keeps the field open, so the round's footprint is not known and it is refused instead of given a guess."
+kind = "negative"
+case = "../../../cases/effects/err_atomic_unknown_footprint_refused.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::AtomicUnknownFootprint"

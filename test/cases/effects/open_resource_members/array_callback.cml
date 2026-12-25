@@ -1,0 +1,23 @@
+/**
+ * An array position whose element type is a callback with no resource clause is filled by the
+ * array the call gives it. The callback writes the handle it is passed, so the call reaches a
+ * write of the caller's handle and the read after it sees the incremented value.
+ */
+
+import state
+
+func bump(c: int&) {
+    state::set(c, state::get(c) + 1)
+}
+
+func call_array(fs: ((c: int&) => void)[], c: int&) {
+    fs[0](c)
+}
+
+func main() {
+    let counter = state::ref::<int>(1)
+    let before = state::get(counter)
+    call_array([bump], counter)
+    let after = state::get(counter)
+    println(before, after)
+}

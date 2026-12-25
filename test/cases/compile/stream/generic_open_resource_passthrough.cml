@@ -1,7 +1,8 @@
 // A stream function that only returns its stream parameter reaches nothing itself: defining it
 // is pure while the returned stream keeps the resources its argument names. Resolving the exit
-// from the function's own footprint would erase those resources. A stream whose parameter is
-// still open has no resource to fill from and stays conservative.
+// from the function's own footprint would erase those resources. A parameter whose resources
+// are still open takes the resources of the actual argument at instantiation, so the consumer
+// reads `fs` for `pass(lines(3))` and nothing for `relay(stream([7, 8]))`.
 
 func lines(n: int) => int.. uses fs {
     return loop st = n + 1 while st > 1 do st - 1

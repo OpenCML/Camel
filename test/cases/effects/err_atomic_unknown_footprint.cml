@@ -1,8 +1,9 @@
 /**
  * A round locks what it touches, and a call through a function value that names no clause touches
- * anything: the round's footprint is not known, and it is refused instead of guessed. The value
- * comes from a struct field; a direct function-typed parameter is instantiated per concrete
- * callback, while a field stays open until the later stage that reads its stored value.
+ * whatever its value carries. The callback is stored in a struct field at construction; the
+ * construction fixes that field's type from the callback, the instance of `run_twice` carries the
+ * fixed field, and the atomic round can name what the two calls touch. The callback doubles its
+ * argument, so the round's result is 2 + 4.
  */
 
 type Holder = { f: (x: int) => int }

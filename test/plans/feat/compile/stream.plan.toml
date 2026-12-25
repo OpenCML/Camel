@@ -1915,7 +1915,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.generic_open_resource_passthrough"
-desc = "A generic stream function that only returns its stream parameter resolves its open exit from the returned argument: `pass(lines(3))` carries `fs` to its consumer even though `pass`'s own footprint names no resource. The non-generic `relay` whose parameter is still open has no concrete resource to take, so its consumer remains `unknown (any)` and the reader never fills an unresolved open stream with a guess of `pure`."
+desc = "A generic stream function that only returns its stream parameter resolves its open exit from the returned argument: `pass(lines(3))` carries `fs` to its consumer even though `pass`'s own footprint names no resource. The resource-only `relay` is likewise filled from the actual argument it is called with, `stream([7, 8])`, so its consumer reaches no unnamed resource; an open stream is never filled with a guess of `pure`."
 kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resource_passthrough.cml"
 args = ["${case}", "test::resources"]
@@ -1931,12 +1931,15 @@ assert(pass.every((l) => !l.includes('ambient') && !l.includes('unknown (any)'))
 const eachFs = matches(/^RESOURCES node main \d+ EACH: read ambient fs; external$/)
 assert(eachFs.length === 1, `expected one each consumer in main reading fs, got ${eachFs.map((m) => m[0]).join(' | ')}`)
 const eachUnknown = lines.filter((l) => /^RESOURCES node main \d+ EACH:/.test(l) && l.includes('unknown (any)'))
-assert(eachUnknown.length === 1, `expected one open each consumer in main, got ${eachUnknown.join(' | ')}`)
+assert(eachUnknown.length === 0, `an each consumer of a filled stream still reads an unnamed resource: ${eachUnknown.join(' | ')}`)
 const mainFootprint = lines.find((l) => l.startsWith('RESOURCES footprint main '))
 assert(
-    mainFootprint && mainFootprint.includes('read ambient fs') && mainFootprint.includes('unknown (any)'),
+    mainFootprint && mainFootprint.includes('read ambient fs') && !mainFootprint.includes('unknown (any)') && !mainFootprint.includes('conservative'),
     `main footprint is ${mainFootprint}`,
 )
+const relay = lines.filter((l) => l.startsWith('RESOURCES footprint relay'))
+assert(relay.length >= 1, `relay is missing: ${lines.filter((l) => l.startsWith('RESOURCES footprint ')).join(' | ')}`)
+assert(relay.every((l) => !l.includes('ambient') && !l.includes('unknown (any)') && !l.includes('conservative')), `relay footprint names an unnamed or ambient resource: ${relay.join(' | ')}`)
 }
 """
 timeout_ms = 10000

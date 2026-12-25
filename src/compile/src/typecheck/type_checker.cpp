@@ -68,6 +68,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/extent.h"
+#include "camel/core/type/members.h"
 #include "camel/core/type/tree.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
@@ -275,9 +276,7 @@ bool functionIsGeneric(const gct::Node *func, const gct::Tree *tree) {
         camel::core::type::containsTypeVar(type)) {
         return true;
     }
-    return !func->name().empty() && !func->nativeDeclaration() && !func->ruleBinding() &&
-           func->ruleSide() == gct::RuleSide::None &&
-           camel::core::type::functionTypeHasOpenFunctionSlot(signature);
+    return camel::compile::isResourceGenericTemplate(func, signature, false);
 }
 
 /// Answers a `match type` guard that is a `constas` bool parameter of the instance being checked.

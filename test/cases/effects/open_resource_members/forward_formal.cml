@@ -1,0 +1,25 @@
+/**
+ * A function that returns its callback parameter answers the callback's resources: the return
+ * position is open, the instance fixes the formal from the call's argument, and the body's
+ * `return f` gives the returned value the same callback type. Calling the returned value writes
+ * the handle it is passed, so the caller's read after the call sees the incremented value.
+ */
+
+import state
+
+func bump(c: int&) {
+    state::set(c, state::get(c) + 1)
+}
+
+func forward(f: (c: int&) => void) => (c: int&) => void {
+    return f
+}
+
+func main() {
+    let counter = state::ref::<int>(1)
+    let g = forward(bump)
+    let before = state::get(counter)
+    g(counter)
+    let after = state::get(counter)
+    println(before, after)
+}

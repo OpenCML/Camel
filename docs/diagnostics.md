@@ -9679,9 +9679,11 @@ What this 'atomic' block touches cannot be told: {0}.
 An `atomic` block locks the resources it touches, and the compiler reads them from the effect record of each operator in the block. An operator with no record may touch anything, so it is refused instead of guessed. Declare what the operator touches, or move the call out of the block.
 ```
 
-**Example** (`test/cases/effects/err_atomic_unknown_footprint.cml`, run as `camel test/cases/effects/err_atomic_unknown_footprint.cml`)
+**Example** (`test/cases/effects/err_atomic_unknown_footprint_refused.cml`, run as `camel test/cases/effects/err_atomic_unknown_footprint_refused.cml`)
 
 ```camel
+import state
+
 type Holder = { f: (x: int) => int }
 
 func run_twice(holder: Holder) => int? {
@@ -9691,9 +9693,10 @@ func run_twice(holder: Holder) => int? {
 }
 
 func main() {
-    let holder: Holder = { f: func (x: int) => int {
+    let cell = state::ref::<Holder>({ f: func (x: int) => int {
         x * 2
-    } }
+    } })
+    let holder = state::get(cell)
     println(run_twice(holder))
 }
 ```

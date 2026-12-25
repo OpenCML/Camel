@@ -1,0 +1,26 @@
+/**
+ * A nullable position whose payload is a function type with no resource clause is filled by the
+ * function the call gives it. The callback writes the handle it is passed, so the caller's read
+ * after the call sees the incremented value.
+ */
+
+import state
+
+func bump(c: int&) {
+    state::set(c, state::get(c) + 1)
+}
+
+func maybe_call(f: ((c: int&) => void)?, c: int&) {
+    match f {
+        case g => g(c)
+        case null => {}
+    }
+}
+
+func main() {
+    let counter = state::ref::<int>(1)
+    let before = state::get(counter)
+    maybe_call(bump, counter)
+    let after = state::get(counter)
+    println(before, after)
+}

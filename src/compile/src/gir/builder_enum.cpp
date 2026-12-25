@@ -309,6 +309,30 @@ node_handle_t Builder::finishEnumConstruction(
         instance = EnumType::get(const_cast<EnumDecl *>(decl), arguments);
     }
 
+    // A payload field whose declared type leaves a resource open takes it from the value the
+    // construction carries, by the one member recursion: the instance the value has then names
+    // the resources of what is inside it at every read of the payload.
+    std::vector<std::vector<Type *>> variantFieldTypes;
+    variantFieldTypes.reserve(instance->variantCount());
+    for (const EnumVariant &variantOfInstance : instance->variants()) {
+        variantFieldTypes.push_back(variantOfInstance.fieldTypes);
+    }
+    bool variantRefined = false;
+    for (size_t i = 0; i < fields.size(); ++i) {
+        Type *wanted = instance->fieldType(tag, i);
+        if (wanted == nullptr || fieldTypes[i] == nullptr || !isOpenResource(wanted)) {
+            continue;
+        }
+        Type *filled = fillOpenResources(wanted, fieldTypes[i]);
+        if (filled != wanted) {
+            variantFieldTypes[tag][i] = filled;
+            variantRefined            = true;
+        }
+    }
+    if (variantRefined) {
+        instance = instance->withVariantFieldTypes(variantFieldTypes);
+    }
+
     // Each field as the variant of this instance has it.
     std::vector<GCT::node_ptr_t> operands;
     operands.push_back(tree_->makeData(

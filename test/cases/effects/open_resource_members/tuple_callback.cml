@@ -1,0 +1,23 @@
+/**
+ * A tuple position whose field types are callbacks with no resource clause is filled by the
+ * tuple the call gives it. The callback writes the handle it is passed, so the call reaches a
+ * write of the caller's handle and the read after it sees the incremented value.
+ */
+
+import state
+
+func bump(c: int&) {
+    state::set(c, state::get(c) + 1)
+}
+
+func call_tuple(pair: ((c: int&) => void, (c: int&) => void), c: int&) {
+    pair.0(c)
+}
+
+func main() {
+    let counter = state::ref::<int>(1)
+    let before = state::get(counter)
+    call_tuple((bump, bump), counter)
+    let after = state::get(counter)
+    println(before, after)
+}

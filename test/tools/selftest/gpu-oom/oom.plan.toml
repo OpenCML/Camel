@@ -1,0 +1,66 @@
+id = "selftest.gpu-oom"
+order = 1
+tier = "fast"
+tags = ["selftest", "gpu"]
+desc = "A chosen card's driver out-of-memory gets one retry on another card; other failures stay red"
+
+# The fixture of the runner's driver-OOM rule. `CAMEL_TEST_GPU_CARDS` in `test/tools/selftest/run.mjs`
+# offers card 0 as the card with the most room and card 1 as the only other eligible card, so the
+# state file can show that the first attempt went to 0 and the retry to 1. `oom_twice` is not run;
+# `plain_fail`, `oom_then_plain_fail` and `host_oom` are red and must not be retried. The retry wait
+# is shortened for this fixture with `CAMEL_TEST_GPU_OOM_WAIT_MS`.
+
+[[tests]]
+name = "oom_then_passes"
+kind = "behavior"
+tool = "node"
+case = "oom.mjs"
+args = ["${case}"]
+cuda_free_device = true
+envs = ["CAMEL_SELFTEST_OOM_CASE=oom_then_passes", "CAMEL_SELFTEST_OOM_MODE=once"]
+expect_exit = 0
+timeout_ms = 30000
+
+[[tests]]
+name = "oom_twice"
+kind = "behavior"
+tool = "node"
+case = "oom.mjs"
+args = ["${case}"]
+cuda_free_device = true
+envs = ["CAMEL_SELFTEST_OOM_CASE=oom_twice", "CAMEL_SELFTEST_OOM_MODE=always"]
+expect_exit = 0
+timeout_ms = 30000
+
+[[tests]]
+name = "plain_fail"
+kind = "behavior"
+tool = "node"
+case = "oom.mjs"
+args = ["${case}"]
+cuda_free_device = true
+envs = ["CAMEL_SELFTEST_OOM_CASE=plain_fail", "CAMEL_SELFTEST_OOM_MODE=plain"]
+expect_exit = 0
+timeout_ms = 30000
+
+[[tests]]
+name = "oom_then_plain_fail"
+kind = "behavior"
+tool = "node"
+case = "oom.mjs"
+args = ["${case}"]
+cuda_free_device = true
+envs = ["CAMEL_SELFTEST_OOM_CASE=oom_then_plain_fail", "CAMEL_SELFTEST_OOM_MODE=once_then_plain"]
+expect_exit = 0
+timeout_ms = 30000
+
+[[tests]]
+name = "host_oom"
+kind = "behavior"
+tool = "node"
+case = "oom.mjs"
+args = ["${case}"]
+cuda_free_device = true
+envs = ["CAMEL_SELFTEST_OOM_CASE=host_oom", "CAMEL_SELFTEST_OOM_MODE=host_oom"]
+expect_exit = 0
+timeout_ms = 30000

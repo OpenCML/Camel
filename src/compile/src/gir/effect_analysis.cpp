@@ -3012,6 +3012,58 @@ void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
     program_->effects_.withHost(*this).resolveOpenReturnStream(graph);
 }
 
+void Builder::resolveOpenReturnMembers(const compile_graph_ptr_t &graph) {
+    if (graph == nullptr || graph->funcType() == nullptr) {
+        return;
+    }
+    Type *exitType = graph->funcType()->exitType();
+    if (exitType == nullptr || !isOpenResource(exitType)) {
+        return;
+    }
+    const auto &view                      = graph->view();
+    const runtime::gc_node_ref_t returned = view.returnNode();
+    if (returned == runtime::kInvalidNodeRef) {
+        return;
+    }
+    node_handle_t value = behindSyncGate(view.ref(returned));
+    if (value == nullptr) {
+        return;
+    }
+    Type *returnedType = nodeTypeOf(value);
+    if (returnedType == nullptr) {
+        return;
+    }
+    // The returned value's own type fills the open members of the declared return: a returned
+    // formal carries the instance the call fixed, a returned join carries what either arm
+    // carries, and a value still open leaves the return open.
+    Type *filled = fillOpenResources(exitType, returnedType);
+    if (filled == nullptr || filled == exitType) {
+        return;
+    }
+    graph->setExitType(filled);
+    const auto retype = [&](runtime::gc_node_ref_t id) {
+        if (id == runtime::kInvalidNodeRef) {
+            return;
+        }
+        node_handle_t node = view.ref(id);
+        if (node == nullptr) {
+            return;
+        }
+        Type *type = nodeTypeOf(node);
+        if (type == nullptr || !isOpenResource(type)) {
+            return;
+        }
+        Type *nodeFilled = fillOpenResources(type, returnedType);
+        if (nodeFilled != nullptr && nodeFilled != type) {
+            setNodeType(node, nodeFilled);
+        }
+    };
+    retype(view.outputNode());
+    retype(view.exitNode());
+    retype(returned);
+    retype(nodeIdOf(value));
+}
+
 void Builder::resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early) {
     program_->effects_.withHost(*this).resolveRepetitionStreamResources(graph, early);
 }

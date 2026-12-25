@@ -56,7 +56,7 @@ verify_script = """
 
 [[tests]]
 name = "callback_handle_order.write_handle_via_slot"
-desc = "Two calls through a name whose type writes `uses f` each write the handle they are passed. The read before each call sees `1` and the read after each sees `2`."
+desc = "Two calls through a name whose type writes `uses f` each resolve to the `run` instance for the callback they are given, and each writes the handle it is passed. The read before each call sees `1` and the read after each sees `2`."
 case = "../../../cases/effects/callback_handle_order/write_handle_via_slot.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -65,7 +65,7 @@ expect_stdout_exact = "1 2\n1 2\n"
 
 [[tests]]
 name = "callback_handle_order.write_handle_via_slot.edges"
-desc = "The graph of `two`: both calls reach a handle write of unknown value, the first call is ordered before the second, and each call is joined to reads by order or sync edges."
+desc = "The graph of `two`: both calls through the name are calls of the `run` instance selected by the callback argument, each reaches a precise write of the handle reads name, the first is ordered before the second, and each call is joined to the reads around it by order or sync edges."
 case = "../../../cases/effects/callback_handle_order/write_handle_via_slot.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 expect_exit = 0
@@ -77,15 +77,21 @@ verify_script = """
     const nodes = graph.nodes || []
     const edges = graph.edges || []
     const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
-    const calls = nodes.filter(n => n.kind === 'CALL')
+    const calls = nodes.filter(n => n.kind === 'FUNC' && (n.label || '').startsWith('run<'))
         .sort((a, b) => Number((a.id.match(/n(\\d+)$/) || [0, 0])[1]) - Number((b.id.match(/n(\\d+)$/) || [0, 0])[1]))
-    assert(calls.length === 2, `expected two calls, got ${calls.length}: ${JSON.stringify(calls.map(n => n.label))}`)
+    assert(calls.length === 2, `expected two run calls, got ${calls.length}: ${JSON.stringify(nodes.filter(n => n.kind === 'FUNC' || n.kind === 'CALL').map(n => [n.kind, n.label]))}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 4, `expected the four reads of the handles, got ${reads.length}`)
+    const readHandles = new Set(reads.flatMap(r => handles(r).map(a => a.value)).filter(v => v))
+    assert(readHandles.size === 2, `the reads do not name two handles: ${JSON.stringify([...readHandles])}`)
     for (const call of calls) {
         const writes = handles(call).filter(a => a.mode !== 'read')
-        assert(writes.some(a => a.anyValue === true),
-            `a call does not reach an unknown handle write: ${JSON.stringify(call.accesses || [])}`)
+        assert(writes.length >= 1, `a call does not reach a handle write: ${JSON.stringify(call.accesses || [])}`)
+        assert(writes.some(a => readHandles.has(a.value)),
+            `a call does not write a handle the reads name: ${JSON.stringify(call.accesses || [])}`)
+        assert(!handles(call).some(a => a.anyValue === true),
+            `a call still reaches an unknown handle: ${JSON.stringify(call.accesses || [])}`)
     }
-    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
     const readIds = new Set(reads.map(n => n.id))
     for (const call of calls) {
         const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
@@ -187,7 +193,7 @@ verify_script = """
 
 [[tests]]
 name = "callback_handle_order.holder_field_write"
-desc = "The callback is stored in a struct field and called from there. The field's function type writes no resource clause, so the call through it keeps the conservative unknown write; the reads before and after it see the callback's write to the handle it is given. A field is not a direct function parameter, so its resources stay open until the later stage that covers fields and annotated function values."
+desc = "The callback is stored in a struct field and called from there. The field's function type writes no resource clause, so the construction fills it with the callback's resources; the instance of `work` carries the filled `Holder`, the call through the field reaches a precise write of the handle it is given, and the reads before and after it see `1` and `2`."
 case = "../../../cases/effects/callback_handle_order/holder_field_write.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -196,25 +202,29 @@ expect_stdout_exact = "1 2\n"
 
 [[tests]]
 name = "callback_handle_order.holder_field_write.edges"
-desc = "The graph of `work`: the call through the struct field reaches an unknown write, and the reads before and after the call are joined to it by order or sync edges."
+desc = "The graph of `work`: the instance carries the `Holder` whose callback field the construction filled, the call through the struct field reaches a precise write of the handle the two reads name and no unknown handle, and the reads before and after the call are joined to it by order or sync edges."
 case = "../../../cases/effects/callback_handle_order/holder_field_write.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const doc = JSON.parse(input.normalized.stdout)
-    const graph = (doc.graphs || []).find(g => g.name === 'work')
-    assert(graph, 'the graph work is missing')
+    const graph = (doc.graphs || []).find(g => (g.name || '').startsWith('work<'))
+    assert(graph, `the work instance is missing: ${(doc.graphs || []).map(g => g.name).join(', ')}`)
     const nodes = graph.nodes || []
     const edges = graph.edges || []
     const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
     const calls = nodes.filter(n => n.kind === 'CALL')
     assert(calls.length === 1, `expected one call, got ${calls.length}: ${JSON.stringify(calls.map(n => n.label))}`)
     const call = calls[0]
-    assert((call.accesses || []).some(a => a.mode !== 'read' && a.anyValue === true),
-        `the call does not reach an unknown write: ${JSON.stringify(call.accesses || [])}`)
     const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
     assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+    const readHandle = handles(reads[0]).map(a => a.value).find(v => v)
+    assert(readHandle, `the read does not name its handle: ${JSON.stringify(reads[0].accesses || [])}`)
+    assert(handles(call).some(a => a.value === readHandle && a.mode !== 'read'),
+        `the call does not reach a precise write of the handle the reads name: ${JSON.stringify(call.accesses || [])}`)
+    assert(!handles(call).some(a => a.anyValue === true),
+        `the call still reaches an unknown handle: ${JSON.stringify(call.accesses || [])}`)
     const readIds = new Set(reads.map(n => n.id))
     const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
         (e.source === call.id || e.target === call.id))

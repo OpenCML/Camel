@@ -20,6 +20,8 @@
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
+#include "camel/compile/template.h"
+#include "camel/core/type/members.h"
 #include "camel/runtime/resources.h"
 #include "const_eval_scope.h"
 #include "const_eval_sequence.h"
@@ -2164,6 +2166,13 @@ class Builder {
     std::unordered_set<node_handle_t> blockCommitTargets_;
     std::unordered_set<node_handle_t> referenceWriteTargets_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
+    // A function value made from the empty instance of a resource-generic template, by the node
+    // of the template it was made from. A call through the value is specialized again when the
+    // call's own arguments fix resources the position that made the value left open (a name
+    // annotated `uses f`): the value the name holds is the template's, so the call reaches the
+    // instance its arguments ask for, as a direct call does. Values whose position already fixed
+    // every resource are not recorded and keep the instance they were made from.
+    std::unordered_map<node_handle_t, node_handle_t> genericTemplateValueOrigins_;
     // The templates of functions written in place (anonymousTemplateOf): nothing else owns
     // them.
     std::vector<generic_template_ptr_t> anonymousTemplates_;
@@ -2271,19 +2280,17 @@ class Builder {
             return true;
         }
         // A resource-generic function: a named function with a body, no type variable, no rest,
-        // `constas` or `with`-pack parameter, and an open callback in a direct parameter. The
-        // type-only reading below stays the ordinary one; the node is what tells a declaration
-        // with a body from a native declaration or a rule's binding function.
-        if (node != nullptr &&
-            (node->type() == GCT::NodeKind::DECL || node->type() == GCT::NodeKind::FUNC) &&
-            !node->nativeDeclaration() && !node->name().empty() && !isRuleSideNode(node) &&
-            type != nullptr && !camel::core::type::containsTypeVar(type)) {
-            FunctionType *function = camel::core::type::asFunctionType(type);
-            if (function != nullptr && !function->hasRest() && !function->hasConstas() &&
-                !function->hasWithRest() &&
-                camel::core::type::functionTypeHasOpenFunctionSlot(function)) {
-                return true;
-            }
+        // `constas` or `with`-pack parameter, and a parameter whose type reaches an open resource
+        // at any member position -- the callback itself, a stream, a field, an element or a
+        // payload that carries one. The type-only reading below stays the ordinary one; the node
+        // is what tells a declaration with a body from a native declaration or a rule's binding
+        // function.
+        if (node != nullptr && !isRuleSideNode(node) &&
+            camel::compile::isResourceGenericTemplate(
+                node,
+                camel::core::type::asFunctionType(type),
+                false)) {
+            return true;
         }
         return isGenericHere(type);
     }
@@ -3769,6 +3776,11 @@ class Builder {
         std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
         bool withoutOpenCallback                              = false) const;
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
+    // A return position whose type leaves a resource open takes it from the value the body
+    // returns: the returned value's type fills every open member of the declared exit, through
+    // the one member recursion. The body does not make an instance; the instance the call's
+    // parameters chose carries the filled result type.
+    void resolveOpenReturnMembers(const compile_graph_ptr_t &graph);
     void resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early = false);
     // Finishes a LOOP, EACH or JOIN's result type: writes it, then settles that node's stream
     // resources so a consumer written after it reads them; the body-end walk fills what is left.
@@ -5970,7 +5982,6 @@ class Builder {
         compile_graph_ptr_t shortestHelperGraph_;
         std::set<std::pair<const void *, uint32_t>> intervalLiteralNodes_;
         std::map<std::pair<node_handle_t, std::string>, node_handle_t> staticAccessCache_;
-        std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> lambdaGraphs_;
         std::unordered_map<std::string, bool> predicateCache_;
         size_t predicateRuns_      = 0;
         size_t predicateCacheHits_ = 0;
@@ -6113,8 +6124,6 @@ class Builder {
         program_->intervalLiteralNodes_;
     std::map<std::pair<node_handle_t, std::string>, node_handle_t> &staticAccessCache_ =
         program_->staticAccessCache_;
-    std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> &lambdaGraphs_ =
-        program_->lambdaGraphs_;
     std::unordered_map<std::string, bool> &predicateCache_ = program_->predicateCache_;
     size_t &predicateRuns_                                 = program_->predicateRuns_;
     size_t &predicateCacheHits_                            = program_->predicateCacheHits_;

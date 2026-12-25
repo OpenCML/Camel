@@ -1,0 +1,22 @@
+/**
+ * The same two overloads written in the other order: the callback declaration first, the
+ * ordinary value declaration after it. The open callback parameter adds no type parameter, so
+ * both declarations stand in one overload set and each call still takes the body its argument
+ * asks for.
+ */
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func f(g: (x: int) => int) => int {
+    return g(20)
+}
+
+func f(x: int) => int {
+    return 100 + x
+}
+
+func main() sync {
+    println(f(1), f(inc))
+}

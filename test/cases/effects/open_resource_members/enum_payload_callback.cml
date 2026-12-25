@@ -1,0 +1,29 @@
+/**
+ * An enum payload whose field type is a callback with no resource clause is filled by the value
+ * the construction carries. Calling the callback taken out of the payload writes the handle it
+ * is passed, so the caller's read after the call sees the incremented value.
+ */
+
+import state
+
+type Slot = enum {
+    Call { f: (c: int&) => void }
+}
+
+func bump(c: int&) {
+    state::set(c, state::get(c) + 1)
+}
+
+func call_slot(slot: Slot, c: int&) {
+    match slot {
+        case Slot::Call { f } => f(c)
+    }
+}
+
+func main() {
+    let counter = state::ref::<int>(1)
+    let before = state::get(counter)
+    call_slot(Slot::Call { f: bump }, counter)
+    let after = state::get(counter)
+    println(before, after)
+}

@@ -238,6 +238,30 @@ void readFunctionArgument(
     sink.spelling(signature.spelling);
 }
 
+/// Whether the call hands over a function-typed operand whose clause is still open. This is a
+/// question about the operands this function can read, not about where a type leaves a resource
+/// open: a callback inside a struct, a tuple, an array or a stream value is carried by that
+/// value, and the instance's own type and body name its access. Opening the callback here for a
+/// value that is not a direct operand would drop the callee's unknown classes and add nothing in
+/// their place, so only a direct function parameter of this call counts.
+static bool hasOpenFunctionOperand(const core::type::FunctionType *calleeType) {
+    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
+        const auto *function = core::type::asFunctionType(calleeType->withTypeAt(i));
+        if (function != nullptr &&
+            function->resources().mode == sem::ResourceSignature::Mode::Generic) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+        const auto *function = core::type::asFunctionType(calleeType->normTypeAt(i));
+        if (function != nullptr &&
+            function->resources().mode == sem::ResourceSignature::Mode::Generic) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// The one enumeration of the function-typed operands a call hands its callee. The caller's side
 /// writes the operands it receives; the compiler takes them on every call, the runtime only after
 /// its sink saw `openCallback`.
@@ -248,7 +272,7 @@ void addFunctionCallArguments(
     if (calleeType == nullptr) {
         return;
     }
-    if (core::type::functionTypeHasOpenFunctionSlot(calleeType)) {
+    if (hasOpenFunctionOperand(calleeType)) {
         sink.openCallback();
     }
     const auto with = graph.inputs(call, camel::graph::PortGroup::Context);

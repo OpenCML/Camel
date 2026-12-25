@@ -165,7 +165,22 @@ struct HeldMember {
 /// is not such a fill -- a call's result, a parameter -- and what it holds is then not in this
 /// graph.
 optional<vector<HeldMember>> membersOf(node_handle_t value) {
-    value = throughCopy(value);
+    // A value refined by the resources its construction fixed enters the position's declared
+    // type through an entering or a copy; more than one layer can stand there (a stored value
+    // read back, then passed on), and the members are behind all of them. An entering moves no
+    // value of a record, tuple or array: the construction below it is what holds the members.
+    while (value != nullptr) {
+        const auto oper = operIdOf(value);
+        if (oper == camel::core::constructedOperators().copy ||
+            oper == camel::core::constructedOperators().enter) {
+            const auto inputs = normInputsOf(value);
+            if (inputs.size() == 1) {
+                value = nodeDraftOf(value)->ref(inputs.front());
+                continue;
+            }
+        }
+        break;
+    }
     Type *type = value != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr;
     if (type == nullptr) {
         return nullopt;
