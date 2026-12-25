@@ -38,7 +38,10 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
 
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 class Function;
@@ -63,6 +66,13 @@ struct GradientSignature {
 /// is the float that is differentiated; the pair's second element is handed back unchanged, as
 /// JAX's `has_aux` does.
 std::string differentiationRefusal(type::FunctionType *function, bool hasAux = false);
+
+/// Refuses a call at its own origin: the callee is passed a stream that can carry a gradient and
+/// reads it with an `each` whose body computes, so that stream's contribution has no rule yet.
+/// Declared here so the derivative's entry can refuse the call before the graph is inlined and the
+/// call -- and its name -- is gone; the reverse walk refuses the same shape at the call it reaches.
+[[noreturn]] void
+refuseStreamCallAt(uint64_t origin, std::string_view calleeName, type::Type *elementType);
 
 /// The signature of grad(f) (or with_grad(f)), or nullopt when f cannot be differentiated
 /// (see differentiationRefusal). With `hasAux` the transform gives `(gradient, aux)` where grad

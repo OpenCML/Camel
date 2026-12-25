@@ -38,6 +38,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/sequence_use.h"
 #include "camel/facts/facts.h"
+#include "camel/runtime/each_body.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/program.h"
@@ -501,9 +502,16 @@ inline bool streamComesFromTerminalLoop(
 /// sequence is read only by terminal readers are left to the terminal-value lift. The answer has
 /// the shape `firstStreamConstruct` has, so callers keep the same refusal and the same words; the
 /// difference is only that a terminal-read loop is not the wall.
+///
+/// `loopsAreReadable` says the caller's derivative carries a delivered loop's sequence itself (a
+/// run of the states after each round), so a loop that delivers a stream is not a wall for it even
+/// when the consumer is not a terminal reader: `last`, `collect` and `fold` read the sequence, not
+/// only its terminal. The reverse walk then decides which consumers it has a rule for and refuses
+/// the rest at the call. Callers that do not carry the run leave this false.
 template <typename CalleeOf>
 inline StreamConstruct firstStreamConstructForDerivativeWith(
-    const GCGraph &graph, CalleeOf &&calleeOf, camel::facts::Store *store) {
+    const GCGraph &graph, CalleeOf &&calleeOf, camel::facts::Store *store,
+    bool loopsAreReadable = false) {
     // The terminal-value lift for a stream-delivered loop is built with the terminal port the
     // stream's final state is read through. The loops below are the shared reader question; a
     // stream construct that does not come from one of them is still refused.
@@ -526,6 +534,45 @@ inline StreamConstruct firstStreamConstructForDerivativeWith(
                 facts,
                 ref)) {
             terminalLoops.push_back(ref);
+        }
+    }
+    // A caller that carries the delivered sequence itself (the VJP run) also reads a loop whose
+    // stream is handed to a function call (a sequence reader such as `fold`, or a reader this
+    // derivative refuses at the call by name). It still does not read a stream that is itself the
+    // iteration space of a loop or EACH in this graph: those stay the fusion wall, and are refused
+    // as before (`grad_through_stream`).
+    if (loopsAreReadable) {
+        for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+            const GCNode *node = graph.node(ref);
+            if (node == nullptr || node->kind != GCNodeKind::Loop ||
+                !holdsStreamValue(node->dataType()) ||
+                std::find(terminalLoops.begin(), terminalLoops.end(), ref) != terminalLoops.end()) {
+                continue;
+            }
+            const std::vector<gc_node_ref_t> only{ref};
+            bool iterationSpace = false;
+            for (gc_node_ref_t user = 0; user < graph.nodeCount() && !iterationSpace; ++user) {
+                const GCNode *userNode = graph.node(user);
+                if (userNode == nullptr || userNode->kind == GCNodeKind::Dead ||
+                    (userNode->kind != GCNodeKind::Loop && userNode->kind != GCNodeKind::Each)) {
+                    continue;
+                }
+                for (gc_node_ref_t input : graph.normInputsOf(user)) {
+                    const GCNode *inputNode = graph.node(input);
+                    if (inputNode != nullptr && holdsStreamValue(inputNode->dataType()) &&
+                        terminal_readers_detail::streamComesFromTerminalLoop(
+                            graph,
+                            only,
+                            input,
+                            0)) {
+                        iterationSpace = true;
+                        break;
+                    }
+                }
+            }
+            if (!iterationSpace) {
+                terminalLoops.push_back(ref);
+            }
         }
     }
     StreamConstruct found;
@@ -585,25 +632,29 @@ inline StreamConstruct firstStreamConstructForDerivativeWith(
 
 /// The question for a function call node resolved through a Program's tables.
 inline StreamConstruct firstStreamConstructForDerivative(
-    const GCGraph &graph, const Program *program, camel::facts::Store *store) {
+    const GCGraph &graph, const Program *program, camel::facts::Store *store,
+    bool loopsAreReadable = false) {
     return firstStreamConstructForDerivativeWith(
         graph,
         [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
             return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
                                       : nullptr;
         },
-        store);
+        store,
+        loopsAreReadable);
 }
 
 /// The question for a function value: its call names resolve in the tables the value carries.
 inline StreamConstruct firstStreamConstructForDerivative(
-    const GCGraph &graph, const Function &function, camel::facts::Store *store) {
+    const GCGraph &graph, const Function &function, camel::facts::Store *store,
+    bool loopsAreReadable = false) {
     return firstStreamConstructForDerivativeWith(
         graph,
         [&function](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
             return camel::runtime::calleeOf(function, at, node);
         },
-        store);
+        store,
+        loopsAreReadable);
 }
 
 } // namespace camel::runtime
