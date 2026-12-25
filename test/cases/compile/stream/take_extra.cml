@@ -1,0 +1,16 @@
+/**
+ * `take<3>` stops asking after three elements. A pure producer may have run a bounded number of
+ * extra elements ahead (at most the segment's window), so only its values, not its side effects,
+ * are observed; the effectful producer below still prints only the three elements the take reads.
+ */
+
+func main() sync {
+    let quiet: int.. = loop for n in stream(to_array(2 .. 22)) do n
+    println(quiet->take<3>->collect)
+
+    let loud: int.. = loop i = 1 while i <= 20 do sync {
+        println(`t${i}`)
+        i + 1
+    }
+    println(loud->take<3>->collect)
+}
