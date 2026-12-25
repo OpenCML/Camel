@@ -163,7 +163,8 @@ void GenerationalAllocatorWithGC::noteElderBlockBytesUnlocked(Block *block) {
         return;
     }
     elderBlockBytesSinceSweep_ += added;
-    if (UNLIKELY(elderBlockBytesSinceSweep_ >= elderBlockBudget_) &&
+    if (valueVolumeAsksForCollection() &&
+        UNLIKELY(elderBlockBytesSinceSweep_ >= elderBlockBudget_) &&
         pendingSafepointCollection_ != CollectionKind::Major) {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseElderBlockBudget);
     }
@@ -417,6 +418,16 @@ size_t GenerationalAllocatorWithGC::blockBytesGrowthUnlocked() const {
     return live > blockBytesAtCollection_ ? live - blockBytesAtCollection_ : 0;
 }
 
+bool GenerationalAllocatorWithGC::valueVolumeAsksForCollection() const {
+    // A collection paced by the bytes the value spaces took since the last one can bound what
+    // those bytes hold only in MarkSweep, where the collection marks and sweeps the values. In
+    // Count mode a value dies when its count reaches zero, so the spaces hold no garbage of
+    // theirs to bound, and the collection such a request would run sweeps the graph space alone
+    // (majorGCUnlocked, Count branch) -- which is paced by its own budget (GCGraphManager's
+    // noteGrowth, --gc graph_mb). The three value-volume budgets ask nothing there.
+    return collectorMode() != CollectorMode::Count;
+}
+
 void GenerationalAllocatorWithGC::checkBlockBytes(size_t bytes) {
     std::lock_guard<std::mutex> lock(mutex_);
     checkHeapLimitUnlocked(bytes);
@@ -485,7 +496,8 @@ void *GenerationalAllocatorWithGC::allocLargeUnlocked(size_t payloadSize, size_t
     stats_.largeBytesAllocated += payloadSize;
     stats_.largeHighWaterMark =
         std::max(stats_.largeHighWaterMark, largeLiveBytes_ + largeBytesSinceSweep_);
-    if (largeBytesSinceSweep_ + blockBytesGrowthUnlocked() >= largeObjBudget_ &&
+    if (valueVolumeAsksForCollection() &&
+        largeBytesSinceSweep_ + blockBytesGrowthUnlocked() >= largeObjBudget_ &&
         pendingSafepointCollection_ != CollectionKind::Major) {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseLargeBudget);
     }
@@ -510,7 +522,8 @@ void *GenerationalAllocatorWithGC::allocElderUnlocked(size_t payloadSize, size_t
     // The space may hand out an address a dead object used; a stale entry would name the new object
     // with the dead one's type.
     objectTypes_.erase(static_cast<rtdata::Object *>(ptr));
-    if (UNLIKELY(elderBytesSinceSweep_ + blockBytesGrowthUnlocked() >= elderBudget_) &&
+    if (valueVolumeAsksForCollection() &&
+        UNLIKELY(elderBytesSinceSweep_ + blockBytesGrowthUnlocked() >= elderBudget_) &&
         pendingSafepointCollection_ != CollectionKind::Major) {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseElderExhausted);
     }
@@ -660,7 +673,9 @@ void GenerationalAllocatorWithGC::majorGCUnlocked() {
     if (collectorMode() == CollectorMode::Count) {
         // Count mode: a value dies when its count reaches zero, not when a trace cannot reach it.
         // The graph space still owns Programs and versions, which have no counts, so it is marked
-        // and swept; values and their references are left alone.
+        // and swept; values and their references are left alone. Nothing here sweeps a value, so
+        // the bytes the value spaces take do not ask for this collection either
+        // (valueVolumeAsksForCollection); the graph space is paced by its own budget.
         markPhase(false);
         for (const GraphSweeperEntry &entry : graphSweepers_) {
             entry.sweeper();
