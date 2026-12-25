@@ -367,16 +367,138 @@ parameterOfPort(const camel::core::type::FunctionType *liftedType, size_t port) 
 /// tangent its own value half cannot have: in the second form the answer's first member is itself a
 /// pair, so handing it to the forward half as it stands hands it both legs.
 struct ExitHalves {
+    /// One **function member** of an answer that lifts by component: the placement of the un-lifted
+    /// function its forward half answers, and the tuple of its captures' tangents.
+    ///
+    /// The lifted answer names the function's **lift** -- the signature `Lift<F>` the lift writes
+    /// where the value is read (`jvp(v)`). The forward half does not have the directions a lifted
+    /// closure closes over (they are the backward half's values), so it answers the function the
+    /// lift was made from: the code the lift's target names its lineage after, closed over the
+    /// capture **values** alone. The closure a call of that function needs then exists in the
+    /// second half, built from the first half's residuals and the second half's values, and the
+    /// backward half answers for the member the tangents of those captures -- the tuple whose type
+    /// is read from the lifted closure's capture ports, carried on the backward graph's closure
+    /// like a residual and not in any public type. `Lift` and `Tangent` are untouched: a function
+    /// still has no tangent space.
+    struct FunctionAnswer {
+        /// The lifted member node in the source graph.
+        gc_node_ref_t member = rt::kInvalidNodeRef;
+        /// The function value the forward half answers: the primal value node (`v` of `jvp(v)`).
+        gc_node_ref_t source = rt::kInvalidNodeRef;
+        /// The un-lifted function type the forward half answers the member with.
+        Type *sourceType = nullptr;
+        /// The code the lift was made from; invalid when the lift did not close the value over
+        /// moving captures (a function value that is no lifted closure).
+        GraphId primalCode = rt::kInvalidGraphId;
+        /// The capture values the forward half closes the primal code on (the first closure ports
+        /// of the lifted closure's capture list).
+        std::vector<gc_node_ref_t> valueCaptures;
+        /// The captures' directions: the lifted closure's capture ports after the values, one per
+        /// capture that has a tangent space.
+        std::vector<gc_node_ref_t> directionCaptures;
+        /// The tuple type of the directions -- the type of the slot the backward half answers for
+        /// this member, read from the lifted closure's capture ports.
+        Type *captureTangents = nullptr;
+    };
     /// The nodes the forward half copies, in the answer's member order.
     std::vector<gc_node_ref_t> forward;
+    /// For each entry of `forward`, `npos` for a value member and the index of its
+    /// `FunctionAnswer` for a function member.
+    std::vector<size_t> functionOf;
+    std::vector<FunctionAnswer> functions;
     /// The nodes the backward half copies, one per **value** member, in the same order.
     std::vector<gc_node_ref_t> tangent;
     /// Why the answer is not a form `Lift` writes; empty when it is.
     std::string why;
     bool ok() const { return why.empty(); }
+    static constexpr size_t kNoFunction = static_cast<size_t>(-1);
+    /// The function member the forward root at `at` answers, or null for a value member.
+    const FunctionAnswer *functionAt(size_t at) const {
+        return at < functionOf.size() && functionOf[at] != kNoFunction ? &functions[functionOf[at]]
+                                                                       : nullptr;
+    }
 };
 
-ExitHalves exitHalvesOf(const rt::GCGraph &graph, gc_node_ref_t exit, const Type *exitType) {
+/// The function value an **answer's** lifted member node stands for, and what closes it: read from
+/// the graph because the answer's type alone cannot say which graph a function value is.
+///
+/// The member is `jvp(v)` for a function member (the lift writes a function's lift where the value
+/// is read); `v` is the function value of the un-lifted world, and its type is the un-lifted
+/// function the forward half answers. A closure the lift made over moving captures holds, after its
+/// value captures, one direction per capture with a tangent space; the code it lifts is its
+/// target's lineage, and how many captures are values is the primal code's own closure port count.
+/// Any other function value (a named function, a parameter, a closure the lift did not make over
+/// moving captures) is copied as it stands; its capture tangents slot is the empty tuple.
+bool readFunctionAnswer(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t member,
+    ExitHalves::FunctionAnswer &fn, std::string &why) {
+    fn.member                    = ungated(&graph, member);
+    fn.source                    = fn.member;
+    const rt::GCNode *memberFace = graph.node(fn.member);
+    const auto *operBody         = memberFace != nullptr && memberFace->kind == rt::GCNodeKind::Oper
+                                       ? graph.nodeBodyAs<rt::GCOperBody>(fn.member)
+                                       : nullptr;
+    if (operBody != nullptr && operBody->uri() == "transforms:jvp") {
+        const std::span<const gc_node_ref_t> liftedInput = graph.normInputsOf(fn.member);
+        if (liftedInput.size() == 1) {
+            fn.source = liftedInput.front();
+        }
+    }
+    const rt::GCNode *sourceFace = graph.node(fn.source);
+    fn.sourceType = sourceFace != nullptr ? const_cast<Type *>(sourceFace->dataType()) : nullptr;
+    if (fn.sourceType == nullptr || fn.sourceType->code() != TypeCode::Function) {
+        why = "a function member of the answer is a value whose type is not a function, so the "
+              "forward half cannot answer it un-lifted";
+        return false;
+    }
+    fn.captureTangents = TupleType::create(std::vector<Type *>{});
+    if (sourceFace->kind != rt::GCNodeKind::Bind || program == nullptr) {
+        return true;
+    }
+    const auto bound          = rt::bindOf(graph, fn.source);
+    const rt::GCGraph *target = bound ? program->graph(bound->target) : nullptr;
+    const rt::GCGraph *primal = target != nullptr ? program->graph(target->lineage()) : nullptr;
+    if (!bound || target == nullptr || primal == nullptr || !rt::isValid(target->lineage()) ||
+        target->lineage() == bound->target || target->funcType() == nullptr ||
+        !target->funcType()->isInstanceOfTypeFunction("Jvp")) {
+        return true;
+    }
+    // The captures of the lifted closure are its code's closure ports: the value captures come
+    // first, then one direction per capture that has a tangent space. How many are values is the
+    // primal code's own closure port count, so the two are read against the same list the lift
+    // read.
+    const size_t values = primal->closureNodes().size();
+    if (bound->captures.size() < values) {
+        why =
+            "a lifted closure of the answer holds fewer captures than the code it lifts states, so "
+            "the captures the forward half closes on are not known";
+        return false;
+    }
+    fn.primalCode = target->lineage();
+    fn.valueCaptures.assign(bound->captures.begin(), bound->captures.begin() + values);
+    fn.directionCaptures.assign(bound->captures.begin() + values, bound->captures.end());
+    std::vector<Type *> tangents;
+    tangents.reserve(fn.directionCaptures.size());
+    for (gc_node_ref_t direction : fn.directionCaptures) {
+        const Type *type = graph.view().typeOf(direction);
+        if (type == nullptr) {
+            why = "a direction of the lifted closure's captures has no type, so the backward half "
+                  "has no slot type to answer it with";
+            return false;
+        }
+        tangents.push_back(const_cast<Type *>(type));
+    }
+    if (tangents.size() == 1) {
+        fn.captureTangents = tangents.front();
+    } else if (!tangents.empty()) {
+        fn.captureTangents = TupleType::create(std::move(tangents));
+    }
+    return true;
+}
+
+ExitHalves exitHalvesOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t exit,
+    const Type *exitType) {
     ExitHalves halves;
     if (exit >= graph.nodeCount() || graph.node(exit) == nullptr || exitType == nullptr) {
         halves.why = "the exit is not a node with a type";
@@ -391,6 +513,7 @@ ExitHalves exitHalvesOf(const rt::GCGraph &graph, gc_node_ref_t exit, const Type
             return halves;
         }
         halves.forward.push_back(ungated(&graph, members[0]));
+        halves.functionOf.push_back(ExitHalves::kNoFunction);
         halves.tangent.push_back(ungated(&graph, members[1]));
         return halves;
     }
@@ -408,9 +531,15 @@ ExitHalves exitHalvesOf(const rt::GCGraph &graph, gc_node_ref_t exit, const Type
             return halves;
         }
         if (!read.value) {
-            // A function member: the forward half keeps the lifted function, the backward half
-            // takes nothing for it.
-            halves.forward.push_back(ungated(&graph, member));
+            // A function member: the forward half answers the un-lifted function, and the backward
+            // half takes the capture tangents slot.
+            ExitHalves::FunctionAnswer fn;
+            if (!readFunctionAnswer(graph, program, member, fn, halves.why)) {
+                return halves;
+            }
+            halves.functionOf.push_back(halves.functions.size());
+            halves.functions.push_back(std::move(fn));
+            halves.forward.push_back(halves.functions.back().source);
             continue;
         }
         const std::vector<gc_node_ref_t> legs = constructionValuesOf(graph.view(), member);
@@ -420,6 +549,7 @@ ExitHalves exitHalvesOf(const rt::GCGraph &graph, gc_node_ref_t exit, const Type
             return halves;
         }
         halves.forward.push_back(ungated(&graph, legs[0]));
+        halves.functionOf.push_back(ExitHalves::kNoFunction);
         halves.tangent.push_back(ungated(&graph, legs[1]));
     }
     return halves;
@@ -1506,7 +1636,8 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
     if (nodeOperatorOf(lifted, exit) != NodeOperator::Fill) {
         return residuals;
     }
-    const ExitHalves exitHalves = exitHalvesOf(lifted, exit, lifted.funcType()->exitType());
+    const ExitHalves exitHalves =
+        exitHalvesOf(lifted, program, exit, lifted.funcType()->exitType());
     if (!exitHalves.ok()) {
         return residuals;
     }
@@ -2249,7 +2380,8 @@ pairCalleesOnValueChain(const rt::GCGraph &graph, const rt::Program *program) {
     if (nodeOperatorOf(graph, exit) != NodeOperator::Fill || graph.funcType() == nullptr) {
         return {};
     }
-    const ExitHalves answerHalves = exitHalvesOf(graph, exit, graph.funcType()->exitType());
+    const ExitHalves answerHalves =
+        exitHalvesOf(graph, program, exit, graph.funcType()->exitType());
     if (!answerHalves.ok()) {
         return {};
     }
@@ -2439,6 +2571,18 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
         }
     } else if (liftedExit.type != nullptr) {
         const auto *lifted = tt::as_ptr<TupleType>(function->exitType());
+        // The answer's **source** members: `Lift<R>` is the tuple of the lifts of `R`'s members,
+        // and the function member a lift writes is the lifted signature `Lift<F>`. The forward half
+        // answers the un-lifted function `F`, so the type of a function member is read
+        // from the source exit `R` -- which the `Jvp` application on the function names, and which
+        // is the only place `F` is still written.
+        const TupleType *sourceTuple = nullptr;
+        if (sourceExit != nullptr && sourceExit->code() == TypeCode::Tuple) {
+            sourceTuple = tt::as_ptr<TupleType>(const_cast<Type *>(sourceExit));
+            if (sourceTuple->size() != lifted->size()) {
+                sourceTuple = nullptr;
+            }
+        }
         std::vector<Type *> forwardMembers;
         std::vector<Type *> tangentMembers;
         forwardMembers.reserve(lifted->size());
@@ -2453,10 +2597,21 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
                              "it is neither a `(value, tangent)` pair nor a lifted function";
                 return halves;
             }
-            forwardMembers.push_back(member.forward);
-            if (member.value) {
-                tangentMembers.push_back(member.tangent);
+            if (!member.value) {
+                if (sourceTuple == nullptr || sourceTuple->typeAt(index) == nullptr) {
+                    halves.why =
+                        "`split` takes a lifted function whose result holds a function "
+                        "member, and the source result the lift was read from does not "
+                        "state member " +
+                        std::to_string(index) +
+                        ", so the un-lifted function the forward half answers is not known";
+                    return halves;
+                }
+                forwardMembers.push_back(const_cast<Type *>(sourceTuple->typeAt(index)));
+                continue;
             }
+            forwardMembers.push_back(member.forward);
+            tangentMembers.push_back(member.tangent);
         }
         // The forward half answers one member per component; the backward half takes the cotangent
         // of what the forward half answers, which is one member per **value** component -- a
@@ -4899,7 +5054,8 @@ SplitGraph buildSplitGraph(
     // The two sides of the answer, read from the lifted type: the pair (value, tangent), or a tuple
     // of member lifts whose value members give their two legs to the two halves and whose function
     // member belongs to the forward half alone (`exitHalvesOf`).
-    const ExitHalves answerHalves = exitHalvesOf(*function, exit, function->funcType()->exitType());
+    const ExitHalves answerHalves =
+        exitHalvesOf(*function, program, exit, function->funcType()->exitType());
     if (!answerHalves.ok()) {
         os << "REINTERP split function=" << function->name()
            << " skip=" << refusalCauseName(RefusalCause::Exit) << " (" << answerHalves.why << ")\n";
@@ -5054,8 +5210,16 @@ SplitGraph buildSplitGraph(
         // `splitHalvesWith` typed this half with.
         std::vector<gc_node_ref_t> answerMembers;
         answerMembers.reserve(answerHalves.forward.size());
-        for (gc_node_ref_t root : answerHalves.forward) {
-            if (!forward.copyHalf(root, built)) {
+        for (size_t at = 0; at < answerHalves.forward.size(); ++at) {
+            const gc_node_ref_t root = answerHalves.forward[at];
+            // A function member of the answer is answered un-lifted: the code the lift was made
+            // from, closed over the capture values alone. A value member is copied as it stands.
+            const ExitHalves::FunctionAnswer *fn = answerHalves.functionAt(at);
+            const bool copied =
+                fn != nullptr
+                    ? forward.copyFunctionAnswer(root, fn->primalCode, fn->valueCaptures, built)
+                    : forward.copyHalf(root, built);
+            if (!copied) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Forward)
                    << " construct=" << built.stop.construct

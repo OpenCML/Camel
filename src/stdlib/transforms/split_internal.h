@@ -1744,6 +1744,34 @@ struct Half {
         }
         return copyOf[root] != rt::kInvalidNodeRef;
     }
+
+    /// The forward half's answer for a **function member** of a lifted answer: the
+    /// un-lifted function. A function value the lift closed over moving captures is the lifted
+    /// code's primal: the code the lift's target names its lineage after, closed over the capture
+    /// **values** alone -- the directions the lifted code takes after them are values of the second
+    /// half, which the forward half does not have. Any other function value (a named function, a
+    /// parameter, a closure the lift did not make over moving captures) carries no direction and is
+    /// copied as it stands.
+    bool copyFunctionAnswer(
+        gc_node_ref_t sourceFunction, GraphId primalCode,
+        std::span<const gc_node_ref_t> valueCaptures, SplitGraph &refusal) {
+        if (!rt::isValid(primalCode)) {
+            return copyHalf(sourceFunction, refusal);
+        }
+        std::vector<gc_node_ref_t> captures;
+        captures.reserve(valueCaptures.size());
+        for (gc_node_ref_t capture : valueCaptures) {
+            if (!copyHalf(capture, refusal)) {
+                return false;
+            }
+            captures.push_back(copyOf[capture]);
+        }
+        const rt::GCNode *face = source->node(sourceFunction);
+        Type *type             = face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
+        copyOf[sourceFunction] = draft.addBindNode(primalCode, type, captures);
+        draft.addDependency(primalCode);
+        return copyOf[sourceFunction] != rt::kInvalidNodeRef;
+    }
 };
 
 /// The backward half's residual captures: one closure port per residual, in the order `residualsOf`
