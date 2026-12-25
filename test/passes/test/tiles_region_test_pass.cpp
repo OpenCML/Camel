@@ -624,13 +624,15 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         // A test pass publishes the program it outlines, and a published program's types are what
         // its callers read, so this is not a report-only path. A commit delivers new graph
         // versions; carry the region facts of `result` to the versions the last commit delivered.
-        runtime::CommittedGraphs tracked = trackGraphs(*result);
+        runtime::CommittedGraphs tracked = trackGraphs(runtime::frozenResourceOwner(*result));
         runtime::CommittedGraphs moved;
         const auto *compiled = settleDeclarations(*context_, result, &moved);
         advanceTrackedGraphs(tracked, moved);
         if (compiled) {
             runtime::ProgramHold compiledHold(*context_, compiled);
-            carryTargetFacts(context_->factsStore(), deliveredGraphs(tracked, *compiled));
+            carryTargetFacts(
+                context_->factsStore(),
+                deliveredGraphs(tracked, runtime::frozenResourceOwner(*compiled)));
             if (contentGuard_) {
                 checkContentGuard(*context_, compiled);
                 os << "TILES_CONTENT_GUARD changed=absent unchanged=present\n";
