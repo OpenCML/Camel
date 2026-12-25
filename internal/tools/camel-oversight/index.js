@@ -26,8 +26,6 @@
 //                        sent of its own accord;
 //   GET  /oversee/events a server-sent event stream that pushes each acknowledgement, each message
 //                        the model sends, and the claimed session ending, as they happen;
-//   POST /oversee/reload put the pushed plugin into the live directory, reload this one plugin, and
-//                        answer with the commit it came from (the band's button);
 //   tools oversight_claim, oversight_ack, oversight_tell, oversight_readings, oversight_bind, oversight_unbind  the model's side.
 //
 // The routes are raw web-server routes, outside the GUI's launch-token login. The gate is the network:
@@ -50,7 +48,7 @@ import * as bootMeasure from './measure.js'
 import * as bootRules from './rules.js'
 import * as bootLines from './lines.js'
 import * as bootCleanup from './cleanup.js'
-import { SLOTS, EXTERNAL_SLOT, applyEntry, classify } from './slots.js'
+import { SLOTS, EXTERNAL_SLOT, applyEntry, classify, expiredRows } from './slots.js'
 
 // The parts that change most often -- the rules, their limits and texts, and what is measured --
 // are reloaded when they change, at the next beat, without restarting the host: a restart stops
@@ -226,7 +224,7 @@ const DEFAULTS = {
     // are exactly what a reader has to tell apart -- one run's slot can carry a wide plan and a
     // sweep that never took a slot of its own. A tree whose installed script cannot be read answers
     // -1, because "no slot is in use" is not something an unreadable table proves.
-    buildProbe: 'cat /proc/loadavg; nproc; ~/camel-work/bin/host-slots.sh status 2>/dev/null | awk \'/^test:/{f=1;seen=1;next} /^[a-z]+:/{f=0} f && NF {n++} END {print (seen ? n+0 : -1)}\'',
+    buildProbe: 'cat /proc/loadavg; nproc; ~/camel-work/bin/host-slots.sh status 2>/dev/null | awk \'/^test:/{f=1;seen=1;next} /^[a-z]+:/{f=0} f && NF {n++} END {print (seen ? n+0 : -1)}\'; df -Pk ~ | awk \'NR==2 {print $4}\'',
     rulesFile: 'internal/collab/rules.md',
     rulesRefreshMinutes: 60,
     // The rules ride in every request and are injected again each refresh, so their size is paid on
@@ -558,6 +556,10 @@ export function apply(ctx, rawConfig) {
     // the stream -- a tailnet hiccup, a restart on either side -- asks for what it missed with
     // `?since=<ms>` instead of losing it.
     const streams = new Set()
+    // The streams the oversight client holds open. An open one is that side being there now, however
+    // long ago it last sent a request.
+    const dmStreams = new Set()
+    const dmSeenAt = () => (dmStreams.size > 0 ? Date.now() : dmLastSeen)
     const replayable = []
     const remember = (event) => {
         if (event.kind === 'beat') return
@@ -964,6 +966,7 @@ export function apply(ctx, rawConfig) {
         }
     }, 60_000))
 
+    const missingSince = new Map() // a binding row that names no live child, and since when
     const beat = async () => {
         if (beating || !config.repo) return
         beating = true
@@ -981,6 +984,7 @@ export function apply(ctx, rawConfig) {
                 record(entry)
                 emit(entry)
             })
+            await publishPlugin()
             const limits = limitsNow()
             reading = await within(config.measureSeconds, 'the measurement', hot.measure.module.measure({
                 repo: config.repo,
@@ -1008,6 +1012,14 @@ export function apply(ctx, rawConfig) {
             }
             const agent = target()
             lanesNow = await lanesOf(agent ? String(agent.id) : null)
+            // Only a claimed session's own children say which rows name nobody.
+            if (agent && Array.isArray(lanesNow.stale)) {
+                for (const row of expiredRows(lanesNow.stale, missingSince, now)) {
+                    const entry = { kind: 'unbind', at: now, agent: row.agent, why: 'named no live child for a day' }
+                    applyEntry(binding, entry)
+                    record(entry)
+                }
+            }
             await lookAtLines()
             const facts = {
                 m: reading,
@@ -1023,7 +1035,7 @@ export function apply(ctx, rawConfig) {
                           .map((entry) => ({ id: entry.id, minutes: Math.floor((now - entry.at) / 60_000) }))
                     : [],
                 target: agent ? { status: agent.status, since: since.get(String(agent.id)) ?? null } : null,
-                dmLastSeen,
+                dmLastSeen: dmSeenAt(),
                 lastTurn,
                 // The sessions whose recent tool calls name one of these files, with the call: who
                 // most likely wrote a path into the main checkout, so the reminder points at a lane
@@ -1201,7 +1213,7 @@ export function apply(ctx, rawConfig) {
             recentTurns: id ? recentTurns(id, config.turnsInState) : [],
             unacknowledged: pending(),
             queuedDispatches: agent ? queuedDispatches(agent) : [],
-            decisionMaker: { lastSeen: dmLastSeen },
+            decisionMaker: { lastSeen: dmSeenAt() },
             promptReach,
             blocking: [...pendingCalls.values()].map((call) => ({ name: call.name, minutes: Math.round((Date.now() - call.at) / 60_000) })),
             watch: config.repo ? { repo: config.repo, everySeconds: config.watchSeconds } : { off: 'no repo in config' },
@@ -1242,10 +1254,13 @@ export function apply(ctx, rawConfig) {
             }
         }
         streams.add(res)
+        const fromDm = url.searchParams.get('client') === 'dm'
+        if (fromDm) dmStreams.add(res)
         const beat = setInterval(() => res.write(': ping\n\n'), 25_000)
         req.on('close', () => {
             clearInterval(beat)
             streams.delete(res)
+            if (dmStreams.delete(res)) dmLastSeen = Date.now()
         })
     })
 
@@ -1316,25 +1331,12 @@ export function apply(ctx, rawConfig) {
 
     // ---- reloading the plugin itself ---------------------------------------------------------------
     //
-    // The owner's rule: restarting DSH to change this plugin stops every agent at work, so
-    // the change is a button, and what it buys is this plugin reloading alone. Three steps, in this
-    // order, and the third one is what makes the first two safe to ship:
-    //
-    //   1. sync -- `sync-oversight-live.mjs` copies the plugin directory out of origin/develop into the
-    //      live directory, refuses a tree whose `.js` fails `node --check` or whose `index.js` or
-    //      `client.js` fails to import, and leaves the live directory untouched when it refuses. The
-    //      refusal is returned with the file and the line; nothing here decides what "broken" means.
-    //   2. restart -- not done here. Reconciling the running plugin in place (`ctx.hmr.reconcileProfile`)
-    //      took the whole DSH process down, so the answer says the files are published and the restart
-    //      is made on purpose, in the plugin manager or by restarting DSH.
-    //   3. report -- the commit the plugin directory came from, so the band writes down which version
-    //      is live instead of which version somebody believed.
-    //
-    // The one thing the route cannot undo: DSH's replacement is stop-then-start. A module that passes
-    // the checks above and still fails to start leaves nothing running -- its previous code is gone --
-    // and this route is inside the plugin that stopped. That is why the sync gate imports both halves
-    // before the live directory moves, and why the answer is written before the restart: a reload that
-    // goes wrong has at least said on the wire which commit it was trying.
+    // The plugin's files get to the live directory by themselves: a beat that finds the pushed plugin
+    // directory changed runs `sync-oversight-live.mjs`, which refuses a tree whose `.js` fails
+    // `node --check` or whose `index.js` or `client.js` fails to import, and leaves the live directory
+    // untouched when it refuses. Running the new files is a restart made on purpose, in the plugin
+    // manager or of DSH: reconciling the running plugin in place (`ctx.hmr.reconcileProfile`) took the
+    // whole DSH process down. Until then the band says a newer version waits.
     const repoRoot = () => config.repo || 'D:\\Projects\\Camel'
     const syncRecord = () => {
         try {
@@ -1344,12 +1346,17 @@ export function apply(ctx, rawConfig) {
         }
     }
     // The version this process is running, read once: after a reload the new instance reads it again.
-    const loadedSha = (syncRecord() || {}).sha || null
+    const loadedRecord = syncRecord() || {}
+    let refusedSync = null // the pushed tree the last sync refused, and why
     const pluginState = () => {
         const record = syncRecord()
         return {
-            loaded: loadedSha,
+            loaded: loadedRecord.sha || null,
             synced: record ? record.sha || null : null,
+            // By the directory's content, not by the commit: a push that leaves the plugin alone is
+            // no newer version.
+            pending: Boolean(record && record.tree && record.tree !== loadedRecord.tree),
+            refused: refusedSync,
             target: config.liveDir,
             loading: LOADED_FROM,
             fromLive: path.resolve(LOADED_FROM).toLowerCase() === path.resolve(config.liveDir).toLowerCase(),
@@ -1404,6 +1411,31 @@ export function apply(ctx, rawConfig) {
         })
     }
 
+    // A tree is tried once: one the sync refused is not tried again until the directory changes. A
+    // process that was not loaded from the live directory leaves that directory alone.
+    const PLUGIN_DIR = 'internal/tools/camel-oversight'
+    const publishPlugin = async () => {
+        if (!pluginState().fromLive) return
+        try {
+            const ref = config.syncRef || (await hotRef(repoRoot()))
+            const tree = (await gitIn(repoRoot(), ['rev-parse', `${ref}:${PLUGIN_DIR}`])).trim()
+            if (tree === (syncRecord() || {}).tree || (refusedSync && tree === refusedSync.tree)) return
+            const outcome = await runSync()
+            refusedSync = outcome.ok
+                ? null
+                : {
+                      // Only a tree that failed its checks is bad; a sync that could not run is tried again.
+                      tree: outcome.liveUnchanged === true ? tree : null,
+                      file: outcome.file || null,
+                      line: outcome.line || null,
+                      message: outcome.message,
+                  }
+            record({ kind: 'plugin-sync', at: Date.now(), ok: outcome.ok, sha: outcome.sha || null, refused: refusedSync })
+        } catch (error) {
+            refusedSync = { tree: null, file: null, line: null, message: clip(error && error.message ? error.message : error, 300) }
+        }
+    }
+
     // The other side's helpers register themselves here, so a card's helpers can be read.
     // They are not the coordinator's children and fill no development slot.
     route('/oversee/bind', 'POST', async (req, res) => {
@@ -1425,56 +1457,6 @@ export function apply(ctx, rawConfig) {
         applyEntry(binding, entry)
         record(entry)
         answer(res, 200, { unbound: agent })
-    })
-
-    route('/oversee/reload', 'POST', async (req, res) => {
-        const outcome = await runSync()
-        if (!outcome.ok) {
-            record({ kind: 'reload-refused', stage: outcome.stage, file: outcome.file || null, line: outcome.line || null, message: outcome.message, at: Date.now() })
-            return answer(res, 409, {
-                ok: false,
-                stage: outcome.stage,
-                file: outcome.file || null,
-                line: outcome.line || null,
-                message: outcome.message,
-                liveUnchanged: outcome.liveUnchanged === true,
-                sha: outcome.sha || null,
-            })
-        }
-        const payload = {
-            ok: true,
-            changed: outcome.changed === true,
-            sha: outcome.sha,
-            ref: outcome.ref,
-            target: outcome.target,
-            files: outcome.files || [],
-            loadedFrom: LOADED_FROM,
-            reload: 'not-needed',
-        }
-        if (!payload.changed && outcome.sha === loadedSha) {
-            // The live directory holds this commit and this process loaded it: nothing to reload, and a
-            // reload here would be a hiccup bought for nothing on every push that leaves the plugin alone.
-            return answer(res, 200, payload)
-        }
-        // Otherwise either the sync just changed the live directory, or something else synced it after
-        // this process started (a sync run by hand) and the process still runs the older files: in both
-        // cases the files on disk are not the ones running, which is what the button is for.
-        if (path.resolve(LOADED_FROM).toLowerCase() !== path.resolve(config.liveDir).toLowerCase()) {
-            payload.ok = false
-            payload.reload = 'refused'
-            payload.reason =
-                `this plugin runs from ${LOADED_FROM}, not from ${config.liveDir}: the profile's camel-oversight ` +
-                'dependency still points at the repository, so reloading would re-import the old files. Point it at ' +
-                'the live directory and restart DSH once; from then on the button works.'
-            return answer(res, 409, payload)
-        }
-        // The button publishes the files and stops there. Reconciling the running plugin in place took the
-        // whole DSH process down with it (every session and subagent ended), so the restart is the plugin
-        // manager's or DSH's own, done on purpose, and the answer says so.
-        payload.reload = 'restart-needed'
-        payload.reason = 'the files are published; restart camel-oversight in the plugin manager (or restart DSH) to run them'
-        record({ kind: 'reload', sha: outcome.sha, at: Date.now(), from: LOADED_FROM, reload: payload.reload })
-        return answer(res, 200, payload)
     })
 
     // A restarted coordinator claims the channel from a new session, and what was queued for the old

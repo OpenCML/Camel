@@ -17,7 +17,7 @@ speaks back, and both are pushed as they happen.
 | `/oversee/unbind` | POST | `{"agent": "dm-prl"}` removes a `dm` row |
 | `/oversee/acks` | GET | acknowledgements and the coordinator's own messages |
 | `/oversee/events` | GET | server-sent events: acknowledgements, `oversight_tell`, reminders, the claimed session ending, and a `beat` after each measurement |
-| `/oversee/reload` | POST | sync the plugin directory out of the pushed line (`origin/integration`, or `origin/develop` without it) into the live directory, reload this one plugin, and answer with the commit it came from; a tree that fails a check is refused with `file:line` and the live directory is left alone |
+
 
 Model tools: `oversight_claim`, `oversight_ack`, `oversight_tell`, `oversight_readings`, `oversight_bind`, `oversight_unbind`.
 
@@ -73,8 +73,8 @@ Once an hour, while the coordinator is at work, the watch also re-states the sta
 replaces the coordinator's scheduled prompts; the thresholds live in `rules.js` and nowhere else.
 
 **The panel** (`client.js`). Above the composer of the claimed session, a band: the coordinator idle or
-running, development slots running/limit (`开发 x/8`) beside the merge, misc and buffer counts, develop's age, unacknowledged dispatches, the build host's load, open alerts,
-the plugin's version, and a **reload button** (see below). Click the band for each alert, the recent
+running, development slots running/limit (`开发 x/8`) beside the merge, misc and buffer counts, develop's age, unacknowledged dispatches, the build host's load and free disk, open alerts
+and the plugin's version, which says when a newer one waits for a restart. Click the band for each alert, the recent
 reminders and each child with its slot and lane. Toasts at the top right for every reminder, acknowledgement and coordinator
 message; an urgent reminder stays until clicked.
 
@@ -87,46 +87,31 @@ message; an urgent reminder stays until clicked.
    `liveDir`; `syncScript` and `syncRef` only to test a change to the sync script (left unset, both come from the pushed line the plugin reads, never from a checkout's working tree).
 3. Keep the web server on loopback and publish it on the tailnet with `tailscale serve --bg <port>`. The
    routes are outside the GUI's login; the tailnet is the gate.
-4. What needs a DSH restart and what does not: `rules.js` (the rules, their texts and default limits) and `measure.js` (the readings) are reloaded at the next beat after they change on `origin/integration` (or `origin/develop` where there is no integration branch: the pushed, gated content -- never the working tree, which holds a merge in progress), and a file that fails to load leaves the version in use in place (reported as a `hot-reload` event and under `hotLoaded` in `/oversee/state`); the limits in `~/.camel-oversight/config.json` and `internal/collab/rules.md` (also read from that line) are read afresh too. `client.js` (the band) is a browser module and needs a page refresh, and a session sees new tools only once it starts afresh; `index.js` (routes, tools, the session wiring) is replaced by the reload route below.
+4. What needs a DSH restart and what does not: `rules.js` (the rules, their texts and default limits) and `measure.js` (the readings) are reloaded at the next beat after they change on `origin/integration` (or `origin/develop` where there is no integration branch: the pushed, gated content -- never the working tree, which holds a merge in progress), and a file that fails to load leaves the version in use in place (reported as a `hot-reload` event and under `hotLoaded` in `/oversee/state`); the limits in `~/.camel-oversight/config.json` and `internal/collab/rules.md` (also read from that line) are read afresh too. `client.js` (the band) is a browser module and needs a page refresh, and a session sees new tools only once it starts afresh; `index.js` (routes, tools, the session wiring) needs the plugin restarted, see below.
 5. Point the plugin's `link:` dependency at the live directory, not at the repository (next section). That
    is the one change that needs a DSH restart, and the only one.
 
-## Reloading it without restarting DSH
+## Updating it
 
-Restarting DSH to change a plugin stops every agent at work, so the plugin is rebuilt by a button (
-a button). The plugin is loaded from a directory that holds
-only pushed content -- `D:\Projects\camel-oversight-live\` by default -- because the main checkout holds
-merges in flight and lane half-work, and DSH's replacement does not fall back to the code it replaced.
+The plugin is loaded from a directory that holds only pushed content -- `D:\Projects\camel-oversight-live\`
+by default -- because the main checkout holds merges in flight and lane half-work, and DSH's replacement
+does not fall back to the code it replaced.
 
-**The button.** The band's `重载插件` calls `POST /oversee/reload`, which:
+1. **The files arrive by themselves.** Each beat compares the plugin directory on the pushed line
+   (`origin/integration`, or `origin/develop` without it) with what was last published, by content, and
+   when it changed runs `internal/tools/sync-oversight-live.mjs`: the tree is read from the object database,
+   written beside the live directory, checked with `node --check` and by importing `index.js` and
+   `client.js` in a child process, and only then moved into place. A tree that fails is refused once, with
+   the file and line, and the live directory is left alone; the band shows `新版没装上`. Only a plugin
+   loaded from the live directory does this.
+2. **Running them is a restart made on purpose**, of camel-oversight in the plugin manager or of DSH; the band
+   shows `有新版，重启插件生效` until then. The plugin never restarts itself: reconciling it in place
+   (`ctx.hmr.reconcileProfile`) took the whole DSH process down, every session and subagent with it.
+3. **The band needs a page refresh** as well: `client.js` is a browser module the page already holds. A
+   session sees changed model tools only once it starts afresh.
 
-1. runs `internal/tools/sync-oversight-live.mjs`: it reads the plugin directory out of the pushed line the plugin reads (`origin/integration`, or `origin/develop` without it)
-   (`git ls-tree` + `git cat-file`, no worktree, no `stash`), writes it to a temporary directory beside the
-   live one, and gates every `.js` with `node --check`, then imports the staged `index.js` and `client.js` in
-   a child process. A file that fails stops everything: the temporary directory is removed, the live
-   directory is not touched, and the answer carries `file` and `line`;
-2. does not restart the plugin: reconciling it in place (`ctx.hmr.reconcileProfile`) took the whole DSH process
-   down, every session and subagent with it. The answer says the files are published and asks for a restart
-   in the plugin manager (or of DSH), made on purpose;
-3. answers with the commit sha the directory came from, which the band shows.
-
-Content decides, not timestamps: when the live directory already holds that commit's bytes, the route
-answers `changed: false` and reloads nothing, so a merge that does not touch the plugin never hiccups a
-running coordinator.
-
-**What it cannot promise.** DSH's replacement is stop-then-start, and a plugin whose replacement fails to
-start does not keep running: its previous code is gone and the route that would report the failure is
-inside it. Both gates exist to make that unreachable rather than to report it -- a tree that does not
-parse, or whose `index.js` throws while it is evaluated, is refused before the live directory moves. What
-is left is `apply()` itself throwing against a real context; when that happens the plugin is down until
-DSH restarts, the log line `reload-failed` records why, and `D:\Projects\camel-oversight-live.previous\`
-holds the tree that was running before, for a manual restore. The answer is written before the restart
-starts, so the wire always carries the commit that was being tried.
-
-**`client.js` still needs a page refresh.** It is a browser module, built and served separately from the
-host half: reloading the plugin replaces `index.js` and its routes, not the module the page already holds.
-A change to the band -- including this button -- appears after the owner refreshes the page, and a session
-sees changed model tools only once it starts afresh.
+A tree that passes the checks and whose `apply()` still throws leaves the plugin down;
+`D:\Projects\camel-oversight-live.previous\` holds the tree that ran before, for a manual restore.
 
 DSH conventions this plugin depends on: a tool's `render(args, value)` returns content blocks
 (`[{ type: 'text', text }]`); `agent.inject` / `followup` / `steer` take a user message
