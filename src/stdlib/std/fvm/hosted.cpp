@@ -120,6 +120,7 @@ void FastVMHostImage::build(
         // storage must stay where it is while frames hold pcs into it.
         codes_.reserve(std::max(kHostImageBytecodeReserve, codes_.size() * 4));
     }
+    codeCount_.store(codes_.size(), std::memory_order_release);
 }
 
 std::optional<size_t> FastVMHostImage::entryOf(const camel::runtime::GCGraph *graph) const {
@@ -168,11 +169,16 @@ FastVMHostImage::compileEntryAtPc(const camel::runtime::GCGraph *graph, size_t p
         return nullptr;
     }
     const auto &state = camel::runtime::fastVmStateOf(*graph);
-    for (const auto &entry : state.entries) {
-        if (entry.program == program && entry.countedEntryPc == start &&
+    const camel::runtime::FastVmCodeEntry *found = nullptr;
+    state.forEachEntry([&](const camel::runtime::FastVmCodeEntry &entry) {
+        if (found == nullptr && entry.ready.load(std::memory_order_acquire) &&
+            entry.program == program && entry.countedEntryPc == start &&
             entry.tables == program->envTables()) {
-            return &entry;
+            found = &entry;
         }
+    });
+    if (found != nullptr) {
+        return found;
     }
     throwRuntimeFault(
         RuntimeDiag::RuntimeError,
@@ -240,6 +246,7 @@ size_t FastVMHostImage::appendGraph(
     }
     const size_t entry = graphEntry->second;
     codes_.insert(codes_.end(), linked.codes.begin(), linked.codes.end());
+    codeCount_.store(codes_.size(), std::memory_order_release);
     {
         // The entries cleared here belong to ranges this image is just publishing. `entryOf`
         // above answers only for a graph this program's table holds, and the linker's known-graph
@@ -299,8 +306,7 @@ FastVMSchedPass::hostImageLoopPcsOf(camel::runtime::GCGraph *graph) const {
         return nullptr;
     }
     const camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
-    const camel::runtime::Program *program =
-        state.entries.empty() ? nullptr : state.active().program;
+    const camel::runtime::Program *program = state.hasEntries() ? state.active().program : nullptr;
     return hostImage_->loopPcsOf(graph, program);
 }
 
