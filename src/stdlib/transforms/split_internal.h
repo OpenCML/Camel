@@ -407,6 +407,12 @@ struct Half {
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> capturePortOf;
     std::vector<gc_node_ref_t> copyOf;
     std::vector<char> seen;
+    /// The value half's copies of source nodes it answered as an **un-lifted function**: the
+    /// function member of a lifted answer, whose lifted type the source reads and whose un-lifted
+    /// function the value half holds. A call through one of those is a lifted call, and the value
+    /// half answers it as a call of the split of `jvp` of the function: the lift the source names
+    /// is the callee's code lifted once, which is what `split` cuts.
+    std::vector<gc_node_ref_t> unliftedFunctions;
     /// Which component of every parameter this half takes: false the value, true the tangent.
     bool tangent = false;
     /// The backward half's residual captures: one closure port per residual, in the order
@@ -1262,6 +1268,38 @@ struct Half {
                         "answer with");
                 }
                 std::vector<gc_node_ref_t> placed = inputs;
+                // The value half answers a function member of a lifted answer with the
+                // **un-lifted** function, and the source calls that member lifted: the callee it
+                // hands `split` is `jvp` of the function, the lift the source names. The operator
+                // takes the function and answers its lifted signature `Lift<F>`.
+                const std::span<const gc_node_ref_t> calleeInputs = source->withInputsOf(ref);
+                if (!calleeInputs.empty() &&
+                    std::find(
+                        unliftedFunctions.begin(),
+                        unliftedFunctions.end(),
+                        calleeInputs.front()) != unliftedFunctions.end() &&
+                    valueType->isInstanceOfTypeFunction("Jvp")) {
+                    const auto layout = liftedCallLayoutOf(valueType, valueType->normTypesCount());
+                    FunctionType *lifted =
+                        layout.has_value() && layout->valuesFunction != nullptr
+                            ? liftedOperatorType(const_cast<FunctionType *>(layout->valuesFunction))
+                            : nullptr;
+                    if (lifted == nullptr) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through an un-lifted function",
+                            "the lifted signature the call reads does not name the function the "
+                            "value half holds, so the lift to call `split` on is not known");
+                    }
+                    const gc_node_ref_t restore =
+                        draft.addOperNode(lifted, nullptr, "transforms:jvp");
+                    draft.setNormInputs(
+                        restore,
+                        std::span<const gc_node_ref_t>(&placed[values], size_t(1)));
+                    placed[values] = restore;
+                }
                 const gc_node_ref_t splitValue =
                     draft.addOperNode(splitType, nullptr, "transforms:split");
                 draft.setNormInputs(
@@ -1395,6 +1433,7 @@ struct Half {
                         : nullptr;
                 Type *copyReadType               = nullptr;
                 const Type *const sourceReadType = node->dataType();
+                bool unlifted                    = false;
                 if (valueHalfTuple != nullptr && read->place < valueHalfTuple->size()) {
                     Type *const memberType =
                         const_cast<Type *>(valueHalfTuple->typeAt(read->place));
@@ -1412,6 +1451,23 @@ struct Half {
                                 // `(value, tangent)`; the value half's member is the value, and
                                 // the tangent is what `lin` computes.
                                 copyReadType = memberType;
+                            }
+                        } else if (
+                            sourceReadType->code() == TypeCode::Function &&
+                            tt::as_ptr<FunctionType>(const_cast<Type *>(sourceReadType))
+                                ->isInstanceOfTypeFunction("Jvp")) {
+                            // A function member: the source reads the lifted signature `Lift<F>`
+                            // and the value half holds the un-lifted function `F`. The read is the
+                            // member itself, typed `F`; what the source calls lifted is then a call
+                            // through the un-lifted function, which the call copy translates.
+                            const FunctionType *liftedRead =
+                                tt::as_ptr<FunctionType>(const_cast<Type *>(sourceReadType));
+                            const auto layout =
+                                liftedCallLayoutOf(liftedRead, liftedRead->normTypesCount());
+                            if (layout.has_value() && layout->valuesFunction != nullptr &&
+                                layout->valuesFunction->equals(memberType)) {
+                                copyReadType = memberType;
+                                unlifted     = true;
                             }
                         }
                     }
@@ -1434,6 +1490,9 @@ struct Half {
                 const gc_node_ref_t made = draft.addMemberReadNode(copyReadType, read->place);
                 draft.setNormInputs(made, std::span<const gc_node_ref_t>(&valueHalf, size_t(1)));
                 copyOf[ref] = made;
+                if (unlifted) {
+                    unliftedFunctions.push_back(ref);
+                }
                 return true;
             }
             // The value of a lifted value member: a call whose answer lifts by component reads
