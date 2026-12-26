@@ -1835,6 +1835,19 @@ void Builder::exportDeclarations(bool decorated) {
         if (const auto value = currentUnit()->values.find(name);
             value != currentUnit()->values.end()) {
             TopLevelDeclaration &declaration = *value->second;
+            // A body-less value declaration (`export let nan: float`) names the value the
+            // module's C++ side supplies: the declaration is the record of the type it writes,
+            // and the value under the name is that native entity itself -- a constant of the
+            // graph where it is used, as the native module's own export is, so a consumer folds
+            // it as it folds a literal. A value the module's own statements compute is a node of
+            // the root graph below.
+            if (entry.form == camel::compile::name::ExportForm::Value) {
+                if (const auto native = module_->getNativeEntity(ref);
+                    native.has_value() && native->isValue()) {
+                    program_->exports_->exportEntity(*module_, ref, *native);
+                    continue;
+                }
+            }
             // A value of the top level is a node of the root graph, which every module of the
             // program builds into: the importing module captures that very node, made when
             // a module first uses it (exportedValueNode).
