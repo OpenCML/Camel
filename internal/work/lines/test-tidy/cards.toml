@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-843"
+do = "584 夹具侧口径：① 老案例 42 行 seconds/1e9 恒 0；② merge_sort_blocks_timed.cml 编不过（(0..n)->shuffle range 进 timed 泛型参数数不符）且 sort_seconds 也 /1e9；⑥ prl_timing.py 无 --camel-flag/--pass-param 通道（--spaces/gc_stats 传不进）"
+done = "①② 修后跑通并给修前修后原文；⑥ 新参数自测；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
