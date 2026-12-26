@@ -8,7 +8,7 @@ after = ["C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "
 id = "C-1216-317"
 do = "循环与流里跨轮保留的值记清由谁还"
 done = "消毒构建下 tuple_state 与 box_of_a_round 无报告"
-after = ["C-1216-560"]
+after = ["C-1216-850"]
 
 [[card]]
 id = "C-1216-464"
@@ -63,6 +63,7 @@ after = ["C-1216-548"]
 id = "C-1216-670"
 do = "C-542 后续：applyRefActionsImpl 靠运行期比指针认“循环已交出”“原地更新答回操作数”是过渡；循环几行改写时让计划直接写明谁拿走底数，把 handedOverBase 与 transferredProduced 两参数一起收掉。"
 done = "计划直接写明谁拿走底数（handedOverBase/transferredProduced 两参数删除）；循环改写后读数绿；规则 29/30。"
+after = ["C-1216-850"]
 
 [[card]]
 id = "C-1216-726"
@@ -78,13 +79,13 @@ done = "R1 余族代表与全 27 条不再崩；对 357 NEW=0；guards/AST/trace
 id = "C-1216-760"
 do = "计数模式 R3（13 条）：loop/stream 轮状态与 each_by 表——F05 table::retainSlot 6（each_by.arrived.fvm）、F13 3、F17 2、F22 2；尖上 --gc kind=count 复现并修。"
 done = "R3 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
-after = ["C-1216-560"]
+after = ["C-1216-850"]
 
 [[card]]
 id = "C-1216-761"
 do = "计数模式 R5（11 条）：Tuple/Struct 字段——F08 Tuple::failField 4（compile.tagged::pipeline.nvm）、F33/F34 Struct::slotAt 2、F36/F37 fvm accsOf 2、F40/F24/F42 等；尖上 --gc kind=count 复现并修。"
 done = "R5 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
-after = ["C-1216-560"]
+after = ["C-1216-850"]
 
 [[card]]
 id = "C-1216-762"
@@ -105,9 +106,19 @@ done = "非崩族代表在尖上 --gc kind=count 转绿；对 357 NEW=0；guards
 id = "C-1216-757"
 do = "计数模式 R2（44 条）：Array/stream 形状与下标——F03 createSlotsRank 9（stream.take_extra.nvm）、F04 Array::get 空数组 9（comprehension.shadowed.nvm）、F06 readElement→loopRoundValue 5、F10 append 4、F12 sync_fork 3。"
 done = "R2 各代表与 44 条在尖上 --gc kind=count 转绿；-Changed -ChangedBase 5062b13209 NEW=0；guards/AST/traces；规则 29/30；树净。"
-after = ["C-1216-768", "C-1216-560"]
+after = ["C-1216-768", "C-1216-850"]
 
 [[card]]
 id = "C-1216-772"
 do = "计数模式下每次调用里带 loop-state 的 ending 开销超线性：budget_bound.2048/4096 在 600s 长限仍 exit 124（默认模式约 6s）；探针 N=1000/2000/4000 约 1/4/21s、RSS 随调用线性涨，疑 loop-state 引用行（rows）随调用累积；定位累积处修掉。"
 done = "budget_bound 两例计数模式在计划时限内完成且结果同默认；N=8660 探针计数与默认回到常数倍；--gc-check free 干净；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-849"
+do = "560 第一段收尾（新表不启用）：扫描 failed 293→0、uncovered 5448→0（7 族：loop-collect-state、each-position、loop-deliver-cond、each-keep、packed、loop-filter、loop-plain-bodyouter；规格 slot-ownership 4/5）；换表前只在调试构建与扫描测试算。"
+done = "扫描 failed 0、uncovered 0；发布构建不算新表；规格答不了的图报来；-Changed NEW 0；净行数与 exec_plan.cpp 总行数；树净。"
+
+[[card]]
+id = "C-1216-850"
+do = "560 第二段（849 后、failed/uncovered 都为 0 才开工）：四后端一次换新表，同枝删旧机制（无开关、无两套并存）；670 的两参数一并收。"
+done = "逐条 grep：applyRefActionsImpl 不比对象地址；循环持有表、借用位、未还副本表、捕获归属标志、returnsBase、releasesSlot、handedOverBase、transferredProduced 在 src 为 0；递归追加 32 轮 in-place 33/copied 0 四后端；-Changed NEW 0；计数红与崩溃只减不增；净行数为负；树净。"
