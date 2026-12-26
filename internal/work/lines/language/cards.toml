@@ -28,5 +28,5 @@ after = ["C-1216-747"]
 
 [[card]]
 id = "C-1216-776"
-do = "泛型函数值进容器（generics.cn.md §5.4）：常量下标/static for 逐个展开照常可用；现进入容器即报 GenericFunctionAsValue（C-747 余项）。"
-done = "容器取法（常量下标、static for）可用并有例；非容器负例不回退；-Changed 对当时红表 NEW=0；guards/AST/traces；规则 29/30。"
+do = "抽查 820a3f09a3（C-747）：applyGenericFunctionValueType 给泛型函数形参只定一个具体类型（按同名/位置猜），实例键只记类型不记模板。按 generics.cn.md 5.4 连同容器取法改：键记模板身份（模块+限定名+已绑 with 形参）；体内形参即模板、走现有泛型调用选路；删那三个函数与按名按位找实参；常量下标/static for 同一条。"
+done = "both/second/T 改名三例先跑记结果；to_fixpoint 式跨单位接收者；两模板同接收者两实例、同模板一个；nvm/fvm 各一次；applyGenericFunctionValueType 等三处按名按位找实参为 0；检查器与建图器同一条记录；-Changed 对 360 NEW=0；guards/AST/traces；规则 29/30；树净。"
