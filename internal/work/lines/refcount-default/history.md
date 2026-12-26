@@ -548,3 +548,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-26T19:55+08:00 C-1216-782 关卡
 - 计数核对（每次回收与程序退出核对、不平失败点名类型、正常打印对象数）已随批 82 落点 `8116b1f7dd`（lane/C-1216-782-counts-check 经 `9aef1b3b7e` 合入）；卡关（commit 8116b1f7dd）。先于 C-560 第二段落点，符合卡面「在 C-1216-560 第二段之前合入」。
+
+## 2026-12-26T21:28+08:00 C-560 压成 1 笔（814bde2a2d）、sweep 13；loop-collect 需扩表（口径待决）
+- lane-graph-fuse：8 笔→1 笔，尖 `814bde2a2d`（旧 a72ecb5314；换底 1c547490c7，树净未推）。读数 sweep 13（尖 a72ecb5314）：cases=5632 read=4017 graphs=172166 checked=166883 passed=166451 failed=432 uncovered=5283 skipped=1615 silent=0；loop-plain 已答 45 图过查（余 76 拒 loop-plain-shape）；常量迭代器放行只多 1 图。五处口径位置：SlotRow::scope 注释(exec_plan.h)；loopPlainAnswered、行注释、loopPortMark/loopOwnedValues、检查器 walk 循环步、slotRowsRefusalOf、fork helper 注释(exec_plan.cpp)；笔记 D:\Temp\d1226\C-560-notes.md。
+- **loop-collect 形状**：值元组 (k 状态, s 收集数组) 在 stateSlot；体结果=下一状态+收集值；需表扩展：(a) 元组分量的移动行（tuple slot + member）；(b) 收集元素 holder = 元组槽 + 成员 + 轮序号；Aggregate 单序数装不下。**协调者默认口径（报决策者）**：照 executor 实际读槽批这个扩展（新 holder 类）；口径未下前先做余 76 形状分类 + 466（arms-disagree 约 430），再做 loop-collect → loop-deliver → 466。
+- **fork §9.6 余 2**（str::ends_with @9 slot 1，returnAt=15 非位点数，值来自入参 0/1 非臂内制造）：默认口径=§9.6 不限「臂内制造」，臂在该槽交出不同值（含透传入参/捕获）就记 arms-disagree（helper 扩到臂内制造或臂内引用的入参/捕获）；已按此令做。
