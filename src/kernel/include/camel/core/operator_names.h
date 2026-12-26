@@ -20,7 +20,7 @@
  * branches on the mark of a `T?` / `T!`; `->` passes a value to a function (and carries a null
  * or an error along); `..` composes two
  * functions; `=` and the compound assignments write a variable (`a += b` is `a = a + b`, so it
- * follows `+`); `===` and `!==` are not part of the language.
+ * follows `+`); `!=` follows `==` and `!==` follows `===`.
  */
 
 #pragma once
@@ -42,7 +42,7 @@ overloadableOperatorGroup(std::string_view symbol, size_t paramCount);
 /// The group a binary operator written `symbol` calls: `__add__` for `+`, `__assn_add__` for
 /// `+=`, `__assn__` for `=`, `__idx__` for `[]`. One table for the plain operators, the compound
 /// assignments and the groups the compiler looks them up by; nullopt for a symbol that is not
-/// a call of a function (`&&`, `||`, `===`, ...).
+/// a call of a function (`&&`, `||`, `!==`, ...).
 std::optional<std::string_view> binaryOperatorGroup(std::string_view symbol);
 
 /// The group `x = e` writes through: the group `=` maps to in `binaryOperatorGroup`, and the name a

@@ -1,0 +1,24 @@
+/**
+ * `===` is an operator a program overloads, and `!==` follows it (design principles 4.2, 4.3):
+ * `a !== b` is `!(a === b)` with the overload of `===`, and a scalar or an array without an
+ * overload keeps the built-in comparison.
+ */
+
+import tensor
+
+type V = { x: int, y: int }
+
+// Two pairs are the same when both fields are.
+func operator ===(a: V, b: V) => bool {
+    return a.x == b.x && a.y == b.y
+}
+
+func main() sync {
+    let p: V = { x: 1, y: 2 }
+    let q: V = { x: 1, y: 2 }
+    let r: V = { x: 2, y: 2 }
+    println(p === q, p !== q, p === r, p !== r)
+    // Scalars and arrays without an overload of `===`: the built-in comparison, unchanged.
+    println(1 === 1, 1 !== 2)
+    println([1.0, 2.0, 3.0] === [1.0, 2.0, 4.0], [1.0, 2.0, 3.0] !== [1.0, 2.0, 4.0])
+}
