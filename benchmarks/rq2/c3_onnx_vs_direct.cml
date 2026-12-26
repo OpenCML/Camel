@@ -13,7 +13,7 @@
 // library, which is the import the spec's RQ2-1 fixes ("today it imports `with_grad` from
 // `autodiff`"), so the weights are trained by the library chain and not by the engine.
 //
-// Everything timed goes through `time::timed` (whole nanoseconds), never through `now()`.
+// Everything timed goes through `time::timed` (seconds), never through `now()`.
 //
 //   python benchmarks/rq2/make_data.py
 //   camel benchmarks/rq2/c3_onnx_vs_direct.cml std::fvm
@@ -95,17 +95,17 @@ func main() => int spelling sync {
     // the inference the training program ends with, and the same inference through ONNX
     let forward = func (v: f32[...]) => f32[...] { return logits<trained>(v) }
     let build = func (v: f32[...]) { return model(forward, v) }
-    let (built, build_ns) = timed(build, xs)
+    let (built, build_s) = timed(build, xs)
     return match built {
         case error e => {
             print(`RQ22 build_failed error=${e}`)
             return 1
         }
         case m => {
-            let (z, direct_ns) = timed(forward, xs)
+            let (z, direct_s) = timed(forward, xs)
             let runner = func (v: f32[...]) => f32[...]! { return v->run<model: m> }
-            let (first, first_ns) = timed(runner, xs)
-            let (warm, warm_ns) = timed(runner, xs)
+            let (first, first_s) = timed(runner, xs)
+            let (warm, warm_s) = timed(runner, xs)
             return match first {
                 case error e => {
                     print(`RQ22 run_failed error=${e}`)
@@ -121,7 +121,7 @@ func main() => int spelling sync {
                             let d = abs(z1 - z)
                             let maxabs = max(d)
                             let nd = numel(z)
-                            'RQ22 build_ms={} direct_ms={} first_ms={} warm_ms={} ratio_first={} ratio_warm={}'->format<float(build_ns) / 1000000.0, float(direct_ns) / 1000000.0, float(first_ns) / 1000000.0, float(warm_ns) / 1000000.0, float(first_ns) / float(direct_ns), float(warm_ns) / float(direct_ns)>->println
+                            'RQ22 build_s={} direct_s={} first_s={} warm_s={} ratio_first={} ratio_warm={}'->format<build_s, direct_s, first_s, warm_s, float(first_s) / float(direct_s), float(warm_s) / float(direct_s)>->println
                             'RQ22 outputs={} max_abs={} logits_sum={} logits_mean={} loss={}'->format<nd, maxabs, sum(z), float(sum(z)) / float(nd), loss>->println
                             'RQ22 agreement={}'->format<if sum(z1) == sum(z2) then 'same-digest' else 'differ'>->println
                             return 0

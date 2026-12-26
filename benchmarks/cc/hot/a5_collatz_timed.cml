@@ -1,6 +1,6 @@
 // The A-class HotSpot program of `README.md`, measured the same way: the hot load
-// (`total`) is framed by `time::timed`, which runs one call as a dependency and answers it in whole
-// nanoseconds (design principles 3.4 -- two `now()` moments lose the resolution and can be folded,
+// (`total`) is framed by `time::timed`, which runs one call as a dependency and answers it in
+// seconds (design principles 3.4 -- two `now()` moments lose the resolution and can be folded,
 // merged or left asynchronous). Everything else -- start-up, parse, the compilation of the program,
 // and in the `whole` run the `std::opt` pass -- is outside that call: a pass named on the command
 // line has run before `main` starts, so the same file serves (A) no optimisation and (B) `std::opt`.
@@ -16,21 +16,21 @@ func steps(n: int) => int {
     let r = loop x = n, c = 0 while x != 1 do {
         (next(x), c + 1)
     }
-    return r.1
+    return (r->last_or<(n, 0)>).1
 }
 
 func total(f: (n: int) => int, lim: int) => int {
-    let r = loop i = 1, s = 0 while i <= lim do {
-        (i + 1, s + f(i))
+    let r = loop s = 0 for i in 1 .. lim + 1 do {
+        s + f(i)
     }
-    return r.1
+    return r->last_or<0>
 }
 
 func main(lim: int) sync {
     // `timed` runs a function of one argument; the hot load takes two, so the call is wrapped once
     // (the wrapper `bench::timeit` writes for the same reason) and the number is the load's own.
     let call = func (u: int) => int { total(steps, lim) }
-    let (r, nanoseconds) = timed(call, 0)
+    let (r, seconds) = timed(call, 0)
     println(r)
-    'BENCH load_ns={}'->format<nanoseconds>->println
+    'BENCH load_s={}'->format<seconds>->println
 }

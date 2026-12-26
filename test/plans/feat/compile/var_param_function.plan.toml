@@ -42,7 +42,7 @@ kind = "behavior"
 case = "../../../../benchmarks/cc/hot/a3_queens_hotstages_timed.cml"
 args = ["${case}", "std::fvm", "--arg", "n=6"]
 expect_exit = 0
-expect_stdout_contains = ["4\nBENCH chain_ns=", "BENCH load_ns="]
+expect_stdout_contains = ["4\nBENCH chain_s=", "BENCH load_s="]
 
 [[tests]]
 name = "var_param.hot_stages_timed_permute"
@@ -51,4 +51,4 @@ kind = "behavior"
 case = "../../../../benchmarks/cc/hot/a4_permute_hotstages_timed.cml"
 args = ["${case}", "std::fvm", "--arg", "n=5"]
 expect_exit = 0
-expect_stdout_contains = ["BENCH chain_ns=", "BENCH load_ns="]
+expect_stdout_contains = ["BENCH chain_s=", "BENCH load_s="]

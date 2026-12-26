@@ -42,6 +42,11 @@ COLUMNS = ['rep', 'build_ms', 'direct_ms', 'onnx_first_ms', 'onnx_warm_ms',
            'ratio_first', 'ratio_warm', 'max_abs', 'logits_sum', 'logits_mean', 'agreement']
 
 
+def as_ms(seconds):
+    """A span the programme prints in seconds (`time::timed`), written in milliseconds."""
+    return '' if seconds in ('', None) else str(float(seconds) * 1000.0)
+
+
 def binary_path():
     binary = os.environ.get('CAMEL_BIN') or os.path.join(ROOT, 'out', 'latest', 'bin', 'camel')
     if not os.path.exists(binary) and os.path.exists(binary + '.exe'):
@@ -81,7 +86,7 @@ def parse_rq22(stdout):
                 if name in ('build_failed', 'run_failed'):
                     out['error'].append(fields.get('error', ''))
             continue
-        if 'build_ms' in fields:
+        if 'build_s' in fields:
             out.setdefault('pair', []).append(fields)
         elif 'max_abs' in fields:
             out.setdefault('answer', []).append(fields)
@@ -111,10 +116,10 @@ def main():
             continue
         rows.append({
             'rep': rep,
-            'build_ms': pair.get('build_ms', ''),
-            'direct_ms': pair.get('direct_ms', ''),
-            'onnx_first_ms': pair.get('first_ms', ''),
-            'onnx_warm_ms': pair.get('warm_ms', ''),
+            'build_ms': as_ms(pair.get('build_s', '')),
+            'direct_ms': as_ms(pair.get('direct_s', '')),
+            'onnx_first_ms': as_ms(pair.get('first_s', '')),
+            'onnx_warm_ms': as_ms(pair.get('warm_s', '')),
             'ratio_first': pair.get('ratio_first', ''),
             'ratio_warm': pair.get('ratio_warm', ''),
             'max_abs': answer.get('max_abs', ''),
@@ -153,6 +158,7 @@ def main():
         'host_load_1m_before': load_before,
         'host_load_1m_after': load_after,
         'metric': {
+            'units': 'the programme prints each span in seconds (`time::timed`, `_s` keys); this table records milliseconds (seconds * 1000), the unit its columns have always had',
             'direct_ms': 'time::timed(forward, xs) in the program, the trained mlp called directly',
             'onnx_first_ms': 'time::timed(runner, xs), the first onnx::run on a freshly built model',
             'onnx_warm_ms': 'time::timed(runner, xs), the second call on the same model',

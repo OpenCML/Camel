@@ -1,5 +1,5 @@
 // Queens (C): the chain runs on `place` inside `main` and is one `time::timed` span;
-// the search that follows is another. Both are whole nanoseconds (design principles 3.4).
+// the search that follows is another. Both are seconds (design principles 3.4).
 //   camel a3_queens_hotstages_timed.cml std::fvm --arg n=8
 //
 // The board arrays are made inside `load` for the reason `a3_queens_timed.cml` records: a `var`
@@ -41,10 +41,10 @@ func main(n: int) sync {
     let stages = func (f: (c: int, n: int, var rows: int[], var up: int[], var down: int[]) => int) => (c: int, n: int, var rows: int[], var up: int[], var down: int[]) => int {
         return f->opt::fold->opt::cse->opt::inline->opt::dce !! f
     }
-    let (hot, chainNanoseconds) = timed(stages, place)
+    let (hot, chainSeconds) = timed(stages, place)
     let call = func (u: int) => int { load(n, hot) }
-    let (r, loadNanoseconds) = timed(call, 0)
+    let (r, loadSeconds) = timed(call, 0)
     println(r)
-    'BENCH chain_ns={}'->format<chainNanoseconds>->println
-    'BENCH load_ns={}'->format<loadNanoseconds>->println
+    'BENCH chain_s={}'->format<chainSeconds>->println
+    'BENCH load_s={}'->format<loadSeconds>->println
 }

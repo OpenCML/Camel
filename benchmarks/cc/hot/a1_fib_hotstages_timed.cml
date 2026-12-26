@@ -1,5 +1,5 @@
 // Fibonacci (C): the chain on the recursive hot function, as `a1_fib_hotstages.cml`
-// writes it, with the chain and the call as two `time::timed` spans (whole nanoseconds).
+// writes it, with the chain and the call as two `time::timed` spans (seconds).
 // That file's header records that the chain ends in an internal error (the value the graph
 // `opt::cse<(n: int) => int>` hands on has type `((n: int) => int)!` while the graph declares
 // `((n: int) => int pure)!`); this file reads whether that is still true on this tree and, when it
@@ -16,10 +16,10 @@ func main(n: int) sync {
     let stages = func (f: (n: int) => int) => (n: int) => int {
         return f->opt::fold->opt::cse->opt::inline->opt::dce !! f
     }
-    let (hot, chainNanoseconds) = timed(stages, fib)
+    let (hot, chainSeconds) = timed(stages, fib)
     let call = func (u: int) => int { hot(n) }
-    let (r, loadNanoseconds) = timed(call, 0)
+    let (r, loadSeconds) = timed(call, 0)
     println(r)
-    'BENCH chain_ns={}'->format<chainNanoseconds>->println
-    'BENCH load_ns={}'->format<loadNanoseconds>->println
+    'BENCH chain_s={}'->format<chainSeconds>->println
+    'BENCH load_s={}'->format<loadSeconds>->println
 }

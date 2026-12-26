@@ -24,13 +24,17 @@ reads are in `bounds.json` (this page is the same table for a reader). The varia
 `bounds/` are copies of the cases with the bodies wrapped in the spans; **the cases themselves are
 not touched**.
 
+The variants print the spans in seconds (`time::timed`); `bounds.mjs` records them in nanoseconds
+(seconds * 1e9, rounded) in `perf-bounds-spans.csv` and the readings, so the field names below are
+the ones the variants print while the recorded columns keep their `_ns` names.
+
 | program | case | T1 field | serial segment(s) | why it is serial | bound |
 |---|---|---|---|---|---|
-| `markov_chain` | `benchmarks/parallel/cases/markov_chain.cml` | `total_ns` | the rounds: build the transition, advance `steps` rounds, fold the checksum (`serial_ns`) | every round reads the distribution the previous round wrote; the parallel degree is 1 by construction, so the serial part is the whole chain | 1 by construction |
-| `monte_carlo` | `benchmarks/parallel/cases/monte_carlo.cml` | `total_ns` | one stream's draw loop, `stream_hits(0, m)` (`serial_ns`) | inside a stream each draw reads the previous draw's state, so a stream is a chain; the streams are independent and are the parallel part. Every stream has the same `m` draws, so one stands for all | ceiling = `seeds` (8) |
-| `mandelbrot_rows` | `benchmarks/parallel/cases/mandelbrot_rows.cml` | `total_ns` | one row's pixel loop, the longest row of all `n` (`serial_ns`; `row_mean_ns` and `row_min_ns` printed beside it) | the pixels inside a row are sequential, the rows are independent. Rows differ in cost (the edge rows escape early), so the longest row is the chain | below `n` (200): `n` x mean row / longest row |
-| `kfold` | `benchmarks/parallel/cases/kfold.cml` | `total_ns` | one fold's training passes and scoring, `train_fold(0, n, epochs)` (`serial_ns`) | round g + 1 reads the weights round g wrote, so a fold is sequential; the eight folds share nothing. Every fold does the same number of rounds by construction | ceiling = 8 |
-| `fib` | `benchmarks/parallel/cases/fib.cml` | `total_ns` | the whole recursion, `fib(30)` (`serial_ns`) | two recursive calls with no path between them are still one scalar call chain; the program has no parallel part | 1 by construction |
+| `markov_chain` | `benchmarks/parallel/cases/markov_chain.cml` | `total_s` | the rounds: build the transition, advance `steps` rounds, fold the checksum (`serial_s`) | every round reads the distribution the previous round wrote; the parallel degree is 1 by construction, so the serial part is the whole chain | 1 by construction |
+| `monte_carlo` | `benchmarks/parallel/cases/monte_carlo.cml` | `total_s` | one stream's draw loop, `stream_hits(0, m)` (`serial_s`) | inside a stream each draw reads the previous draw's state, so a stream is a chain; the streams are independent and are the parallel part. Every stream has the same `m` draws, so one stands for all | ceiling = `seeds` (8) |
+| `mandelbrot_rows` | `benchmarks/parallel/cases/mandelbrot_rows.cml` | `total_s` | one row's pixel loop, the longest row of all `n` (`serial_s`; `row_mean_s` and `row_min_s` printed beside it) | the pixels inside a row are sequential, the rows are independent. Rows differ in cost (the edge rows escape early), so the longest row is the chain | below `n` (200): `n` x mean row / longest row |
+| `kfold` | `benchmarks/parallel/cases/kfold.cml` | `total_s` | one fold's training passes and scoring, `train_fold(0, n, epochs)` (`serial_s`) | round g + 1 reads the weights round g wrote, so a fold is sequential; the eight folds share nothing. Every fold does the same number of rounds by construction | ceiling = 8 |
+| `fib` | `benchmarks/parallel/cases/fib.cml` | `total_s` | the whole recursion, `fib(30)` (`serial_s`) | two recursive calls with no path between them are still one scalar call chain; the program has no parallel part | 1 by construction |
 
 Run it (the binary must be a build of the tree; `CAMEL_HOME` or `--bin`):
 

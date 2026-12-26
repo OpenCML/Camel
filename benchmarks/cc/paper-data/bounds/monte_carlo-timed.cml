@@ -35,17 +35,17 @@ func stream_hits(seed: int, m: int) => int sync {
 
 // Each stream is timed on its own inside the run, so the serial span is a part of the work the
 // total span measures: one run, one region, and the serial number cannot exceed the total.
-func run(seeds: int, m: int) => (int, int) sync {
+func run(seeds: int, m: int) => (int, float) sync {
     let streams = [ timed(func (u: int) => int { stream_hits(s, m) }, 0) for s in 0 .. seeds ]
-    let total = loop acc = 0 for p in streams do acc + p.0
+    let total = (loop acc = 0 for p in streams do acc + p.0)->last_or<0>
     // the serial segment: one stream of draws
     return (total, streams[0].1)
 }
 
 func main(seeds: int, m: int) sync {
-    let (whole, total_ns) = timed(func (u: int) => (int, int) { run(seeds, m) }, 0)
+    let (whole, total_s) = timed(func (u: int) => (int, float) { run(seeds, m) }, 0)
     println(whole.0)
-    'BOUNDS program=monte_carlo total_ns={} serial_ns={} segments=1 check={}'
-        ->format<total_ns, whole.1, whole.0>
+    'BOUNDS program=monte_carlo total_s={} serial_s={} segments=1 check={}'
+        ->format<total_s, whole.1, whole.0>
         ->println
 }
