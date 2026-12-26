@@ -2,3 +2,8 @@
 id = "C-1216-838"
 do = "resources.cpp 仍逐对比较并带豁免；冲突有序改成按资源的一次前向数据流。等资源分析合并完再做（第二批，大）。"
 done = "结论与现实现逐图对照一致、差异逐条裁；大图耗时按指令数报；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-839"
+do = "effects.cpp 对 Loop 一律置 mayFault/mayNotTerminate；改成由迭代空间与体的事实推出。判据：有界、体不故障的循环两位都清；while 循环与未知函数值调用保持。挡着 LOOP 改写成 EACH。"
+done = "有界体不故障循环 mayFault/mayNotTerminate 都清；while 与未知函数值调用保持；LOOP→EACH 改写前置满足；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
