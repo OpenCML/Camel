@@ -125,7 +125,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince, hostNameOfLog, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
-import { cardsByCase, cardTableOn, knownByCardOf, redClass, standingCards } from './lib/promotion-cards.mjs'
+import { cardsByCase, cardTableOn, knownByCardOf, misplacedCards, redClass, standingCards } from './lib/promotion-cards.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange, splitBaselineReds } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
@@ -796,7 +796,7 @@ function refuseUnapprovedLayer(flags) {
     )
 }
 
-function doStart(flags) {
+async function doStart(flags) {
     refuseUnapprovedLayer(flags)
     // The run's own head: a promotion's reading is compared with the previous promotion's by what was
     // run, so the template as given and the command that will actually run are both said before any
@@ -854,6 +854,18 @@ function doStart(flags) {
             files: differ,
             measured: tip,
         })
+    }
+
+    // A card row that names the wrong plan answers for nothing, and the red it was written for refuses
+    // the promotion once the whole layer has been read. The plans of the measured commit say it now.
+    const cards = cardTableOn((args) => git(repo, args, { allowFailure: true }), tip, flags.reports || 'internal/reports')
+    if (cards.status === 'ok' && cards.rows.length > 0) {
+        const { isBackEndName } = await import('../test/tools/run-tests.mjs')
+        const found = git(repo, ['grep', '-E', '^(id|name) *= *[\'"]', tip, '--', '*.plan.toml'], { allowFailure: true })
+        const wrong = misplacedCards(cards.rows, found, isBackEndName)
+        if (wrong.length > 0) {
+            fail(2, `${cards.file}: ${wrong.map((row) => `${row.item} names ${row.plan} ${row.entry}, which is in plan ${row.plans.join(' or ')}`).join('; ')}; nothing was measured`)
+        }
     }
 
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
@@ -3446,7 +3458,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT) {
         guardToolVersion({ tool: 'promote', scriptPath: SCRIPT, argv: rest, refuseCode: 2, stream: process.stdout, quiet: command === 'status' || command === 'cancel' })
     }
     const { positional, flags } = parseArgs(rest)
-    if (command === 'start') doStart(flags)
+    if (command === 'start') await doStart(flags)
     else if (command === 'status') doStatus(flags, positional)
     else if (command === 'cancel') doCancel(flags, positional)
     else if (command === 'publish') await publishLater(flags)

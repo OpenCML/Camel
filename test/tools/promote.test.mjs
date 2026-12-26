@@ -29,7 +29,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { isRedStatus } from './run-tests.mjs'
 import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
-import { cardsByCase, knownByCardOf, standingCards } from '../../scripts/lib/promotion-cards.mjs'
+import { cardsByCase, knownByCardOf, misplacedCards, standingCards } from '../../scripts/lib/promotion-cards.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { acquireLock, Children, createJob, killJobProcesses, pidExists, readJob, startTimeOf, updateJob } from '../../scripts/lib/job.mjs'
@@ -2158,6 +2158,23 @@ fs.writeFileSync(
             `${job.verdict} ${JSON.stringify(job.newReds)} / ${JSON.stringify(fate.hung)}`,
         )
     }
+}
+// ---- 10a. a card row that names the wrong plan is named before anything is measured
+if (want('misplaced-cards')) {
+    const found = ['t:test/plans/a/one.plan.toml:name = "x.y"', 't:test/plans/b/two.plan.toml:id = "b.two"', 't:test/plans/b/two.plan.toml:name = "z"'].join('\n')
+    const rows = [
+        { plan: 'a.one', entry: 'x.y', item: 'C-1' },
+        { plan: 'one', entry: 'x.y.fvm', item: 'C-2' },
+        { plan: 'b.two', entry: 'z.nvm', item: 'C-3' },
+        { plan: 'two', entry: 'z', item: 'C-4' },
+        { plan: 'gone', entry: 'generated', item: 'C-5' },
+    ]
+    const wrong = misplacedCards(rows, found, (name) => ['fvm', 'nvm'].includes(name))
+    check(
+        'a row another plan contradicts is named with that plan, and one no plan writes is not',
+        wrong.map((row) => `${row.item}>${row.plans}`).join() === 'C-1>one,C-4>b.two',
+        JSON.stringify(wrong),
+    )
 }
 // ---- 10b. a card answers for the red it was written about, not for a later one of the same case
 if (want('spent-cards')) {
