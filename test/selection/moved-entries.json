@@ -5056,6 +5056,13 @@
           "plan": "test/plans/feat/compile/generic_function_values.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "consistency.generic_values/generic_values.err_no_context",
+          "new": "consistency.generic_values/generic_values.direct_binding",
+          "plan": "test/plans/feat/consistency/generic_values.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }
