@@ -4428,6 +4428,7 @@ c9a646161e34e4a9 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs
 fcf4ba309699ef9b ok test/cases/modules/graph_edits/replace_exit_sync_other_readers.cml
 a2e36a9e6da0309b ok test/cases/modules/graph_facts/draft_effects_refused.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
+a695e2385fc3e160 ok test/cases/modules/graph_facts/loop_effects.cml
 8ca6b5e550b9a586 ok test/cases/modules/graph_function/block_helper_order.cml
 94eedd3a56ae1a0e ok test/cases/modules/graph_function/commit_effect.cml
 0678da6e590ded04 ok test/cases/modules/graph_function/commit_effect_function_node.cml

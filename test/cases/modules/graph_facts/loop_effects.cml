@@ -1,0 +1,59 @@
+/**
+ * The effect summary of a function with a loop, read through `effects` (the core.effects fact):
+ * the two bits a loop adds are what its form and its regions say. A `for` over an array is
+ * bounded and ends with its array, so when its rounds cannot fault it neither faults nor may not
+ * end; a `while` has no bound to read, so it may not end, and it says it may fault exactly when
+ * its condition or a round may; a `for` whose round may fault says so and still ends; a call
+ * through a function value (here a parameter) may fault and may not end, in a `for`'s round as
+ * outside one.
+ */
+import { effects } from graph
+
+func bounded(xs: int[]) => int[] {
+    return loop acc = 0 for x in xs do acc + x
+}
+
+func bounded_faulty(xs: int[], d: int) => int[] {
+    return loop acc = 0 for x in xs do acc + 100 / d
+}
+
+func spin(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func spin_faulty(n: int, d: int) => int.. {
+    return loop i = 0 while i < n do i + 100 / d
+}
+
+func main() sync {
+    let b = effects(bounded)
+    let bf = effects(bounded_faulty)
+    // The two functions taking a function value are written here as function values: a named
+    // function with a function-type parameter is not a value `effects` can take a type for.
+    let bv = effects(func (xs: int[], f: (x: int) => int) => int[] {
+        loop acc = 0 for x in xs do acc + f(x)
+    })
+    let w = effects(spin)
+    let wf = effects(spin_faulty)
+    let wv = effects(func (n: int, f: (x: int) => int) => int.. {
+        loop i = 0 while i < n do f(i)
+    })
+    println('bounded')
+    println(b.may_fault)
+    println(b.may_not_terminate)
+    println('bounded_faulty')
+    println(bf.may_fault)
+    println(bf.may_not_terminate)
+    println('bounded_via_value')
+    println(bv.may_fault)
+    println(bv.may_not_terminate)
+    println('spin')
+    println(w.may_fault)
+    println(w.may_not_terminate)
+    println('spin_faulty')
+    println(wf.may_fault)
+    println(wf.may_not_terminate)
+    println('spin_via_value')
+    println(wv.may_fault)
+    println(wv.may_not_terminate)
+}
