@@ -487,6 +487,12 @@ struct ExecLoop {
     bool stateComponents            = false;
     uint32_t stateSlotsOffset       = 0;
     const gc_data_idx_t *stateSlots = nullptr; // k slots, by component (stateComponents only)
+    /// The frame slots of a collecting loop's collection arrays (s of them), each the slot of the
+    /// access node that reads that component (k + c) of the loop's value: the arrays are kept
+    /// where the program reads them instead of inside the state tuple. 0 when the graph has no
+    /// such reader (reported as a shape the rows do not write yet).
+    std::vector<gc_data_idx_t> collectionSlotList;
+    const gc_data_idx_t *collectionSlots = nullptr; // collectionSlotList.data(), s slots
     /// A keyed EACH: the iteration space is one or more sources whose elements are grouped by a
     /// key computed per element; the body is run once per key with the key and one whole-element
     /// substream per source. `EachKey` regions are the in-place key computations; `EachCond`
@@ -1192,6 +1198,94 @@ class ExecPlan {
     /// answer, used by the action that returns the base and by the unwind.
     std::vector<uint8_t> refFrameHeldBase;
     std::span<const uint8_t> frameHeldBase() const { return refFrameHeldBase; }
+
+    // ---- The slot rows: who holds each counted reference (slot-ownership.cn.md) ----------------
+    //
+    // The table the redo is built on: every counted frame slot holds one reference of its own, and
+    // a position only copies (the target takes a reference of its own, the source keeps its),
+    // moves (the target takes the source's reference, the source slot is empty) or drops (the
+    // source slot's reference is given back, the slot is empty) it. A read takes nothing: an
+    // operator's result owns its own reference, and an operator that answers its argument adds one
+    // itself. Two more row kinds are the check's view of the node and not actions of a back end:
+    // `Make` is the node at the position making its own value in its slot, `Read` is a use the node
+    // makes of a slot (the check asks the source is full, the node itself does nothing else). The
+    // plan is not executed from this table yet: `checkSlotOwnership` is its only reader.
+    // Rows are keyed by topo position; position `topo.size()` is the graph's end, where the result
+    // is handed to the caller and every other slot is empty. A row at a branch's head or merge may
+    // belong to one arm alone: `scope` is zero for a row every path runs, or one plus the arm's
+    // place in the plan's arm table (1 + branch.armBegin + arm), so the check runs the row only on
+    // the path that takes that arm.
+    enum class SlotRowKind : uint8_t {
+        Copy   = 0, // the target takes a reference of its own; the source keeps its
+        Move   = 1, // the target takes the source's reference; the source slot is empty
+        Drop   = 2, // the source slot's reference is given back; the source slot is empty
+        Make   = 3, // the node at this position makes its own value in the target slot (`to`)
+        Read   = 4, // the node at this position reads the source slot (`from`)
+        Unpack = 5, // the tuple in `from` is unpacked into its members, one to each port slot
+                    // in `slotRowUnpackPorts[from.portsOffset ..< +from.portCount)`: whole action,
+                    // the tuple slot empties and every port fills; a tuple of more than one
+                    // reference or a constant keeps the tuple and copies each member instead
+    };
+    /// Where a row reads from or writes to. `FrameSlot` is a data slot of this plan's frame; the
+    /// other holders are outside the frame's slot table: a graph constant (source only), a callee's
+    /// formal, an operator's operand (the value an in-place form hands over), the graph's result,
+    /// a function value's capture (source only), a capture or member of the value the node at the
+    /// row's position makes (target only).
+    enum class SlotHolderKind : uint8_t {
+        FrameSlot    = 0,
+        Constant     = 1,
+        CalleeFormal = 2,
+        Operator     = 3,
+        Return       = 4,
+        Capture      = 5,
+        Aggregate    = 6,
+    };
+    struct SlotRef {
+        SlotHolderKind kind = SlotHolderKind::FrameSlot;
+        uint32_t index      = 0; // FrameSlot: the data slot; Constant/Operator: the node;
+                                 // CalleeFormal: the formal's ordinal; Capture/Aggregate: the
+                                 // capture's or member's ordinal
+    };
+    struct SlotRow {
+        SlotRowKind kind = SlotRowKind::Drop;
+        SlotRef from;             // Drop/Read: the source; Copy/Move: the source; Make: unused
+        SlotRef to;               // Copy/Move/Make: the target; Drop/Read/Unpack: unused
+        uint32_t portsOffset = 0; // Unpack: where its port slots begin in slotRowUnpackPorts
+        uint32_t portCount   = 0; // Unpack: how many port slots follow, one per member
+        bool unpackCopies =
+            false; // Unpack: the tuple stays (more than one reference, or a constant member copied)
+        // 0: every path. Before the repetitions: 1 + the arm's place in the plan's arm table (the
+        // rows of one branch arm). Past the arms, two per repetition in plan order: the first is
+        // the path a round takes (the test true path, the body and the rows the round runs at the
+        // repetition's position), the second the path that leaves the repetition (the test false
+        // path and the exit rows at its position). A row carries one scope: a repetition inside an
+        // arm or another repetition is refused until the scopes can be combined.
+        uint32_t scope = 0;
+    };
+    std::vector<uint32_t> slotRowOffsets; // topo.size() + 2 entries: positions 0..topo.size()
+    std::vector<SlotRow> slotRows;
+    std::vector<SlotRef> slotRowUnpackPorts; // Unpack rows' port slots, by row
+    std::span<const SlotRow> slotRowsAt(size_t position) const;
+    /// The frame's formal slots: they arrive owning a reference (the caller's rows moved or copied
+    /// the argument in, or the frame copied a capture in from the function value). Every other
+    /// counted slot is empty at entry.
+    std::vector<gc_data_idx_t> slotFormalSlots;
+    /// Empty when the table was computed for this graph; otherwise why not. The name is the
+    /// construct the table does not answer for yet (`loop`, `join`, `packed`, `no-slot`, ...):
+    /// the reading of the all-cases check groups the graphs by it.
+    std::string slotRowRefusal;
+    /// What the static check of §9 says about the table: `checked` says a table was computed (an
+    /// empty table with no refusal is a graph with nothing counted); `passed` is the answer for
+    /// it; `reason` is the first violation, or the refusal above.
+    struct SlotCheck {
+        bool checked = false;
+        bool passed  = false;
+        std::string reason;
+    };
+    /// Checks the table alone (no graph, no frame): every source full, every target empty, the
+    /// frame left with only the result, no reference asked for twice along any path the plan has
+    /// (docs/design/release/internals/slot-ownership.cn.md §9).
+    SlotCheck checkSlotOwnership() const;
     /// By data slot: the position in `topo` of the node whose rows run where the instruction that
     /// writes the slot runs, and `kNotInPlan` for a slot no such node writes. A back end that runs
     /// bytecode has the instruction's destination slot where the node-form back ends have the

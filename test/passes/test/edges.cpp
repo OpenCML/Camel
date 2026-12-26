@@ -205,6 +205,7 @@ const Function *EdgesOrderPureTestPass::apply(const camel::runtime::Program *pro
         createGraphDebugRecord("test$order_pure", "test$order_pure"),
         camel::core::type::FunctionType::create(),
         std::nullopt,
+        std::span<camel::core::type::Type *const>{},
         nullptr,
         nullptr,
         kInvalidGraphId,

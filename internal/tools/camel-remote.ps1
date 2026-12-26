@@ -1763,6 +1763,16 @@ $checkers = [ordered]@{
     # nothing. 331 findings; the number coming down is the work item, and this entry
     # going red is what says it went up.
     'plan-fields'         = @{ script = 'test/tools/check-plan-fields.mjs'; args = @(); compiler = $false }
+    # The new slot table of the redo (docs/design/release/internals/slot-ownership.cn.md), checked
+    # over every graph of every case the tree has by the one test pass that prints it
+    # (`test::plan_refs`, `scripts/check-plan-slots.mjs`). The plan computes
+    # the table beside the old rows and no back end reads it yet; this sweep is its reading -- the
+    # graphs the table answers for and that pass the check, and the graphs it does not answer for
+    # yet grouped by the construct that stopped them. `namedOnly`: it starts the tree's binary once
+    # per case (5,623 cases), so no batch pays for it, and it gates only when asked for by name --
+    # a graph whose table was checked and did not pass is a red; a graph the table does not answer
+    # for yet is the reading and not a red (no back end enables the table yet).
+    'plan-slots'          = @{ script = 'scripts/check-plan-slots.mjs'; args = @(); compiler = $true; namedOnly = $true }
     # CI's own compiler on this tree's own compile lines. The local gate compiles with one
     # toolchain on one platform, so a diagnostic only another one reports -- `-Wc++11-narrowing` at
     # `src/stdlib/onnx/lowering_grad.cpp:480` is the one that cost a day -- stayed invisible until a CI

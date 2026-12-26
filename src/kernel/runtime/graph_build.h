@@ -192,6 +192,66 @@ struct GCGraphDerivation {
 /// (TupleType::constructFrameLayout).
 using FrameSlotTypes = std::optional<std::span<camel::core::type::Type *const>>;
 
+/// Where the tail segments of a frame begin, after the graph's own value slots. A run keeps the
+/// arm a branch took in the frame: one slot per branch follows the value slots
+/// (`GCGraph::branchChoiceSlots`), and the collecting loops' collection arrays follow those, one
+/// slot per collected value per loop in the order of the loops. The frame type holds the three
+/// segments in that order, and this is the one place that cuts a frame type's size into them:
+/// `graph.cpp`, `draft.cpp` and `graph_block.cpp` all cut the same frame the same way, so a new
+/// kind of tail slot moves this function and not its readers.
+struct FrameTail {
+    /// The frame's value slots: the slots the graph's own nodes are given.
+    size_t nodeSlots = 0;
+    /// The first branch-choice slot.
+    size_t branchBegin = 0;
+    /// The first collection-array slot; the frame's end when the frame has none.
+    size_t collectionBegin = 0;
+    /// How many collection-array slots the frame holds: one per collected value of every loop that
+    /// collects.
+    size_t collectionCount = 0;
+};
+
+/// The tail of a frame of `frameSize` slots that holds `branchCount` branch-choice slots and
+/// `collectionCount` collection-array slots.
+FrameTail frameTailOf(size_t frameSize, size_t branchCount, size_t collectionCount = 0);
+
+/// The tail of `graph`'s frame, read from the graph: the branches it has and the collection
+/// arrays its loops keep. Every count is zero and the tail empty for a graph without a frame type.
+FrameTail frameTailOf(const GCGraph &graph);
+
+/// Whether the value a loop's node is written at is the tuple that holds the arrays it collects:
+/// the k state values and then one array per collection slot. A loop whose value is a terminal
+/// record or a run it delivers has no such tuple (the arrays stay in its state, not in frame slots
+/// of their own), so the frame's collection tail counts only the loops this answers true for.
+inline bool loopValueHoldsCollectionSlots(
+    const camel::core::type::Type *valueType, std::size_t collectionCount) {
+    if (collectionCount == 0 || valueType == nullptr ||
+        valueType->code() != camel::core::type::TypeCode::Tuple) {
+        return false;
+    }
+    const auto *tuple = static_cast<const camel::core::type::TupleType *>(valueType);
+    if (tuple->size() < collectionCount) {
+        return false;
+    }
+    for (std::size_t c = 0; c < collectionCount; ++c) {
+        const camel::core::type::Type *member = tuple->typeAt(tuple->size() - collectionCount + c);
+        if (member == nullptr || member->code() != camel::core::type::TypeCode::Array) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// The collection-array slots of `graph`'s frame: the array type of every collected value of every
+/// loop that collects, in the order `frameTailOf(graph).collectionCount` counts them in. A graph
+/// whose loops collect makes the frame hold them after the branch-choice slots; the encoder does
+/// not copy them into the block and the load reads them again from the loops.
+std::vector<camel::core::type::Type *> loopCollectionFrameSlots(const GCGraph &graph);
+
+/// The collection-array slots a draft being committed gives the graph it becomes: the same list,
+/// from the draft's loops in the order the graph's nodes take.
+std::vector<camel::core::type::Type *> loopCollectionFrameSlots(const GraphDraft &draft);
+
 /// Merges the role views of a graph's references into the final reference table. A graph made
 /// from `base` keeps the base table's order for the references it still makes, so a payload that
 /// indexes the table keeps its indices and the chunks that hold it can be shared. A by-value
@@ -204,7 +264,8 @@ std::vector<GCGraphRef> mergeGraphRefs(
 struct GCGraphBuildAccess {
     static size_t requiredBytes(
         std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payload,
-        std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots);
+        std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots,
+        std::span<camel::core::type::Type *const> collectionFrameSlots);
 
     /// The reference table of the built graph holds the target graphs, not their ids: `resolveRef`
     /// turns a by-value entry's target id into the graph it names (the program the graph is built
@@ -214,15 +275,18 @@ struct GCGraphBuildAccess {
     static GCGraph *constructInPlace(
         void *memory, size_t bytes, GraphId id, const GCGraphDerivation &derivation,
         GCGraphDebugRecord *debugRecord, camel::core::type::FunctionType *funcType,
-        const FrameSlotTypes &frameSlots, camel::core::type::TupleType *staticDataType,
-        camel::core::type::TupleType *closureType, GraphId outerGraph,
-        std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payloadShape,
+        const FrameSlotTypes &frameSlots,
+        std::span<camel::core::type::Type *const> collectionFrameSlots,
+        camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
+        GraphId outerGraph, std::span<const GCGraphRef> refs,
+        const GCGraphPayloadShape &payloadShape,
         const std::function<void(GCGraphPayloadArena &)> &emitPayload,
         std::span<const slot_t> staticSlots, std::function<GCGraph *(GraphId)> resolveRef = {});
 
     static GCGraph *create(
         GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
         camel::core::type::FunctionType *funcType, const FrameSlotTypes &frameSlots,
+        std::span<camel::core::type::Type *const> collectionFrameSlots,
         camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
         GraphId outerGraph, std::span<const GCGraphRef> refs,
         const GCGraphPayloadShape &payloadShape,
