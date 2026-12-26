@@ -36,6 +36,7 @@ class GCGraphManager;
 class BlockPrograms;
 class FreedGraphWatch;
 class Program;
+class EnvTable;
 class DefinitionStore;
 } // namespace camel::runtime
 
@@ -447,9 +448,15 @@ class Context : public std::enable_shared_from_this<Context> {
     /// The program the facts store resolves a graph in: like `programOfRuntimeGraph`, and also a
     /// finished, read-only encoded transform group's program or closure program that is not
     /// committed. A draft and a session's working copy are not answers; a graph a working copy
-    /// shares with a committed program still answers the committed one.
-    const camel::runtime::Program *
-    programOfRuntimeGraphForFacts(const camel::graph::Graph &graph) const;
+    /// shares with a committed program still answers the committed one. When the value's own table
+    /// (`Function::envTable`) is given, a published program whose table set holds that very table
+    /// is preferred: program versions can share a graph while only the value's own program carries
+    /// the tables the value was made in; the closure programs that borrow those tables are views,
+    /// not owners, so they are not candidates. Without such a program the graph-only answer is
+    /// used.
+    const camel::runtime::Program *programOfRuntimeGraphForFacts(
+        const camel::graph::Graph &graph,
+        const camel::runtime::EnvTable *valueTable = nullptr) const;
     /// Marks a finished, read-only program (an encoded transform group's or a closure's) readable
     /// to the facts store (see GCGraphManager::noteFactsProgram); it is not published.
     void noteFactsRuntimeProgram(const camel::runtime::Program *program);

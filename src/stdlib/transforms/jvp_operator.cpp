@@ -294,7 +294,9 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (camel::runtime::isValid(from)) {
         // The lifted value reaches the source graph and its table through its own closure of
         // graphs and tables; the program a value names is not read here.
-        for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
+        for (const auto &[graph, home] : camel::runtime::reachableGraphTables(
+                 *lifted,
+                 ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable()))) {
             if (graph != nullptr && graph->id() == from) {
                 code        = graph;
                 sourceTable = home;
@@ -329,7 +331,12 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
         capturedType = camel::core::type::TupleType::create(members);
     }
-    camel::runtime::GraphDraftGroup closure(ctx.shared_from_this(), lifted);
+    camel::runtime::GraphDraftGroup closure(
+        ctx.shared_from_this(),
+        lifted,
+        lifted->graph() != nullptr
+            ? ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable())
+            : nullptr);
     const camel::runtime::Program *closureProgram = closure.program();
     // The source graph and the table it is read in both come from the one walk over the value's
     // closure: a graph a transform made has no module entry of its own, and no default table is

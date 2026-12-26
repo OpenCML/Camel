@@ -4087,6 +4087,46 @@ void applyRefActionsImpl(
             loopOwned && valueLoop != nullptr &&
             action.slot ==
                 (valueLoop->roundValueSlot != 0 ? valueLoop->roundValueSlot : valueLoop->stateSlot);
+        // A loop whose state is its component slots keeps each component's base in that slot. The
+        // body's last use of the value, or an arm value the branch chose, can carry a base row:
+        // that base is the loop's, and the state slot still holds it. A row of the state slot
+        // itself leaves the slot for the next round; a row of another slot (an arm's candidate)
+        // still empties its own slot, so the frame's end does not name the same value twice.
+        bool stateComponentHeld = false;
+        bool stateComponentSlot = false;
+        if (holdsCounts && plan != nullptr && object != nullptr && frameSlot &&
+            action.kind == ExecPlan::RefEntryKind::GiveBack) {
+            for (const ExecLoop &loop : plan->loops) {
+                if (!loop.stateComponents || loop.stateSlots == nullptr) {
+                    continue;
+                }
+                for (uint32_t component = 0; component < loop.stateCount; ++component) {
+                    const gc_data_idx_t stateSlot = loop.stateSlots[component];
+                    if (stateSlot == 0 ||
+                        !isCountedType(frame->typeAt<camel::core::type::Type>(stateSlot))) {
+                        continue;
+                    }
+                    const slot_t held = frame->get<slot_t>(stateSlot);
+                    if (held == NullSlot || held == DeadSlot) {
+                        continue;
+                    }
+                    auto *state =
+                        camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(held);
+                    if (state == object) {
+                        stateComponentHeld = true;
+                        if (action.slot == stateSlot) {
+                            stateComponentSlot = true;
+                        }
+                    }
+                }
+            }
+        }
+        if (stateComponentHeld && stateComponentSlot && action.returnsBase) {
+            if (action.kind == ExecPlan::RefEntryKind::Handoff) {
+                camel::core::rtdata::retainTracedCount(object);
+            }
+            continue;
+        }
         if ((borrowed || loopOwned ||
              (handedOver && action.kind != ExecPlan::RefEntryKind::GiveBack)) &&
             action.returnsBase && action.kind != ExecPlan::RefEntryKind::Retain) {
@@ -4132,6 +4172,26 @@ void applyRefActionsImpl(
             }
             continue;
         }
+        // A merge row for a value produced in an arm returns the copy its producer prefetched for
+        // that use. A round that did not run that arm took no copy, while the slot still names
+        // the loop's state; returning that base would take the state's one reference away from
+        // the loop. Only the copies the frame actually holds come back here.
+        uint32_t giveCount = action.count;
+        if (stateComponentHeld && action.returnsBase) {
+            // The base is the loop's, held in its state component slot; only the candidate
+            // slot's copies and its emptying are the frame's to answer here.
+            giveCount = 0;
+        }
+        if ((loopOwned || stateComponentHeld) && action.kind == ExecPlan::RefEntryKind::GiveBack &&
+            !action.returnsBase && !action.releasesSlot) {
+            const uint32_t copies = frame->unreturnedCopiesAt(action.slot);
+            if (copies < giveCount) {
+                giveCount = copies;
+            }
+            if (giveCount == 0) {
+                continue;
+            }
+        }
         if (holdsCounts && frameSlot) {
             if (action.kind == ExecPlan::RefEntryKind::Retain) {
                 // A value the position just made is not in its slot yet: a bytecode back end
@@ -4151,12 +4211,12 @@ void applyRefActionsImpl(
                 }
                 camel::core::context::retainUnreturnedCopies(*frame, action.slot, action.count);
             } else if (!action.returnsBase) {
-                camel::core::context::consumeUnreturnedCopies(*frame, action.slot, action.count);
+                camel::core::context::consumeUnreturnedCopies(*frame, action.slot, giveCount);
             }
         }
         bool skipHandedOverBase = (handedOver || transferred) && action.returnsBase &&
                                   action.kind == ExecPlan::RefEntryKind::GiveBack;
-        for (uint32_t taken = 0; taken < action.count; ++taken) {
+        for (uint32_t taken = 0; taken < giveCount; ++taken) {
             if (skipHandedOverBase) {
                 skipHandedOverBase = false;
                 continue;
@@ -4180,7 +4240,7 @@ void applyRefActionsImpl(
         // hands its base off to the callee: the slot is empty from here on. A frame that does not
         // hold counts (fvm and JIT, and prl outside count mode) keeps the slot as it was; its rows
         // are the pre-counting ones.
-        if (holdsCounts && frameSlot && !loopStateSlot &&
+        if (holdsCounts && frameSlot && !loopStateSlot && !stateComponentSlot &&
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
             action.releasesSlot) {

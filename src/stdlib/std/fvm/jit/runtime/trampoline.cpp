@@ -382,6 +382,10 @@ slot_t jitHelperTailSelf(slot_t *slots, void *ctx, size_t pc) {
         syncHelperOrigin(vm, frame, pc);
         std::vector<slot_t> values;
         vm->captureCallArgValues(frame, bc.directCallSrcArgs(), values);
+        const bool ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+            frame->graph(),
+            std::span<const slot_t>(values.data(), values.size()),
+            bc.directCallDstSlots());
         camel::execute::applyTailCallRowsForSlot(*frame, bc.result, false);
         if (bc.result != 0) {
             frame->set(bc.result, NullSlot);
@@ -393,6 +397,9 @@ slot_t jitHelperTailSelf(slot_t *slots, void *ctx, size_t pc) {
             bc.directCallArgTypes(),
             values);
         camel::execute::applyCalleeIncoming(camel::execute::planOf(*frame), frame);
+        if (ownsClosureCaptures) {
+            frame->markClosureCapturesOwned();
+        }
         return NullSlot;
     });
 }

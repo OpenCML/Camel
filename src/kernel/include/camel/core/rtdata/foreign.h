@@ -219,6 +219,10 @@ bool giveBackTracedCount(Object *value) noexcept;
 /// every traced value, a marking frame counts only the values its rows count.
 bool retainReturnedValue(slot_t value) noexcept;
 
+/// Drops the reference `retainReturnedValue` took, with the same pair it used. An operator that
+/// keeps a reference of its own to the answer drops this temporary one once its own is in place.
+bool releaseReturnedValue(slot_t value) noexcept;
+
 /// Whether the operator call now running belongs to a frame that holds counts. `runNode` and
 /// `runNodeWithoutRows` set it for the operator call, so `retainReturnedValue` counts a returned
 /// operand with the pair the frame's rows use: a frame that holds counts counts every traced

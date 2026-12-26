@@ -125,11 +125,10 @@ const EnvTable *tableReachedByGraph(const Program &program, const GCGraph *graph
     return nullptr;
 }
 
-const EnvTable *closureRootTable(const Function &function) {
+const EnvTable *closureRootTable(const Function &function, const Program *owner) {
     if (const EnvTable *table = function.envTable(); table != nullptr) {
         return table;
     }
-    const Program *owner = function.program();
     if (owner == nullptr) {
         return nullptr;
     }
@@ -320,6 +319,14 @@ std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
     return walkFunctionGraphs(function.program(), root, function.envTable(), true).graphs;
 }
 
+std::vector<GCGraph *> collectReachableGraphs(const Function &function, const Program *owner) {
+    GCGraph *root = function.graph();
+    if (root == nullptr) {
+        return {};
+    }
+    return walkFunctionGraphs(owner, root, function.envTable(), true).graphs;
+}
+
 std::vector<GCGraph *>
 collectReachableGraphs(const Program &program, GCGraph *root, const EnvTable *table) {
     // What the function-value walk reads: the program (the lineage owner and the table a graph's
@@ -338,14 +345,14 @@ std::vector<GCGraph *> collectUsedGraphs(const Function &function) {
     return walkFunctionGraphs(function.program(), root, function.envTable(), false).graphs;
 }
 
-std::vector<std::pair<GCGraph *, const EnvTable *>> reachableGraphTables(const Function &function) {
+std::vector<std::pair<GCGraph *, const EnvTable *>>
+reachableGraphTables(const Function &function, const Program *owner) {
     std::vector<std::pair<GCGraph *, const EnvTable *>> tables;
     GCGraph *root = function.graph();
     if (root == nullptr) {
         return tables;
     }
-    const FunctionGraphWalk walk =
-        walkFunctionGraphs(function.program(), root, function.envTable(), true);
+    const FunctionGraphWalk walk = walkFunctionGraphs(owner, root, function.envTable(), true);
     tables.reserve(walk.graphs.size());
     for (GCGraph *graph : walk.graphs) {
         const auto home = walk.home.find(graph);

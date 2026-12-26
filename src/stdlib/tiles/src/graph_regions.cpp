@@ -793,7 +793,10 @@ std::string inspectRegions(
     // The table is the compiler's view of the value's closure, so it says the same thing the pass
     // would: code written in a `#on(tiles::gpu(0))` scope's arm or loop is a segment of that region
     // (docs/design/gpu/README.cn.md 2.5).
-    camel::runtime::GraphDraftGroup closure(context, &function);
+    camel::runtime::GraphDraftGroup closure(
+        context,
+        &function,
+        context->programOfRuntimeGraphForFacts(*function.graph(), function.envTable()));
     const auto owner = rt::frozenResourceOwner(*closure.program());
     const GpuScopes scopes(owner);
     std::ostringstream out;
@@ -815,7 +818,13 @@ std::string inspectRegions(
         // The segment's own regions: the code the pass moved into it, cut as the graph it now is.
         // No scope covers a segment's graphs; the analysis a graph with no scope takes is the one
         // the report has always shown.
-        camel::runtime::GraphDraftGroup segmentClosure(context, segment.graph);
+        camel::runtime::GraphDraftGroup segmentClosure(
+            context,
+            segment.graph,
+            segment.graph->graph() != nullptr ? context->programOfRuntimeGraphForFacts(
+                                                    *segment.graph->graph(),
+                                                    segment.graph->envTable())
+                                              : nullptr);
         const auto segmentOwner = rt::frozenResourceOwner(*segmentClosure.program());
         writeAnalysis(out, segmentOwner, context, *segment.graph->graph(), facts, nullptr);
         out << '}';

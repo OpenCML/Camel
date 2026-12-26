@@ -1921,6 +1921,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             } else {
                 captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
             }
+            bool ownsClosureCaptures = false;
+            if (fastSingle) {
+                slot_t single[1]    = {tailArg0};
+                ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                    runtimeTailTarget,
+                    std::span<const slot_t>(single, 1),
+                    dstSlots);
+            } else {
+                ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                    runtimeTailTarget,
+                    std::span<const slot_t>(
+                        tailArgValuesScratch_.data(),
+                        tailArgValuesScratch_.size()),
+                    dstSlots);
+            }
             camel::execute::applyTailCallRowsForSlot(*currFrame, bc->result, parallelChains);
             if (bc->result != 0) {
                 currFrame->set(bc->result, NullSlot);
@@ -1943,6 +1958,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::applyCalleeIncoming(
                 camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
                 currFrame);
+            if (ownsClosureCaptures) {
+                currFrame->markClosureCapturesOwned();
+            }
             pc = getFuncExtraTargetPc(bc);
             JUMP();
         }
@@ -1963,6 +1981,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 tailArg0 = fastFrameGetSlot(currFrame, srcArgs[0]);
             } else {
                 captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
+            }
+            bool ownsClosureCaptures = false;
+            if (fastSingle) {
+                slot_t single[1]    = {tailArg0};
+                ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                    runtimeTailTarget,
+                    std::span<const slot_t>(single, 1),
+                    dstSlots);
+            } else {
+                ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                    runtimeTailTarget,
+                    std::span<const slot_t>(
+                        tailArgValuesScratch_.data(),
+                        tailArgValuesScratch_.size()),
+                    dstSlots);
             }
             camel::execute::applyTailCallRowsForSlot(*currFrame, bc->result, parallelChains);
             if (bc->result != 0) {
@@ -1987,6 +2020,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::applyCalleeIncoming(
                 camel::runtime::execPlanAtVersion(*newFrame->frameLayout()),
                 newFrame);
+            if (ownsClosureCaptures) {
+                newFrame->markClosureCapturesOwned();
+            }
 #ifdef CAMEL_FVM_INSPECTED_LOOP
             // Under an execution observer the target stays on this loop, whose hooks compiled
             // code does not have. (A debugger runs std::jit as std::fvm, so this is not
@@ -2052,6 +2088,19 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         } else {
             captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
         }
+        bool ownsClosureCaptures = false;
+        if (fastSingle) {
+            slot_t single[1]    = {tailArg0};
+            ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                runtimeTailTarget,
+                std::span<const slot_t>(single, 1),
+                dstSlots);
+        } else {
+            ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                runtimeTailTarget,
+                std::span<const slot_t>(tailArgValuesScratch_.data(), tailArgValuesScratch_.size()),
+                dstSlots);
+        }
         camel::execute::applyTailCallRowsForSlot(*currFrame, bc->result, parallelChains);
         if (bc->result != 0) {
             currFrame->set(bc->result, NullSlot);
@@ -2075,6 +2124,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::applyCalleeIncoming(
             camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
             currFrame);
+        if (ownsClosureCaptures) {
+            currFrame->markClosureCapturesOwned();
+        }
         pc = targetPc;
         JUMP();
 #else
@@ -2091,6 +2143,19 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             tailArg0 = fastFrameGetSlot(currFrame, srcArgs[0]);
         } else {
             captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
+        }
+        bool ownsClosureCaptures = false;
+        if (fastSingle) {
+            slot_t single[1]    = {tailArg0};
+            ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                runtimeTailTarget,
+                std::span<const slot_t>(single, 1),
+                dstSlots);
+        } else {
+            ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
+                runtimeTailTarget,
+                std::span<const slot_t>(tailArgValuesScratch_.data(), tailArgValuesScratch_.size()),
+                dstSlots);
         }
         camel::execute::applyTailCallRowsForSlot(*currFrame, bc->result, parallelChains);
         if (bc->result != 0) {
@@ -2114,6 +2179,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::applyCalleeIncoming(
             camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
             currFrame);
+        if (ownsClosureCaptures) {
+            currFrame->markClosureCapturesOwned();
+        }
         pc = getFuncExtraTargetPc(bc);
         JUMP();
 #endif

@@ -1618,8 +1618,14 @@ class GCGraphManager {
     void noteFactsProgram(const Program *program);
     /// The program a fact resolves for `graph`: the newest published program, encoded group or
     /// closure program that holds it. A draft or a session's working copy is skipped, so a
-    /// committed graph copied into one still answers its committed program.
-    const Program *programForFacts(const camel::graph::Graph &graph) const;
+    /// committed graph copied into one still answers its committed program. When `valueTable` is
+    /// given, a published program whose tables hold that table is preferred: two program versions
+    /// can hold the same graph while only the value's own program carries the table it was made
+    /// with; the table is part of the value (Function::envTable). A closure program borrows its
+    /// owner's table set and holds the same graph, but it is a read-only view, not an owner, so it
+    /// is not a candidate. Only the graph-only answer is used when no published program has it.
+    const Program *
+    programForFacts(const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr) const;
     /// Visits every published program the manager holds, newest first, under one hold of the graph
     /// space's lock. `programOf` answers "which program holds this graph" for a caller that has the
     /// graph as a value; a reader that has only a face of it -- a `GraphView` from a dump or from
