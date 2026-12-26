@@ -292,3 +292,8 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 01:56 794 笔序（答 lane-kernel-tidy 问）：第 4 笔 from_bytes/__add__、第 5 笔删旁路
 - ① static/match ② 规则/when ③ rest/with-rest（表+读口）④ from_bytes/__add__ 两处 C-pick 补检查器选择（先探针看差型；from_bytes：binary_roundtrip.cml:17:31，builder 选 tensor:from_bytes_f32；__add__：returned_closure_captures.cml:18:29，builder 选 tensor:add）⑤ 删 `resolveUnrecordedGroupedCall` 与 `callTypeBindings`（④ 绿之后）。仍写进 794 卡、不单开；交回点明 ④ 两处绿与 ⑤ 删除行。
 ## 2026-12-27T03:07+08:00 关卡 C-1216-818（4e13f63361）：101 落 4e13f633610c（base 9c63bc569376；p1 b5af89ab78bb docs；p2 008f0502534b 批树；is-ancestor e3a1255ed6 rc=0；build 2433.1 s 整棵重编 ccache 761 misses；与 727 同批）：OtherType::isGraphHandle() + core::type::containsGraphHandle 唯一判别；-Changed 4934/4881/35/18 NEW 0；点名 96/69/2/25；clang-syntax 704/0/14；规则 30 三处；merge-tree rc=0。
+
+## 03:14 799 -Changed（run 4y0a，枝尖 84441b8d79，基 9c63bc5693，102 落点前）与卡 830
+- 读数：21 红；[NEW] 14 对 362；0 条归常驻卡。NEW 12 = A（opt.analysis 6 + opt.camel_optimize 6，卡 829，lane-fmt 修）；NEW 2 = modules.rules rules.with_parameters_bound / rules.with_parameters_the_condition_reads（369 表无此红，非缓存红）→ 开 C-1216-830（frontend-dedup），疑 799 第 3 笔 a579973ee0（rule binding use 读成其声明所作的 rule）；TSV 补 2 行 # blocks → 830。
+- 非 NEW 7 = transforms::transpose_loop_condition_reads_state、transforms::open_shape_loop_round_counts.nvm/.fvm、consistency.entry::entry.error_json.nvm/.fvm、trans.cpp::narrow_argmax、opt.camel_inline_order_edge::camel_inline.fs_copies_order（已知）。
+- 树净 dirty 0；门：trace gate 3 commits 0 with traces、check-doc-links exit 0、provenance tip 84441b8d79；未见独立规则 29/30 与 guards/AST 行（按实报，未编造）。102=799+791 在编。
