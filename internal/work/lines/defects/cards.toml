@@ -25,11 +25,6 @@ do = "C-734 余片（D-187 (b)）：split 后一半不再重算 Lift(forward)，
 done = "六条 nested（nest_square、nest_cube、nest_quartic、nested_grad_min、nested_grad_through_a_binding、hessian_of_a_quadratic）转绿摘 known_fail；只调后一半、不重算前向；不靠放宽期望；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-796"
-do = "批 83 后底变：20 条 t3 过→t4 挂（788 t4 读数）+ 46b9 起 -Changed 的 NEW 25 条（名单在 defects history）；症状 builder 普通重载 NoMatchingFunction（with 参数默认值丢失）、ElementTypeMismatch、stream 值位置；疑 C-624/C-593/741①，先做批 83 归因后修。"
-done = "25+20 条全绿（或按名有依据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-801"
 do = "规则实例 pinned program 里命中单位的占位图被编成 0 节点空壳：主程序实例指向命中图编号不克隆；pinned program 编码前由同一装载器从容器装它用到的图连同被调图（按单位键+序号）；占位谓词记账；编码处断言仍是占位且不属后装组→报编译器错（单位+图）；when 调命中函数再调同单位函数的用例，冷写/热读。"
 done = "4 条崩溃转绿（开/关缓存）、-Changed 对 362 NEW=0、guards/AST/traces、规则 29/30、树净、新尖 sha。"
@@ -70,6 +65,11 @@ do = "817 新红 registry.purity_declared：verify 报 operators without a purit
 done = "registry.purity_declared 转绿；点名 pass；-Changed 快层 NEW=0；guards/AST/traces；规则 29/30；树净。"
 
 [[card]]
-id = "C-1216-823"
-do = "796 点名 48 条里仍红的（815 已关无法重开，新号承接；条目写成 # blocks 行挂本卡，绿一条去一行）由同一车道另起一枝续修，同一处选重载一次修完；不另开卡。"
-done = "48 条仍红项全转绿或按名有依据拒；modules 名单点名转绿；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+id = "C-1216-825"
+do = "825（D-1227-20④）：callee 代码已知时，移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；代码未知的照旧拒绝；nested.nest_lambda 转绿摘 known_fail。"
+done = "nested.nest_lambda 转绿摘 known_fail；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-826"
+do = "缓存命中不再解析和检查：readUnitFromTheCache 在解析/声明/类型检查之后才问（program.cpp:2515）；① 量 52 单位冷热各阶段 ms 与五程序，写 internal/reports 缓存读数页；② 报导入方要什么一页；③ 先核键、命中从接口块建模块、源码只在实例化或报诊断时解析；④ 开关输出逐字同。"
+done = "热跑 parsed/typechecked 不含命中单位；五程序热编译 ms 明显低于关缓存；开关输出逐字同；读数页与导入方页；规则 29/30；guards/AST/traces；树净。"
