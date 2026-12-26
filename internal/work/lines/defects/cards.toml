@@ -62,3 +62,8 @@ done = "该条转绿；-Changed（基=修成时尖）对 369 表 NEW=0（828 名
 id = "C-1216-829"
 do = "369 新红 D/A：占位图被当成品——D gradients_expanded 编译期 SIGABRT（graph_encode.cpp:334）；A 12 条 optimizer_rules 空占位 0 节点、调用方 2 个 with 实参。列全碰占位图的路（入口/规则实例/自带新编号/运行期泛型实例），收成一处先装再用；任一路编码占位图都报内部错误；A 用例不带规则、开关缓存同输出。"
 done = "D 1+A 12 转绿（-Changed 基=修成时尖对 369 表 NEW=0，829 名单除）；A 用例=普通模块函数用自己顶层值、经别模块泛型实例化调用、开关缓存同输出；test/cases/modules 与 opt 快层计划缓存热 vs --no-cache 各点名、不一致逐条列；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-852"
+do = "105 落点带上的基上红 autodiff.refuses_nested_grad：783 步2（split.cpp:825）拒句改成 a call through a function member of a lifted answer…，期望还在 1bfe656669 旧句；按新句补规则 29 期望或改码，单条 -Entry 绿。"
+done = "该条在当尖转绿；规则 29 单列（文件:条目 原文→新文+规格行）；-Changed 选该计划对基表 NEW 0、无改名；树净；交回。"
