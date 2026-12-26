@@ -1,0 +1,48 @@
+// A module a C++ host calls: `std::cpp::module_file` writes the module's functions and, for each
+// export, its outward wrapper `program::host::...` in the standard C++ types a host has
+// (test/cases/tools/camel_cpp/module_exports.mjs). The module has no `main`: it is a library.
+
+type Point = { x: int, y: int }
+
+export func add(a: int, b: int) => int {
+    return a + b
+}
+
+export func greet(who: string) => string {
+    return 'hello, ' + who
+}
+
+export func total(xs: int[]) => int {
+    return (loop acc = 0 for x in xs do acc + x)->last
+}
+
+// The host hands in a callback of its own: `f`'s type has an open resource, so this export is a
+// resource-generic template and its wrapper calls the module's global instance.
+export func apply_twice(f: (x: int) => int, v: int) => int {
+    return f(f(v))
+}
+
+export func make_point(x: int, y: int) => Point {
+    return { x: x, y: y }
+}
+
+export func sum_point(p: Point) => int {
+    return p.x + p.y
+}
+
+export func half(x: int) => int? {
+    return if x % 2 == 0 then x / 2 else null
+}
+
+export func pair_of(a: int, b: string) => (int, string) {
+    return (a, b)
+}
+
+export func safe_div(a: int, b: int) => int! {
+    return if b == 0 then error('DivByZero', 'the divisor is zero') else a / b
+}
+
+// A fault of the Camel code: an index outside the array.
+export func pick(xs: int[], i: int) => int {
+    return xs[i]
+}
