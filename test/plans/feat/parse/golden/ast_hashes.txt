@@ -451,7 +451,7 @@ b29ca1210edf4388 ok benchmarks/parallel/cases/map_medium.cml
 04f34f2786b14906 ok benchmarks/parallel/cases/merge_sort_blocks.cml
 fd55d95c0b965eb6 ok benchmarks/parallel/cases/merge_sort_blocks_jit.cml
 6560a809554323a8 ok benchmarks/parallel/cases/merge_sort_blocks_prepared.cml
-d3b7d8c03e4f3884 ok benchmarks/parallel/cases/merge_sort_blocks_timed.cml
+3bdcfbe4734b5ab0 ok benchmarks/parallel/cases/merge_sort_blocks_timed.cml
 e3cc5887badbf852 ok benchmarks/parallel/cases/merge_sort_pure.cml
 8197823d04b6f44f ok benchmarks/parallel/cases/monte_carlo.cml
 dd21f7cba024faec ok benchmarks/parallel/cases/monte_carlo_timed.cml
@@ -5967,7 +5967,7 @@ c5819392a7740c8a ok test/cases/para/core/map_chunks_double.cml
 fca0b3a8c23fb8cc ok test/cases/para/core/map_effects_reach_every_round.cml
 da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 5f0c69b5dbc4fc05 ok test/cases/para/core/map_result_order.cml
-1bcc2824bb9a8952 ok test/cases/para/core/merge_sort.cml
+7b0b1c5f11f385ad ok test/cases/para/core/merge_sort.cml
 d1f7348c1b23d670 ok test/cases/para/core/merge_sort_small.cml
 f967225a9f5faab6 ok test/cases/para/core/monte_carlo_pi.cml
 6a8d5d412e6f2022 ok test/cases/para/core/monte_carlo_pi_small.cml
