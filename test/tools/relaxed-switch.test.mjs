@@ -51,7 +51,7 @@ function hookShell() {
 
 const shell = hookShell()
 if (!shell) {
-    console.log('the relaxed switch: skipped (no sh on this machine, and the hooks are shell)')
+    console.log('relaxed switch: 0 of 4 reading(s) hold (skipped: no sh on this machine, and the hooks are shell)')
     process.exit(0)
 }
 
@@ -62,8 +62,10 @@ function makeTree() {
     git(dir, ['init', '--quiet', '-b', 'integration'])
     git(dir, ['config', 'user.email', 'relaxed@example.invalid'])
     git(dir, ['config', 'user.name', 'relaxed test'])
-    // The real hooks run from the tree that pushes, so the tree carries copies of them.
-    for (const rel of ['scripts/hooks/pre-push', 'scripts/lib', 'scripts/check-process-traces.mjs']) {
+    // The real hooks run from the tree that pushes, so the tree carries copies of them. The trace
+    // check the push calls is `check-process-traces-commits.mjs`, and the moved-entries check runs
+    // beside it; both are tools the hook names, so the fixture carries them as it carries the hook.
+    for (const rel of ['scripts/hooks/pre-push', 'scripts/lib', 'scripts/check-process-traces.mjs', 'scripts/check-process-traces-commits.mjs', 'scripts/check-moved-entries.mjs', 'scripts/process-traces-published.mjs']) {
         const from = path.join(repoRoot, rel)
         const to = path.join(dir, rel)
         fs.mkdirSync(path.dirname(to), { recursive: true })

@@ -17,7 +17,8 @@
  * Nothing is written inside `out/latest`, and the broken tree lives and dies inside this test's own
  * root under `out/.library-preflight-test/`.
  *
- * Run by hand, not by a plan or a timed flow:
+ * A run on a host with no install skips and says so: nothing here can be read without a binary, and
+ * a skip is not a red.
  *
  *   node test/tools/library-preflight.test.mjs
  *
@@ -71,7 +72,11 @@ function linkTree(from, to, { copy = [] } = {}) {
     }
 }
 
-/** A copy of the install with `opt.cml` made not to compile: one `return true` returns an int instead. */
+/**
+ * A copy of the install with `opt.cml` made not to compile: a function says `int` and returns a
+ * string. The break is a line appended, not one of the library's own rewritten, so it stays a break
+ * wherever the library's lines have moved to.
+ */
 function makeBrokenInstall() {
     fs.rmSync(TEST_ROOT, { recursive: true, force: true })
     fs.mkdirSync(TEST_ROOT, { recursive: true })
@@ -83,11 +88,10 @@ function makeBrokenInstall() {
         else fs.copyFileSync(source, target)
     }
     const opt = path.join(BROKEN_INSTALL, 'stdlib', 'opt.cml')
-    const lines = fs.readFileSync(opt, 'utf8').split('\n')
-    const at = lines.findIndex((line) => line.trim() === 'return true')
-    if (at < 0) throw new Error(`${opt}: no 'return true' to break; the file moved and this test is stale`)
-    lines[at] = lines[at].replace('return true', 'return 1')
-    fs.writeFileSync(opt, lines.join('\n'))
+    fs.appendFileSync(
+        opt,
+        '\nfunc preflight_probe_broken() => int {\n    return "a string where the signature says int"\n}\n',
+    )
     return opt
 }
 
@@ -122,18 +126,22 @@ function runRunner(plan, camel, tag) {
 }
 
 const plain = (line) => line.replace(/\u001b\[[0-9;]*m/g, '')
+const camelOf = (root) => path.join(root, 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
 
 try {
-    check(
-        'the install this test needs is there',
-        fs.existsSync(path.join(INSTALL, 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')),
-        `${INSTALL} (name another with CAMEL_LIBRARY_TEST_INSTALL; a worktree has no out/ of its own)`,
-    )
-    if (failed > 0) throw new Error('no install to test against')
+    if (!fs.existsSync(camelOf(INSTALL))) {
+        // No install, nothing to read. A skip that says why and exits 0: the summary line names no
+        // check run and the reason is on the line, so a skip is not read as a pass.
+        console.log(
+            `library preflight: 0 checks, 0 failed (skipped: no install at ${INSTALL}; ` +
+                'name another with CAMEL_LIBRARY_TEST_INSTALL; a worktree has no out/ of its own)',
+        )
+        process.exit(0)
+    }
 
     // 1. The healthy install: the field that must stay at zero. The anti-false-red reading is the point
     //    of this half -- a pre-compile that declares a good install broken would redden every run.
-    const healthy = runRunner(PLAN_WITH_CAMEL_PASS, path.join(INSTALL, 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel'), 'healthy')
+    const healthy = runRunner(PLAN_WITH_CAMEL_PASS, camelOf(INSTALL), 'healthy')
     check('a healthy install reads no library red', healthy.libraries.length === 0, healthy.libraries.join(' | '))
     check('a healthy install prints no library field', !/library:|not run:/.test(healthy.summary), healthy.summary)
     check('a healthy install prints no NOTRUN case', healthy.notRun.length === 0, healthy.notRun.join(' | '))
@@ -142,7 +150,7 @@ try {
     // 2. One library broken in a link of the same install: exactly one red, by name, and the cases that
     //    asked for a pass from it are `未跑` -- counted apart from `fail`.
     const opt = makeBrokenInstall()
-    const broken = runRunner(PLAN_WITH_CAMEL_PASS, path.join(BROKEN_INSTALL, 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel'), 'broken')
+    const broken = runRunner(PLAN_WITH_CAMEL_PASS, camelOf(BROKEN_INSTALL), 'broken')
     check('the broken library is named, once', broken.libraries.length === 1 && /\[LIBRARY\] opt does not compile/.test(broken.libraries[0]), broken.libraries.join(' | '))
     check('the summary counts one library red and no case red', /library: 1 not compiling \(opt\)/.test(broken.summary) && /fail: 0/.test(broken.summary), broken.summary)
     check('the cases that needed it are not run', broken.notRun.length > 0 && /not run: \d+/.test(broken.summary), `${broken.notRun.length} NOTRUN line(s): ${broken.summary}`)
@@ -152,7 +160,7 @@ try {
     // 3. The other shape of the same fact: a case whose diagnostics name the refused library file is
     //    `未跑` too (`libraryNamedByDiagnostics`). This case imports the library, so its refusal is
     //    reported as a module that failed to parse rather than as a pass that could not be applied.
-    const imported = runRunner(PLAN_THAT_IMPORTS_LIBRARY, path.join(BROKEN_INSTALL, 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel'), 'imports')
+    const imported = runRunner(PLAN_THAT_IMPORTS_LIBRARY, camelOf(BROKEN_INSTALL), 'imports')
     check('a case refused by a named library file is not run', imported.notRun.length > 0, `${imported.notRun.length} NOTRUN line(s): ${imported.summary}`)
     check('it is still not a case red', /fail: 0/.test(imported.summary), imported.summary)
 } finally {

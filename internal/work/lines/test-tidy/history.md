@@ -168,3 +168,8 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-26T16:32+08:00 C-778 交回进快车道（merge-seat-2）；fsh-dev@992d4cc793 快车道合不进（枝落后）
 - C-778（`51cd2c06ba`，纯测试）交 merge-seat-2 走快车道；落点后关 C-778。
 - fsh-dev@992d4cc793（决策者 08:19 那笔 `oversight: take old dispatches out only after the new one is accepted`，改 camel-oversight/index.js + 测试）：快车道拒——fsh-dev 的 `refcount-default/cards.toml` 比 integration 旧（`C-317 after=["C-1216-768"]`、有 C-779 行、无 C-782），照它合会撤掉树上的新改动；`would revert 1 file(s) … needs a human: re-read it on the new tip, or pass --allow-revert`；批 atomic 没推、席位复位 44f3e2c5e1be。已报决策者：请他并 integration 进 fsh-dev 再推；已告 seat-2 不用 --allow-revert。
+## 2026-12-26T16:35+08:00 关卡 C-1216-778（796682f0d7）：快车道落 796682f0d7（合并 420223879d；5 文件 +131/−33，no compile，builds 0/232.3 s；被改工具自测 4 条 exit 0；guards/traces 0；moved-entries 9109→9114）
+
+
+## 2026-12-26T16:37+08:00 C-778 快车道落 796682f0d7（关）；moved-entries 9109→9114
+- **落点 `796682f0d7`**（seat-2，16:34:5x 推成；`ls-remote` 回读 == 它；规则 15：落点 = "Merge the batch built at 420223879d: lane/C-1216-778-selftests"，parents = `cde0a4c487`（推时尖）+ `420223879d`（其 parents 173ac4c36a + 51cd2c06ba；is-ancestor 51cd2c06ba rc=0）；`git diff p1..tip` = 5 文件 +131/−33 = 交回集合）。过程：seat-2 自己的树；`--no-build --atomic`，`no compile: none of the batch's 5 file(s) is a path the build reads`，builds 0 / 232.3 s；被改工具自测 4 条 exit 0；guards none above tip（internal-files 295/300、internal-lines 78456/85000、layer-includes 26/26、operator-uri 143/143、ruleset 1/1）；moved-entries 9109→9114（+5 tools.selfchecks，0 removed、0 moved）；首推被拒（尖 173ac4c36a→3adc277108）、二推又被拒（→cde0a4c487）、三推成（未碰构建输入、未重编）。**C-1216-778 关**（commit 796682f0d7）。lane-stream-s3-fuse 接着 C-1216-782。

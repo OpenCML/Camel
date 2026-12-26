@@ -610,3 +610,7 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 
 ## 2026-12-26T16:08+08:00 批 78 落 2dbf09e385；C-771 关
 - **批 78 落 `2dbf09e385`**（p1 8030fc2a2a + p2 af867cba1937；a0dfa3954e、e47e64cdeb ancestor rc=0，7 文件 +824/−89，builds 115.3 s）。**C-1216-771 关**（commit 2dbf09e385）；C-734 的 nested-captures 片已落（卡留余片）。C-1216-777 仍 after C-1216-771 → 现可派；C-771 落的文件：module-cache-invalidation.test.mjs、builder_template_facts.cpp、instantiation.{cpp,h}。
+
+## 2026-12-26T16:36+08:00 D-1226-28：抽查 C-771（82ca701f63/e47e64cdeb）发现 constasTextOf 复合常量漏了精度；归 C-1216-741，lane-fact-layer 顺手补
+- **D-1226-28（taken）**：抽查 C-1216-771（已合入）：标量修好、复合常量漏了。`instantiation.cpp` 的 `constasTextOf` 只对标量按值写、其余落到 `data->toString()`；ArrayData/TupleData/StructData 的 toString 逐个调元素 toString，float 只印 3 位小数、double 只印 6 位（primary.h 第 88 行起）；ComplexData 同样要查。后果：constas 实参 `(1e-8,0.0)` 与 `(1e-9,0.0)` 键相同 → 第二处拿第一处实例（不经模块缓存也错）。
+- 步骤（已转 lane-fact-layer，归 C-741，排构建机空档就写）：① 先写例确认：`with <p: (float, float)>` constas 形参两处给 `(0.00000001, 0.0)` 与 `(0.00000002, 0.0)`、打印 p.0 比较结果；数组与结构体各一例；不允许作 constas 的写明拒绝规则。② 改法：`constasTextOf` 对数组/元组/结构体/复数逐元素递归用自身；枚举值、引用、函数等其余种类逐个写清；不认识的种类报内部错误、不退回 toString；`dynamic_pointer_cast` 结果判后使用。③ 键里浮点十六进制位保留；若诊断与实例名直接给人看这段文字，另用最短的可还原十进制、不露 `0x3f…`。④ 顺查还有谁拿 `Data::toString` 当键或相等判断，一起改到同一个函数。验收：上面几例 + 已有缓存计划；整层归晋级。
