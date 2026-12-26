@@ -56,6 +56,12 @@ struct ResolveEnv {
     bool declaringModules = false;
 };
 
+/// A type the type stage can state: fully written, or open only inside a handle's own value type.
+/// A handle's value type is part of the handle, not an open inference, so `Node[][]` is stated even
+/// when the node's value type is not written at the use; `isConcrete` keeps only fully written
+/// types. The resolver and the checker's value recording use this one rule.
+bool typeStageStated(camel::core::type::Type *type);
+
 /// Resolve one use site against its first name row and candidate source.
 Resolution resolveOverload(const UseSite &site, const ResolveEnv &env);
 

@@ -11,8 +11,10 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/text.h"
+#include "camel/core/type/typevar.h"
 #include "const_eval.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -184,10 +186,21 @@ data_ptr_t convertResult(data_ptr_t value, Type *declaredResult, const std::stri
             shapeFits = dataArray->rank() == declaredArray->rank() &&
                         static_cast<int64_t>(arrayData->raw().size()) == expectedNumel;
         } else {
-            for (size_t i = 0; i < declaredArray->extents().size(); ++i) {
-                shapeFits = shapeFits && dataArray->extents()[i].constant() ==
-                                             declaredArray->extents()[i].constant();
+            shapeFits = dataArray->rank() == declaredArray->rank();
+            for (size_t i = 0; shapeFits && i < declaredArray->extents().size(); ++i) {
+                const ExtentForm &declaredExtent = declaredArray->extents()[i];
+                const ExtentForm &dataExtent     = dataArray->extents()[i];
+                if (declaredExtent.isConstant()) {
+                    shapeFits = dataExtent.isConstant() &&
+                                dataExtent.constant() == declaredExtent.constant();
+                }
             }
+        }
+        if (shapeFits && declaredResult->assignableFrom(value->type())) {
+            // An open declared extent takes the value's own extent. Converting to the open form
+            // would erase the shape a compile-time fold reads, so the fitting value keeps its
+            // concrete type; a value that only fits after an element conversion goes below.
+            return value;
         }
         data_ptr_t converted = shapeFits ? convertDataTo(value, declaredResult) : nullptr;
         if (converted == nullptr || converted->type() == nullptr ||
@@ -211,6 +224,42 @@ data_ptr_t convertResult(data_ptr_t value, Type *declaredResult, const std::stri
         name,
         "its value of type '" + value->type()->toString() +
             "' does not fit the declared result type '" + declaredResult->toString() + "'");
+}
+
+/// The type bindings a call's checked body is evaluated with. A generic call in a `static loop`
+/// body is checked once per round on the same node, so its record carries the last round's
+/// binding (`is_plain::<F>()` over the fields of a struct). The call's written type arguments
+/// still name the round's type variables, so read them under the evaluator's current bindings:
+/// the record supplies the declared order, the written arguments the round's types.
+type_bindings_t callTypeBindings(
+    const GCT::node_ptr_t &callee, const GCT::TypedTree::ResolutionRecord &resolution,
+    const type_bindings_t &vars) {
+    type_bindings_t bindings = resolution.bindings;
+    std::vector<Type *> written;
+    const std::function<void(const GCT::Node *)> collect = [&](const GCT::Node *applied) {
+        if (applied == nullptr || applied->type() != GCT::NodeKind::TAPP) {
+            return;
+        }
+        if (applied->size() > 0 && applied->at(0) != nullptr &&
+            applied->at(0)->type() == GCT::NodeKind::TAPP) {
+            collect(applied->at(0));
+        }
+        for (size_t i = 1; i < applied->size(); ++i) {
+            const GCT::node_ptr_t &child = applied->at(i);
+            if (child != nullptr && child->type() == GCT::NodeKind::TYPE) {
+                written.push_back(child->dataType());
+            }
+        }
+    };
+    collect(callee);
+    const size_t typeCount = resolution.typeBindings.size();
+    for (size_t i = 0; i < written.size() && i < typeCount && i < bindings.size(); ++i) {
+        Type *actual = written[i] != nullptr ? substituteTypeVars(written[i], vars) : nullptr;
+        if (actual != nullptr && !containsTypeVar(actual)) {
+            bindings[i].second = actual;
+        }
+    }
+    return bindings;
 }
 
 } // namespace
@@ -284,7 +333,10 @@ data_ptr_t evaluateCall(
     Type *declaredResult = nullptr;
     if (FunctionType *type = asFunctionType(body->at(0)->dataType());
         type != nullptr && type->hasExitType()) {
-        declaredResult = type->exitType();
+        // A checked body can still state the type variables of its declaration (a generic
+        // instance's copy keeps the header the call's bindings are read against): read its
+        // result in the bindings the selection recorded, as the body itself runs.
+        declaredResult = substituteTypeVars(type->exitType(), resolution.bindings);
     }
     if (declaredResult == nullptr && record->selected.signature != nullptr &&
         record->selected.signature->hasExitType()) {
@@ -302,10 +354,12 @@ data_ptr_t evaluateCall(
                 "', not a number, a bool or a string, or an array of them"};
     }
     data_ptr_t value = nullptr;
+    const type_bindings_t boundVars =
+        resolution.bindings.empty() ? vars : callTypeBindings(callee, resolution, vars);
     try {
         value = ConstantEvaluator::runFunction(
             body,
-            resolution.bindings.empty() ? vars : resolution.bindings,
+            boundVars,
             arguments,
             withArguments,
             calleeScope,

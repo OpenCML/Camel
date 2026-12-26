@@ -2251,9 +2251,16 @@ void Builder::buildFuncBody(
         // body is in hand, and written onto its own signature -- the open one, which no other
         // function shares and which every value of this function is made from, so that a value
         // passed to a position that asks for resources is judged against the same set the
-        // declaration is. A measured set that cannot be written as a clause (`anyOf`: a class
-        // the clause has no name for, the conservative reading of a call through a value that
-        // writes no clause) leaves the signature as it is rather than promising too little.
+        // declaration is. A measured set that names a class the clause language cannot write
+        // (`anyOf`: the conservative reading of a call through a value that writes no clause) is
+        // written too on an ordinary function: two such values whose classes or other resources
+        // differ are different values, and the instances their callers make must not be shared.
+        // A resource-generic template keeps its signature open: its resources are the variables
+        // an instance fills, not this body's fixed reach. A lambda written in place is not an
+        // ordinary function either: its signature is the one the position it stands in expects
+        // (design principles 5.9), so a set naming a class of the clause's no word is not written
+        // onto it -- the position's signature stays, and the lambda's reach joins the enclosing
+        // body and the argument it is handed as.
         if (graph->funcType() != nullptr &&
             ((graph->funcType()->resources().mode ==
                   camel::core::sem::ResourceSignature::Mode::Generic &&
@@ -2265,7 +2272,8 @@ void Builder::buildFuncBody(
              graph->funcType()->resources().onlySet)) {
             // Its signature carries an inferred set from here on: this is what the settled
             // measurement is written onto once every body has been measured. A measurement that
-            // cannot be written as a clause is not written now, and is not written then either.
+            // names a class the clause language cannot write (`anyOf`) is written too, except on a
+            // resource-generic template, whose open type its instances fill.
             effects().inferredSignatures().insert(graph.get());
             // The body being measured is the one a recursive call inside it reaches: the value it
             // reads is the fixed point's current one -- bottom, this early -- so the call is a fact
@@ -2288,10 +2296,18 @@ void Builder::buildFuncBody(
                 // has nothing left to say and a caller reads the signature.
                 effects().inProgressReachFor(*this).erase(graph.get());
             }
-            if (measured.anyOf.empty() && !effects().measuredThroughOpenCallee() &&
-                !measured.usedOpenCallback &&
-                !camel::core::type::hasOpenFunctionParameter(graph->funcType())) {
-                // As in the effect analysis's settle: the capability is not published on the type.
+            if (!effects().measuredThroughOpenCallee() && !measured.usedOpenCallback &&
+                (measured.anyOf.empty() ||
+                 (!camel::core::type::hasOpenFunctionParameter(graph->funcType()) &&
+                  !bodyWrittenInPlace(graph.get())))) {
+                // As in the effect analysis's publish: a set that names a class the clause
+                // language has no word for is written onto an ordinary function's signature all
+                // the same: a caller reads the same set the declaration is judged against, and
+                // two instances that reach different classes are different values. A lambda
+                // written in place keeps the position's signature: its type is shared with the
+                // value constructed there and with any other build of the same node (design
+                // principles 5.9), so its reach joins the enclosing body and the argument it is
+                // handed as instead.
                 camel::core::sem::ResourceSignature published =
                     runtime::bodySignature(owner, graph->view());
                 published.spelling                            = false;

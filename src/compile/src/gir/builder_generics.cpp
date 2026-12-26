@@ -2219,7 +2219,7 @@ bool Builder::genericCandidateBinds(
                 typeBindingsToString(bindings));
         };
     // A `with` parameter's type binds the variables it writes, as it does in a call
-    // (instantiateForCall binds the `with` positions first): `with <f: (acc: U, item: int) => U>`
+    // (the call's binding binds the `with` positions first): `with <f: (acc: U, item: int) => U>`
     // and `fold::<U>(r: Range, initial: U)` take `U` from the `f` the call wrote, which is what
     // makes `initial: U` a concrete parameter here.
     //
@@ -2410,174 +2410,6 @@ bool Builder::genericCandidateBinds(
     }
     return true;
 }
-generic_template_ptr_t Builder::chooseGenericOverload(
-    const std::vector<generic_template_ptr_t> &candidates, const std::vector<Argument> &withInputs,
-    const std::vector<Argument> &normInputs, const type_vec_t &withTypes,
-    const type_vec_t &normTypes, const GCT::node_ptr_t &call) {
-    // A candidate named by its signature -- which the siblings of one name share -- and by the
-    // condition it wrote, which is what tells two arms of that name apart (design principles 4.4:
-    // the call site lists the candidates with the conditions each of them holds under).
-    // The candidates whose parameters take the arguments and whose own `when` is false for the
-    // types those arguments bind: kept for the report a call that reaches no candidate at all
-    // gets, because a condition that does not hold is not a mismatch of types (design
-    // principles 4.4).
-    std::vector<std::string> unmetConditions;
-    // Design principles 4.4 and 5.1: a call takes the one overload whose parameters accept its
-    // arguments, with the argument types first exactly as they are, and then with the literals
-    // entering the parameter types. Two that fit are an ambiguity, not a matter of the order
-    // they are declared in.
-    const auto binds = [&](const generic_template_ptr_t &tmpl,
-                           std::string *rejectReason,
-                           bool rangesEnter) {
-        return genericCandidateBinds(
-            tmpl,
-            withInputs,
-            normInputs,
-            withTypes,
-            normTypes,
-            &unmetConditions,
-            nullptr,
-            rejectReason,
-            rangesEnter);
-    }; // A name with one generic function keeps it, and its own report when the arguments do not
-    // fit; only a name with several needs the choice made here.
-    if (candidates.size() == 1) {
-        return candidates.front();
-    }
-    std::vector<generic_template_ptr_t> fits;
-    // Each candidate's refusal, in the order `candidates` is read: a call no candidate takes
-    // reports every one of them with the reason it did not fit.
-    std::vector<std::string> reasons(candidates.size());
-    for (size_t i = 0; i < candidates.size(); ++i) {
-        if (binds(candidates[i], &reasons[i], false)) {
-            fits.push_back(candidates[i]);
-        }
-    }
-    // A Range in a position a candidate states as an array enters it only where no candidate
-    // takes the Range itself: the Range's own overload (`map(r: Range)`) is the direct reading,
-    // and the array overload (`map(xs: T[])`) is what the conversion reaches when that direct
-    // reading is not there (`sort(0..n)`). Trying both readings at once would make every Range
-    // call ambiguous.
-    const auto hasRange = [&](const type_vec_t &types) {
-        Type *rangeType = rangeValueType();
-        if (rangeType == nullptr) {
-            return false;
-        }
-        return std::any_of(types.begin(), types.end(), [&](Type *type) {
-            return type != nullptr && type->equals(rangeType);
-        });
-    };
-    if (fits.empty() && (hasRange(withTypes) || hasRange(normTypes))) {
-        const size_t beforeUnmet = unmetConditions.size();
-        for (size_t i = 0; i < candidates.size(); ++i) {
-            if (binds(candidates[i], &reasons[i], true)) {
-                fits.push_back(candidates[i]);
-            }
-        }
-        if (fits.empty()) {
-            unmetConditions.resize(beforeUnmet);
-        }
-    }
-    if (fits.size() == 1) {
-        return fits.front();
-    }
-    std::string argTypes;
-    for (const auto &type : normTypes) {
-        argTypes += (argTypes.empty() ? "" : ", ") + type->toString();
-    }
-    std::vector<std::string> listed;
-    for (size_t i = 0; i < candidates.size(); ++i) {
-        std::string line = candidates[i]->name + ": " + candidates[i]->funcType->toString();
-        if (!reasons[i].empty()) {
-            line += " — " + reasons[i];
-        }
-        listed.push_back(std::move(line));
-    }
-    if (fits.size() > 1) {
-        // Two (or more) candidates the arguments fit and whose conditions hold: no declaration
-        // order chooses between them, so the call is ambiguous and the report names each
-        // candidate with the condition it wrote (design principles 4.4: "带 `when` 的候选都适用
-        // 时，调用处报歧义，列出两条候选与各自成立的条件"). Sorted, so that two files holding one
-        // program with the declarations in the two orders report one and the same diagnostic.
-        std::vector<std::string> also;
-        also.reserve(fits.size());
-        for (const auto &candidate : fits) {
-            also.push_back(describeGenericCandidate(candidate));
-        }
-        std::sort(also.begin(), also.end());
-        also.erase(std::unique(also.begin(), also.end()), also.end());
-        rejectAmbiguousCall(candidates.front()->name, argTypes, also, call);
-    }
-    if (!unmetConditions.empty()) {
-        // Every candidate the arguments fit was made inapplicable by its own `when`: the call
-        // reports the conditions it could not meet rather than the overloads it did not match
-        // (design principles 4.4).
-        // Sorted, for the reason the ambiguity above is sorted.
-        std::sort(unmetConditions.begin(), unmetConditions.end());
-        unmetConditions.erase(
-            std::unique(unmetConditions.begin(), unmetConditions.end()),
-            unmetConditions.end());
-        yieldToPipe(call);
-        diags_->of(SemanticDiag::WhenConditionUnmet)
-            .atOrigin(call->origin())
-            .commit(
-                candidates.front()->name,
-                argTypes,
-                strutil::join(unmetConditions, "; ", [](const std::string &s) { return s; }));
-        throw BuildAbortException();
-    }
-    // A function with a `var` parameter given where a candidate calls its function argument with
-    // values: the reason the arguments fit no candidate is that one argument, and the report is
-    // made at it, as it is for an operator that calls a function argument (`foreach<bump>`).
-    for (size_t i = 0; i < withInputs.size() && i < withTypes.size(); ++i) {
-        Type *type = valueTypeOf(withTypes[i]);
-        if (type == nullptr || type->code() != TypeCode::Function ||
-            withInputs[i].expr == nullptr) {
-            continue;
-        }
-        const auto *func   = tt::as_ptr<FunctionType>(type);
-        bool takesVariable = false;
-        for (size_t p = 0; p < func->normTypesCount(); ++p) {
-            takesVariable = takesVariable || func->normIsVarAt(p);
-        }
-        const bool called = std::ranges::any_of(candidates, [&](const generic_template_ptr_t &c) {
-            return i < c->funcType->withTypesCount() &&
-                   c->funcType->withTypeAt(i)->code() == TypeCode::Function;
-        });
-        if (takesVariable && called) {
-            diags_->of(SemanticDiag::ArgumentsRejected)
-                .atOrigin(withInputs[i].expr->origin())
-                .commit(
-                    candidates.front()->name,
-                    type->toString(),
-                    "a generic function calls a function argument with values, and a function "
-                    "with a var parameter must be given a variable");
-            throw BuildAbortException();
-        }
-    }
-    // The `with` arguments are part of what the call wrote, as they are in the report of an
-    // operator
-    // (`<with types> (argument types)`): a callback that is not the function type a parameter takes
-    // is the reason no candidate fits.
-    std::string written = argTypes;
-    if (!withTypes.empty()) {
-        written = std::format(
-            "<{}> ({})",
-            strutil::join(
-                withTypes,
-                ", ",
-                [](Type *t) { return t != nullptr ? t->toString() : std::string("?"); }),
-            argTypes);
-    }
-    yieldToPipe(call);
-    camel::compile::typecheck::reportNoMatchingFunction(
-        *diags_,
-        call->origin(),
-        written,
-        strutil::join(listed, "; ", [](const std::string &s) { return s; }));
-    throw BuildAbortException();
-}
-
 namespace {
 
 /// The prefix of the extra binding of an instance that carries the function type a parameter takes
@@ -2739,71 +2571,7 @@ FunctionType *adoptCallbackClauses(
 
 } // namespace
 
-void Builder::reportCollectedBodies(
-    OperatorOverloads &set, std::vector<Argument> &withInputs, std::vector<Argument> &normInputs,
-    type_vec_t &withTypes, type_vec_t &normTypes, const GCT::node_ptr_t &call) {
-    // The checker selected no body. The collected bodies are asked only whether one of them
-    // fits; fitting one here would mean the checker's answer and the builder's candidate set
-    // disagree, which is a compiler defect and never a body to compile.
-    const std::string display =
-        camel::core::displayNameOf(set.ops != nullptr ? set.ops->name() : set.name);
-    const std::string argumentTypes = std::format(
-        "<{}> ({})",
-        strutil::join(withTypes, ", ", [](Type *t) { return t->toString(); }),
-        strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }));
-    std::vector<std::string> fits;
-    for (const auto &tmpl : set.templates) {
-        if (genericCandidateBinds(tmpl, withInputs, normInputs, withTypes, normTypes, nullptr)) {
-            fits.push_back(describeGenericCandidate(tmpl));
-        }
-    }
-    const auto where = [&](const void *overload) {
-        const auto it = set.moduleOf.find(overload);
-        return it == set.moduleOf.end() ? std::string(" (this module)")
-                                        : std::format(" (module '{}')", it->second);
-    };
-    for (const auto &graph : set.graphs) {
-        if (graph == nullptr || graph->funcType() == nullptr) {
-            continue;
-        }
-        // A collected body is a fit only when its parameters take these arguments; a body of
-        // another overload of the name is not evidence of a disagreement with the checker.
-        camel::core::type::StaticFuncTypeResolver resolver(graph->funcType());
-        if (!resolver.resolve(withTypes, normTypes).has_value()) {
-            continue;
-        }
-        fits.push_back(
-            std::format("{}: {}{}", display, graph->funcType()->toString(), where(graph.get())));
-    }
-    if (fits.empty()) {
-        return;
-    }
-    reportInternalError(
-        call,
-        std::format(
-            "the overload resolver selected no body for '{}' with arguments {}, but {} collected "
-            "body/bodies fit it: {}",
-            display,
-            argumentTypes,
-            fits.size(),
-            strutil::join(fits, "; ", [](const std::string &s) { return s; })));
-}
-
 compile_graph_ptr_t Builder::resolveGenericCall(
-    const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
-    std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
-    const GCT::node_ptr_t &call, Type *expectedResult) {
-    return instantiateForCall(
-        tmpl,
-        withInputs,
-        normInputs,
-        withTypes,
-        normTypes,
-        call,
-        expectedResult);
-}
-
-compile_graph_ptr_t Builder::instantiateForCall(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
     const GCT::node_ptr_t &call, Type *expectedResult) {
@@ -2817,110 +2585,21 @@ compile_graph_ptr_t Builder::instantiateForCall(
             call,
             expectedResult);
     } catch (const GenericCallRejected &rejected) {
-        // The name's own declaration is one candidate, and the call is not an instance of it: a
-        // name of a module is declared over the one type its module writes (`count` over an
-        // array), and a call over another type is no instance of that text even when the name has
-        // a body the call fits (the prelude's, over a range). The retry asks the name's gathered
-        // bodies once -- the same set every other form of the name asks -- and reports the
-        // refusal only when none of them accepts the call.
-        OperatorOverloads collected = preludeOperatorOverloadsOf(rejected.name);
-        // The candidate that has just refused this call is not one of the bodies the retry is
-        // asking about, and asking it again is asking the question it has answered: the set is the
-        // prelude's own declarations of the name, so the declaration that refused above is in it,
-        // and the retry would hand it back. Measured on `(0 .. 3)->fold<keep, 0 .. 3>`: the set
-        // held that one template, `genericCandidateBinds` and `instantiateForCallBinding` read the
-        // `with` arguments differently, and the retry answered itself -- the set chose it,
-        // `instantiateForCallBinding` refused it, `instantiateForCall` asked again -- until the
-        // stack ran out (SIGSEGV, rc 139). Nothing bounded it: the depth counters
-        // (`instantiationDepth_`, `openInstances`) are taken when an instance is built, and a
-        // refused binding builds none, so both stayed at 0 through every frame. Excluding it here
-        // is what makes the search progress: every other candidate of the gathered set is still
-        // asked, and the one removed has already said no to these arguments.
-        if (rejected.call == call) {
-            collected.templates.erase(
-                std::remove(collected.templates.begin(), collected.templates.end(), tmpl),
-                collected.templates.end());
-        }
+        // The template was chosen before this point: by the checker's record, or as the one
+        // declaration a name carries. A binding refusal is reported against that choice; no
+        // other candidate is gathered here, so the builder cannot select a body the record did
+        // not name.
         const GCT::TypedTree::TypedNode *typed = typedRecordOf(call);
         const GCT::TypedTree::ResolutionRecord *resolution =
             typed != nullptr ? typed->resolution.get() : nullptr;
-        const std::string display       = camel::core::displayNameOf(rejected.name);
-        const std::string argumentTypes = std::format(
-            "<{}> ({})",
-            strutil::join(withTypes, ", ", [](Type *t) { return t->toString(); }),
-            strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }));
-        // A pack binding is a `TypeCall`; only a type variable left with no binding (`make<T>()`'s
-        // result-only `T`) leaves the selected body unresolvable here. Such a call belongs to the
-        // generic path, whose mismatch report names the undetermined parameter.
-        const auto unboundTemplate = [&]() {
-            if (typed == nullptr ||
-                typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template) {
-                return false;
-            }
-            if (resolution != nullptr && !resolution->typeBindings.empty()) {
-                return std::any_of(
-                    resolution->typeBindings.begin(),
-                    resolution->typeBindings.end(),
-                    [](Type *bound) { return bound == nullptr || containsTypeVar(bound); });
-            }
-            return typed->selected.signature != nullptr &&
-                   containsTypeVar(const_cast<FunctionType *>(typed->selected.signature));
-        };
-        const bool pendingTemplate = unboundTemplate();
-        if (resolution != nullptr &&
-            resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
-            !pendingTemplate) {
-            // The record names the body the checker selected; take that one. The
-            // declaration-side template and the graph builder's template are paired by the
-            // function node they were declared as (template.h), and a graph by its signature.
-            compile_graph_ptr_t chosen;
-            for (const generic_template_ptr_t &candidate : collected.templates) {
-                if (candidate->func != resolution->selectedNode &&
-                    candidate->funcType != resolution->selectedSourceSignature) {
-                    continue;
-                }
-                chosen = resolveGenericCall(
-                    candidate,
-                    withInputs,
-                    normInputs,
-                    withTypes,
-                    normTypes,
-                    call,
-                    expectedResult);
-                if (chosen != nullptr) {
-                    break;
-                }
-            }
-            if (chosen == nullptr) {
-                for (const compile_graph_ptr_t &graph : collected.graphs) {
-                    if (graph->funcType() == resolution->selectedSourceSignature) {
-                        chosen = graph;
-                        break;
-                    }
-                }
-            }
-            if (chosen == nullptr) {
-                reportInternalError(
-                    call,
-                    std::format(
-                        "the overload resolver selected a body for '{}' with arguments {}, but it "
-                        "is not among the collected bodies the retry holds",
-                        display,
-                        argumentTypes));
-            }
-            CAMEL_LOG_DEBUG_S(
-                "GIR Builder",
-                "The declaration of '{}' does not take this call; the selected body was used",
-                rejected.name);
-            return chosen;
-        }
+        const std::string display = camel::core::displayNameOf(rejected.name);
         if (resolution != nullptr &&
             resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
             rejectAmbiguousCall(
                 display,
                 strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }),
                 resolution->ambiguity,
-                call->size() > 0 ? call->at(0) : call);
+                call);
         }
         if (resolution != nullptr &&
             resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition) {
@@ -2940,14 +2619,6 @@ compile_graph_ptr_t Builder::instantiateForCall(
                     strutil::join(conditions, "; ", [](const std::string &s) { return s; }));
             throw BuildAbortException();
         }
-        // A call the checker never walked (no record) and a call whose candidates its reading
-        // leaves undecided are both without a selected body. The retry asks whether a collected
-        // body fits: if one does, the checker left the call unanswered and the compiler reports
-        // that disagreement below; if none does, the ordinary mismatch report stands. Measured
-        // over the plan tree: no call reaches here with a null record; Undecided records reach
-        // here for calls whose type variables no argument determines (`apply(id, id)`,
-        // `or_zero(null, null)`), where no collected body fits.
-        reportCollectedBodies(collected, withInputs, normInputs, withTypes, normTypes, call);
         diags_->of(SemanticDiag::GenericArgumentsMismatch)
             .atOrigin(rejected.call->origin())
             .commit(rejected.name, rejected.arguments, rejected.why, rejected.signature);
@@ -3206,9 +2877,9 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // `T = int`. `null` binds nothing.
     //
     // The positions whose argument has a named type come first, and the ones whose argument is
-    // an unnamed struct second (isUnnamedStructArgument), as in chooseGenericOverload: a `T?`
-    // payload and a variable that a later named argument determines are bound the same way
-    // whichever of the two comes first in the signature.
+    // an unnamed struct second (isUnnamedStructArgument), as a call binds the signature's
+    // variables: a `T?` payload and a variable that a later named argument determines are bound
+    // the same way whichever of the two comes first in the signature.
     type_bindings_t bindings;
     boundSoFar = &bindings;
     // Whether the argument at `i` is a literal written there — a number, a composite literal, or

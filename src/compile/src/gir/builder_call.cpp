@@ -11,6 +11,7 @@
  */
 
 #include "builder.h"
+
 #include "builder_helpers.h"
 #include "builder_support.h"
 #include "typecheck/report.h"
@@ -1298,83 +1299,21 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         return true;
     };
-    // A name that stands for several generic functions gets the `with` parameter of the template
-    // the ordinary arguments select: each template that takes them, by the one routine a generic
-    // call chooses its overload with (`genericCandidateBinds`, so the `when` conditions and the
-    // variables the arguments bind are the ones the call will use), gives the position its
-    // parameter, and templates that disagree give nothing.
-    const auto genericWithParameterAt = [&](size_t index) -> Type * {
-        Type *chosen = nullptr;
-        // The with-arguments built so far give their types to the variables they bind: the value
-        // of `initial` fixes `U` in `<f: (acc: U, item: T) => U, initial: U>` before `f` is built.
-        type_vec_t builtWith(withInputs.size(), nullptr);
-        for (size_t at = 0; at < withInputs.size(); ++at) {
-            const node_handle_t built = withInputs[at].node;
-            // A name that stands for several functions (or a generic one) has no function type
-            // yet: the template the call selects gives it one.
-            const bool waiting =
-                built != nullptr && isDrefNode(built) &&
-                (genericDrefs_.contains(built) ||
-                 (std::holds_alternative<graph_vec_ptr_t>(nodeGraphOf(built)->drefTarget(built)) &&
-                  asCompileGraphVec(nodeGraphOf(built)->drefTarget(built))->size() != 1) ||
-                 std::holds_alternative<oper_group_ptr_t>(nodeGraphOf(built)->drefTarget(built)));
-            // A literal takes the type of the position it stands in before it gives the variables
-            // its own (design principles 5.1): it is bound below, after the position.
-            const bool literal = withInputs[at].expr != nullptr &&
-                                 literalValueOfExpr(withInputs[at].expr).has_value();
-            if (built != nullptr && !waiting && !literal) {
-                builtWith[at] = valueTypeOf(nodeTypeOf(built));
-            }
-        }
-        const auto generic = genericDrefs_.find(targetNode);
-        if (generic == genericDrefs_.end() || generic->second.group() == nullptr) {
+    // A `with` parameter of a generic call is read from the signature the checker selected for
+    // the call's record, not fitted here a second time. The record's signature is already
+    // substituted with the bindings the arguments, the `with` values and the position gave.
+    const auto genericWithParameterAt = [&](size_t index, bool requireUsable = true) -> Type * {
+        const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+        const FunctionType *selected = record != nullptr ? record->selected.signature : nullptr;
+        if (selected == nullptr || index >= selected->withTypesCount()) {
             return nullptr;
         }
-        for (const generic_template_ptr_t &tmpl : *generic->second.group()) {
-            FunctionType *signature = tmpl != nullptr ? tmpl->funcType : nullptr;
-            if (signature == nullptr || signature->withTypesCount() <= index) {
-                continue;
-            }
-            type_bindings_t entryBindings;
-            std::vector<std::string> unmet;
-            if (!genericCandidateBinds(
-                    tmpl,
-                    withInputs,
-                    normInputs,
-                    builtWith,
-                    normInputTypes,
-                    &unmet,
-                    &entryBindings)) {
-                continue;
-            }
-            // What the call's position says about the result comes next, and then the literals.
-            if (expectedResult != nullptr && expectedResult->code() != TypeCode::Void &&
-                signature->hasExitType() && containsTypeVar(signature->exitType())) {
-                unifyTypeVars(
-                    signature->exitType(),
-                    determinedByPosition(expectedResult),
-                    entryBindings);
-            }
-            for (size_t at = 0; at < withInputs.size() && at < signature->withTypesCount(); ++at) {
-                if (withInputs[at].node != nullptr && builtWith[at] == nullptr &&
-                    withInputs[at].expr != nullptr &&
-                    literalValueOfExpr(withInputs[at].expr).has_value()) {
-                    unifyTypeVars(
-                        signature->withTypeAt(at),
-                        valueTypeOf(nodeTypeOf(withInputs[at].node)),
-                        entryBindings);
-                }
-            }
-            Type *candidate = substituteTypeVars(signature->withTypeAt(index), entryBindings);
-            if (!usableExpected(candidate)) {
-                continue;
-            }
-            if (chosen != nullptr && !chosen->equals(candidate)) {
-                return nullptr;
-            }
-            chosen = candidate;
-        }
-        return chosen;
+        // The record is the declaration's selection: its signature still names the type variables
+        // of the generic body this call stands in. The instance being built binds them, and a
+        // parameter written with a type function (`fold`'s `FoldItem<T>`) is the type they make.
+        Type *candidate = boundType(selected->withTypeAt(index));
+        candidate       = camel::core::type::expandTypePacks(candidate);
+        return !requireUsable || usableExpected(candidate) ? candidate : nullptr;
     };
 
     bool hasDeferredWith = false;
@@ -1415,19 +1354,37 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         };
         // The entry the call reaches decides this position's `with` parameter. The checker
         // resolved the call and left the selected signature on the node's record; read the
-        // parameter from that signature and never fit entries here. A callee the builder still
-        // resolves as a set of generic templates (`genericWithParameterAt`) keeps its own
-        // selection until the generic call path reads that record too.
-        const auto withParameterFromRecord = [&](size_t index) -> Type * {
+        // parameter from that signature and never fit entries here.
+        const auto withParameterFromRecord = [&](size_t index,
+                                                 bool requireUsable = true) -> Type * {
             if (genericDrefs_.contains(targetNode)) {
-                return genericWithParameterAt(index);
+                return genericWithParameterAt(index, requireUsable);
             }
             const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
             const FunctionType *selected = record != nullptr ? record->selected.signature : nullptr;
-            return selected != nullptr && index < selected->withTypesCount()
-                       ? selected->withTypeAt(index)
-                       : nullptr;
+            if (selected == nullptr || index >= selected->withTypesCount()) {
+                return nullptr;
+            }
+            Type *candidate = selected->withTypeAt(index);
+            candidate       = camel::core::type::expandTypePacks(candidate);
+            return !requireUsable || usableExpected(candidate) ? candidate : nullptr;
         };
+        // A `with` value the call had already built before this point (the initial value of
+        // `fold<T(0)>`, a value typed while binding the arguments) binds a variable the record's
+        // own signature still leaves open. Its type is the value's; read the pattern from the
+        // selected signature and unify, as the deferred values do below.
+        for (size_t i = 0; i < withInputs.size(); ++i) {
+            if (withInputs[i].node == nullptr) {
+                continue;
+            }
+            Type *valueType = nodeTypeOf(withInputs[i].node);
+            if (valueType == nullptr) {
+                continue;
+            }
+            if (Type *pattern = withParameterFromRecord(i, false); pattern != nullptr) {
+                unifyTypeVars(pattern, valueType, bindings);
+            }
+        }
         // A value that is not a function (the initial value of a reduction, a shape literal)
         // can be built before the function is: its own type binds the variables the signature
         // still leaves open (`fold<(a, b) => a + b, 0>` with nothing else fixing the
@@ -1440,15 +1397,17 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
                 Type *pattern = parameterOf(i);
                 Type *wanted = pattern != nullptr ? substituteTypeVars(pattern, bindings) : nullptr;
+                wanted        = camel::core::type::expandTypePacks(wanted);
                 if (!usableExpected(wanted)) {
                     // The signature's own answer names a variable nothing here binds: the entry
-                    // the checker selected may still declare this parameter concretely.
-                    if (Type *selected = withParameterFromRecord(i); selected != nullptr) {
-                        Type *substituted = substituteTypeVars(selected, bindings);
-                        if (usableExpected(substituted)) {
-                            pattern = selected;
-                            wanted  = substituted;
-                        }
+                    // the checker selected may still declare this parameter concretely, or leave
+                    // it open for the value being built to bind (`fold`'s accumulator from its
+                    // initial value). Keep the pattern either way so the unification below can
+                    // fill what the position still lacks.
+                    if (Type *selected = withParameterFromRecord(i, false); selected != nullptr) {
+                        pattern = selected;
+                        wanted  = camel::core::type::expandTypePacks(
+                            substituteTypeVars(selected, bindings));
                     }
                 }
                 const bool isFunction = wanted != nullptr && wanted->code() == TypeCode::Function;
@@ -2442,17 +2401,149 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // made and the function is never an instance.
         return inlineRestCall(restTemplate, withInputs, normInputs, gct, expectedResult);
     } else if (auto generic = genericDrefs_.find(targetNode); generic != genericDrefs_.end()) {
-        // A call of a generic function: the argument types select (and, the first time,
-        // build) the instance, which is then called like any other function. A name with
-        // several generic functions of it is a set of overloads like any other: the one whose
-        // parameters take these arguments is the call (design principles 4.4).
-        const generic_template_ptr_t chosenTemplate = chooseGenericOverload(
-            genericOverloadsOf(targetNode),
-            withInputs,
-            normInputs,
-            withInputTypes,
-            normInputTypes,
-            gct);
+        // A call of a generic function: the checker selected the overload whose parameters take
+        // these arguments (design principles 4.4); its record is the choice, and this path only
+        // reads that choice and builds the instance. A name with one generic function needs no
+        // choice: the one declaration is used, and its binding reports how the arguments fail.
+        // The builder no longer fits the candidates a second time.
+        const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(targetNode);
+        const GCT::TypedTree::TypedNode *typed               = typedRecordOf(gct);
+        const GCT::TypedTree::ResolutionRecord *resolution =
+            typed != nullptr ? typed->resolution.get() : nullptr;
+        generic_template_ptr_t chosenTemplate;
+        if (candidates.size() == 1) {
+            chosenTemplate = candidates.front();
+        } else if (
+            resolution != nullptr &&
+            resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+            typed != nullptr &&
+            typed->selected.kind == GCT::TypedTree::SelectedDecl::Kind::Template) {
+            for (const generic_template_ptr_t &candidate : candidates) {
+                if (candidate->decl.get() != resolution->selectedTemplate &&
+                    candidate->func != resolution->selectedNode &&
+                    candidate->funcType != resolution->selectedSourceSignature) {
+                    continue;
+                }
+                chosenTemplate = candidate;
+                break;
+            }
+            if (chosenTemplate == nullptr) {
+                reportInternalError(
+                    gct,
+                    std::format(
+                        "the overload record selected template '{}' for arguments {} but it is "
+                        "not among the generic declarations the name carries",
+                        candidates.empty() ? std::string("?") : candidates.front()->name,
+                        strutil::join(normInputTypes, ", ", [](Type *t) {
+                            return t->toString();
+                        })));
+            }
+        } else if (
+            resolution != nullptr &&
+            resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
+            std::vector<std::string> also = resolution->ambiguity;
+            std::sort(also.begin(), also.end());
+            also.erase(std::unique(also.begin(), also.end()), also.end());
+            rejectAmbiguousCall(
+                candidates.empty() ? std::string("?") : candidates.front()->name,
+                strutil::join(normInputTypes, ", ", [](Type *t) { return t->toString(); }),
+                also,
+                gct);
+        } else if (
+            resolution != nullptr &&
+            resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition) {
+            yieldToPipe(gct);
+            std::vector<std::string> conditions;
+            conditions.reserve(resolution->unmetConditions.size());
+            for (const auto &part : resolution->unmetConditions) {
+                conditions.push_back(unmetConditionText(part));
+            }
+            std::sort(conditions.begin(), conditions.end());
+            conditions.erase(std::unique(conditions.begin(), conditions.end()), conditions.end());
+            diags_->of(SemanticDiag::WhenConditionUnmet)
+                .atOrigin(gct->origin())
+                .commit(
+                    candidates.empty() ? std::string("?") : candidates.front()->name,
+                    strutil::join(normInputTypes, ", ", [](Type *t) { return t->toString(); }),
+                    strutil::join(conditions, "; ", [](const std::string &s) { return s; }));
+            throw BuildAbortException();
+        } else {
+            // No record, a site the checker could not decide, or no candidate that applies: the
+            // generic path does not choose a candidate of its own. It reports the call against the
+            // declarations the name carries; the checker's record has already answered whether
+            // the arguments fit.
+            std::vector<std::string> listed;
+            listed.reserve(candidates.size());
+            for (const generic_template_ptr_t &candidate : candidates) {
+                // The reason is the explanation the pre-checker report carried; it is read only
+                // after the checker's record has already refused the call, and never selects a
+                // candidate. The choice above stays the checker's.
+                std::string reason;
+                genericCandidateBinds(
+                    candidate,
+                    withInputs,
+                    normInputs,
+                    withInputTypes,
+                    normInputTypes,
+                    nullptr,
+                    nullptr,
+                    &reason);
+                std::string line = candidate->name + ": " + candidate->funcType->toString();
+                if (!reason.empty()) {
+                    line += " — " + reason;
+                }
+                listed.push_back(std::move(line));
+            }
+            const std::string argTypes =
+                strutil::join(normInputTypes, ", ", [](Type *t) { return t->toString(); });
+            std::string written = argTypes;
+            if (!withInputTypes.empty()) {
+                written = std::format(
+                    "<{}> ({})",
+                    strutil::join(
+                        withInputTypes,
+                        ", ",
+                        [](Type *t) { return t != nullptr ? t->toString() : std::string("?"); }),
+                    argTypes);
+            }
+            // A function with a `var` parameter given where a candidate calls its function argument
+            // with values: the reason the arguments fit no candidate is that one argument, and the
+            // report is made at it, as it is for an operator that calls a function argument.
+            for (size_t i = 0; i < withInputs.size() && i < withInputTypes.size(); ++i) {
+                Type *type = valueTypeOf(withInputTypes[i]);
+                if (type == nullptr || type->code() != TypeCode::Function ||
+                    withInputs[i].expr == nullptr) {
+                    continue;
+                }
+                const auto *func   = tt::as_ptr<FunctionType>(type);
+                bool takesVariable = false;
+                for (size_t p = 0; p < func->normTypesCount(); ++p) {
+                    takesVariable = takesVariable || func->normIsVarAt(p);
+                }
+                const bool called =
+                    std::ranges::any_of(candidates, [&](const generic_template_ptr_t &candidate) {
+                        return i < candidate->funcType->withTypesCount() &&
+                               candidate->funcType->withTypeAt(i)->code() == TypeCode::Function;
+                    });
+                if (takesVariable && called) {
+                    diags_->of(SemanticDiag::ArgumentsRejected)
+                        .atOrigin(withInputs[i].expr->origin())
+                        .commit(
+                            candidates.front()->name,
+                            type->toString(),
+                            "a generic function calls a function argument with values, and a "
+                            "function with a var parameter must be given a variable");
+                    throw BuildAbortException();
+                }
+            }
+            yieldToPipe(gct);
+            camel::compile::typecheck::reportNoMatchingFunction(
+                *diags_,
+                gct->origin(),
+                written,
+                strutil::join(listed, "; ", [](const std::string &s) { return s; }));
+            throw BuildAbortException();
+        }
         if (chosenTemplate != nullptr &&
             (withInputs.size() < chosenTemplate->funcType->withTypesCount() ||
              std::any_of(withInputs.begin(), withInputs.end(), [](const Argument &a) {

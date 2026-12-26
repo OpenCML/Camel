@@ -1,0 +1,56 @@
+import { kind, nodes, graphs } from graph
+import { Graph, NodeKind } from graph
+
+/// Hands `kind` (whose parameter is a handle) to `map`: the reading places that
+/// use on the element `map` applies the callback to (`item`), so the inferred
+/// set names `item` beside the graph resources.
+func kinds_plain(g: Graph) => NodeKind[] {
+    return nodes(g)->map<kind>
+}
+
+/// The same element and result types with a console write, so the two
+/// inferred sets differ.
+func kinds_loud(g: Graph) => NodeKind[] {
+    println('loud')
+    return nodes(g)->map<kind>
+}
+
+/// A resource-generic template that receives the callback as its own `with`
+/// parameter. Its instances fix the callback resources after instantiation,
+/// so the `map` call in its body must not be shared between them.
+with <f: (g: Graph) => NodeKind[]>
+func every_kind(all: Graph[]) => NodeKind[][] {
+    return all->map<f>
+}
+
+/// A control whose resources are fixed in the source clause.
+func pure_inc(x: int) => int {
+    return x + 1
+}
+
+/// The same element and result types as `pure_inc`, with the console write
+/// fixed in the source clause.
+func loud_inc(x: int) => int {
+    println(x)
+    return x + 1
+}
+
+/// A resource-generic template over a fixed-clause callback pair.
+with <f: (x: int) => int>
+func each_int(xs: int[]) => int[] {
+    return xs->map<f>
+}
+
+func main() sync {
+    view d = main {
+        let all = graphs(d)
+        println(all->map<kinds_plain>)
+        println(all->map<kinds_loud>)
+        println(len(all->every_kind<kinds_plain>))
+        println(len(all->every_kind<kinds_loud>))
+        println([1, 2]->map<pure_inc>)
+        println([1, 2]->map<loud_inc>)
+        println([1, 2]->each_int<pure_inc>)
+        println([1, 2]->each_int<loud_inc>)
+    }
+}

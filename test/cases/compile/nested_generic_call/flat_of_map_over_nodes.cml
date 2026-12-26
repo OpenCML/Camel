@@ -1,0 +1,25 @@
+// A generic call written as another call's argument. `flatten(graphs(d)->map<nodes>)` hands the
+// inner generic call's result, an array of handles whose value type is not written, to the outer
+// generic call, and the outer overload is chosen from that result. The same count taken by the
+// written-out lambda form is the control: the pipe form must agree with it and be non-empty.
+import { flatten } from array
+import { Graph, Node, graphs, nodes } from graph
+import { is_function } from types
+
+func one(x: int) => int {
+    return x + 1
+}
+
+func count_of::<F>(f: F) => string when is_function::<F>() {
+    return view d = f {
+        let flat = flatten(graphs(d)->map<nodes>)
+        let wide = flatten(graphs(d)->map<func (g: Graph) => Node[] { nodes(g) }>)
+        let rows = graphs(d)->map<nodes>
+        let same = if len(flat) == len(wide) && len(flat) > 0 then { 1 } else { 0 }
+        `same=${same} flat=${len(flat)} wide=${len(wide)} rows=${len(rows)}`
+    }
+}
+
+func main() sync {
+    println(count_of(one))
+}

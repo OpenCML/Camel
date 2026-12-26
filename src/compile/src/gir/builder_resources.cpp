@@ -719,23 +719,27 @@ void Builder::checkFunctionArgumentPromises() {
     }
 }
 
+// A graph whose construction node is a lambda -- its body's name is empty -- is written in
+// place: its signature is the one the position it stands in expects (design principles 5.9),
+// which it shares with the value constructed there and with any other graph built from the same
+// node, so an inferred set can not be written onto it as one function's signature. The
+// construction map is the one source, and it keeps every graph built from the node, including
+// a lambda that an instance or a second build made again from the same node.
+bool Builder::bodyWrittenInPlace(const DraftGraphBuilder *graph) const {
+    const auto found = graph == nullptr ? graphGctOf_.end()
+                                        : graphGctOf_.find(const_cast<DraftGraphBuilder *>(graph));
+    return found != graphGctOf_.end() && found->second != nullptr && found->second->name().empty();
+}
+
 void Builder::checkInferredResources() {
     using sem::ResourceSignature;
     checkFunctionArgumentPromises();
     // A lambda written in place has no clause of its own to write: its signature is the one the
     // position it stands in expects (design principles 5.9), so the capability it reads is the
     // enclosing body's, and that body is the one this check asks -- a lambda's reach joins it
-    // through the argument it is handed as. A graph whose construction node is a lambda (its
-    // body's name is empty) is written in place. The construction map is the one source: it keeps
-    // every graph built from the node, including a lambda that an instance or a second build
-    // made again from the same node.
-    std::unordered_set<const DraftGraphBuilder *> writtenInPlace;
-    writtenInPlace.reserve(graphGctOf_.size());
-    for (const auto &[body, node] : graphGctOf_) {
-        if (body != nullptr && node != nullptr && node->name().empty()) {
-            writtenInPlace.insert(body);
-        }
-    }
+    // through the argument it is handed as. `bodyWrittenInPlace` reads the construction map, the
+    // one source, which keeps every graph built from the node, including a lambda that an instance
+    // or a second build made again from the same node.
     const auto checkGraph = [&](const compile_graph_ptr_t &graph,
                                 bool fromDeclarationCheck,
                                 const GenericTemplate *tmpl) {
@@ -759,7 +763,7 @@ void Builder::checkInferredResources() {
         // that wrote none deliberately carries no `spelling` (see
         // effect_analysis.cpp#publishInferredResources), so this asks the declaration the writer
         // made and not the body's own reach.
-        const bool writtenHere = writtenInPlace.contains(graph.get());
+        const bool writtenHere = bodyWrittenInPlace(graph.get());
         if (measured.spelling && !writtenHere && !promised.spelling) {
             reportSpellingNotDeclared(graph);
             return;

@@ -4475,6 +4475,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // component, keyed by the round's position, and `tupleRoundType` is what a round's element is
     // -- the tuple of the components' element types -- for a head that takes it as one name.
     bool tupleSpace      = false;
+    bool streamSpace     = false;
     Type *tupleRoundType = nullptr;
     // The tuple the space is written as, when it is several sequences: its components in the order
     // the program states them, and the type the round's ports are declared from. A head that writes
@@ -4533,6 +4534,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             sequence          = functionValueOf(spaceValue, expr);
         }
         Type *sequenceType = valueTypeOf(nodeTypeOf(sequence));
+        streamSpace        = sequenceType != nullptr && sequenceType->code() == TypeCode::Stream;
         // The interval is the value the builder made of the `..` link (`intervalValue`,
         // builder_composition.cpp), and its two bounds are that value's first two inputs: read
         // from the graph rather than from the shape of the source, so the same fact has one
@@ -4700,6 +4702,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 if (componentType != nullptr && componentType->code() == TypeCode::Stream) {
                     hasStream = true;
                 }
+            }
+            if (hasStream) {
+                streamSpace = true;
             }
             node_handle_t count   = nullptr;
             const bool readsBuilt = tupleComponentCounts(
@@ -5522,7 +5527,14 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // itself a stream, or the head is `while` alone and the body has a value. The run the round
     // spreads is read above for the collection's layout and its element; whether the loop hands
     // out a stream is the same answer as for every other loop, not a second reading of the run.
-    const bool deliversStream = loopFacts != nullptr && loopFacts->stream;
+    // A space that is a stream always delivers the rounds one at a time when the loop has a value
+    // to hand out. The type stage states that answer in `LoopFacts`; where its walk could not
+    // give the space a type (the empty entry of a generic body read through a computed function
+    // value), the builder's own sequence type is the same answer, and an array collection would
+    // consume the space before its first position is read.
+    const bool deliversStream =
+        (loopFacts != nullptr && loopFacts->stream) ||
+        (loopFacts != nullptr && streamSpace && (declaredStates > 0 || noStateDelivers));
     // A `while` form has no finite space: its rounds are the repetition's own count, and it
     // delivers a stream wherever the loop stands; the type the position asks for is not consulted.
     // A space that is a stream hands its positions on as its rounds make them, so nothing is
