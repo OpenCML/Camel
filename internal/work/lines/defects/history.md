@@ -889,3 +889,15 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **727 交回**（lane-loop-delivery）：枝 `lane/C-1216-727-refcount-default` @ `7bfa1620ce16`（2 笔，18 文件 +770/−175；读数基 3aee5f4a64；merge-tree vs f177 rc=0）；-Changed 1924/1890/10/24 NEW=1（linear.var_reference.var_function_to_operator = 796 族；9 条 362 表内）；TSan 10/60 均 0 races；para 169/153/0/16、stream 53/53；count 点读 c1/c2/c3 的 `Unaligned free block` = C-310 族（旧装也现，不归本枝）；guards 0、holders 33（基线）、AST pass；规则 29 4 处 raw-count 断言改 `Math.abs(...)`+desc 注明（依据 D-1226-79、设计原则 833/837）；规则 30 不涉；clang-syntax 在 Windows 侧无 database 未跑（Release+TSan 整构建编译通过为证）→ 进队列；**585 待 727 落点后开工**。
 - **799/791 换底**：对 99 落点 merge-tree 均 rc=1（`overload_resolver.cpp` / `overload_candidates.cpp`，796 改同两文件）→ 799（lane-graph-fuse，`lane/C-1216-799-checker-arg-types` @ a579973ee0）与 791（lane-kernel-tidy，`lane/C-1216-791-operator-fallback` @ 2df1258c0f）换底到 100 落点 c660deb86d（或更新尖），换底后核 merge-tree；与 818 排 101/102。
 - **D-1227-22**：586 只留 lane-frontend-typing；lane-reds-448 回 775（新树 tidy-775、新枝 -12 @80c879defc）后接 668；696→lane-prl-each（824 后）；575→lane-exec-unify（776 后）；589 暂排后。§825 方向进卡面（D-1227-20④）；826 开。
+## 02:50 369 fast 层出数（pin 9c63bc569376，job 20261226-181745-9c63bc56）
+- summary：`total 9994, pass 9865, fail 70, skip 55, skipped by build 37, known failures 4, killed by a signal 1, re-run 3, re-run passed 3`。
+- 对 362 红表（52 行）：46 仍红；6 已绿（`runner.timeout_records_the_cpu_of_a_busy_case` + TSV 的 793 五条 para.core×4/fork_mirror）；**TSV 7 行（777/781 与 793 五条）本趟全绿**。
+- **24 条新红**（不在 362 表也不在 TSV），4 类（原文见决策者 D-1227-26 回执）：
+  - A（12）：camel_optimize 6 条（program_form/rules_omitted/rules_empty/rules_extra_rule_is_added/rules_pair_identical/rules_in_one_program）+ analysis 3 用例×nvm/fvm；`camel: internal error: Runtime graph 'opt::optimize_round<(x: int) => int pure>' has FUNC node 5 passing 0 arguments and 2 'with' arguments to 'rules::optimizer_rules', which takes 0 and 0.`；决：809 的真修（撤回加回的 callFallback 所致），lane-nvm-residual（停 620）接，不补丁。
+  - B（10）：rules.quant_int8 五用例×nvm/fvm（modules.rules_quant）；`matmul_int8 error RuleInvalid: Rule 'matmul_int8' has no head recorded, so the engine cannot tell where it matches`；决：疑命中缓存的 rulesets.int8 没把规则头登记进变换问的表；lane-fmt。
+  - C（1）：f32_threshold_embedded_comparison（modules.tiles_comparison_literal）；verify `Error: each static threshold must be an immediate`；lane-fmt。
+  - D（1）：gradients_expanded（modules.definitions）；`expected exit 0, got signal SIGABRT (rc=134, 1.62 s)`，verify `Error: softmax: `；编译期崩溃，先取栈；lane-fmt。
+- 卡：开 C-1216-827（B）、828（C）、829（D）于 defects；C-1216-809 do/done 扩 A（12 条）。TSV 补 `# blocks` 16 行（A 9 行→809，B 5→827，C 1→828，D 1→829）。lane-fmt 停 812（恢复时照 notes）；lane-fact-layer 不再接 809（822 后等派）。**修好后起 370（不重跑 369）**。
+- 教训入规则（rules.md 16）：点名绿的读数写明枝底；合入前枝底已变过的条目在新底上再点名一次。
+- 诊断口径（D-1227-26①）：用 369 留的安装（host `/home/zjwei/retained/tree-2724191469/latest`，不重编）点名跑 24 条各两遍（照常与 `--no-cache`，方法见 `internal/reports/2026-12-26-old-reds-source.cn.md`）；关缓存就绿→98（742+801），仍红→选重载或 809 撤回；先报表。
+- 另：560 改由 lane-stream-s3-fuse 专做（枝 lane/C-1216-560-slot-ownership@6f407df349；sweep19f 287/5187 不变；下一笔拿 loop-plain-state 图 -Plan 找拒绝 return）；799 换底 84441b8d79（对尖 merge-tree rc=0）。
