@@ -1,0 +1,77 @@
+/**
+ * The words a resource's declaration writes travel with the resource through the clause the
+ * compiler infers (design principles 3.3, the resource effect system). A function whose body only
+ * calls a declaration that writes `r` gets a clause naming `r` with the words `r`'s declaration
+ * wrote, and a caller one layer above inherits them the same way.
+ *
+ * The comparison is the type layer's own: `same::<T>` asks one `T` of both values, and the resources
+ * a function writes are part of its type. A written clause naming the resource carries the
+ * declaration's words, so the two types agree only when the inferred clause carries them too -- a
+ * clause that dropped them differs in its resources alone and is reported
+ * (`ResourceInferenceConflict`).
+ *
+ * `observed` is not inferred at all (a body that only calls `debug::print` infers the `pure`
+ * clause); that half is checked by `inferred_observed_is_pure.cml`.
+ */
+
+resource r_unordered unordered
+resource r_idempotent idempotent
+resource r_overwriting overwriting
+
+/// Written clauses: each names its resource, carrying the declaration's words.
+func declared_unordered(x: int) => int uses var r_unordered {
+    return x + 1
+}
+
+func declared_idempotent(x: int) => int uses var r_idempotent {
+    return x + 2
+}
+
+func declared_overwriting(x: int) => int uses var r_overwriting {
+    return x + 3
+}
+
+/// No clause written: the clause is the body's measurement (the call of the declaration above).
+func inferred_unordered(x: int) => int {
+    return declared_unordered(x)
+}
+
+func inferred_idempotent(x: int) => int {
+    return declared_idempotent(x)
+}
+
+func inferred_overwriting(x: int) => int {
+    return declared_overwriting(x)
+}
+
+/// One more call layer: the callee's clause is inferred too.
+func twice_unordered(x: int) => int {
+    return inferred_unordered(x)
+}
+
+func twice_idempotent(x: int) => int {
+    return inferred_idempotent(x)
+}
+
+func twice_overwriting(x: int) => int {
+    return inferred_overwriting(x)
+}
+
+func same::<T>(a: T, b: T) => T {
+    return a
+}
+
+func main() {
+    let u1 = same(inferred_unordered, declared_unordered)
+    let u2 = same(twice_unordered, declared_unordered)
+    let i1 = same(inferred_idempotent, declared_idempotent)
+    let i2 = same(twice_idempotent, declared_idempotent)
+    let o1 = same(inferred_overwriting, declared_overwriting)
+    let o2 = same(twice_overwriting, declared_overwriting)
+    println(u1(1))
+    println(u2(1))
+    println(i1(1))
+    println(i2(1))
+    println(o1(1))
+    println(o2(1))
+}

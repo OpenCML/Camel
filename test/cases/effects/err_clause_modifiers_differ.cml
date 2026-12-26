@@ -1,0 +1,27 @@
+/**
+ * The control for `inferred_clause_modifiers.cml`: the same device that lets two values meet where
+ * one `T` is asked for does report a difference in the resource clause. Both functions here wrote
+ * their clause; the resources they name differ (`r_unordered` against `r_idempotent`), so the two
+ * types differ in their resources alone and the pair is reported. A reading where the positive
+ * case never reports is a reading where the comparison is not asked at all.
+ */
+
+resource r_unordered unordered
+resource r_idempotent idempotent
+
+func first(x: int) => int uses var r_unordered {
+    return x + 1
+}
+
+func second(x: int) => int uses var r_idempotent {
+    return x + 2
+}
+
+func same::<T>(a: T, b: T) => T {
+    return a
+}
+
+func main() {
+    let h = same(first, second)
+    println(h(1))
+}

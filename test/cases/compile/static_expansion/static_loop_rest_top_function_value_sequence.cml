@@ -1,0 +1,16 @@
+/**
+ * The same rest-parameter static loop as the local one, with the function value bound at
+ * module top level instead of inside `main`.
+ */
+
+let step = func (n: int) => int {
+    return n
+}
+
+func sum(t: (int, int, int), ...xs) => int {
+    return static loop acc = 0 for i in indices xs do acc + t.[i]
+}
+
+func main() sync {
+    println(sum((10, 20, 30), step(0), step(1), step(2)))
+}

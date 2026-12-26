@@ -1,0 +1,14 @@
+/**
+ * A static access inside a generic function's body that a `when` guard guards:
+ * `first::<T>(t: (T, T)) => T when is_integer::<T>()` reads `t.[0]`. The body is read only once
+ * the guard holds; the key is position 0 of the tuple parameter.
+ */
+import { is_integer } from types
+
+func first::<T>(t: (T, T)) => T when is_integer::<T>() {
+    return t.[0]
+}
+
+func main() sync {
+    println(first((1, 2)))
+}

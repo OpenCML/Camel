@@ -1,0 +1,22 @@
+/**
+ * `static for i in indices static seq(3)`: the operand is a `static` call of a pure declared
+ * function whose result type states its extent. The round's position `i` keys `t.[i]` (0, 1, 2).
+ */
+
+func seq(n: int) => int[3] {
+    return [n, n + 1, n + 2]
+}
+
+func sum(t: (int, int, int)) => int {
+    var total = 0
+    sync {
+        static for i in indices static seq(3) do {
+            total = total + t.[i]
+        }
+    }
+    return total
+}
+
+func main() sync {
+    println(sum((10, 20, 30)))
+}

@@ -417,6 +417,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "lambda_rest_at_a_typed_position"
+desc = "A lambda's rest parameter written where the position's function type is known: `let f: (a: float, b: float) => float = func (...xs) { xs.[1] - xs.[0] }`. The lambda stands in a written position rather than as a call argument, so the position's parameters are what the pack is the tuple of, one member per parameter. The answer is the arguments' difference (3.0), so it has to come from the arguments and not from the shape of the program."
+kind = "behavior"
+case = "../../../cases/compile/rest_params/lambda_rest_at_a_typed_position.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "3.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "with_pack_read_in_a_lambda"
 desc = "A lambda's `with` pack read as a value inside its own body: `<w, ...rest> () => rest.[0]` in a position typed `<...WithOf<F>> (...ParamsOf<F>) => (float, float)`. The pack takes the `with` members the position's first-named member leaves over, and reading it is what `stdlib/vjp.cml#has_aux` asks of the pack -- `w` is the weight and `rest` is what it has to hand on. The reading is the second `with` argument and not the first, so a pack wired to the wrong member answers 2.0: `rest.[0]` is 3.0 for `twice<2.0, 3.0>()`."
 kind = "behavior"

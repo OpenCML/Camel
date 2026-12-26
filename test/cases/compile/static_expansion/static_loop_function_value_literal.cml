@@ -1,0 +1,14 @@
+/**
+ * A static loop over an array literal whose elements are function-value calls: the literal's
+ * elements are not folded into a compile-time sequence, so the number of rounds is open and the
+ * loop is refused with `StaticLoopSequenceNotKnown`.
+ */
+
+func main() sync {
+    let t = (10, 20, 30)
+    let step = func (n: int) => int {
+        return n
+    }
+    let total = static loop acc = 0 for x in [step(0), step(1), step(2)] do acc + t.[x]
+    println(total)
+}

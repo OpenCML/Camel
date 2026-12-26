@@ -1,0 +1,14 @@
+/**
+ * `indices` over a function-value call that returns an array with a stated extent: the type
+ * fixes three rounds. The access key is the round's index; the values are known only after the
+ * call is folded while the graph is built.
+ */
+
+func main() sync {
+    let t = (10, 20, 30)
+    let seq = func (n: int) => int[3] {
+        return [n, n + 1, n + 2]
+    }
+    let total = static loop acc = 0 for i in indices seq(0) do acc + t.[i]
+    println(total)
+}
