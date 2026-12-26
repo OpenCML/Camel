@@ -1421,6 +1421,10 @@ struct TypeChecker::Impl {
             if (headTable == nullptr) {
                 return row;
             }
+            // The head's own operator declarations are not in its declaration list
+            // (`exportedDeclarations` holds the value declarations); their group is read from the
+            // head module itself, as the caller's own layer reads the caller's groups.
+            row.owner = head->get();
             for (const name::Declaration *declaration : headTable->exportedDeclarations(written)) {
                 if (declaration != nullptr) {
                     row.declarations.push_back(declaration);
@@ -5715,12 +5719,17 @@ struct TypeChecker::Impl {
         // imported operator group are operator use sites here.
         const bool isGroup =
             candidates != nullptr && candidates->isOperatorGroupName(module, moduleLevelName(name));
+        // A block head's own operator declarations (`nodes`, `name`, `inline`) are read from the
+        // head's group: the row that holds the name is the head's, and its table does not carry
+        // the declaration in the list a row starts from.
+        const bool isHeadGroup = row.owner != nullptr && candidates != nullptr &&
+                                 candidates->isOperatorGroupName(*row.owner, moduleLevelName(name));
         // A name is an operator use when the candidate source finds an operator group under it,
         // whatever row it was read from: inside a view block or an instantiated generic the row
         // does not carry the module-level import or built-in flags (`graphs`, `reinterp`). The
         // prelude's native functions that are no group (`println`) stay ordinary calls, and the
         // module's own table of body-less natives is an operator group as the builder reads it.
-        return isGroup || row.ownNative;
+        return isGroup || isHeadGroup || row.ownNative;
     }
 
     /// The variable a write target is rooted at, when the builder would rebuild that variable as
