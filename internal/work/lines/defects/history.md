@@ -793,3 +793,8 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **D-1226-87**：809 先落撤回枝 lane/C-1216-809-revert-callfallback（从当尖起，只 evert 6cbdc42f9c 与随它改的用例；读数只跑 compile.fold_calls/static_expansion/typing_any/when 四个计划加 796 名单里的计划，不跑整树；可先于 796 落；落时同笔删本表 TSV 中 809 的 7 行 # blocks〔现表 49 行、32 条 blocks〕）；369 在撤回枝与 796 都落后即起（不等真修）；真修分四笔、每笔一条用例点名（条件里运算符站点与 len::<A> 合为一笔）；long 读数一律 camel-remote 后台起并当场核宿主。
 - 742+801（lane-fmt）：尖 3d871e54d2（loadHitUnitBodiesForProgram 把命中单元 body 改绑声明号；warm 时 outer→inner 按名解析到声明号在 pinned 表内；-Plan module_cache_rule_instances 在跑，绿则取最终 -Changed）。
 - 807（lane-reds-448）：根因定为 DebugMap::setPcOrigins 整表替换、旧镜像 pc 行被抹；改为按镜像累加行（只动 manager.{cpp,h}，金样未动）；慢层 consistency.attempt 105/105（四后端）；换底 8a427421e5 后尖 ab04372aff 重取读数。
+## 2026-12-26T23:45+08:00 关卡 C-1216-741（d1465495b7）：两段已并（batch 89 合并 d1465495b7）；第三段（refers-to-graph 门：analysis/fs/optim/perf/re/statistics 6 单位 + rulesets.transpose/vmap）另开 C-1216-812。
+
+## 23:58 741 关（两段已并），第三段另开 C-1216-812；568 换底批准
+- **C-1216-741 关闭**（commit d1465495b7，remote origin）：两段已并（batch 89）；第三段（refers-to-graph 门：analysis/fs/optim/perf/re/statistics 6 单位与 rulesets.transpose/vmap）另开 **C-1216-812**（do 182 字/done 101 字，进 defects 线）。
+- **568**（lane-moved-witness）：amend 402a41bfb1d（62 文件 + 规则 29 段）；因改了 test/tools 被 stale 拒（尖上工具已动）→ 批准换底到当尖（45c5f79d97）后重跑 -Changed（对 promotion 362；旧 114 NEW 里 25 条基红注明）；-AllowStaleTool 不许用来绕。
