@@ -837,3 +837,8 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 00:56 815 开卡（9 条建图期选路红）；740 关
 - **C-1216-815**：806 的 -Changed（基 cdaeec4da2）53 红里 27 条不在 362 表——18 条在 796 的 25 blocks 内，**9 条无卡**：opt.camel_optimize 6（program_form、rules_omitted、rules_empty、rules_extra_rule_is_added、rules_pair_identical、rules_in_one_program）+ opt.analysis 3（hot_functions.fvm、hot_only_example.fvm、hot_only_example_unoptimised.fvm）；现象建图期选路（camel_optimize 内部错 FUNC 0 args/2 with to rules::optimizer_rules takes 0/0）；疑 796 同族、809 revert 后；796 落重读。
 - **C-1216-740 关**（批 93 fc66c71b93；规则索引命中时重建、冷热 rulesets 一致、rules 命中；其余 6 单位归 742/808/810/812）。
+## 01:15 812 派 lane-fmt；808 排着；816 开卡；791 收下；560 sweep19d 又失败
+- **C-1216-812**（defects，挡 8 单位：741 第三段嵌套图引用）派 **lane-fmt**（自绑 dev/C-1216-812，当尖起枝）；**796** 未落前缺陷名额 796+812=2/2，**C-1216-808** 排着（名额不够不派）；815 等 796。**D-1227-12**：742+801 交回即释放名额给 812。
+- **C-1216-816** 开卡：801/742 观察——命中单位声明规则的单元 __root__ 壳图 cold↔warm 描述符不同（hot/opt/rules 静态区少 40 字节；perf/time 少 1 图引用），单位图 0 差异；被 801 自测排除；查规则索引重建/静态区/占位，修或钉口径。
+- **791 段 1 交回收**（lane-kernel-tidy：2df1258c0f，基 941ab05bfd，1 笔；-Changed 4482/4431/39、本 lane 新红 0；快照 5247/5247 同；trace B 29 处→0、C-pick 11→10、E 余 210/95 归基；规则 29 无 test 改动；规则 30 四文件；merge-tree 对 a5650ef1cd rc=0）→ 排批 796(97)→742+801(98)→791(99)。lane-kernel-tidy 转 794 段 3。
+- **560 sweep19d 又失败**（run 47600-20261227003500，build 1183 s，WRAPPER_EXIT=1）：第 17 笔 d224f50917 本身编不过——	est/passes/test/plan_refs.cpp:234:25 error: enumeration value 'Unpack' not handled in switch [-Werror,-Wswitch]；plan_refs.cpp:243:117 error: use of undeclared identifier 'unpacks'；已唤醒 lane-graph-fuse 修并起 sweep19e。

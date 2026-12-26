@@ -512,3 +512,6 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 - **C-1216-813 来源**：① 9a47cda7077（12-21 21:46 "Collect stream comprehensions…"）在 src/compile/src/gir/builder_expr.cpp#visitCastNode 加恒等 s 直接取操作数；原来 eshape<[2,3]>(...) as f32[2,3] 落 conversionNodeOf 造 cast，现取操作数 → verify_script 断言 2→1 + 注释旧说法。②③ 3fbf83d2de2（12-18 05:02 复合诊断）blame src/kernel/runtime/definitions.cpp:421-422/ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 SyntaxDiag::MissingClosingDelimiter 撞 not_contains。三条都口径、不动实现、红测线。
 - **C-1216-814**（新）：775 批 9 暴露 6 条慢层基红（见 test-tidy history），归因在 813 之后。
 - **D-1227-9**：775 批 9/10 停（批 8 起 verify_script 复制 22 行 JS 解析器，断言变长）。
+## 01:15 814 归因派 lane-prl-each；806 收下
+- **C-1216-814 归因**派 **lane-prl-each**（自绑 dev/C-1216-814；只归因不修：6 条慢层基红各写现象原文+最可能来源 sha/机制；notes D:\Temp\c814-notes.md）。
+- 806 交回收下（ 37f196d61；基 cdaeec4da2；仅 	est/passes/test/retype.cpp +10/−5）；813 归 lane-fact-layer（三条口径）。815（9 条建图期选路红）暂不派人，等 796 落后重读。
