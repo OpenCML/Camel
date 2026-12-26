@@ -30,11 +30,6 @@ do = "C-734 余片（D-187 (b)）：split 后一半不再重算 Lift(forward)，
 done = "六条 nested（nest_square、nest_cube、nest_quartic、nested_grad_min、nested_grad_through_a_binding、hessian_of_a_quadratic）转绿摘 known_fail；只调后一半、不重算前向；不靠放宽期望；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-787"
-do = "泛型模板（体含 view/edit，走 graph:graph_of）作值传给跨单位接收者、实例首次在建图阶段被检查器懒检查时，Builder::internalOperatorGroup 内部不变量 SIGABRT（builder_variables.cpp:100 builtin != nullptr）：to_fixpoint(opt::fold, step) 崩，直接调正常。"
-done = "模板体用到编辑类算子时，作为值传递要么能实例化，要么报普通诊断，不许落到内部不变量；最小例 to_fixpoint(opt::fold, step) 正常；既有用例不回归；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-796"
 do = "批 83 后底变：20 条 t3 过→t4 挂（788 t4 读数）+ 46b9 起 -Changed 的 NEW 25 条（名单在 defects history）；症状 builder 普通重载 NoMatchingFunction（with 参数默认值丢失）、ElementTypeMismatch、stream 值位置；疑 C-624/C-593/741①，先做批 83 归因后修。"
 done = "25+20 条全绿（或按名有依据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
@@ -48,11 +43,6 @@ done = "4 条崩溃转绿（开/关缓存）、-Changed 对 362 NEW=0、guards/A
 id = "C-1216-805"
 do = "C-1216-624 回归：慢层 mm.capacity::capacity.perm_query_types（首红 2de80972b6）——generic-call-record 的 fold 重载解析拒 int[] 实参（NoMatchingFunction，s: int..）；修回归（不归 796）；慢层该条点名转绿。"
 done = "mm.capacity::capacity.perm_query_types 尖上点名 slow 转绿；-Changed 快层无新红（或仅 796 子集）；guards/AST/traces；规则 29/30；树净、新尖 sha。"
-
-[[card]]
-id = "C-1216-807"
-do = "慢层 consistency.attempt/attempt.library.jit 红：jit snapshot differs from golden——3 处 DivisionByZero 报 library.cml:15:1，金样 16:15；nvm/fvm/prl 过；D-1226-79：jit 给错位置，修 jit 后端记位置那一处，不改金样。"
-done = "定性并落地（规则 29 单列若改用例）；consistency.attempt 慢层 jit 转绿；-Changed 无新红；guards/AST/traces；树净、新尖 sha。"
 
 [[card]]
 id = "C-1216-808"

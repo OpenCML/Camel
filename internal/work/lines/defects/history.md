@@ -816,3 +816,12 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **574**（lane-frontend-typing）：尖 58898d44fd 已换底 cdaeec4da2；python_binding 三入口全绿；-Changed 在跑。
 - **799**（lane-stream-s3-fuse）：三笔 7d232e7344（ruleBindingCandidate DECL→FUNC）；inspect/source/benchmark、grad、set 已绿；rule_name 待复测；之后撤探针、换底、9 entry + -Changed。
 - **742+801**（lane-fmt）：尖 c5bf3216e6（换底 6558bb817d，11 笔；跨单位链 warm 修法=按名调用经 env 表查归属→单位入闭包；52 单位写完即读回逐图比 + module_cache_graph_compare；最终 -Changed 在跑）。
+## 2026-12-27T00:12+08:00 关卡 C-1216-787（8c3e967fab）：批 90 落 8c3e967fab；internalOperatorGroup 按已加载模块名查 URI 前缀；模板体 view/edit 作值不再 SIGABRT；探针 7 条全过
+
+## 2026-12-27T00:19+08:00 关卡 C-1216-807（2b6fddb193）：批 95 落 2b6fddb193；DebugMap::setPcOrigins 按镜像累加行（manager.cpp/h +21/−10）；-Changed NEW=0；慢层 attempt 105/105 四后端
+
+## 00:17 批 96 落 acf51f7fed（804）；787、807 关
+- 批 96 落 cf51f7fed（804；父 4005893e8a + 4c7f70c108；is-ancestor 4c7f70c108 rc=0；1 文件 test/tools/parsecheck/check.py +159/−5；build 84.9 s；0 拒 0 重并；moved 0；traces 0）。**C-1216-804 关**。
+- **C-1216-807 关**（批 95 落 2b6fddb193）。
+- **C-1216-787 关**（批 90 落 8c3e967fab）。
+- 797① 改判为修后的落点与笔数（lane-rule-engine-b）：3 笔（① captures/linkCaptureSites 不动点同轮补 With+BIND 输入、无捕获 BIND→静态函数常量、builder.h 删 valueUsedGraphs_/lateCaptures_ 加 ValueSite/valuedGraphs_、builder_calls.cpp 值站点与 valuedGraphs_；② 诊断退役 registry/examples + catalog/camel-for-ai 重生成 + TEXT_COVERAGE_RECORDED 136→135 + 05_modules.md:263/en + technical/04 + builder.h 注释；③ 用例 recursive_late_local_var 改可运行 walk(3)=0、fold(main)/inline<growth_budget:0>(main)/互递归/两层嵌套 四后端、plan 改条加条、规则 29 单列旧→新→依据）；已同意，按笔落。
