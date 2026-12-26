@@ -55,11 +55,6 @@ do = "801/742 观察：命中单位声明规则的单元，__root__ 壳图描述
 done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/规则 29/30；树净。"
 
 [[card]]
-id = "C-1216-821"
-do = "817 新红 registry.purity_declared：verify 报 operators without a purity declaration: jit:compile；源 100e8d6bcae（12-23 纯度改从声明读，其它 pass 都补了子句）漏 src/stdlib/jit.cml#compile（L57 无 pure/uses）；补声明或按规格改。"
-done = "registry.purity_declared 转绿；点名 pass；-Changed 快层 NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-825"
 do = "825（D-1227-20④）：callee 代码已知时，移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；代码未知的照旧拒绝；nested.nest_lambda 转绿摘 known_fail。"
 done = "nested.nest_lambda 转绿摘 known_fail；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"

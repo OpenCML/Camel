@@ -603,3 +603,7 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 
 - **531（lane-reds-448，枝 C-1216-531-windows-tiles-cpu @ 07584cc826，树 tidy-775）随批落（is-ancestor rc=0）；卡关**：Windows tiles:run_compiled 在 --devices cpu、两平台 GPU none 下报 DeviceNotSelected（Linux 同传绿）→ 修 Windows 差异，4 条 tiles 无 CUDA --devices cpu 转绿、无设备被点名、Linux 仍绿、未放宽断言。
 - **806（lane-frontend-typing，枝 C-1216-806-mm-retype-count @ 640c9f6fb9）随批落（is-ancestor rc=0）；卡关**：mm.retype::retype.float_to_int.nvm/.fvm 慢红——先读 counts_same 比什么（f64→int 后多一次转换节点），定性并落地（读数原文、规则 29、guards/AST/traces 齐）。
+
+## 2026-12-27T06:01+08:00 关卡 C-1216-531（ec4161990e）：随 104 落 ec4161990e5b（is-ancestor 07584cc826 rc=0）；Windows tiles 4 条无 CUDA --devices cpu 转绿、无设备被点名、Linux 仍绿、未放宽断言。
+
+## 2026-12-27T06:01+08:00 关卡 C-1216-806（ec4161990e）：随 104 落 ec4161990e5b（is-ancestor 640c9f6fb9 rc=0）；mm.retype counts_same 定性并落地（行为变/口径变按交回，规则 29 已列）。

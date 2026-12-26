@@ -181,3 +181,5 @@
 - 文件 38 = 车道 35 ∪ 797 换底新增 builder_cache.cpp ∪ 2 生成文档（821 走生成步改 docs/reference/camel-for-ai-stdlib-signatures.md、docs/stdlib-reference.md 与 ast_hashes.txt：jit.cml 行 b4dfee117fca4ee1→c867884905fb53c1）。568 未进（→105）。
 
 - **797（lane-rule-engine-b，枝 C-1216-797-opt-recursive-capture @ d2984759a0，4 笔）随批落（is-ancestor rc=0）；卡关**：① opt::fold(main)/opt::inline<growth_budget:0>(main) 的 CaptureAfterRecursiveCall 查因并修（25 文件 +407/−147；新增 5 例移入 9188）；② static loop for t in passes 按元素展开可用；-NoBuild 复核轮 NEW=0、ast-hashes 0、TREE clean；换底 4498839072 后 builder_cache.cpp:721 用 valuedGraphs_（827 的 valueHoldsClosureShape 同源），fresh 轮 run 18488 在跑、到后补记；规则 29 新增 5 例、规则 30 一处表。
+
+## 2026-12-27T06:01+08:00 关卡 C-1216-797（ec4161990e）：随 104 落 ec4161990e5b（is-ancestor d2984759a0 rc=0）；复核轮 NEW 0，ast-hashes 0；换底轮读数在跑。
