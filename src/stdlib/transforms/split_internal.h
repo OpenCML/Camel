@@ -257,6 +257,13 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
 gc_node_ref_t
 pairTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
 
+/// The call whose **value member's tangent** `ref` reads, when `ref` is that read: a call whose
+/// answer lifts **by component** reads each value member as the pair `(value, tangent)`, and `ref`
+/// is the read of that pair's second place. Its tangent is the call's own linear half applied to
+/// the call's tangent arguments, the same law `pairTangentReadOf` names for the pair form.
+gc_node_ref_t
+componentTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+
 /// The cut a callee already has in this build: the graph its forward half is, and the type that
 /// half answers. Both are reserved before either member is built, so a body that calls itself -- or
 /// two functions that call each other -- names the graph it is being built into. The table lives
@@ -401,6 +408,12 @@ struct Half {
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> capturePortOf;
     std::vector<gc_node_ref_t> copyOf;
     std::vector<char> seen;
+    /// The value half's copies of source nodes it answered as an **un-lifted function**: the
+    /// function member of a lifted answer, whose lifted type the source reads and whose un-lifted
+    /// function the value half holds. A call through one of those is a lifted call, and the value
+    /// half answers it as a call of the split of `jvp` of the function: the lift the source names
+    /// is the callee's code lifted once, which is what `split` cuts.
+    std::vector<gc_node_ref_t> unliftedFunctions;
     /// Which component of every parameter this half takes: false the value, true the tangent.
     bool tangent = false;
     /// The backward half's residual captures: one closure port per residual, in the order
@@ -560,7 +573,10 @@ struct Half {
         }
         const std::vector<gc_node_ref_t> all = dataInputsOf(source->view(), ref);
         if (tangent) {
-            const gc_node_ref_t call = pairTangentReadOf(*source, program, ref);
+            gc_node_ref_t call = pairTangentReadOf(*source, program, ref);
+            if (call == rt::kInvalidNodeRef) {
+                call = componentTangentReadOf(*source, program, ref);
+            }
             return call != rt::kInvalidNodeRef ? tangentArgumentsOf(*source, program, call) : all;
         }
         if (!answersAPairAt(*source, program, ref)) {
@@ -1253,6 +1269,26 @@ struct Half {
                         "answer with");
                 }
                 std::vector<gc_node_ref_t> placed = inputs;
+                // The value half answers a function member of a lifted answer with the
+                // **un-lifted** function, and the source calls that member lifted. Such a call's
+                // tangent is the closure's tangent and the tangents of the captures the closure
+                // closes over, and those capture tangents have not crossed the cut yet: the call is
+                // refused by name rather than answered with a tangent that misses them.
+                const std::span<const gc_node_ref_t> calleeInputs = source->withInputsOf(ref);
+                if (!calleeInputs.empty() &&
+                    std::find(
+                        unliftedFunctions.begin(),
+                        unliftedFunctions.end(),
+                        calleeInputs.front()) != unliftedFunctions.end() &&
+                    valueType->isInstanceOfTypeFunction("Jvp")) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a call through a function member of a lifted answer",
+                        "the tangents of the captures the answer's closure closes over have not "
+                        "crossed the cut yet, so the call's tangent would miss them");
+                }
                 const gc_node_ref_t splitValue =
                     draft.addOperNode(splitType, nullptr, "transforms:split");
                 draft.setNormInputs(
@@ -1386,6 +1422,7 @@ struct Half {
                         : nullptr;
                 Type *copyReadType               = nullptr;
                 const Type *const sourceReadType = node->dataType();
+                bool unlifted                    = false;
                 if (valueHalfTuple != nullptr && read->place < valueHalfTuple->size()) {
                     Type *const memberType =
                         const_cast<Type *>(valueHalfTuple->typeAt(read->place));
@@ -1403,6 +1440,23 @@ struct Half {
                                 // `(value, tangent)`; the value half's member is the value, and
                                 // the tangent is what `lin` computes.
                                 copyReadType = memberType;
+                            }
+                        } else if (
+                            sourceReadType->code() == TypeCode::Function &&
+                            tt::as_ptr<FunctionType>(const_cast<Type *>(sourceReadType))
+                                ->isInstanceOfTypeFunction("Jvp")) {
+                            // A function member: the source reads the lifted signature `Lift<F>`
+                            // and the value half holds the un-lifted function `F`. The read is the
+                            // member itself, typed `F`; what the source calls lifted is then a call
+                            // through the un-lifted function, which the call copy translates.
+                            const FunctionType *liftedRead =
+                                tt::as_ptr<FunctionType>(const_cast<Type *>(sourceReadType));
+                            const auto layout =
+                                liftedCallLayoutOf(liftedRead, liftedRead->normTypesCount());
+                            if (layout.has_value() && layout->valuesFunction != nullptr &&
+                                layout->valuesFunction->equals(memberType)) {
+                                copyReadType = memberType;
+                                unlifted     = true;
                             }
                         }
                     }
@@ -1425,6 +1479,9 @@ struct Half {
                 const gc_node_ref_t made = draft.addMemberReadNode(copyReadType, read->place);
                 draft.setNormInputs(made, std::span<const gc_node_ref_t>(&valueHalf, size_t(1)));
                 copyOf[ref] = made;
+                if (unlifted) {
+                    unliftedFunctions.push_back(ref);
+                }
                 return true;
             }
             // The value of a lifted value member: a call whose answer lifts by component reads
@@ -1527,6 +1584,40 @@ struct Half {
                     if (lin == rt::kInvalidNodeRef) {
                         return false;
                     }
+                }
+                const gc_node_ref_t made = draft.addCallNode(node->dataType());
+                if (!inputs.empty()) {
+                    draft.setNormInputs(
+                        made,
+                        std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
+                }
+                draft.setWithInputs(made, std::span<const gc_node_ref_t>(&lin, 1));
+                copyOf[ref] = made;
+                return true;
+            }
+            if (const gc_node_ref_t call = componentTangentReadOf(*source, program, ref);
+                tangent && call != rt::kInvalidNodeRef) {
+                // A tangent of a **value member** of a call whose answer lifts by component: the
+                // member the source reads as `(value, tangent)` is the pair the lift writes for a
+                // value member, and the tangent is what the call's linear half computes from the
+                // call's tangent arguments (`halfInputsOf` hands those). Like the pair form above,
+                // the backward half calls the linear half the cut carries -- the residual `lin` --
+                // and does not recompute the call: its answer is a tuple with a lifted function
+                // member, and a tuple that holds a function has no cotangent space to join.
+                const auto index = residualIndexOf->find(call);
+                if (index == residualIndexOf->end()) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a tangent of a value member",
+                        "the cut does not carry the linear half of this call, so the second half "
+                        "has "
+                        "no function to call");
+                }
+                const gc_node_ref_t lin = projectResidual(index->second, refusal);
+                if (lin == rt::kInvalidNodeRef) {
+                    return false;
                 }
                 const gc_node_ref_t made = draft.addCallNode(node->dataType());
                 if (!inputs.empty()) {
@@ -1700,6 +1791,34 @@ struct Half {
             }
         }
         return copyOf[root] != rt::kInvalidNodeRef;
+    }
+
+    /// The forward half's answer for a **function member** of a lifted answer: the
+    /// un-lifted function. A function value the lift closed over moving captures is the lifted
+    /// code's primal: the code the lift's target names its lineage after, closed over the capture
+    /// **values** alone -- the directions the lifted code takes after them are values of the second
+    /// half, which the forward half does not have. Any other function value (a named function, a
+    /// parameter, a closure the lift did not make over moving captures) carries no direction and is
+    /// copied as it stands.
+    bool copyFunctionAnswer(
+        gc_node_ref_t sourceFunction, GraphId primalCode,
+        std::span<const gc_node_ref_t> valueCaptures, SplitGraph &refusal) {
+        if (!rt::isValid(primalCode)) {
+            return copyHalf(sourceFunction, refusal);
+        }
+        std::vector<gc_node_ref_t> captures;
+        captures.reserve(valueCaptures.size());
+        for (gc_node_ref_t capture : valueCaptures) {
+            if (!copyHalf(capture, refusal)) {
+                return false;
+            }
+            captures.push_back(copyOf[capture]);
+        }
+        const rt::GCNode *face = source->node(sourceFunction);
+        Type *type             = face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
+        copyOf[sourceFunction] = draft.addBindNode(primalCode, type, captures);
+        draft.addDependency(primalCode);
+        return copyOf[sourceFunction] != rt::kInvalidNodeRef;
     }
 };
 
