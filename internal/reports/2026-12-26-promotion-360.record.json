@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 358,
-  "tip": "711c760b41acd0188e79e672be9fd74a97acd788",
+  "promotion": 360,
+  "tip": "ee738559f0d51a6fa464a76b5db61d06a0c4b0f4",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/fastvm_stats.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/fvm/hosted.h (fvm) and 87 more changed)",
+    "why": "all (because src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/fvm/hosted.h (fvm) changed)",
     "note": "1433 entries of the fast layer declare more than one back end (4810 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1433,
     "copies": 4810,
@@ -536,15 +536,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 506,
-    "hash": "6f0f4d3759b4b2e96189c0c8dd49a0d3b7b33fba8a1e4a355a87faa1acb3be34"
+    "hash": "2ba554dc17bdec0bb7b1ea02ef9e947291a47110885bb6ef9a7cb5c6af119d0f"
   },
   "jobs": 16,
-  "measured_at": "2026-12-26T05:58:19.718Z",
+  "measured_at": "2026-12-26T07:25:23.505Z",
   "readings": {
     "total": 9925,
-    "pass": 9812,
-    "fail": 54,
-    "red": 54,
+    "pass": 9819,
+    "fail": 47,
+    "red": 47,
     "not_run": 0,
     "skip": 55,
     "known": 4,
@@ -557,15 +557,15 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-25-promotion-357-reds.tsv",
-    "baseline_note": null,
+    "against": "2026-12-26-promotion-358-reds.tsv",
+    "baseline_note": "baseline is promotion 358: promotion 359 read fvm, which does not cover this reading's back ends (all)",
     "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 42,
+    "vanished_reds": 7,
     "unread_reds": 1,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case"
@@ -575,30 +575,27 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-26-promotion-358-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-26-promotion-360-reds.tsv"
   },
   "gpu": {
     "read": true,
     "reds": [
-      "multi_state_loop_device",
-      "nested_loop_state",
-      "softmax_operators",
-      "static_loop_device"
+      "softmax_operators"
     ],
     "not_run": [
       "not run, the machine refused its resources: returned_loss_pullback: GpuScopeUnsupported",
       "not run, the machine refused its resources: counted_while_device: GpuScopeUnsupported",
-      "not run, the machine refused its resources: loop_boundaries_faults_permissions: GpuScopeUnsupported",
-      "not run, the machine refused its resources: resident_loop_declares_its_blocks: GpuScopeUnsupported",
       "not run, the machine refused its resources: range_used_only_for_plan: GpuScopeUnsupported",
       "not run, the machine refused its resources: one_sgd_update: GpuScopeUnsupported"
     ],
     "total": 203,
     "skipped": 51,
-    "against": 357,
+    "against": 358,
     "new_reds": [],
     "no_longer_red": [
-      "loop_boundaries_faults_permissions"
+      "multi_state_loop_device",
+      "nested_loop_state",
+      "static_loop_device"
     ]
   },
   "timeouts_rerun": {
@@ -610,80 +607,24 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "missing_cases": [
-    "compile.expected_type_loop/expected_type_loop.err_stated_state_partial",
-    "docs.headers/headerweight.draft_graph_builder",
-    "feat.tools.cpu_report_termination/runner.timeout_records_the_cpu_of_a_busy_case",
-    "feat.tools.cpu_report_termination/runner.timeout_records_the_cpu_of_a_waiting_case",
-    "feat.tools.selftest/selftest.backend_arg",
-    "feat.tools.selftest/selftest.build_report",
-    "feat.tools.selftest/selftest.built_sources",
-    "feat.tools.selftest/selftest.camel_pass_scan",
-    "feat.tools.selftest/selftest.case_writes_stay_out_of_the_checkout",
-    "feat.tools.selftest/selftest.hook_checker_contract",
-    "feat.tools.selftest/selftest.probe_environment",
-    "feat.tools.selftest/selftest.reading_normal",
-    "feat.tools.selftest/selftest.selection_docs_only",
-    "feat.tools.selftest/selftest.selection_internal_tools",
-    "feat.tools.selftest/selftest.selection_plans_exist",
-    "feat.tools.selftest/selftest.selection_rule_reason",
-    "feat.tools.selftest/selftest.selection_ssa_step_sample",
-    "mm.blocks/blocks.view_escape_aborts_alias",
-    "tools.portability/portability.source_artifacts",
-    "tools.selfchecks/selfchecks.abort_signal",
-    "tools.selfchecks/selfchecks.camel_auto_cleanup",
-    "tools.selfchecks/selfchecks.camel_log_archive",
-    "tools.selfchecks/selfchecks.camel_staging_push_phases",
-    "tools.selfchecks/selfchecks.case_writes_stay_out_of_the_checkout",
-    "tools.selfchecks/selfchecks.child_process_window",
-    "tools.selfchecks/selfchecks.gc_mode",
-    "tools.selfchecks/selfchecks.graph_readers",
-    "tools.selfchecks/selfchecks.guards_ratchet",
-    "tools.selfchecks/selfchecks.known_reds",
-    "tools.selfchecks/selfchecks.lib_args",
-    "tools.selfchecks/selfchecks.lib_temp_dir",
-    "tools.selfchecks/selfchecks.multi_backend_records",
-    "tools.selfchecks/selfchecks.node_kind_census",
-    "tools.selfchecks/selfchecks.own_reading_args",
-    "tools.selfchecks/selfchecks.probe_environment",
-    "tools.selfchecks/selfchecks.profile_build_plan",
-    "tools.selfchecks/selfchecks.read_record",
-    "tools.selfchecks/selfchecks.review_tools",
-    "tools.selfchecks/selfchecks.runner_output_case_text",
-    "tools.selfchecks/selfchecks.selection_plans_exist",
-    "tools.selfchecks/selfchecks.selection_rule_reason",
-    "tools.selfchecks/selfchecks.slow_reds",
-    "tools.selfchecks/selfchecks.source_roots",
-    "tools.selfchecks/selfchecks.toml_lite",
-    "tools.selfchecks/selfchecks.tool_temp_dir_anon_check",
-    "tools.selfchecks/selfchecks.tool_temp_dir_arrangeable",
-    "tools.selfchecks/selfchecks.tool_temp_dir_ast_hashes",
-    "tools.selfchecks/selfchecks.tool_temp_dir_build_stamp",
-    "tools.selfchecks/selfchecks.tool_temp_dir_capture_order",
-    "tools.selfchecks/selfchecks.tool_temp_dir_clang_syntax",
-    "tools.selfchecks/selfchecks.tool_temp_dir_doc_snippets",
-    "tools.selfchecks/selfchecks.tool_temp_dir_generated",
-    "tools.selfchecks/selfchecks.tool_temp_dir_plan_debt",
-    "tools.selfchecks/selfchecks.tool_temp_dir_plan_refs"
-  ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 661
+    "seconds": 223
   },
-  "red_table": "internal/reports/2026-12-26-promotion-358-reds.tsv",
-  "red_table_rows": 54,
-  "durations_file": "internal/reports/2026-12-26-promotion-358-durations.tsv",
-  "durations_on": "record/promotion-358-711c760b41ac",
-  "next_promotion_compares_against": "internal/reports/2026-12-26-promotion-358-reds.tsv",
-  "cards_read_at": "711c760b41acd0188e79e672be9fd74a97acd788",
+  "red_table": "internal/reports/2026-12-26-promotion-360-reds.tsv",
+  "red_table_rows": 47,
+  "durations_file": "internal/reports/2026-12-26-promotion-360-durations.tsv",
+  "durations_on": "record/promotion-360-ee738559f0d5",
+  "next_promotion_compares_against": "internal/reports/2026-12-26-promotion-360-reds.tsv",
+  "cards_read_at": "ee738559f0d51a6fa464a76b5db61d06a0c4b0f4",
   "cards_at_publish": {
-    "read_at": "711c760b41acd0188e79e672be9fd74a97acd788",
+    "read_at": "ee738559f0d51a6fa464a76b5db61d06a0c4b0f4",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "76e27e97c35223543407babad6bf5f9f92150673",
-  "pushed_develop_sha": "711c760b41acd0188e79e672be9fd74a97acd788",
+  "develop_before": "fc7d58544f56bcee9b384a93df4cf6091eae7989",
+  "pushed_develop_sha": "ee738559f0d51a6fa464a76b5db61d06a0c4b0f4",
   "published_by": "promote.mjs start --publish, after the measurement"
 }

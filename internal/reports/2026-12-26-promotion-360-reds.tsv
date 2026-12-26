@@ -1,4 +1,4 @@
-# 58 failed in this layer; 4 taken in as known; 55 left in this table, 1 not read here and carried from the baseline
+# 51 failed in this layer; 4 taken in as known; 48 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 consistency.entry	entry.error_json.fvm	assertion	verification exited 1
@@ -9,7 +9,6 @@ defun	defun.effects.kept	exit	expected exit 0, got exit 1
 defun	defun.nested_signature.lowered	exit	expected exit 0, got exit 1
 defun	defun.widened_parameter.wrapped	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
-gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.struct_weight.fvm	exit	expected exit 0, got exit 1
@@ -35,13 +34,7 @@ modules.onnx_loop_collect	loop_collect_for_scan_output_shape	exit	expected exit 
 modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
-modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
-modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
-modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
-modules.tiles	loop_structure_fvm	exit	expected exit 0, got exit 1
-modules.tiles	loop_structure_jit	exit	expected exit 0, got exit 1
-modules.tiles	loop_structure_nvm	exit	expected exit 0, got exit 1
-modules.tiles	loop_structure_prl	exit	expected exit 0, got exit 1
+modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
