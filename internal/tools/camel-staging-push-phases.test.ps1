@@ -113,7 +113,7 @@ Check 'the push own line is kept' ($kept.Count -eq 1 -and $kept[0] -match 'hook:
 
 # --- the copy to the host, when it cannot be made, is said and does not fail the run ---------------
 $quiet = @(Send-StagingPushPhasesToHost -Record $record -SshExe (Join-Path $scratch 'no-such-ssh') -SshHost 'bench' -ScpExe (Join-Path $scratch 'no-such-scp') -RemoteDir '/tmp/camel-remote-test-1' 6>&1)
-$quietText = ($quiet | Out-String)
+$quietText = ($quiet | Out-String -Width 4096)
 Check 'a copy that cannot be made is said, not thrown' ($quietText -match 'could not be made') $quietText.Trim()
 Check 'a copy that cannot be made names where the record still is' ($quietText -match [regex]::Escape($hung)) $quietText.Trim()
 
