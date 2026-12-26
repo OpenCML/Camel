@@ -739,18 +739,17 @@ struct GCStaticFunctionAnswer {
     std::string describe() const;
 };
 
-/// The graph and the program a function value names, as far as they are still there. Both live in
-/// the graph space, which Count mode marks from the graph-space roots: a function value a static
-/// area holds is a pool constant and is not a root by itself, so a target that only the value names
-/// can be swept while the value is still in the static area. `GCGraphManager` roots the values held
-/// outside the pools (collectExternalValueRoots) and marks the closure they reach; a value that did
-/// not escape has its target rooted by whoever still holds the graph that owns the static area, and
-/// a reader that would dereference the target asks here first. A target that is gone reads as
-/// absent; the value keeps what it named.
+/// The graph a function value names, as far as it is still there. It lives in the graph space,
+/// which Count mode marks from the graph-space roots: a function value a static area holds is a
+/// pool constant and is not a root by itself, so a target that only the value names can be swept
+/// while the value is still in the static area. `GCGraphManager` roots the values held outside the
+/// pools (collectExternalValueRoots) and marks the closure they reach; a value that did not escape
+/// has its target rooted by whoever still holds the graph that owns the static area, and a reader
+/// that would dereference the target asks here first. A target that is gone reads as absent; the
+/// value keeps what it named.
 struct GCStaticFunctionTarget {
-    const GCGraph *graph   = nullptr;
-    const Program *program = nullptr;
-    GraphId id             = kInvalidGraphId;
+    const GCGraph *graph = nullptr;
+    GraphId id           = kInvalidGraphId;
 };
 
 GCStaticFunctionTarget staticFunctionTargetOf(const ::Function &value);

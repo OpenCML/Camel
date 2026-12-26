@@ -787,22 +787,23 @@ class EncodeSession {
             if (isStaticProgramFunction(object)) {
                 // A function value whose graph is not a compile graph of this program: the
                 // transform built it in a program of its own and encoded it there, so the value
-                // names that program and the graph in it -- exactly what a run-time lift answers,
-                // and what keeps the graph alive (the manager roots a reserved program only until
-                // it settles; this value is what reaches it afterwards). A reference table entry
-                // would name a graph of *this* program, so there is none: the call enters the
-                // value's own program (src/kernel/runtime/graph.cpp, validateRuntimeGraphCalls).
+                // names that program's graph -- exactly what a run-time lift answers. A reference
+                // table entry would name a graph of *this* program, so there is none: the call
+                // enters the value's own graph (src/kernel/runtime/graph.cpp,
+                // validateRuntimeGraphCalls).
                 auto *programFunc = static_cast<StaticProgramFunction *>(object);
-                auto *heldGraph   = programFunc->program() != nullptr
-                                        ? programFunc->program()->graph(programFunc->graphId())
-                                        : nullptr;
-                // A pool constant: the value names the program and its graph and takes no hold of
+                auto *heldProgram = programFunc->program();
+                auto *heldGraph =
+                    heldProgram != nullptr ? heldProgram->graph(programFunc->graphId()) : nullptr;
+                const camel::runtime::EnvTable *heldTable =
+                    heldProgram != nullptr ? heldProgram->valueTable(heldGraph) : nullptr;
+                // A pool constant: the value names its graph and table and takes no hold of
                 // either (the graph it sits in is what the collector roots).
                 auto *runtimeFunc = ::Function::createConstant(
-                    programFunc->program(),
                     heldGraph,
                     programFunc->tupleType(),
-                    programStaticValues());
+                    programStaticValues(),
+                    heldTable);
                 objectCache.emplace(object, runtimeFunc);
                 return toSlot<Object *>(runtimeFunc);
             }
@@ -811,7 +812,6 @@ class EncodeSession {
             auto *prepared    = resolvePreparedGraph(funcObj->graph());
             // A pool constant of this program's static slots (see above).
             auto *runtimeFunc = ::Function::createConstant(
-                &program_,
                 prepared->runtime,
                 funcObj->tupleType(),
                 programStaticValues(),

@@ -3,6 +3,7 @@
 
 #include "handle.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/resource_semantics.h"
@@ -537,12 +538,37 @@ bool Handle::equals(const rtdata::Object *other, const Type *type, bool deep) co
         (kind_ == HandleKind::TypeRef && type::sameCanonicalType(typeRef_, that->typeRef_));
     // Two handles of one function value name the same closure even when each graph query built
     // its own closure program; handles of a Program value or a draft name the same owner by the
-    // closure program they share. A handle of a function value and a handle of the program that
-    // value names still compare equal, as they did when the handle held the program itself.
+    // closure program they share. A handle of a function value names the value itself, not a
+    // program: two handles of one value compare equal through `function_`. A function value made
+    // in one program is the same value of that program whatever graph version it names, so two
+    // handles whose values were made in one program compare equal through the table's owner (the
+    // program the value was made in), falling back to the program a table-less value resolves to
+    // through its graph and the context the handle's closure carries.
+    const auto programOf = [&](const ::Function *function,
+                               const Program *closure) -> const Program * {
+        if (function == nullptr) {
+            return closure;
+        }
+        const camel::runtime::EnvTable *table = function->envTable();
+        if (table != nullptr && table->owner() != nullptr) {
+            return table->owner();
+        }
+        if (function->graph() != nullptr) {
+            const auto *context = closure != nullptr ? closure->context().get() : nullptr;
+            if (context != nullptr) {
+                return context->programOfRuntimeGraphForFacts(*function->graph(), table, false);
+            }
+        }
+        return table != nullptr ? table->owner() : nullptr;
+    };
+    const Program *leftProgram  = programOf(function_, closure_);
+    const Program *rightProgram = programOf(that->function_, that->closure_);
     const bool sameOwner =
         closure_ == that->closure_ || (function_ != nullptr && function_ == that->function_) ||
-        (function_ != nullptr ? function_->program() : closure_) ==
-            (that->function_ != nullptr ? that->function_->program() : that->closure_);
+        (leftProgram != nullptr && leftProgram == rightProgram) ||
+        (leftProgram == nullptr && rightProgram == nullptr && function_ != nullptr &&
+         that->function_ != nullptr && function_->graph() == that->function_->graph() &&
+         function_->envTable() == that->function_->envTable());
     return kind_ == that->kind_ && sameOwner && transaction_ == that->transaction_ &&
            graph_ == that->graph_ && index_ == that->index_ && sameType;
 }

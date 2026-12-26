@@ -5,7 +5,7 @@
 #include "camel/core/rt/make.h"
 
 void Function::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
-    // The value takes no count or hold of its program: the captures are what it releases.
+    // The value takes no count or hold of its graph or table: the captures are what it releases.
     if (closure_ == nullptr) {
         return;
     }
@@ -40,7 +40,7 @@ Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, 
             fnNew->markRegionObject();
             allocator.noteRegionObject(fnNew, bytes);
         }
-        // A clone takes no count or hold of the program it names; it is of the same kind as the
+        // A clone takes no count or hold of the graph it names; it is of the same kind as the
         // value it copied (a static copy is a pool constant, a heap copy is a value the
         // external-holder rule sees).
         return reinterpret_cast<rtdata::Object *>(fnNew);

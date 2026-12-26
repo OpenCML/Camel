@@ -4811,7 +4811,6 @@ SplitGraph buildSplitGraph(
     if (closureValue == nullptr) {
         auto *closure = TupleType::create(std::vector<Type *>{});
         closureValue  = ::Function::create(
-            program,
             function,
             closure,
             mm::autoSpace(),

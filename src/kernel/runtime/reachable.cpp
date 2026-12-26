@@ -316,7 +316,7 @@ std::vector<GCGraph *> collectReachableGraphs(const Function &function) {
     if (root == nullptr) {
         return {};
     }
-    return walkFunctionGraphs(function.program(), root, function.envTable(), true).graphs;
+    return walkFunctionGraphs(nullptr, root, function.envTable(), true).graphs;
 }
 
 std::vector<GCGraph *> collectReachableGraphs(const Function &function, const Program *owner) {
@@ -337,12 +337,16 @@ collectReachableGraphs(const Program &program, GCGraph *root, const EnvTable *ta
     return walkFunctionGraphs(&program, root, table, true).graphs;
 }
 
-std::vector<GCGraph *> collectUsedGraphs(const Function &function) {
+std::vector<GCGraph *> collectUsedGraphs(const Function &function, const Program *owner) {
     GCGraph *root = function.graph();
     if (root == nullptr) {
         return {};
     }
-    return walkFunctionGraphs(function.program(), root, function.envTable(), false).graphs;
+    return walkFunctionGraphs(owner, root, function.envTable(), false).graphs;
+}
+
+std::vector<GCGraph *> collectUsedGraphs(const Function &function) {
+    return collectUsedGraphs(function, nullptr);
 }
 
 std::vector<std::pair<GCGraph *, const EnvTable *>>
@@ -361,7 +365,8 @@ reachableGraphTables(const Function &function, const Program *owner) {
     return tables;
 }
 
-GCGraph *calleeOf(const Function &function, const GCGraph &graph, gc_node_ref_t ref) {
+GCGraph *
+calleeOf(const Function &function, const Program *owner, const GCGraph &graph, gc_node_ref_t ref) {
     const camel::core::SymId name = graph.calleeNameOf(ref);
     if (name == camel::core::kEmptySym) {
         return const_cast<GCGraph *>(graph.calleeGraphOf(ref));
@@ -372,15 +377,20 @@ GCGraph *calleeOf(const Function &function, const GCGraph &graph, gc_node_ref_t 
     }
     // The table is the one the graph's names resolve in: the whole closure says which table owns
     // the graph, or which table it was reached with. A graph the value does not reach is no graph
-    // of the value, and no table of its answers for it.
-    const FunctionGraphWalk walk =
-        walkFunctionGraphs(function.program(), root, function.envTable(), true);
+    // of the value, and no table of its answers for it. The program the value's graph belongs to,
+    // when the caller names one, seeds the closure with every table it holds and answers a call
+    // that names a graph id in it.
+    const FunctionGraphWalk walk = walkFunctionGraphs(owner, root, function.envTable(), true);
     const auto found             = walk.home.find(&graph);
     if (found == walk.home.end() || found->second == nullptr) {
         return nullptr;
     }
     const EnvEntry *entry = found->second->lookup(camel::core::symbolText(name));
     return entry != nullptr ? entry->graph : nullptr;
+}
+
+GCGraph *calleeOf(const Function &function, const GCGraph &graph, gc_node_ref_t ref) {
+    return calleeOf(function, nullptr, graph, ref);
 }
 
 namespace {

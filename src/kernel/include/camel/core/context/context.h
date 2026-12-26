@@ -452,10 +452,15 @@ class Context : public std::enable_shared_from_this<Context> {
     /// (`Function::envTable`) is given, a program whose tables hold that very table is preferred:
     /// every program owns its own table set, so the table answers the program the value was made
     /// in -- a published program first, then a facts-visible one (a closure, the program a pass
-    /// runs on while it runs). Without such a program the graph-only answer is used.
+    /// runs on while it runs). Without such a program the graph-only answer is used; and when no
+    /// program holds the graph, a runtime graph's closure program is built for the pair (its graph
+    /// and table) and is the answer, so a value whose program is gone -- a transform's value over a
+    /// graph its group's program no longer keeps -- still reads its names (`closureProgramFor`).
+    /// `buildClosure` is false for the lookup a closure build itself makes, which must not build a
+    /// second closure for the pair it is building.
     const camel::runtime::Program *programOfRuntimeGraphForFacts(
-        const camel::graph::Graph &graph,
-        const camel::runtime::EnvTable *valueTable = nullptr) const;
+        const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable = nullptr,
+        bool buildClosure = true) const;
     /// Marks a finished, read-only program (an encoded transform group's or a closure's) readable
     /// to the facts store (see GCGraphManager::noteFactsProgram); it is not published.
     void noteFactsRuntimeProgram(const camel::runtime::Program *program);

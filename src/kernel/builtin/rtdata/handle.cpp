@@ -17,6 +17,7 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -252,10 +253,10 @@ template struct Access<::camel::core::rtdata::ForeignResourceObject>;
     const camel::core::type::Type *closureType) {
     return ::Function::createAt(
         std::source_location::current(),
-        program,
         graph,
         closureType,
-        region);
+        region,
+        program != nullptr ? program->valueTable(graph) : nullptr);
 }
 
 ::camel::core::rtdata::RefBox *

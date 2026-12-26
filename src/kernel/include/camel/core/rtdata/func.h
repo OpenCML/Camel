@@ -29,15 +29,16 @@ namespace type   = camel::core::type;
 class Function;
 
 /// The target of a function value: the graph the value holds, or a native function entry.
-/// A graph value is the graph itself -- the program it is a graph of and the environment table a
-/// by-name callee of the graph resolves in -- with its closure kept beside it.
+/// A graph value is the graph itself -- with the environment table a by-name callee of the graph
+/// resolves in -- with its closure kept beside it. The program a graph is a graph of is no part
+/// of the value: it answers for the pair (graph, table) through the program manager
+/// (`programOfRuntimeGraph`, `programOfRuntimeGraphForFacts`, `closureProgramFor`).
 enum class FunctionTargetKind : uint8_t {
     Graph,
     Native,
 };
 
 struct GraphFunctionTarget {
-    const camel::runtime::Program *program   = nullptr;
     camel::runtime::GCGraph *graph           = nullptr;
     const camel::runtime::EnvTable *envTable = nullptr;
 };
@@ -67,41 +68,38 @@ class Function : public rtdata::Object {
     Function(const Function &)            = delete;
     Function &operator=(const Function &) = delete;
 
-    /// A function value of the graph `graph` of `program` with an empty closure of the layout
-    /// `tupleType`. The value names `program`, `graph` and its environment table; it takes no
-    /// count or hold of the program: the Program is kept by the value's `updateRefs` trace (a
-    /// Program a value reaches stays alive), and in count mode by the value being held outside the
-    /// graph constant pools (the external-holder rule, GCGraphManager::collectExternalValueRoots).
-    /// `program` need not hold `graph` yet when the value is made -- a draft group binds the graph
-    /// a member names and fills in the value's slot then.
+    /// A function value of the graph `graph` with an empty closure of the layout `tupleType` and
+    /// the environment table `envTable` its by-name callees resolve in -- the table is the pair's
+    /// second half, and the program the value answers for is the one that pair names. The value
+    /// takes no count or hold of the program: a Program is kept by its own roots (a run scope, a
+    /// commit, the pipeline), and a value that needs the program of its pair asks the program
+    /// manager, which builds the closure program a graph version keeps.
     static Function *create(
-        const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
-        const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-        const camel::runtime::EnvTable *envTable = nullptr,
-        const std::source_location &site         = std::source_location::current());
+        camel::runtime::GCGraph *graph, const type::Type *tupleType,
+        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+        const std::source_location &site = std::source_location::current());
 
     /// The function factory with the caller's site for the function and its inline closure.
     static Function *createAt(
-        const std::source_location &site, const camel::runtime::Program *program,
-        camel::runtime::GCGraph *graph, const type::Type *tupleType,
-        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable = nullptr);
+        const std::source_location &site, camel::runtime::GCGraph *graph,
+        const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
+        const camel::runtime::EnvTable *envTable);
 
     /// A function value that is a constant of a graph's pool: the compile-time static slots and the
-    /// copies a draft or a graph group makes. It names the graph, the program and the table like
-    /// any other value; it takes no count or hold of the program -- a pool constant's references
-    /// are the pool's, and the external-holder rule subtracts the references the pools and the
-    /// values they reach make to a value, so only a value held beyond them is a graph-space root.
+    /// copies a draft or a graph group makes. It names the graph and the table like any other
+    /// value; it takes no count or hold of the program -- a pool constant's references are the
+    /// pool's, and the external-holder rule subtracts the references the pools and the values they
+    /// reach make to a value, so only a value held beyond them is a graph-space root.
     static Function *createConstant(
-        const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
-        const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-        const camel::runtime::EnvTable *envTable = nullptr,
-        const std::source_location &site         = std::source_location::current());
+        camel::runtime::GCGraph *graph, const type::Type *tupleType,
+        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+        const std::source_location &site = std::source_location::current());
 
     /// The constant factory with the caller's site for the function and its inline closure.
     static Function *createConstantAt(
-        const std::source_location &site, const camel::runtime::Program *program,
-        camel::runtime::GCGraph *graph, const type::Type *tupleType,
-        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable = nullptr);
+        const std::source_location &site, camel::runtime::GCGraph *graph,
+        const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
+        const camel::runtime::EnvTable *envTable);
 
     /// A native function value: its target is the slot-interface entry, with its own argument
     /// counts. A native value has no program or graph to name, so neither is required or checked.
@@ -115,22 +113,17 @@ class Function : public rtdata::Object {
 
     /// The graph the function value holds. A native function value holds no graph.
     camel::runtime::GCGraph *graph() const;
-    const camel::runtime::Program *program() const {
-        return target_->kind == FunctionTargetKind::Graph ? target_->graph.program : nullptr;
-    }
     /// The environment table of the module the function belongs to: the table a by-name callee
     /// of its graph resolves in. The value holds it; asking never falls back to the program.
     const camel::runtime::EnvTable *envTable() const;
     /// Records the table the value's by-name calls resolve through. The table is immutable and
     /// shared; a value that already carries one keeps the old table until this is called.
     void bindEnvTable(const camel::runtime::EnvTable *table);
-    /// Makes the function value one of the graph `graph` of `program`: it names the new program
-    /// and graph (and, when `envTable` is given, the new table; without one it keeps the table it
-    /// already carries). Taking no count of its own, the value only names what it is of; the
-    /// collector reaches the target through the value's trace and the external-holder rule.
-    void rebind(
-        const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
-        const camel::runtime::EnvTable *envTable = nullptr);
+    /// Makes the function value one of the graph `graph` (and, when `envTable` is given, of the
+    /// new table; without one it keeps the table it already carries). Taking no count of its own,
+    /// the value only names what it is of; the collector reaches the target through the value's
+    /// trace and the external-holder rule.
+    void rebind(camel::runtime::GCGraph *graph, const camel::runtime::EnvTable *envTable = nullptr);
     Tuple *tuple() { return closure_; }
     const Tuple *tuple() const { return closure_; }
 
@@ -166,7 +159,7 @@ class Function : public rtdata::Object {
 
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
-    /// The captures are values the function holds; its Program, graph and environment table are
+    /// The captures are values the function holds; its graph and environment table are
     /// graph-space objects, not counted references, so a handed-over walk stops before them and
     /// never writes a table another thread reads.
     void visitRefs(const RefVisitor &visit, const type::Type *type) override;
@@ -182,11 +175,11 @@ class Function : public rtdata::Object {
           closure_(nullptr), tupleType_(tupleType), target_(target) {}
 
     /// The one factory body: the value is made with the closure inline and names its target
-    /// program, graph and table. It takes no count or hold of the program; see `create`.
+    /// graph and table. It takes no count or hold of the program; see `create`.
     static Function *createImpl(
-        const std::source_location &site, const camel::runtime::Program *program,
-        camel::runtime::GCGraph *graph, const type::Type *tupleType,
-        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable);
+        const std::source_location &site, camel::runtime::GCGraph *graph,
+        const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
+        const camel::runtime::EnvTable *envTable);
 
     Tuple *closure_;
     const type::TupleType *tupleType_ = nullptr;

@@ -223,7 +223,8 @@ bool isQueuedRegion(Function *function, camel::facts::Store &facts) {
         facts.get<bool>(queuedRegionKind(), targetAnchor(function), compiledScopeTarget);
     return queued && *queued;
 }
-Program compileTypes(Function *function, camel::facts::Store &facts) {
+Program compileTypes(
+    Function *function, camel::facts::Store &facts, camel::core::context::Context &context) {
     if (!function || !function->graph())
         throw std::runtime_error("expected a function graph");
     // A template cannot specialize on closure values: their owner and current
@@ -236,7 +237,7 @@ Program compileTypes(Function *function, camel::facts::Store &facts) {
             anchor,
             compiledScopeTarget))
         return **cached;
-    auto program = compileRegionTemplate(function, facts);
+    auto program = compileRegionTemplate(function, facts, context);
     for (const auto &node : program.nodes)
         if (node.resident)
             throw std::runtime_error("compiled scope template retains a resident input");
@@ -254,7 +255,7 @@ Program compileTypes(Function *function, camel::facts::Store &facts) {
 }
 Program prepareProgram(
     Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts,
-    bool staticRegion) {
+    camel::core::context::Context &context, bool staticRegion) {
     if (!function || !function->graph())
         throw std::runtime_error("expected a function graph");
     // The outlined call expresses static compilation eligibility. Cache presence
@@ -262,7 +263,7 @@ Program prepareProgram(
     const camel::facts::Anchor anchor = targetAnchor(function);
     if ((function->tuple() && function->tuple()->size()) ||
         !shapeParameters(function, facts).empty())
-        return compile(function, arguments, facts);
+        return compile(function, arguments, facts, context);
     auto cached = facts.get<std::shared_ptr<const Program>>(
         compiledScopeKind(),
         anchor,
@@ -284,7 +285,7 @@ Program prepareProgram(
             }
             std::optional<Program> unbound;
             try {
-                unbound = compileRegionTemplate(function, facts, types);
+                unbound = compileRegionTemplate(function, facts, context, types);
             } catch (const std::runtime_error &) {
                 // A shape-only probe cannot diagnose an invocation. The ordinary extraction
                 // below validates its live arguments and reports the original source fault.
@@ -302,9 +303,9 @@ Program prepareProgram(
                 return program;
             }
         }
-        return compile(function, arguments, facts);
+        return compile(function, arguments, facts, context);
     }
-    Program program = cached ? **cached : compileTypes(function, facts);
+    Program program = cached ? **cached : compileTypes(function, facts, context);
     bindRegionArguments(program, arguments, facts);
     return program;
 }

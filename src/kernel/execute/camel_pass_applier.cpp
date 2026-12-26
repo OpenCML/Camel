@@ -203,7 +203,7 @@ class CamelPassApplier final : public GraphIRPass {
             // The graphs the library function reaches: the graph it names and the table its names
             // resolve in, walked as the function value's closure is walked, without making a
             // function value to carry them -- the value would be a heap value outside the pools
-            // after the walk, a holder of the program it names with no one to give it back. The
+            // after the walk, with no one to give it back. The
             // table is the one a value over the graph would carry: the graph's own, else the one
             // its names reach.
             const camel::runtime::EnvTable *table = tool->program->tableForGraph(tool->graph);
@@ -298,7 +298,6 @@ class CamelPassApplier final : public GraphIRPass {
             camel::core::mm::NoCollectionScope noCollection;
             argument = camel::core::rtdata::toSlot(
                 ::Function::create(
-                    program,
                     program->root(),
                     noClosure,
                     camel::core::mm::autoSpace(),

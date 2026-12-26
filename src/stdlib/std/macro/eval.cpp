@@ -836,10 +836,10 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
     CAMEL_LOG_INFO_S("Macro", "Execute direct macro '{}'.", calleeGraph->name());
     const slot_t value = executeFunction(
         ::Function::create(
-            program_,
             calleeGraph,
             ensureMacroClosureType(calleeGraph),
-            mm::autoSpace()),
+            mm::autoSpace(),
+            program_->valueTable(calleeGraph)),
         [&](Frame *frame, GCGraph *runtimeGraph) {
             bindRuntimeGraphArgs(
                 *program_,
@@ -1008,10 +1008,10 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
                 dataIndexOf(ownerGraph, closureOperand),
                 toSlot(
                     ::Function::create(
-                        program_,
                         closureCode,
                         closureCode->closureTupleType(),
-                        mm::autoSpace())));
+                        mm::autoSpace(),
+                        program_->valueTable(closureCode))));
         }
         size_t normCount = indices.size();
         for (gc_node_ref_t in : withInputs) {
@@ -1334,10 +1334,10 @@ struct MacroEvaluator::NodePolicy {
             calleeRuntimeGraph != nullptr,
             "Runtime FUNC node must have a direct runtime callee graph.");
         auto *funcObj = ::Function::create(
-            owner.program_,
             calleeRuntimeGraph,
             ensureMacroClosureType(calleeRuntimeGraph),
-            mm::autoSpace());
+            mm::autoSpace(),
+            owner.program_->valueTable(calleeRuntimeGraph));
         slot_t result = owner.executeFunction(
             funcObj,
             [&](Frame *calleeFrame, GCGraph *) {

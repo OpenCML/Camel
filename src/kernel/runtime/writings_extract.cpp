@@ -675,10 +675,20 @@ std::optional<SeveralWritings> severalWritingsOf(
 
 std::optional<SeveralWritings>
 severalWritingsOf(const Function &function, camel::core::context::Context *context) {
-    if (function.graph() == nullptr || function.program() == nullptr) {
+    if (function.graph() == nullptr) {
         return std::nullopt;
     }
-    return severalWritingsIn(*function.program(), collectUsedGraphs(function), context);
+    // The program the read decodes the value's graphs in: the one the context names for the pair
+    // the value carries (its graph and its table). A value no program names has no decode and is
+    // not read, as a value with no program was not before.
+    const Program *owner =
+        context != nullptr
+            ? context->programOfRuntimeGraphForFacts(*function.graph(), function.envTable())
+            : nullptr;
+    if (owner == nullptr) {
+        return std::nullopt;
+    }
+    return severalWritingsIn(*owner, collectUsedGraphs(function, owner), context);
 }
 
 void raiseSeveralWritings(const SeveralWritings &found, std::string_view reader) {

@@ -431,7 +431,8 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
     // Without that table preference, a newer program that copied the tables (or a later closure
     // program) can win the graph-only lookup and its table set need not hold the names the value
     // reaches.
-    const Program *owner      = context.programOfRuntimeGraphForFacts(*root, function->envTable());
+    const Program *owner =
+        context.programOfRuntimeGraphForFacts(*root, function->envTable(), /*buildClosure=*/false);
     const EnvTable *table     = closureRootTable(*function, owner);
     ClosurePrograms *closures = root->closurePrograms();
     if (closures != nullptr) {
@@ -495,6 +496,23 @@ const Program *makeProgram(
     return program;
 }
 
+bool valueBelongsToProgram(const Program &program, const Function &value) {
+    const EnvTable *table = value.envTable();
+    const GCStaticFunctionTarget named = staticFunctionTargetOf(value);
+    const bool held                    = named.graph != nullptr && program.holds(*named.graph);
+    // A value carrying a table names its program by the table's owner (or, for a table not
+    // attached yet, by the graph the program holds). A value with no table yet names only its
+    // graph: it is this program's own when this program holds that graph and its module tables
+    // name it -- a module function's value made before the tables were attached. A transform's
+    // value made over a graph of its own names a graph no module table of this program names:
+    // it keeps belonging to the program its graph was made in, even while this program holds the
+    // adopted graph (graph_encode.cpp, the value a transform lifted into this program's slots).
+    const bool own = table != nullptr
+                         ? (table->owner() != nullptr ? table->owner() == &program : held)
+                         : (held && program.tableForGraph(named.graph) != nullptr);
+    return own;
+}
+
 namespace {
 
 /// Refuses two holders giving one graph different environment tables whose by-name calls resolve to
@@ -545,7 +563,8 @@ void rebindFunctionValuesInSlot(
     std::unordered_map<const GCGraph *, const GCGraph *> &tableHolders,
     std::vector<GCGraph *> &pending, const std::unordered_set<const GCGraph *> &allowed,
     const std::unordered_set<const GCGraph *> &processed, const GCGraph *holder,
-    const Program *previous) {
+    const Program *previous,
+    const std::unordered_set<const ::Function *> *freshFunctions = nullptr) {
     using namespace camel::core;
     if (type == nullptr || slot == NullSlot || !shouldTraverseStaticSlotType(type)) {
         return;
@@ -561,20 +580,41 @@ void rebindFunctionValuesInSlot(
             return;
         }
         const GCStaticFunctionTarget named = staticFunctionTargetOf(*function);
-        // A value of this program follows it. A value of the program a commit replaced follows
-        // this program where the graph holding it already names that graph in its reference
-        // table: the commit keeps that reference alive, and a value the graph never referred to
-        // (a transform's value made over another program) is not turned into a reference of it.
-        // The root graph holds the program's entry value; it is the root's own value, not a
-        // transform's, and it follows the program the commit produced by the root graph that
-        // holds it, even when the root names its graph only at the entry call. The root walked
-        // here is the one the commit started from: the program's own root is bound after this
-        // encode.
-        const GCGraph *rootGraph = previous != nullptr ? previous->root() : program.root();
-        const bool rootEntry     = holder != nullptr && holder == rootGraph;
+        // A value made in this program follows it. A value a commit cloned over the graph version
+        // the commit encoded is this commit's own and follows the program the commit produces,
+        // whatever table the copy carried before the version was bound. A value the commit kept on
+        // the program it came from follows this program only where the graph holding it already
+        // names its graph in its reference table: the commit keeps that reference alive, and a
+        // value the graph never referred to (a transform's value made over another program) is
+        // not turned into a reference of it. The value's table says which program made it: a
+        // table belongs to one program, so its owner is that program. A value with no table yet
+        // names only its graph: it is this program's own when its graph is one of the program's
+        // module graphs (a module function's value made before the tables were attached), while
+        // a transform's value names a graph no module table of this program names and keeps the
+        // program its graph was made in, even after this program adopts a graph of the same
+        // identity. The root graph holds the program's entry value; it is the root's own value,
+        // not a transform's, and it follows the program the commit produced by the root graph
+        // that holds it, even when the root names its graph only at the entry call. The root
+        // walked here is the one the commit started from: the program's own root is bound after
+        // this encode.
+        const GCGraph *rootGraph   = previous != nullptr ? previous->root() : program.root();
+        const bool rootEntry       = holder != nullptr && holder == rootGraph;
+        const EnvTable *valueTable = function->envTable();
+        const Program *valueOwner  = valueTable != nullptr ? valueTable->owner() : nullptr;
+        const bool heldByProgram   = named.graph != nullptr && program.holds(*named.graph);
+        const bool moduleGraphValue =
+            heldByProgram && program.tableForGraph(named.graph) != nullptr;
+        const bool clonedByCommit = freshFunctions != nullptr && freshFunctions->contains(function);
+        const bool ownValue =
+            clonedByCommit ||
+            (valueOwner != nullptr ? valueOwner == &program
+                                   : (valueTable != nullptr ? heldByProgram : moduleGraphValue));
+        const bool previousValue =
+            previous != nullptr && named.graph != nullptr &&
+            (valueOwner != nullptr ? valueOwner == previous : previous->holds(*named.graph));
         const bool follows =
-            named.program == &program || rootEntry ||
-            (previous != nullptr && named.program == previous && holder != nullptr &&
+            ownValue || rootEntry ||
+            (previousValue && holder != nullptr &&
              std::any_of(holder->refs().begin(), holder->refs().end(), [&](const GCGraph *ref) {
                  return ref != nullptr && ref->id() == named.id;
              }));
@@ -611,7 +651,13 @@ void rebindFunctionValuesInSlot(
                         label(version) +
                         "', which no table reaches: a value a transform made takes the table of "
                         "the graph that holds it, and this graph is held by none");
-                function->rebind(&program, version, table);
+                // A root graph is no entry of the module table, so a value rebound to the
+                // program's root carries the program's root table rather than keeping the table
+                // it was cloned with, which named the graph versions before the commit.
+                const camel::runtime::EnvTable *boundTable =
+                    table != nullptr ? table
+                                     : (version == program.root() ? program.rootTable() : nullptr);
+                function->rebind(version, boundTable);
                 if (table != nullptr && allowed.contains(version) && !processed.contains(version)) {
                     auto [it, inserted] = graphTables.emplace(version, table);
                     if (!inserted) {
@@ -653,7 +699,8 @@ void rebindFunctionValuesInSlot(
                 allowed,
                 processed,
                 holder,
-                previous);
+                previous,
+                freshFunctions);
         }
         return;
     }
@@ -676,7 +723,8 @@ void rebindFunctionValuesInSlot(
                 allowed,
                 processed,
                 holder,
-                previous);
+                previous,
+                freshFunctions);
         }
         return;
     }
@@ -699,7 +747,8 @@ void rebindFunctionValuesInSlot(
                 allowed,
                 processed,
                 holder,
-                previous);
+                previous,
+                freshFunctions);
         }
         return;
     }
@@ -722,7 +771,8 @@ void rebindFunctionValuesInSlot(
                 allowed,
                 processed,
                 holder,
-                previous);
+                previous,
+                freshFunctions);
         }
         return;
     }
@@ -744,7 +794,8 @@ void rebindFunctionValuesInSlot(
                         allowed,
                         processed,
                         holder,
-                        previous);
+                        previous,
+                        freshFunctions);
                 });
         }
         return;
@@ -754,7 +805,8 @@ void rebindFunctionValuesInSlot(
 } // namespace
 
 void rebindProgramFunctionValues(
-    Program &program, std::span<GCGraph *const> graphs, const Program *previous) {
+    Program &program, std::span<GCGraph *const> graphs, const Program *previous,
+    const std::unordered_set<const ::Function *> *freshFunctions) {
     std::unordered_set<const camel::core::rtdata::Object *> visited;
     std::unordered_set<const GCGraph *> allowed;
     for (GCGraph *graph : graphs) {
@@ -845,7 +897,8 @@ void rebindProgramFunctionValues(
                     allowed,
                     processed,
                     graph,
-                    previous);
+                    previous,
+                    freshFunctions);
             }
         }
         propagate(graph, home);
@@ -989,9 +1042,13 @@ const Program *GCGraphManager::programForFacts(
         // program for the values made over it, the program a pass runs on while the pass runs --
         // while a newer program that copied the tables is only another holder of the graph. An
         // owner that is a facts-visible program and holds the graph answers; otherwise the
-        // graph-only answer below stands.
+        // graph-only answer below stands. A table can outlive the program that attached it (a
+        // value is no longer a root of its program), so the owner is asked only while the space
+        // still holds it: a freed program's fields are no answer.
         const Program *owner = valueTable->owner();
-        if (owner != nullptr && visible(owner) && owner->holds(graph)) {
+        if (owner != nullptr &&
+            camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(owner)) &&
+            visible(owner) && owner->holds(graph)) {
             return owner;
         }
     }
