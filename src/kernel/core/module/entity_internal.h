@@ -52,8 +52,9 @@ class EntityAccess {
     /// The generic functions a name declares, as the GIR builder hands them to the module that
     /// imports the name: one template for a name declared once, all of them when the name is
     /// declared as several generic overloads (design principles 4.4). The payload is always the
-    /// list, so every producer and every reader of it agree on one representation
-    /// (DESIGN-QUESTION(generic-export)).
+    /// list, so every producer and every reader of it agree on one representation: one entity
+    /// names the templates of its overloads, and a call (a Camel call or a host's, design
+    /// principles 13.3) picks the one it fits.
     using generic_template_list_t = std::vector<std::shared_ptr<void>>;
     static Entity makeGenericTemplate(std::shared_ptr<void> tmpl) {
         return makeGenericTemplates(generic_template_list_t{std::move(tmpl)});

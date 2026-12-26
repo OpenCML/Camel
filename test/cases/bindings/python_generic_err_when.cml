@@ -1,0 +1,11 @@
+/**
+ * A Camel call of the same generic export `python_generic.py` calls from Python: `only_int`
+ * puts `is_integer::<T>()` on its type argument, which a string does not satisfy, so the call
+ * is refused. The diagnostic is the one the host call raises, at this call site.
+ */
+
+import { only_int } from python_generic
+
+func main() sync {
+    println(only_int("a"))
+}

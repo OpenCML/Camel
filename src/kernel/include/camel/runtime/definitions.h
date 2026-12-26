@@ -63,6 +63,7 @@
 
 namespace camel::core::type {
 class FunctionType;
+class Type;
 } // namespace camel::core::type
 
 namespace camel::core::context {
@@ -158,6 +159,31 @@ class DefinitionStore {
         LibraryLookup *lookup = nullptr, camel::core::type::FunctionType *expected = nullptr,
         std::shared_ptr<const camel::core::error::Diagnostic> *errorCause = nullptr);
 
+    /// The program a host runs for the exported function `function` of the library module
+    /// `module` when its arguments have the types `argumentTypes`: for a generic function that
+    /// declares type parameters, the instance those types call for -- built from the template the
+    /// first time its type arguments are asked for and kept for the context under the instance's
+    /// compile-time key, so that a later call with the same type arguments reuses it (modules/units
+    /// 104: the same key as the compile-time table) -- and otherwise what `libraryFunction` gives
+    /// (an ordinary function, or a resource-generic one). The host fixes the type arguments from
+    /// the argument types alone: it has no call expression to write them in and no expected result
+    /// to read them from (design principles 13.3).
+    ///
+    /// The rest is `libraryFunction`'s: the answer is remembered per (module, function, argument
+    /// types); `lookup` says what the module itself offers; a failure's reason is in `problem`.
+    /// For a generic call that no candidate takes -- a type variable the argument types do not fix
+    /// (one only the result type mentions), a `when` no candidate's condition meets, a `with`
+    /// parameter the call gives no value -- the compile-time diagnostic is reported at the
+    /// declaration (GenericArgumentsMismatch, WhenConditionUnmet, WithArgumentMissing) and handed
+    /// back in `errorCause`, resolved against the module's file; it is the call's, not the
+    /// module's, and the module's own diagnostics stay what they were.
+    std::optional<LibraryFunction> hostFunction(
+        const std::string &module, const std::string &function,
+        const std::vector<camel::core::type::Type *> &argumentTypes, std::string &problem,
+        std::optional<camel::core::error::DiagLabel> *errorLocation       = nullptr,
+        LibraryLookup *lookup                                             = nullptr,
+        std::shared_ptr<const camel::core::error::Diagnostic> *errorCause = nullptr);
+
   private:
     struct Entry {
         /// The key of the declaration it was built for (nullopt: the operator had none).
@@ -216,6 +242,17 @@ class DefinitionStore {
         LibraryLookup lookup;
     };
     std::map<std::string, FunctionEntry> functions_;
+    /// Host calls (hostFunction): what one request -- (module, function, argument type texts) --
+    /// answered, refusal included, so a repeated call reports nothing again and a generic
+    /// instance is resolved once.
+    std::map<std::string, FunctionEntry> hostCalls_;
+    /// The generic instances a host call resolved to, kept under the instance's compile-time key
+    /// (modules/units 104: the same key as the compile-time table), so every argument shape that
+    /// fixes the same type arguments shares one program.
+    std::map<std::string, FunctionEntry> hostInstances_;
+    /// The `module::function` names a host call found not to be a function of type parameters:
+    /// the ordinary door (libraryFunction) answers them, without asking the resolution again.
+    std::set<std::string> plainHostExports_;
 };
 
 struct ExpandOptions {

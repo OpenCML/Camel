@@ -9,13 +9,17 @@
  * What it is. A host of libcamel, like `camel` itself: one `Context`, module search paths from
  * CAMEL_HOME / CAMEL_PACKAGES / the directories the caller names, and one call is
  *
- *   Definitions::libraryFunction(module, function)   -> the function's graph, built once
- *   NodeVMSchedPass::callGraph(program, graph, args) -> the value, on the node VM
+ *   Definitions::hostFunction(module, function, argumentTypes) -> the function's graph, built once
+ *   NodeVMSchedPass::callGraph(program, graph, args)          -> the value, on the node VM
  *
- * `libraryFunction` is the runtime's own "a native caller runs a function written in Camel" door
- * (include/camel/runtime/definitions.h): the same one a pass written in Camel is registered
- * through, so this binding adds no second way to run a graph. The scheduler is the node VM, the
- * one every `camel <file> std::nvm` run uses.
+ * `hostFunction` is the runtime's own "a native caller runs a function written in Camel" door
+ * (include/camel/runtime/definitions.h) for an export a host calls: the function itself, or --
+ * for a generic export -- the instance its argument types fix (design principles 13.3), built
+ * from the template the first time those types are asked for and kept under the instance's
+ * compile-time key, so a later call that fixes the same type arguments uses it as it is
+ * (docs/design/release/modules/units.cn.md 7). `libraryFunction`, the door a pass written in
+ * Camel is registered through, answers everything else, so this binding adds no second way to run
+ * a graph. The scheduler is the node VM, the one every `camel <file> std::nvm` run uses.
  *
  * Arrays. A Python argument that has `__dlpack__` (NumPy, PyTorch, CuPy, JAX) is handed over as
  * a DLPack capsule, and `core::array::fromDLPack` adopts the producer's memory as an external
@@ -41,9 +45,14 @@
  * type comes from a spec, the capsules, the module table and the exception classes are all stable
  * API.
  *
- * What it does not do. Only a non-generic exported function is callable (`libraryFunction`
- * refuses a generic one, which has no single graph); passing a type argument for one is a
- * question for the language author, not a choice for this file.
+ * What it does not do. `libraryFunction` still refuses a generic function -- an operator's
+ * definition is one graph, and a generic has none until its type arguments are fixed -- so a
+ * host call of one goes to `hostFunction`, whose type arguments are the types of the values the
+ * caller passed: a bool, an int, a float, a str, or an array of numeric scalars with its element
+ * type and shape. They are never written out by the caller, and a value of no such type fixes no
+ * type parameter. A generic call no candidate takes -- a type variable the argument types do not
+ * fix, a `when` that does not hold for them -- raises the DiagnosticError of the diagnostic a
+ * compile-time call reports, at the declaration.
  * Element types cross when they name a numeric scalar (i8, i16, i32, i64, u8, u16, u32, u64, f16,
  * bf16, f32, f64, bool, c64, c128), and only host memory, one lane (the limits of
  * fromDLPack/toDLPack in src/kernel/core/array/dlpack.cpp).
@@ -426,8 +435,11 @@ std::string shapeOf(const Array *array) {
     return text;
 }
 
-/// Converts one Python argument to the slot its declared type asks for.
-std::optional<std::string> convertArgument(PyObject *object, Type *declared, Arguments &out) {
+/// Converts one Python argument to the slot its declared type asks for. `prepared` is the array
+/// the value was adopted into when the call's argument types were read: an array argument is
+/// adopted once, and used as it stands here.
+std::optional<std::string>
+convertArgument(PyObject *object, Type *declared, Arguments &out, Array *prepared = nullptr) {
     switch (declared->code()) {
     case TypeCode::Bool:
         if (!PyBool_Check(object)) {
@@ -484,9 +496,11 @@ std::optional<std::string> convertArgument(PyObject *object, Type *declared, Arg
     }
     case TypeCode::Array: {
         auto *declaredArray = static_cast<ArrayType *>(declared);
-        Array *array        = nullptr;
-        if (auto problem = adoptArray(object, array, "numeric")) {
-            return problem;
+        Array *array        = prepared;
+        if (array == nullptr) {
+            if (auto problem = adoptArray(object, array, "numeric")) {
+                return problem;
+            }
         }
         Type *element = declaredArray->elemType();
         if (element != nullptr && element->code() != array->dtype()) {
@@ -501,8 +515,11 @@ std::optional<std::string> convertArgument(PyObject *object, Type *declared, Arg
                    std::string(declaredArray->toString());
         }
         // The block of an imported array is external and freed by the producer's deleter; the
-        // array itself is a heap object and must be rooted for the call.
-        out.root(declared, array);
+        // array itself is a heap object and must be rooted for the call. One adopted when the
+        // argument types were read is rooted already.
+        if (prepared == nullptr) {
+            out.root(declared, array);
+        }
         out.slots.push_back(camel::core::rtdata::toSlot<Array *>(array));
         return std::nullopt;
     }
@@ -875,6 +892,54 @@ Report reportOfCurrentException() noexcept {
     }
 }
 
+/// The Camel type of a Python argument at a host call, and the array the value was adopted into
+/// when it is one. A host call has no call expression to write a generic export's type arguments
+/// in, so its type parameters are fixed from the types of the values the caller passed (design
+/// principles 13.3): a bool is `bool`, an int is `int`, a float is `float`, a str is `string`,
+/// and an array of numeric scalars is an array of its element type and shape. A value of no such
+/// type (a tuple, None, an object that offers neither a DLPack capsule nor `__dlpack__`) has no
+/// type here: an ordinary function's declared type is what refuses it, and no generic candidate
+/// takes it. `why` says what went wrong when the value looked like an array and was not one.
+struct ArgumentShape {
+    Type *type   = nullptr;
+    Array *array = nullptr; ///< adopted here, null unless the argument is a DLPack array
+    std::string why;        ///< a refusal from the adoption; empty when the value had a type
+};
+
+ArgumentShape shapeOfArgument(PyObject *object) {
+    ArgumentShape shape;
+    if (PyBool_Check(object)) {
+        shape.type = Type::Bool();
+        return shape;
+    }
+    if (PyLong_Check(object)) {
+        shape.type = Type::Int();
+        return shape;
+    }
+    if (PyFloat_Check(object)) {
+        shape.type = Type::Float();
+        return shape;
+    }
+    if (PyUnicode_Check(object)) {
+        shape.type = Type::String();
+        return shape;
+    }
+    if (PyCapsule_CheckExact(object) || PyObject_HasAttrString(object, "__dlpack__")) {
+        if (auto problem = adoptArray(object, shape.array, "numeric")) {
+            shape.why = *problem;
+            return shape;
+        }
+        std::vector<int64_t> extents(shape.array->rank());
+        for (size_t i = 0; i < extents.size(); ++i) {
+            extents[i] = shape.array->dim(i);
+        }
+        shape.type = ArrayType::create(Type::create(shape.array->dtype()), extents);
+        return shape;
+    }
+    PyErr_Clear(); // the attribute probe can leave an error that is not the caller's
+    return shape;
+}
+
 /// `session.call(library, function, args)` -> the function's value. `args` is a tuple; each item
 /// is converted to the declared type of the parameter it stands for.
 PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
@@ -892,13 +957,61 @@ PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
 
     const context_ptr_t context = ensureHost(session->entryDir, session->includeDirs);
 
+    // Read every argument's Camel type first: a generic export's instance is fixed from those
+    // types (design principles 13.3), and an array is adopted here, once, and handed to the
+    // conversion below. `PyTuple_GET_SIZE` / `PyTuple_GET_ITEM` read the tuple's struct directly
+    // and are not in the limited API; `PyTuple_Size` / `PyTuple_GetItem` are their function forms.
+    // The function form of the getter can report a bad index, which the macro could not, so the
+    // read is checked.
+    Arguments converted;
+    const Py_ssize_t given = PyTuple_Size(arguments);
+    std::vector<ArgumentShape> shapes;
+    shapes.reserve(size_t(given));
+    for (Py_ssize_t i = 0; i < given; ++i) {
+        PyObject *item = PyTuple_GetItem(arguments, i);
+        if (item == nullptr) {
+            // In range by construction, so this is a tuple that violates its own contract rather
+            // than a bad argument; say so instead of handing a null object to the converter.
+            PyErr_Clear();
+            Report r;
+            r.name    = "ArgumentNotReadable";
+            r.message = "argument " + std::to_string(i + 1) + " of " + function +
+                        " could not be read from the tuple";
+            r.text    = "error: " + r.message;
+            CAMEL_RAISE(r);
+        }
+        ArgumentShape shape = shapeOfArgument(item);
+        if (shape.array != nullptr) {
+            converted.root(shape.type, shape.array);
+        }
+        shapes.push_back(std::move(shape));
+    }
+    std::vector<Type *> argumentTypes;
+    argumentTypes.reserve(shapes.size());
+    for (const ArgumentShape &shape : shapes) {
+        argumentTypes.push_back(shape.type);
+    }
+
     std::string problem;
     std::optional<camel::core::error::DiagLabel> errorLocation;
     camel::runtime::DefinitionStore::LibraryLookup lookup;
-    const auto found = context->definitions().libraryFunction(
-        library, function, problem, &errorLocation, &lookup);
+    std::shared_ptr<const camel::core::error::Diagnostic> errorCause;
+    const auto found = context->definitions().hostFunction(
+        library,
+        function,
+        argumentTypes,
+        problem,
+        &errorLocation,
+        &lookup,
+        &errorCause);
     if (!found) {
-        Report r = reportOfLibrary(problem, lookup.module);
+        // A generic call's refusal is the compile-time diagnostic itself, at the declaration;
+        // anything else is the runtime's own report of why the module or the function is
+        // unavailable. In that report the name says which of the three mistakes it is; the
+        // message stays the runtime's own wording (`problem`), which is what a Camel caller is
+        // told too.
+        Report r = errorCause != nullptr ? reportOfDiagnostic(*errorCause)
+                                         : reportOfLibrary(problem, lookup.module);
         if (r.line == 0 && errorLocation.has_value()) {
             r.file = errorLocation->path;
             if (const auto range = camel::core::error::resolveSourceRange(
@@ -907,8 +1020,6 @@ PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
                 r.column = range->start.character + 1;
             }
         }
-        // The name says which of the three mistakes it is; the message and the report stay the
-        // runtime's own wording (`problem`), which is what a Camel caller is told too.
         if (lookup.absent) {
             r.name = lookup.declaresUnexported ? "FunctionNotExported" : "NoSuchExport";
         }
@@ -925,10 +1036,6 @@ PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
         r.text = "error: " + r.message;
         CAMEL_RAISE(r);
     }
-    // `PyTuple_GET_SIZE` / `PyTuple_GET_ITEM` read the tuple's struct directly and are not in the
-    // limited API; `PyTuple_Size` / `PyTuple_GetItem` are their function forms. The function form
-    // of the getter can report a bad index, which the macro could not, so the read is checked.
-    const Py_ssize_t given = PyTuple_Size(arguments);
     if (size_t(given) != signature->normTypesCount()) {
         Report r;
         r.name  = "ArgumentCountMismatch";
@@ -939,7 +1046,6 @@ PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
         CAMEL_RAISE(r);
     }
 
-    Arguments converted;
     for (Py_ssize_t i = 0; i < given; ++i) {
         PyObject *item = PyTuple_GetItem(arguments, i);
         if (item == nullptr) {
@@ -954,7 +1060,7 @@ PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
             CAMEL_RAISE(r);
         }
         Type *declared = signature->normTypeAt(size_t(i));
-        if (auto why = convertArgument(item, declared, converted)) {
+        if (auto why = convertArgument(item, declared, converted, shapes[size_t(i)].array)) {
             Report r;
             r.name    = "ArgumentNotConvertible";
             r.message = "argument " + std::to_string(i + 1) + " of " + function + ": " + *why;

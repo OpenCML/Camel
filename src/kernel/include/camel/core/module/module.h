@@ -80,8 +80,10 @@ class Entity {
     /// templates their instances are built from, opaque outside the GIR builder. A name declared
     /// once has a list of one template, a name with several generic functions (`func id::<T>` and
     /// `func id::<T, U>` are overloads, design principles 4.4) has all of them in declaration
-    /// order, and the importing module builds the instances of the one a call selects
-    /// (DESIGN-QUESTION(generic-export)).
+    /// order. The module that calls one builds the instance its call selects (design principles
+    /// 10.2); a host call asks for the instance its argument types fix (design principles 13.3),
+    /// which the declaring module's own program builds from the same template under the same
+    /// instance key.
     struct generic_payload_t {
         std::shared_ptr<void> tmpls;
     };

@@ -1,0 +1,19 @@
+/**
+ * Helper module for the host-call diagnostics: generic functions exported by a module written
+ * in Camel. Nothing here is called successfully in these programs; the two cases beside it are
+ * refused calls, and the same declarations are called from Python in
+ * `test/cases/bindings/python_generic.cml`.
+ */
+
+import { is_integer } from types
+
+/// A type parameter its result alone mentions: no argument fixes T, so a call with no expected
+/// result and no explicit type argument is refused.
+export func make::<T>(x: int) => T {
+    return x
+}
+
+/// A `when` on the type argument: only an integer type fits.
+export func only_int::<T>(x: T) => T when is_integer::<T>() {
+    return x
+}

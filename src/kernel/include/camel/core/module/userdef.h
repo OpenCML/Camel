@@ -11,10 +11,12 @@
 
 namespace camel::core::error {
 class TokenPositions;
+class Diagnostic;
 }
 
 namespace camel::core::type {
 class FunctionType;
+class Type;
 }
 
 namespace camel::core::module {
@@ -164,6 +166,38 @@ class UserDefinedModule : public Module {
     /// compileAsProgram() builds a program of its own, the graph the module was loaded as part
     /// of stays as it was.
     void setProgramGraph(const std::shared_ptr<void> &root);
+
+    /// How resolving a host's call of an exported function ended (resolveHostCall).
+    enum class HostCallStatus {
+        Resolved,       ///< One candidate's instance is the one the argument types call for.
+        NoSuchFunction, ///< The module exports no function of that name.
+        NotGeneric, ///< Not a function with type parameters: the host calls it as an ordinary one.
+        Failed ///< No candidate takes the types, or the module does not compile; see `problem`.
+    };
+    /**
+     * Resolves a host's call of the exported function `entryFunction` with arguments whose types
+     * are `argumentTypes`: for a generic function that declares type parameters, the instance
+     * whose type arguments those types fix (design principles 13.3 -- a host call has no
+     * expression to write type arguments or an expected result in), with `instanceType` the
+     * instance's concrete function type and `instanceKey` its key in the compile-time instance
+     * table (design principles 10.2; modules/units 104). Each candidate whose parameters take the
+     * types and whose `when` holds is asked; the one candidate that fits fixes the answer.
+     *
+     * A name that is no type-parameter generic function -- an ordinary function, or a
+     * resource-generic template such as `callback_sum(f: (x: int) => int, x: int) => int` -- is
+     * `NotGeneric`: the host calls it as an ordinary function (libraryFunction). A call the types
+     * do not fix a type variable for, or that no candidate's `when` accepts, or that leaves a
+     * `with` parameter without a value, is `Failed` with the diagnostic a compile-time call would
+     * report -- GenericArgumentsMismatch, WhenConditionUnmet, WithArgumentMissing -- at the
+     * declaration, handed back resolved in `diagnostic`. That diagnostic is the call's and is not
+     * stored in the module's diagnostics: the module's own errors stay what they were.
+     */
+    HostCallStatus resolveHostCall(
+        const std::string &entryFunction,
+        const std::vector<camel::core::type::Type *> &argumentTypes, std::string &problem,
+        camel::core::type::FunctionType **instanceType                    = nullptr,
+        std::string *instanceKey                                          = nullptr,
+        std::shared_ptr<const camel::core::error::Diagnostic> *diagnostic = nullptr);
 
     void declareTypes() override;
     void declareEntities() override;

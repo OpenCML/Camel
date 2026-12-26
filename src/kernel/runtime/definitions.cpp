@@ -21,6 +21,7 @@
 #include "camel/core/symbol.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/typevar.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_inline.h"
@@ -452,6 +453,216 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
     }
     problem.clear();
     return remember(LibraryFunction{program, program->root()}, false, std::nullopt, what);
+}
+
+std::optional<DefinitionStore::LibraryFunction> DefinitionStore::hostFunction(
+    const std::string &moduleName, const std::string &functionName,
+    const std::vector<core::type::Type *> &argumentTypes, std::string &problem,
+    std::optional<core::error::DiagLabel> *errorLocation, LibraryLookup *lookup,
+    std::shared_ptr<const core::error::Diagnostic> *errorCause) {
+    std::lock_guard lock(mutex_);
+    std::string argTypesText;
+    for (const auto *type : argumentTypes) {
+        argTypesText +=
+            (argTypesText.empty() ? "" : ", ") + (type != nullptr ? type->toString() : "?");
+    }
+    const std::string nameKey    = moduleName + "::" + functionName;
+    const std::string requestKey = nameKey + "#(" + argTypesText + ")";
+    const auto answer            = [&](const FunctionEntry &entry) {
+        problem = entry.problem;
+        if (lookup != nullptr) {
+            *lookup = entry.lookup;
+        }
+        if (errorLocation != nullptr) {
+            *errorLocation = entry.errorLocation;
+        }
+        if (errorCause != nullptr) {
+            *errorCause = entry.errorCause;
+        }
+        return entry.found;
+    };
+    // What this request answered before is the answer: a generic instance is built once for its
+    // type arguments, and a refusal is not reported again for every call that asks the same.
+    if (auto it = hostCalls_.find(requestKey); it != hostCalls_.end()) {
+        return answer(it->second);
+    }
+    // A name already known not to be a function of type parameters is the ordinary door's.
+    if (plainHostExports_.contains(nameKey)) {
+        return libraryFunction(
+            moduleName,
+            functionName,
+            problem,
+            errorLocation,
+            lookup,
+            nullptr,
+            errorCause);
+    }
+    const auto remember = [&](FunctionEntry entry) -> std::optional<LibraryFunction> {
+        FunctionEntry &stored = hostCalls_[requestKey] = std::move(entry);
+        return answer(stored);
+    };
+    const LibraryEntry &library = importLibrary(moduleName);
+    if (!library.module) {
+        return libraryFunction(
+            moduleName,
+            functionName,
+            problem,
+            errorLocation,
+            lookup,
+            nullptr,
+            errorCause);
+    }
+    const auto &module = library.module;
+    // A generic function that declares type parameters exports a type that still mentions them.
+    // Reading that table is the cheap look: a name whose exported type has no type variable is
+    // an ordinary function (or a resource-generic one), and the ordinary door builds and answers
+    // it as it always has. A name the table does not list (or a table that cannot be read yet)
+    // goes on to the resolution, which says which it is.
+    bool listed             = false;
+    bool mentionsTypeParams = false;
+    for (const auto &exported : module->exportedFunctions()) {
+        if (exported.name != functionName) {
+            continue;
+        }
+        listed = true;
+        mentionsTypeParams =
+            exported.type != nullptr &&
+            core::type::containsTypeVar(const_cast<core::type::FunctionType *>(exported.type));
+        break;
+    }
+    if (listed && !mentionsTypeParams) {
+        plainHostExports_.insert(nameKey);
+        return libraryFunction(
+            moduleName,
+            functionName,
+            problem,
+            errorLocation,
+            lookup,
+            nullptr,
+            errorCause);
+    }
+    std::string resolveProblem;
+    core::type::FunctionType *instanceType = nullptr;
+    std::string instanceKey;
+    std::shared_ptr<const core::error::Diagnostic> diagnostic;
+    UserDefinedModule::HostCallStatus status = UserDefinedModule::HostCallStatus::Failed;
+    try {
+        status = module->resolveHostCall(
+            functionName,
+            argumentTypes,
+            resolveProblem,
+            &instanceType,
+            &instanceKey,
+            &diagnostic);
+    } catch (const core::error::DiagnosticsLimitExceededBaseException &) {
+        status = UserDefinedModule::HostCallStatus::Failed;
+    }
+    LibraryLookup what;
+    what.moduleFound = true;
+    what.module      = module;
+    if (status == UserDefinedModule::HostCallStatus::NotGeneric) {
+        plainHostExports_.insert(nameKey);
+        return libraryFunction(
+            moduleName,
+            functionName,
+            problem,
+            errorLocation,
+            lookup,
+            nullptr,
+            errorCause);
+    }
+    if (status == UserDefinedModule::HostCallStatus::NoSuchFunction) {
+        what.absent             = true;
+        what.declaresUnexported = module->declaresFunction(functionName);
+        FunctionEntry entry;
+        entry.problem = resolveProblem;
+        entry.absent  = true;
+        entry.lookup  = what;
+        return remember(std::move(entry));
+    }
+    if (status == UserDefinedModule::HostCallStatus::Failed) {
+        FunctionEntry entry;
+        entry.problem = resolveProblem;
+        entry.lookup  = what;
+        if (diagnostic != nullptr) {
+            // The compile-time diagnostic the call's own arguments earned, at the declaration: the
+            // call's error, kept with this request and handed back as its cause.
+            entry.errorCause = diagnostic;
+            if (const auto *range = std::get_if<core::error::CharRange>(&diagnostic->range)) {
+                entry.errorLocation = core::error::DiagLabel{
+                    *range,
+                    diagnostic->name + ": " + diagnostic->message,
+                    core::error::diagnosticPath(*diagnostic)};
+            }
+        } else {
+            // The module itself does not compile: as libraryFunction reports that.
+            auto location = firstErrorLocation(*module);
+            auto cause    = firstErrorDiagnostic(*module);
+            entry.problem = location ? std::format("its library '{}' does not compile", moduleName)
+                                     : std::format(
+                                           "its library '{}' does not compile: {}",
+                                           moduleName,
+                                           firstError(*module));
+            entry.errorLocation = std::move(location);
+            entry.errorCause    = std::move(cause);
+        }
+        return remember(std::move(entry));
+    }
+    // The instance's own program: built once for the type arguments and kept under the instance's
+    // compile-time key (modules/units 104: the same key as the compile-time table), whichever
+    // argument shapes asked for it.
+    if (auto it = hostInstances_.find(instanceKey); it != hostInstances_.end()) {
+        FunctionEntry entry = it->second;
+        entry.lookup        = what;
+        return remember(std::move(entry));
+    }
+    std::shared_ptr<void> rootGraph;
+    std::string buildProblem;
+    UserDefinedModule::ProgramStatus built = UserDefinedModule::ProgramStatus::Failed;
+    try {
+        built = module->compileAsProgram(functionName, buildProblem, rootGraph, instanceType);
+    } catch (const core::error::DiagnosticsLimitExceededBaseException &) {
+        built = UserDefinedModule::ProgramStatus::Failed;
+    }
+    if (built != UserDefinedModule::ProgramStatus::Built) {
+        // The library's own first error becomes the call's cause, as libraryFunction gives it for a
+        // library that does not compile.
+        auto location = firstErrorLocation(*module);
+        auto cause    = firstErrorDiagnostic(*module);
+        FunctionEntry entry;
+        entry.problem = location ? std::format("its library '{}' does not compile", moduleName)
+                                 : std::format(
+                                       "its library '{}' does not compile: {}",
+                                       moduleName,
+                                       firstError(*module));
+        entry.errorLocation = std::move(location);
+        entry.errorCause    = std::move(cause);
+        entry.lookup        = what;
+        return remember(std::move(entry));
+    }
+    Program *program = context_.reserveProgram();
+    program->setContext(context_.handle());
+    const camel::core::module::CompilerService *service = camel::core::module::compilerService();
+    if (service == nullptr || service->loader == nullptr) {
+        camel::core::module::reportNoCompiler(*context_.rtmDiags());
+        FunctionEntry entry;
+        entry.lookup = what;
+        return remember(std::move(entry));
+    }
+    service->loader->encodeProgram(rootGraph, *module, *program, true);
+    attachModuleTable(context_, program, context_.moduleIdentity(*module));
+    context_.pinRuntimeProgram(program);
+    if (program->root() == nullptr) {
+        FunctionEntry entry;
+        entry.problem = std::format("'{}::{}' could not be encoded", moduleName, functionName);
+        entry.lookup  = what;
+        return remember(std::move(entry));
+    }
+    FunctionEntry instance;
+    instance.found              = LibraryFunction{program, program->root()};
+    instance.lookup             = what;
+    hostInstances_[instanceKey] = instance;
+    return remember(std::move(instance));
 }
 
 DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
