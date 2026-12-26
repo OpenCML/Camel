@@ -508,3 +508,7 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 
 ## 00:12 C-1216-806 起手（lane-fact-layer）
 - 806（mm.retype counts_same 5→6）：自当尖 cdaeec4da2 起枝 lane/C-1216-806-mm-retype-count；读码定性：counts_same=test/passes/test/retype.cpp 的 topologySame（graphCount==graphsBefore 且逐图 nodeCount/edges 相等）；retypeDraft 只改类型不增删节点；宿主实跑 test::retype_f64_i64 nvm/fvm：graphs=3 rebuilt=2 nodes=13 edges=0 retyped=5、counts_same=0；std::stats 前后 graphs:3 nodes:13 edges:10、GIR 只差类型 → 差在逐图分布或逐图 id 对齐；临时逐图打印 + retype plan 在跑。809 真修按序等名额（812 先）。
+## 00:56 813 三条来源钉死（lane-fact-layer 读码+blame）；814 开卡；775 批 9/10 停
+- **C-1216-813 来源**：① 9a47cda7077（12-21 21:46 "Collect stream comprehensions…"）在 src/compile/src/gir/builder_expr.cpp#visitCastNode 加恒等 s 直接取操作数；原来 eshape<[2,3]>(...) as f32[2,3] 落 conversionNodeOf 造 cast，现取操作数 → verify_script 断言 2→1 + 注释旧说法。②③ 3fbf83d2de2（12-18 05:02 复合诊断）blame src/kernel/runtime/definitions.cpp:421-422/ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 SyntaxDiag::MissingClosingDelimiter 撞 not_contains。三条都口径、不动实现、红测线。
+- **C-1216-814**（新）：775 批 9 暴露 6 条慢层基红（见 test-tidy history），归因在 813 之后。
+- **D-1227-9**：775 批 9/10 停（批 8 起 verify_script 复制 22 行 JS 解析器，断言变长）。

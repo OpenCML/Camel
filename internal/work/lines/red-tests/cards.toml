@@ -47,3 +47,8 @@ done = "定性并落地：行为变→修实现并指到具体提交；口径变
 id = "C-1216-813"
 do = "慢层基线红 3 条（基上同在、未改条目）：opt.generic constant_conversion_folds；modules.graph pass_module_error_is_a_secondary_location；modules.graph timeit_json_reports_a_failing_pass_library_as_invalid_pass_parameter。"
 done = "归因写明来源提交/线；查明来源再定修在哪条线（不占缺陷名额）；3 条绿或按名有依据拒绝；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-814"
+do = "慢层基线红 6 条（基上同在、未改条目）：opt.effects_kept 2 条（mnist.nvm、inventory.nvm）；linear.captured_writes lambda_capture_ignored.reports_nothing；linear.loops 3 条（zero_leaf_state.dump、onnx_exported、onnx_exported_prl）。"
+done = "归因写明来源提交/线；查明来源再定修在哪条线（不占缺陷名额）；6 条绿或按名有依据拒绝；规则 29/30；树净。"

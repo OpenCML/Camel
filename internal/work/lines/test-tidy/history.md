@@ -210,3 +210,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 00:30 775 批 8 落 9d681b918b（快车道，seat-1）
 - lane/C-1216-775-stdout-assertions-8@e5b25a35ae（基 4005893e8a，1 commit，7 文件 +1035/−45 全 test/plans）：slow/milestone structured 45 条/7 plans 改 verify_script（批 5 口径）；点名 slow 7 plans 390/387/3（3 红为未改条目基红，已开 C-1216-813 归 red-tests）；-Changed fast 479/475/2、NEW=0；checks 0；guards 0；traces 0。落 9d681b918b（父 69d8945809 + e5b25a35ae；is-ancestor rc=0）。
 - 批 9 候：slow numeric 139 条/~18 plans（gpu 2、stress 2 不动）。
+## 00:56 775 批 9 落 06774ae3e3（快车道；D-1227-9 停令到时已推，不撤）；批 10 未开
+- **775 批 9 落  6774ae3e3**（seat-1 快车道，00:54:5x 推；父 a3c2438952 + e115bea511；is-ancestor e115bea511 rc=0；18 文件 +6029/−139 全 test/plans；no-compile；guards/moved/traces 0；日志 c775-9-e115bea511.log）。内容：slow numeric 137 条/18 plans 改 verify_script；点名 slow 18 plans 652/643/9（137 全绿；9 红=未改条目基红：3 条 813 + 6 条 814）；-Changed fast 692/688/2 NEW=0。
+- **D-1227-9**：批 9 停（未及拦下，已推不撤）；**批 10 不开工**。原因：抽查批 8 发现一行 expect_stdout_exact 换成 22 行复制的 JS（同一数字解析器抄进每条用例），批 9 又 +6029 行——断言变长不是变清楚；决策者量完总数给改法；lane-reds-448 先做 813/814 归因。**6 条新慢层基红开 C-1216-814（red-tests）**：opt.effects_kept 2（opt_matches_interpreter.mnist.nvm、pass_written.inventory.nvm）、linear.captured_writes lambda_capture_ignored.reports_nothing、linear.loops 3（zero_leaf_state.dump、onnx_exported、onnx_exported_prl）。
