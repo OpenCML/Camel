@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The revision the builder's footprint cache gives a body: two bodies that call each other are
- * read through `g` first, then `f` grows an effect and `g`'s footprint is read again. The cache
- * key is the whole reachable closure of both, so `g`'s key moves with `f`'s body and the second
- * read is a miss; a key that remembered only the first reading of `g` would answer the stale
- * footprint again and print `changed=0`.
+ * The revision `closureRevisionOf` gives a body is the revision of its whole reachable closure: two
+ * bodies that call each other are read through `g` first, then `f` grows an effect and `g`'s
+ * footprint is read again. A caller that keeps footprints under that revision moves `g`'s key with
+ * `f`'s body and the second read is a miss; a key that remembered only the first reading of `g`
+ * would answer the stale footprint again and print `changed=0`.
  */
 
 #include "camel/passes/test/resource_closure_revision.h"
@@ -106,9 +106,6 @@ const Function *ResourceClosureRevisionTestPass::apply(
             return fGraph;
         }
         return nullptr;
-    };
-    owner.closureRevision = [&](const camel::graph::Graph &graph) {
-        return gir::closureRevisionOf(graph, dependencies, 0);
     };
     owner.cachedFootprint =
         [&](const camel::graph::Graph &graph) -> std::optional<rt::GraphFootprint> {

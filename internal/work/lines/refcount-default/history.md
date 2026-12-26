@@ -571,3 +571,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 21:35 560 减尾统一 amend 与 719 落批
 - 560 减尾统一 amend 为 394102dab9（frameTailOf 从匿名命名空间挪到命名空间作用域，修 host 编译错 graph.cpp:393；4 文件 +75/−27；本地 clang++ -fsyntax-only 过）；sweep17 等 build slot；枝 rebase 到 e429e66a03（4 笔）。
 - 719 交回 @2de4814084 排批 87（seat-2 编译批）；lane-stream-s3-fuse 改绑 C-1216-560（D-1226-69）。
+## 22:10 两条等前面的旧车道枝存档后删；批 88 推送被网络挡住、工具退出 3
+- 旧枝清理：lane/C-1216-518-old-collector-retire-s1（尖 d4f5a92fae，落后 541，12-25）与 lane/C-1216-757-count-array-shape（尖 6ae89c274a，落后 470，12-25）都是「等前面的」、无工作树占用、无车主；按存档后删：先建 wip/C-1216-518-old-collector-retire-s1-d4f5a92fae、wip/C-1216-757-count-array-shape-6ae89c274a（核尖一致）再删两条 lane 枝（本地）。两卡仍在 refcount-default 线待前面的卡。
+- 批 88（788@41dd430e60 + 783 第一步@1bfe656669；合并树 205cdc94a8；build 660.0 s exit 0、regenerate 75.7 s、guards 过）push ssh 5 次超时后进入 fetch 重试失败：工具 22:09:03 退出 EXIT=3（"could not fetch origin integration … Connection timed out … push was refused (exit 128) and the batch's base is cc38c5ab78ea"），atomic 复位席位到 cc38c5ab78；205cdc94a8 留对象。本机到 GitHub 的 ssh 22/443 均不通（443 20.205.243.160、22 20.6.7.17 超时），https 只读通。D-1226-75：https 推先不做（凭据另存、待负责人点头），批 88 与快车道 g2+800 只等 ssh 恢复后走合并工具重合（88 不手工重并、编译结果照用；工具推送等待改长约 30 分钟随快车道进）。

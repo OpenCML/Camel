@@ -264,6 +264,24 @@ pairTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_
 gc_node_ref_t
 componentTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
 
+/// What the cut can read of a call through a function member of a lifted answer, asked where the
+/// call stands: the lifted function the source calls is a member of the answer a call through a
+/// lifted function answers (`Call` whose callee is a lift), and that lift is applied either to a
+/// closure the lift made over moving captures (`Bind`) or to a value that is no such closure.
+/// `CodeNotEvident` is the lift of a value whose code the cut cannot read there (a port, a
+/// parameter, a value that is no closure of the program); `MemberUnreadable` is a lifted closure
+/// whose primal code and capture ports `readFunctionAnswer` cannot read; `CutWithoutRoute` is the
+/// lifted closure the cut reads, whose captures' tangents have no route back through the cut yet;
+/// `NotThisShape` is a call of that kind whose answer is neither a lift nor a call through one.
+enum class LiftedMemberCall {
+    NotThisShape,
+    CodeNotEvident,
+    MemberUnreadable,
+    CutWithoutRoute,
+};
+LiftedMemberCall
+liftedMemberCallAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t callee);
+
 /// The cut a callee already has in this build: the graph its forward half is, and the type that
 /// half answers. Both are reserved before either member is built, so a body that calls itself -- or
 /// two functions that call each other -- names the graph it is being built into. The table lives
@@ -1272,8 +1290,13 @@ struct Half {
                 // The value half answers a function member of a lifted answer with the
                 // **un-lifted** function, and the source calls that member lifted. Such a call's
                 // tangent is the closure's tangent and the tangents of the captures the closure
-                // closes over, and those capture tangents have not crossed the cut yet: the call is
-                // refused by name rather than answered with a tangent that misses them.
+                // closes over, and those capture tangents have not crossed the cut yet. What the
+                // cut can read of the call where it stands decides which named shape the call is
+                // refused by: the lift of a value whose code is not evident there, a lifted
+                // closure whose primal code and capture ports are not readable, the lifted closure
+                // the cut reads whose captures' tangents have no route back through the cut yet --
+                // and, for an answer that is neither a lift nor a call through one, the call
+                // itself.
                 const std::span<const gc_node_ref_t> calleeInputs = source->withInputsOf(ref);
                 if (!calleeInputs.empty() &&
                     std::find(
@@ -1281,6 +1304,40 @@ struct Half {
                         unliftedFunctions.end(),
                         calleeInputs.front()) != unliftedFunctions.end() &&
                     valueType->isInstanceOfTypeFunction("Jvp")) {
+                    switch (liftedMemberCallAt(*source, program, calleeInputs.front())) {
+                    case LiftedMemberCall::CodeNotEvident:
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a lifted function value whose code is not evident",
+                            "the member the answer holds is a function the source calls lifted, "
+                            "and "
+                            "the lift it reads is applied to a value that is no closure of the "
+                            "program whose code the cut can read where the call stands");
+                    case LiftedMemberCall::MemberUnreadable:
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a function member of a lifted answer whose code and captures are not "
+                            "readable",
+                            "the lift names a closure whose primal code and capture ports the cut "
+                            "cannot read, so the call has no code to be cut into");
+                    case LiftedMemberCall::CutWithoutRoute:
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "the tangent of a function member of a lifted answer has no route back "
+                            "yet",
+                            "the cut reads the lifted closure's code and captures, and the "
+                            "tangents "
+                            "of those captures have no route back through the cut yet, so the "
+                            "call's tangent would miss them");
+                    case LiftedMemberCall::NotThisShape:
+                        break;
+                    }
                     return refuseAt(
                         refusal,
                         source->view(),

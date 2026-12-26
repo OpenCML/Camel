@@ -606,6 +606,58 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
     return resolve(ref);
 }
 
+LiftedMemberCall
+liftedMemberCallAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t callee) {
+    const std::optional<MemberRead> read = memberReadOf(graph, callee);
+    if (!read.has_value()) {
+        return LiftedMemberCall::NotThisShape;
+    }
+    // The answer the function member is read from: a call through a lifted function answers the
+    // member the source calls, and the lift that call passes is where the member's code would be
+    // read from. A member read of a member read names the answer behind it.
+    gc_node_ref_t answer = read->value;
+    for (int step = 0; step < 8; ++step) {
+        if (const std::optional<MemberRead> inner = memberReadOf(graph, answer);
+            inner.has_value() && inner->kind == rt::MemberKind::TupleIndex) {
+            answer = inner->value;
+            continue;
+        }
+        const rt::GCNode *face = graph.node(answer);
+        if (face == nullptr) {
+            return LiftedMemberCall::NotThisShape;
+        }
+        if (face->kind == rt::GCNodeKind::Call) {
+            const std::span<const gc_node_ref_t> calleeInputs = graph.withInputsOf(answer);
+            if (calleeInputs.empty()) {
+                return LiftedMemberCall::NotThisShape;
+            }
+            answer = calleeInputs.front();
+            continue;
+        }
+        if (face->kind != rt::GCNodeKind::Oper) {
+            return LiftedMemberCall::NotThisShape;
+        }
+        const auto *oper = graph.nodeBodyAs<rt::GCOperBody>(answer);
+        if (oper == nullptr || oper->uri() != "transforms:jvp") {
+            return LiftedMemberCall::NotThisShape;
+        }
+        // A lift of a closure the lift made over moving captures: its primal code and the capture
+        // ports are what `readFunctionAnswer` reads. A lift of anything else is a value whose code
+        // the cut cannot read where the call stands.
+        const std::span<const gc_node_ref_t> lifted = graph.normInputsOf(answer);
+        const rt::GCNode *operand = lifted.size() == 1 ? graph.node(lifted.front()) : nullptr;
+        if (operand == nullptr || operand->kind != rt::GCNodeKind::Bind) {
+            return LiftedMemberCall::CodeNotEvident;
+        }
+        ExitHalves::FunctionAnswer fn;
+        std::string why;
+        return readFunctionAnswer(graph, program, nullptr, answer, fn, why)
+                   ? LiftedMemberCall::CutWithoutRoute
+                   : LiftedMemberCall::MemberUnreadable;
+    }
+    return LiftedMemberCall::NotThisShape;
+}
+
 /// Whether the function a **call through a value** names answers the pair, asked of its **type**:
 /// the same question `answersAPair` asks of a callee graph, asked of the signature where there is
 /// no graph to ask yet. Which graph the value turns out to be is asked at run time by `split(v)`

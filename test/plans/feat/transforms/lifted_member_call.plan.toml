@@ -1,0 +1,81 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+# A call through a function member of a lifted answer is refused by the shape the cut reads where
+# the call stands. Three shapes are named: the member's lift is applied to a value whose code is
+# not evident there (a port, a parameter, a value that is no closure of the program); the lift
+# names a closure whose primal code and capture ports are not readable; the lifted closure is one
+# the cut reads, and the tangents of its captures have no route back through the cut yet. Each
+# entry pins the sentence and the reason for a nested derivative, and that the call is not
+# refused by the sentence for the answer that is neither a lift nor a call through one.
+[[tests]]
+name = "lifted_member_call.nest_square"
+tier = "fast"
+desc = "`grad(grad(square))<2.0>()` calls the function member a lifted answer holds: the member's lift is applied to a closure port, so its code is not evident at the call and the call is refused by that name"
+kind = "negative"
+case = "../../../cases/trans/nested/nest_square.cml"
+args = ["${case}", "nvm"]
+expect_exit = 1
+expect_output_contains = ["a call through a lifted function value whose code is not evident", "the lift it reads is applied to a value that is no closure of the program whose code the cut can read where the call stands"]
+expect_output_not_contains = ["a call through a function member of a lifted answer"]
+timeout_ms = 30000
+
+[[tests]]
+name = "lifted_member_call.nest_cube"
+tier = "fast"
+desc = "`grad(grad(cube))<2.0>()` calls a function member of a lifted answer whose lift is applied to a closure port: refused by the lift's code not being evident at the call"
+kind = "negative"
+case = "../../../cases/trans/nested/nest_cube.cml"
+args = ["${case}", "nvm"]
+expect_exit = 1
+expect_output_contains = ["a call through a lifted function value whose code is not evident"]
+expect_output_not_contains = ["a call through a function member of a lifted answer"]
+timeout_ms = 30000
+
+[[tests]]
+name = "lifted_member_call.nest_quartic"
+tier = "fast"
+desc = "`grad(grad(quartic))<2.0>()` calls a function member of a lifted answer whose lift is applied to a closure port: refused by the lift's code not being evident at the call"
+kind = "negative"
+case = "../../../cases/trans/nested/nest_quartic.cml"
+args = ["${case}", "nvm"]
+expect_exit = 1
+expect_output_contains = ["a call through a lifted function value whose code is not evident"]
+expect_output_not_contains = ["a call through a function member of a lifted answer"]
+timeout_ms = 30000
+
+[[tests]]
+name = "lifted_member_call.nested_grad_min"
+tier = "fast"
+desc = "the nest of the library's `grad` over a one-argument float function calls a function member of a lifted answer whose lift is applied to a closure port: refused by the lift's code not being evident at the call"
+kind = "negative"
+case = "../../../cases/trans/compositions/nested_grad_min.cml"
+args = ["${case}", "nvm"]
+expect_exit = 1
+expect_output_contains = ["a call through a lifted function value whose code is not evident"]
+expect_output_not_contains = ["a call through a function member of a lifted answer"]
+timeout_ms = 30000
+
+[[tests]]
+name = "lifted_member_call.nested_grad_through_a_binding"
+tier = "fast"
+desc = "the nest of the library's `grad` built through the `let` bindings of the inner function calls a function member of a lifted answer whose lift is applied to a closure port: refused by the lift's code not being evident at the call"
+kind = "negative"
+case = "../../../cases/trans/compositions/nested_grad_through_a_binding.cml"
+args = ["${case}", "nvm"]
+expect_exit = 1
+expect_output_contains = ["a call through a lifted function value whose code is not evident"]
+expect_output_not_contains = ["a call through a function member of a lifted answer"]
+timeout_ms = 30000
+
+[[tests]]
+name = "lifted_member_call.hessian_of_a_quadratic"
+tier = "fast"
+desc = "the library's `hessian` over a two-argument quadratic calls a function member of a lifted answer whose lift is applied to a closure port: refused by the lift's code not being evident at the call"
+kind = "negative"
+case = "../../../cases/trans/compositions/hessian_of_a_quadratic.cml"
+args = ["${case}", "nvm"]
+expect_exit = 1
+expect_output_contains = ["a call through a lifted function value whose code is not evident"]
+expect_output_not_contains = ["a call through a function member of a lifted answer"]
+timeout_ms = 30000

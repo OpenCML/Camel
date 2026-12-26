@@ -1071,18 +1071,15 @@ bool Builder::EffectAnalysis::recordResourceConflict(
 
 void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // What a body reaches is the runtime walk's answer (runtime/resources.cpp#FootprintWalk): its
-    // fixpoint covers the callees of this unit and of earlier units, recursively, with the cache
-    // keyed by the revision of the whole closure. A body that wrote no clause -- or only `uses
-    // only` -- carries that answer as its signature; a set that names a class the clause language
-    // has no word for (`anyOf`) is written on an ordinary function too, so two values whose sets
-    // differ keep distinct signatures and the instances made from them stay distinct (design
-    // principles 5.2). A resource-generic template keeps its signature open: its resources are the
-    // variables an instance fills, not a fixed set of this body. A body with an open callback does
-    // not publish its caller-dependent reach.
+    // fixpoint covers the callees of this unit and of earlier units, recursively. A body that
+    // wrote no clause -- or only `uses only` -- carries that answer as its signature; a set that
+    // names a class the clause language has no word for (`anyOf`) is written on an ordinary
+    // function too, so two values whose sets differ keep distinct signatures and the instances
+    // made from them stay distinct (design principles 5.2). A resource-generic template keeps its
+    // signature open: its resources are the variables an instance fills, not a fixed set of this
+    // body. A body with an open callback does not publish its caller-dependent reach.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
-    settling_                  = true;
-    ++resourceGeneration_;
     bodies_.clear();
     for (const compile_graph_ptr_t &graph : unit.builtBodies) {
         bodies_.push_back(graph.get());
@@ -1122,8 +1119,6 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
         }
         graph->setResources(published);
     }
-    settling_ = false;
-    ++resourceGeneration_;
     // A read of an `observed` resource is refused where it is read (design principles 3.3): the
     // call site that promises it, or the operator that makes it. The runtime walk keeps an
     // observed read out of the footprint -- it enters no set, orders nothing -- so the refusal is
