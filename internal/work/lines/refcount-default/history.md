@@ -372,3 +372,11 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **C-772 探针（同尖/安装）**：budget_bound.2048/4096 计数 120s 仍 124（旧 build 600s 亦 124；默认约 6.0s）；loopscale（1 调用、loop i<20000 带 loop-state）计数 1.65s vs 默认 0.25s（约 6.6×）；callN（外层 N 次调用带 loop-state）：N=1000/2000/4000 = 0.80/4.56/24.54s（user 0.67/4.07/21.04s，≈N²），RSS 42.2/43.5/45.6MB，N=8660 110s 超时（user 74s，只打 17320），默认 N=8660 0.83s 出 17320/[25980,1,2]；callB（h 无 loop）N=8660 计数 0.68s → 开销在每调用 loop-state ending。探针 `/tmp/c768-*.cml`、输出 `/tmp/c772-*.out`。→ **C-772 已开卡，排在崩溃族之后；先确认累积的是什么再动手**。
 - **顺序**：C-768 落批 76 → D-1226-9 三类机械归类（188 崩 vs C-518 122 对差、新族 357 重放、非崩 128 减 54 后按原文）→ C-317 消毒读数（卡已加 `after=["C-1216-768"]`）→ C-772 → C-757 枝判断后按 D-1226-9 结果排族。C-518 十张 after 不变（727、757–763、768、772）。
 - **C-768 批 76**：与 C-563（`4a423b8d79`，基 `26d62666cc`；-Changed 对 358 表 NEW=0，47 红全在表；summary 取回被 readings-cap 清扫抢删，以 console 原文交回；定点 6 条 25/6/0 全绿）同批，等批 75（C-751）落点后起（规则 13）。
+
+## 2026-12-26T15:17+08:00 关卡 C-1216-768（d1b40dbaf2）：批 76 落 d1b40dbaf2（1c319e01de ancestor rc=0）；-Changed 对 358 NEW=0；11 条计数红已逐条重跑报（9 崩 2 超时，0 绿，属余下族）；NVM/FVM 同修
+
+
+## 2026-12-26T15:22+08:00 批 76 落（C-768）；D-1226-9 归类出：真「旧绿→现在红」15 条（3 崩+12 非崩）；最小二分派 lane-graph-fuse
+- **批 76 落** `d1b40dbaf2`（p1 `ee738559f0`、p2 `ea6baa00e6b6`；768 的 12 文件 +311/−11 与 563 的 24 文件 +319/−119，并集 36 文件 +630/−130）。C-768 卡关（15:17 行）；C-317 的 after=C-768 已满足（先做二分）。
+- **D-1226-9 分类（lane-graph-fuse；全表 `D:\Temp\d1226\`、报告 `D-1226-9-report.txt`）**：新趟 9925/316 红 = 188 崩 + 128 非崩（尖 `711c760b41`）；旧趟 narrowed（107 plan、7927、227 红）。崩名 188 vs 122 = both 113 / 现在才有 75 / 旧有现在无 9；75 中旧趟没跑 57、旧红 15、真回归 3；357 尖重放 9 条代表无一条通过（4 同栈、3 崩栈不同、1 编不过）。非崩 128−50=78 → 18 组（G10 ref.* 24、G1 no-dimension 15、G2 ending 15…）。**真旧绿→现在红 15 = 3 崩（loop_gradient.loop_array_append_gradient.fvm、autodiff.loop_grad_in_place.nvm、graph_outline.outline_delivers_a_graph_the_bytecode_vm_can_compile）+ 12 非崩（compile.ref ref.* ×nvm/fvm：旧 released=0 live=1 disposed=1 → 新 released=1 live=0 disposed=0）**；窗口内 count/GC 相关只动过 c19568288f 批（C-585/C-731/C-733 原子计数、fastvm/hosted/version_state）、f2fc07bf7b、953714e561、b40fc719e2、711c760b41 批；最像 c19568288f。
+- 已令 lane-graph-fuse 先做 15 条最小构建二分（`c19568288f^` 与 `c19568288f` 各一次 + 15 条点名 `--gc kind=count`）钉引入批，再 C-317 消毒读数、C-772、族序（R1 30/R2 24/R3 10）。C-757 卡 `after=["C-1216-768"]` 已写入（待随文档批）。

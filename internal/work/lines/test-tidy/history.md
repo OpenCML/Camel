@@ -147,3 +147,5 @@
 - **C-769**（test-tidy）：plan-debt 8 条 stale prose（GREEN 却写 RED TODAY/still fail/not yet）：`static_link.plan.toml:27`、`compile/transforms.plan.toml` 1164/2369/3661、`modules/onnx.plan.toml` 2433/2453/3208、`trans/cpp.plan.toml:971`；只改描述不动期望/测试；验收 `plan-debt` exit 0、guards/AST/doc-links 0、`-Changed` 对 357 NEW=0、树净。来源：lane-fmt 2c 在换底后全量 guards 暴露（base 债，4 文件不在 2c diff；不进 2c）。归 lane-reds-448，批 3 交回后新枝 `lane/C-1216-769-plan-debt-prose`，不在批 3 枝上续。
 - **C-754 批 3 点名读数**：run `20261225_211346_32292_agmc` 276/275/0/1（skip by build 1）、provenance `cae69ae6ae`、TREE clean 0/0、checks 3 run 0 failed、1 report-only（process-traces 老账）、exit 0；`-Changed -ChangedBase 5062b13209 -Tier fast -Backends all` 刚起（pid 51364），出数即交回排 74。
 ## 2026-12-26T14:57+08:00 关卡 C-1216-754（412cb54cd2）：批 1/2/3 已落（inline 31 条、inline 7 条 c19568288f、consistency 3 plan 4 DOT 412cb54cd2）；余量转 C-1216-775（stdout 2181、verify_script 102、JGIR 2）；snapshot 文字 golden 163/20 不算此面（协调者裁）
+
+## 2026-12-26T15:17+08:00 关卡 C-1216-769（c22afa69c5）：快车道落 c22afa69c5（14:58:5x）；8 条 plan-debt stale prose 只改描述不动期望，-Changed 对 358 NEW=0

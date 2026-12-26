@@ -1,0 +1,5 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
+# (a C-... card), never a decision number.
+consistency.comprehension	each.fault_stops_rounds_above.parallel.prl	C-1216-777
