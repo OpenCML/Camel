@@ -2351,6 +2351,9 @@ ca90c92c80354ecb ok test/cases/compile/static_expansion/static_call_settled.cml
 7d24ec620b731e6d ok test/cases/compile/static_expansion/static_call_unknown_division.cml
 1b41368fe76d14c4 ok test/cases/compile/static_expansion/static_call_unknown_value.cml
 6ce44641f0f96c2e ok test/cases/compile/static_expansion/static_call_writes_back.cml
+4b5758d910ebd87d ok test/cases/compile/static_expansion/static_error_chain.cml
+46d822e521e9c20b ok test/cases/compile/static_expansion/static_error_message.cml
+0eb1352aa4d8b788 ok test/cases/compile/static_expansion/static_error_unselected.cml
 329f13ec7f55a505 ok test/cases/compile/static_expansion/static_for_enum.cml
 95284376942fb490 ok test/cases/compile/static_expansion/static_for_indices_array_extent.cml
 8170925a18c2b72e ok test/cases/compile/static_expansion/static_for_indices_function_value.cml
