@@ -805,3 +805,6 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **C-1216-809 卡此前只在 history 与 TSV 7 行里，cards.toml 没有**（lane-fact-layer 核出：941ab05bfd 与 baf581ea16 的 cards.toml 均无；我 23:26 的 add 没落了盘）。现补入 defects cards.toml（do 192 字、done 97 字）；binding 重试待车道自绑。
 - **撤回枝** lane/C-1216-809-revert-callfallback 自 baf581ea16：9e61560222 = git revert 6cbdc42f9c（只此一笔：builder_when.cpp +56；6cbdc42f9c 未改 test/cases 或 test/plans，788 批里 test/plans 唯一改动属 05fc69347b/bf9ecf08e8，不随它）；已起构建 + 16 个计划（compile.fold_calls/static_expansion/typing_any/when + 796 名单 12）；宿主：/home/zjwei/camel-work/.remote-runs/20261226-235154-3729775.out。
 - 784 探针车道不再动（784 已关；单位并 808）。
+## 00:05 批 94 落 70f287d832（809 撤回枝）；TSV 中 809 的 7 行删除
+- 批 94 落 **70f287d832**（父 6558bb817d + 9e61560222；is-ancestor 9e61560222 rc=0；只 builder_when.cpp +56 revert 6cbdc42f9c）；同笔删 internal/reports/2026-12-26-promotion-reds-cards.tsv 中 809 的 7 行 # blocks（48? 49→42 要看实际）；lane-fact-layer 读数 RUN_EXIT=0、TREE_STATE=clean（4 计划 7 红转绿、796 名单 12 计划无新红）。
+- **369 起跑条件**：撤回枝已落；只剩 **796** 落 → 我起 promote.mjs start --publish。
