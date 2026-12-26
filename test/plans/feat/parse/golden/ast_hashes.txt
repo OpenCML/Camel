@@ -3749,6 +3749,7 @@ d8899e10c64cad37 ok test/cases/format/comments_end_of_file.cml
 63b8dacdf699e172 ok test/cases/format/each_arrived.cml
 592b46fa17eb8a07 ok test/cases/format/each_family.cml
 717e032687bab857 ok test/cases/format/fstring.cml
+a17ab1ec8008947c ok test/cases/format/function_type_when.cml
 322e3f5d42cfeb30 ok test/cases/format/imports_first_declaration.cml
 45ae15a6cabd512b ok test/cases/format/indices.cml
 500e1f6820896302 ok test/cases/format/line_comment_after_let.cml
@@ -6340,6 +6341,7 @@ de14a36e200a6704 ok test/passes/impl_body_ok.cml
 63b8dacdf699e172 ok test/plans/feat/format/golden/each_arrived.cml
 592b46fa17eb8a07 ok test/plans/feat/format/golden/each_family.cml
 717e032687bab857 ok test/plans/feat/format/golden/fstring.cml
+55d5fcfe9a1f6aac ok test/plans/feat/format/golden/function_type_when.cml
 324b55d461d5517d ok test/plans/feat/format/golden/imports_first_declaration.cml
 45ae15a6cabd512b ok test/plans/feat/format/golden/indices.cml
 500e1f6820896302 ok test/plans/feat/format/golden/line_comment_after_let.cml

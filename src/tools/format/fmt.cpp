@@ -2419,10 +2419,18 @@ any Formatter::visitTypeList(cst::TypeList context) {
 typeParams
     : '::' '<' ('..'? identDef) (',' '..'? identDef)* ','? '>'
     ;
+funcTypeParams
+    : '<' identDef (',' identDef)* ','? '>'
+    ;
 */
 any Formatter::visitTypeParams(cst::TypeParams context) {
     const auto names = vec(context->all<cst::IdentDef>());
-    return "::<" + formatList(names, context, ", ", ",", PaddingNL | PushScope) + ">";
+    // A declaration's head writes `::` before its type parameters; the head of a generic function
+    // type is the type itself and writes only `<F>` (design principles 5.5; the parser reads it as
+    // `funcTypeParams`). The node's first token tells the two apart: a declaration's list begins
+    // at `::`, a function type's at `<`.
+    const string head = context->tokCount(TK::ColonColon) > 0 ? "::<" : "<";
+    return head + formatList(names, context, ", ", ",", PaddingNL | PushScope) + ">";
 }
 
 /*
@@ -2469,16 +2477,23 @@ any Formatter::visitTupleType(cst::TupleType context) {
 
 /*
 funcType
-    : modifiers? angledParams? parentParams '=>' typeExpr
+    : funcTypeParams? angledParams? parentParams '=>' typeExpr resourceClause? whenClause?
     ;
 */
 any Formatter::visitFuncType(cst::FuncType context) {
     string result;
     const auto &modifiers    = context->get<cst::Modifiers>();
+    const auto &typeParams   = context->get<cst::TypeParams>();
     const auto &angledParams = context->get<cst::AngledParams>();
     const auto &parentParams = context->get<cst::ParentParams>();
     if (modifiers) {
         result += any_cast<string>(visitModifiers(modifiers)) + " ";
+    }
+    if (typeParams) {
+        // The type parameters a generic function type declares at its head (`<F>(f: F) => F!`,
+        // design principles 5.5). Without them the text is an ordinary function type, and the
+        // names the type wrote as its type variables are declared nowhere.
+        result += any_cast<string>(visitTypeParams(typeParams));
     }
     if (angledParams) {
         result += any_cast<string>(visitAngledParams(angledParams));
@@ -2487,6 +2502,12 @@ any Formatter::visitFuncType(cst::FuncType context) {
     result += " => " + any_cast<string>(visitType(context->type()));
     if (const auto clause = context->get<cst::ResourceClause>()) {
         result += " " + any_cast<string>(visitResourceClause(clause));
+    }
+    if (const auto whenClause = context->get<cst::WhenClause>()) {
+        // The applicability condition a generic function type writes after its signature
+        // (`... => F! when is_function::<F>()`): it is part of the type, so leaving it out makes
+        // the formatted text parse to another type and drops the condition the user wrote.
+        result += " " + any_cast<string>(visitWhenClause(whenClause));
     }
     return result;
 }
