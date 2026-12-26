@@ -36,7 +36,7 @@ done = "4 条崩溃转绿（开/关缓存）、-Changed 对 362 NEW=0、guards/A
 
 [[card]]
 id = "C-1216-805"
-do = "C-1216-624 回归：慢层 mm.capacity::capacity.perm_query_types（首红 2de80972b6）——generic-call-record 的 fold 重载解析拒 int[] 实参（NoMatchingFunction，s: int..）；修回归（不归 796）；慢层该条点名转绿。"
+do = "慢层 2de80972b6 回归（两处同提交）：C-624 capacity.perm_query_types 首红（fold 重载拒 int[] 实参）+ linear.loops onnx_exported/_prl 丢 onnx::model 候选；重载解析修回（不归 796）；两条点名 slow 转绿。"
 done = "mm.capacity::capacity.perm_query_types 尖上点名 slow 转绿；-Changed 快层无新红（或仅 796 子集）；guards/AST/traces；规则 29/30；树净、新尖 sha。"
 
 [[card]]
@@ -68,8 +68,3 @@ done = "9 条绿或按名有依据拒；归因（796 落重读）；规则 29/30
 id = "C-1216-816"
 do = "801/742 观察：命中单位声明规则的单元，__root__ 壳图描述符 cold↔warm 不同（hot/opt/rules 静态区少 40 字节；perf/time 少 1 条图引用），单位图 0 差异；根被 801 自测排除；查是规则索引重建/静态区/占位遗留，修或钉口径。"
 done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/规则 29/30；树净。"
-
-[[card]]
-id = "C-1216-819"
-do = "慢层实现红 4 条（814 归因）：opt.effects_kept 2（mnist.nvm 闭包缺 __g；inventory.nvm PassEffectOrder）、linear.loops onnx_exported 与 _prl（丢 onnx::model 候选）；1-2 先一跑钉死；onnx 两条并 805 同提交。"
-done = "四条绿或按名有据拒；规则 29/30；树净。"

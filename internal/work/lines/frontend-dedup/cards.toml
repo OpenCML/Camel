@@ -5,8 +5,8 @@ done = "五类入口由检查器记录/候选行覆盖，resolveUnrecordedGroupe
 
 [[card]]
 id = "C-1216-794"
-do = "C-619 序 2 第三段：写在源码里、检查器只在私有层走过的体（generic 模板、规则 when/body、with 形参、match type，及 static 展开体、when 条件里没有检查结果的实例）。检查一个实例得到的记录属于那个实例、建该实例的图时就读它，键同实例键；不写回共享树、不让建图器重选。先报一页：私有层何时丢弃、留到建图完成要多少内存、同一模板多实例各读各。"
-done = "先报一页（丢弃时机/内存/多实例各读各），决策者定后再写；同毛病 callTypeBindings（const_eval_call.cpp：static loop 体记录只剩最后一轮绑定、从写出类型实参补回）做完后删掉；normal pass 这些体的 fallback 命中清零；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
+do = "C-619 序 2 第三段：私有层记录（generic 模板、规则 when/body、with 形参、match type、static 展开体、when 条件）归本实例 InstanceRecord，键=实例键+路径，建图时同键读；先接读、未命中归零后删重选与 callTypeBindings；单位图建完释放；并收 799 的 from_bytes/__add__ 两处 C-pick。"
+done = "按 D-1227-16 六点：一表到底、已有正式记录不覆盖、builder 一个读入口、单位图建完释放、未命中先计数后改内部错误；分笔 static/match→规则/when→rest 各报编译耗时与峰值内存；新例（同泛型两实例、static 每轮选不同重载、四后端对）；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
 after = ["C-1216-791"]
 
 [[card]]
