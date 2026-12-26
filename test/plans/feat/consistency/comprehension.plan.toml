@@ -406,6 +406,26 @@ expect_output_contains = ["reported: round 0 faults", "round 32 call completed",
 expect_output_not_contains = ["a round above the fault ran on", "round 32 call did not complete", "unexpected", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
+# The same program at eight workers over thirty consecutive runs: each run has its own process and
+# its own pool, so the report is read once per run rather than once per pool. Every run must report
+# round 0's fault and leave the node after round 32's call unrun; a run whose round 0 started after
+# round 32's start signal was already set must read the same report.
+[[tests]]
+cores = 8
+name = "each.fault_stops_rounds_above.parallel.thirty_runs"
+tier = "slow"
+desc = "The fault of a round that a lower fault abandons is the lowest round's, over thirty consecutive runs at eight workers: every run prints `reported: round 0 faults`, `round 32 call completed` and `the node after the call did not run`, as a run decided by which round started first would not."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/consistency/comprehension/fault_stops_rounds_above_thirty.mjs"
+args = ["${case}", "--camel", "${camel}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_contains = ["same report in 30/30 runs: reported: round 0 faults", "PASS"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 600000
+
 [[tests]]
 cores = 1
 name = "each.fault_stops_rounds_above.starts_below"
