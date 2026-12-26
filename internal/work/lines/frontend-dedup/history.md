@@ -243,3 +243,6 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 ## 21:24 C-1216-799 开工
 - lane-graph-fuse 停 560 后接 C-799（D-1226-62 #3）：树 has-aux-third，枝 lane/C-1216-799-checker-arg-types，从 3b0ccf6f1d 开，notes D:\Temp\d1226\C-799-notes.md；方向=以检查器为准、差在检查器补；不与 791 并做。
 ## 2026-12-26T21:41+08:00 关卡 C-1216-657（afa1470075）：建图器自求 key 改由检查器记录（a944a9ad5d）；批 84 落 afa1470075
+
+## 23:12 799 接（lane-stream-s3-fuse）第一笔
+- C-1216-799 绑 dev/799/lane/C-1216-799-checker-arg-types（树 has-aux-third，枝 3b0ccf6f1d 起）；第一笔 8e98e751d6：overload_resolver.cpp#selectedResultType——<w> 部分应用后既无剩余 with 也无普通参数 → 值取退出型（rule_name 组 3 处/5 击）；继续 grad（lambda 退出型）/inspect（reshape 已知形状没进 statics）/set 组。
