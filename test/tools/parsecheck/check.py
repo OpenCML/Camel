@@ -48,6 +48,14 @@ snapshot  Every .cml case of the parse corpus (test/cases/parse), every probe (p
               --drop PATH   drop this recorded line on purpose (repeatable; with --update only)
               --base REF    where a dropped line's file is looked for when the disk lacks it
                             (default origin/develop; `--base ''` reads the disk alone)
+          A re-record is also a statement about the formatter, not only about the parser: before
+          anything is written, the files this update re-hashes -- the selected ones and the ones
+          the record does not hold yet, the probes aside -- are formatted and the formatted text
+          is parsed back, and a file whose formatting parses to another AST is named and the
+          record is not written (`format_roundtrip_verdict`). A row for a file the formatter
+          loses part of would hide that loss behind a green snapshot until the whole-corpus
+          `format` check, a layer later, finds it; the round trip reads it at the moment the row
+          is taken.
 format    Formatting every accepted file of the repository gives a text with the same AST, keeps
           every comment of the input, and is a fixed point (the text formats to itself). A file
           that loses a comment, or whose second pass differs, is named and fails the check.
@@ -56,8 +64,10 @@ fuzz      Mutated programs of the repository: the parser returns a lossless tree
 
 --self-test runs no parser: it is the record guard above on a miniature tree -- a record of three
           lines with two `.cml` files on disk -- and it checks that the guard refuses to write a
-          record that loses a line whose file is still there. It needs no build, so it is the one
-          reading of this tool a lane can take in its own worktree.
+          record that loses a line whose file is still there, and that the format round trip of a
+          re-record refuses and names the file when the formatter drops part of a file it would
+          take (`format_roundtrip_verdict`). It needs no build, so it is the one reading of this
+          tool a lane can take in its own worktree.
 
 A check that examines nothing is not a pass (agents/test.md). `format` and `fuzz` count the files
 corpus.parse_cases() selects -- the parser's own corpus, counted from the tree on every run, never
@@ -418,6 +428,15 @@ def snapshot(update, patterns, drops=(), base="origin/develop"):
                               str(GOLDEN.relative_to(ROOT)))
             if gate != 0:
                 return gate
+            # The record is also a statement about the formatter: every file this update re-hashes
+            # (the selected ones and the ones the record does not hold yet, the probes aside) has
+            # its format round trip read on the spot, so a formatter that loses part of a file
+            # cannot put that file's row into the record without a word.
+            rechecked = list(dict.fromkeys(chosen + unrecorded))
+            if rechecked:
+                roundtrip = format_roundtrip_guard(rechecked, tmp, str(GOLDEN.relative_to(ROOT)))
+                if roundtrip != 0:
+                    return roundtrip
             order = canonical
             text = "\n".join(merged[path] for path in order) + "\n"
             GOLDEN.write_text(text, encoding="utf-8", newline="\n")
@@ -471,6 +490,79 @@ def snapshot(update, patterns, drops=(), base="origin/develop"):
             print(f"  (--only re-hashed {len(chosen)} of the {len(recorded)} .cml file(s); "
                   f"{len(was)} recorded line(s) left untouched)")
         return 0
+
+
+def format_roundtrip_verdict(transcript, where, files):
+    """Read the format round trip of the files a re-record is about to take, and refuse when it
+    does not stand.
+
+    `transcript` is what `camel-parsecheck fmtcheck` answered for those files: (exit code, stdout,
+    stderr). `where` names the record in the refusal, `files` is the list the tool was asked
+    about.
+
+    A re-record records a reading of the source, and the text the formatter writes for that same
+    file is the program's other reading: the one the formatter's users and the tests that compare
+    formatted output will read. A file whose formatting parses to another AST is a formatter gap
+    -- the text loses a condition, a head type parameter or a whole statement -- and a record
+    that takes its row without a word hides the gap behind a green snapshot until the
+    whole-corpus `format` check, a layer later, finds it. So the tool's own verdict is read here:
+    its summary must say how many files it examined (a run that examined fewer than the record
+    takes read less than the record), `changed=` must be zero, and the tool must have exited
+    zero; otherwise nothing is written and the files whose AST changed are named.
+
+    What makes it red: a guard that reads `changed=0` without the summary, one that lets a
+    non-zero exit through, or one that writes the record and only prints the tool's output -- the
+    record then holds a row for a file the formatter breaks, and the next reader is told nothing.
+    """
+    code, out, err = transcript
+    text = (out + err).strip()
+    lines = text.splitlines()
+    changed = [line.split()[1] for line in lines if line.startswith("CHANGED ")]
+    summary = next((line for line in lines if line.startswith("FMTCHECK ")), None)
+    counts = {}
+    if summary is not None:
+        counts = {name: int(number) for name, number in re.findall(r"(\w+)=(\d+)", summary)}
+    if summary is None or "files" not in counts or "changed" not in counts:
+        print(f"refusing to write {where}: the format round trip of the {len(files)} file(s) this "
+              f"record takes printed no FMTCHECK summary saying how many files it examined and "
+              f"how many changed; refusing to read a missing verdict")
+        if text:
+            print(text)
+        return 1
+    if counts["files"] != len(files):
+        print(f"refusing to write {where}: the format round trip was asked about {len(files)} "
+              f"file(s) and the tool examined {counts['files']}; refusing a round trip that read "
+              f"less than the record takes")
+        if text:
+            print(text)
+        return 1
+    if counts["changed"] != 0 or code != 0:
+        if counts["changed"] != 0:
+            named = ", ".join(changed) if changed else "no CHANGED line named the file"
+            why = (f"formatting the file(s) this record takes does not keep their AST: {named} "
+                   f"(changed={counts['changed']})")
+        else:
+            why = (f"the formatter's round trip of the file(s) this record takes did not stand "
+                   f"(the tool exited {code})")
+        print(f"refusing to write {where}: {why}; the record is not written until the formatter "
+              f"keeps what it writes")
+        print(text)
+        return 1
+    return 0
+
+
+def format_roundtrip_guard(files, folder, where):
+    """Run the format round trip of `files` and read it with `format_roundtrip_verdict`.
+
+    A clean round trip says so and how many files it read, so a reader of a re-record's output
+    sees the round trip happened and what it covered.
+    """
+    code, out, err = run(["fmtcheck", write_list(folder, files)])
+    verdict = format_roundtrip_verdict((code, out, err), where, files)
+    if verdict == 0:
+        print(f"snapshot: the format round trip of the {len(files)} file(s) this record takes "
+              f"keeps their AST")
+    return verdict
 
 
 def format_check(patterns, allow_empty):
@@ -544,6 +636,13 @@ def _self_test():
     here too: a deleted case (its file gone, narrow form) may leave the record and is counted; a bulk
     re-record may not drop that same row; and `--drop` naming it is the way through.
 
+    The format round trip of a re-record is read here too: `b.cml` holds a generic function type
+    with an applicability condition, and a formatter that drops the condition -- the gap the
+    whole-corpus `format` check names `CHANGED ... (another AST)` -- has its transcript handed to
+    `format_roundtrip_verdict`. The record must be refused and the file named; a clean transcript
+    must let it be written; and a transcript with no summary or with fewer files examined than the
+    record takes must not read as a pass.
+
     No parser and no build: this is the one reading of this tool a lane can take on its own tree.
     """
     failures = []
@@ -555,9 +654,13 @@ def _self_test():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "test" / "cases" / "parse").mkdir(parents=True)
-        for name in ("a", "b"):
-            (root / "test" / "cases" / "parse" / f"{name}.cml").write_text(
-                "func main() { return }\n", encoding="utf-8")
+        (root / "test" / "cases" / "parse" / "a.cml").write_text(
+            "func main() { return }\n", encoding="utf-8")
+        # The file the round-trip cases below re-record: a generic function type with an
+        # applicability condition, the shape a formatter that writes a function type as its
+        # parameters and result alone drops.
+        (root / "test" / "cases" / "parse" / "b.cml").write_text(
+            "type Guarded = <T>(x: T) => T when is_integer::<T>()\n", encoding="utf-8")
 
         line_a = "1111111111111111 ok test/cases/parse/a.cml"
         line_b = "3333333333333333 ok test/cases/parse/b.cml"
@@ -608,6 +711,57 @@ def _self_test():
         print(text.rstrip("\n") or "snapshot: (no refusal)")
         want(verdict == 0, f"--drop naming the row did not let it go (verdict {verdict})")
         want("refusing" not in text, "--drop named the row and the guard still refused")
+
+        # 5. A re-record about to take a file whose formatting parses to another AST: the format
+        #    round trip names the file and the record is not written. The formatter drops the
+        #    condition of the generic function type b.cml holds, which `fmtcheck` reports as
+        #    CHANGED (another AST) with changed=1.
+        def roundtrip(transcript):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                verdict = format_roundtrip_verdict(transcript, "the record", ["test/cases/parse/b.cml"])
+            return verdict, out.getvalue()
+
+        losing = (1,
+                  "CHANGED test/cases/parse/b.cml (another AST)\n"
+                  "FMTCHECK files=1 checked=1 skipped(not accepted)=0 changed=1 unstable=0 "
+                  "broken=0 comments=0 dropped=0 duplicated=0 unplaced=0\n",
+                  "")
+        verdict, text = roundtrip(losing)
+        print("--- b.cml's condition is dropped by the formatter: the round trip refuses the record")
+        print(text.rstrip("\n"))
+        want(verdict == 1,
+             f"the round trip let a record take a file whose formatting changed its AST (verdict {verdict})")
+        want("refusing to write" in text, "the round trip did not say it refused")
+        want("test/cases/parse/b.cml" in text, "the round trip did not name test/cases/parse/b.cml")
+        want("changed=1" in text, "the round trip did not print what the tool reported")
+
+        # 6. The same record with a formatter that keeps the AST: the record may be written.
+        clean = (0,
+                 "FMTCHECK files=1 checked=1 skipped(not accepted)=0 changed=0 unstable=0 broken=0 "
+                 "comments=0 dropped=0 duplicated=0 unplaced=0\n",
+                 "")
+        verdict, text = roundtrip(clean)
+        print("--- the same file formats to the same AST: the round trip lets the record be written")
+        print(text.rstrip("\n") or "snapshot: (no refusal)")
+        want(verdict == 0, f"a formatter that keeps the AST still blocked the record (verdict {verdict})")
+        want("refusing" not in text, "the round trip refused a clean run")
+
+        # 7. A round trip that read no verdict cannot pass by saying nothing: a transcript with no
+        #    summary, and one whose summary says the tool examined fewer files than the record
+        #    takes. Both must refuse.
+        for label, transcript in (
+            ("no summary", (0, "CHANGED test/cases/parse/b.cml (another AST)\n", "")),
+            ("fewer files read",
+             (0, "FMTCHECK files=0 checked=0 skipped(not accepted)=0 changed=0 unstable=0 "
+                 "broken=0 comments=0 dropped=0 duplicated=0 unplaced=0\n", "")),
+        ):
+            verdict, text = roundtrip(transcript)
+            print(f"--- a round trip that read no verdict ({label}): refused")
+            print(text.rstrip("\n") or "snapshot: (no refusal)")
+            want(verdict == 1,
+                 f"a round trip that read no verdict ({label}) was read as a pass (verdict {verdict})")
+            want("refusing to write" in text, f"the refusal for ({label}) did not say it refused")
 
     for failure in failures:
         print(f"ast snapshot guard self-test: FAILED: {failure}")
