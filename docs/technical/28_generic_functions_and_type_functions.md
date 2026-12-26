@@ -157,9 +157,14 @@ All modules of a program are built by one graph builder into one root graph (des
 principles 2.1; `compile/src/gir/program.cpp`). An instance of a generic function is
 therefore **one graph per set of types for the whole program**, under the graph the function
 was declared in (the root graph for a function of a module's top level), whichever module
-calls it. (Before the root graphs were merged, each importing module built instances of its
-own and their bodies could not use a top-level value of the declaring module; that was
-`DESIGN-QUESTION(generic-export)`, which the merged root settles.)
+calls it. A host call (design principles 13.3) has no call expression to write the type
+arguments in: the binding fixes them from the types of the values it passes (a bool, an int, a
+float, a str, or an array's element type and shape), and the instance is built from the
+template on the spot and keeps the instance key of the compile-time instance for those types
+(modules/units 7), so a later host call that fixes the same types uses the instance already
+there. A call no candidate takes -- a type variable the argument types leave open, a `when`
+that does not hold for them -- is refused with the diagnostic a compile-time call reports, at
+the declaration.
 
 - `export` of a generic function exports its `GenericTemplate` as a module entity of its own
   kind (`Entity::generic_payload_t`, opaque outside the GIR builder; `EntityAccess`).

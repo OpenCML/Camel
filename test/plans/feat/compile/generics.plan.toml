@@ -975,8 +975,12 @@ expect_output_contains = ["'id'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-# DESIGN-QUESTION(generic-export): the template is exported by the module that declares it and
-# each importing module builds the instances it calls.
+# A generic export is the template the declaring module exports by name; the module that calls
+# one builds the instance its call selects (design principles 10.2), and a host call builds the
+# instance its argument types fix and keeps it under the instance key of the compile-time
+# instance for those types (design principles 13.3; modules/units 7). A call no candidate takes
+# is refused with the compile-time diagnostic, reported at the declaration for a host call
+# (test/cases/bindings/python_generic.py compares the two).
 
 [[tests]]
 name = "generic_exported"
@@ -1013,6 +1017,32 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 8000
+
+[[tests]]
+name = "generic_export_underivable_type"
+desc = "A call of an exported generic function whose type parameter only the result mentions is refused where it is called: the generic-arguments diagnostic names the call's argument types, the type variable nothing fixes and the candidate's signature. A host call of the same declaration is refused with the same diagnostic (test/cases/bindings/python_generic.py)."
+kind = "negative"
+case = "../../../cases/compile/generics/export_host_err_underivable.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
+expect_diagnostic_code = "0x03000053"
+expect_output_contains = ["The generic function 'make' cannot be called with argument types (int)", "the type variable(s) T cannot be determined from the arguments or expected result", "Signature: make: (x: int) => T"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_export_when_unmet"
+desc = "A call of an exported generic function whose `when` on the type argument does not hold is refused where it is called: the unmet-condition diagnostic names the call's argument types and the candidate whose condition is false. A host call of the same declaration is refused with the same diagnostic (test/cases/bindings/python_generic.py)."
+kind = "negative"
+case = "../../../cases/compile/generics/export_host_err_when.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+expect_diagnostic_code = "0x030001AC"
+expect_output_contains = ["No candidate of 'only_int' applies to (string)", "every candidate's 'when' condition is false", "Candidates: only_int", "is_integer::<T>()"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
 
 [[tests]]
 name = "generic_exported_instances"

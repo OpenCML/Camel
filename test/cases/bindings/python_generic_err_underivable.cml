@@ -1,0 +1,11 @@
+/**
+ * A Camel call of the same generic export `python_generic.py` calls from Python: `make` mentions
+ * its type parameter only in the result, no argument fixes it and the call has no expected
+ * result, so it is refused. The diagnostic is the one the host call raises, at this call site.
+ */
+
+import { make } from python_generic
+
+func main() sync {
+    println(make(1))
+}

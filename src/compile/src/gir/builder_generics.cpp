@@ -950,6 +950,269 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
     return instantiateSelectedGeneric(tmpl, expected, origin, bindings, why);
 }
 
+// ---- The instance a host's call asks for (design principles 13.3) ----
+
+Builder::HostCallResolution
+Builder::resolveHostEntry(const std::string &entryName, const std::vector<Type *> &argumentTypes) {
+    HostCallResolution out;
+    std::vector<generic_template_ptr_t> candidates;
+    if (const auto group = genericAt(entryName); group.has_value()) {
+        if (const GenericGroup *templates = genericGroupOf(group.value()); templates != nullptr) {
+            candidates = *templates;
+        }
+    }
+    // A template without type parameters is a resource-generic function (an exported callback
+    // written in Camel, `callback_sum(f: (x: int) => int, x: int) => int`): the host calls it as an
+    // ordinary function, through libraryFunction, so it is no candidate here.
+    candidates.erase(
+        std::remove_if(
+            candidates.begin(),
+            candidates.end(),
+            [&](const generic_template_ptr_t &tmpl) {
+                return tmpl == nullptr || typeParameterNames(tmpl).empty();
+            }),
+        candidates.end());
+    if (candidates.empty()) {
+        return out;
+    }
+    // An argument that is a value of no Camel type (`None`, a tuple) has no type to show: `?` is
+    // the name the request gives it, and the candidate loop below refuses the call saying which
+    // argument has no type.
+    const std::string argTypesText = strutil::join(argumentTypes, ", ", [](Type *type) {
+        return type != nullptr ? type->toString() : "?";
+    });
+    const std::string shownArgs    = "(" + argTypesText + ")";
+    const auto declaration         = candidates.front()->func;
+
+    // Whether a host argument of the type `actual` enters a parameter whose type, after the
+    // substitution, is `wanted`: the conversion the binding makes takes the values the declared
+    // type takes (a Python int enters a float, an integer of one width enters a wider one -- the
+    // conversions `assignableFrom` states), and an array enters an array type whose element it
+    // fits and whose stated extents its concrete shape matches; nothing else is converted.
+    const auto enters = [](Type *wanted, Type *actual) {
+        if (wanted == nullptr || actual == nullptr) {
+            return false;
+        }
+        if (wanted->code() != TypeCode::Array || actual->code() != TypeCode::Array) {
+            return wanted->equals(actual) || wanted->assignableFrom(actual);
+        }
+        const auto *wantArray = static_cast<const ArrayType *>(wanted);
+        const auto *haveArray = static_cast<const ArrayType *>(actual);
+        if (wantArray->elemType() == nullptr || haveArray->elemType() == nullptr ||
+            !(wantArray->elemType()->equals(haveArray->elemType()) ||
+              wantArray->elemType()->assignableFrom(haveArray->elemType()))) {
+            return false;
+        }
+        const auto wantExtents = wantArray->extents();
+        const auto haveExtents = haveArray->extents();
+        if (wantArray->anyRank()) {
+            if (haveArray->anyRank() || haveExtents.size() < wantExtents.size()) {
+                return false;
+            }
+        } else if (haveArray->anyRank() || haveExtents.size() != wantExtents.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < wantExtents.size(); ++i) {
+            const std::optional<int64_t> stated = wantExtents[i].evaluate({});
+            const std::optional<int64_t> have =
+                i < haveExtents.size() ? haveExtents[i].evaluate({}) : std::nullopt;
+            if (stated.has_value() && (!have.has_value() || *stated != *have)) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    struct Fit {
+        generic_template_ptr_t tmpl;
+        type_bindings_t bindings;
+    };
+    std::vector<Fit> fits;
+    // Each candidate's refusal, in the order the candidates are read, and the candidates whose
+    // parameters took the arguments and whose own `when` is false: the two reports a call that
+    // reaches no candidate gets, as the compile-time call makes them (design principles 4.4).
+    std::vector<std::string> reasons;
+    std::vector<std::string> unmet;
+    // A `with` parameter the host gives no value for, when the candidate has no default for it:
+    // the compile-time report for a call that leaves it out, kept as (parameter, function).
+    std::vector<std::pair<std::string, std::string>> withMissing;
+    for (const generic_template_ptr_t &tmpl : candidates) {
+        FunctionType *signature = tmpl->funcType;
+        const size_t withCount  = signature->withTypesCount();
+        const size_t normCount  = signature->normTypesCount();
+        std::string reason;
+        if (signature->hasRest()) {
+            reason = "it takes a 'rest' parameter, and a host call gives a fixed argument list";
+        } else if (signature->hasConstas()) {
+            reason = "it declares a 'constas' parameter, which only a Camel call gives";
+        } else if (withCount != 0) {
+            // A host call gives no `with` values: a parameter left out without a default is the
+            // compile-time WithArgumentMissing, and one whose default the call would have supplied
+            // is named as a value this door cannot give.
+            const auto found = defaults_.find(tmpl.get());
+            bool noDefault   = false;
+            for (size_t i = 0; i < withCount; ++i) {
+                const bool hasDefault = found != defaults_.end() && i < found->second.with.size() &&
+                                        found->second.with[i].has_value();
+                if (!hasDefault) {
+                    withMissing.emplace_back(std::string(signature->argNameAt(i)), tmpl->name);
+                    noDefault = true;
+                }
+            }
+            reason = noDefault
+                         ? std::string("it takes a 'with' parameter the call gives no value for")
+                         : std::format(
+                               "it takes {} 'with' parameter(s), and a host call gives no 'with' "
+                               "values",
+                               withCount);
+        } else if (normCount != argumentTypes.size()) {
+            reason = std::format(
+                "it takes {} parameter(s) and {} given",
+                normCount,
+                argumentTypes.size());
+        } else {
+            type_bindings_t bindings;
+            bool bound = true;
+            for (size_t i = 0; i < normCount; ++i) {
+                if (argumentTypes[i] == nullptr) {
+                    bound  = false;
+                    reason = std::format("argument {} has no type", i + 1);
+                    break;
+                }
+                if (!bindTypeVars(signature->normTypeAt(i), argumentTypes[i], bindings)) {
+                    reason = std::format(
+                        "its parameter {}, '{}', does not take '{}'",
+                        i + 1,
+                        signature->normTypeAt(i)->toString(),
+                        argumentTypes[i]->toString());
+                    bound = false;
+                    break;
+                }
+            }
+            if (bound) {
+                std::vector<std::string> names, open;
+                GCT::collectTypeVarsWithoutPlaceholders(signature, names);
+                for (const std::string &name : names) {
+                    if (findTypeBinding(bindings, name) == nullptr) {
+                        open.push_back(name);
+                    }
+                }
+                if (!open.empty()) {
+                    reason = std::format(
+                        "the type variable(s) {} cannot be determined from the argument types",
+                        strutil::join(open, ", ", [](const std::string &n) { return n; }));
+                } else {
+                    for (size_t i = 0; i < normCount; ++i) {
+                        Type *param = substituteTypeVars(signature->normTypeAt(i), bindings);
+                        if (containsTypeVar(param)) {
+                            reason = std::format(
+                                "its parameter {} ('{}') leaves a type variable without a type",
+                                i + 1,
+                                signature->normTypeAt(i)->toString());
+                            break;
+                        }
+                        if (!enters(param, argumentTypes[i])) {
+                            reason = std::format(
+                                "with {} its parameter {} is '{}', and the call gives '{}'",
+                                typeBindingsToString(bindings),
+                                i + 1,
+                                param->toString(),
+                                argumentTypes[i]->toString());
+                            break;
+                        }
+                    }
+                }
+            }
+            if (reason.empty()) {
+                if (const auto *when = GCT::Tree::of(tmpl->func)->whenOf(tmpl->func)) {
+                    // A host call gives no `with` values, as a function value has none: a
+                    // condition that reads one cannot be answered here, and a false one makes the
+                    // candidate inapplicable.
+                    const WhenResult verdict =
+                        evaluateWhenCondition(when->condition, signature, bindings, {}, tmpl);
+                    if (verdict.fails()) {
+                        // The compile-time record keeps the candidate's name and the condition it
+                        // wrote, which the report joins; the host call's report lists the same.
+                        unmet.push_back(unmetConditionText(std::pair{tmpl->name, when->text}));
+                        reason = std::format("when {} does not hold", when->text);
+                    } else if (verdict.outcome == WhenOutcome::NeedsWithValue) {
+                        reason = std::format(
+                            "its 'when' condition reads the 'with' parameter '{}', and a host call "
+                            "gives no 'with' values",
+                            verdict.subject);
+                    } else if (!verdict.holds()) {
+                        reportWhenProblem(verdict, tmpl->name, when->condition);
+                    }
+                }
+            }
+            if (reason.empty()) {
+                fits.push_back(Fit{tmpl, std::move(bindings)});
+                reasons.emplace_back();
+                continue;
+            }
+        }
+        reasons.push_back(std::move(reason));
+    }
+    if (fits.empty()) {
+        if (!withMissing.empty()) {
+            // The compile-time report for a call that gives no value for a `with` parameter.
+            std::sort(withMissing.begin(), withMissing.end());
+            withMissing.erase(
+                std::unique(withMissing.begin(), withMissing.end()),
+                withMissing.end());
+            diags_->of(SemanticDiag::WithArgumentMissing)
+                .atOrigin(declaration->origin())
+                .commit(withMissing.front().first, withMissing.front().second);
+            throw BuildAbortException();
+        }
+        if (!unmet.empty()) {
+            std::sort(unmet.begin(), unmet.end());
+            unmet.erase(std::unique(unmet.begin(), unmet.end()), unmet.end());
+            diags_->of(SemanticDiag::WhenConditionUnmet)
+                .atOrigin(declaration->origin())
+                .commit(
+                    entryName,
+                    argTypesText,
+                    strutil::join(unmet, "; ", [](const std::string &s) { return s; }));
+            throw BuildAbortException();
+        }
+        diags_->of(SemanticDiag::GenericArgumentsMismatch)
+            .atOrigin(declaration->origin())
+            .commit(
+                entryName,
+                shownArgs,
+                reasons.front(),
+                entryName + ": " + candidates.front()->funcType->toString());
+        throw BuildAbortException();
+    }
+    if (fits.size() > 1) {
+        std::vector<std::string> also;
+        also.reserve(fits.size());
+        for (const Fit &fit : fits) {
+            also.push_back(describeGenericCandidate(fit.tmpl));
+        }
+        std::sort(also.begin(), also.end());
+        also.erase(std::unique(also.begin(), also.end()), also.end());
+        rejectAmbiguousCall(entryName, argTypesText, also, declaration);
+        throw BuildAbortException();
+    }
+    const Fit &fit = fits.front();
+    // The instance's own type: the template's with its type parameters substituted, which is what
+    // the instance the build makes will have (instantiateGeneric substitutes the same bindings
+    // and evaluates the extents the same way; a host call passes no value argument, so no extent
+    // value is fixed here).
+    out.instanceType = substituteFunctionType(fit.tmpl->funcType, fit.bindings);
+    if (out.instanceType == nullptr) {
+        out.instanceType = fit.tmpl->funcType;
+    } else {
+        out.instanceType =
+            static_cast<FunctionType *>(substituteExtentValues(out.instanceType, {}));
+    }
+    out.instanceKey = instanceKeyOf(fit.tmpl, fit.bindings, nullptr);
+    out.resolved    = true;
+    return out;
+}
+
 // ---- A generic rule where a rule is expected (rewrite design 2 (second version) 8.5) ----
 
 void Builder::settleGenericRuleMaker(

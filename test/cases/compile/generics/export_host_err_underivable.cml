@@ -1,0 +1,12 @@
+/**
+ * A call of an exported generic function whose type parameter only the result mentions: no
+ * argument fixes T, there is no expected result and no explicit type argument, so the call is
+ * refused. A host call of the same declaration is refused with the same diagnostic
+ * (`test/cases/bindings/python_generic.py`).
+ */
+
+import { make } from export_host_lib
+
+func main() sync {
+    println(make(1))
+}

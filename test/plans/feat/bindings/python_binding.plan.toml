@@ -62,3 +62,19 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["the exported capsule is DLPack 1.0 with READ_ONLY set", "a refused float8 capsule keeps its name; its deleter ran once", "an accepted capsule is renamed used_dltensor", "a strided capsule is copied and its producer memory released once", "the interpreter survives", "python boundary: PASS"]
 expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]
+
+[[tests]]
+name = "python_generic.session"
+desc = "A host call of a generic `export func`: the binding fixes the type arguments from the types of the Python values (a bool, an int, a float, a str, an array's element type and shape), the module's template builds the instance on the spot under the compile-time instance key, and an array of another length that fixes the same type argument uses the instance already there. A call no candidate takes (a type parameter only the result mentions, a `when` that does not hold, an argument of no Camel type) raises camel.DiagnosticError with the name, code and message of the diagnostic the compiler prints for a Camel call of the same declaration, reported at the declaration, and the module runs on afterwards."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/bindings/python_generic.py"
+require_artifacts = ["<install>/python/_camel*"]
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["values:        id<int>=7 id<float>=2.5 id<string>='ab' id<bool>=True add<int>=5 add<float>=3.75", "arrays:        count<f32>=4 count<i32>=2 count<f32> again=6 (one instance per type)", "refused:       camel.DiagnosticError name=SemanticDiag::GenericArgumentsMismatch code=0x03000053", "refused:       camel.DiagnosticError name=SemanticDiag::WhenConditionUnmet code=0x030001AC", "no type:       camel.DiagnosticError name=SemanticDiag::GenericArgumentsMismatch", "after:         only_int<int>=8 id<int>=9 (the refusals left the module as it was)", "python generic: PASS"]
+expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]
+# Slow layer: it starts the compiler twice, to compare the diagnostic a host call raises with the
+# one a Camel call of the same declaration prints, and a module load with both runs does not fit
+# the fast layer's two seconds on a loaded gate host.
+tier = "slow"
