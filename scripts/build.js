@@ -1,11 +1,11 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-import { execSync, spawnSync } from 'child_process'
+import { spawnSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { runCmakeBuild, copyBuildArtifacts, logDone, logWarn, logFail, BASEDIR, removeDir, applyBuildWords } from './common.js'
+import { runCmakeBuild, copyBuildArtifacts, logDone, logWarn, logFail, BASEDIR, removeDir, applyBuildWords, collectOut } from './common.js'
 import { getCmakeOptionFlags } from './cmake-opts.js'
 
 const isWin = process.platform === 'win32'
@@ -451,7 +451,7 @@ export default function main(opts = {}) {
         const cmakeOpts = [getCmakeOptionFlags(), ...cmakeExtra].filter(Boolean).join(' ').trim()
         runCmakeBuild(config, cmakeOpts)
         copyBuildArtifacts(config)
-        execSync('node scripts/collect-out.js build', { cwd: BASEDIR, stdio: 'inherit' })
+        collectOut('build')
         logDone('Release build completed')
     } finally {
         for (const [key, prev] of envStack.reverse()) {

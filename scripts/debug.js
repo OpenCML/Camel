@@ -1,8 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-import { execSync } from 'child_process'
-import { runCmakeBuild, copyBuildArtifacts, logDone, logFail, BASEDIR, applyBuildWords } from './common.js'
+import { runCmakeBuild, copyBuildArtifacts, logDone, logFail, applyBuildWords, collectOut } from './common.js'
 import { getCmakeOptionFlags } from './cmake-opts.js'
 
 function main() {
@@ -19,7 +18,7 @@ function main() {
     const cmakeOpts = getCmakeOptionFlags()
     runCmakeBuild(config, cmakeOpts)
     copyBuildArtifacts(config)
-    execSync('node scripts/collect-out.js debug', { cwd: BASEDIR, stdio: 'inherit' })
+    collectOut('debug')
     logDone('Debug build completed')
 }
 

@@ -2191,6 +2191,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
+name = "selfchecks.camel_remote_install_lock"
+tier = "slow"
+desc = "`test/tools/camel-remote-install-lock.test.mjs`: the host runs the build script directly and the build, debug and profile scripts name the install lock descriptor in collect-out's stdio through one helper; a probe inherits descriptor 5 and writes through the helper's child, so a build that went back to npm or to `stdio: 'inherit'` loses the descriptor and fails the test."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/camel-remote-install-lock.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["camel-remote install lock: "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
 name = "selfchecks.child_process"
 tier = "slow"
 desc = "`test/tools/child-process.test.mjs`: the wrapper every tool runs a child through -- `spawnSync` with and without an options place, `execFileSync` and `execSync` passing the caller's options through, `execFile` taking its callback in the later places, and a child that fails coming back as an error carrying its own output rather than as an exception from the wrapper."

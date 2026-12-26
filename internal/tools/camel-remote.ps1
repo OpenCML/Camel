@@ -4607,9 +4607,12 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # host script, where a quote of its own would end that string. The value is one of the words
     # `-Sanitize` accepts (`thread`, `address`), so it needs none.
     if ($Sanitize) { $buildWords += " --sanitize $Sanitize" }
-    $buildTail = if ($buildWords) { " --$buildWords" } else { '' }
     $stackTraceFlag = if ($DiagnosticStackTrace) { '1' } else { '0' }
-    $buildCmd = if ($Config -eq 'Debug') { "npm run debug$buildTail" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$buildTail" } else { "npm run build$buildTail" }
+    # The host runs the build script directly instead of through `npm run`: npm starts the script as
+    # a grandchild, and the install lock descriptor the run holds does not reach a grandchild. The
+    # scripts are the ones package.json names (`node ./scripts/build.js`, `debug.js`, `profile.js`),
+    # with the same arguments; npm adds no step to them.
+    $buildCmd = if ($Config -eq 'Debug') { "node scripts/debug.js$buildWords" } elseif ($Config -eq 'RelWithDebInfo') { "node scripts/profile.js$buildWords" } else { "node scripts/build.js$buildWords" }
 
     # `--jobs "$CAMEL_JOBS"` and never `--jobs $Jobs`: the width the plan runs at is the one the
     # host script sets from the width this side asks for. A promotion may ask for at most sixteen
@@ -6351,6 +6354,22 @@ echo "[camel-remote] cleanup-only: host sweeps finished"
     # The roots the build reads, from the one list the stamp is computed over (scripts/common.js).
     $buildInfoRoots = (& node --input-type=module -e "import('$([uri]::new((Join-Path $PSScriptRoot '..\..\scripts\common.js')).AbsoluteUri)').then((m) => console.log(m.BUILD_INFO_ROOTS.join(' ')))")
     if ($LASTEXITCODE -ne 0 -or -not $buildInfoRoots) { throw 'camel-remote: could not read BUILD_INFO_ROOTS from scripts/common.js' }
+    # What this run reads, for the install lock's waiting line: the plan it names, or the selector
+    # when the plan is chosen by the change; empty for a run that only builds. The line is read from
+    # this run's run.sh by host-slots.sh, so it names the run that holds a reading.
+    $planLabel = if (@($Plan | Where-Object { $_ }).Count -gt 0) {
+        (@($Plan | Where-Object { $_ }) -join ', ')
+    } elseif ($Changed) {
+        '-Changed'
+    } elseif ($AsMerge) {
+        '-AsMerge'
+    } elseif ($UpdateAstHashes) {
+        '-UpdateAstHashes'
+    } elseif (@($Check).Count -gt 0) {
+        '-Check ' + (@($Check) -join ', ')
+    } else {
+        ''
+    }
     $remoteScript = @"
 set -u
 $slotPrioritySh
@@ -6961,6 +6980,8 @@ export CAMEL_LANE='$name'
 # Which run this is, so a cleanup line can say which run watched the tree go instead of unknown:
 # the id is the scratch name this run already carries (pid-stamp, the same one in the run panel).
 export CAMEL_RUN_ID='$($run.runId)'
+# The plan this run reads, or the selector that chose it; the install lock's waiting line shows it.
+export CAMEL_PLAN_TARGET='$planLabel'
 export CAMEL_BRANCH='$branch'
 # The patch this run carries, by content (empty for a clean tree): the run's record writes it as
 # ``patch=<sha256>`` beside ``dirty=<n>``, so a reading of HEAD plus a change says which change.
@@ -7237,19 +7258,22 @@ if [ '$NoBuild' = 'True' ]; then
     install_searched=''
     own_real=`$(cd "out/$verifyTag" 2>/dev/null && pwd -P)
     # A `-NoBuild` run reads an install some build wrote. A build now writes it into its slot's tree
-    # (`~/<workroot>/.slots/build-<slot>/out/<tag>`), so that is a third place to look beside this
-    # tree's own `out/<tag>` and the checkouts' -- and the search has to cover it, or a lane asking
-    # for the install the last build in its slot wrote would be told there is none.
+    # (`~/<workroot>/.slots/build-<slot>/out/<tag>`), so that is a place to look beside this tree's own
+    # `out/<tag>` and the checkouts' -- and the search has to cover it, or a lane asking for the
+    # install the last build in its slot wrote would be told there is none. It comes last, after the
+    # copies kept for other trees and for promotions: a slot's install is the next build in that
+    # slot's to write over, while a kept copy is not.
     # Every candidate is judged on its own stamp, strictly: --allow-stale is left out of the candidate
     # check, because a check that passes everything would take the first candidate in directory order
     # (an old slot) instead of the one built from these sources. The first candidate whose stamp
     # matches is the install; the others are only listed, with the reason each one was not it.
-    wait_notice_begin "the install search for out/$verifyTag" "the install kept for this tree by its last build, this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots, the installs kept for other trees and for the latest promotions; each candidate is checked with build-info.js"
+    wait_notice_begin "the install search for out/$verifyTag" "the install kept for this tree by its last build, this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the installs kept for other trees and for the latest promotions, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
     # The install a build of this very tree kept comes first: it is the one no slot's next build can have
     # written over (host-slots.sh: ``retain``), and it is judged by the same stamp as every other candidate.
     retained_cand=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag" 2>/dev/null)
-    # Last come the copies other trees' builds kept, and the installs of the latest promotions: a
-    # reading on a published commit then needs no build, and so no build slot.
+    # Before the slot trees come the copies other trees' builds kept, and the installs of the latest
+    # promotions: a reading on a published commit then needs no build, and so no build slot, and a
+    # same-source run does not have to read an install a slot's next build is about to replace.
     kept_others=()
     if [ -n "`$retained_cand" ]; then
         retained_all=`$(dirname -- "`$(dirname -- "`$retained_cand")")
@@ -7258,7 +7282,7 @@ if [ '$NoBuild' = 'True' ]; then
             [ -d "`$kept_one" ] && [ "`$kept_one" != "`$retained_cand" ] && kept_others+=("`$kept_one")
         done
     fi
-    for cand in "`$retained_cand" "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag" "`${kept_others[@]}"; do
+    for cand in "`$retained_cand" "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`${kept_others[@]}" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
         [ -n "`$cand" ] || continue
         cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
         # This tree's own out/<tag> under its absolute name is the same candidate, not a second one.
@@ -7931,6 +7955,9 @@ build_started_s=`$(date +%s)
         echo "[camel-remote] WARNING: the disk holding `$R has less than `$build_room_gib GiB free even after letting go of every retained install no reading holds; this build may fail for room"
         df -h -- "`$R" 2>/dev/null | tail -n 1
     fi
+    # The build scripts carry this descriptor into collect-out's stdio (CAMEL_INSTALL_LOCK_FD,
+    # scripts/common.js#installLockStdio): collect-out locks it exclusive before replacing the install,
+    # so the wait is for every reading the search above took shared.
     if build_install_lock=`$(bash "`$install_lock_tool" install-lock-path "`$build_install_dir" 2>/dev/null) && exec 5>>"`$build_install_lock"; then
         export CAMEL_INSTALL_LOCK_FD=5 CAMEL_INSTALL_LOCK_TOOL="`$install_lock_tool" CAMEL_INSTALL_LOCK_DIR="`$build_install_dir"
         build_install_locked=1
