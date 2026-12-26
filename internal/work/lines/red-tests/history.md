@@ -515,3 +515,10 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 01:15 814 归因派 lane-prl-each；806 收下
 - **C-1216-814 归因**派 **lane-prl-each**（自绑 dev/C-1216-814；只归因不修：6 条慢层基红各写现象原文+最可能来源 sha/机制；notes D:\Temp\c814-notes.md）。
 - 806 交回收下（ 37f196d61；基 cdaeec4da2；仅 	est/passes/test/retype.cpp +10/−5）；813 归 lane-fact-layer（三条口径）。815（9 条建图期选路红）暂不派人，等 796 落后重读。
+## 2026-12-27T01:13+08:00 关卡 C-1216-813（c3d78e9fbb）：慢层基红 3 条口径改法落 integration（c3d78e9fbb：485e518bac 3 文件 +32/−10）；三条点名及慢层读数均 pass（run 20261227_005600_61028_v6qc / 20261227_005743_42212_3a7q）；规则 29 三条旧→新+依据、③ 放宽已点名。
+
+## 01:22 813 落 c3d78e9fbb 并关；817/818 开卡；813 慢层读数核实
+- **813 落 c3d78e9fbb**（seat-1 快车道，父 bb538eed59 + 485e518bac；is-ancestor 485e518bac rc=0；3 文件 +32/−10；no-compile；guards/traces 0）→ **813 关**。**C-1216-817**（red-tests，21 条慢层基红归因；lane-fact-layer）与 **C-1216-818**（frontend-dedup，合 containsHandleType/mentionsGraphHandle；lane-stream-s3-fuse）已开卡；817 归因只用 813 已有读数，**不另起整趟**。
+- **813 慢层读数核实（答 D-1227-14）**：run 20261227_005743_42212_3a7q，命令 -Build release -Changed -Tier slow -Jobs 8（基 a3c2438952），**--approved-by 未填（registry approvedBy=null）**；选择是 **-Changed 记录选择**（[reading] selection: the recorded case selection …json; layer: slow; entries: 436 started）——golden self-rule 把 modules 整目录带进选择，[tier] slow: 37 plan file(s), 432 declared test entries, 436 started，另有 85 plan files 属别的层 = **37 + 85 = 122 个 plan 文件（整棵树），即这一趟把整个慢层读了**。起得来的原因：run-tests.mjs pprovalNeeds() 对 --changed（selectionCases）不算 wholeSuite，任何层都不要求 --approved-by——不是绕钩子，是守卫没覆盖"-Changed 选择恰好覆盖整慢层"。
+- 读数字面：	otal: 1256, pass: 413, fail: 21, skip: 821；skip 构成：**back end not selected 820**（inline_jit、inline_nvm、jit、jit_hot_threshold0、nvm、prl）、**skipped by build 1**；ran as written outside back ends asked 21（jit,nvm,prl）；not comparable 1；re-run 1（re-run passed 1）。**413 是 pass 不是 skip**；21 fail = 817 的 21 条慢层基红。
+- **口径（此后）**：慢层只按点名（-Plan/-Entry）；**不要 -Changed -Tier slow**——它的选择可能覆盖整慢层（要负责人批准，现在还没有）。

@@ -270,3 +270,8 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 - 换底注：本 lane 基 `941ab05bfd`（Lead 报的当尖）；之后 origin/integration 已到 `a5650ef1cd（2026-12-27T01:xx 读；`git merge-tree` 对枝无冲突）`（batch 93 = C-1216-740 回放等），不碰本 lane 4 个文件，`git merge-tree` 对 `a5650ef1cd（2026-12-27T01:xx 读；`git merge-tree` 对枝无冲突）` 无冲突。所有读数在 `941ab05bfd` 上。
 
 
+
+## 01:22 818（合挂手判别）派 lane-stream-s3-fuse；799 交回收下排队
+- **C-1216-818 开卡**（do 185）：合 containsHandleType 与 mentionsGraphHandle：OtherType::isGraphHandle() 默认 false、src/stdlib/graph/handle.cpp 答 true；单份遍历 core/type::containsGraphHandle（元组/记录字段含具名/数组/流元素与终值/函数 with 与参数结果/引用/enum 各变体/模块实参；已访问集防环、不用深度 16）；旧两函数删两侧改调；先只读验 Node[][] 在 overload_resolver.cpp:1259 现答与用例仍绿的原因，变化逐条列。**派 lane-stream-s3-fuse**（自绑 dev/C-1216-818，枝 lane/C-1216-818-graph-handle-predicate 从当尖 bb538eed59 起）；lane-kernel-tidy 的 794 段 3 只写页、代码等 818 落。
+- **799 交回收下**（lane-stream-s3-fuse：579973ee0，基 a3c2438952，3 笔 2 文件 87/6；-Changed 4484/4445/27/12、NEW=0、27 红与基逐行同；9 entry 199/9/0/190 全 pass；规则 29 0 项；规则 30 收下；guards/traces/doc-links 0；merge-tree 对当尖 rc=0）→ 排 796(97)→742+801(98)→799(99)→791(100)。from_bytes/__add__ 两处 C-pick 不在卡面、未认领，已报决策者。**语法门**（D-1227-13 尾）：提交前先对改过的 .cpp 跑 
+ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
