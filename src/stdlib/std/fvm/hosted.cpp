@@ -84,11 +84,10 @@ void FastVMHostImage::build(
     codes_   = std::move(linked.codes);
     graphs_  = std::move(linked.graphs);
     entries_ = std::move(linked.offsetMap);
-    loopPcs_ = std::move(linked.loopPcs);
     // This program's entries are the build's; another program's are appended when a function
     // value names it at run time.
     programEntries_[&program] = entries_;
-    programLoopPcs_[&program] = loopPcs_;
+    programLoopPcs_[&program] = std::move(linked.loopPcs);
     // The image's bytecodes are a code image of their own, not the pass's own vector: publish
     // the ranges in the version state a JIT compile reads (`entryPc`, `graphLength`), the same
     // words `apply` publishes for an own image. The compiler table the compile also writes
@@ -189,8 +188,40 @@ FastVMHostImage::compileEntryAtPc(const camel::runtime::GCGraph *graph, size_t p
             pc));
 }
 
-const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(const camel::runtime::GCGraph *graph) const {
-    return loopPcsOf(graph, program_);
+const std::vector<LoopPc> *
+FastVMHostImage::loopPcsOfAtPc(const camel::runtime::GCGraph *graph, size_t pc) const {
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    std::shared_lock lock(tableMutex_);
+    size_t start = static_cast<size_t>(-1);
+    for (const BytecodeIndex &range : graphs_) {
+        if (range.runtimeGraph != graph) {
+            continue;
+        }
+        if (pc >= range.offset && pc < range.offset + range.length) {
+            start = range.offset;
+            break;
+        }
+    }
+    if (start == static_cast<size_t>(-1)) {
+        return nullptr;
+    }
+    // The range that holds the pc is one program's entry for the graph: the entry tables name
+    // that program, and its loop places are the pcs its bytecode range was compiled with.
+    for (const auto &[program, entries] : programEntries_) {
+        const auto entry = entries.find(const_cast<camel::runtime::GCGraph *>(graph));
+        if (entry == entries.end() || entry->second != start) {
+            continue;
+        }
+        const auto programIt = programLoopPcs_.find(program);
+        if (programIt == programLoopPcs_.end()) {
+            return nullptr;
+        }
+        const auto pcs = programIt->second.find(const_cast<camel::runtime::GCGraph *>(graph));
+        return pcs == programIt->second.end() ? nullptr : &pcs->second;
+    }
+    return nullptr;
 }
 
 const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(
@@ -301,13 +332,22 @@ size_t FastVMHostImage::appendGraph(
 }
 
 const std::vector<LoopPc> *
-FastVMSchedPass::hostImageLoopPcsOf(camel::runtime::GCGraph *graph) const {
-    if (hostImage_ == nullptr) {
-        return nullptr;
+FastVMSchedPass::loopPcsOf(camel::runtime::GCGraph *graph, size_t pc) const {
+    const auto it = loopPcs_.find(graph);
+    if (it != loopPcs_.end()) {
+        return &it->second;
     }
-    const camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
-    const camel::runtime::Program *program = state.hasEntries() ? state.active().program : nullptr;
-    return hostImage_->loopPcsOf(graph, program);
+    return hostImage_ != nullptr ? hostImage_->loopPcsOfAtPc(graph, pc) : nullptr;
+}
+
+const std::vector<LoopPc> *FastVMSchedPass::loopPcsOf(
+    camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const {
+    const auto it = loopPcs_.find(graph);
+    if (it != loopPcs_.end()) {
+        return &it->second;
+    }
+    return hostImage_ != nullptr && program != nullptr ? hostImage_->loopPcsOf(graph, program)
+                                                       : nullptr;
 }
 
 void FastVMSchedPass::beginHostedRun(const camel::runtime::Program &program) {

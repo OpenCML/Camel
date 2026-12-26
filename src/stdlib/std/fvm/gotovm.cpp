@@ -1053,7 +1053,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 if (bc->loopPayload()->delivers && bc->loopPayload() != producing) {
                     const camel::runtime::ExecLoop &loop = *bc->loopPayload();
                     writeDeliveringLoopRecipe(*currFrame, loop);
-                    const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph());
+                    const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph(), pc);
                     GUARD(
                         pcs != nullptr,
                         "The image this run executes has no places for its loops.");
@@ -1087,7 +1087,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         for (uint32_t pos = loop.begin; pos <= loop.position; ++pos) {
                             camel::execute::markNodeFaulted(*currFrame, plan.topo[pos]);
                         }
-                        const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph());
+                        const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph(), pc);
                         GUARD(
                             pcs != nullptr,
                             "The image this run executes has no places for its loops.");
@@ -1119,7 +1119,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     const camel::runtime::ExecLoop &loop = *bc->loopPayload();
                     const camel::runtime::ExecPlan &plan = camel::execute::planOf(*currFrame);
                     const uint32_t loopPosition = static_cast<uint32_t>(&loop - plan.loops.data());
-                    const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph());
+                    const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph(), pc);
                     GUARD(
                         pcs != nullptr,
                         "The image this run executes has no places for its loops.");
@@ -2521,7 +2521,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
     // Where the construct's rounds start in this run's image: the recipe names the construct by its
     // place in the plan, and the image was compiled from that same plan, so the two cannot disagree
     // about which repetition they mean.
-    const std::vector<LoopPc> *pcs = loopPcsOf(graph);
+    const std::vector<LoopPc> *pcs = loopPcsOf(graph, program);
     GUARD(pcs != nullptr, "The image this run executes has no places for that graph's loops.");
     size_t roundStart = 0;
     for (const LoopPc &candidate : *pcs) {
