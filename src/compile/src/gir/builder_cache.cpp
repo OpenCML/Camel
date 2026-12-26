@@ -1562,6 +1562,25 @@ bool Builder::loadHitUnitBodiesForProgram(
     for (std::size_t i = 0; i < bodiesInOrder.size(); ++i) {
         for (const auto &graph : bodiesInOrder[i]->graphs) {
             for (const auto &callee : graph.callees) {
+                if (!callee.name.empty()) {
+                    // A by-name callee names no unit: the key is the entry program's environment
+                    // key, whose owning table names the module -- and the unit -- whose graph the
+                    // call finds. That unit's body is loaded with the rest, so the name resolves
+                    // to a graph this program holds at the same number.
+                    const camel::runtime::Program *entry = context_->entryProgramIfLoaded();
+                    const camel::runtime::EnvTable *owner =
+                        entry != nullptr && entry->envTables() != nullptr
+                            ? entry->envTables()->tableForEntry(callee.name)
+                            : nullptr;
+                    if (owner == nullptr) {
+                        continue;
+                    }
+                    const ModuleUnit *calleeUnit = unitFor(owner->moduleKey());
+                    if (calleeUnit != nullptr && !addUnit(calleeUnit)) {
+                        return false;
+                    }
+                    continue;
+                }
                 if (!callee.external) {
                     continue;
                 }
