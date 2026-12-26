@@ -784,7 +784,7 @@ a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
 37463505511cf297 ok test/cases/bindings/python_generic.cml
 9b79caeae6e59834 ok test/cases/bindings/python_generic_err_underivable.cml
 99ae35f9b5a7ce63 ok test/cases/bindings/python_generic_err_when.cml
-42b7ffd75539de98 ok test/cases/bindings/python_rules.cml
+e9c601e6bab9f535 ok test/cases/bindings/python_rules.cml
 0036c156a9a6cdc5 ok test/cases/bindings/python_shapes.cml
 10c696666966a928 ok test/cases/bindings/python_stack.cml
 b22b814cdc623b15 ok test/cases/compile/broadcast_like_spreads_rank_zero.cml

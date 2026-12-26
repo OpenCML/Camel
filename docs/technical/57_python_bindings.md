@@ -210,16 +210,56 @@ Successfully installed camel-lang-0.2.30
   非连续视图先复制成紧凑数组，再按这里的秩与 extent 检查；转置和反向轴按复制后的实际 shape
   接受或拒绝。
 
-## 57.8 跑测试
+## 57.8 宿主回调：Python 可调用对象作函数实参
+
+导出的函数形参写成函数类型时（`f: (x: int) => int`），Python 侧实参可以给一个可调用对象：
+
+```python
+rules.session.call("python_rules", "callback_sum", (lambda x: x + 1, 3))                   # 8
+rules.session.call("python_rules", "callback_tail", (lambda x: x * 10, 4))                  # 40
+rules.session.call("python_rules", "callback_text", (lambda s: s.upper() + "!", "camel"))   # "CAMEL!"
+```
+
+- **按形参的函数类型签名**：形参的声明类型就是回调的签名。资源泛型的函数类型（`(x: int) => int`
+  没有写 `uses`）在边界按“全局”实例填实（`docs/design/release/reference/evaluation.cn.md`：
+  宿主传入、没有声明资源的回调，填“全局”），所以它跨得过边界；普通与泛型的 `export func` 都能调
+  （泛型按宿主实参的类型选实例，见 57.7），非泛型导出的行为不变。
+- **值是 native 目标的函数值**：callable 变成 `Function::createNative` 造的函数值，目标是每次调用
+  调一次 Python 可调用对象的入口；闭包只有一格，是绑定自己注册的 GC-traced 类型 `python::Callable`
+  上的一个 `ForeignResourceObject`，资源里放着 callable 与声明签名。收集器顺着闭包的字段类型追踪它，
+  值不在以后由资源的 deleter 取 GIL 放掉 Python 引用（`type.cpp` 的 `PyObjectType` 是同一形状）。
+  类型只注册一次（`OtherTypeRegistry`、`TypeTable::internOther`）。
+- **两个方向都用已有的转换**：实参按形参类型走 `toPython`（bool/int/float/string/array，以及它们
+  组成的 tuple；array 是只读的 DLPack capsule），返回值按结果类型走 `convertArgument`（bool/int/
+  float/string/array）。所以 `f32[]` 形参在 callable 里拿到 capsule，返回 capsule 也收得下。
+- **调用点**：Camel 侧 `f(x)` 是 CALL 节点，callee 是 native 目标的值。node VM 对 native 目标不进
+  激活：按 plan 在这个调用点的行把实参引用交给 callee（handoff），入口把实参看作借入、结果看作自有；
+  入口返回后调用方给回那些引用（与 callee 帧对形参最后使用后做的一样），结果按普通调用落槽。尾调用
+  位也按普通调用走（结果就是这个节点的值，不换激活）。今天只有 node VM 有这条路；fvm/jit/prl 没有
+  （绑定跑的是 node VM）。
+- **签名上的边界**：形参类型必须 `toPython` 造得出、结果类型必须 `convertArgument` 读得进（或为
+  void）；带 `with` 形参、`var` 形参、rest 形参或 `constas` 的签名，以及泛型函数类型，都在参数转换处
+  以 `ArgumentNotConvertible` 拒绝（`argument 1 of callback_sum: ...`）。
+- **callable 抛异常**：这次调用在 Camel 调用点（`f(x)` 那一行）以运行期故障失败，和任何算子里的运行期
+  故障走同一条路（`reportRuntimeFault`）：Python 侧收到 `camel.DiagnosticError`，名字
+  `RuntimeDiag::RuntimeError`，码 `0x04000000`，位置是 `f(x)` 那一行，消息是
+  `An error has occurred: the Python callback raised (<类名>: <文字>).`；Python 异常不原样重抛，也不被
+  当成一个值接着跑。
+
+## 57.9 跑测试
 
 ```sh
 node scripts/test.js test/plans/feat/bindings/python_binding.plan.toml --jobs 8
 ```
 
-两个条目：`python_binding.boundary`（fast）用 `ctypes` 拼 DLPack capsule，验生产者的 deleter、名称、
+三个条目：`python_binding.boundary`（fast）用 `ctypes` 拼 DLPack capsule，验生产者的 deleter、名称、
 拒绝与复制；`python_binding.session`（slow）经绑定的 `Session` 调一个导出模块，验数组进出与
-`__dlpack__`。没有 NumPy 的解释器也能跑：`ctypes` 那条路不依赖 NumPy，NumPy 只在可导入时额外验一遍
-`__dlpack__`。没有 Python 开发文件、扩展模块没被构建出来时，`skip_unless` 直接跳过这两个测试（不是失败）。
+`__dlpack__`。session 条目也验回调：`callback_sum` 调 callable 两次、`callback_tail` 的尾调用位、
+`callback_text` 的字符串进出、非 callable 的 `ArgumentNotConvertible`、callable 抛异常时的
+`DiagnosticError`（`RuntimeDiag::RuntimeError`）。`python_generic.session`（slow）验泛型 `export func`
+的宿主调用（见 57.7）。
+没有 NumPy 的解释器也能跑：`ctypes` 那条路不依赖 NumPy，NumPy 只在可导入时额外验一遍
+`__dlpack__`。没有 Python 开发文件、扩展模块没被构建出来时，`skip_unless` 直接跳过这些测试（不是失败）。
 
 形状与复制视图的用例在 `test/plans/feat/bindings/python_shapes.plan.toml`（fast，一个条目），
 可与上面的计划一起按目录跑或单独点名。

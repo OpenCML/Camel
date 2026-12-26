@@ -345,23 +345,80 @@ def main():
     check(total == 30.0, f"energy is 1+4+9+16 = 30, not {total}")
     print(f"scalars:       energy = {total}")
 
+    # ---- a Python callable stands for a function parameter ----
+
     # A resource-generic export is a real function at this boundary, not a template the loader
-    # refuses: the lookup finds it, and it is the argument conversion that refuses a Python int
-    # where the callback parameter is expected.
+    # refuses: the lookup finds it, the callback parameter's type names no resource of its own, so
+    # the boundary fills it with the global instance, and a Python callable is the value the
+    # parameter takes. The callable is called twice, once per reading of f.
+    called = []
+
+    def add_one(x):
+        called.append(x)
+        return x + 1
+
+    total_callback = raw("callback_sum", add_one, 3)
+    check(total_callback == 8, f"callback_sum adds one twice: (3+1)+(3+1) = 8, not {total_callback}")
+    check(called == [3, 3], f"the callable was called with the argument twice, not {called}")
+    print(f"callback:      sum through a Python callable = {total_callback}")
+
+    # The call in callback_tail is the function's tail position, where the plan marks a call a
+    # tail call; a host callable is still an ordinary call there and its answer is the result.
+    tail_answer = raw("callback_tail", lambda x: x * 10, 4)
+    check(tail_answer == 40, f"callback_tail passes the callable's answer on: 4*10 = 40, not {tail_answer}")
+    print(f"callback tail: {tail_answer}")
+
+    # A string crosses both ways: the Camel parameter gives the callable the Python str, and the
+    # str it answers becomes the function's result.
+    greeting = raw("callback_text", lambda s: s.upper() + "!", "camel")
+    check(greeting == "CAMEL!", f"callback_text upper-cases through Python: {greeting!r}")
+    print(f"callback text: {greeting}")
+
+    # A value that is not callable is still refused by conversion, naming the function and the
+    # argument: the parameter takes a function and a Python int does not stand for one.
     try:
         rules.session.call("python_rules", "callback_sum", (1, 2))
     except camel.CamelError as refused:
         check(
             refused.name == "ArgumentNotConvertible",
-            f"the callback argument is refused by conversion, not by the loader: {refused}",
+            f"a Python int is refused by conversion, not by the loader: {refused}",
         )
         check(
             "callback_sum" in refused.message and "argument 1" in refused.message,
             f"the conversion refusal names the function and the argument: {refused.message}",
         )
-        print(f"callback:      camel.CamelError name={refused.name}: {refused.message}")
+        print(f"callback refusal: camel.CamelError name={refused.name}: {refused.message}")
     else:
-        check(False, "a Python int must not enter the open callback parameter")
+        check(False, "a Python int must not enter the function parameter")
+
+    # An exception the callable raises fails the call at the Camel call site (`f(x)`): the fault is
+    # reported there with its position, the way a fault raised in any operator is, and the message
+    # names the Python error -- not a missing answer carried on as if the callable had returned.
+    def raise_zero(x):
+        return 1 // (x - x)
+
+    try:
+        rules.session.call("python_rules", "callback_tail", (raise_zero, 1))
+    except camel.DiagnosticError as failure:
+        check(
+            failure.name == "RuntimeDiag::RuntimeError",
+            f"the fault is the runtime's error diagnostic, not {failure.name}",
+        )
+        check(
+            "ZeroDivisionError" in failure.message,
+            f"the fault names the Python error: {failure.message!r}",
+        )
+        check(
+            "the Python callback raised" in failure.message,
+            f"the fault says where the answer failed to come from: {failure.message!r}",
+        )
+        check(
+            failure.file.endswith("python_rules.cml") and failure.line > 0,
+            f"the fault is reported at the Camel call site, not {failure.file}:{failure.line}",
+        )
+        print(f"callback raises: camel.DiagnosticError name={failure.name}: {failure.message}")
+    else:
+        check(False, "a callable that raises must fail the call")
 
     # An element type outside the seven the first DLPack contract named: int16 travels in both
     # directions, and the returned block is still the caller's memory.

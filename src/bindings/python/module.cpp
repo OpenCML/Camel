@@ -36,6 +36,14 @@
  * or from the RuntimeFault the runtime threw. Neither is reworded here: the texts are the ones
  * the compiler and the runtime produced.
  *
+ * Callbacks. A Python callable passed for a parameter of function type becomes a Camel function
+ * value: a value with a native target (Function::createNative) whose entry calls the callable,
+ * with the callable and the declared signature in the value's closure. The closure field is a
+ * ForeignResourceObject of the binding's own GC-traced type, so the collector traces the wrapper
+ * and runs its deleter -- which takes the GIL -- when the value is gone. The entry converts the
+ * arguments to Python the way results leave, the answer back the way arguments arrive, and a
+ * Python exception the callable raised becomes a fault of the run.
+ *
  * Stable ABI. This file is compiled with `Py_LIMITED_API=0x030A0000` (CMakeLists.txt,
  * `Python3_add_library(... USE_SABI 3.10)`), so one `_camel.abi3` build serves CPython 3.10 and
  * every version after it. What that costs here
@@ -53,6 +61,10 @@
  * type parameter. A generic call no candidate takes -- a type variable the argument types do not
  * fix, a `when` that does not hold for them -- raises the DiagnosticError of the diagnostic a
  * compile-time call reports, at the declaration.
+ * A callback stands for a function type whose arguments cross to Python and whose answer crosses
+ * back, with no `with` parameters, no `var` parameter and no rest parameter; a generic function
+ * type is refused the same way. A callback whose callable raises fails the call with the runtime
+ * error diagnostic at the call site, naming the Python error, not with the Python exception itself.
  * Element types cross when they name a numeric scalar (i8, i16, i32, i64, u8, u16, u32, u64, f16,
  * bf16, f32, f64, bool, c64, c128), and only host memory, one lane (the limits of
  * fromDLPack/toDLPack in src/kernel/core/array/dlpack.cpp).
@@ -71,6 +83,7 @@
 #include "camel/core/module/userdef.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tagged.h"
@@ -78,10 +91,13 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/intern.h"
+#include "camel/core/type/other.h"
 #include "camel/core/type/pure.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/install.h"
+#include "camel/utils/assert.h"
 #include "camel/utils/dll_path.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
@@ -90,6 +106,8 @@
 #include <array>
 #include <deque>
 #include <memory>
+#include <mutex>
+#include <new>
 #include <optional>
 #include <string>
 #include <vector>
@@ -98,6 +116,8 @@ namespace {
 
 using camel::core::context::context_ptr_t;
 using camel::core::mm::RootHandle;
+using camel::core::rtdata::ForeignResourceDescriptor;
+using camel::core::rtdata::ForeignResourceObject;
 using camel::core::type::ArrayType;
 using camel::core::type::FunctionType;
 using camel::core::type::TupleType;
@@ -435,6 +455,104 @@ std::string shapeOf(const Array *array) {
     return text;
 }
 
+// ---- what a host callable's signature may be -------------------------------
+
+/// Whether a value of this type crosses from Camel to Python: the types `toPython` converts. A
+/// callback's arguments cross this way, so a signature with anything else is not one this binding
+/// can stand for.
+bool crossesToPython(Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    if (const TupleType *nullable = camel::core::type::asNullable(type)) {
+        return crossesToPython(nullable->payloadType());
+    }
+    if (camel::core::type::asFallible(type) != nullptr) {
+        return false;
+    }
+    switch (type->code()) {
+    case TypeCode::Bool:
+    case TypeCode::Int32:
+    case TypeCode::Int64:
+    case TypeCode::Float32:
+    case TypeCode::Float64:
+    case TypeCode::String:
+    case TypeCode::Array:
+        return true;
+    case TypeCode::Tuple: {
+        const auto *tuple = static_cast<const TupleType *>(type);
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            if (!crossesToPython(tuple->typeAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+/// Whether a Python value can enter a parameter of this type: the types `convertArgument`
+/// reads. A callback's answer crosses this way.
+bool crossesFromPython(Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    switch (type->code()) {
+    case TypeCode::Bool:
+    case TypeCode::Int32:
+    case TypeCode::Int64:
+    case TypeCode::Float32:
+    case TypeCode::Float64:
+    case TypeCode::String:
+    case TypeCode::Array:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/// Why a Python callable cannot stand for a function of this signature, or nothing. The call forms
+/// a Python callable cannot fill -- `with` arguments, `var` parameters, a rest parameter -- and the
+/// types that do not cross are refused at the argument, where the boundary is, rather than inside
+/// a call the host is already in the middle of.
+std::optional<std::string> callbackSignatureProblem(const FunctionType *declared) {
+    if (declared->isOpen()) {
+        return "a callback of a generic signature is not one this binding carries";
+    }
+    if (declared->withTypesCount() != 0 || declared->hasWithRest()) {
+        return "a callback with `with` parameters is not one this binding carries";
+    }
+    if (declared->hasRest()) {
+        return "a callback with a rest parameter is not one this binding carries";
+    }
+    if (declared->hasConstas()) {
+        return "a callback with a `constas` parameter is not one this binding carries";
+    }
+    for (size_t k = 0; k < declared->normTypesCount(); ++k) {
+        if (declared->normIsVarAt(k)) {
+            return "a callback with a `var` parameter is not one this binding carries";
+        }
+        if (!crossesToPython(declared->normTypeAt(k))) {
+            return "its parameter " + std::to_string(k + 1) + " has type " +
+                   declared->normTypeAt(k)->toString() + ", which is not one this binding carries";
+        }
+    }
+    if (!declared->hasExitType()) {
+        return "its result type is not known";
+    }
+    Type *exit = declared->exitType();
+    if (exit != nullptr && exit->code() != TypeCode::Void && !crossesFromPython(exit)) {
+        return "its result type " + exit->toString() + " is not one this binding carries";
+    }
+    return std::nullopt;
+}
+
+/// A Camel function value whose native entry calls a Python callable; defined beside the entry,
+/// after the conversions it uses.
+Function *makeCallbackValue(PyObject *callable, FunctionType *declared);
+
 /// Converts one Python argument to the slot its declared type asks for. `prepared` is the array
 /// the value was adopted into when the call's argument types were read: an array argument is
 /// adopted once, and used as it stands here.
@@ -521,6 +639,19 @@ convertArgument(PyObject *object, Type *declared, Arguments &out, Array *prepare
             out.root(declared, array);
         }
         out.slots.push_back(camel::core::rtdata::toSlot<Array *>(array));
+        return std::nullopt;
+    }
+    case TypeCode::Function: {
+        if (!PyCallable_Check(object)) {
+            return "expected a callable";
+        }
+        auto *declaredFunction = static_cast<FunctionType *>(declared);
+        if (auto problem = callbackSignatureProblem(declaredFunction)) {
+            return problem;
+        }
+        Function *value = makeCallbackValue(object, declaredFunction);
+        out.root(declared, value);
+        out.slots.push_back(camel::core::rtdata::toSlot<Function *>(value));
         return std::nullopt;
     }
     default:
@@ -673,6 +804,250 @@ PyObject *toPython(slot_t value, Type *type) {
             type->toString().c_str());
         return nullptr;
     }
+}
+
+// ---- host callables --------------------------------------------------------
+//
+// A Python callable handed to a Camel parameter of function type becomes a Camel function value:
+// a value whose target is native (Function::createNative), whose entry is the trampoline below,
+// and whose closure holds the callable and the signature it was converted against. The closure is
+// a tuple of one field of the binding's own type, registered GC-traced: a function value's closure
+// is traced through its field types, so a capture that holds a Python object must be a value the
+// collector reads through. The field is a ForeignResourceObject whose resource is the callable
+// and one Python reference the value owns; the collector runs the resource's deleter when the
+// value is gone, and the deleter takes the GIL before it drops the reference.
+
+/// The type of the one field in a callback value's closure. Registered once in the OtherType
+/// registry, like every type a module adds; the GC-traced flag is what makes the closure's field
+/// a counted, traced value.
+constexpr const char *kCallableTypeName   = "python::Callable";
+constexpr const char *kCallableTypeMangle = "python.callable";
+constexpr std::string_view kCallableKind  = "python.Callable";
+
+class CallableType final : public camel::core::type::OtherType {
+  public:
+    static CallableType *get();
+
+    std::string toString() const override { return kCallableTypeName; }
+    std::string mangle() const override { return kCallableTypeMangle; }
+    Type *clone(bool deep = false) const override;
+    bool equals(Type *other) const override;
+    camel::core::type::CastSafety castSafetyFrom(Type *source) const override;
+    bool assignableFrom(Type *source) const override;
+    camel::core::type::OtherType *cloneWithParams(std::span<Type *const> params) const override;
+
+  private:
+    explicit CallableType(TypeCode type) : camel::core::type::OtherType(type) {}
+};
+
+CallableType *CallableType::get() {
+    static CallableType *instance = nullptr;
+    static std::once_flag once;
+    std::call_once(once, [] {
+        const TypeCode code = camel::core::type::registerOtherType(
+            kCallableTypeName,
+            camel::core::type::TypeFlag::GC_Traced);
+        instance = static_cast<CallableType *>(camel::core::type::TypeTable::instance().internOther(
+            code,
+            std::span<const uintptr_t>(),
+            [&code]() -> Type * {
+                void *memory =
+                    camel::core::mm::permSpace().alloc(sizeof(CallableType), alignof(CallableType));
+                ASSERT(memory != nullptr, "Failed to allocate CallableType from permSpace");
+                return new (memory) CallableType(code);
+            }));
+    });
+    return instance;
+}
+
+Type *CallableType::clone(bool) const { return get(); }
+
+bool CallableType::equals(Type *other) const {
+    return other != nullptr && other->isOtherType() && other->code() == code();
+}
+
+camel::core::type::CastSafety CallableType::castSafetyFrom(Type *source) const {
+    return equals(source) ? camel::core::type::CastSafety::Safe
+                          : camel::core::type::CastSafety::Forbidden;
+}
+
+bool CallableType::assignableFrom(Type *source) const { return equals(source); }
+
+camel::core::type::OtherType *CallableType::cloneWithParams(std::span<Type *const>) const {
+    // The callback type takes no arguments.
+    return get();
+}
+
+/// The GIL, held for the scope of a call the runtime makes into Python. The extension is entered
+/// from Python, so the thread calling in already holds it and the guard is the re-entrant path;
+/// the collector's finalizer can run a foreign resource's deleter on its own thread, where it is
+/// not held.
+class PythonGIL {
+  public:
+    PythonGIL() : state_(PyGILState_Ensure()) {}
+    ~PythonGIL() { PyGILState_Release(state_); }
+    PythonGIL(const PythonGIL &)            = delete;
+    PythonGIL &operator=(const PythonGIL &) = delete;
+
+  private:
+    PyGILState_STATE state_;
+};
+
+/// What a callback value's closure field holds: the Python callable (one reference, owned by the
+/// value) and the signature the callable was converted against, a type of the interned type table
+/// that lives as long as the program does.
+struct CallableHolder {
+    PyObject *callable;
+    const FunctionType *declared;
+};
+
+void deleteCallableHolder(void *resource) {
+    auto *holder = static_cast<CallableHolder *>(resource);
+    if (holder == nullptr) {
+        return;
+    }
+    PyObject *callable = holder->callable;
+    delete holder;
+    if (callable != nullptr && Py_IsInitialized()) {
+        const PythonGIL held;
+        Py_DECREF(callable);
+    }
+}
+
+/// A wrapper that owns one reference to `callable`; the caller hands its reference over.
+ForeignResourceObject *wrapCallable(PyObject *callable, const FunctionType *declared) {
+    auto *holder = new CallableHolder{callable, declared};
+    try {
+        return ForeignResourceObject::create(
+            camel::core::mm::autoSpace(),
+            ForeignResourceDescriptor{
+                .kind                    = std::string(kCallableKind),
+                .deleter                 = deleteCallableHolder,
+                .clone                   = {},
+                .trace                   = {},
+                .containsCamelReferences = false,
+                .finalizable             = true,
+                .movable                 = true,
+                .pinned                  = false,
+            },
+            holder);
+    } catch (...) {
+        deleteCallableHolder(holder);
+        throw;
+    }
+}
+
+/// The Python error the interpreter has set becomes a fault of this run; the boundary turns it
+/// into the exception the Python caller sees. The error is taken off the interpreter first, so
+/// the report names it.
+[[noreturn]] void raisePythonCallbackFault(const std::string &what) {
+    const std::string detail = takePythonError();
+    camel::core::error::throwRuntimeFault(
+        camel::core::error::RuntimeDiag::RuntimeError,
+        "the Python callback " + what + " (" + detail + ")");
+}
+
+/// The entry of a callback value: one call of the Python callable its closure holds. The declared
+/// signature converts both ways -- a Camel argument to the Python object its parameter's type
+/// gives, the answer back into the result type. The arguments the interpreter hands in are
+/// borrowed (the caller keeps them alive); the result is a reference this entry owns, as a
+/// callee's answer is.
+slot_t callableEntry(
+    const Function *self, std::span<const slot_t> normal, std::span<const slot_t> with,
+    uint32_t depth, camel::core::context::Context &context) {
+    (void)with;
+    (void)depth;
+    (void)context;
+    const Tuple *closure = self->tuple();
+    const auto *wrapper =
+        closure != nullptr && closure->size() >= 1
+            ? camel::core::rtdata::fromSlot<ForeignResourceObject *>(closure->get<slot_t>(0))
+            : nullptr;
+    if (wrapper == nullptr || wrapper->kind() != kCallableKind) {
+        camel::core::error::throwRuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            "the Python callback value has no callable in its closure");
+    }
+    const auto *holder = wrapper->resourceAs<CallableHolder>();
+    if (holder == nullptr || holder->callable == nullptr || holder->declared == nullptr) {
+        camel::core::error::throwRuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            "the Python callback value has no callable in its closure");
+    }
+    const FunctionType *declared = holder->declared;
+    if (normal.size() != declared->normTypesCount()) {
+        camel::core::error::throwRuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            "the Python callback value was called with " + std::to_string(normal.size()) +
+                " argument(s), its signature takes " + std::to_string(declared->normTypesCount()));
+    }
+    // The callable is called with the GIL held: the entry runs on the thread that called into the
+    // extension. Every argument is converted before the callable runs, so no Camel value is read
+    // across Python code that may come back into the runtime and collect.
+    PyObject *arguments = PyTuple_New(Py_ssize_t(normal.size()));
+    if (arguments == nullptr) {
+        raisePythonCallbackFault("could not build its argument tuple");
+    }
+    for (size_t k = 0; k < normal.size(); ++k) {
+        PyObject *item = toPython(normal[k], declared->normTypeAt(k));
+        if (item == nullptr) {
+            Py_DECREF(arguments);
+            raisePythonCallbackFault("could not convert argument " + std::to_string(k + 1));
+        }
+        if (PyTuple_SetItem(arguments, Py_ssize_t(k), item) != 0) {
+            Py_DECREF(arguments);
+            raisePythonCallbackFault("could not build its argument tuple");
+        }
+    }
+    PyObject *answer = PyObject_CallObject(holder->callable, arguments);
+    Py_DECREF(arguments);
+    if (answer == nullptr) {
+        raisePythonCallbackFault("raised");
+    }
+    const Type *resultType = declared->hasExitType() ? declared->exitType() : nullptr;
+    if (resultType == nullptr || resultType->code() == TypeCode::Void) {
+        Py_DECREF(answer);
+        return NullSlot;
+    }
+    Arguments converted;
+    if (auto problem = convertArgument(answer, const_cast<Type *>(resultType), converted)) {
+        Py_DECREF(answer);
+        camel::core::error::throwRuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            "the Python callback answered a value that is not a " + resultType->toString() + ": " +
+                *problem);
+    }
+    const slot_t result = converted.slots.front();
+    Py_DECREF(answer);
+    return result;
+}
+
+/// A Camel function value for a Python callable: a native target whose entry is `callableEntry`,
+/// and a closure of one field that holds the wrapper owning the Python reference. The value is
+/// born with one reference; the caller's argument list roots it for the call.
+Function *makeCallbackValue(PyObject *callable, FunctionType *declared) {
+    static TupleType *closureLayout = TupleType::create(std::vector<Type *>{CallableType::get()});
+    Py_INCREF(callable);
+    ForeignResourceObject *wrapper = wrapCallable(callable, declared);
+    const RootHandle wrapperRoot(
+        camel::core::mm::autoSpace(),
+        wrapper,
+        CallableType::get(),
+        "python callback");
+    NativeFunctionTarget target;
+    target.entry       = &callableEntry;
+    target.normalCount = uint32_t(declared->normTypesCount());
+    target.withCount   = uint32_t(declared->withTypesCount());
+    Function *value = Function::createNative(target, closureLayout, camel::core::mm::autoSpace());
+    auto *live      = wrapperRoot.getAs<ForeignResourceObject>();
+    value->tuple()->set<slot_t>(
+        0,
+        camel::core::rtdata::toSlot<ForeignResourceObject *>(live),
+        closureLayout);
+    // The closure holds its own reference to the wrapper now; the one the wrapper was made with
+    // is given back here, as a container's write gives back what it replaced.
+    live->releaseCount();
+    return value;
 }
 
 // ---- reports from the runtime ---------------------------------------------
