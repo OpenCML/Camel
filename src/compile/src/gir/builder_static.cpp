@@ -28,6 +28,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
+#include "camel/core/type/typecall.h"
 #include "camel/parse/ast/type_case_words.h"
 #include "camel/utils/scope.h"
 
@@ -2062,6 +2063,18 @@ void Builder::noteInstantiationChain(camel::core::error::DiagnosticBuilder &buil
         }
         builder.note(line);
     }
+}
+
+void Builder::reportStaticError(
+    const camel::core::type::StaticErrorType *failure, camel::source::origin_id_t origin) {
+    camel::core::error::DiagnosticBuilder builder = diags_->of(SemanticDiag::StaticError);
+    builder.atOrigin(origin);
+    for (const std::string &function : failure->functions()) {
+        builder.note("in " + function);
+    }
+    noteInstantiationChain(builder);
+    builder.commit(failure->message());
+    throw BuildAbortException();
 }
 
 node_handle_t Builder::visitStaticErrorNode(const GCT::node_ptr_t &gct) {

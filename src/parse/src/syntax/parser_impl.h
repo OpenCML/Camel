@@ -504,6 +504,7 @@ class ParserImpl {
     void parseSpecType();
     void parseMatchTypeType();
     void parseTypeArm();
+    void parseStaticErrorType();
     void parsePrimaryType();
     /// Marks the IdentDef just closed, if `mark` is what it was before the name was read, as one
     /// written with `...` (kPackName).

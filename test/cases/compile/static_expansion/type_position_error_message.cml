@@ -1,0 +1,15 @@
+/**
+ * A type function whose body gives `static error "…"` for the type it is applied to ends the
+ * build where the program writes the application, with the library's own message
+ * (SemanticDiag::StaticError, not a syntax error) and the application that reached the failure.
+ */
+
+type Leaf<T> = match type T {
+    case bool => static error "leaves are numbers and arrays of numbers"
+    case _ => int
+}
+
+func main() {
+    let a: Leaf<bool> = 1
+    println(a)
+}

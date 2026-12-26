@@ -61,6 +61,8 @@ std::string to_string(TypeType type) {
         return "Ref";
     case TypeType::Match:
         return "Match";
+    case TypeType::StaticError:
+        return "StaticError";
     default:
         ASSERT(false, "Unknown TypeType");
         return "Unknown";

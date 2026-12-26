@@ -1387,6 +1387,11 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         // instance, and a graph completes its function type in place: each needs its own,
         // with the type variables replaced.
         funcType = instantiateFunctionType(funcType, typeBindings_);
+        if (const StaticErrorType *failure = findStaticErrorType(funcType); failure != nullptr) {
+            // A signature of a lambda or function written inside an instance whose type expression
+            // failed for the types that instance is built at (reference/types.cn.md 8.3).
+            reportStaticError(failure, typeLoad->origin());
+        }
     }
     // The signature as the source wrote it, kept for the body: once a lambda's unwritten parameters
     // are filled and its rest parameter expanded, `funcType` no longer carries the one name the

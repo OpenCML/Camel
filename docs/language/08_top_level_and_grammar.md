@@ -260,8 +260,10 @@ typeOrData         : typeExpr | arrayDim | 'const' dataExpr
 angledTypes        : '<' typeOrData (',' typeOrData)* '>'
 matchTypeType      : 'match' 'type' typeExpr '{' typeArm* '}'
 typeArm            : 'case' typeCasePattern ('|' typeCasePattern)* whenClause? '=>' typeExpr
+staticErrorType    : 'static' 'error' (STRING | MULTI_STR)
 primaryType        : structType | enumType | identRef | '(' typeExpr ')' | tupleType | funcType
                      | matchTypeType
+                     | staticErrorType
                      | 'typeof' dataExpr
 tupleType          : '(' typeList? ','? ')'
 structType         : '{' (keyTypePair (',' keyTypePair)*)? ','? '}'

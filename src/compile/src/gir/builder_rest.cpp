@@ -1045,6 +1045,11 @@ node_handle_t Builder::inlineRestCall(
                          ? substituteExtentValues(
                                substituteTypeVars(signature->exitType(), bindings), extents)
                          : nullptr;
+    if (const StaticErrorType *failure = findStaticErrorType(exitType); failure != nullptr) {
+        // The result type is a type expression whose body failed for the types and values the call
+        // gives (reference/types.cn.md 8.3).
+        reportStaticError(failure, call->origin());
+    }
     if (exitType != nullptr && holdsPackExpansion(exitType)) {
         // The result type is written over a pack nothing bound: the declaration declares one at
         // its head without a rest parameter that gives it members, so this call has no types to

@@ -4861,6 +4861,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         lastSyncedNode_       = {};
 
         FunctionType *funcType = instantiateFunctionType(tmpl->funcType, bindings, &extents);
+        if (const StaticErrorType *failure = findStaticErrorType(funcType); failure != nullptr) {
+            // The signature the call gives the declaration is a type expression that failed
+            // (reference/types.cn.md 8.3): the call is the application that reached it.
+            reportStaticError(failure, call->origin());
+        }
         if (funcType->hasExitType()) {
             // A result type the declaration writes with a `constas` value it does not have yet
             // (`ShapeOf<F, const has_aux>`) is computed here, where the call's values are bound:
@@ -5297,6 +5302,12 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
         throw BuildAbortException();
     }
     Type *bound = boundType(type);
+    if (const StaticErrorType *failure = findStaticErrorType(bound); failure != nullptr) {
+        // A type function whose body failed for the arguments this use gives (reference/types.cn.md
+        // 8.3): the failure names the applications that reached it, and the build adds the
+        // instances it is in. It is reported where the type is written.
+        reportStaticError(failure, at != nullptr ? at->origin() : 0);
+    }
     if (containsTypeCall(bound) && !containsTypeVar(bound)) {
         // A guard the type layer could not read is the reason the match is still there, when there
         // is one: pointing at the type would send the reader to the wrong place, since the case's
