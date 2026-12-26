@@ -2578,6 +2578,17 @@ bool resultTypeKnown(
 
 Type *selectedResultType(
     const UseSite &site, const Candidate &candidate, const Fit &fit, const ResolveEnv &env) {
+    if (fit.partialResult != nullptr && fit.partialResult->withTypesCount() == 0 &&
+        fit.partialResult->normTypesCount() == 0 && candidate.node != nullptr &&
+        candidate.node->type() == gct::NodeKind::FUNC && candidate.node->ruleBinding()) {
+        // A rule written `with <tile: int> rule tile_scale(x: T)` is a function of its `with`
+        // parameters (`Node::ruleBinding`): `tile_scale<2>` binds every one of them and has no
+        // ordinary parameter left, so the expression is that function's call and its value is
+        // the rule it makes, the exit type -- not a function value of no parameters. The graph
+        // builder reads the call for the same expression, so the record states its type.
+        Type *exit = fit.partialResult->hasExitType() ? fit.partialResult->exitType() : nullptr;
+        return typeStageStated(exit) ? exit : nullptr;
+    }
     if (typeStageStated(fit.partialResult)) {
         return fit.partialResult;
     }
