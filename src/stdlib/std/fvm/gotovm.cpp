@@ -169,7 +169,9 @@ static thread_local size_t s_jit_save_depth = 0;
     do {                                                                                           \
     } while (0)
 #endif
-#define FVM_DISPATCH() goto *dispatchTable[static_cast<size_t>(bc->opcode)]
+/// The table the run dispatches through: the handler table, or the run's own counting table when
+/// the run was asked for coverage statistics (`gotovm.cpp#FastVMSchedPass::callBorrowed`).
+#define FVM_DISPATCH() goto *opTable[static_cast<size_t>(bc->opcode)]
 
 #define NEXT()                                                                                     \
     do {                                                                                           \
@@ -532,7 +534,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             // such instruction.
             FVM_EACH_RANGE_STOP_CHECK();
             try {
-                static void *dispatchTable[256] = {
+                // The handler table of the bytecode interpreter: constant after it is made, so
+                // runs on different threads dispatch through the same table without one of them
+                // changing it for the others.
+                static void *const dispatchTable[256] = {
                     &&label_RETN,      // 0
                     &&label_CAST,      // 1
                     &&label_COPY,      // 2
@@ -606,17 +611,19 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     &&label_ATOMICUNLOCK, // 63
                 };
 
-                // Coverage statistics (opCounts_, fastvm_stats.cpp; a switch for the whole
-                // process): when they are on, every entry of the dispatch table is redirected,
-                // once, to label_COUNT, which counts the bytecode and continues at its handler
-                // through the saved table. When they are off nothing here runs and the dispatch is
-                // untouched.
-                static void *handlerTable[256];
-                if (opCounts_ != nullptr && handlerTable[0] == nullptr) [[unlikely]] {
+                // Coverage statistics (opCounts_, fastvm_stats.cpp): when they are on, this run
+                // dispatches through a counting table of its own whose every entry is label_COUNT;
+                // that label counts the bytecode and goes on at the handler in `dispatchTable`.
+                // The counting table is this call's, so a run that counts and a run beside it on
+                // another thread that does not never see each other's switch, and a run that does
+                // not count pays one test here and nothing per bytecode.
+                void *countedTable[256];
+                void *const *opTable = dispatchTable;
+                if (opCounts_ != nullptr) [[unlikely]] {
                     for (size_t i = 0; i < 256; ++i) {
-                        handlerTable[i]  = dispatchTable[i];
-                        dispatchTable[i] = &&label_COUNT;
+                        countedTable[i] = &&label_COUNT;
                     }
+                    opTable = countedTable;
                 }
 
                 // A call asks the gate before it is entered (camel/execute/operator_call.h,
@@ -773,7 +780,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 
             label_COUNT:
                 ++opCounts_[pc];
-                goto *handlerTable[static_cast<size_t>(bc->opcode)];
+                goto *dispatchTable[static_cast<size_t>(bc->opcode)];
 
             label_RETN: {
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(

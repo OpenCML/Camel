@@ -9,14 +9,15 @@
  * its bytecode starts, how long it is, the JIT entry it made, the flags it set, how often an
  * indirect call left it, the bytecode range the version holds in the interpreter's code space, and
  * the pc table the --gc-check anchor reads. Those are the engine's own state about a version, so
- * they live here, in an object keyed by the plan: the plan is what a version is, and the store
- * frees it when the graph goes.
+ * they live in the version's own record: made on the first compile, kept in the version's frame
+ * record (`FrameLayout::engineState` and the owner beside it), and freed with the version, so a
+ * version that dies takes its state, its bytecode range and its JIT entry with it.
  *
- * One table for the process, one mutex, and an entry that keeps a weak reference to its plan. The
- * address of a plan the store freed can be handed to the next plan, so an entry found under that
- * address but holding another plan is dropped rather than answered. An entry whose plan is gone is
- * dropped when a version next asks for its own, which is also when the bytecode range the version
- * held goes back to the code space (CodeLease::onRelease).
+ * The state is found in the version with one acquire load. A version is filled once, under the lock
+ * its record carries for that fill (`FrameLayout::engineStateFillMutex`), so a version another
+ * context makes never waits on the lock of this one. When the version's code for a program is
+ * replaced, the entry the earlier program made is retired and its bytecode range goes back to the
+ * code space (CodeLease::onRelease).
  */
 
 #pragma once
@@ -261,13 +262,6 @@ FastVmCodeEntry &fastVmPublishBytecodeRange(
 
 /// The state of `graph`'s version: made on the first ask and kept while the version lives.
 FastVmVersionState &fastVmStateOf(const GCGraph &graph);
-
-/// The one lock a JIT compile of the process holds, for the whole compile: the backend's code
-/// pages and page table, the version's entry, and the entry words a compile writes on the bytecode
-/// are placed under it, so two threads that meet the same graph compile it once and code placed by
-/// one is seen whole by the other (`fastvm.cpp#compileAndCacheGraph`). It is held for a compile
-/// and released before the code runs: a run never takes it.
-std::mutex &jitCompileMutex();
 
 /// The entry a compile of `graph` for `program` writes its anchor tables into. The compiler does
 /// not know whether the entry already exists (a first compile makes it), so this is where it is
