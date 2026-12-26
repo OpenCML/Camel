@@ -306,3 +306,7 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - 关 799（读数 14 NEW 分因见 830）、791（读数未出，旧底排队 run 取消，370 覆盖）。
 - 830：2 条 modules.rules 红归 799 第 3 笔；TSV 2 行 # blocks → 830；lane-graph-fuse 改绑 830。
 ## 2026-12-27T05:10+08:00 关卡 C-1216-830（1504c7cf9b）：830 随批落 1504c7cf9b（05:09:44；is-ancestor 352c8278cf rc=0；p2=830 本笔）。830 交回绿（4486/19/12，两 modules.rules 转绿，NEW 0，guards/AST/traces 齐，merge-tree 对 103 尖 clean）。830 关。
+
+## 2026-12-27T08:22+08:00 D-1227-68：794 之后接 C-1216-855（编译器自造的调用也写选中算子）
+- **D-1227-68（taken）**：接 C-1216-794，**由同一条车道在 794 交回后接着做**（要的就是它手里的读数）。剩下的 49 次未命中都是编译器自己造的调用（__is_error__ 一族 18、__enum_make__ 13、range/saturate 6、to_range 4、__add__ 4、__not__ 3、__is_null__ 1），没有源调用可查，建图器只好重选一遍重载。**做法**：造这个节点的地方知道自己要哪个算子，就在造的时候把选中的算子身份写在节点上，建图器只读，不再选；要靠类型才能定的（如 __add__、to_range），由检查器走到这个节点时按普通调用选一次、写进同一份记录。不给内生调用另设一张表。**归零之后，做 794 设计里的最后一步：删掉建图器的重选与 callTypeBindings，未命中改成内部错误。** **判据**：未命中 0；重选代码与 callTypeBindings 在 src 里为 0；-Changed NEW 0；净行数为负并报出来。
+- 卡 C-1216-855（frontend-dedup）；车道 = 794 的车道（枝 lane/C-1216-794-written-bodies，树 debug-assertions），794 交回后续做。
