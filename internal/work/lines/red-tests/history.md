@@ -404,3 +404,13 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 - **363 job `20261226-072940-26e959bd`**（seat-1，pin `26e959bd303a`，all 后端，elapsed 29m51s）：verdict `new red`，**未发布**（develop 仍 `ee738559f0d5`）；`[records] 2026-12-26-promotion-361: 9925 cases, 48 red, 1 new, 0 new crash, 0/0 re-run timeouts green`；`[gpu] 1 red, 0 new against 360; 4 did not run`；`[known] 4`；reds 表头 `# 52 failed in this layer; 4 taken in as known; 49 left in this table, 1 not read here and carried from the baseline`（unread: feat.tools.cpu_report_termination/runner.timeout_records_the_cpu_of_a_busy_case）。
 - 新红现场：`pass_call_in_program :: runtime.pass_call.run_after_opt [fail] -- expected exit 0, got exit 1`；`RuntimeDiag::PassInternalError` code 0x0400000C；output：`Pass 'rules::simplify' failed with an internal error: the program the pass hands back holds 1 graph(s) it was not given, and a pass may only hand back the graphs it was given and the ones its own edits made; the first are named '__root__'.`。用例与 plan 在 362→363 未改；区间 `ee738559f0d5..26e959bd303a` = 批 76（`d1b40dbaf2`：C-768 + C-563）+ 记录 + 文档；区间内只有 `4a423b8d79 graph: pass the closure base an explicit owner program` 动过 pass.cpp/program.cpp/rewrite/module.cpp/autodiff/rules.cpp → 最可疑。
 - **开 C-1216-780**（red-tests）并在 `2026-12-26-promotion-reds-cards.tsv` 加行 `runtime.pass_call_in_program	runtime.pass_call.run_after_opt	C-1216-780`；派 lane-reds-448：C-770 交回后先接 780（挡发布），C-775 后移。364 由 seat-1 在卡行落地后的当时尖起 `promote.mjs start --publish --jobs 16`。
+
+
+## 2026-12-26T16:08+08:00 C-1216-780 开工排定（363 新红）；C-770 收尾；批 78 落
+- **C-1216-780**（red-tests）：363 新红 `runtime.pass_call.run_after_opt`：`f->opt` 后 `->run` 报 `rules::simplify` 的 `PassInternalError`（交回程序含未被给的图 `__root__`）；360 绿→363 红，exit 1；区间只有 `4a423b8d79`（closure base 显式 owner）动过 pass.cpp/program.cpp。卡表行已落（`2026-12-26-promotion-reds-cards.tsv`，2 条 statement）。派 lane-reds-448：C-770 交回后先接 780（挡发布），C-775 后移；C-778 在 lane-stream-s3-fuse。
+- C-770 交回待发（20 连绿 + 去 epoch 红证已做）；批 78 落 2dbf09e385。
+## 2026-12-26T16:11+08:00 不做 C-1216-780：归 C-1216-563（决策者 D-1226-19）；卡表行改挂 563
+
+
+## 2026-12-26T16:13+08:00 C-1216-780 作废（归 C-1216-563，D-1226-19）；363 新红改归 C-563，施工卡 C-1216-781；364 取消
+- D-1226-19：363 新红 `runtime.pass_call.run_after_opt` 归 C-1216-563；卡表行 item 已改挂 C-1216-563；C-1216-780 按 --drop 作废（未施工）；施工改由 function-value 线 C-1216-781 + lane-nvm-residual（C-568 暂缓）；364 取消；下一趟晋级等这条转绿再起。

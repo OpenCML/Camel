@@ -8,7 +8,7 @@ after = ["C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "
 id = "C-1216-317"
 do = "循环与流里跨轮保留的值记清由谁还"
 done = "消毒构建下 tuple_state 与 box_of_a_round 无报告"
-after = ["C-1216-768"]
+after = ["C-1216-560"]
 
 [[card]]
 id = "C-1216-464"
@@ -124,6 +124,6 @@ do = "计数模式下每次调用里带 loop-state 的 ending 开销超线性：
 done = "budget_bound 两例计数模式在计划时限内完成且结果同默认；N=8660 探针计数与默认回到常数倍；--gc-check free 干净；guards/AST/traces；树净。"
 
 [[card]]
-id = "C-1216-779"
-do = "applyRefActionsImpl 八例外（borrowed、loopOwned、handedOver、transferred、loopStateSlot、stateComponentHeld、stateComponentSlot、unreturnedCopies）逐条：哪笔加的、为哪个用例、缺哪条计划静态信息、新形状里对应哪条；对不上处写最小例。"
-done = "表进 refcount-default history（八例外全列、逐条归属与对应）；两个泄漏小例（状态两分量初值同一数组；分量另存名字且都在下一轮后用）--gc kind=count --gc-check counts 读数原文给出；不改代码、不落补丁。"
+id = "C-1216-782"
+do = "计数模式下 --gc-check counts 空转（reportCountMismatchesUnlocked 只在 majorGC 的 MarkSweep 分支调；Count 分支 markPhase 后直接 return）：改为每次回收与程序退出时都核对计数；不平就让这趟失败并点名对象类型；核对正常时打印核对了多少个对象；输出不带卡号；在 C-1216-560 第二段之前合入。"
+done = "计数模式下每次回收与程序退出时都核对计数；不平即这趟失败并点名对象类型；正常时打印核对了多少个对象；输出不带卡号；最小例：漏还一份失败点名类型、不漏时打印对象数；guards/AST/traces；规则 29/30；树净。"

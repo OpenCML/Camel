@@ -495,3 +495,25 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 6. 两个泄漏最小例（见下，读数原文另附）
 
+
+
+## 2026-12-26T16:10+08:00 C-1216-779 ② 泄漏两例读数：此基不泄漏；**count 模式下 --gc-check counts 不打印（空转）**；C-779 关
+- **读数（lane-graph-fuse）**：基 `3617d65726`（retained/promotion/26e959bd303a 的构建，binary sha256 `d360e3e9f299`，15:33:19）；例在宿主 `/tmp/c779-leak1.cml`、`/tmp/c779-leak2.cml`（本地 `D:\Temp\d1226\leak1.cml`、`leak2.cml`），**未入库**。例 1（`loop x = a, y = a` 两分量初值同一个数组；体里 `let saved = x`、`let shown = previous`、`previous = saved`，下一轮才用 `shown`；`y` 在环后经 `(r->last).1`）：nvm 输出 `0 2 3 0 2 3 0 2 3` 与 `4 2 2 5`，rc=0，fvm 同；无 `[camel] GC counts …` 行。例 2（同初值同数组；`keepX = held`、`keepY = y`，下一轮 `usedX = keepX`、`usedY = keepY` 才用完）：`0 0 / 2 2 / 3 2 / 4 2 / 0 0 / 2 2 / 3 2 / 4 2` 与 `5 2 2 6`，rc=0，fvm 同；无 counts 行。
+- **关键事实**：`--gc-check counts` 在 `--gc kind=count` 下**不打印是构型决定的**——`reportCountMismatchesUnlocked()` 只在 `majorGCUnlocked` 的 MarkSweep 分支调（gen.cpp），Count 分支 `markPhase(false)` 后直接 return；count 模式下它空转。**所以「无行」不能当泄漏读数**。决策者 D-1226-17 第一步里「用 --gc kind=count --gc-check counts 读」照实报为此。
+- **可量读数**：count 模式 RSS（单环 20000 轮、无函数调用，`/usr/bin/time -f maxrss_kb`）：同数组两趟 58112 / 58624 KB；对照 `y = [9]` 两趟 58368 / 58112 KB——无差别。20000 次调用版（带体里别名跨轮）：同数组 44032 / 43776 KB，对照 44288 / 44288 KB——无差别（此形状受 C-772 每调用增长影响，作旁证）。`--gc-check foreign` 两例 `FOREIGN_RESOURCES created=0 counted=0 released=0`（无 Ref 盒，本来不计）。
+- **结论：在这个基上这两个小例不泄漏**（count 模式 counts 无行、RSS 无别名相关增长）；要成「泄漏回归例」需按新形状施工时再钉读数口径（或换可观测：RSS 或 MarkSweep 下读——但 MarkSweep 下帧不持计数、可比性不成立）。**C-779 关**（表 + 两例读数 + 结论齐；不改代码、不落补丁）。
+- 下一步：lane-graph-fuse 取批 77/78 后的现尖（含 79411771ec、2dbf09e385）做 **C-317 消毒读数**（先换底再 `-Sanitize address -Env ASAN_OPTIONS=detect_leaks=0` 跑 tuple_state、box_of_a_round；脚本另带 loop_grad_tuple_state、autodiff.tuple_state_while_write、benchmarks.rq3.tuple_state_while_loop、compile.stream/stream.unfold、stream.unfold_sequence、each.fault_stops_rounds_above.parallel）。
+## 2026-12-26T16:08+08:00 关卡 C-1216-779（77ea01bf84）：表进 refcount-default history；两个泄漏小例读数原文给出（此基不泄漏，RSS 无差别）；另报 count 模式下 --gc-check counts 空转；不改代码不落补丁
+
+
+## 2026-12-26T16:16+08:00 D-1226-20：规格定稿（以合入后为准）；无「借用」态；两处对不上的答案；捕获进帧各复制；C-560 分两段
+- **D-1226-20（taken）**：规格 `docs/design/release/internals/slot-ownership.cn.md` 已推 fsh-dev（696a38eb51 → 77ea01bf84）；**例外表（C-1216-779）做得好，据它定稿**；卡面与 C-757/760/761 的 after 已改好、不要覆盖。**没有「借用」状态**——帧里每个计数槽自己持有一份，非空就欠一份、空就不欠；动作只有复制、移动、交还。两处对不上的答案：**状态原样交回**由图上来源判定——下一状态的分量沿只转发值的节点就是同一个状态槽、没有动作；经 `if` 汇合来的不算，各臂移动进汇合槽、再移动回来；**算子把实参原样交回**——算子自己加一，计划不记。**与此前口径不同**：函数值捕获改为进帧时各复制一份、不再借用；直接调用时捕获就是普通 with 实参；`holdDirectTailClosureCaptures` 与帧上的捕获归属标志随之删掉。
+- **分两段合入**（派 lane-graph-fuse）：① 新行表与静态核对器（规格第 9 节）先不启用，对全部用例编译出的图核对、报「通过几张、不通过按原因归类」；不改运行行为、可先进批。② 四执行器一起换新表、删旧例外与附表；JIT 与并行后端若要第二人，第一段合入后再加、不同时改同一文件。规格里做不到或自相矛盾处**带最小例来问**、不用例外绕过；读数只要卡面点名项、整层归晋级；**C-779 泄漏两例读数附作第二段验收例**。
+
+## 2026-12-26T16:24+08:00 C-1216-317 的枝已合入、卡留到消毒读数（D-1226-26 收尾）
+- 决策者 D-1226-26：C-1216-317、C-1216-728 的枝已合入，关掉或写 after。C-728 已关；**C-317 不关**：枝已合入（9b6206df1b），done 要的「消毒构建下 tuple_state 与 box_of_a_round 无报告」正由 lane-graph-fuse 在跑（基 77ea01bf84，8 条含二者，`-Sanitize address -GcMode count`），出读数即关；若红按读数开卡/续 560 施工。
+
+## 2026-12-26T16:28+08:00 D-1226-27：C-317 读数不先做、after 改 C-560（第二段后新表上读）；开 C-1216-782 修计数核对；C-781 线索
+- **D-1226-27（taken）**：① 给 C-1216-781 一条线索：报错说化简遍交回的程序多了 `__root__` 这张图，像是按图和表查所属程序时拿到了整个模块的程序、而给进遍的只是函数的闭包——**先打印给进去与交回来的两个程序各是哪一个**（已转 lane-nvm-residual）。② **C-1216-317 的消毒读数不先做**：lane-graph-fuse 直接开 **C-1216-560 第一段**；C-317 卡改为 **C-560 第二段之后在新表上读**，done 不变，`after` 写 `["C-1216-560"]`（已改）。③ **计数模式下 `--gc-check counts` 不打印是检查坏了，要先修**：池里 P7 改为「计数模式下每次回收与程序退出时都核对计数，查出不平就让这趟失败并点名对象类型，核对正常时打印核对了多少个对象；输出不带卡号」→ 开 **C-1216-782**（refcount-default），给手上最先空出来的车道（先给 lane-stream-s3-fuse：C-778 交回后接），**在 C-1216-560 第二段之前合入**，第二段靠它验收。④ **两个泄漏小例按内存用量看不漏，照记**；它们与计数核对一起作第二段的回归例，**不用内存用量当判据**。
+- **用「计数模式 + `--gc-check counts` 无输出」当通过的卡**：历史里只有 **C-1216-779**（已关；两泄漏例读数里「无 counts 行」被当证据）。**不重开已关的卡**；修好 C-782 后两例各补读一次，不平了再开新卡。其它标 counts 的读数都是 `-GcMode counts`（majorGC 的 MarkSweep 分支报 leak，不是空转）；C-1216-626（开）是 counts 的 leak 判据，与本次不同。
+- 处置：lane-graph-fuse 已在 `lane/C-1216-560-slot-ownership`（未提交、树 refcount-rebase-test），其 16:09 起的 C-317 消毒运行仍在构建队列（run 14612-…）→ 令其取消并直接写第一段；C-782 派 lane-stream-s3-fuse（C-778 交回后接力）。
