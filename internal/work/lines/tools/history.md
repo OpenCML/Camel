@@ -307,3 +307,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 23:40 fsh-dev 快车道：775-7 与 3eff17d08f 落成；锁事件结论
 - 775 第 7 批（纯测试）seat-1 手工批 23:14:50–23:24:35（591.5 s）落 7776b538b3；期间 23:17:19 watcher 的 fsh-dev pass 撞上同树重并的 index.lock 失败。seat-1 只读查：无锁文件残存（瞬态）、无 git 在用、无进程占树；是 watcher 与手工批争 fast-lane 树（我此前让 seat-1 用 fast-lane 树）。定：fast-lane 树只给 watcher，手工快车道批改用 merge-seat-1 树。seat-1 清 fsh-dev failed 行（备份 camel-fast-lane.json.bak-merge-seat-1），23:29:49 pass 重试（fsh-dev 尖已动到 3eff17d08f）→ 23:34:23 落 4d35c1ed72（is-ancestor 3eff17d08f rc=0）。
 ## 2026-12-27T00:19+08:00 关卡 C-1216-804（acf51f7fed）：批 96 落 acf51f7fed；snapshot(update=True) 加格式往返门（CHANGED 拒绝写）；自测三例；-Changed 2/2 NEW=0；-UpdateAstHashes 走新门
+
+## 05:16 C-1216-785 关、枝存档（被 D-1227-47⑤ 取代）
+- 785（读数旧趟打包不删证据；枝 lane/C-1216-785-readings-archive@469d36d265bcd1a240c6455d9fc3df42f447d0a5，base 8c6bd8c323，3 笔 b7193ef994 pack、e6c818173d keep+repair、469d36d265 staging 出 readings 根；6 文件 camel-remote.ps1 +~520、fetch.ps1、两 test、selfchecks.plan、README）19:30 交回后等 backlog job 未进批，已落后 integration 427 笔、10h 无人接。决策者 D-1227-47⑤ 改"删已有结论的旧记录（留论文/发布测试）"→ 打包路线被取代：枝打本地存档 tag **wip/C-1216-785-readings-archive**（=469d36d265）后删 lane 枝；785 关（无提交，读 commit 记现尖）；测试记录清理由 seat-2 按⑤做。
+## 2026-12-27T05:17+08:00 关卡 C-1216-785（95c0f3c8ca）：785 被 D-1227-47⑤ 取代（改为删已有结论旧记录、留论文/发布）：打包枝 3 笔（469d36d265 等）存档 tag wip/C-1216-785-readings-archive 后删 lane 枝；卡关，无提交。
