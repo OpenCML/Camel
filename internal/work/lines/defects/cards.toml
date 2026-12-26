@@ -54,3 +54,8 @@ done = "模板体用到编辑类算子时，作为值传递要么能实例化，
 id = "C-1216-796"
 do = "批 83 后底变：20 条 t3 过→t4 挂（788 t4 读数）+ 46b9 起 -Changed 的 NEW 25 条（名单在 defects history）；症状 builder 普通重载 NoMatchingFunction（with 参数默认值丢失）、ElementTypeMismatch、stream 值位置；疑 C-624/C-593/741①，先做批 83 归因后修。"
 done = "25+20 条全绿（或按名有依据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-801"
+do = "规则实例 pinned program 里命中单位的占位图被编成 0 节点空壳：主程序实例指向命中图编号不克隆；pinned program 编码前由同一装载器从容器装它用到的图连同被调图（按单位键+序号）；占位谓词记账；编码处断言仍是占位且不属后装组→报编译器错（单位+图）；when 调命中函数再调同单位函数的用例，冷写/热读。"
+done = "4 条崩溃转绿（开/关缓存）、-Changed 对 362 NEW=0、guards/AST/traces、规则 29/30、树净、新尖 sha。"
