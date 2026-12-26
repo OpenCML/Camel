@@ -60,7 +60,7 @@ function identity(dir) {
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-remerge-'))
 const RECORD = 'internal/reports/2026-12-06-cards.tsv'
 
-function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchHead = false, { laneFile = 'src/in.txt', hookFile = 'docs/late-N.md' } = {}) {
+function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchHead = false, { laneFile = 'src/in.txt', hookFile = 'docs/late-N.md', seatMovedBy = '' } = {}) {
     const root = path.join(top, tag)
     const remote = path.join(root, 'remote.git')
     const maker = path.join(root, 'maker')
@@ -89,7 +89,9 @@ function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchH
     )
     write(maker, 'scripts/generated-files.json', JSON.stringify({ generated: [{ file: RECORD, regenerate: 'node gen.mjs write', check: 'node gen.mjs check' }] }) + '\n')
     // A cheap check that the red arrival fails.
-    write(maker, 'scripts/check-doc-links.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync('docs/arrival-bad.md') ? 1 : 0);\n`)
+    write(maker, 'scripts/check-doc-links.mjs', `import fs from 'node:fs';import { execFileSync } from 'node:child_process';\n` +
+        (seatMovedBy === 'check' ? `execFileSync('git', ['checkout', '--quiet', '--force', '--detach', 'origin/integration']);\n` : '') +
+        `process.exit(fs.existsSync('docs/arrival-bad.md') ? 1 : 0);\n`)
     fs.mkdirSync(path.join(maker, 'scripts'), { recursive: true })
     fs.copyFileSync(checkerFile, path.join(maker, 'scripts', 'check-process-traces.mjs'))
     // What the checker imports comes with it.
@@ -155,6 +157,11 @@ exit 0
         fs.mkdirSync(path.dirname(hook), { recursive: true })
         fs.writeFileSync(hook, `#!/bin/sh\nnode "${mover.replace(/\\\\/g, '/')}"\nexit 0\n`, { mode: 0o755 })
     }
+    if (seatMovedBy === 'push') {
+        const hook = path.join(seat, '.git', 'hooks', 'pre-push')
+        fs.mkdirSync(path.dirname(hook), { recursive: true })
+        fs.writeFileSync(hook, '#!/bin/sh\ngit checkout --quiet --force --detach origin/integration\nexit 0\n', { mode: 0o755 })
+    }
     const result = spawnSync(process.execPath, [tool, '--seat', seat, '--lane', 'lane/x', '--push', ...(noFetchHead ? ['--no-fetch'] : []), '--build', `node "${buildStub}"`], { encoding: 'utf8' })
     const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
     const arrived = git(maker, ['rev-parse', 'HEAD'])
@@ -185,6 +192,21 @@ const tipsReported = (out) => {
 const reported = tipsReported(clean.out)
 check('after a re-merge the logged pushed sha, the summary tip and the result tip are one value', reported.log !== '' && reported.log === reported.summary && reported.log === reported.result, JSON.stringify(reported) + '\n' + clean.out)
 check('after a re-merge that value is what integration holds after the push', reported.result === git(clean.remote, ['rev-parse', 'integration']), JSON.stringify(reported) + '\n' + clean.out)
+
+// Another program checks the seat's directory out at integration's tip. Integration already holds that
+// commit, so a push of wherever the seat stands succeeds and lands nothing.
+const movedInCheck = scenario('seat-moved-in-check', null, false, 0, false, { seatMovedBy: 'check' })
+check(
+    'a seat another program moved during the last check: nothing is reported as pushed',
+    movedInCheck.status !== 0 && !/^merge-batch: pushed /m.test(movedInCheck.out) && git(movedInCheck.remote, ['rev-parse', 'integration']) === movedInCheck.arrived && movedInCheck.out.includes('nothing is pushed'),
+    movedInCheck.out,
+)
+const movedInPush = scenario('seat-moved-in-push', null, false, 0, false, { seatMovedBy: 'push' })
+check(
+    'a seat another program moved during the push: the batch lands and the reported tip is the landed one',
+    movedInPush.status === 0 && git(movedInPush.remote, ['rev-parse', 'integration']) !== movedInPush.arrived && tipsReported(movedInPush.out).result === git(movedInPush.remote, ['rev-parse', 'integration']),
+    movedInPush.out,
+)
 
 const bare = scenario('no-fetch-head', 'docs/arrival.md', false, 0, true)
 check(
