@@ -84,7 +84,7 @@ $monotonic = $true
 for ($i = 1; $i -lt $stamps.Count; $i++) { if ($stamps[$i] -lt $stamps[$i - 1]) { $monotonic = $false } }
 Check 'the stamps only move forward' $monotonic ($stamps -join ' ')
 
-$summaryText = ($summary | Out-String)
+$summaryText = ($summary | Out-String -Width 4096)
 Check 'the summary names all six moments' (@('gate=', 'ssh=', 'receive-pack=', 'advertisement=', 'pack-start=', 'end=' | Where-Object { $summaryText -notmatch [regex]::Escape($_) }).Count -eq 0) $summaryText.Trim()
 Check 'the summary names the elapsed seconds' ($summaryText -match '\(\+\d+(\.\d+)? s\)') $summaryText.Trim()
 Info ('summary: ' + $summaryText.Trim())
