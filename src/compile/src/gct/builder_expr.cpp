@@ -1211,12 +1211,13 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         opNode = tree_->makeDRef("__strict_eq__");
     } break;
     case AST::BinaryDataOp::StrictNeq: {
-        // `a !== b` is the negation of `a === b` (design principles 4.2): the comparison built
-        // here is `===`'s and the negation is wrapped around its call below, so the operands are
-        // evaluated once and the result is negated element by element. It is built here rather
-        // than in the builder -- where `!=` becomes `!(==)` -- because `!==` is not an
-        // overloadable form (operator_names.cpp): no name is looked up for it, so it never
-        // reaches the code that would give it a written group to negate.
+        // `a !== b` is the negation of `a === b` (design principles 4.2, 4.3): the comparison
+        // built here is `===`'s, resolved in its group with whatever overloads `===` has, and
+        // the negation is wrapped around its call below, so the operands are evaluated once and
+        // the result is negated element by element. It is built here rather than in the builder
+        // -- where `!=` becomes `!(==)` -- because `!==` is not an overloadable form
+        // (operator_names.cpp): no name is looked up for it, so it never reaches the code that
+        // would give it a written group to negate.
         opNode = tree_->makeDRef("__strict_eq__");
     } break;
     case AST::BinaryDataOp::Index:
