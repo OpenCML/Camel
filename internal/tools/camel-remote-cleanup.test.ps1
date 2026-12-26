@@ -55,7 +55,7 @@ $script:skipped = 0
 # first `Check` after the harness's output asserts), plus its exit code and that assertion itself.
 # A run without a bash counts all of them as skipped, so the total is the same number either way and
 # a skipped part B cannot pass for a smaller green one.
-$script:partBChecks = 92
+$script:partBChecks = 95
 $script:partBTotal = $script:partBChecks + 2
 
 function Check {
@@ -512,6 +512,7 @@ if (-not $guard) {
 '[ -f "$T/.records/readings-removals.tsv" ] && grep -q "name=cap-old" "$T/.records/readings-removals.tsv" && grep -q "name=cap-mid" "$T/.records/readings-removals.tsv" && pass "the cap writes a name to the removal list before it goes" || bad "the cap writes a name to the removal list before it goes" "$out"','',
 'mkdir -p "$T/.readings-dry/keep-a" "$T/.readings-dry/keep-b"',
 'head -c 2000000 /dev/zero > "$T/.readings-dry/keep-a/blob"; head -c 2000000 /dev/zero > "$T/.readings-dry/keep-b/blob"',
+'touch -d "1 day ago" "$T/.readings-dry/keep-a/blob" "$T/.readings-dry/keep-b/blob"',
 'before_dry=$(find "$T/.readings-dry" -mindepth 1 -maxdepth 1 -type d | wc -l)',
 'out=$(readings_cap "$T/.readings-dry" "" 1 True "$T/.records-dry" 1 "" 2>&1)',
 'after_dry=$(find "$T/.readings-dry" -mindepth 1 -maxdepth 1 -type d | wc -l)',
@@ -532,7 +533,14 @@ if (-not $guard) {
 'mkdir -p "$T/.readings-untrusted/uncited"; head -c 2000000 /dev/zero > "$T/.readings-untrusted/uncited/blob"',
 'out=$(readings_cap "$T/.readings-untrusted" "" 0 False "$T/.records" 1 "" 2>&1)',
 '[ -d "$T/.readings-untrusted/uncited" ] && pass "an unreadable map lets the cap take nothing" || bad "an unreadable map lets the cap take nothing" "$out"','',
-'mkdir -p "$T/.readings-current/current-run"; head -c 2000000 /dev/zero > "$T/.readings-current/current-run/blob"',
+'mkdir -p "$T/.readings-young/just-ended" "$T/.readings-young/yesterday"',
+'for d in just-ended yesterday; do head -c 2000000 /dev/zero > "$T/.readings-young/$d/blob"; done',
+'touch -d "20 minutes ago" "$T/.readings-young/just-ended/blob"; touch -d "1 day ago" "$T/.readings-young/yesterday/blob"',
+'out=$(readings_cap "$T/.readings-young" "" 1 False "$T/.records" 1 "another-run" 2>&1)',
+'[ -d "$T/.readings-young/just-ended" ] && pass "a run that ended minutes ago is not a cap candidate for another run" || bad "a run that ended minutes ago is not a cap candidate for another run" "$out"',
+'[ ! -d "$T/.readings-young/yesterday" ] && pass "an older run goes in its place" || bad "an older run goes in its place" "$out"',
+'case "$out" in *"remains over"*) pass "an archive young runs hold over the cap says so";; *) bad "an archive young runs hold over the cap says so" "$out";; esac','',
+'mkdir -p "$T/.readings-current/current-run"; head -c 2000000 /dev/zero > "$T/.readings-current/current-run/blob"; touch -d "1 day ago" "$T/.readings-current/current-run/blob"',
 'out=$(readings_cap "$T/.readings-current" "" 1 False "$T/.records" 1 "current-run" 2>&1)',
 '[ -d "$T/.readings-current/current-run" ] && pass "the run being saved is not a cap candidate" || bad "the run being saved is not a cap candidate" "$out"','',
 '# --- nesting: a run directory inside a run directory is a unit of its own ----------',

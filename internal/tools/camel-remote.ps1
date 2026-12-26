@@ -6025,10 +6025,16 @@ readings_unit_record() {
 # its durations under cap pressure; a failed reading is kept whole because the evidence of the failure
 # is the reading. A top-level run that nothing points at can go whole at the cap, oldest idle first. An
 # unreadable reference map means nothing is unreferenced, so the cap takes nothing. The run being saved
-# right now is not a candidate for either rule. A dry run only prints; an actual removal first writes
+# right now is not a candidate for either rule. Nor is a run last written within `CAMEL_READINGS_YOUNG_MIN`
+# minutes (six hours, as long as an idle checkout is kept): another workstation process may still have to
+# fetch its summary, and no file on the host says whether it has. Such runs can hold the archive over the
+# cap; that is said, and they go at the next cap after they have aged. A dry run only prints; an actual removal first writes
 # the name to the removal list beside the cleanup log, then removes it.
 readings_cap() {
     local root="$1" referenced="$2" trusted="$3" dry="$4" logroot="$5" cap_mb="${6:-${CAMEL_READINGS_CAP_MB:-20480}}" protect="${7:-}"
+    local young_min="${CAMEL_READINGS_YOUNG_MIN:-360}" old_before
+    case "$young_min" in ''|*[!0-9]*) young_min=360;; esac
+    old_before=$(( $(date +%s) - young_min * 60 ))
     local total_kib=0 cap_kib unit n ref age size dirs=0 dmb=0 files=0 fmb=0 f fsize before after before_kib after_kib rec newest trim_files trim_kb trim_mb
     [ -d "$root" ] || return 0
     case "$cap_mb" in ''|*[!0-9]*) cap_mb=20480;; esac
@@ -6086,7 +6092,10 @@ readings_cap() {
             [ "$ref" = 0 ] || continue
             if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
             newest=${rec#*$'\t'}
-            printf '%s\t%s\n' "${newest:-0}" "$unit"
+            # A time that does not read as a number is no evidence that the run is old.
+            case "${newest%%.*}" in ''|*[!0-9]*) continue;; esac
+            [ "${newest%%.*}" -le "$old_before" ] || continue
+            printf '%s\t%s\n' "$newest" "$unit"
         done | sort -n
     )
     if [ "$total_kib" -gt "$cap_kib" ] && [ "$trusted" = 1 ]; then
@@ -6147,7 +6156,7 @@ readings_cap() {
     else
         echo "[camel-remote] readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): released $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB)"
     fi
-    [ "$total_kib" -le "$cap_kib" ] || echo "[camel-remote] readings cap: $(( (total_kib + 1023) / 1024 )) MB remains over $cap_mb MB; referenced failures are kept whole"
+    [ "$total_kib" -le "$cap_kib" ] || echo "[camel-remote] readings cap: $(( (total_kib + 1023) / 1024 )) MB remains over $cap_mb MB; referenced failures and runs written in the last $young_min minutes are kept whole"
     return 0
 }
 
