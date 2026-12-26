@@ -9,12 +9,6 @@ do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户
 done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
 
 [[card]]
-id = "C-1216-734"
-do = "接 C-667 六条 nested（D-172 形状）：split 后一半不再重算 Lift(forward)；前一半答复函数成员=未提升函数；后一半给函数成员一格=捕获切向元组（类型取自 BIND 捕获端口、只存拆分内部端口，Lift/Tangent 不动）；调用/转置/去函数化/最外层拒绝照 D-172；makeCopy P.0 另卡 C-1216-756 先修。"
-done = "六条 nested 转绿摘 known_fail；split 后一半只调被调函数后一半（dw+残差）；形状按 D-172（a）；makeCopy 由 C-756 修；guards/AST/traces、规则 29/30。"
-after = ["C-1216-783"]
-
-[[card]]
 id = "C-1216-801"
 do = "规则实例 pinned program 里命中单位的占位图被编成 0 节点空壳：主程序实例指向命中图编号不克隆；pinned program 编码前由同一装载器从容器装它用到的图连同被调图（按单位键+序号）；占位谓词记账；编码处断言仍是占位且不属后装组→报编译器错（单位+图）；when 调命中函数再调同单位函数的用例，冷写/热读。"
 done = "4 条崩溃转绿（开/关缓存）、-Changed 对 362 NEW=0、guards/AST/traces、规则 29/30、树净、新尖 sha。"

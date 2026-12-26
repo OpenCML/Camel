@@ -976,3 +976,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **783（lane-p6-audit，枝 C-1216-783-step2-cut @ 5d7f1d1738，8 笔 range-diff 全 =，底 1504c7cf9b）随批落（is-ancestor rc=0）；卡关**：split 后一半只调被调函数后一半（dw+残差），前一半答复函数成员=未提升函数，后一半函数成员一格=捕获切向元组（BIND 捕获端口），调用处整格传、被调后一半按端口拆，转置整格余交回，未支持形状点名拒绝；-Changed 990/637/7/344 NEW 0（7 红全 362 表；XFAIL 2）；slow nested+compositions 30 条 reds 0、10 xfail；nested 旧墙 7 条转绿摘标（nest_square、nested_grad_min、nested_grad_through_a_binding 等），**剩 cube/quartic/hessian/named/lambda/confusion 7 例及 nest_two_lambdas 移交 C-1216-668**；merge-tree 对尖 clean、guards 0、AST updated 0、traces 0、doc-links 0。
 
 ## 2026-12-27T06:14+08:00 关卡 C-1216-783（ec48509b29）：随 105 落 ec48509b29（is-ancestor 5d7f1d1738 rc=0）；-Changed NEW 0（990/637/7/344）、slow reds 0（10 xfail）；nested 旧墙 7 条转绿，剩 7 例交 C-1216-668。
+
+- **734 卡关（枝已合入，余项归 668）**：734（接 C-667 六条 nested D-172 形状）的余片即 783（随 105 落 ec48509b29）；六条里 nest_square、nested_grad_min、nested_grad_through_a_binding 已转绿摘标；**剩 nest_cube、nest_quartic、hessian_of_a_quadratic、nested_grad_through_a_binding 之外的 named/lambda/confusion 7 例及 nest_two_lambdas 由 C-1216-668 承接**（lane-p6-audit）；734 关，after 指向 668。**317** 不关：after=C-560（第二段 105 落 ec48509b29），done 的消毒读数（-Sanitize address -GcMode count，tuple_state 与 box_of_a_round 无报告）在新表上补读后关/或红开卡（已令 lane-stream-s3-fuse 846 后跑）。
+
+## 2026-12-27T06:19+08:00 关卡 C-1216-734（ec48509b29）：枝已合入（783 随 105 落 ec48509b29）；nest_square/nested_grad_min/nested_grad_through_a_binding 转绿；剩 cube/quartic/hessian 等 7 例交 C-1216-668。
