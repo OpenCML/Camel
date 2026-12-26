@@ -672,3 +672,63 @@ assert(eachSplit >= eachTaken, `each_split=${eachSplit} is below each_taken=${ea
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
+
+# A LOOP that can split and does: the body has two independent pure chains and their sum, and the
+# rounds collect a value, so the loop's value is the array of the rounds' results. The case computes
+# `86*i + 61` in round `i`; reading the whole array asserts that the ranges' collection tapes are
+# merged by index, not by the order the rounds finished. The profile entry beside the behavior entry
+# reads the range counters and requires a range to be taken by another worker.
+[[tests]]
+name = "grain.loop_collect_by_index"
+kind = "behavior"
+desc = "A LOOP whose body has two independent chains and whose rounds collect a value: under `std::prl` at eight workers the rounds are split into ranges and the collected array is read at every index. Round `i` computes `86*i + 61`, so a range whose tape is appended out of index order, or a round that does not run, changes the array at that index."
+case = "../../../cases/para/handoff/loop_collect_by_index.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+assert(out.startsWith('[') && out.endsWith(']'), `the loop printed no collected array: ${out}`)
+const values = out.slice(1, -1).split(',').map((part) => part.trim())
+assert(values.length === 2048, `the loop collected ${values.length} values, expected 2048`)
+for (let i = 0; i < values.length; ++i) {
+    const expected = 86 * i + 61
+    assert(values[i] === String(expected), `index ${i}: ${values[i]}, expected ${expected}`)
+}
+}
+"""
+
+[[tests]]
+name = "grain.loop_collect_taken"
+tier = "slow"
+build = ["profile"]
+kind = "behavior"
+desc = "The same split LOOP read from the profile build's own counters (`std::prl stats=true`, eight workers): the rounds are collected by index as in the behavior entry, and the grain line's `each_asked` and `each_taken` are greater than zero, with `each_split` at least `each_taken`. The body has no state, so the LOOP is a fork point whose ranges the pool can take."
+case = "../../../cases/para/handoff/loop_collect_by_index.cml"
+args = ["-t", "8", "${case}", "std::prl", "stats=true"]
+cores = 8
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+assert(out.startsWith('[') && out.endsWith(']'), `the loop printed no collected array: ${out}`)
+const values = out.slice(1, -1).split(',').map((part) => part.trim())
+assert(values.length === 2048, `the loop collected ${values.length} values, expected 2048`)
+for (let i = 0; i < values.length; ++i) {
+    const expected = 86 * i + 61
+    assert(values[i] === String(expected), `index ${i}: ${values[i]}, expected ${expected}`)
+}
+const stderr = input.normalized.stderr
+const m = /\[prl\] grain: asked=[0-9]+ taken=[0-9]+ in_place=[0-9]+ forced=[0-9]+ workers=([0-9]+) mask=[0-9]+ each_asked=([0-9]+) each_taken=([0-9]+) each_split=([0-9]+)/.exec(stderr)
+assert(m !== null, `no grain line in the profile build: ${stderr}`)
+assert(Number(m[1]) === 8, `the run gave ${m[1]} worker(s), expected 8`)
+const eachAsked = Number(m[2])
+const eachTaken = Number(m[3])
+const eachSplit = Number(m[4])
+assert(eachAsked > 0, `each_asked=${eachAsked}: the LOOP was never asked about: ${stderr}`)
+assert(eachTaken > 0, `each_taken=${eachTaken}: no range of the LOOP was taken by another worker: ${stderr}`)
+assert(eachSplit >= eachTaken, `each_split=${eachSplit} is below each_taken=${eachTaken}: a taken range follows its split`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000

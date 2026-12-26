@@ -1,0 +1,18 @@
+/**
+ * A split LOOP whose rounds collect a result: the body has two independent pure chains (a and b,
+ * each with its own extension) and their sum, so the plan says its rounds may be arranged, and the
+ * loop's value is the array of the rounds' values. Round i computes a = 3*i + 1, b = 5*i + 2,
+ * a2 = 7*a + 11, b2 = 13*b + 17, and a2 + b2 = 86*i + 61. A range taken by another worker carries
+ * its own collection tape, so the printed array has to be in index order, whichever worker ran
+ * which round.
+ */
+func main() sync {
+    let ys = loop for i in 0 .. 2048 do {
+        let a = i * 3 + 1
+        let b = i * 5 + 2
+        let a2 = a * 7 + 11
+        let b2 = b * 13 + 17
+        a2 + b2
+    }
+    println(ys)
+}
