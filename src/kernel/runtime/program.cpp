@@ -435,14 +435,15 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
     // holds the graph it was built for, and its copy maps the graph to a table of its own. A
     // value with no table of its own (its program has not attached the tables yet) would then
     // find the closure built for the previous call and build another over it, once per call.
-    // The lookup a closure build makes therefore skips closure programs; only when no other
-    // program holds the graph does the broad lookup stand, so the pair (graph, table) is the
-    // one of the first ask.
-    const Program *owner = context.programOfRuntimeGraphForFacts(
+    // The lookup a closure build makes therefore skips closure programs when the value's own
+    // table does not name the program; a value whose table was attached by a closure program
+    // was made in that program, and that program is its owner.
+    const bool skipClosurePrograms = function->envTable() == nullptr;
+    const Program *owner           = context.programOfRuntimeGraphForFacts(
         *root,
         function->envTable(),
         /*buildClosure=*/false,
-        /*skipClosurePrograms=*/true);
+        /*skipClosurePrograms=*/skipClosurePrograms);
     if (owner == nullptr) {
         owner = context.programOfRuntimeGraphForFacts(
             *root,
@@ -936,6 +937,29 @@ void rebindProgramFunctionValues(
             continue;
         }
         offer(graph, program.tableForGraph(graph), graph);
+    }
+    // The root graph is no module-table entry: its names resolve in the program's root table,
+    // and a value the root holds over a graph no module table names (the entry function value
+    // over its generated graph, a rewrite's fresh graph) takes that table from the root. The
+    // root this walk was handed is the version the previous program's root names by id (a
+    // commit's fresh root) or the program's own root (a load that attached the tables after its
+    // values were made).
+    const GCGraph *rootVersion = nullptr;
+    const EnvTable *rootHome   = nullptr;
+    if (previous != nullptr && previous->root() != nullptr) {
+        for (GCGraph *graph : graphs) {
+            if (graph != nullptr && graph->id() == previous->root()->id()) {
+                rootVersion = graph;
+                break;
+            }
+        }
+        rootHome = previous->rootTable();
+    } else if (program.root() != nullptr) {
+        rootVersion = program.root();
+        rootHome    = program.rootTable();
+    }
+    if (rootVersion != nullptr && rootHome != nullptr) {
+        offer(const_cast<GCGraph *>(rootVersion), rootHome, rootVersion);
     }
     drain();
     // What no holder reaches is walked as it is: values that carry their own module table still
