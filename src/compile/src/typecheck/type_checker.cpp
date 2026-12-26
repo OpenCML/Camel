@@ -6670,6 +6670,82 @@ struct TypeChecker::Impl {
         return completed;
     }
 
+    /// The position a selected call's arguments stand in: the parameter type of the signature
+    /// the resolution bound, written on an argument the walk could not conclude about. The walk
+    /// of a call visits its arguments before the call is chosen (the fit needs their types), so
+    /// an argument whose type the walk cannot state of itself has no record at all; its position
+    /// still states a type (an array of rule names standing in a `Rule[]` parameter), and the
+    /// graph builder reads it. An argument the walk concluded about keeps its record, and a
+    /// parameter type that still names a type variable states no position.
+    void recordArgumentPositions(
+        const gct::node_ptr_t &call, const gct::node_ptr_t *withNode, const UseSite &site,
+        const Resolution &resolution) {
+        if (call == nullptr || site.kind != UseSiteKind::Call ||
+            resolution.status != Resolution::Status::Selected) {
+            return;
+        }
+        const Candidate *candidate = resolution.selectedCandidate();
+        if (candidate == nullptr || candidate->signature == nullptr || candidate->native ||
+            candidate->decorated || candidate->restParams || candidate->withRest ||
+            (candidate->form != Candidate::Form::CamelFunction &&
+             candidate->form != Candidate::Form::CamelGeneric)) {
+            return;
+        }
+        const camel::core::type::FunctionType *signature = resolution.selectedSignature != nullptr
+                                                               ? resolution.selectedSignature
+                                                               : candidate->signature;
+        if (signature == nullptr || signature->hasRest() || signature->hasWithRest()) {
+            return;
+        }
+        const auto record = [&](const gct::node_ptr_t &argument, Type *position) {
+            if (argument == nullptr || position == nullptr || containsTypeVar(position) ||
+                argument->type() == gct::NodeKind::FUNC || findRecord(argument) != nullptr) {
+                return;
+            }
+            recordExpected(argument, position);
+        };
+        const auto writtenBy = [&](const std::vector<std::optional<std::string>> *names,
+                                   size_t written,
+                                   size_t base,
+                                   size_t count,
+                                   size_t &slot) -> bool {
+            if (names == nullptr || written >= names->size() || !(*names)[written].has_value() ||
+                (*names)[written]->empty()) {
+                return true;
+            }
+            const std::string &name = *(*names)[written];
+            for (size_t i = 0; i < count; ++i) {
+                if (name == signature->argNameAt(base + i)) {
+                    slot = i;
+                    return true;
+                }
+            }
+            return false;
+        };
+        const auto write = [&](const gct::node_ptr_t &owner, bool with) {
+            if (owner == nullptr) {
+                return;
+            }
+            const size_t count = with ? signature->withTypesCount() : signature->normTypesCount();
+            const size_t base  = with ? 0 : signature->withTypesCount();
+            const auto *names  = tree.argumentNamesOf(owner);
+            for (size_t i = 1; i < owner->size(); ++i) {
+                const size_t written = i - 1;
+                size_t slot          = written;
+                if (!writtenBy(names, written, base, count, slot) || slot >= count) {
+                    continue;
+                }
+                record(
+                    owner->at(i),
+                    with ? signature->withTypeAt(slot) : signature->normTypeAt(slot));
+            }
+        };
+        if (withNode != nullptr && *withNode != nullptr) {
+            write(*withNode, true);
+        }
+        write(call, false);
+    }
+
     /// Walk the deferred tuple-parameter lambdas of a selected call with the parameter types of
     /// its signature. Only positional arguments are matched; names, defaults, packs, rest and
     /// `with` lists keep the old path. A generic candidate's signature is instantiated with the
@@ -7387,6 +7463,7 @@ struct TypeChecker::Impl {
             completeDeferredLambdaArguments(node, withNode, site, resolution);
             reportVarArgWrites(site, resolution);
         }
+        recordArgumentPositions(node, withNode, site, resolution);
         if (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator ||
             site.kind == UseSiteKind::Predicate) {
             requestInstanceAtUse(site, resolution);
