@@ -62,7 +62,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 275
+**Semantic — errors** (`SemanticDiag`) — 276
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -181,6 +181,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StaticAccessUnknownField` | The struct '{1}' has no field '{0}'. |
 | `StaticAccessIndexOutOfRange` | The key '{0}' is not an element of the tuple '{1}' ({2} elements). |
 | `StaticAccessNotConstant` | The key '{0}' of a 't.[...]' access is not known when the function is compiled. |
+| `StaticError` | {0} |
 | `StaticComprehensionVoidElement` | The block for the field '{0}' of '{1}' gives no value, so the comprehension has no element for it. |
 | `StaticIndicesNotTuple` | 'indices' walks the positions of a tuple, but '{0}' has type '{1}'. |
 | `EnumVariantNameNotConstant` | The key '{0}' of an 'E::[...]' variant is not known when the function is compiled. |
