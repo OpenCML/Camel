@@ -1,0 +1,14 @@
+/// A local named struct captures the outer function's type variable.
+/// The nested template takes `Holder`; both a value built through the local type and an
+/// anonymous literal converted at the call must be seen with the outer instance's `T`.
+func outer::<T>(x: T, fromLiteral: bool) => T {
+    type Holder = { f: (y: T) => T }
+    func inner(h: Holder, value: T) => T { return h.f(value) }
+    let h: Holder = { f: func (y: T) => T { y } }
+    return if fromLiteral then inner({ f: func (y: T) => T { y } }, x) else inner(h, x)
+}
+
+func main() sync {
+    println(outer(1, false))
+    println(outer(2, true))
+}

@@ -1215,3 +1215,25 @@ expect_exit = 0
 expect_stdout_exact = "1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "generics.typevar_in_named_struct_field_call"
+desc = "A local named struct captures the outer function's type variable; the nested template that takes the local type is instantiated with the outer instance's bindings, both through a value declared with the local type and through an anonymous literal converted at the call."
+kind = "behavior"
+case = "../../../cases/compile/generics/typevar_in_named_struct_field_call.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generics.typevar_in_enum_payload_call"
+desc = "A local enum captures the outer function's type variable in a variant payload; the nested template that takes the local enum is instantiated with the outer instance's bindings, both through a value declared with the local enum and through a constructor written at the call."
+kind = "behavior"
+case = "../../../cases/compile/generics/typevar_in_enum_payload_call.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

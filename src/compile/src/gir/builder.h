@@ -2303,6 +2303,16 @@ class Builder {
                 false)) {
             return true;
         }
+        // A named declaration written under a generic template stays a template when the
+        // enclosing instance binds every written type variable: its signature still comes from
+        // the template, and its instance is built (with the enclosing bindings) when it is
+        // called. A lambda is a value, not a declaration: the same written type in an unnamed
+        // function node is concrete in the instance and is built as an ordinary function.
+        if (node != nullptr && !node->name().empty() && !node->nativeDeclaration() &&
+            camel::core::type::containsTypeVar(type) &&
+            !camel::core::type::containsTypeVar(boundType(type))) {
+            return true;
+        }
         return isGenericHere(type);
     }
     // The type parameters of a template in declaration order: the head names first, then the
