@@ -131,6 +131,7 @@ std::size_t installAll() {
     camelRegisterPass_poolCaptureReleaseKernel();
     camelRegisterPass_poolFunctionsInArrayKernel();
     camelRegisterPass_programIdentityKernel();
+    camelRegisterPass_reachReadbackKernel();
     camelRegisterPass_recalleeArityKernel();
     camelRegisterPass_recalleeTypeKernel();
     camelRegisterPass_regionEffectsKernel();
