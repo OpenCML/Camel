@@ -38,3 +38,7 @@ fork_mirror	prl.fork_mirror.second_call_at_first_call_head	C-1216-793
 
 # 370 (1504c7cf9bb9, 05:40:56) new red and new crash, the only one: mm.host_array_access shape_and_shared_views.prl SIGSEGV under prl only (nvm/fvm/jit pass), to 845.
 # blocks	mm.host_array_access	shape_and_shared_views.prl	C-1216-845
+
+# New red on the 105 landing (ec48509b29): 783 step 2 changed the refusal sentence in split.cpp:825;
+# the expectation still has the step-1 sentence (C-1216-852).
+modules.autodiff_library_reverse	autodiff.refuses_nested_grad	C-1216-852
