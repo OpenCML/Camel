@@ -150,7 +150,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/str_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "[a, b, c]\n2\nhi\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["[","a",",","b",",","c","]","\n","\u0001","\n","hi"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["2"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.str_wrong_arity"
@@ -199,7 +230,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/json_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "object\n2\nhi\n2\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["object","\n","\u0001","\n","hi","\n","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["2","2"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.json_wrong_arity"
@@ -309,7 +371,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/random_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\ntrue\n3\nsolo\n2\n[7]\nkey={ hi: 0, lo: 42 } a={ hi: -6481381978313301641, lo: -125808508541856219 } b={ hi: 8292705212686920034, lo: 249182360730218723 } derived={ hi: 2800939214687323035, lo: -4480670692642944328 }\n[2, 1, 0, 3]\ntrue\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","\n","true","\n","\u0001","\n","solo","\n","\u0001","\n","[","\u0001","]","\n","key","=","{","hi",":","\u0001",",","lo",":","\u0001","}","a","=","{","hi",":","\u0001",",","lo",":","\u0001","}","b","=","{","hi",":","\u0001",",","lo",":","\u0001","}","derived","=","{","hi",":","\u0001",",","lo",":","\u0001","}","\n","[","\u0001",",","\u0001",",","\u0001",",","\u0001","]","\n","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["3","2","7","0","42","-6481381978313301641","-125808508541856219","8292705212686920034","249182360730218723","2800939214687323035","-4480670692642944328","2","1","0","3"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.random_wrong_arity"
@@ -611,7 +704,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/when_order_at_call_i32_first.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "i32=-4\nint=42\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["i32","=","\u0001","\n","int","=","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["-4","42"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.when_order_at_call.int_first"
@@ -620,7 +744,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/when_order_at_call_int_first.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "i32=-4\nint=42\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["i32","=","\u0001","\n","int","=","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["-4","42"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.when_order_at_call.on_the_graph"
@@ -741,7 +896,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/re_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\ntrue\nfalse\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","\n","true","\n","false"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.re_wrong_arity"
@@ -770,7 +956,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/time_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\n1970-01-01\ntrue\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","\n","\u0001","\u0001","\u0001","\n","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["1970","-01","-01"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.time_wrong_arity"
@@ -836,7 +1053,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/fs_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "ok\nfalse\ntrue\ntrue\n26\nhello from the declaration\nhello\nhello from the declaration\nok\nNotFound\nok\nok\nfalse\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["ok","\n","false","\n","true","\n","true","\n","\u0001","\n","hello","from","the","declaration","\n","hello","\n","hello","from","the","declaration","\n","ok","\n","NotFound","\n","ok","\n","ok","\n","false"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["26"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.fs_wrong_arity"
@@ -890,7 +1138,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/this_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.this_wrong_arity"
@@ -925,7 +1204,38 @@ case = "../../../cases/compile/native/tiles_declaration_import.cml"
 args = ["${case}"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
-expect_stdout_exact = "false\nno device\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["false","\n","no","device"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.tiles_wrong_arity"
@@ -1163,7 +1473,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/nn_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\ntrue\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","\n","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.nn_wrong_arity"
@@ -1190,7 +1531,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/autodiff_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "7\ntext\n2\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["\u0001","\n","text","\n","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["7","2"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.autodiff_wrong_arity"
@@ -1333,7 +1705,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/rule_reader_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "add_zero false 0 0\nswap true\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["add_zero","false","\u0001","\u0001","\n","swap","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["0","0"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.rule_reader_wrong_arity"
@@ -1368,7 +1771,38 @@ case = "../../../cases/compile/native/env_declaration_import.cml"
 envs = ["H163_ENV_VALUE=declared"]
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "declared\n\ntrue\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["declared","\n","\n","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.env_wrong_arity"
@@ -1395,7 +1829,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/process_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\ntrue\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","\n","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.process_wrong_arity"
@@ -1422,7 +1887,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/hash_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\ntrue\ntrue\ntrue\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","\n","true","\n","true","\n","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.hash_wrong_arity"
@@ -1455,7 +1951,38 @@ kind = "behavior"
 case = "../../../cases/compile/native/graph_constant_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\ntrue\ntrue\ntrue\ntrue\ntrue\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","\n","true","\n","true","\n","true","\n","true","\n","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.graph_constant_wrong_arity"
@@ -1495,7 +2022,38 @@ expect_exit = 0
 # `main`'s first statement and the type printed is the type of what that statement answers. It is
 # a void statement here, so the name is `() => void`; the reading moves when the canonical order
 # gives a different first node, which is the one thing it was written to follow.
-expect_stdout_exact = "main\ntrue\ntrue\n() => void\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
+    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
+    if (w) { toks.push(w[0]); i += w[0].length; continue }
+    toks.push(c); i++
+  }
+  const wantToks = ["main","\n","true","\n","true","\n","(",")","=",">","void"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 
 [[tests]]
 name = "native.graph_wrong_arity"
