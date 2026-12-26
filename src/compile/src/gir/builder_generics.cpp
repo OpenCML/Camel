@@ -975,8 +975,12 @@ Builder::resolveHostEntry(const std::string &entryName, const std::vector<Type *
     if (candidates.empty()) {
         return out;
     }
-    const std::string argTypesText =
-        strutil::join(argumentTypes, ", ", [](Type *type) { return type->toString(); });
+    // An argument that is a value of no Camel type (`None`, a tuple) has no type to show: `?` is
+    // the name the request gives it, and the candidate loop below refuses the call saying which
+    // argument has no type.
+    const std::string argTypesText = strutil::join(argumentTypes, ", ", [](Type *type) {
+        return type != nullptr ? type->toString() : "?";
+    });
     const std::string shownArgs = "(" + argTypesText + ")";
     const auto declaration      = candidates.front()->func;
 
@@ -1127,7 +1131,9 @@ Builder::resolveHostEntry(const std::string &entryName, const std::vector<Type *
                     const WhenResult verdict =
                         evaluateWhenCondition(when->condition, signature, bindings, {}, tmpl);
                     if (verdict.fails()) {
-                        unmet.push_back(describeGenericCandidate(tmpl));
+                        // The compile-time record keeps the candidate's name and the condition it
+                        // wrote, which the report joins; the host call's report lists the same.
+                        unmet.push_back(unmetConditionText(std::pair{tmpl->name, when->text}));
                         reason = std::format("when {} does not hold", when->text);
                     } else if (verdict.outcome == WhenOutcome::NeedsWithValue) {
                         reason = std::format(
@@ -1164,9 +1170,10 @@ Builder::resolveHostEntry(const std::string &entryName, const std::vector<Type *
             unmet.erase(std::unique(unmet.begin(), unmet.end()), unmet.end());
             diags_->of(SemanticDiag::WhenConditionUnmet)
                 .atOrigin(declaration->origin())
-                .commit(entryName, shownArgs, strutil::join(unmet, "; ", [](const std::string &s) {
-                            return s;
-                        }));
+                .commit(
+                    entryName,
+                    argTypesText,
+                    strutil::join(unmet, "; ", [](const std::string &s) { return s; }));
             throw BuildAbortException();
         }
         diags_->of(SemanticDiag::GenericArgumentsMismatch)
@@ -1186,7 +1193,7 @@ Builder::resolveHostEntry(const std::string &entryName, const std::vector<Type *
         }
         std::sort(also.begin(), also.end());
         also.erase(std::unique(also.begin(), also.end()), also.end());
-        rejectAmbiguousCall(entryName, shownArgs, also, declaration);
+        rejectAmbiguousCall(entryName, argTypesText, also, declaration);
         throw BuildAbortException();
     }
     const Fit &fit = fits.front();

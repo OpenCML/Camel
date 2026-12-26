@@ -1,0 +1,11 @@
+/**
+ * A call of an exported generic function whose `when` on the type argument does not hold: a
+ * string does not satisfy `is_integer::<T>()`, so the call is refused. A host call of the same
+ * declaration is refused with the same diagnostic (`test/cases/bindings/python_generic.py`).
+ */
+
+import { only_int } from export_host_lib
+
+func main() sync {
+    println(only_int("a"))
+}

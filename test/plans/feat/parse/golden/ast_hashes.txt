@@ -781,6 +781,9 @@ ea1151f7383fedad ok src/stdlib/tiles/signatures/tiles.cml
 ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
 a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
+37463505511cf297 ok test/cases/bindings/python_generic.cml
+9b79caeae6e59834 ok test/cases/bindings/python_generic_err_underivable.cml
+99ae35f9b5a7ce63 ok test/cases/bindings/python_generic_err_when.cml
 42b7ffd75539de98 ok test/cases/bindings/python_rules.cml
 0036c156a9a6cdc5 ok test/cases/bindings/python_shapes.cml
 10c696666966a928 ok test/cases/bindings/python_stack.cml
@@ -1381,6 +1384,9 @@ ec77734682b94531 ok test/cases/compile/generics/err_shape.cml
 bb5710279b5e81ed ok test/cases/compile/generics/err_tf_plain.cml
 bca0df44ac9ea776 ok test/cases/compile/generics/err_tf_unused.cml
 35716b5153ceeeb4 ok test/cases/compile/generics/err_type_in_lambda.cml
+75148993c52b8433 ok test/cases/compile/generics/export_host_err_underivable.cml
+c586218a7e69e12c ok test/cases/compile/generics/export_host_err_when.cml
+f5045f9f8d09a670 ok test/cases/compile/generics/export_host_lib.cml
 e83c45302b6eddf6 ok test/cases/compile/generics/export_lib.cml
 e003505fabcd3253 ok test/cases/compile/generics/export_mid.cml
 f7364359fc8a68fe ok test/cases/compile/generics/export_use.cml

@@ -31,7 +31,7 @@
 |----|--------|----------|------|
 | 1. `import camel` | 包 `camel` | 只有元数据 | 包 + `_native.py` 找扩展模块 |
 | 2. `camel.load("rules.cml")` | 新 `Context`（`EntryConfig` + `buildModuleSearchPaths`） | 无 | 有了；`.cml` 路径的父目录成为第一个模块根（`buildModuleSearchPaths` 不把入口目录算作根） |
-| 3. 找函数 | `DefinitionStore::libraryFunction` | 只有 C++ 调用方 | 有了；只认**非泛型的 `export func`** |
+| 3. 找函数 | `DefinitionStore::hostFunction`（泛型 `export func` 按宿主实参类型选实例）/ `libraryFunction`（其余） | 只有 C++ 调用方 | 有了；普通与泛型的 `export func` 都能调，见 57.7 |
 | 4. 数组进 | `fromDLPack` + `mm::autoSpace()` | 已有 | 有了；这条路是零拷贝的（分配器是 `autoSpace` 时不 memcpy） |
 | 5. 执行 | `NodeVMSchedPass::callGraph` | 已有 | 有了 |
 | 6. 数组出 | `toDLPack` | 已有 | 有了（要求数组紧凑、元素类型是数值） |
@@ -48,8 +48,8 @@
 
 ## 57.3 实现
 
-- `bindings/python/module.cpp`：整个扩展模块。它用运行时的门（`Context`、`libraryFunction`、
-  `NodeVMSchedPass`），把 Python 对象转成 `slot_t`，把结果转回 Python；`camel.load` 一次建一个
+- `bindings/python/module.cpp`：整个扩展模块。它用运行时的门（`Context`、`DefinitionStore::hostFunction`
+  / `libraryFunction`、`NodeVMSchedPass`），把 Python 对象转成 `slot_t`，把结果转回 Python；`camel.load` 一次建一个
   进程级 `Context`，模块只编译一次。
 - `bindings/python/CMakeLists.txt`：`find_package(Python3 ... Development.Module QUIET)`，没有
   Python 开发文件时**直接跳过**（不进 `out/<tag>/python/`，Python 侧的测试随之跳过），产物落在
@@ -115,6 +115,7 @@ memory:        8 results of a 4 MiB pass-through hold 4.0 MiB, 8 results of a 4 
 | 函数参数个数不对 | `DiagnosticError` | `ArgumentCountMismatch` | 空 | 空（`:0:0`） | `scale takes 2 argument(s), 1 given` |
 | 参数不是数组也不是 capsule | `DiagnosticError` | `ArgumentNotConvertible` | 空 | 空（`:0:0`） | `argument 1 of energy: a numeric array must offer __dlpack__ (NumPy, PyTorch, CuPy and JAX do), or be a DLPack capsule` |
 | 数组的秩或 extent 与参数类型不符 | `DiagnosticError` | `ArgumentNotConvertible` | 空 | 空（`:0:0`） | `argument 1 of energy: its shape is [3, 4], but the parameter expects f32[]` |
+| 泛型 `export func` 没有候选接得住（推不出类型参数、`when` 不满足、实参没有 Camel 类型） | `DiagnosticError` | `SemanticDiag::GenericArgumentsMismatch` / `SemanticDiag::WhenConditionUnmet` | `0x03000053` / `0x030001AC` | `<...>/python_generic.cml:<声明行>:<列>` | 编译期同一条诊断的 message（位置在声明处，因为没有调用表达式） |
 | 模块没有这个导出 | `DiagnosticError` | `NoSuchExport` | 空 | 空（`:0:0`） | `'python_rules' exports no 'not_declared'` |
 | 模块声明了但没 `export` | `DiagnosticError` | `FunctionNotExported` | 空 | 空（`:0:0`） | 运行时给的那句（`libraryFunction` 的 `problem`） |
 | 模块找不到 | `DiagnosticError` | `LibraryUnavailable` | 空 | 空（`:0:0`） | 运行时给的那句 |
@@ -185,8 +186,11 @@ Successfully installed camel-lang-0.2.30
 
 ## 57.7 今天做不到的（边界，不是没实现完的语义）
 
-- **只有非泛型的 `export func`**：`libraryFunction` 不接受泛型函数（它自己就拒绝），所以
-  `python_rules.cml` 里的函数都写成具体类型。泛型函数如何从 Python 传类型实参，是**未定的语义**，
+- **泛型 `export func` 的调用**：宿主调用没有调用表达式可写类型实参，绑定按传入值的类型定下类型实参
+  （`bool`、`int`、`float`、`str`，以及数值数组的元素类型与形状），运行时按模块的模板现场建实例，
+  实例键同编译期同型实参的实例，已有就用（`docs/design/release/modules/units.cn.md` 7）；推不出类型参数
+  或 `when` 不满足时在声明处报 `GenericArgumentsMismatch` / `WhenConditionUnmet` 同一条诊断。
+  `DefinitionStore::libraryFunction` 那条门仍只认非泛型（它给算子定义找图，一个定义一张图）。
 
 - **只有 CPU、单 lane 的数值数组**：`fromDLPack` 对非 `kDLCPU`、非 1 lane、未知 dtype 直接抛
   `std::invalid_argument`，绑定把这些原样报给 Python。元素类型是运行时命名的数值标量：`i8`、`i16`、

@@ -1,0 +1,39 @@
+/**
+ * The Camel side of the generic host-call test: what a Python caller reaches through
+ * `camel.load` when the exported function is generic.
+ *
+ * A host call has no call expression to write type arguments in, so the binding fixes them from
+ * the types of the values it passes (design principles 13.3): an int, a float, a str, a bool and
+ * an array each select the instance their type makes, kept under the key the compile-time
+ * instance of those types has. `make` mentions its type parameter only in the result and
+ * `only_int` puts a `when` on it: a Python caller whose values fix neither is refused with the
+ * diagnostic a Camel call of the same declaration reports.
+ */
+
+import { is_integer } from types
+
+/// The value itself: T is the type of the Python value.
+export func id::<T>(x: T) => T {
+    return x
+}
+
+/// The sum of two values of one type: T is fixed once and both parameters are that type.
+export func add::<T>(x: T, y: T) => T {
+    return x + y
+}
+
+/// The number of elements of an array of any element type: T is the element type, and the
+/// instance is the same whatever the length of the array the host passed.
+export func count::<T>(xs: T[]) => int {
+    return len(xs)
+}
+
+/// A `when` on the type argument: only an integer type can call it.
+export func only_int::<T>(x: T) => T when is_integer::<T>() {
+    return x + x
+}
+
+/// A type parameter only the result mentions: nothing an argument gives fixes T.
+export func make::<T>(x: int) => T {
+    return x
+}

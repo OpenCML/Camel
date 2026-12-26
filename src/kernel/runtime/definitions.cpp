@@ -525,7 +525,9 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::hostFunction(
             continue;
         }
         listed             = true;
-        mentionsTypeParams = exported.type != nullptr && core::type::containsTypeVar(exported.type);
+        mentionsTypeParams =
+            exported.type != nullptr &&
+            core::type::containsTypeVar(const_cast<core::type::FunctionType *>(exported.type));
         break;
     }
     if (listed && !mentionsTypeParams) {
