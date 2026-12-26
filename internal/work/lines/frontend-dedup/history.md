@@ -222,3 +222,7 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 
 ## 2026-12-26T19:52+08:00 D-1226-49：static 展开体里没有检查结果的实例并入 C-1216-794
 - 794 卡 do 加「及 static 展开体里没有检查结果的实例」：来自 C-788 1.8 实测（41 条其它里的 static 展开体泛型实例无 checkedBody 等）；lane-moved-witness 交回时把清单/数量移交，794 那页盘点纳入。
+
+## 2026-12-26T20:08+08:00 C-791 段 1 进行中：B 根因（view/edit 块 head 行 operator group）；C 的 graftedSignature
+- 段 1（B+C-pick+E 候选行 + D-none 1,447 随段 1 删）：B 根因已确认 = view/edit 块 head 行的 operator group（checker 的 headStack 行只取 exportedDeclarations，组规则为空）；C 组规则在候选里 `signature=null` 但 resolver 上有 `graftedSignature`（来自写出的声明），正用 fit 追踪确认每组走哪条路，然后落段 1。
+- C-765（frontend-typing）：见 defects history 20:08 条目；已令拆趟补跑（D-1226-51）。
