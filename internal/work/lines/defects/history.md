@@ -964,3 +964,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 - **821（lane-loop-delivery，枝 C-1216-821 @ 5600e2b64a）随批落（is-ancestor rc=0）；卡关**：jit.cml#compile（L57 无 pure/uses）补纯度声明；registry.purity_declared 转绿；走生成步改 docs/reference/camel-for-ai-stdlib-signatures.md、docs/stdlib-reference.md、ast_hashes.txt（jit.cml 行 b4dfee117fca4ee1→c867884905fb53c1）。
 - **797（lane-rule-engine-b，枝 C-1216-797-opt-recursive-capture @ d2984759a0）随批落（is-ancestor rc=0）；卡关**：c6c67ae1de 复核轮 NEW=0、ast-hashes 0、TREE clean（-NoBuild 的 clang-syntax 是环境假红）；换底 4498839072 后 4 笔 700f7204c0/025686a63c/72f3b367ca/d2984759a0，`builder_cache.cpp:721` valueUsedGraphs_→valuedGraphs_（保留 797 改名）、ast_hashes 合两边、25 文件 +407/−147；fresh 轮 run 18488（d2984759a0、基 4498839072）在跑、出数补记。
+
+## 2026-12-27T06:01+08:00 关卡 C-1216-821（ec4161990e）：随 104 落 ec4161990e5b（is-ancestor 5600e2b64a rc=0）；jit.cml#compile 补纯度声明，purity_declared 绿；生成步改 docs 两份+ast_hashes。
