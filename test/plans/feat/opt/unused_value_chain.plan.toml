@@ -3,17 +3,19 @@ order = 335
 tier = "fast"
 tags = ["feat", "opt", "control", "dce"]
 
-# A `sync` block's value that nothing reads is the chain's tail: the statement that computes it
-# runs, and so does every effect its value is computed from (docs/design/effects/edges.cn.md 2).
-# `unused_effect_chain.cml` writes `let r = (println(5) + println(6)) - 1` and discards `r`; the
-# value the block hands on is the constant 10, and a pass that treats the value as dead removes the
-# sum and, with it, the only route from the block's GATE to the prints. The GATE is the end of the
-# chain, not an unused node: what it waits on has to reach the exit through it.
+# A debug observation is a passive write: `debug::print(x)` hands `x` back and writes the observed
+# resource `debug::channel` -- no input is kept used by it, it runs once its input is computed, and
+# it does not travel on a data edge (docs/design-principles.cn.md, `observed`; docs/design/effects/
+# edges.cn.md 3). `unused_effect_chain.cml` writes `let r = (debug::print(5) + debug::print(6)) - 1`
+# and discards `r`; the block hands on the constant 0. The unread value is already gone before any
+# pass runs, and the two observations are not: they stay in the graph as operations, with no chain
+# or gate to the exit.
 #
 # The entries lock three things: the two prints still run in written order through `std::cxx::dce`,
-# `std::opt` and `std::opt std::nvm`; the block's GATE keeps the wait that carries the chain while
-# the unread value itself is still removed; and the same shape without an effect (`unused_pure_chain`)
-# is still optimized away whole, so "keep everything" cannot pass in place of the fix.
+# `std::opt` and `std::opt std::nvm`; after dce the two observations are still in the graph with the
+# values they were written for while the unread value itself is removed; and the same shape without
+# an observation (`unused_pure_chain`) is still optimized away whole, so "keep everything" cannot
+# pass in place of the fix.
 
 [defaults]
 kind = "behavior"
@@ -64,34 +66,19 @@ expect_stderr_contains = ["] 5", "] 6"]
 [[tests]]
 name = "unused_effect_chain.graph"
 tier = "slow"
-desc = "After dce the two prints are still there and still reach the exit through the block's GATE, the GATE still waits on the chain, and the unread value (`:op/add_l`, `:op/sub_l`) is gone: the value is removed, not kept."
+desc = "After dce the two observations are still in the graph (`debug:print`, each with the value it was written for), the unread value (`:op/add_l`, `:op/sub_l`) is gone, and the block value `0` is the graph result directly: a passive observation needs no gate or chain to the exit."
 case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "std::cxx::dce", "std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
  const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
  const byId=new Map(g.nodes.map(n=>[n.id,n]));
- const valueKinds=new Set(['normal','context','control','sync']);
- const preds=new Map();
- for(const e of g.edges){
-  if(!valueKinds.has(e.kind)) continue;
-  if(!preds.has(e.target)) preds.set(e.target,[]);
-  preds.get(e.target).push(e.source);
- }
- const seen=new Set();
- const work=[g.exit];
- while(work.length){
-  const id=work.pop();
-  if(seen.has(id)||!byId.has(id)) continue;
-  seen.add(id);
-  for(const s of preds.get(id)||[]) work.push(s);
- }
- const prints=g.nodes.filter(n=>n.label==='std:io/println');
- assert(prints.length===2,'an effect was dropped: '+prints.length+' prints left');
- assert(prints.every(n=>seen.has(n.id)),'a print is no longer reached from the exit, so it does not run');
- assert(byId.get(g.exit).kind==='GATE','the block value gate is gone; the value became the graph result');
- assert(g.edges.some(e=>e.target===g.exit&&(e.kind==='control'||e.kind==='sync')),'the terminal gate lost the chain it carries');
+ const valueOf=n=>g.edges.filter(e=>e.kind==='normal'&&e.target===n.id).map(e=>byId.get(e.source)).filter(s=>s&&s.kind==='DATA'&&/^\d+$/.test(String(s.label))).map(s=>String(s.label));
+ const prints=g.nodes.filter(n=>n.label==='debug:print');
+ assert(prints.length===2,'an observed write was dropped: '+prints.length+' debug:print left');
+ for(const value of ['5','6']) assert(prints.some(n=>valueOf(n).includes(value)),'the observation of '+value+' lost the value it was written for');
  assert(!g.nodes.some(n=>n.label==='std:op/add_l'||n.label==='std:op/sub_l'),'the unread value was kept whole instead of removed');
+ assert(byId.get(g.exit).kind==='DATA'&&byId.get(g.exit).label==='0','the block value is not the graph result directly');
 }
 '''
 
