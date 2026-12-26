@@ -74,7 +74,8 @@ expect_exit = 0
 expect_stdout_contains = ["nest_lambda x=2.0 d2=12.0"]
 known_fail = ["nvm"]
 known_fail_owner = "(nested-b)"
-known_fail_reason = "same wall as `nested.nest_named`: the outer `jvp`'s lift refuses a call whose callee's code is not readable (`transforms: jvp has no forward transform for this function`, `modules/transforms/jvp_operator.cpp:188`, no cause and no place)"
+known_fail_reason = "the outer `jvp` refuses the call that hands the weight to the inner `grad`: `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter (a function value takes the value as its `with` parameter #0, and a `with` value takes no direction, so the derivative through it would be lost; make the value an ordinary argument of a function value)`, at `test/cases/trans/nested/nest_lambda.cml` line 14, `READING_REFUSAL {\"transform\":\"jvp\",\"function\":\"__g_812____first_with_as_param\",\"cause\":\"callee\"}`"
+known_fail_msg = "cannot differentiate through a call that hands a value with a tangent to a `with` parameter"
 known_fail_ends_when = { passes = "nested.nest_lambda" }
 timeout_ms = 30000
 
