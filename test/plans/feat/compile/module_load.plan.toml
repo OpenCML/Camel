@@ -52,21 +52,47 @@ expect_stdout_exact = "100\n"
 
 [[tests]]
 name = "load.recursive_late_local_var"
-desc = "A recursive function uses a variable it captured only after it made a value of itself: that value holds the captures the function had then, so it could not take the new one, and the report locates the use and names the value and the function -- once, because the next use of the value fails the same way."
-kind = "negative"
+desc = "A recursive function uses a variable it captured only after it made a value of itself: the value is a BIND node while the body is being built, the capture taken later is added to it at the link step, and walk(3) prints 0."
+kind = "behavior"
 case = "../../../cases/compile/module_load/recursive_late_local_var.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::CaptureAfterRecursiveCall"
-expect_diagnostic_line = 14
-expect_diagnostic_column = 20
-expect_output_contains = ["The function 'walk' uses 'count' only after it is called in its own recursion"]
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout + input.normalized.stderr
-    assert(out.split('CaptureAfterRecursiveCall').length - 1 === 1, 'reported once')
-}
-"""
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "0\n"
+
+[[tests]]
+name = "load.recursive_late_value"
+desc = "A function makes a value of itself, then uses a top-level value: the value is a BIND node made while the body is being built, the capture of the top-level value is added to it at the link step, and the program prints 5."
+kind = "behavior"
+case = "../../../cases/compile/module_load/recursive_late_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "5\n"
+
+[[tests]]
+name = "load.mutual_recursive_late_let"
+desc = "Two functions call each other through values they make of each other, and each uses a top-level value only after it made the value: the capture taken later reaches both values at the link step, around the cycle. even(4) is 1210 and odd(3) is 1200."
+kind = "behavior"
+case = "../../../cases/compile/module_load/mutual_recursive_late_let.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "1210\n1200\n"
+
+[[tests]]
+name = "load.nested_closure_late_capture"
+desc = "A closure two levels deep makes a value of itself before it uses the names it captures, one of its enclosing function and one of main: the link step gives the value the inner graph's capture ports, bound through the outer graph's port. The program prints 10."
+kind = "behavior"
+case = "../../../cases/compile/module_load/nested_closure_late_capture.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "10\n"
 
 [[tests]]
 name = "load.value_cycle"

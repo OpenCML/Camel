@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-387 diagnostics: 362 errors, 25 warnings. 15 carry a machine-applicable edit, 372 say why they carry none.
+386 diagnostics: 361 errors, 25 warnings. 15 carry a machine-applicable edit, 371 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -107,7 +107,6 @@ prints one entry.
 | `0x030000B4` | [SemanticDiag::ComprehensionSourceRefused](#comprehensionsourcerefused) | Error | no |
 | `0x030000C0` | [SemanticDiag::LogicalOperandNotBool](#logicaloperandnotbool) | Error | no |
 | `0x030000D1` | [SemanticDiag::ModuleValueCycle](#modulevaluecycle) | Error | no |
-| `0x030000D2` | [SemanticDiag::CaptureAfterRecursiveCall](#captureafterrecursivecall) | Error | no |
 | `0x030000D3` | [SemanticDiag::AmbiguousName](#ambiguousname) | Error | no |
 | `0x030000E3` | [SemanticDiag::ConditionNotBool](#conditionnotbool) | Error | no |
 | `0x030000E4` | [SemanticDiag::MatchCaseTypeMismatch](#matchcasetypemismatch) | Error | no |
@@ -3213,41 +3212,6 @@ let c = a - 3
 
 func main() sync {
     println(a)
-}
-```
-
-### CaptureAfterRecursiveCall
-
-`0x030000D2` · Error · `SemanticDiag::CaptureAfterRecursiveCall`
-
-**Fix**
-
-None: choice: the repair is a decision only the writer can make
-
-**Message**
-
-```text
-The function '{1}' uses '{0}' only after it is called in its own recursion, where the call could not pass it.
-```
-
-**Help**
-
-```text
-A function that calls itself, directly or through other functions, must use a variable it captures, or be complete, before the recursive call that would pass it: a call is ordered among the uses of the variables it was known to use, and a function value holds what the function captured when it was made. Use '{0}' before the recursive call, or pass it as a parameter.
-```
-
-**Example** (`test/cases/compile/module_load/recursive_late_local_var.cml`, run as `camel --diag-format short test/cases/compile/module_load/recursive_late_local_var.cml`)
-
-```camel
-func main() sync {
-    var count = 0
-    func walk(n: int) => int sync {
-        let f = walk
-        let rest = if n > 0 then f(n - 1) else 0
-        let seen = count
-        return rest + seen
-    }
-    println(walk(3))
 }
 ```
 

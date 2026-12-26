@@ -1,0 +1,12 @@
+/**
+ * A function that makes a value of itself and then uses a top-level value: the value is a BIND
+ * node made while the body is being built, and the capture of the top-level value is added to it
+ * at the link step. A recursive direct call is given a top-level value used after the call at the
+ * same step (`recursive_late_let`).
+ */
+let weight = 5
+
+func main() sync {
+    let f = main
+    println(weight)
+}

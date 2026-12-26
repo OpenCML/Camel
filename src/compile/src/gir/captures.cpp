@@ -8,10 +8,12 @@
  * bound to the node it stands for (its origin). A value of the top level of a module is a
  * node of the root graph, so every function of every module can capture it. Where a graph is
  * called directly (a FUNC node), the caller passes each capture of the callee as a With
- * input; where it becomes a function value, the captures are filled into the value. In both
- * cases the caller supplies the value of the same origin as the caller sees it, which may
- * give the caller a capture port of its own: captures travel up the call chain to the graph
- * the value is computed in, the root graph for a top-level value.
+ * input; where it becomes a function value, the captures are filled into the value. A capture
+ * the callee takes after the call or the value was made is added to the call or the value at
+ * the link step (`linkCaptureSites`), in the same least fixpoint. In every case the caller
+ * supplies the value of the same origin as the caller sees it, which may give the caller a
+ * capture port of its own: captures travel up the call chain to the graph the value is computed
+ * in, the root graph for a top-level value.
  */
 
 #include "builder.h"
@@ -132,22 +134,6 @@ node_handle_t Builder::captureInto(
                 static_cast<uint32_t>(graph->graphId()),
                 currGraph_ != nullptr ? currGraph_->name() : std::string("<no current graph>"),
                 currGraph_ != nullptr ? static_cast<uint32_t>(currGraph_->graphId()) : 0u));
-    }
-
-    // A function value holds the captures its graph had when it was made; a direct call is
-    // given a capture made later at the link step (linkCaptureSites). Function bodies are built
-    // before they are used (ensureFunctionBuilt), so a late capture is only met in recursion.
-    if (valueUsedGraphs_.contains(graph.get())) {
-        // Once per function and value: the next use of the value fails the same way.
-        if (!lateCaptures_.insert({graph.get(), origin}).second) {
-            throw BuildAbortException();
-        }
-        const std::string shownName =
-            captureNameOf(origin, name.empty() ? originNames_[origin] : name);
-        diags_->of(SemanticDiag::CaptureAfterRecursiveCall)
-            .atOrigin(refOrigin_)
-            .commit(shownName, graph->name());
-        throw BuildAbortException();
     }
 
     const std::string shown = captureNameOf(origin, name.empty() ? originNames_[origin] : name);
@@ -322,8 +308,46 @@ void Builder::linkCaptureSites() {
         ordered.insert(ordered.end(), first, last);
         nodeGraphOf(site.call)->edit().setWithInputs(nodeIdOf(site.call), ordered);
     }
+    // A value node can be replaced at the link step (a static function constant that takes a
+    // capture, a BIND node with no captures that is one): a graph that captured the node as the
+    // origin of a port still names it, so the origin follows the node that stands for it now.
+    const auto moveValueOrigins = [&](node_handle_t oldNode, node_handle_t newNode) {
+        for (auto &[graph, captured] : capturedValues_) {
+            (void)graph;
+            for (CapturedValue &value : captured) {
+                if (value.origin == oldNode) {
+                    value.origin = newNode;
+                }
+            }
+        }
+        for (auto &[port, origin] : captureOriginOf_) {
+            (void)port;
+            if (origin == oldNode) {
+                origin = newNode;
+            }
+        }
+        if (const auto name = originNames_.find(oldNode); name != originNames_.end()) {
+            originNames_.emplace(newNode, name->second);
+            originNames_.erase(oldNode);
+        }
+        if (const auto found = program_->captureCheckerOrigins_.find(oldNode);
+            found != program_->captureCheckerOrigins_.end()) {
+            const auto checkerOrigin = found->second;
+            program_->captureCheckerOrigins_.erase(found);
+            program_->captureCheckerOrigins_.emplace(newNode, checkerOrigin);
+        }
+        for (auto &[port, origin] : machinePortOrigin_) {
+            (void)port;
+            if (origin == oldNode) {
+                origin = newNode;
+            }
+        }
+    };
     // Least fixpoint: passing a capture the callee made late may give the caller a capture
-    // port of its own, which the calls of the caller then pass in turn.
+    // port of its own, which the calls of the caller then pass in turn; and a function value
+    // made of a graph that took a capture after the value was made is owed that capture too.
+    // Both are settled in the same round, since either can give a graph the capture the other
+    // passes on.
     for (bool changed = true; changed;) {
         changed = false;
         for (CaptureSite &site : captureSites_) {
@@ -339,13 +363,92 @@ void Builder::linkCaptureSites() {
                 // declared `with` arguments, then the captures. This one is a capture the callee
                 // made after the call was built, so it is the call's last input. It is linked here
                 // and not kept for later: the node exists for the length of this statement and is
-                // an edge of the graph from the moment it does. A capture of a variable cannot
-                // arrive this late -- captureInto refuses it (CaptureAfterRecursiveCall) -- so there
-                // is no read to freeze where the program wrote the call.
+                // an edge of the graph from the moment it does.
                 linkNodes(LinkType::With, value, site.call);
                 ++site.linked;
             }
         }
+        for (ValueSite &site : valueSites_) {
+            const std::vector<CapturedValue> captured = capturedValues_[site.target.get()];
+            if (site.linked >= captured.size()) {
+                continue;
+            }
+            if (!site.owner->transaction().edit().containsNode(nodeIdOf(site.node))) {
+                // The value node was folded away while the body was built: nothing is handed to
+                // it, and the graph's captures are not its to carry.
+                site.linked = captured.size();
+                continue;
+            }
+            if (site.constant) {
+                // The first capture the graph took after this static function constant was made:
+                // the value becomes a BIND node closed over the target's captures, in the order
+                // of its capture ports, and the static node's uses are the new node's.
+                node_vec_t refNodes;
+                refNodes.reserve(captured.size());
+                for (const CapturedValue &value : captured) {
+                    const size_t before = capturedValues_[site.owner.get()].size();
+                    refNodes.push_back(captureInto(site.owner, value.origin, value.name));
+                    if (capturedValues_[site.owner.get()].size() != before) {
+                        changed = true;
+                    }
+                }
+                const node_handle_t oldNode = site.node;
+                const node_handle_t bindNode =
+                    site.owner->addBindNode(site.target, site.target->funcType(), refNodes);
+                auto &draft = site.owner->transaction().edit();
+                draft.setNodeOrigin(
+                    nodeIdOf(bindNode),
+                    nodeDraftOf(oldNode)->nodeOrigin(nodeIdOf(oldNode)));
+                draft.setBoundNodeOrigin(
+                    nodeIdOf(bindNode),
+                    nodeDraftOf(oldNode)->boundNodeOrigin(nodeIdOf(oldNode)));
+                draft.replaceAllValueUses(nodeIdOf(oldNode), nodeIdOf(bindNode));
+                draft.eraseNode(nodeIdOf(oldNode));
+                moveValueOrigins(oldNode, bindNode);
+                site.node     = bindNode;
+                site.constant = false;
+                site.linked   = captured.size();
+                continue;
+            }
+            for (size_t k = site.linked; k < captured.size(); ++k) {
+                const size_t before = capturedValues_[site.owner.get()].size();
+                const node_handle_t value =
+                    captureInto(site.owner, captured[k].origin, captured[k].name);
+                if (capturedValues_[site.owner.get()].size() != before) {
+                    changed = true;
+                }
+                // The context inputs of a BIND node are its target's capture ports in order: a
+                // capture the target took after the value was made is the node's last input.
+                linkNodes(LinkType::With, value, site.node);
+                ++site.linked;
+            }
+        }
+    }
+    // A function value made while its graph's body was still being built was a BIND node from the
+    // start, so that a capture arriving later could be added to it. One that still has none has
+    // no closure to hold: it is the static function constant it would have been, and the old
+    // node's uses are the constant's.
+    for (ValueSite &site : valueSites_) {
+        if (site.constant || site.linked != 0) {
+            continue;
+        }
+        if (!site.owner->transaction().edit().containsNode(nodeIdOf(site.node))) {
+            continue;
+        }
+        const node_handle_t oldNode  = site.node;
+        const node_handle_t dataNode = staticFunctionValue(site.owner, site.target);
+        auto &draft                  = site.owner->transaction().edit();
+        draft.setNodeOrigin(
+            nodeIdOf(dataNode),
+            nodeDraftOf(oldNode)->nodeOrigin(nodeIdOf(oldNode)));
+        draft.setBoundNodeOrigin(
+            nodeIdOf(dataNode),
+            nodeDraftOf(oldNode)->boundNodeOrigin(nodeIdOf(oldNode)));
+        draft.replaceAllValueUses(nodeIdOf(oldNode), nodeIdOf(dataNode));
+        draft.eraseNode(nodeIdOf(oldNode));
+        moveValueOrigins(oldNode, dataNode);
+        site.node     = dataNode;
+        site.constant = true;
     }
 }
 

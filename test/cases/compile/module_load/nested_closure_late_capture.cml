@@ -1,0 +1,21 @@
+/**
+ * A closure two levels deep makes a value of itself before it uses the names it captures: `own`
+ * of its enclosing function and `base` of `main`. The value is a BIND node while the inner body is
+ * being built, and the link step gives it the inner graph's capture ports, which are bound through
+ * the outer graph's port for `base`. The recursion through the value is never taken; the answer is
+ * 10.
+ */
+
+func main() sync {
+    let base = 7
+    func outer() => int sync {
+        let own = 3
+        func inner() => int sync {
+            let f = inner
+            let seen = base + own
+            return if seen > 100 then f() else seen
+        }
+        return inner()
+    }
+    println(outer())
+}
