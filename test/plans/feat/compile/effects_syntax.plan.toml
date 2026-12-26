@@ -1099,40 +1099,10 @@ case = "../../../cases/effects/used_wait_is_silent.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
+expect_stdout_exact = "after the wait\ntrue\n"
 verify_script = '''
-
 ({ input, assert }) => {
   assert(!input.stderr.includes('UnusedWait'), 'a wait a value reads, and one a `sync` block orders, are used: ' + input.stderr)
-  {
-  const text = input.normalized.stdout.replace(/\r/g, '').trim()
-  const toks = []
-  const nums = []
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '\n') { toks.push('\n'); i++; continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
-    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
-    if (w) { toks.push(w[0]); i += w[0].length; continue }
-    toks.push(c); i++
-  }
-  const wantToks = ["after","the","wait","\n","true"]
-  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
-  const want = []
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const got = nums[i]
-    const exp = want[i]
-    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
-      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
-    } else {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
-      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
-    }
-  }
-  }
 }
 '''
 

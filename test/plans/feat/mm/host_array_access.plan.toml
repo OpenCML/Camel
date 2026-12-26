@@ -25,19 +25,7 @@ name = "shape_and_shared_views"
 kind = "behavior"
 args = ["--arg", "mode=5", "${case}", "${backend}"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-assert(lines.length === 4, `printed ${lines.length} lines, expected the array's shape and length and the matrix's rank and row shape: ${JSON.stringify(lines)}`)
-const shape = lines[0].match(/^\[([0-9]+)\]$/)
-assert(shape !== null, `the first line is not the array's one-entry shape: ${JSON.stringify(lines[0])}`)
-assert(/^[0-9]+$/.test(lines[1]) && Number(lines[1]) === Number(shape[1]), `the length ${JSON.stringify(lines[1])} is not the shape's entry ${JSON.stringify(lines[0])}`)
-assert(Number(shape[1]) === 2, `the shape says ${shape[1]}, expected 2: ${JSON.stringify(lines[0])}`)
-assert(/^[0-9]+$/.test(lines[2]) && Number(lines[2]) === 2, `the reshaped matrix has rank ${JSON.stringify(lines[2])}, expected 2: ${JSON.stringify(lines)}`)
-const row = lines[3].match(/^\[([0-9]+)\]$/)
-assert(row !== null && Number(row[1]) === Number(shape[1]), `the row shape ${JSON.stringify(lines[3])} is not the array's shape ${JSON.stringify(lines[0])}`)
-}
-'''
+expect_stdout_exact = "[2]\n2\n2\n[2]\n"
 
 [[tests]]
 name = "index"
