@@ -832,3 +832,8 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **D-1227-3**：796 的 -Changed run 提到队首（其余在排后移、在跑的不打断）；796 读数 25 条全绿 NEW=0 即单枝进批（批 97），落点一到立刻起 369。
 - **D-1227-4**：更正——起 369 不加读慢层（整层慢测试要负责人批准），369 照常只读快层；慢层在负责人答复前只按卡点名跑。
 - 队列 00:30：在跑 rules-actions、fn-values；在排 has-aux-third(799, 00:14:19)、tangent-tuple(783, 15:10)、count-mode(796, 22:58)、wait-fallback(568, 26:40)、conv2d-shaped(776, 26:29)、prl-each(668, 26:59)、debug-assertions(727? 00:09:52)…；seat-1 正在重排把 796 提前。
+## 2026-12-27T00:44+08:00 关卡 C-1216-740（fc66c71b93）：批 93 落 fc66c71b93；规则索引命中时重建，冷热 rulesets 读数一致、rules 命中；其余 6 单位归 742/808/810/812（52 单位分摊见 810）
+
+## 00:56 815 开卡（9 条建图期选路红）；740 关
+- **C-1216-815**：806 的 -Changed（基 cdaeec4da2）53 红里 27 条不在 362 表——18 条在 796 的 25 blocks 内，**9 条无卡**：opt.camel_optimize 6（program_form、rules_omitted、rules_empty、rules_extra_rule_is_added、rules_pair_identical、rules_in_one_program）+ opt.analysis 3（hot_functions.fvm、hot_only_example.fvm、hot_only_example_unoptimised.fvm）；现象建图期选路（camel_optimize 内部错 FUNC 0 args/2 with to rules::optimizer_rules takes 0/0）；疑 796 同族、809 revert 后；796 落重读。
+- **C-1216-740 关**（批 93 fc66c71b93；规则索引命中时重建、冷热 rulesets 一致、rules 命中；其余 6 单位归 742/808/810/812）。
