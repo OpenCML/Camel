@@ -219,3 +219,6 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ## 2026-12-26T15:22+08:00 C-563 关；C-568 派 lane-nvm-residual（lane/C-1216-568-closure-tail）
 - C-563 落批 76 `d1b40dbaf2` 并关（15:17 行）。
 - **C-568**（S5 收尾：`func.h` 无 Program 指针/图编号；`Function::program()` 消费点 0；`Function::equals` 在 runtime 层）派 lane-nvm-residual；其 D-1226-12 腾空间手已完成（另记 tools 线）。树 has-aux-third，枝 `lane/C-1216-568-closure-tail`（基 `d1b40dbaf2`）。
+
+## 2026-12-26T16:08+08:00 批 78 落 2dbf09e385（含 a0dfa394e nested 片）；C-771 关
+- 批 78 落 `2dbf09e385`；C-771 关（defects 线）；C-734 nested-captures 片已落、卡留余片等 capture-tangents。
