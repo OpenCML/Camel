@@ -516,17 +516,18 @@ const Program *makeProgram(
 bool valueBelongsToProgram(const Program &program, const Function &value) {
     const EnvTable *table = value.envTable();
     const GCStaticFunctionTarget named = staticFunctionTargetOf(value);
-    const bool held                    = named.graph != nullptr && program.holds(*named.graph);
     // A value carrying a table names its program by the table's owner (or, for a table not
-    // attached yet, by the graph the program holds). A value with no table yet names only its
-    // graph: it is this program's own when this program holds that graph and its module tables
-    // name it -- a module function's value made before the tables were attached. A transform's
-    // value made over a graph of its own names a graph no module table of this program names:
-    // it keeps belonging to the program its graph was made in, even while this program holds the
-    // adopted graph (graph_encode.cpp, the value a transform lifted into this program's slots).
-    const bool own = table != nullptr
-                         ? (table->owner() != nullptr ? table->owner() == &program : held)
-                         : (held && program.tableForGraph(named.graph) != nullptr);
+    // attached yet, by the graph version the program holds). A value with no table yet names
+    // only its graph: it is this program's own when the program holds a version of that graph
+    // under the number the value names -- a module function's value made before the tables were
+    // attached, a closure value over a graph that is no module entry, or a value made while a
+    // cached body was still a placeholder. A transform's value names a graph number this program
+    // does not hold and keeps belonging to the program its graph was made in, even while this
+    // program adopts a graph of the same identity.
+    const bool programHasVersion = named.graph != nullptr && program.graph(named.id) != nullptr;
+    const bool own = table != nullptr ? (table->owner() != nullptr ? table->owner() == &program
+                                                                   : programHasVersion)
+                                      : programHasVersion;
     return own;
 }
 
@@ -597,38 +598,50 @@ void rebindFunctionValuesInSlot(
             return;
         }
         const GCStaticFunctionTarget named = staticFunctionTargetOf(*function);
-        // A value made in this program follows it. A value a commit cloned over the graph version
-        // the commit encoded is this commit's own and follows the program the commit produces,
-        // whatever table the copy carried before the version was bound. A value the commit kept on
-        // the program it came from follows this program only where the graph holding it already
-        // names its graph in its reference table: the commit keeps that reference alive, and a
-        // value the graph never referred to (a transform's value made over another program) is
-        // not turned into a reference of it. The value's table says which program made it: a
-        // table belongs to one program, so its owner is that program. A value with no table yet
-        // names only its graph: it is this program's own when its graph is one of the program's
-        // module graphs (a module function's value made before the tables were attached), while
-        // a transform's value names a graph no module table of this program names and keeps the
-        // program its graph was made in, even after this program adopts a graph of the same
-        // identity. The root graph holds the program's entry value; it is the root's own value,
-        // not a transform's, and it follows the program the commit produced by the root graph
-        // that holds it, even when the root names its graph only at the entry call. The root
-        // walked here is the one the commit started from: the program's own root is bound after
-        // this encode.
+        // A value made in this program follows it when the program holds a graph under the
+        // number the value names; that graph is the value's version of it (a commit's new
+        // version, a cached body that replaced the placeholder the value was made with), so
+        // the number, not the object, says which graph the value means. A value a commit
+        // cloned over the graph version the commit encoded is this commit's own and follows
+        // the program the commit produces, whatever table the copy carried before the version
+        // was bound. A value the commit kept on the program it came from follows this program
+        // only where the graph holding it already names its graph in its reference table: the
+        // commit keeps that reference alive, and a value the graph never referred to (a
+        // transform's value made over another program) is not turned into a reference of it.
+        // The value's table says which program made it: a table belongs to one program, so its
+        // owner is that program. An unattached table names this program's own graph when the
+        // program holds that version. A value with no table yet names only its graph: it is
+        // this program's own when the program holds a version under its number, and takes its
+        // table from the graph holding it when the program's tables name none for it (a
+        // closure graph); a transform's value names a graph number this program does not hold
+        // and keeps the program its graph was made in.
+        // The root graph holds the program's entry value; it is the root's own value, not a
+        // transform's, and it follows the program the commit produced by the root graph that
+        // holds it, even when the root names its graph only at the entry call. The root walked
+        // here is the one the commit started from: the program's own root is bound after this
+        // encode.
         const GCGraph *rootGraph   = previous != nullptr ? previous->root() : program.root();
         const bool rootEntry       = holder != nullptr && holder == rootGraph;
         const EnvTable *valueTable = function->envTable();
         const Program *valueOwner  = valueTable != nullptr ? valueTable->owner() : nullptr;
-        const bool heldByProgram   = named.graph != nullptr && program.holds(*named.graph);
-        const bool moduleGraphValue =
-            heldByProgram && program.tableForGraph(named.graph) != nullptr;
+        const bool heldByProgram = named.graph != nullptr && program.graph(named.id) == named.graph;
         const bool clonedByCommit = freshFunctions != nullptr && freshFunctions->contains(function);
+        // A value follows the program's graph under the number it names: the version this
+        // program holds may be a fresh copy of the graph the value names (a commit's new
+        // version, a cached body that replaced the placeholder the value was made with), so the
+        // number, not the object, says which graph the value means. A value whose table says
+        // another program made it keeps that program's graph; only a value with no table yet
+        // and a graph version this program holds under its number is this program's own.
+        const bool programHasVersion = named.graph != nullptr && program.graph(named.id) != nullptr;
         const bool ownValue =
-            clonedByCommit ||
-            (valueOwner != nullptr ? valueOwner == &program
-                                   : (valueTable != nullptr ? heldByProgram : moduleGraphValue));
+            programHasVersion &&
+            (clonedByCommit ||
+             (valueOwner != nullptr ? valueOwner == &program
+                                    : (valueTable != nullptr ? heldByProgram : true)));
         const bool previousValue =
             previous != nullptr && named.graph != nullptr &&
-            (valueOwner != nullptr ? valueOwner == previous : previous->holds(*named.graph));
+            (valueOwner != nullptr ? valueOwner == previous
+                                   : previous->graph(named.id) == named.graph);
         const bool follows =
             ownValue || rootEntry ||
             (previousValue && holder != nullptr &&
@@ -945,7 +958,6 @@ void rebindProgramFunctionValues(
     // commit's fresh root) or the program's own root (a load that attached the tables after its
     // values were made).
     const GCGraph *rootVersion = nullptr;
-    const EnvTable *rootHome   = nullptr;
     if (previous != nullptr && previous->root() != nullptr) {
         for (GCGraph *graph : graphs) {
             if (graph != nullptr && graph->id() == previous->root()->id()) {
@@ -953,13 +965,26 @@ void rebindProgramFunctionValues(
                 break;
             }
         }
-        rootHome = previous->rootTable();
     } else if (program.root() != nullptr) {
         rootVersion = program.root();
-        rootHome    = program.rootTable();
     }
-    if (rootVersion != nullptr && rootHome != nullptr) {
-        offer(const_cast<GCGraph *>(rootVersion), rootHome, rootVersion);
+    if (rootVersion != nullptr) {
+        // The root's home is the table the program's tables name for it now: the tables were
+        // rebuilt for this program before the walk, and the previous program's table resolves
+        // its by-name calls to the versions before the commit. The previous table stands in
+        // only while the program holds no table set at all (a cached body loaded before its
+        // tables are attached).
+        const EnvTable *rootHome = program.rootTable();
+        if (rootHome == nullptr && previous != nullptr && previous->rootTable() != nullptr &&
+            program.envTables() != nullptr) {
+            rootHome = program.envTables()->table(previous->rootTable()->moduleKey());
+        }
+        if (rootHome == nullptr && previous != nullptr) {
+            rootHome = previous->rootTable();
+        }
+        if (rootHome != nullptr) {
+            offer(const_cast<GCGraph *>(rootVersion), rootHome, rootVersion);
+        }
     }
     drain();
     // What no holder reaches is walked as it is: values that carry their own module table still

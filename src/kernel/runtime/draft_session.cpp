@@ -334,12 +334,12 @@ slot_t cloneStaticSlot(
                     inProgram = encoded->second;
                 }
             }
-            // The value the slot holds is the graph this commit means when the program
-            // already holds that value; only a different version under the same id is looked
-            // up by id. A graph that has no id yet belongs to a build still in progress and
-            // stays on the program the value names.
+            // The graph this commit means is the one the program holds under the number the
+            // value names: the value's own graph when the program holds it, and the version
+            // that replaced it otherwise. A graph that has no id yet belongs to a build still
+            // in progress and stays on the program the value names.
             if (inProgram == nullptr && isValid(held->id())) {
-                inProgram = program->holds(*held) ? held : program->graph(held->id());
+                inProgram = program->graph(held->id());
             }
         }
 
