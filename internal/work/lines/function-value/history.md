@@ -298,3 +298,7 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ## 2026-12-26T21:09+08:00 关卡 C-1216-789（3b0ccf6f1d）：reach_readback 点名 PASS（run 52068，1/1，RUN_EXIT=0）；8 个映射计划 915 条 16 红全在 362 表（run 63944，in-run-not-in-362=0）；随批 85 落 3b0ccf6f1d
 
 ## 2026-12-26T21:09+08:00 关卡 C-1216-795（3b0ccf6f1d）：programForFacts 改读 valueTable->owner()、去两遍 envTables 扫描；-Changed 仅 796 的 linear.var_reference；pass_call 5/5 PASS；随批 85 落 3b0ccf6f1d
+
+## 04:22 568：旧枝 closure-tail 存档删；loops.hof_compact_element_view.fvm 超时=真回归
+- lane/C-1216-568-closure-tail @ ce96cec6d5（单笔，基 8cd087f19d，39 文件）已确认被活枝 lane/C-1216-568-s5-wrap @ 22e4b9a103（同一题在新基 9c63bc5693 重做，63 文件）取代：逐文件比仅两处无对应——keepfn.h 注释（HEAD 是旧注释、无代码差；568 修里顺手改）、两个用例改名+moved-entries（s5-wrap 有意不改名、只改 desc、不动 343 表）。→ 按"不再做"存档：本机 wip/C-1216-568-closure-tail 留档，lane/ 旧枝删；不合。
+- loops.hof_compact_element_view.fvm 超时是真回归（非负载）：基 9c63 现装 fvm 0.15/0.16 s，568 枝 42.0/40.4 s。根因：closureProgramFor 每次调用新建闭包程序（n=200 compileLate/closureAdd=1003 vs 基 8）——入口程序编码时自有函数值（lambda 等，表未挂）table=null，重新绑定的 rebind 只认 moduleGraphValue；closureRootTable 对 null 表回落 tableReachedByGraph(owner)，owner 取最新 facts-visible=上次新建闭包程序 → O(n²)。修：closureProgramFor 的 owner 查询排除闭包程序（新标记），无非闭包持有者再回落原查询；随后 perf 例 + with_grad 带缓存验证。
