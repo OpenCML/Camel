@@ -1,0 +1,25 @@
+// A value read out of a record is held by the reader as long as the read answers; the plan's rows
+// give back the one hold the read made. A read that adds no hold drains the record's own hold
+// while the record still lives and is still reachable: the count check then names the value as
+// premature at every collection taken while the record lives. The records here hold counted
+// values that are not references -- an optional member, and a range's two optional ends read by
+// the prelude -- and each record lives across a collection between two reads.
+
+type Holder = { maybe: int? }
+
+func main() sync {
+    // An optional read out of a record, answered into an operator.
+    let x = 3
+    let h: Holder = { maybe: x }
+    let a = h.maybe ?? 0
+    let between = (0 .. 20)->to_array()
+    let c = h.maybe ?? 1
+    println(a + between->len() + c)
+
+    // A range's two optional ends, read by the prelude's range_nth.
+    let r = range(1, 8, 3)
+    let n1 = range_nth(r, 1)
+    let more = (0 .. 20)->to_array()
+    let n2 = range_nth(r, 2)
+    println(n1 + n2 + more->len())
+}
