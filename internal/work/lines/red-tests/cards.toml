@@ -42,3 +42,8 @@ done = "第一次变红的晋级趟次与来源提交写清（或按名有据留
 id = "C-1216-803"
 do = "mm.retype float_to_int nvm/fvm 与 mm.capacity perm_query_types 三条慢红：对照晋级 361/362 提交、用现成安装点名跑，找出各是哪一笔起的；capacity 若在 796 探针里随修法变绿则记 796。"
 done = "三条各给首红趟/首红提交或证据不足说明；capacity 归属定（796 或另归）；附读数原文、命令、安装 sha；不改期望。"
+
+[[card]]
+id = "C-1216-806"
+do = "mm.retype::retype.float_to_int.nvm/.fvm 慢红（绿到 ffc673bea5、红从 9cac3fa7d7，窗口 1661 笔；图内容同，counts_same=0 而 f64_before=5 int_nodes=6）：先读 counts_same 比什么——f64→int 后多一次转换节点是行为变，只是计数口径就改用例；读代码能定先定，不二分。"
+done = "定性并落地：行为变→修实现并指到具体提交；口径变→改用例（规则 29 单列）；缺证据才二分；读数原文、guards/AST/traces、树净、新尖 sha。"
