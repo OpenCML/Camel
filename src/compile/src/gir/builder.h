@@ -3835,6 +3835,13 @@ class Builder {
     // body's own reach, also for an instance whose callback is concrete. Reported with the other
     // per-module diagnostics, while the bodies are still in hand.
     void checkInferredResources();
+    // A graph whose construction node is a lambda -- its body's name is empty -- is written in
+    // place: its signature is the one the position it stands in expects (design principles 5.9),
+    // which it shares with the value constructed there and with any other graph built from the same
+    // node, so an inferred set can not be written onto it as one function's signature. The
+    // construction map is the one source, and it keeps every graph built from the node, including
+    // a lambda that an instance or a second build made again from the same node.
+    bool bodyWrittenInPlace(const DraftGraphBuilder *graph) const;
     // A function value handed to a call that wrote a promise has its own resources checked against
     // that promise at the argument. The declaration's body only calls the parameter; the argument
     // is what the caller supplies, so the refusal belongs at the call, not at the declaration.

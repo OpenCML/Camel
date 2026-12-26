@@ -4074,6 +4074,7 @@ a7841f04252f4d76 ok test/cases/modules/tree_leaf_tag.cml
 1cd7fc544686dd23 ok test/cases/modules/tree_operations.cml
 4e9fa08498bfea77 ok test/cases/modules/tree_shape_error.cml
 c6f0aaf8bed6e892 ok test/cases/modules/tree_training.cml
+a92edc21e010c076 ok test/cases/modules/anyof_callbacks/callbacks.cml
 5159ea9fa729fa95 ok test/cases/modules/array_kernels/argsort.cml
 08c9c0f4723a741f ok test/cases/modules/array_kernels/axis.cml
 11b3a81256cd0498 ok test/cases/modules/array_kernels/enumerate.cml
