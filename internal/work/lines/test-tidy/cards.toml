@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-832"
+do = "584 余项的两条计时口径：merge_sort.cml 的秒行仍纳秒/1e9（time::timed 已秒，恒 0.00）；merge_sort_blocks_timed.cml 在 4446 编不过（timed 泛型位 range 不转 int[]）→ 改 to_array、按秒打印"
+done = "两夹具按秒打印或去掉恒零行，to_array 可用；4446 现装跑通输出非零秒；规则 29 单列；读数原文"
