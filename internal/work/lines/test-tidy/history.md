@@ -204,3 +204,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - 落点 `46b9269a143c4d7f2d6a0cd3ed6c72c6b9fed6ad`（seat-1，18:46:5x，`--no-build --atomic`；parents 8b33f7276202（docs）+ 38e350b96a9b（批树：p1 faea86e5138c = 775-4 合并 p1 4e9499c4ce43 + p2 25f3e52949；p2 c68e8c293c）；`git diff p1..tip` 54 文件 +3836/−252 = 53 plan 775-4 + 1 plan 738；check-plan-fields 0；guards none above；traces 0；moved 9118→9118）。换底两次（尖→8b33f7276202 → 46b9269a143）。
 - **C-1216-738 以该落点关**（result 已写）；**C-775 记批 4、卡仍开**（批 5 候：structured fast 63 plans/209 条；slow 45 条/7 plans 留慢批；defaults 3 plan 小批）。
 - D-1226-41：366 五条新红为真退化，开 C-1216-793（red-tests），lane-reds-448 当轮修；775 批 5 排在 793 之后。
+## 23:12 775 第 7 批（-7）交回 → 快车道
+- lane-reds-448：枝 lane/C-1216-775-stdout-assertions-7@ff3a12839c（基 f6330fb87d；2 笔 80fe1c1891 C 组 54 plan/244 条、ff3a12839c D 组 88 plan/117 条）；142 文件 +15893/−448（全 test/plans）。-Changed run 225145_55820_iche（142 plan/361 条）：2855/2809/44/2，[NEW] 26 = 796 的 21 + 809 的 5（均在其 plan 集内），本枝 361 条内 0 红；guards none above；AST 6384/0 stale；TSV 两份（c775-batch7-facts.tsv / c775-batch7d-facts.tsv）；树净。→ 快车道（纯测试，不编树），交 seat-1 在 fsh-dev 快车道之后起（fast-lane 树被 watcher 占着）。
+- lane-reds-448 接 807。
