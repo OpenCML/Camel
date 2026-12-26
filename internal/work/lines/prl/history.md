@@ -296,3 +296,6 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - TSan stress 10/60 races 0；para 169/153/0/16；stream 53/53；grain.four_threads ×2 1/1/0。补标处六项（sharePublishedStatics、hand-off group 子树、Array::viewAt、block 常量带 shared block、staticHandoff ref 行 Retain、kForkShares 捷径删→fork 钩子标 activation frame 持有的每个 traced 值）。
 - check-program-holders 尖 59/26/33 exit 0=基线；三函数体无 compare_exchange、fetch_add/sub ≤1 各一；gate-static reportOnly 不在 guards 清单（D-1227-24 维持）。
 - 589 已起枝 lane/C-1216-589-loop-rounds 自 3d7f39ec0d。
+## 03:45 620 交回（lane-nvm-residual）
+- 枝 lane/C-1216-620 @6ce6c416e9（基 c809e4997f，1 commit，树净）；-Changed run 20261227_030257_36516_smjd：1709 total / 1675 pass / 10 fail / 24 skip / 22 skipped by build；NEW 0（对 362），HELD 1=var_function_to_operator（796）；TREE clean；checks 3/0（428s）；前探针 12 plan 67/67；guards 0；traces 1 commit 0 traces。
+- 规则 29 无期望改动。规则 30 五处一处账：jitCompileMutex_（fastvm.h:545，两调用点）、engineStateFillMutex（frame_layout.h:99）、gotovm.cpp:620-626 派发选表一次定、JitWithoutCodeGenerator 只在 pass 一处、代码页/页表归各 pass 无进程共用。已交 seat-1 排 104。

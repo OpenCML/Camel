@@ -928,3 +928,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 03:36 A（829）修法补写侧（D-1227-35）
 - 主修在写侧：写出前，单位里凡有捕获、没做过函数值的函数图一律先走 parameterizeCallee（builder_calls.cpp:267）→ 写出只有一种形状；已在 valueUsedGraphs_ 的这次不写该单位、按名说原因。读侧检查留作守卫（形状不对拒命中+按名因句）；缓存格式版本加一（旧容器自然失效）；826 残留风险在此消掉。
 - 用例两条（普通模块、不带规则）：甲只导入不调用先写缓存→乙直接调，开关缓存同输出；反向：甲当函数值用→乙直接调。B、D 照旧。
+## 03:47 809 停手存档（D-1227-33②）
+- 停手三步已做：WIP 一笔 lane/C-1216-809-call-record @706b6046d2（基 3d7f39ec0d，只 src/compile/src/gir/builder_when.cpp −56 行：删 EvalView::callFallback，同 6cbdc42f9c 撤销的反做；探针改动不提交、已撤；树净）；notes D:\Temp\c809\notes.md（7 红原文、四处缺口符号/行、9c63 计数器读数、探针插点与命令）；探针 run 48836 已 -Cancel -CancelCheckout，host 清锁。
+- 809 卡不关：defects 名额满，等 830 交回/落点空出名额再接；706b6046d2 保留，接回时任 defect 车道从该尖或换底后继续；7 红未在 706b6046d2 重测。
