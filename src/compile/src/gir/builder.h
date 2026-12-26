@@ -441,6 +441,15 @@ class Builder {
     /// Returns true when the unit was taken from the cache. Opens the unit's `cache.*` row; a unit
     /// this slice does not cache says why in that row.
     bool readUnitFromTheCache(ModuleUnit &unit);
+    /// Files the rule index of a unit's module: the rules the declarations state, the head each
+    /// compiled to and the types it compiled to. `buildFrom` calls this after the body is built
+    /// and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a hit
+    /// ask the same table.
+    void fileRuleHeads(ModuleUnit &unit);
+    /// Files the rule index for a unit whose body came from the cache: the rules and their heads
+    /// were read with the module's declarations, so the pool holds them for a cached body as it
+    /// does for a body built from source.
+    void fileRulesOfCachedUnit(ModuleUnit &unit);
     /// Loads the accepted cache bodies at the graph numbers their units already have, after the
     /// program is encoded. Every graph removed here was an empty placeholder the encode made.
     void loadCachedUnitBodies(camel::runtime::Program &program);

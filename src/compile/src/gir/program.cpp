@@ -2255,76 +2255,11 @@ bool Builder::pruneToTheProgram() {
     return true;
 }
 
-bool Builder::buildFrom(ModuleUnit &unit) {
-    // What the type layer asks while this unit is being built is answered by this unit's builder,
-    // and the values it needs (the guard bindings, the pending case problem) are this build's.
-    GuardScope guardScope(*this);
-    TagScope tagScope(*this);
-    ResourceConflictScope conflictScope(*this);
-    // The unit's own state is in force for its whole build: its tree, diagnostics and scopes, the
-    // graphs whose building it dropped or whose exit type it inferred, and the speculative scope
-    // of its diagnostics.
-    UnitContext context(*this, unit);
-    const auto inError = [](const ModuleUnit *u) {
-        return u->failed || (u->diags && u->diags->hasErrors());
-    };
-    // A module that imports a module in error is not built: its errors would only follow
-    // from the other one's. It is told so at the import, as when the imported module
-    // could not be loaded.
-    bool blocked = false;
-    for (const auto &site : unit.module->importSites()) {
-        const auto imported = program_->units_.find(site.mod.get());
-        if (imported == program_->units_.end() || imported->second.get() == &unit ||
-            !inError(imported->second.get())) {
-            continue;
-        }
-        auto diag = unit.diags->of(SemanticDiag::ImportedModuleHasErrors);
-        if (site.origin != camel::source::kInvalidOriginId) {
-            diag.atOrigin(site.origin);
-        } else {
-            diag.at(TokenRange{site.tokenStart, site.tokenEnd});
-        }
-        diag.commit(site.mod->name(), site.mod->path());
-        blocked = true;
-    }
-    if (blocked) {
-        unit.failed = true;
-        return false;
-    }
-    // The cache's question is asked here, after the module is declared and its imports are known
-    // (the imports were built before it, so their interfaces are fingerprints the key can use). A
-    // hit does not open the per-unit `gir` row: no function body of the unit is built.
-    if (readUnitFromTheCache(unit)) {
-        return true;
-    }
-    // The time report names each unit's build and keeps the outer `gir` line as the program's
-    // total, so the per-unit lines are wanted only where a report is asked for; `std::profile`
-    // records phases without counting and keeps the table it had.
-    std::unique_ptr<camel::utils::phase::Scope> girPhase;
-    if (camel::utils::phase::counting()) {
-        girPhase = std::make_unique<camel::utils::phase::Scope>(
-            "gir",
-            unit.module != nullptr ? unit.module->name() : std::string());
-    }
-    try {
-        buildModuleBody(unit);
-    } catch (const camel::core::mm::MemoryExhausted &e) {
-        // A memory space is at its limit: reported like any other limit the program runs
-        // into, at the function that was being compiled (buildFuncBody says which). The
-        // spaces are the program's, not the compiler's -- `docs/cli.cn.md` names the graph,
-        // permanent, meta and auto spaces under RuntimeDiag::MemoryExhausted -- and the
-        // compiler fills them while building the program, so a run-time fault is met (and
-        // reported) here. The name is the runtime's on purpose; the stage line below says
-        // which compile step was filling the space.
-        camel::core::error::setPipelineStage("compile");
-        auto diag = unit.diags->of(RuntimeDiag::MemoryExhausted);
-        if (e.origin() != camel::source::kInvalidOriginId) {
-            diag.atOrigin(e.origin());
-        }
-        diag.commit(std::string(), std::string(e.what()));
-        camel::core::error::setPipelineStage("");
-    }
-    unit.failed = inError(&unit);
+/// Files the rule index a unit's module declares: the rules the declarations state, the head
+/// each compiled to and the types it compiled to. `buildFrom` calls this after the body is
+/// built and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a
+/// hit ask the same table.
+void Builder::fileRuleHeads(ModuleUnit &unit) {
     // A transform finds a rule for a primitive by the head of the rule's left side, and the
     // family it asks is a module that marks a type it declares with the standard `#ruleset`
     // tag (`ruleset_tag.h`, read on the unit before its body was built). The heads were read while
@@ -2531,6 +2466,82 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         }
         unit.failed = inError(&unit);
     }
+}
+
+bool Builder::buildFrom(ModuleUnit &unit) {
+    // What the type layer asks while this unit is being built is answered by this unit's builder,
+    // and the values it needs (the guard bindings, the pending case problem) are this build's.
+    GuardScope guardScope(*this);
+    TagScope tagScope(*this);
+    ResourceConflictScope conflictScope(*this);
+    // The unit's own state is in force for its whole build: its tree, diagnostics and scopes, the
+    // graphs whose building it dropped or whose exit type it inferred, and the speculative scope
+    // of its diagnostics.
+    UnitContext context(*this, unit);
+    const auto inError = [](const ModuleUnit *u) {
+        return u->failed || (u->diags && u->diags->hasErrors());
+    };
+    // A module that imports a module in error is not built: its errors would only follow
+    // from the other one's. It is told so at the import, as when the imported module
+    // could not be loaded.
+    bool blocked = false;
+    for (const auto &site : unit.module->importSites()) {
+        const auto imported = program_->units_.find(site.mod.get());
+        if (imported == program_->units_.end() || imported->second.get() == &unit ||
+            !inError(imported->second.get())) {
+            continue;
+        }
+        auto diag = unit.diags->of(SemanticDiag::ImportedModuleHasErrors);
+        if (site.origin != camel::source::kInvalidOriginId) {
+            diag.atOrigin(site.origin);
+        } else {
+            diag.at(TokenRange{site.tokenStart, site.tokenEnd});
+        }
+        diag.commit(site.mod->name(), site.mod->path());
+        blocked = true;
+    }
+    if (blocked) {
+        unit.failed = true;
+        return false;
+    }
+    // The cache's question is asked here, after the module is declared and its imports are known
+    // (the imports were built before it, so their interfaces are fingerprints the key can use). A
+    // hit does not open the per-unit `gir` row: no function body of the unit is built.
+    if (readUnitFromTheCache(unit)) {
+        return true;
+    }
+    // The time report names each unit's build and keeps the outer `gir` line as the program's
+    // total, so the per-unit lines are wanted only where a report is asked for; `std::profile`
+    // records phases without counting and keeps the table it had.
+    std::unique_ptr<camel::utils::phase::Scope> girPhase;
+    if (camel::utils::phase::counting()) {
+        girPhase = std::make_unique<camel::utils::phase::Scope>(
+            "gir",
+            unit.module != nullptr ? unit.module->name() : std::string());
+    }
+    try {
+        buildModuleBody(unit);
+    } catch (const camel::core::mm::MemoryExhausted &e) {
+        // A memory space is at its limit: reported like any other limit the program runs
+        // into, at the function that was being compiled (buildFuncBody says which). The
+        // spaces are the program's, not the compiler's -- `docs/cli.cn.md` names the graph,
+        // permanent, meta and auto spaces under RuntimeDiag::MemoryExhausted -- and the
+        // compiler fills them while building the program, so a run-time fault is met (and
+        // reported) here. The name is the runtime's on purpose; the stage line below says
+        // which compile step was filling the space.
+        camel::core::error::setPipelineStage("compile");
+        auto diag = unit.diags->of(RuntimeDiag::MemoryExhausted);
+        if (e.origin() != camel::source::kInvalidOriginId) {
+            diag.atOrigin(e.origin());
+        }
+        diag.commit(std::string(), std::string(e.what()));
+        camel::core::error::setPipelineStage("");
+    }
+    unit.failed = inError(&unit);
+    // The rules the unit's module declared are filed in the index a transform asks: the same
+    // filing a cached body gets (`fileRulesOfCachedUnit`), so a cold build and a hit hold the
+    // same rules.
+    fileRuleHeads(unit);
     if (!inError(&unit)) {
         // The unit's record is read back as what its bodies settled to. What a body reaches settles
         // over the calls it makes, so the unit's own inferred resources are published before the

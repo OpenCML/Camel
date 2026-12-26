@@ -811,6 +811,11 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     info.declaredDetail = declaredDetail;
 }
 
+/// Files the rule index of a unit whose body came from the cache: the rules and their heads were
+/// read with the module's declarations, so the pool holds them for a cached body exactly as it
+/// does for a body built from source, and the same filing runs for both.
+void Builder::fileRulesOfCachedUnit(ModuleUnit &unit) { fileRuleHeads(unit); }
+
 bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr || !cacheReadEnabled_) {
         return false;
@@ -841,12 +846,6 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (unit.failed) {
         reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
         reading.detail  = "the unit is in error";
-        record();
-        return false;
-    }
-    if (!camel::core::ruleHeads(unit.module->name()).empty()) {
-        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
-        reading.detail  = "the unit declares rules, whose indexing this slice does not replay";
         record();
         return false;
     }
@@ -1160,6 +1159,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                     restoreCachedCaptures(const_cast<DraftGraphBuilder *>(declaredDrafts[i]));
                 }
             }
+            // The rules the unit's module declared were read with its declarations, and a body
+            // taken from the cache skipped the build that files them: the index is rebuilt here so
+            // a hit asks the same table a cold build asks.
+            fileRulesOfCachedUnit(unit);
             reading.outcome = camel::compile::cache::UnitCacheOutcome::Hit;
             reading.detail  = "the unit's function graphs are taken from its body";
             record();
@@ -1871,14 +1874,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 unit->module->name(),
                 reason);
             camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-            continue;
-        }
-        if (!camel::core::ruleHeads(unit->module->name()).empty()) {
-            CAMEL_LOG_INFO_S(
-                "Module",
-                "Module '{}' is not cached: the unit declares rules, whose indexing a cache hit "
-                "does not replay.",
-                unit->module->name());
             continue;
         }
         if (unit->failed) {
