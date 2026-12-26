@@ -1,0 +1,15 @@
+// The receiver's generic function type names its own type parameter `B`, which is also the name
+// of the receiver's second type parameter: the two are different variables, so passing `id`
+// works `B` at `string` and the receiver's `B` is still `string` (the name says nothing).
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func both_renamed::<A, B>(f: <B>(x: B) => B, a: A, b: B) => (A, B) {
+    return (f(a), f(b))
+}
+
+func main() sync {
+    println(both_renamed(id, 1, 'x'))
+}

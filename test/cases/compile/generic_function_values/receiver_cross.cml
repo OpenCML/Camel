@@ -1,0 +1,22 @@
+// A receiver written in another unit (`receiver_lib::to_fixpoint`, a `to_fixpoint`-style library
+// function whose parameter is a generic function type), given templates the caller writes:
+// `opt::inline<growth_budget: 0>` with its `with` argument bound, and `opt::cse` with none.
+// The receiver's body applies the template it was given, at the types the arguments have there.
+
+import opt
+import receiver_lib
+
+func step(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    match receiver_lib::to_fixpoint(opt::inline<growth_budget: 0>, step) {
+        case error e => fail('InvalidArgument', e.message)
+        case r => println(r(6))
+    }
+    match receiver_lib::to_fixpoint(opt::cse, step) {
+        case error e => fail('InvalidArgument', e.message)
+        case r => println(r(5))
+    }
+}

@@ -298,7 +298,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "GenericFunctionAsValue",
                 "The generic function '{0}' cannot be given its types here: {1}.",
-                "A generic function is a value where the position gives it its types: a parameter of function type or of a generic function type, a declared function or generic function type, or a direct name binding whose use supplies them (let g = id; g(1)). The type arguments of the call fix them at that use, and 'when' is checked at the application. A bare argument such as println(id) or a value taken by a runtime index leaves them unfixed. Signature: {2}",
+                "A generic function is a value where the position gives it its types: a parameter of function type or of a generic function type, a declared function or generic function type, or a direct name binding whose use supplies them (let g = id; g(1)). An array of generic function values is a compile-time list of templates, so an element of such an array is such a position too ([id, keep]), and the other elements must be generic function values as well. The type arguments of the call fix them at that use, and 'when' is checked at the application. A bare argument such as println(id) leaves them unfixed. Signature: {2}",
             },
         },
         {
@@ -331,6 +331,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "PackExpansionNeedsOnePack",
                 "The expansion '{0}' must range over exactly one pack: {1}.",
                 "A type expression written with '..' stands for one type per member of a pack, and the members come from one place: the rest parameter of the declaration, written '..xs: ...A', binds the pack 'A' to the types of the arguments a call leaves over (design principles 5.6). So the body of an expansion names that one pack, and the expansion is used where a call binds it.",
+            },
+        },
+        {
+            SemanticDiag::GenericFunctionContainerAccess,
+            {
+                "GenericFunctionContainerAccess",
+                "The generic function value taken from '{0}' cannot be given its types here: {1}.",
+                "A container of generic function values is a list of templates the compiler knows, not a value with elements at run time: the element taken out is one template or another, and the place that applies it must know which. A constant index or a static expansion (`static for`/`static loop`) fixes the template, and the element is then applied like any generic function value. An index the program computes fixes nothing, so the choice is written as branches, one per template; a container of containers is refused for the same reason.",
             },
         },
         {

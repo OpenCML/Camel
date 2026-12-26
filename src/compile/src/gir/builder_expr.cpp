@@ -224,10 +224,71 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             std::vector<node_handle_t> refNodes;
             std::vector<std::string> refNames;
             for (const auto &ref : composedData->refs()) {
-                const auto &refNode = elementNodeOf(std::string(ref), gct);
+                // An array literal keeps a generic function element as the template it is (design
+                // principles 5.5; generics 5.4); the other composite literals have no such list.
+                const auto &refNode =
+                    elementNodeOf(std::string(ref), gct, dataType->code() == TypeCode::Array);
                 refNames.push_back(std::string(ref));
                 refTypes.push_back(nodeTypeOf(refNode));
                 refNodes.push_back(refNode);
+            }
+            // A literal array whose elements are all generic function values is not a value with
+            // elements at run time: what it holds is a compile-time list of templates, and which
+            // template an element is must be known where a value is taken from it (design
+            // principles 5.5; generics 5.4). The literal's node is a constant the program never
+            // reads as a value; a subscript whose index the program fixes takes a template out of
+            // the list (`genericFunctionFromContainer`), and a static expansion walks it.
+            const auto *writtenElements    = GCT::Tree::of(gct)->literalElementsOf(data);
+            const bool allElementsComputed = dataType->code() == TypeCode::Array &&
+                                             !refNodes.empty() && writtenElements != nullptr &&
+                                             writtenElements->size() == refNodes.size() &&
+                                             std::none_of(
+                                                 writtenElements->begin(),
+                                                 writtenElements->end(),
+                                                 [](const GCT::Tree::LiteralElement &element) {
+                                                     return element.value.has_value();
+                                                 });
+            if (allElementsComputed) {
+                const auto isList = [&](node_handle_t refNode) {
+                    return isGenericFunctionList(refNode);
+                };
+                if (std::any_of(refNodes.begin(), refNodes.end(), isList)) {
+                    diags_->of(SemanticDiag::GenericFunctionContainerAccess)
+                        .atOrigin(gct->origin())
+                        .commit(
+                            "a container of generic function values",
+                            "a container of generic function values cannot be held in another "
+                            "container: take one template out with a constant index first");
+                    throw BuildAbortException();
+                }
+                const auto isGeneric = [&](node_handle_t refNode) {
+                    return genericDrefs_.contains(refNode);
+                };
+                if (std::all_of(refNodes.begin(), refNodes.end(), isGeneric)) {
+                    // The list is the templates the literal names: its node is a constant the
+                    // program never reads, and the type it holds is the array of their value
+                    // types (`genericFunctionListTypeOf`), which `indices` and the constant index
+                    // ask for. No runtime value is made of the list or its elements.
+                    node_handle_t listNode          = currGraph_->addStaticDataNode(Data::null());
+                    genericFunctionLists_[listNode] = refNodes;
+                    registerNodeOrigin(context_, listNode, gct, "gir.data.generic.list");
+                    LEAVE("DATA");
+                    return listNode;
+                }
+                // An array whose elements are not all generic function values is an ordinary
+                // array, and a template element has no concrete function type to store in it.
+                for (const auto &refNode : refNodes) {
+                    if (!isGeneric(refNode)) {
+                        continue;
+                    }
+                    rejectGenericValue(
+                        genericDrefs_.at(refNode).one(),
+                        gct,
+                        "the other elements of this array are not generic function values, so "
+                        "this is an ordinary array, and a generic function value has no "
+                        "concrete function type to store in it; give the elements their function "
+                        "type, e.g. '[id as (x: int) => int, ...]'");
+                }
             }
             GUARD(
                 holes.size() == refNodes.size(),
@@ -719,6 +780,21 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         }
         throw;
     }
+    if (isVar && node != nullptr && isGenericFunctionList(node)) {
+        // A container of generic function values is the templates it is written with: a name that
+        // can be written again could hold another template later, and which one an element is
+        // would no longer be known where it is applied (design principles 5.5; generics 5.4).
+        diags_->of(SemanticDiag::GenericFunctionContainerAccess)
+            .atOrigin(gct->origin())
+            .commit(
+                ident,
+                "a container of generic function values is fixed where it is written: bind it "
+                "once with 'let', so which template each element is stays known");
+        if (!declScope->has(ident, false)) {
+            poisonedNames_[declScope].insert(ident);
+        }
+        throw BuildAbortException();
+    }
     // Design principles 3.8: the empty literal `[]` takes its element type from where it
     // stands (an annotation, a parameter, the other arm of a branch, `as`). A name bound to
     // it without one has no element type; say so here, where the type can be written. (A
@@ -1081,7 +1157,30 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             LEAVE("DREF");
             return unassignedValueOf(name);
         }
+        if (isGenericFunctionList(node) && !readingGenericFunctionContainer_) {
+            // A container of generic function values has no value of its own: a template is taken
+            // out of it where the index fixes which one (design principles 5.5; generics 5.4).
+            diags_->of(SemanticDiag::GenericFunctionContainerAccess)
+                .atOrigin(gct->origin())
+                .commit(
+                    name,
+                    "it is a container of generic function values, which has no value of its own: "
+                    "take one template out with a constant index or a static expansion");
+            throw BuildAbortException();
+        }
         if (!sameGraph(node, currGraph_)) {
+            if (isGenericFunctionList(node)) {
+                // A container of generic function values is a list of templates the compiler
+                // knows, not a value a capture could hold (design principles 5.5; generics 5.4).
+                diags_->of(SemanticDiag::GenericFunctionContainerAccess)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        name,
+                        "a container of generic function values is a compile-time list of "
+                        "templates, which a function or lambda cannot capture; take the template "
+                        "out where the container is written");
+                throw BuildAbortException();
+            }
             // A name bound to an operator or to a set of overloads has no value that a
             // capture could hold (it was captured as a port of type void, and the call of
             // it then failed with "Function of type 'void' cannot be called").

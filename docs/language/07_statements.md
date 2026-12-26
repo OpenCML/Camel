@@ -381,7 +381,7 @@ func main() sync {
 
 - 一个泛型函数名本身也是值：`let g = id` 直接绑定它，不固定类型参数；`g(1)` 与 `g("a")` 分别在应用处取 `id<int>` 与 `id<string>`。泛型函数类型（`type Id = <T>(x: T) => T`；带条件的如 `type Pass = <F>(f: F) => F! when is_function::<F>()`）把类型参数留在类型里；绑定 `let h: Id = id` 或把值交给 `p: Pass` 的泛型接收者，等应用处的类型实参定下变量才实例化。`with` 实参可绑在值上（`let p = choose<pick: false>`）；没有默认值又没绑定的 `with` 形参不能作值。
 - 应用处可以是：另一个函数的形参（函数类型）、泛型函数的其他实参、泛型函数类型（绑定的标注或接收者的形参类型）、声明的具体函数类型（`let f: (x: int) => int = id`）、声明的返回类型（`return id`）、内建的高阶算子（`map`、`filter`、`fold` 等）。内建算子的类型规则是 C++ 代码，说不出“期望哪个函数”，编译器用其余实参的元素类型去试，取算子接受的那个实例。`when` 在应用处检查，绑定泛型函数值时不检查。
-- 确定不了是编译期错误 `SemanticDiag::GenericFunctionAsValue`（或作为实参时的 `SemanticDiag::GenericArgumentsMismatch`），指出哪个变量定不下来：`println(id)` 没有期望的函数类型；`apply(id, id)` 两个实参互相等对方；泛型函数值放进数组等容器时没有具体函数类型可存（值进入容器时就报），所以运行期下标也选不出模板；这样的容器里用常量下标或 `static for` 取出的值同样没有模板可用（值进入容器时就已报错）。
+- 确定不了是编译期错误 `SemanticDiag::GenericFunctionAsValue`（或作为实参时的 `SemanticDiag::GenericArgumentsMismatch`），指出哪个变量定不下来：`println(id)` 没有期望的函数类型；`apply(id, id)` 两个实参互相等对方。泛型函数值组成的数组是编译期的模板清单（`let passes = [opt::inline<growth_budget: 0>, opt::fold, opt::cse]`）：常量下标取出的（`passes[1]`）就是那个模板本身，连同它绑定的 `with` 实参，应用时按普通泛型调用定类型；`static for`/`static loop` 逐轮展开取出的也是同一个常量下标的取法（`for i in indices passes` 的 `passes[i]`）。从运行期才知道的下标取值，应用处不知道是哪个模板，是编译期错误 `SemanticDiag::GenericFunctionContainerAccess`：改写成按值的分支，每支的模板就确定了。这样的容器不是运行期的值：整体读出（`len(passes)`）、放进另一个容器、写进 `var` 或捕获进函数都在 `GenericFunctionContainerAccess` 里被拒绝（`docs/design/release/types/generics.cn.md` 5.4、5.5）。
 - 导入的泛型函数同样可以作值（`xss->map<reverse>`，`reverse` 来自 `array` 模块）。
 
 **剩余参数（rest parameter）**：函数声明的最后一个形参可以写 `...ts`，它没有类型，代表调用时剩下的全部实参。调用点写出的固定实参依次绑定到固定形参，其余实参按顺序成为 `ts` 的元素；`ts` 是编译期已知的元组，可以用 `indices ts`、`ts.[j]` 和 `...ts`。

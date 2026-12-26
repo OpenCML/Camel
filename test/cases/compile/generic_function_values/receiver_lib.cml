@@ -1,0 +1,9 @@
+/** A library receiver whose parameter is a generic function type: the caller's template is what
+ * the receiver's body applies, in the caller's unit. */
+import { is_function } from types
+
+type Pass = <F>(f: F) => F! when is_function::<F>()
+
+export func to_fixpoint::<F>(p: Pass, f: F) => F! when is_function::<F>() {
+    return p(f)
+}

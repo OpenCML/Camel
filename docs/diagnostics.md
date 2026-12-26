@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-386 diagnostics: 361 errors, 25 warnings. 15 carry a machine-applicable edit, 371 say why they carry none.
+387 diagnostics: 362 errors, 25 warnings. 15 carry a machine-applicable edit, 372 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -91,6 +91,7 @@ prints one entry.
 | `0x03000056` | [SemanticDiag::TypeFunctionArguments](#typefunctionarguments) | Error | no |
 | `0x03000057` | [SemanticDiag::GenericFunctionUnsupported](#genericfunctionunsupported) | Error | no |
 | `0x03000058` | [SemanticDiag::PackExpansionNeedsOnePack](#packexpansionneedsonepack) | Error | no |
+| `0x03000059` | [SemanticDiag::GenericFunctionContainerAccess](#genericfunctioncontaineraccess) | Error | no |
 | `0x03000060` | [SemanticDiag::FunctionNameAsValue](#functionnameasvalue) | Error | no |
 | `0x03000072` | [SemanticDiag::TaggedTypeNesting](#taggedtypenesting) | Error | no |
 | `0x03000073` | [SemanticDiag::TaggedValueNotOpened](#taggedvaluenotopened) | Error | no |
@@ -2521,7 +2522,7 @@ func main() sync {
 
 **Fix**
 
-None: choice: give the position a function or generic function type, bind the value directly and apply it where its type is fixed (let g = id; g(1)), or pass it to a generic receiver whose parameter has a generic function type; println(id) and apply(id, id) leave the types to no position
+None: choice: give the position a function or generic function type, bind the value directly and apply it where its type is fixed (let g = id; g(1)), pass it to a generic receiver whose parameter has a generic function type, or put it in an array of generic function values and take an element at a constant index or in a static expansion; println(id) and apply(id, id) leave the types to no position
 
 **Message**
 
@@ -2532,7 +2533,7 @@ The generic function '{0}' cannot be given its types here: {1}.
 **Help**
 
 ```text
-A generic function is a value where the position gives it its types: a parameter of function type or of a generic function type, a declared function or generic function type, or a direct name binding whose use supplies them (let g = id; g(1)). The type arguments of the call fix them at that use, and 'when' is checked at the application. A bare argument such as println(id) or a value taken by a runtime index leaves them unfixed. Signature: {2}
+A generic function is a value where the position gives it its types: a parameter of function type or of a generic function type, a declared function or generic function type, or a direct name binding whose use supplies them (let g = id; g(1)). An array of generic function values is a compile-time list of templates, so an element of such an array is such a position too ([id, keep]), and the other elements must be generic function values as well. The type arguments of the call fix them at that use, and 'when' is checked at the application. A bare argument such as println(id) leaves them unfixed. Signature: {2}
 ```
 
 **Example** (`test/cases/consistency/generic_values/err_operator_no_hint.cml`, run as `camel --diag-format short test/cases/consistency/generic_values/err_operator_no_hint.cml`)
@@ -2697,6 +2698,49 @@ func blend::<...A, ...B>(...xs: ...A) => ...{ left: A, right: B } {
 }
 
 func main() sync {
+}
+```
+
+### GenericFunctionContainerAccess
+
+`0x03000059` · Error · `SemanticDiag::GenericFunctionContainerAccess`
+
+**Fix**
+
+None: choice: take the element at a constant index or expand the container with `static for`/`static loop`, or write the choice as branches so each branch names its template
+
+**Message**
+
+```text
+The generic function value taken from '{0}' cannot be given its types here: {1}.
+```
+
+**Help**
+
+```text
+A container of generic function values is a list of templates the compiler knows, not a value with elements at run time: the element taken out is one template or another, and the place that applies it must know which. A constant index or a static expansion (`static for`/`static loop`) fixes the template, and the element is then applied like any generic function value. An index the program computes fixes nothing, so the choice is written as branches, one per template; a container of containers is refused for the same reason.
+```
+
+**Example** (`test/cases/compile/generic_function_values/err_runtime_index.cml`, run as `camel test/cases/compile/generic_function_values/err_runtime_index.cml`)
+
+```camel
+// Taking a template out of a container of generic function values at an index the program
+// computes: which template the element is cannot be told where the value is applied, so the
+// selection is refused; the choice is written as branches, one per template (generics 5.4).
+
+type Id = <T>(x: T) => T
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func pick(index: int) => int {
+    let passes: Id[] = [id, id]
+    return passes[index](3)
+}
+
+func main() sync {
+    println(pick(1))
 }
 ```
 
