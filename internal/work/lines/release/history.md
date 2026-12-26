@@ -413,3 +413,8 @@
 - **关 C-1216-703、C-1216-773**（fd65add225）。**非阻断小疑点**：703 在 moved-entries.json 里 `stream_param_call_grad` 的 old/new 是裸名（缺 `modules.autodiff/` 前缀，先例另有 4 条），checker note "names the table declares that the plans do not match (1): stream_param_call_grad"、exit 0 未挡；autodiff.plan.toml:1521 有该 `name = "stream_param_call_grad"`。令 lane-rule-engine-b 下一笔（783 枝上单独一小笔）补前缀行。
 - **批 81 = C-781 单枝**（seat-2，自 1a164e4015，9 文件 +265/−48，merge-tree rc=0；编译批在跑）；**C-775 批 2 快车道**（seat-1，`lane/C-1216-775-stdout-assertions-2@26558a80fe`，纯测试 15 plans/42 entries，161/161/0，NEW=0 vs 361；不压 81）。C-593 已换底 `b557dd3bfc`（ahead 4、mb 705f89905f、merge-tree 对现尖 rc=0）但**无重交回句**（读数未重交）→ 未入 81；重交后进下一批。C-775 批 3 枝 `da6437389a` 无交回句；C-624 枝 f2e0fdcfff 续修中。
 - **D-1226-36**：令从 integration 尖起一趟晋级（不等 C-781；红已有卡不挡发布）→ 已令 merge-seat-1 起（promote.mjs start --publish）。
+
+## 2026-12-26T18:35+08:00 D-1226-36 执行记录：C-785 派 lane-nvm-residual；晋级令 seat-1；批 82 候选
+- C-1216-785（tools）：开卡并派 lane-nvm-residual（枝 `lane/C-1216-785-readings-archive` 自现尖），五项照 D-1226-36（打包规则、三处认得包、summary+durations 包旁、清仓限量+存量后台单线程低优先级、四类自测；先最旧 20 趟试报 du 前后与用时；做完前 cap 照旧不删）；C-774 已核后关（b6cfbb5e2e 6h 保护）。
+- 晋级：D-1226-36 令「现在从 integration 尖起一趟晋级，不等 C-781（红有卡不挡发布）」→ 已令 merge-seat-1（promote.mjs start --publish）。
+- 批 80 落 fd65add225（703+773 关）；批 81 = C-781 单枝（seat-2 在编）；C-775 批 2 快车道（seat-1 在合）；批 82 候选 = C-782（刚交回）+ C-593（换底 b557dd3bfc，待重交读数）。C-775 b3 枝 `da6437389a` 待交回。

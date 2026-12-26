@@ -441,3 +441,7 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 - 交回：lane/C-1216-773-tiles-loop-slot@6703058765（lane-frontend-typing；单笔，基 11d747a453；-Changed 对 361 表 NEW=0；两新用例显卡上绿；进批 80）
 
 ## 2026-12-26T18:04+08:00 关卡 C-1216-773（fd65add225）：批 80 落 fd65add225；两 gpu.tiles 新用例改前红后绿；-Changed 对 361 表 NEW=0
+
+
+## 2026-12-26T18:35+08:00 C-1216-719 派 lane-stream-s3-fuse（空槽，C-734 撞车改派）
+- lane-stream-s3-fuse 交回 C-782 后自抓 C-734 与 C-783 重复 → 停 734 空枝，改派 **C-1216-719**（C-664 补：`exporter.cpp#keptStateShape` 维合并，两边都已知且同才写数，否则留空；新用例初值长度未知且与循环体交回不同、跑 0/2 轮 ORT vs Camel；原绿两条若翻红报哪个算子必须要该维）；枝 `lane/C-1216-719-onnx-kept-state-shape` 自现尖；开工先报文件清单。
