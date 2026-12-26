@@ -1,0 +1,23 @@
+// A template whose body opens a view/edit block (`opt::fuse`, through the passes it calls),
+// passed as a value to a receiver in the same unit. The directory also holds a module file named
+// `graph`: the operator the block is lowered to (`graph:graph_of`) is declared by the module the
+// program loaded, not by a file of that name beside the program.
+import opt
+import { is_function } from types
+
+type Pass = <F>(f: F) => F! when is_function::<F>()
+
+func to_fixpoint::<F>(p: Pass, f: F) => F! when is_function::<F>() {
+    return p(f)
+}
+
+func step(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    match to_fixpoint(opt::fuse, step) {
+        case error e => fail('InvalidArgument', e.message)
+        case r => println(r(5))
+    }
+}
