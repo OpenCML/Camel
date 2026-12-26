@@ -25,6 +25,7 @@
 #include "camel/facts/core_values.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
+#include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/draft_session.h"
@@ -331,12 +332,17 @@ struct TerminalLoop {
     std::optional<size_t> rounds;
     size_t stateCount      = 0;
     size_t collectionCount = 0;
+    /// The last round's value of each collection slot, in slot order. The device loop carries
+    /// the final state alone, so a slot has an answer only where its round value is the round's
+    /// next state: a loop's sequence of a state is that state, and a loop of several states
+    /// hands out their tuple, so the slot ends at the same leaves of the final state. A slot
+    /// that collects any other value of the round has no answer here and the loop is refused.
+    std::vector<Value> slotLast;
 };
 struct TerminalSequence {
     Value state;
     Value initialState;
     std::optional<size_t> rounds;
-    size_t member = 0;
 };
 /// Whether the default a terminal sequence reader carries is the state the loop started from.
 /// The empty reader then delivers that state through the loop's computed result, not through
@@ -399,6 +405,49 @@ bool sameLoopTree(const Value &initial, const Value &next) {
             return false;
     }
     return true;
+}
+
+/// The last round's value of one collection slot, read from the loop's final state:
+/// `slotValue` is the round's value for the slot and `nextStates` are the round's next states,
+/// in state order. A leaf of the slot that is a leaf of some next state is answered with the
+/// same leaf of the final state (the sequence of a state ends where the state ends); a leaf the
+/// round did not recompute (a constant) is its own last value; any other leaf has no answer in
+/// the final state and gives `std::nullopt`.
+std::optional<Value> finalSlotValue(
+    const Value &finalState, const std::vector<Value> &nextStates, const Value &slotValue) {
+    std::vector<const Value *> nextLeaves;
+    for (const auto &next : nextStates)
+        forEachValueLeaf(next, [&](const Value &leaf) { nextLeaves.push_back(&leaf); });
+    std::vector<Value> finalLeaves;
+    forEachValueLeaf(finalState, [&](const Value &leaf) { finalLeaves.push_back(leaf); });
+    const auto mapLeaf = [&](const Value &leaf) -> std::optional<Value> {
+        if (leaf.tensor != SIZE_MAX) {
+            for (size_t i = 0; i < nextLeaves.size() && i < finalLeaves.size(); ++i)
+                if (nextLeaves[i]->tensor == leaf.tensor && nextLeaves[i]->type != nullptr &&
+                    leaf.type != nullptr && nextLeaves[i]->type->equals(leaf.type))
+                    return finalLeaves[i];
+            return std::nullopt;
+        }
+        if (leaf.constant || leaf.integerArrayInput)
+            return leaf;
+        return std::nullopt;
+    };
+    auto map = [&](auto &&self, const Value &value) -> std::optional<Value> {
+        if (!value.type || !ty::tree::isInternal(value.type))
+            return mapLeaf(value);
+        if (ty::tree::arity(value.type).value_or(0) != value.fields.size())
+            return std::nullopt;
+        Value mapped{.type = value.type};
+        mapped.fields.reserve(value.fields.size());
+        for (const auto &field : value.fields) {
+            auto at = self(self, field);
+            if (!at)
+                return std::nullopt;
+            mapped.fields.push_back(std::move(*at));
+        }
+        return mapped;
+    };
+    return map(map, slotValue);
 }
 
 struct Frame {
@@ -1162,6 +1211,14 @@ class Compiler {
                     &asked);
         }
         const auto counted = countedWhileOf(*frame.graph, view);
+        // A loop with an `if` filter runs its body only on the rounds the filter keeps and hands
+        // out nothing for the others: its sequence is those rounds, while the recurrence here
+        // runs every round of its domain and hands out one value a round. A filtered loop stays
+        // on the host, where its count, emptiness and last follow the rounds it kept.
+        const rt::ControlRegions controlRegions(*frame.graph);
+        if (controlRegions.loopFilterOf(id) != 0)
+            throw UnsupportedComputation(
+                "tiles requires a pure static For loop without an if filter");
         if ((view.kind() != core::LoopKind::For && !counted) || view.stateCount() == 0 ||
             (hasCollections && !terminalCollection) || !regions.body.pure() ||
             (counted && !regions.cond.pure()))
@@ -1386,7 +1443,13 @@ class Compiler {
         if (initials.size() == 1) {
             finalState = mapLoopLeaves(initials.front(), project);
         } else {
-            finalState.type = output.type;
+            // A loop's states are a tuple: the declared ones, then the vars its body writes.
+            // The hole of the loop value is their row, not the element type of a collection.
+            std::vector<ty::Type *> stateTypes;
+            stateTypes.reserve(initials.size());
+            for (size_t i = 0; i < initials.size(); ++i)
+                stateTypes.push_back(view.stateType(i));
+            finalState.type = ty::TupleType::create(std::move(stateTypes));
             for (const auto &initial : initials)
                 finalState.fields.push_back(mapLoopLeaves(initial, project));
         }
@@ -1395,8 +1458,21 @@ class Compiler {
             if (initials.size() == 1) {
                 initialState = initials.front();
             } else {
-                initialState.type   = output.type;
+                initialState.type   = finalState.type;
                 initialState.fields = initials;
+            }
+            // The sequence a slot hands out is the state the round leaves: the last round's
+            // value of the slot is read from the final state, and a slot that collects a value
+            // of the round that is no state's next value stays on the host under its name.
+            std::vector<Value> slotLast;
+            slotLast.reserve(view.collectionCount());
+            for (size_t c = 0; c < view.collectionCount(); ++c) {
+                auto last =
+                    finalSlotValue(finalState, nextStates, result.fields.at(states.size() + c));
+                if (!last)
+                    throw UnsupportedComputation(
+                        "tiles terminal loop collects a value that is not its next state");
+                slotLast.push_back(std::move(*last));
             }
             auto delivered             = std::make_shared<TerminalLoop>();
             delivered->finalState      = std::move(finalState);
@@ -1404,6 +1480,7 @@ class Compiler {
             delivered->rounds          = rounds;
             delivered->stateCount      = view.stateCount();
             delivered->collectionCount = view.collectionCount();
+            delivered->slotLast        = std::move(slotLast);
             Value loopValue{.type = view.valueType()};
             loopValue.terminalLoop = std::move(delivered);
             return loopValue;
@@ -1630,11 +1707,11 @@ class Compiler {
                                 break;
                             }
                             if (index < terminal.stateCount + terminal.collectionCount) {
+                                const size_t slot      = index - terminal.stateCount;
                                 auto sequence          = std::make_shared<TerminalSequence>();
-                                sequence->state        = terminal.finalState;
+                                sequence->state        = terminal.slotLast.at(slot);
                                 sequence->initialState = terminal.initialState;
                                 sequence->rounds       = terminal.rounds;
-                                sequence->member       = index;
                                 Value delivered{.type = node->dataType()};
                                 delivered.terminalSequence = std::move(sequence);
                                 out                        = std::move(delivered);
