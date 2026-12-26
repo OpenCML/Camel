@@ -294,6 +294,7 @@ Builder::templateInterfaceFacts(const ModuleUnit &unit) const {
     // the type candidates are the module's non-function declaration records by the name each one
     // declares: a written name is the word it is, never a piece of a longer word.
     std::unordered_map<std::string, std::string> declarationTexts;
+    std::unordered_map<std::string, std::vector<std::string>> declarationsByLeaf;
     for (std::size_t i = 0; i < root->size(); ++i) {
         const GCT::node_ptr_t &child = root->at(i);
         if (child == nullptr || child->type() != GCT::NodeKind::DECL || child->name().empty() ||
@@ -305,6 +306,7 @@ Builder::templateInterfaceFacts(const ModuleUnit &unit) const {
         }
         std::string text;
         appendNodeText(child, text);
+        declarationsByLeaf[leafOf(child->name())].push_back(child->name());
         declarationTexts.emplace(child->name(), std::move(text));
     }
 
@@ -381,6 +383,15 @@ Builder::templateInterfaceFacts(const ModuleUnit &unit) const {
             for (const std::string &word : wordsOf(text)) {
                 if (declarationTexts.find(word) != declarationTexts.end()) {
                     pendingTypes.insert(word);
+                    continue;
+                }
+                // A declaration in a namespace is written by its last part (`Shape` for
+                // `geo::Shape`), so a word that is a whole name matches the name of that part.
+                const auto leaf = declarationsByLeaf.find(leafOf(word));
+                if (leaf != declarationsByLeaf.end()) {
+                    for (const std::string &name : leaf->second) {
+                        pendingTypes.insert(name);
+                    }
                 }
             }
         };
