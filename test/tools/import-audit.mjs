@@ -58,9 +58,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const REGISTRY_ALL = path.join(REPO_ROOT, 'test', 'cases', 'modules', 'stdlib', 'registry_all.cml')
 const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'runtime', 'imports_nothing.cml')
 
-// The modules of the table, in the order the standard-library registry imports them: the 30
+// The modules of the table, in the order the standard-library registry imports them: the 31
 // `.cmo` modules this tree builds plus `array` and `statistics`, two Camel modules with no `.cmo`.
-// `registry_all.cml` imports all of them, so its list is the table's list (32 rows); the two
+// `registry_all.cml` imports all of them, so its list is the table's list (33 rows); the two
 // debug-only builtin module (`profiler`) is not a `.cmo` module and is not
 // imported by name here. A module the probe starts importing is one more row here: the count the
 // plan expects moves with it, in the same commit that adds the import.
