@@ -1,6 +1,6 @@
 # 执行关系
 
-这一篇回答：各后端执行同一张图时共同要知道的事实由谁算、算什么、怎样缓存；重复、尾调用、故障、等待、流的运行时规则怎样只写一份。读者是要改后端、或给执行关系加一项事实的人。后端见 [nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)、[prl.cn.md](prl.cn.md)；引用计数细则见 [values-memory.cn.md](values-memory.cn.md)。
+这一篇回答：各后端执行同一张图时共同要知道的事实由谁算、算什么、怎样缓存；重复、尾调用、故障、等待、流的运行时规则怎样只写一份。读者是要改后端、或给执行关系加一项事实的人。后端见 [nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)、[prl.cn.md](prl.cn.md)；引用计数细则见 [values-memory.cn.md](values-memory.cn.md)，计划怎样安排帧槽的引用见 [slot-ownership.cn.md](slot-ownership.cn.md)。
 
 ## 1. 职责
 
@@ -38,7 +38,7 @@
 
 - `topo`/`ExecStep`：执行序；`PICK` 在序里出现两次，头选臂、尾汇合。`ExecBranch` 给头尾位置、各臂入口与末尾、"走了哪条臂"的槽，后端只读这里。`ExecJoin`/`ExecJoinSegment` 给 `JOIN` 各段的范围、结果槽与是否摊开。
 - 调用记录：被调图编号（`directCallTargetIds`）、实参槽（`directCallArgSlotsOf`）、形参槽（`calleePortSlots`）、`isTailCallAt`、是否越过故障边界（`crossesFaultBoundaryAt`、`exitTypeAt`）、形参是否接收失败值（`directCallParamIsFallibleAt`）。被调者的信息经建计划时交入的 `calleeOf` 取，计划的计算只锚在一张图上。
-- `ExecLoop`（第 5 节）；区域与分叉点（`plan_regions.cpp`、`fork_points.cpp`，只给并行后端读）；内存部分（`StorageReuse`、`lastUseOf`、`refEntriesAt` 等，`refBalanceHolds` 检验"产生加复制等于归还加保留"，含义见 values-memory）；`operatorUriFor`；`ExecNode`/`nodesOfTopo` 按需交出，由后端自己持有。
+- `ExecLoop`（第 5 节）；区域与分叉点（`plan_regions.cpp`、`fork_points.cpp`，只给并行后端读）；内存部分（`StorageReuse`、`lastUseOf`、`refEntriesAt` 等，计数行的规则与静态核对见 [slot-ownership.cn.md](slot-ownership.cn.md)）；`operatorUriFor`；`ExecNode`/`nodesOfTopo` 按需交出，由后端自己持有。
 
 **缓存**：程序版本是图连同环境表；环境表换了绑定，读过它的计划与代码要重新链接，其余沿用。计划第一次有人要时从冻结的图算出，随图版本保存。热路径用 `execPlanAtVersion` 借用帧布局记录（`src/kernel/include/camel/core/frame_layout.h`）里的一份，不加锁不计数；环境表代数变了重新取。后端键在地址上的表（`FastVmVersionState`、`ResolvedOpers`）项持计划的弱引用，因为地址会被图空间交给下一个版本。
 
