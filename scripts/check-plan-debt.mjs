@@ -13,7 +13,7 @@
 // six sentences fixes the leaves and not the mechanism -- the next plan written as debt has the
 // same fate, because nothing reads the words back.
 //
-// So this checks them. A `desc`, a `known_fail_note` or a `#` comment under `test/plans/` that
+// So this checks them. A `desc`, a `known_fail*` text or a `#` comment under `test/plans/` that
 // claims its case is red today must (a) be attributable to exactly one plan entry and (b) find that
 // entry actually running red in a recorded run of *this* revision.
 //
@@ -119,6 +119,7 @@ function scanPlan(relPath, text) {
     const lines = text.split(/\r?\n/)
 
     const record = (lineNumber, key, body, prose) => {
+        if (!speaksOfItsCase(key)) return
         for (const found of findClaims(body, prose)) {
             claims.push({
                 planPath: relPath,
@@ -175,6 +176,14 @@ function scanPlan(relPath, text) {
         record(lineNumber, key, field[2], proseOf(key))
     }
     return { entries, claims }
+}
+
+/**
+ * Whether a field is the plan speaking about its case. An expectation or a script quotes what the
+ * program prints, and a diagnostic that says what is `not yet` supported claims nothing of the case.
+ */
+function speaksOfItsCase(key) {
+    return key === 'desc' || key === 'comment' || key.startsWith('known_fail')
 }
 
 /** The working phrases that are prose in one kind of field. */
@@ -428,6 +437,7 @@ function fixture(root) {
         'name = "probe.green"',
         'desc = "RED TODAY, expected to be fixed: the arm is handed the wrong place."',
         'case = "green.cml"',
+        'expect_output_contains = ["this exporter does not yet carry an array"]',
         '',
         '[[tests]]',
         'name = "probe.red"',
@@ -477,12 +487,16 @@ function selfTest() {
     const expected = [
         ['test/plans/probe.plan.toml', 2, '(no entry)', 'work owed', 'unattributable'],
         ['test/plans/probe.plan.toml', 6, 'probe.green', 'RED TODAY', 'green'],
-        ['test/plans/probe.plan.toml', 11, 'probe.red', 'still fail', 'red'],
-        ['test/plans/probe.plan.toml', 17, 'probe.marked', 'still fail', 'green'],
-        ['test/plans/probe.plan.toml', 22, 'probe.unmeasured', 'not yet', 'unmeasured'],
+        ['test/plans/probe.plan.toml', 12, 'probe.red', 'still fail', 'red'],
+        ['test/plans/probe.plan.toml', 18, 'probe.marked', 'still fail', 'green'],
+        ['test/plans/probe.plan.toml', 23, 'probe.unmeasured', 'not yet', 'unmeasured'],
     ]
     const result = judge({ root, head: 'selftest', resultsRoot: path.join(root, 'test', 'results') })
     let bad = 0
+    if (result.judged.length !== expected.length) {
+        console.log(`selftest: ${result.judged.length} claims read, expected ${expected.length}: a quoted diagnostic is no claim`)
+        bad++
+    }
     for (const [planPath, line, entry, phrase, verdict] of expected) {
         const row = result.judged.find(
             (candidate) => candidate.planPath === planPath && candidate.line === line && candidate.phrase === phrase,
