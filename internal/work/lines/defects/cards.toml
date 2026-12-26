@@ -71,5 +71,5 @@ done = "probe_missing/random/hot（+optim）冷/热/--no-cache 逐字同、命�
 
 [[card]]
 id = "C-1216-810"
-do = "52 单位探针（740 后）：HIT 36；非 HIT 16：本卡 transpose、vmap（帧槽类型 id 不在类型表）2；742 opt、rulesets.int8、rulesets.jvp 3；784 rulesets.probe_missing 1；808 hot、random 2；741③ analysis、fs、optim、perf、re、statistics 6（refers to graph N）；prelude、str 2（region's form port，待核）。"
+do = "52 单位：HIT 36；非 HIT 16：本卡 transpose/vmap；742 opt/rulesets.int8/jvp；784 probe_missing；808 hot/random；741③ analysis/fs/optim/perf/re/statistics；prelude/str。"
 done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净、新尖 sha。"
