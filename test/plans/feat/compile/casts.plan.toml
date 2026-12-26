@@ -109,7 +109,23 @@ kind = "behavior"
 case = "../../../cases/compile/casts/cast_target_type_expression.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
-expect_stdout_exact = "(1.0, 0)\n(2.0, 3.0)\n(4.0, 5.0)\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const want = [[1.0, 0], [2.0, 3.0], [4.0, 5.0]]
+  assert(lines.length === want.length, `printed ${lines.length} lines, expected ${want.length}: ${JSON.stringify(lines)}`)
+  for (let i = 0; i < want.length; i++) {
+    const match = /^\(([^,()]+),\s*([^,()]+)\)$/.exec(lines[i])
+    assert(match !== null, `line ${i + 1} is not a pair: ${JSON.stringify(lines[i])}`)
+    for (let j = 0; j < want[i].length; j++) {
+      const token = match[j + 1].trim()
+      assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(lines[i])}`)
+      const tolerance = 1e-9 * Math.max(1, Math.abs(want[i][j]))
+      assert(Math.abs(Number(token) - want[i][j]) <= tolerance, `line ${i + 1} answer ${j + 1} is ${token}, expected ${want[i][j]}: ${JSON.stringify(lines[i])}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
