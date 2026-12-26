@@ -40,7 +40,7 @@ const card = (id) => `[[card]]\nid = "${id}"\ndo = "a"\ndone = "b"\n`
 const L = 'internal/work/lines'
 
 const agents = new Map()
-const boss = { inject() {}, id: 'boss', status: 'running', session: { header: {} }, inbox: { nextTurn: [], nextStep: [], remove: () => false }, got: [], followup(m) { this.got.push(m.content[0].text) }, steer(m) { this.got.push(m.content[0].text) } }
+const boss = { inject() {}, id: 'boss', status: 'running', session: { header: {} }, inbox: { nextTurn: [], nextStep: [], remove(id) { const at = this.nextTurn.findIndex((m) => m.id === id); if (at >= 0) this.nextTurn.splice(at, 1); return at >= 0 } }, got: [], followup(m) { this.got.push(m.content[0].text); this.inbox.nextTurn.push(m) }, steer(m) { this.got.push(m.content[0].text) } }
 agents.set('boss', boss)
 const child = (id) => agents.set(id, { id, status: 'running', session: { header: { parentSession: 'boss' } } })
 const tools = new Map()
@@ -133,6 +133,10 @@ try {
     check('a defect that blocks passes', /^bound c/.test(await bind({ agent: 'c', slot: 'dev', lane: 'lane/C-1-3', card: 'C-1-3', blocks: '发布' })))
     check('a dispatch names a line or a card', (await say('D-3', {})).status === 409 && (await say('D-4', { about: 'lang' })).status === 202)
     check('what it is about reaches the coordinator', boss.got.at(-1).includes('D-4 · lang'), boss.got.at(-1))
+    const lost = await say('D-5', { supersedes: ['D-4'] })
+    check('a refused dispatch takes nothing out of the queue', lost.status === 409 && boss.inbox.nextTurn.length === 1, lost)
+    const instead = await say('D-6', { about: 'lang', supersedes: ['D-4'] })
+    check('one that passes replaces what it names', instead.status === 202 && instead.body.withdrawn.join() === 'D-4' && instead.body.queued === 1 && boss.inbox.nextTurn.length === 1, instead)
     const forced = await bind({ agent: 'a', slot: 'dev', lane: 'lane/x', worktree: path.join(top, 'wd'), card: 'C-1-4', force: 'the owner asked' })
     state = await beat()
     check('a reason passes, and the report counts it', /^bound a/.test(forced) && state.lines.gates.at(-1).verdict === 'forced' && state.lines.report.some((row) => /强行通过 1 次/.test(row)), state.lines)
