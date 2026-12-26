@@ -14,3 +14,8 @@ after = ["C-1216-461"]
 id = "C-1216-844"
 do = "584 ⑤：WorkPoolStats（forks/selfPops/stolen/takeToStartNs/ownNs/helpNs/idleNs，work_pool.h:58-60）有值但 printStats 全树无调用 → 接到 stats 输出，让 merge_sort 区间外 58–63 s/743 s worker CPU 有计数。"
 done = "8e6/1e8 区间外 worker CPU 有计数可查（printStats 有调用、字段与口径写明）；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-845"
+do = "370 唯一新红/新崩：mm.host_array_access :: shape_and_shared_views.prl（mode=5）SIGSEGV rc=139（1.72 s）；同 plan 的 nvm/fvm/jit PASS、只 prl 崩——宿主读数组 shape 与共享视图（块在 CUDA device 7）。先报第一处错的行与最可能来源提交再改。"
+done = "该条 prl 转绿（exit 0、stdout 原样 4 行）、nvm/fvm/jit 仍绿；370 表新红归零；-Changed NEW=0（基=当尖）；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
