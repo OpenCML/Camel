@@ -565,8 +565,13 @@ JvpGraph buildJvpGraphInGroup(
         named.has_value()) {
         return JvpGraph{camel::runtime::ProgramHold{}, nullptr, *named};
     }
-    FunctionType *signature = jvpSignature(function.funcType());
-    if (signature == nullptr) {
+    // The signature this build answers with is the lift for **this** moving set, not the one of
+    // `jvp(f)` alone: `Jvp<F, m>` (declared `with` parameters moving) and `Jvp<F>` with the
+    // captures moving (`kMovingCaptures`) are both lifts the operator hands out, and a function of
+    // no ordinary parameter has one of its own only in those two readings. `liftGraph` asks the
+    // same question again and answers the refusal with its own place and sentence when it is
+    // refused there.
+    if (liftSignature(function.funcType(), movingWith) == nullptr) {
         os << "REINTERP jvp function=" << name
            << " skip=" << refusalCauseName(RefusalCause::Signature) << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Signature));
