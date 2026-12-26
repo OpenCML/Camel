@@ -15,6 +15,7 @@
 #include <limits>
 #include <map>
 #include <span>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -77,6 +78,30 @@ bool LoadedUnits::add(LoadedUnit unit, std::string &detail) {
             }
         }
     }
+    {
+        std::uint64_t firstDeclared = 0;
+        if (unit.graphCount != 0) {
+            firstDeclared = camel::runtime::toValue(unit.firstGraphId);
+        }
+        std::unordered_set<std::uint32_t> seen;
+        for (const std::uint32_t number : unit.instanceGraphNumbers) {
+            if (number == 0) {
+                detail = "unit '" + unit.moduleKey + "' names an instance graph with no number";
+                return false;
+            }
+            if (!seen.insert(number).second) {
+                detail = "unit '" + unit.moduleKey + "' names instance graph " +
+                         std::to_string(number) + " twice";
+                return false;
+            }
+            if (unit.graphCount != 0 && number >= firstDeclared &&
+                number < firstDeclared + unit.graphCount) {
+                detail = "unit '" + unit.moduleKey + "' names instance graph " +
+                         std::to_string(number) + " inside its declared graph range";
+                return false;
+            }
+        }
+    }
     for (const auto &[name, graph] : unit.exports) {
         if (name.empty()) {
             detail = "unit '" + unit.moduleKey + "' names an export with no name";
@@ -113,6 +138,7 @@ std::vector<UnitNumbering> LoadedUnits::numberings() const {
         numbering.moduleKey        = key;
         numbering.graphCount       = unit.graphCount;
         numbering.firstGraphNumber = camel::runtime::toValue(unit.firstGraphId);
+        numbering.instanceGraphNumbers = unit.instanceGraphNumbers;
         numberings.push_back(std::move(numbering));
     }
     return numberings;
@@ -122,7 +148,8 @@ UnitLinkResult linkUnitBodyIntoProgram(
     const UnitBody &body, GraphId firstGraphId, GraphId unitRoot, Program &program,
     LoadedUnits &loaded, std::span<const UnitNumbering> otherUnits,
     const camel::core::type::StableTypeContext *typeContext,
-    std::span<const std::uint32_t> originIds) {
+    std::span<const std::uint32_t> originIds,
+    std::span<const UnitBodyInstancePlacement> instancePlacements) {
     if (body.unit.empty()) {
         return refuse("the body names no unit");
     }
@@ -142,9 +169,36 @@ UnitLinkResult linkUnitBodyIntoProgram(
     if (count > std::numeric_limits<std::uint32_t>::max()) {
         return refuse("the body holds more graphs than a program number can name");
     }
+    // Segment 0 is the unit's declared graphs, one stretch from the base; segment 1 is its instance
+    // graphs, each at the number its placement names.
+    std::size_t declaredCount = 0;
+    std::size_t instanceCount = 0;
+    for (const UnitBodyGraph &graph : body.graphs) {
+        if (graph.segment == 0) {
+            if (instanceCount != 0) {
+                return refuse("the body stores a declared graph after an instance graph");
+            }
+            ++declaredCount;
+        } else if (graph.segment == 1) {
+            ++instanceCount;
+        } else {
+            return refuse(
+                std::format(
+                    "the body's graph names segment {}; a body holds declared and instance graphs",
+                    graph.segment));
+        }
+    }
+    if (instancePlacements.size() != instanceCount) {
+        return refuse(
+            std::format(
+                "the body holds {} instance graph(s) and the caller placed {}",
+                instanceCount,
+                instancePlacements.size()));
+    }
     const std::uint64_t first = camel::runtime::toValue(firstGraphId);
-    if (first + count - 1 > std::numeric_limits<std::uint32_t>::max()) {
-        return refuse("the unit's graph range runs past the program's graph numbers");
+    if (declaredCount != 0 &&
+        first + declaredCount - 1 > std::numeric_limits<std::uint32_t>::max()) {
+        return refuse("the unit's declared graph range runs past the program's graph numbers");
     }
     if (body.interfaceBytes.empty()) {
         return refuse("the body carries no interface");
@@ -161,10 +215,11 @@ UnitLinkResult linkUnitBodyIntoProgram(
                 "the interface names module '" + entry.module + "' and the body is '" + body.unit +
                 "'");
         }
-        if (entry.localId >= count) {
+        if (entry.localId >= declaredCount) {
             return refuse(
                 "the interface names graph " + std::to_string(entry.localId) + " of '" +
-                entry.module + "', and the body holds " + std::to_string(count) + " graph(s)");
+                entry.module + "', and the unit declares " + std::to_string(declaredCount) +
+                " graph(s)");
         }
         const std::string key = unitExportKey(entry.module, entry.name, entry.signature);
         const GraphId graph   = static_cast<GraphId>(first + entry.localId);
@@ -174,13 +229,43 @@ UnitLinkResult linkUnitBodyIntoProgram(
                 "' with the signature '" + entry.signature + "' twice");
         }
     }
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < declaredCount; ++i) {
         const GraphId id = static_cast<GraphId>(first + i);
         if (program.graph(id) != nullptr) {
             return refuse(
                 std::format(
                     "the target program already holds graph {}",
                     camel::runtime::toValue(id)));
+        }
+    }
+    {
+        std::unordered_set<std::uint32_t> placed;
+        for (const UnitBodyInstancePlacement &placement : instancePlacements) {
+            if (placement.programGraphNumber == 0) {
+                return refuse("an instance graph is placed on no number");
+            }
+            if (!placed.insert(placement.programGraphNumber).second) {
+                return refuse(
+                    std::format(
+                        "two instance graphs are placed on number {}",
+                        placement.programGraphNumber));
+            }
+            const camel::runtime::GCGraph *there =
+                program.graph(static_cast<GraphId>(placement.programGraphNumber));
+            if (placement.held) {
+                if (there == nullptr) {
+                    return refuse(
+                        std::format(
+                            "an instance graph is held at number {}, and the target program holds "
+                            "no such graph",
+                            placement.programGraphNumber));
+                }
+            } else if (there != nullptr) {
+                return refuse(
+                    std::format(
+                        "the target program already holds graph {}",
+                        placement.programGraphNumber));
+            }
         }
     }
 
@@ -205,8 +290,12 @@ UnitLinkResult linkUnitBodyIntoProgram(
     }
     UnitNumbering self;
     self.moduleKey        = body.unit;
-    self.graphCount       = static_cast<std::uint32_t>(count);
+    self.graphCount       = static_cast<std::uint32_t>(declaredCount);
     self.firstGraphNumber = camel::runtime::toValue(firstGraphId);
+    self.instanceGraphNumbers.reserve(instanceCount);
+    for (const UnitBodyInstancePlacement &placement : instancePlacements) {
+        self.instanceGraphNumbers.push_back(placement.programGraphNumber);
+    }
     units.push_back(std::move(self));
 
     std::vector<std::vector<UnitBodyCalleeTarget>> resolved;
@@ -242,22 +331,37 @@ UnitLinkResult linkUnitBodyIntoProgram(
         unitRoot,
         std::span<const std::vector<UnitBodyCalleeTarget>>(resolved.data(), resolved.size()),
         typeContext,
-        originIds);
+        originIds,
+        true,
+        instancePlacements);
     if (!load.loaded) {
         return refuse(std::move(load.detail));
     }
 
     LoadedUnit row;
     row.moduleKey    = body.unit;
-    row.graphCount   = static_cast<std::uint32_t>(count);
+    row.graphCount   = static_cast<std::uint32_t>(declaredCount);
     row.firstGraphId = firstGraphId;
     row.exports      = std::move(exports);
-    row.graphs.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) {
+    row.graphs.reserve(declaredCount);
+    for (std::size_t i = 0; i < declaredCount; ++i) {
         if (load.graphs[i] == nullptr || load.graphs[i]->id() != static_cast<GraphId>(first + i)) {
             return refuse(std::format("the body's graph {} did not take its reserved number", i));
         }
         row.graphs.push_back(load.graphs[i]->id());
+    }
+    row.instanceGraphNumbers.reserve(instanceCount);
+    for (std::size_t i = declaredCount; i < count; ++i) {
+        if (load.graphs[i] == nullptr ||
+            load.graphs[i]->id() !=
+                static_cast<GraphId>(
+                    instancePlacements[body.graphs[i].localId].programGraphNumber)) {
+            return refuse(
+                std::format(
+                    "the body's instance graph {} did not take its instance table number",
+                    body.graphs[i].localId));
+        }
+        row.instanceGraphNumbers.push_back(camel::runtime::toValue(load.graphs[i]->id()));
     }
     if (!loaded.add(row, why)) {
         return refuse(std::move(why));

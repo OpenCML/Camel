@@ -52,13 +52,17 @@ class GCGraph;
 namespace camel::compile::cache {
 
 /// One unit whose graphs the program holds: the numbers its graphs took, and the exports whose
-/// graphs the interface names. `graphs` is indexed by the unit-local id; `firstGraphId` is the base
-/// those numbers start at.
+/// graphs the interface names. `graphs` is indexed by the unit-local id of its declared graphs and
+/// `firstGraphId` is the base those numbers start at; `instanceGraphNumbers` holds one program
+/// number per instance graph (segment 1, by ordinal). An instance's number is the instance table's,
+/// so it can lie outside the declared range and another unit's row can name the same number for the
+/// same instance.
 struct LoadedUnit {
     std::string moduleKey;
     std::uint32_t graphCount             = 0;
     camel::runtime::GraphId firstGraphId = camel::runtime::kInvalidGraphId;
     std::vector<camel::runtime::GraphId> graphs;
+    std::vector<std::uint32_t> instanceGraphNumbers;
     /// The interface's key for an export -- its module, qualified name and signature -- to the
     /// program graph it names. Filled from the interface the body carries.
     std::map<std::string, camel::runtime::GraphId> exports;
@@ -72,8 +76,9 @@ class LoadedUnits {
     const LoadedUnit *find(std::string_view moduleKey) const;
 
     /// Adds a row. Refuses an empty key, a row already present, a count that disagrees with the
-    /// ids, a non-contiguous id range, and an export naming no valid graph or a graph outside this
-    /// row. On refusal the table is unchanged.
+    /// ids, a non-contiguous id range, an instance number that is zero, repeats or lies in the
+    /// declared range, and an export naming no valid graph or a graph outside this row. On refusal
+    /// the table is unchanged.
     bool add(LoadedUnit unit, std::string &detail);
 
     /// The rows as the numberings `resolveUnitBody` reads, one per unit in key order.
@@ -98,9 +103,14 @@ struct UnitLinkResult {
     std::vector<camel::runtime::GCGraph *> graphs;
 };
 
-/// Links `body` into `program`, numbering its graphs from `firstGraphId` and giving them `unitRoot`
-/// as their owner. `unitRoot` must already be a graph of `program`; `firstGraphId`'s range must be
-/// free in `program` and its ids must not collide with another row of `loaded`.
+/// Links `body` into `program`, numbering its declared graphs from `firstGraphId` and giving them
+/// `unitRoot` as their owner. `unitRoot` must already be a graph of `program`; `firstGraphId`'s
+/// range must be free in `program` and its ids must not collide with another row of `loaded`. The
+/// body's instance graphs take the numbers `instancePlacements` gives them, one placement per
+/// segment-1 graph in ordinal order: a free number is bound with the body's graph, a held one must
+/// already be a graph of `program` -- the copy of the same instance another unit built or loaded --
+/// and the body's copy is not bound. A body with instance graphs and no placements, or with a
+/// placement on the wrong slot, is refused before a graph is bound.
 ///
 /// `loaded` holds the units already linked in this program. `otherUnits` names units the program
 /// holds that were not loaded through this table (a unit built from source in the same program);
@@ -108,8 +118,9 @@ struct UnitLinkResult {
 /// module key is added as its row only after every graph is loaded and validated, so a refused
 /// link leaves no row behind.
 ///
-/// A callee of the body's unit lands on `firstGraphId + localId`; a callee of another unit lands on
-/// the target's number from the unit's row. A callee of a unit neither table nor `otherUnits` holds
+/// A callee of the body's unit lands on its declared graph's number (`firstGraphId + localId`) or,
+/// on segment 1, on the instance graph's placed number; a callee of another unit lands on the
+/// target's number from the unit's row. A callee of a unit neither table nor `otherUnits` holds
 /// is refused before a graph is bound. A function value or an object constant in a block is refused
 /// by the block format, as it was before this step.
 ///
@@ -120,8 +131,9 @@ struct UnitLinkResult {
 UnitLinkResult linkUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::GraphId unitRoot,
     camel::runtime::Program &program, LoadedUnits &loaded,
-    std::span<const UnitNumbering> otherUnits               = {},
-    const camel::core::type::StableTypeContext *typeContext = nullptr,
-    std::span<const std::uint32_t> originIds                = {});
+    std::span<const UnitNumbering> otherUnits                     = {},
+    const camel::core::type::StableTypeContext *typeContext       = nullptr,
+    std::span<const std::uint32_t> originIds                      = {},
+    std::span<const UnitBodyInstancePlacement> instancePlacements = {});
 
 } // namespace camel::compile::cache

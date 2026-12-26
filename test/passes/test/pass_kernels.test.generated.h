@@ -108,6 +108,7 @@ void camelRegisterPass_keepConstCheckKernel(); // test/passes/test/keepconst.cpp
 void camelRegisterPass_keepConstKernel(); // test/passes/test/keepconst.cpp
 void camelRegisterPass_keepFnKernel(); // test/passes/test/keepfn.cpp
 void camelRegisterPass_leakBranchArmKernel(); // test/passes/test/fault.cpp
+void camelRegisterPass_leakCountKernel(); // test/passes/test/leak_count.cpp
 void camelRegisterPass_loopCollectKernel(); // test/passes/test/loop_collect.cpp
 void camelRegisterPass_loopInputsKernel(); // test/passes/test/loop_inputs.cpp
 void camelRegisterPass_loopTerminalRecordKernel(); // test/passes/test/loop_terminal_record.cpp
@@ -173,7 +174,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 149; }
+constexpr std::size_t kernelCount() { return 150; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.
