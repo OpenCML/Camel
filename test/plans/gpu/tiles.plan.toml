@@ -1634,3 +1634,25 @@ args = ["--devices", "0", "--arg", "mode=3", "${case}", "std::macro", "tiles::co
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_stderr_contains = ["RuntimeDiag::DimensionMismatch", "Array shape mismatch in 'matmul_stated': states 1 extents and the tensor has 2"]
+
+[[tests]]
+name = "terminal_collection_state"
+desc = "A loop handing out a tuple of its states answers last and last_or with the collected state alone when its body also writes a var: the var is the loop's own state, not a position of the sequence."
+kind = "behavior"
+case = "../../cases/modules/tiles/terminal_collection_state.cml"
+args = ["--devices", "0", "${case}", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["state [7.0, 14.0, 21.0]", "var [7.0, 14.0, 21.0]", "var_or [7.0, 14.0, 21.0]"]
+timeout_ms = 120000
+
+[[tests]]
+name = "terminal_collection_leaf"
+desc = "A loop carrying a var beside a leaf state answers last and last_or with that state's final value, not the whole next state, and its count with the rounds."
+kind = "behavior"
+case = "../../cases/modules/tiles/terminal_collection_leaf.cml"
+args = ["--devices", "0", "${case}", "tiles::compile", "std::fvm"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["leaf [4.0, 8.0, 12.0]", "count 4", "leaf_or [4.0, 8.0, 12.0]"]
+timeout_ms = 120000

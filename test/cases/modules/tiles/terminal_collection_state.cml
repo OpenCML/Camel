@@ -1,0 +1,46 @@
+import tiles
+
+import { reshape } from tensor
+
+import { download, run_preferred_resident } from tiles
+
+// The sequence a loop hands out is the state its rounds leave. A var its body writes is the
+// loop's own carried state, not a position of the sequence: last and last_or of a carried-var
+// loop answer with the collected state alone, not with the whole next state. The direct `last`
+// runs in a device scope; `last_or` runs through the preferred resident call, which takes the
+// device whenever the module can serve the graph.
+
+#on(tiles::gpu(0))
+func state_last(x: f32[3]) => f32[3] {
+    let states = loop s = (x, x) for k in [1, 2, 3] do (s.0 + x, s.1 + x + x)
+    let last = states->last
+    return last.1
+}
+
+#on(tiles::gpu(0))
+func var_last(x: f32[3]) => f32[3] {
+    var extra = x
+    let states = loop s = (x, x) for k in [1, 2, 3] do {
+        extra = extra + x
+        (s.0 + x, s.1 + x + x)
+    }
+    let last = states->last
+    return last.1
+}
+
+func var_last_or(x: f32[3]) => f32[3] {
+    var extra = x
+    let states = loop s = (x, x) for k in [1, 2, 3] do {
+        extra = extra + x
+        (s.0 + x, s.1 + x + x)
+    }
+    let last = states->last_or<(x, x)>
+    return last.1
+}
+
+func main() sync {
+    let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[]) as f32[3]
+    println('state', state_last(x))
+    println('var', var_last(x))
+    println('var_or', download(run_preferred_resident<var_last_or>(x)))
+}
