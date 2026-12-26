@@ -1330,8 +1330,21 @@ export function apply(ctx, rawConfig) {
         if (!agent) return answer(res, 409, { error: 'no session has claimed the channel (oversight_claim), and the request names none', sessions: sessionsNow() })
         // A newer dispatch may replace older ones the coordinator has not read yet: they are taken out of
         // its queue before it reaches them, so it acts on the reorganized message, not on a backlog of
-        // stale ones. One already read cannot be taken back; it stays and is reported as such.
+        // stale ones. One already read cannot be taken back; it stays and is reported as such. Nothing
+        // is taken out until this dispatch has passed every check below: a refused one replaces nothing.
         const supersedes = Array.isArray(body.supersedes) ? body.supersedes.filter((x) => typeof x === 'string') : []
+        const judged = gate('派工', `${id}（${about || '没写卡或线'}）`, hot.lines.module.judgeSay(linesSeen.data, linesSeen.halted, { about, reply: field('reply'), blocks: field('blocks'), force: field('force') }))
+        if (judged.verdict === 'refused') return answer(res, 409, { refused: judged.why, about })
+        // Back-pressure: past queueLimit unread dispatches the coordinator would work through a backlog
+        // in order, behind which anything newer or more urgent waits. The sender is told to reorganize
+        // them into one message (with `supersedes`), not to keep adding.
+        const queued = queuedDispatches(agent).filter((old) => !supersedes.includes(old))
+        if (mode !== 'steer' && queued.length >= config.queueLimit) {
+            return answer(res, 429, {
+                error: `the coordinator has ${queued.length} unread dispatches queued (limit ${config.queueLimit}); reorganize them into one message and send it with "supersedes"`,
+                queued,
+            })
+        }
         const withdrawn = []
         const alreadyRead = []
         for (const old of supersedes) {
@@ -1345,18 +1358,6 @@ export function apply(ctx, rawConfig) {
                 alreadyRead.push(old)
             }
         }
-        // Back-pressure: past queueLimit unread dispatches the coordinator would work through a backlog
-        // in order, behind which anything newer or more urgent waits. The sender is told to reorganize
-        // them into one message (with `supersedes`), not to keep adding.
-        const queued = queuedDispatches(agent)
-        if (mode !== 'steer' && queued.length >= config.queueLimit) {
-            return answer(res, 429, {
-                error: `the coordinator has ${queued.length} unread dispatches queued (limit ${config.queueLimit}); reorganize them into one message and send it with "supersedes"`,
-                queued,
-            })
-        }
-        const judged = gate('派工', `${id}（${about || '没写卡或线'}）`, hot.lines.module.judgeSay(linesSeen.data, linesSeen.halted, { about, reply: field('reply'), blocks: field('blocks'), force: field('force') }))
-        if (judged.verdict === 'refused') return answer(res, 409, { refused: judged.why, about })
         const subject = [about, field('reply') && `答复 ${field('reply')}`, field('blocks') && `挡住 ${field('blocks')}`].filter(Boolean).join(' · ')
         const message = Object.freeze({
             id: randomUUID(),
