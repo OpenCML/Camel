@@ -67,6 +67,7 @@
 #include <cstdint>
 #include <cstring>
 #include <format>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -1026,6 +1027,20 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// reference table no longer carries as a role).
     std::vector<GraphId> lineageRefs() const;
     std::span<const slot_t> staticSlots() const;
+    /// Visits each top-level static slot that holds a heap value (a traced type, not a reference,
+    /// not an empty slot): the graph's own static data, whether the pool owns its count or a
+    /// compiler unit made it. Every frame of the graph borrows this area, so a reader that hands
+    /// the graph to other tasks reads this whole set. A value nested in another is reached through
+    /// the outer one.
+    void forEachStaticValue(
+        const std::function<void(camel::core::rtdata::Object *, const camel::core::type::Type *)>
+            &visit) const;
+    /// Visits each top-level static slot whose counted heap value this graph's pool owns: the
+    /// graph's release gives those counts back and nothing else. The same filter
+    /// `forEachStaticValue` uses over the area, with the ownership bit `poolOwnsCounts_` on top.
+    void forEachPooledConstant(
+        const std::function<void(camel::core::rtdata::Object *, const camel::core::type::Type *)>
+            &visit) const;
 
     bool hasNodePayload() const;
     const GCGraphNativePayload *nodePayload() const;

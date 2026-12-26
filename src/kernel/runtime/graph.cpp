@@ -4257,6 +4257,37 @@ void releasePooledValueCount(void *context) noexcept {
 
 } // namespace
 
+void GCGraph::forEachStaticValue(
+    const std::function<void(camel::core::rtdata::Object *, const camel::core::type::Type *)>
+        &visit) const {
+    if (staticArea_ == nullptr || staticDataType_ == nullptr) {
+        return;
+    }
+    const std::span<const slot_t> slots = staticSlots();
+    const size_t count                  = std::min(slots.size(), staticDataType_->size());
+    for (size_t i = 0; i < count; ++i) {
+        const Type *const type = staticDataType_->typeAt(i);
+        if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
+            continue;
+        }
+        if (slots[i] == NullSlot) {
+            continue;
+        }
+        if (Object *object = fromSlot<Object *>(slots[i])) {
+            visit(object, type);
+        }
+    }
+}
+
+void GCGraph::forEachPooledConstant(
+    const std::function<void(camel::core::rtdata::Object *, const camel::core::type::Type *)>
+        &visit) const {
+    if (!poolOwnsCounts_) {
+        return;
+    }
+    forEachStaticValue(visit);
+}
+
 GCGraph::~GCGraph() {
     // The frame's view of this graph goes with it (camel/core/frame_layout.h): it outlived every
     // frame that read it, so nothing points at it by now.
@@ -4275,26 +4306,13 @@ GCGraph::~GCGraph() {
     // count mode that count is the value's lifetime, so the drop is queued rather than taken:
     // this runs inside the graph sweep, with the allocator's lock held, and the drop would free
     // the value and take the same lock again.
-    if (poolOwnsCounts_ && staticArea_ != nullptr && staticDataType_ != nullptr) {
-        const std::span<const slot_t> slots = staticSlots();
-        const size_t count                  = std::min(slots.size(), staticDataType_->size());
-        for (size_t i = 0; i < count; ++i) {
-            Type *const type = staticDataType_->typeAt(i);
-            if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
-                continue;
-            }
-            if (slots[i] == NullSlot) {
-                continue;
-            }
-            if (Object *object = fromSlot<Object *>(slots[i])) {
-                if (camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count) {
-                    camel::core::mm::deferRelease(&releasePooledValueCount, object);
-                } else {
-                    object->releaseCount();
-                }
-            }
+    forEachPooledConstant([](Object *object, const Type *) {
+        if (camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count) {
+            camel::core::mm::deferRelease(&releasePooledValueCount, object);
+        } else {
+            object->releaseCount();
         }
-    }
+    });
     // The view is the graph's own (`view()`, camel/graph/graph.h): it holds a reference to this
     // graph, so it goes before the graph does. `GraphView` is complete in this file
     // (graph/gc_graph_view.h), which is why the deleting is here rather than in the header.

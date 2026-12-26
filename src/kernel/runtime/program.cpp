@@ -1003,6 +1003,33 @@ const Program *GCGraphManager::programForFacts(
     return nullptr;
 }
 
+namespace {
+// A published program is read-only and any task may run its graphs; the static area of each graph
+// is therefore handed to other tasks as one share. That area holds the pool's constants and the
+// values a compiled unit made (a rule's constant closure, a lifted value), whose count the pool
+// does not own; every frame of the graph borrows the area, so the whole area is shared, not only
+// the constants the pool releases. The mark is due under both collectors: a value's count header is
+// changed under the mark-sweep collector as well as under the count mode, and a thread running one
+// frame of a graph meets another running another frame of it on that header. Do it at every
+// publication entry, before the manager takes its lock, over every graph the program holds. Values
+// that are not counted or are shared already cost a skip; the filter is the graph's own
+// static-area walk.
+void sharePublishedStatics(const Program *program) {
+    if (program == nullptr) {
+        return;
+    }
+    for (GCGraph *graph : program->graphs()) {
+        if (graph == nullptr) {
+            continue;
+        }
+        graph->forEachStaticValue(
+            [](camel::core::rtdata::Object *object, const camel::core::type::Type *type) {
+                camel::core::rtdata::markSharedTree(object, type);
+            });
+    }
+}
+} // namespace
+
 void GCGraphManager::publishLocked(const Program *program) {
     if (program == nullptr) {
         return;
@@ -1016,6 +1043,7 @@ void GCGraphManager::publishLocked(const Program *program) {
 }
 
 void GCGraphManager::publish(const Program *program) {
+    sharePublishedStatics(program);
     std::lock_guard lock(mutex_);
     publishLocked(program);
 }
@@ -1024,6 +1052,7 @@ void GCGraphManager::noteFactsProgram(const Program *program) {
     if (program == nullptr) {
         return;
     }
+    sharePublishedStatics(program);
     std::lock_guard lock(mutex_);
     Program *marked = const_cast<Program *>(program);
     if (!marked->factsVisible_) {
@@ -1118,6 +1147,7 @@ void GCGraphManager::noteGrowth() {
 void GCGraphManager::noteSwept() { liveBytes_ = mm::graphSpace().usage().usedBytes; }
 
 void GCGraphManager::adoptEntry(const Program *program) {
+    sharePublishedStatics(program);
     {
         std::lock_guard lock(mutex_);
         // The new entry is a root before the old one is let go: a collection between the two steps
