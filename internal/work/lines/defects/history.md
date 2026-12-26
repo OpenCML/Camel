@@ -726,3 +726,9 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - 742（D-1226-64 #1/#2）：不是「遇到就按不命中重编」——`graph::recursive` 非泛型、已从缓存装好完整图，**能指向就指向**；确实要克隆的（`with` 参数/捕获）**从装好的冻结图克隆**；空壳断言留克隆处；「按不命中重编」只在前两条做不到时用并列形状。另顺带列一份“命中后还从源码体取东西”的位置（后面用，不在本卡修）。
 - 560（D-1226-63 #2、D-1226-66）：收集槽（i）废弃、(B) 废弃 → **图定型时帧布局 runtimeDataType 在节点槽之后，为每个 LOOP 的每个收集数组各添一槽，由图唯一算出（不写进图内容、不由计划扩），计划只引用序号**；先例 `loopOwnedSlots`（旧做法删时取代）。改动面：帧布局 5 处（graph.cpp frameWithBranchSlots 等）、块读回后重算 3 处、JIT 取址 0 处、计划 1 处替换。**补：尾段三数（节点槽数、分支槽起点、收集槽起点）只由一个函数回答，graph.cpp/draft.cpp/graph_block.cpp 三处减尾都调它；先单独提交「减尾统一」（行为不变）再加收集槽。** 枝 `lane/C-1216-560-slot-ownership@4beca840a1` 交 lane-stream-s3-fuse（719 换底后接）。
 - 783 第一步方案同意（D-1226-66）；799 给 lane-graph-fuse（3b0ccf6f1d 开枝）。
+## 21:24 742/741② 分工与修法（D-1226-64/67）、划出 6 条旧红、668 派工
+- D-1226-64 #1：742 根因=命中单位声明图是空占位 draft 图（builder.cpp:1308 registerOrdinaryFunctionGraphs 造；builder_cache.cpp loadCachedUnitBodies~1310-1657 编码后按图号换上并 rebind 运行期引用 ~1648-1655），模板从源码编时捕获了占位 draft 图 → 克隆出空壳（496/1/0/0）。
+- D-1226-67 修法：① 主程序实例指向命中单位图编号（不克隆）；② 规则实例程序不「从冻结图克隆」，由同一装载器从容器装用到的图连同被调图（按单位键+序号找，不用不装，占位图永不编码）；③ 断言放编码处（仍占位且不属「稍后按编号装上」那组 → 报编译器自身错，写明单位与图）；④ 新用例：when 调命中单位函数、该函数再调同单位另一函数，冷写/热读各一趟；⑤ 369 只等 796、不等 741②；741② 与 742 谁先好谁先落、后到换底，742 现在即写。
+- 分工：lane-fact-layer 只碰 builder_cache.cpp readUnitFromTheCache（~791-1080）/writeUnitsToCache（~1910/2101）、draft_graph_builder frozenValueType、typecheck/instantiation.cpp 一处 constas 文本；lane-fmt 动 builder_generics.cpp instantiateGeneric/instantiateRuleTemplates、rule_templates.cpp#publish、builder.cpp:1308、builder_when.cpp、builder_cache.cpp 1409-1700（loadCachedUnitBodies/rebind）。
+- C-796 名单调整（D-1226-63 #1）：划出 6 条旧红（→C-1216-800）+tiles.placement.staged_library_pullback（→C-788）后=25 条（13★+12；25+20 去重 32 现为 25）。
+- C-1216-668 派 lane-prl-each（D-1226-62 #3 名额满，799 已给 lane-graph-fuse）：lane/C-1216-668-jvp-split-forward-rules，从 42f3ea0eed 起；与 783 相邻，同函数以 783 先。
