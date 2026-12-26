@@ -986,6 +986,37 @@ export function sanitizerName(value = process.env.CAMEL_SANITIZE) {
 }
 
 /**
+ * The stdio a `collect-out.js` child is started with, carrying the install lock descriptor.
+ *
+ * A build on the build host holds the install it writes open on a descriptor (the caller names it
+ * in `CAMEL_INSTALL_LOCK_FD`); `collect-out` takes that descriptor's lock exclusive before it
+ * replaces the install. Node does not carry a descriptor above stderr into a child through
+ * `stdio: 'inherit'`: it has to be named in the child's stdio, or the child gets a descriptor of
+ * Node's own instead. The descriptor travels from the caller to the build script by being
+ * inherited, and from the build script to `collect-out` through this list.
+ *
+ * @returns {(string|number)[]} the stdio for `collect-out.js`
+ */
+export function installLockStdio() {
+    const fd = Number(process.env.CAMEL_INSTALL_LOCK_FD)
+    const stdio = ['inherit', 'inherit', 'inherit']
+    if (Number.isInteger(fd) && fd >= 3) {
+        while (stdio.length < fd) stdio.push('ignore')
+        stdio.push(fd)
+    }
+    return stdio
+}
+
+/**
+ * Run `collect-out.js` for this build, with the install lock descriptor it takes the write lock on.
+ *
+ * @param {string} tag - `build`, `debug` or `profile`
+ */
+export function collectOut(tag) {
+    execSync(`node scripts/collect-out.js ${tag}`, { cwd: BASEDIR, stdio: installLockStdio() })
+}
+
+/**
  * The words a build script takes of its own, applied to this process for that build:
  *
  *   `--sanitize <OFF|thread|address>`  instrumented build, recorded as `CAMEL_SANITIZE`
