@@ -477,3 +477,7 @@
 - **C-789 截断原委（不是选择规则）**：lane-rule-engine-b 误带 `-Tier all`：整树 all 层 8598 条、load 60.25/53.11、wall 1801 s（plan 阶段含等槽 2091 s）；慢层 cml_sweep 与 compile 并发写 `test/cases/**/__cmc__` → `[TREE] 38 paths appeared`、`[NEW] 11`（module_cache_readback/imports/load 各条）+ 12 条 compile 计划转红；110 条超时/抖动。该趟作废、不读数；已按 `-Changed -ChangedBase 428faad5a2`（无 -Tier，`entries: 6535`、jobs 8）重起，1961 capped 是 all 层才选的、不用补。铁律 27 再申：不许带 -Tier all。
 - **watcher fsh-dev 77547efd32 趟（20:10:38 起）也失败**：20:25:26 收尾 `outcome=overtaken、why 空、landing 清空、未推`，树 reset 回 ebff236e70，合并提交 76ff5a244c 悬挂；不是 exit 3；推断自测 exit 2（20:12:21 起跑 ~13 min；新尖 9a8cf04452 改了 scripts/fast-lane.mjs、scripts/lib/run-limited.mjs、self-tests.mjs、remerge/merge-batch 测试、plan-selection；merge-tree vs 尖 rc=0）；watcher 下一趟重跑；座位不手跑。**要真因需 watcher 把子进程 stdout 落盘/exit 码写进 state（overtaken 盖住 exit 2，why 拿不到）**。
 - 20:59 状态：integration `d7ab40f7d4`（批 84 在编）；develop `46b9269a14`；fsh-dev `77547efd32` 未落。
+
+## 2026-12-26T21:40+08:00 批 84 落 afa147007590（777+657+793）；D-1226-55（742 压住 + 探针指向）
+- **批 84 落点 `afa1470075900218753613448fc124a1d0fbb29b`**（20:42:47；parents 1c547490c7c9 + 73958d841e7b；三枝 is-ancestor rc=0；31 文件 +1031/−89；build 128.3 s；guards none above；moved 9126→9147；1 拒 1 并 docs）。关 C-1216-793。批 85 = 795+789（不等 796）。
+- **D-1226-55**：742 压住不进批 85 同意；指向（未证实）：graph_block.cpp 的 return 种类与节点是原样写读（421/1486/1910），错位多半先在别的字段报 → 先看**宏体执行时拿到的 graph::recursive 还没填好内容（登记了图、体还没装载/连上）**；探针除三趟对比外再打印出错图的来源（命中读回/现编/只登记）、节点数、returnKind；**读回处补拒绝**：声明返回值而 returnKind 为 None 的图块按损坏报、按不命中重编（写时同断言）——防线不代替根因；修好加用例：宏体里调用来自缓存单位的函数，冷写、热读、同一次运行先写后用各一趟。
