@@ -676,3 +676,7 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 
 ## 2026-12-26T20:00+08:00 C-777 确认：C-657 -Changed 的 consistency 条目是已知未修竞态，非 C-657 回归
 - lane-prl-each 确认：`reported: Index -1 … an array of length 0` 只来自 round 0 的 `(loop …)->last` 空序列；round 32 首节点 `state::set(started,1)` 先于 round 0 首查 `compare_and_set` 是允许到达次序（4.2/重复 8；`runEach` 对半切后两线程无先后）；高负载下窗口变大（load 61 复现 1/30；空载 30/30 过）；现卡表只有一行 `each.fault_stops_rounds_above.parallel.prl → C-1216-777`。修在 C-1216-777（`->last_or<0>`，期望未动）；落前别的枝再遇到按既有竞态记、不判枝红。已令 lane-p6-audit 交回按「既有竞态由 C-1216-777 覆盖」写，-Changed 本枝 NEW=0。
+
+## 2026-12-26T20:08+08:00 D-1226-50：C-657 越界修法同意；prl 条按 C-777 不挡 657；C-765 截断处置
+- 决策者同意 C-657 越界守卫修法（`normTypesCount() < normCount → return funcType`，回落原补全/诊断路径、保 `LambdaParameterWithoutType` 原文，amend `a944a9ad5d`）；prl 那条（consistency.comprehension each.fault_stops_rounds_above.parallel.prl）按 C-1216-777 记、不挡 657 交回。已令 lane-p6-audit 按现在交回（-Changed 本枝 NEW=0 + 既有竞态说明）。
+- C-1216-765（frontend-dedup 线）：旧读数（基 157，361 表）total 1160/pass 1031/fail 51（全旧红 NEW 0 vs 361）/skip 3/capped 75 没跑/timed out 8；原因：`-Changed` 改动面选 1160 条、负载 61 下 plan 阶段 1818 s 撞 30 分钟上限（不是改动变慢）；未跑 75 条在慢层尾部 12 计划（mm.capacity 18、mm.writings 15、mm.gc_pacing 10、mm.graph_space 10、mm.mem_blocks 5、mm.process_state 5、parse.frontend 4、mm.context_lifetime 3、mm.retype 2、parse.core 1、parse.rulings 1、parse.constructs 1）；无残留 run/PID；旧树最新表 361、362 表只在现尖 → 换底到 21c46318ff（两笔 `8842657af9`/`c2818a4523` 等价，range-diff 全 `=`，diff 23 文件）。**D-1226-51：运行器不改**；快层先跑完、慢层只点名补没跑到的、已跑过且基没影响到的不重跑；同一情形第二次出现报选出条数/负载/用时。
