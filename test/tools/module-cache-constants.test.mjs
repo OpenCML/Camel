@@ -25,9 +25,10 @@
  * format this build reads.
  *
  * Something the format does not carry is still refused the same way: a function value in a declared
- * graph's static area has the open signature of the graph it names in the static data type, which
- * has no stable description; the write leaves the unit unwritten, its run says why in its cache row,
- * and it prints what a run with the cache off prints.
+ * graph's static area is a constant whose type is the open signature of the graph it names, and the
+ * object-constant gate refuses it by type -- the row says a constant of that type is not part of the
+ * block format; the write leaves the unit unwritten, and it prints what a run with the cache off
+ * prints.
  *
  * Run with `node test/tools/module-cache-constants.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -284,11 +285,12 @@ const AGGREGATE_EXPECTED = 'one\n7\n8\nhere\n3\n6\n'
 }
 
 // A function value in a declared graph's static area is a constant this format does not write: its
-// slot's type is the open signature of the graph the value names, the block's type table names a
-// function type by its closed, interned form, and the static data type has no stable description.
-// The write refuses the unit -- not an error, the unit is compiled from source on every run (the
-// design's "a unit with something that cannot be written back is not written") -- the run says why
-// in its cache row, no container is left, and the answer is the one a run with the cache off prints.
+// slot's type is the open signature of the graph the value names, and the object-constant gate
+// refuses a constant whose type it cannot write -- a function constant is not an object constant
+// (the function-value constant is its own card). The write refuses the unit -- not an error, the
+// unit is compiled from source on every run (the design's "a unit with something that cannot be
+// written back is not written") -- the run says why in its cache row, no container is left, and the
+// answer is the one a run with the cache off prints.
 const FUNC_VALUE_LIB = `func twice(x: int) => int {
     return x + x
 }
@@ -315,7 +317,7 @@ const FUNC_VALUE_EXPECTED = '9\n'
     const cold = run(dir, rowsCache, ['--time-phases'])
     const coldRows = rowsOf(cold.stderr, 'lib')
     check(
-        'function value: the graph static data type has no stable description, so the unit is not written and the row says why',
+        'function value: the object constant gate refuses a constant of type function, so the unit is not written and the row says why',
         off.status === 0 &&
             off.stdout === FUNC_VALUE_EXPECTED &&
             cold.status === 0 &&
@@ -325,8 +327,8 @@ const FUNC_VALUE_EXPECTED = '9\n'
             coldRows.some(
                 (row) =>
                     row.name === 'cache.miss' &&
-                    row.detail.includes('static data type') &&
-                    row.detail.includes('open function type')
+                    row.detail.includes('not part of this block format') &&
+                    row.detail.includes("(x: int) => int pure")
             ) &&
             containersOf(rowsCache).length === 0,
         `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldRows)}, containers ${JSON.stringify(
@@ -341,7 +343,7 @@ const FUNC_VALUE_EXPECTED = '9\n'
             warm.stdout === FUNC_VALUE_EXPECTED &&
             namesOf(warmRows).includes('gir') &&
             !namesOf(warmRows).includes('cache.hit') &&
-            warmRows.some((row) => row.detail.includes('open function type')) &&
+            warmRows.some((row) => row.detail.includes('not part of this block format')) &&
             containersOf(rowsCache).length === 0,
         `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(warmRows)}`
     )

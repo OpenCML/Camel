@@ -1,7 +1,7 @@
 id = "compile.module_cache_constants"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "A unit whose declared graphs hold object constants in their static areas is written and read back: the standard library's six units that hold one (graph, io, json, tensor_definitions, tiles, tree) each compile from source and write a container on a cold run and take their cache.hit on a warm one, a local library with a string, a tuple literal, a struct literal and an array literal in its declared graphs prints the same bytes with the cache off, cold and warm and answers a changed string constant from the source that moved, a library whose function types and frames name a fallible tagged tuple is written and read back, including a failed value whose error kind and message read the same from the cache, a container whose header states the earlier block format is a miss that names the graph format and is written again under the current one, and a function value in a declared graph's static area, whose static data type has no stable description, is refused with the reason in its cache row and leaves the unit compiled from source with the same output."
+desc = "A unit whose declared graphs hold object constants in their static areas is written and read back: the standard library's six units that hold one (graph, io, json, tensor_definitions, tiles, tree) each compile from source and write a container on a cold run and take their cache.hit on a warm one, a local library with a string, a tuple literal, a struct literal and an array literal in its declared graphs prints the same bytes with the cache off, cold and warm and answers a changed string constant from the source that moved, a library whose function types and frames name a fallible tagged tuple is written and read back, including a failed value whose error kind and message read the same from the cache, a container whose header states the earlier block format is a miss that names the graph format and is written again under the current one, and a function value in a declared graph's static area, a constant whose type is an open function type, is refused by the object-constant gate with the type named in its cache row and leaves the unit compiled from source with the same output."
 
 build = ["release"]
 
@@ -18,6 +18,6 @@ tool = "node"
 case = "../../../../test/tools/module-cache-constants.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["checks, 0 failed", "tensor_definitions", "fallible: the warm run", "old format: a container written under the earlier block format", "function value: the graph static data type"]
+expect_stdout_contains = ["checks, 0 failed", "tensor_definitions", "fallible: the warm run", "old format: a container written under the earlier block format", "function value: the object constant gate"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
