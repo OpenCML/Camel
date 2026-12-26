@@ -568,3 +568,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 批 85 落 3b0ccf6f1d：C-1216-786 关（ACCS/CAST 快路与 JIT 元素读补 ReturnedValueFrameScope，retainForFrame 单入口；TSan 240 轮 0 竞态）。
 ## 21:24 560 减尾统一一笔与 668 派工
 - C-560 新口径（D-1226-63 #2/D-1226-66）：帧布局 runtimeDataType 节点槽后加每 LOOP 每收集数组一槽、由图唯一算出、计划只引用序号；尾段三数只由一个函数回答（FrameTail/frameTailOf），三处减尾都调它；先单独提交「减尾统一」（行为不变）再加收集槽。lane-stream-s3-fuse 已落 c49e00609a（4 文件 +75/−27；graph_build.h/frameTailOf、graph.cpp frameWithBranchSlots+branchClaim 起点、draft.cpp decode、graph_block.cpp encode）；枝 rebase 到 e429e66a03（4 笔）；sweep 15 在等 build slot。
+## 21:35 560 减尾统一 amend 与 719 落批
+- 560 减尾统一 amend 为 394102dab9（frameTailOf 从匿名命名空间挪到命名空间作用域，修 host 编译错 graph.cpp:393；4 文件 +75/−27；本地 clang++ -fsyntax-only 过）；sweep17 等 build slot；枝 rebase 到 e429e66a03（4 笔）。
+- 719 交回 @2de4814084 排批 87（seat-2 编译批）；lane-stream-s3-fuse 改绑 C-1216-560（D-1226-69）。
