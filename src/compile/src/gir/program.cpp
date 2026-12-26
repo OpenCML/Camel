@@ -2260,6 +2260,11 @@ bool Builder::pruneToTheProgram() {
 /// built and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a
 /// hit ask the same table.
 void Builder::fileRuleHeads(ModuleUnit &unit) {
+    // The unit is in error when it failed or carries errors, the reading `buildFrom` makes; the
+    // filing below sets the flag it reads.
+    const auto inError = [](const ModuleUnit *u) {
+        return u->failed || (u->diags && u->diags->hasErrors());
+    };
     // A transform finds a rule for a primitive by the head of the rule's left side, and the
     // family it asks is a module that marks a type it declares with the standard `#ruleset`
     // tag (`ruleset_tag.h`, read on the unit before its body was built). The heads were read while
