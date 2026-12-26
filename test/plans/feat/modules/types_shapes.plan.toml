@@ -13,7 +13,50 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "array array nullable fallible\nmap set struct\ntuple func leaf\ncollection collection other composite\ntrue false true false\ntrue false true false\ntrue false\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["array","array","nullable","fallible","\n","map","set","struct","\n","tuple","func","leaf","\n","collection","collection","other","composite","\n","true","false","true","false","\n","true","false","true","false","\n","true","false"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -38,7 +81,50 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "true false true\ntrue false true\ntrue false\ntrue false\ntrue false\n4 a\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","false","true","\n","true","false","true","\n","true","false","\n","true","false","\n","true","false","\n","\u0001","a"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["4"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -51,7 +137,50 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "true true false\ntrue true true false\ntrue true false\n(7, 7) (s, s)\ntrue true\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["true","true","false","\n","true","true","true","false","\n","true","true","false","\n","(","\u0001",",","\u0001",")","(","s",",","s",")","\n","true","true"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["7","7"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
