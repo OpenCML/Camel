@@ -18,7 +18,10 @@
  * spans `bounds.json` declares (`benchmarks/cc/paper-data/bounds/<program>-timed.cml`); the case
  * itself is not touched. A program prints one line
  *
- *   BOUNDS program=<name> total_ns=<T1> serial_ns=<T_serial> segments=<k> check=<value> [extra...]
+ *   BOUNDS program=<name> total_s=<T1> serial_s=<T_serial> segments=<k> check=<value> [extra...]
+ *
+ * The spans come out in seconds (`time::timed` answers seconds); the instrument records them in
+ * nanoseconds (seconds * 1e9, rounded), the unit the spans CSV and the paper's bounds readings use.
  *
  * and `bounds.json` names, for every program, which field is T1 and which fields are the serial
  * segments -- with the reason each segment is serial. A declared field the program does not print
@@ -168,10 +171,11 @@ function main() {
       continue;
     }
 
-    const t1 = Number(fields[program.t1_field]);
-    const serial = program.serial_fields.reduce((sum, name) => sum + Number(fields[name]), 0);
+    // The variants print the spans in seconds; the readings and the spans CSV keep nanoseconds.
+    const t1 = Math.round(Number(fields[program.t1_field]) * 1e9);
+    const serial = Math.round(program.serial_fields.reduce((sum, name) => sum + Number(fields[name]), 0) * 1e9);
     if (!Number.isFinite(t1) || t1 <= 0 || !Number.isFinite(serial) || serial <= 0) {
-      process.stderr.write(`bounds: ${program.program}: FAILED -- T1=${fields[program.t1_field]} serial=${serial}\n`);
+      process.stderr.write(`bounds: ${program.program}: FAILED -- T1=${t1} ns serial=${serial} ns\n`);
       failed += 1;
       continue;
     }
@@ -193,7 +197,7 @@ function main() {
       bound: t1 / serial,
       segments: Number(fields.segments),
       check: fields.check,
-      extra: Object.fromEntries(Object.entries(fields).filter(([k]) => !['program', 'total_ns', 'serial_ns', 'segments', 'check'].includes(k))),
+      extra: Object.fromEntries(Object.entries(fields).filter(([k]) => !['program', 'segments', 'check', program.t1_field, ...program.serial_fields].includes(k)).map(([k, v]) => [k.replace(/_s$/, '_ns'), Math.round(Number(v) * 1e9)])),
       elapsed_ms: Date.now() - started,
     };
     rows.push(row);

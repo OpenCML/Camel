@@ -1,5 +1,5 @@
 // `monte_carlo.cml` with the simulation timed inside the program: the comprehension that runs the
-// streams is one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the
+// streams is one `time::timed` call, answered in seconds (design principles 3.4), so the
 // reading is the simulation and no clock is read by hand around a stretch of the graph. The sum over
 // the per-stream hits and the print are outside the call; the streams are a comprehension (nothing
 // orders one against another), so the call is the part a scheduler is answerable for.
@@ -33,8 +33,8 @@ func stream_hits(seed: int, m: int) => int sync {
 
 func main(seeds: int, m: int) sync {
     let simulate = func (u: int) => int[] { [ stream_hits(s, m) for s in 0 .. seeds ] }
-    let (per_seed, nanoseconds) = timed(simulate, 0)
+    let (per_seed, seconds) = timed(simulate, 0)
     let total = loop acc = 0 for v in per_seed do acc + v
     println(total)
-    println(format<nanoseconds>('mc_ns={}'))
+    println(format<seconds>('mc_s={}'))
 }

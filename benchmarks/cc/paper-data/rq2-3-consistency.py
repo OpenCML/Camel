@@ -40,7 +40,9 @@ import four_stage_check as fsc  # noqa: E402
 PROGRAM = RQ2 / "four_stage.cml"
 DATA = BENCH / "artifacts" / "rq2"
 STAGES = ["read", "scalar", "train", "eval"]
-TIMING = re.compile(r"_(ns|ms|us)$")
+# `_s` is the seconds `time::timed` prints; `_ns`/`_ms` are the units older prints and the wall-clock
+# span use. A span is excluded from the agreement cells whichever unit its key names.
+TIMING = re.compile(r"_(ns|ms|us|s)$")
 
 CONFIGS = [
     ("C0", ["std::fvm"], False),

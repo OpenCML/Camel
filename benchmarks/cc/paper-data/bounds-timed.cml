@@ -25,21 +25,21 @@
 // by anything. Each program's meta records which of the two segments it took, with its share.
 
 // The three placeholder bodies below are constant-folded, so the spans this file prints for them
-// carry no meaning: what a copy keeps is the shape, not the nanoseconds.
+// carry no meaning: what a copy keeps is the shape, not the seconds.
 
 import { timed } from time
 
 func main() sync {
     // <FILL: the leaf segment — a leaf block's own sorting — as one call>
-    let (leaf_result, leaf_ns) = timed(func (u: int) => int { return u + 1 }, 7)
+    let (leaf_result, leaf_s) = timed(func (u: int) => int { return u + 1 }, 7)
 
     // <FILL: the merge segment — the merging of the merge recursion — as one call>
-    let (merge_result, merge_ns) = timed(func (u: int) => int { return u * 3 }, 7)
+    let (merge_result, merge_s) = timed(func (u: int) => int { return u * 3 }, 7)
 
     // <FILL: the whole work, with both segments inside it, as one call under -t 1>
-    let (work_result, total_ns) = timed(func (u: int) => int { return u * u }, 7)
+    let (work_result, total_s) = timed(func (u: int) => int { return u * u }, 7)
 
-    'BOUNDS total_ns={} leaf_ns={} merge_ns={} check={}'
-        ->format<total_ns, leaf_ns, merge_ns, work_result + leaf_result + merge_result>
+    'BOUNDS total_s={} leaf_s={} merge_s={} check={}'
+        ->format<total_s, leaf_s, merge_s, work_result + leaf_result + merge_result>
         ->println
 }

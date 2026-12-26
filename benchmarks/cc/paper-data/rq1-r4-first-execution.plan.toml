@@ -1,9 +1,10 @@
 tier = "all"
 
 # RQ1-R4, "first execution of a new version": one case, twelve fresh processes of
-# `first-execution.cml`, each running twenty rounds and printing `cold_ns` (build + compile + first
-# call), `first_ns` (compile + first call, graph built outside the timers) and `warm_ns` (the same
-# version's second call). The driver reports the median and a seeded 95% percentile bootstrap for
+# `first-execution.cml`, each running twenty rounds and printing `cold_s` (build + compile + first
+# call), `first_s` (compile + first call, graph built outside the timers) and `warm_s` (the same
+# version's second call): the three spans `time::timed` answers in seconds. The driver reports them
+# in nanoseconds, and reports the median and a seeded 95% percentile bootstrap for
 # each side, and both partitions of the cold side (the first round of each fresh process, and every
 # round, since each round is the first execution of a new version).
 #

@@ -6,11 +6,14 @@
 Runs `first-execution.cml` in a fresh process N times (`rounds=20` each) and keeps three numbers
 apart, each a single `time::timed` region in the programme:
 
-  cold_ns   the version's graph is built, compiled and run -- one timed region (graph built + compiled + first run)
-  first_ns  the first call of a version whose graph was built outside the timers (compiled + first run)
-  warm_ns   that same version's second call (the graph already exists)
+  cold_s   the version's graph is built, compiled and run -- one timed region (graph built + compiled + first run), seconds
+  first_s  the first call of a version whose graph was built outside the timers (compiled + first run), seconds
+  warm_s   that same version's second call (the graph already exists), seconds
 
-Two partitions of `cold_ns` are reported because the ask names both: the first round of each fresh
+The programme prints the three spans in seconds (`time::timed`); this driver converts them to
+nanoseconds, the unit the R4R lines and the readings report.
+
+Two partitions of `cold_s` are reported because the ask names both: the first round of each fresh
 process ("first round of a new process") and every round (each round is the first execution of a *new* version). The
 median is over samples, never over a mean of means; the interval is a 95% percentile bootstrap that
 resamples the samples, seeded so the interval is the same on every reading.
@@ -33,7 +36,7 @@ RUNS = 12
 ROUNDS = 20
 RESAMPLES = 10000
 SEED = 1204
-LINE = re.compile(r'^R4 round=(\d+) cold_ns=(\d+) first_ns=(\d+) warm_ns=(\d+)$')
+LINE = re.compile(r'^R4 round=(\d+) cold_s=([0-9.eE+-]+) first_s=([0-9.eE+-]+) warm_s=([0-9.eE+-]+)$')
 
 
 def binary_path():
@@ -103,7 +106,8 @@ def main():
             match = LINE.match(line)
             if not match:
                 continue
-            round_index, cold_ns, first_ns, warm_ns = (int(part) for part in match.groups())
+            round_index = int(match.group(1))
+            cold_ns, first_ns, warm_ns = (int(round(float(part) * 1e9)) for part in match.groups()[1:])
             colds.append(cold_ns)
             firsts.append(first_ns)
             warms.append(warm_ns)

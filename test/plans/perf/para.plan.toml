@@ -170,7 +170,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 # The sampling-timed Monte Carlo PI estimator (`mc_pi_timed.cml`): the sampling and the fold that
-# sums it are one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the
+# sums it are one `time::timed` call, answered in seconds (design principles 3.4), so the
 # reading is the sampling and not the process; the print stays outside it. Its first line is the
 # case's own data line, so a leg that samples wrongly cannot pass by printing a plausible duration;
 # only the last line differs between legs. `repeat` is the unit count: sixteen here, the size the
@@ -188,8 +188,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 # The simulation-timed Monte Carlo estimator (`monte_carlo_timed.cml`), at the size the window readings
-# call its real one (`seeds=16 m=200000`): one `time::timed` call around the streams, answered in whole
-# nanoseconds, so the reading is the simulation; the sum over the per-stream hits and the print stay
+# call its real one (`seeds=16 m=200000`): one `time::timed` call around the streams, answered in
+# seconds, so the reading is the simulation; the sum over the per-stream hits and the print stay
 # outside it. Its first line is the case's own data line. `seeds` is the unit count and `m` the work
 # of one stream, so a sweep moves the first and not the second.
 [[tests]]
