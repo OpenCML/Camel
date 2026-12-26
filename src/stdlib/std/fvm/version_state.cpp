@@ -17,23 +17,6 @@
 
 namespace camel::runtime {
 
-namespace {
-
-/// One lock for every version's first compile, held only while the fill happens: a version is
-/// compiled for the first time once, so a program that compiles versions from several threads pays
-/// a contended lock on the fills and nothing on the loads every later read takes.
-std::mutex &engineStateFillMutex() {
-    static std::mutex mutex;
-    return mutex;
-}
-
-} // namespace
-
-std::mutex &jitCompileMutex() {
-    static std::mutex mutex;
-    return mutex;
-}
-
 /// The state of `graph`'s version: made on the first ask and kept in the version's own frame record
 /// (`FrameLayout::engineState` and the owner beside it), which `GCGraph` makes with the graph,
 /// frees in `~GCGraph`, and a collection never moves (camel/core/frame_layout.h).
@@ -65,7 +48,10 @@ FastVmVersionState &fastVmStateOf(const GCGraph &graph) {
     if (const void *found = layout->engineState.load(std::memory_order_acquire)) {
         return *static_cast<FastVmVersionState *>(const_cast<void *>(found));
     }
-    std::lock_guard lock(engineStateFillMutex());
+    // The lock is the version's own (`FrameLayout::engineStateFillMutex`): a first ask
+    // serializes only with another first ask on this version, never with a version another
+    // context is filling.
+    std::lock_guard lock(layout->engineStateFillMutex);
     if (const void *found = layout->engineState.load(std::memory_order_relaxed)) {
         return *static_cast<FastVmVersionState *>(const_cast<void *>(found));
     }

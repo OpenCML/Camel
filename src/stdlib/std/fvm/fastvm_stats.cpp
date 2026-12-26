@@ -121,10 +121,11 @@ void FastVMSchedPass::statsNoteGraph(camel::runtime::GCGraph *graph, size_t pc) 
 #if ENABLE_FASTVM_JIT
     if (jitBackend_) {
         // A probe compiles the unit through the back end, which keeps the shape of the last unit it
-        // compiled on its own members (x64_backend.h, framed_, jitEntryOffset_): it takes the same
-        // process compile lock a compile takes (version_state.h, jitCompileMutex), so a probe on
-        // one thread and a compile on another never read each other's half-written shape.
-        std::lock_guard compileLock(camel::runtime::jitCompileMutex());
+        // compiled on its own members (x64_backend.h, framed_, jitEntryOffset_): it takes the
+        // pass's compile lock, the one a compile takes (fastvm.h, jitCompileMutex_), so a probe on
+        // one thread and a compile on another never read each other's half-written shape. Both
+        // run through this pass's back end; another context's probe and compile use their own.
+        std::lock_guard compileLock(jitCompileMutex_);
         const jit::CompilationUnit unit = jitUnitFor(graph, pc, nullptr);
         auto grouped = [&](const std::vector<jit::JitBlocker> &list, std::string *firstText) {
             std::map<std::pair<std::string, std::string>, size_t> byKind;
