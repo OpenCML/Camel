@@ -145,8 +145,10 @@ struct AllocatorChecks {
     bool verifyAfter              = false; // ... and after
     bool markCheck                = false; // compare the cleared marks with the graph space
     // After a collection's marking, report a reachable value whose count is zero and an unreachable
-    // value whose count is still positive (`--gc-check counts`). This is the check mode, not the
-    // count collector: the normal mark-sweep still runs.
+    // value whose count is still positive (`--gc-check counts`): in the mark-sweep collector the
+    // ordinary marking already has both; the count collector, which does not trace values, makes
+    // the trace for this check, at every collection and at the end of the run, and a disagreement
+    // then ends the run there.
     bool checkCounts              = false; // report count and mark disagreements
     // Check every individual release against the block the space allocated: the block must not be
     // in the free list, its length must match the allocation record, and the free-list neighbours

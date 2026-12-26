@@ -536,8 +536,11 @@ carries it, and it is never implied.
 | `counts` | `--gc-check counts`, merged with any existing check words | Debug only | the collector's count reports and a closing `[gc-attribution]` block |
 | `count` | `--gc kind=count`, merged with any existing GC words | any | no counts reports and no attribution block |
 
-There is no `both`: the collector returns from a major collection in `Count` mode before it prints
-the counts report, so a run asking for both would read as clean while measuring no mismatch. The
+There is no `both`: the switch takes one word, and the two words name two different things -- the
+check (`counts`) and the collector (`count`). A case whose own words ask for both is run under both:
+the count collector runs the check at every collection and again at the end of the run, names the
+value class of each disagreement, fails the run on one, and prints how many objects it compared
+when the comparison is clean (`[camel] GC counts checked: N object(s)`). The
 runner refuses `both` at argv time, and `test/runner.mjs#main` refuses to combine `--gc-mode` with
 the query forms `--list`, `--list-cases`, `--list-backends`, `--as-merge` and `--tier-report`.
 `test/tools/run-tests.mjs` refuses it with `--list-known`, `--print-time-sensitive`,

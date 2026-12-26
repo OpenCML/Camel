@@ -11,6 +11,7 @@
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/core/rtdata/slot_contract.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/array.h"
@@ -682,9 +683,28 @@ void GenerationalAllocatorWithGC::majorGCUnlocked() {
         // and swept; values and their references are left alone. Nothing here sweeps a value, so
         // the bytes the value spaces take do not ask for this collection either
         // (valueVolumeAsksForCollection); the graph space is paced by its own budget.
-        markPhase(false);
+        //
+        // --gc-check counts: the count alone decides a value's lifetime here, so the check is the
+        // one place that traces the values, and the graph mark it runs under reaches a value the
+        // external-holder rule roots the way any other collection does. A disagreement ends the
+        // run there and then: a count that no longer states what the program holds is not a heap
+        // the rest of the run can be read on.
+        const bool countsCheck = debugConfig_.checkCounts;
+        markPhase(countsCheck);
         for (const GraphSweeperEntry &entry : graphSweepers_) {
             entry.sweeper();
+        }
+        if (countsCheck) {
+            const CountsCheckResult counts = reportCountMismatchesUnlocked(true);
+            if (counts.premature != 0 || counts.leak != 0) {
+                throw std::runtime_error(
+                    std::format(
+                        "the counts check found {} value(s) whose count disagrees with what is "
+                        "reachable: premature={} leak={}",
+                        counts.premature + counts.leak,
+                        counts.premature,
+                        counts.leak));
+            }
         }
         return;
     }
@@ -701,7 +721,7 @@ void GenerationalAllocatorWithGC::majorGCUnlocked() {
     // --gc-check counts: both spaces are still intact and marked, so a reachable value whose count
     // is zero and an unreachable value whose count is still positive can be named.
     if (debugConfig_.checkCounts) {
-        reportCountMismatchesUnlocked();
+        reportCountMismatchesUnlocked(false);
     }
 
     // Sweep old generation (mark-sweep; no compaction here).
@@ -711,7 +731,8 @@ void GenerationalAllocatorWithGC::majorGCUnlocked() {
     sweepLargeObjects();
 }
 
-void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
+GenerationalAllocatorWithGC::CountsCheckResult
+GenerationalAllocatorWithGC::reportCountMismatchesUnlocked(bool countMode) const {
     struct Totals {
         uint64_t premature = 0;
         uint64_t leak      = 0;
@@ -719,6 +740,7 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
     std::map<std::string, Totals> byDirectory;
     uint64_t premature = 0;
     uint64_t leak      = 0;
+    uint64_t checked   = 0;
 
     const auto examine = [&](rtdata::Object *object) {
         if (object == nullptr) {
@@ -729,6 +751,7 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
         if (!object->isCountedAllocation()) {
             return;
         }
+        ++checked;
         const bool marked      = object->marked();
         const int32_t count    = object->count();
         const bool isPremature = marked && count == 0;
@@ -748,11 +771,12 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
             ++byDirectory[directory].premature;
             std::fprintf(
                 stderr,
-                "[camel] GC counts premature: site=%s directory=%s kind=%u object=%p "
+                "[camel] GC counts premature: site=%s directory=%s kind=%u type=%s object=%p "
                 "thread=%u\n",
                 siteLabel.c_str(),
                 directory.c_str(),
                 static_cast<unsigned>(object->kind()),
+                rtdata::valueKindName(object->kind()),
                 static_cast<void *>(object),
                 object->owningThread());
         } else {
@@ -760,10 +784,12 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
             ++byDirectory[directory].leak;
             std::fprintf(
                 stderr,
-                "[camel] GC counts leak: site=%s directory=%s kind=%u object=%p thread=%u\n",
+                "[camel] GC counts leak: site=%s directory=%s kind=%u type=%s object=%p "
+                "thread=%u\n",
                 siteLabel.c_str(),
                 directory.c_str(),
                 static_cast<unsigned>(object->kind()),
+                rtdata::valueKindName(object->kind()),
                 static_cast<void *>(object),
                 object->owningThread());
         }
@@ -784,6 +810,43 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
             static_cast<unsigned long long>(totals.premature),
             static_cast<unsigned long long>(totals.leak));
     }
+    // The count collector has no trace of its own, so a clean comparison has no other number to
+    // show that it ran: it prints how many counted values it put the question to.
+    if (countMode && premature == 0 && leak == 0) {
+        std::fprintf(
+            stderr,
+            "[camel] GC counts checked: %llu object(s)\n",
+            static_cast<unsigned long long>(checked));
+    }
+    return CountsCheckResult{premature, leak, checked};
+}
+
+void GenerationalAllocatorWithGC::checkCountsAtExit() {
+    CountsCheckResult counts{};
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (collectorMode() != CollectorMode::Count || !debugConfig_.checkCounts) {
+            return;
+        }
+        SafepointScope atSafepoint(atSafepoint_);
+        // The same trace a collection makes in this mode: the roots and the live values reach
+        // what the run still holds, so a value the program let go with a count left on it is the
+        // one thing the trace cannot reach.
+        markPhase(true);
+        counts = reportCountMismatchesUnlocked(true);
+    }
+    if (counts.premature == 0 && counts.leak == 0) {
+        return;
+    }
+    std::fprintf(
+        stderr,
+        "camel: fatal: the counts check at exit found %llu value(s) whose count disagrees with "
+        "what is reachable: premature=%llu leak=%llu\n",
+        static_cast<unsigned long long>(counts.premature + counts.leak),
+        static_cast<unsigned long long>(counts.premature),
+        static_cast<unsigned long long>(counts.leak));
+    std::fflush(stderr);
+    std::terminate();
 }
 
 bool GenerationalAllocatorWithGC::isPreciseGCType(const type::Type *objectType) {

@@ -238,3 +238,83 @@ expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 expect_output_not_contains = ["GC counts leak:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+# Count mode with the counts check on. The count collector does not trace values, so the check is
+# the one place that traces them, at every collection and again at the end of the run; a clean
+# comparison prints the summary and how many counted objects it compared. The case calls a void
+# function whose callee builds an array, so a collection taken inside the call compares the array
+# and the block that holds its bytes (`0 object(s)` at the collections before it, `2` inside it),
+# and the run reads the same value as the count-only entry above. Both count-holding front ends
+# print the two.
+[[tests]]
+name = "blocks.check_counts_in_count_mode"
+desc = "`--gc kind=count --gc-check counts` on nvm: the count collector checks its counts at every collection and at the end of the run, prints `premature=0 leak=0` and then how many objects it compared (`GC counts checked: 2 object(s)` inside the call, zero elsewhere), and the run reads the same value as the count-only entry."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
+args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["seen 2 live 0"]
+expect_stderr_contains = [
+    "[camel] GC counts: premature=0 leak=0",
+    "[camel] GC counts checked: 2 object(s)",
+]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "blocks.check_counts_in_count_mode.fvm"
+desc = "The same count-mode check on fvm: the fvm frames hold counts too, so the check compares the array and its block inside the call (`GC counts checked: 2 object(s)`) and reports `premature=0 leak=0`, and the run reads the same value."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
+args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["seen 2 live 0"]
+expect_stderr_contains = [
+    "[camel] GC counts: premature=0 leak=0",
+    "[camel] GC counts checked: 2 object(s)",
+]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# A check no reading can turn red is not a check, the same reason `blocks.release_record_check_aborts`
+# exists for the release comparison: `test::leak_count` keeps one share of a tuple it makes, so the
+# count collector never frees it. The end of this run names it -- `GC counts leak:` carries the value
+# class, `type=Tuple` -- and stops the run with the fatal. The case is small and makes no
+# collection, so the end of the run is the reading.
+[[tests]]
+name = "blocks.count_leak_named_at_exit"
+desc = "A tuple whose count is still positive and that nothing reaches, under `--gc kind=count --gc-check counts`: the check at the end of the run names the value class (`GC counts leak:` with `type=Tuple`), prints the nonzero summary and ends the run with the fatal; the run ends by the abort."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "test::leak_count", "std::nvm"]
+expect_signal = "SIGABRT"
+expect_stdout_contains = ["5\n5\n"]
+expect_stderr_contains = [
+    "[camel] GC counts leak: ",
+    "type=Tuple object=",
+    "[camel] GC counts: premature=0 leak=1",
+    "camel: fatal: the counts check at exit found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1",
+]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# The same leak with collections asked for: the check names it at the first collection after the
+# leak, prints the nonzero summary and the collection's fatal, and the run ends by the abort.
+[[tests]]
+name = "blocks.count_leak_named_at_collection"
+desc = "The same leaked tuple under `--gc kind=count --gc-check counts --gc-stress alloc=3,safepoint=1`: the first collection after the leak names the value class, prints the nonzero summary and the fatal that says the collection threw; the run ends by the abort."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "test::leak_count", "std::nvm"]
+expect_signal = "SIGABRT"
+expect_stderr_contains = [
+    "[camel] GC counts: premature=0 leak=0",
+    "[camel] GC counts leak: ",
+    "type=Tuple object=",
+    "[camel] GC counts: premature=0 leak=1",
+    "the major collection started for 'after pass test::leak_count' threw (the counts check found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1); the heap cannot be used again",
+]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
