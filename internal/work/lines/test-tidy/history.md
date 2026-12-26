@@ -236,3 +236,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 
 ## 2026-12-27T07:12+08:00 D-1227-60：test-tidy 常驻线停 34 分钟 → 按 line.toml next 开 C-1216-853（合并手写各引擎展开与完全重复的项），等空出的车道（lane-reds-448 的 852 之后，或 829 若只剩 D）
 - **D-1227-60（taken）③**：缺陷线 2 名额（668、829、852、826 在办）；不停在做的；852 小改；829 若只剩 D 排到 668 之后；**空出的车道给 test-tidy（停了 34 分钟）**。test-tidy 没有开口卡、line.toml next = “合并手写的各引擎展开与完全重复的项” → 开 **C-1216-853**（do：同一条用例用 backends 字段展开、不手写多份；完全重复的计划项合一；用例目录与计划对齐；done：条目只减不增、期望等价、规则 29 单列、-Changed NEW 0、树净）。
+## 2026-12-27T07:15+08:00 D-1227-61（test-tidy 收尾）C-1216-853 卡面按原文改全
+- **D-1227-61（taken）**：测试整理线收尾卡。数在 fbb6f92aae 上量（9191 条、635 份计划）：① 只差后端名的手写副本还有 **108 组**，合并后少 **144 条**手写项：linear/var_reference 26、array_shape 20、opt/progen_simplify 14、compile/transforms 8、mm/blocks 7、modules/tiles 7、gpu/block_residency 7，其余 50 多组各 1–6；改用 backends 字段展开、跑的用例数不变；期望在各后端确实不同的不合。② 除名字和说明外完全相同的 **46 对**（如 compile/edit_view_semantics 与 edit_view、edit_view_ast；effects_syntax 与 linear/loops 内部各有重复）：留一份删另一份。③ known_fail 逐条核：有卡号、有期限、卡还开着；卡已关的跑一遍，绿就摘标、红就重新立卡。**不写新脚本、不把期望展开；第 1 条先交 linear/var_reference 一份看样子，再做其余。** 判据：两数归零或逐条写明为什么留；净行数为负并报出；受影响计划跑一遍 NEW 0；走快车道合。
+- 车道：lane-reds-448 现做 852（defects 小改），交回后接 853（新 worktree 从当尖起）；空车道按各线次序补。
