@@ -2412,3 +2412,67 @@ expect_exit = 0
 expect_stdout_contains = ["clang-format-check: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+[[tests]]
+name = "selfchecks.owner_rules"
+tier = "slow"
+desc = "`test/tools/owner-rules.test.mjs`: the rules the owner set and the programs that keep them -- merge-batch calls the build once and runs no plan reading, the pre-push hook's relaxed gate list, the oversight plugin's rule table, the promotion build's release refusal"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/owner-rules.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["owner-rules: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 600000
+
+[[tests]]
+name = "selfchecks.relaxed_switch"
+tier = "slow"
+desc = "`test/tools/relaxed-switch.test.mjs`: the pre-push hook's relaxed switch (`scripts/hooks/relaxed`) -- an unlisted check refuses, a listed one only warns and keeps its finding in `scripts/hooks/relaxed-traces.list`, and taking the name out refuses again"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/relaxed-switch.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["relaxed switch: ", " of ", " reading(s) hold"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.peer_timing"
+tier = "slow"
+desc = "`test/tools/peer-timing.test.mjs`: the peer-timing driver's frame -- `--self-check` names every matrix row, `--dry-run` plans every row with the matrix's own size and writes nothing, a real A1 run reads its three peers while an unmounted row stays empty, and the meta names tip, sizes, peers and toolchains"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/peer-timing.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["peer timing: ", " of ", " reading(s) hold"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.count_library_lines"
+tier = "fast"
+desc = "`test/tools/count-library-lines.test.mjs`: the paper's library line counts -- each row is the sum of the files its parts select, only rows with a C++ side have one, and the meta keeps the 48-library totals as a note"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/count-library-lines.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["count-library-lines: ", " of ", " reading(s) hold"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.library_preflight"
+tier = "slow"
+desc = "`test/tools/library-preflight.test.mjs`: the library pre-compile end to end against a real install -- a healthy one reads no library red, one whose `opt.cml` does not compile reads exactly one by name and its cases are not run; a host with no install skips and says why"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/library-preflight.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["library preflight: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 900000
