@@ -1581,10 +1581,10 @@ bool Builder::loadHitUnitBodiesForProgram(
     if (units.empty()) {
         return true;
     }
-    // Every loaded unit takes a block of numbers of its own: its declared graphs from a base,
-    // one after another as the body writes them, and each instance graph a number of its own.
-    // None of these is held in this program yet, and a target the loader is given names the
-    // graph by unit key and ordinal and the number that pair takes in this program.
+    // A body's declared graphs are loaded at the numbers the unit's declarations hold, so the
+    // entry program's environment tables -- which the pinned program takes -- name them; each
+    // instance graph takes a number of its own. None of these is held in this program yet, and a
+    // target the loader is given names the graph by unit key and ordinal and its number here.
     const std::size_t count = units.size();
     std::vector<camel::runtime::GraphId> bases(count, camel::runtime::kInvalidGraphId);
     std::vector<std::vector<camel::runtime::GraphId>> declaredIds(count);
@@ -1606,9 +1606,24 @@ bool Builder::loadHitUnitBodiesForProgram(
                 declaredIds[u].size());
             return false;
         }
-        bases[u] = ids.allocate();
-        for (std::size_t i = 1; i < declaredCount; ++i) {
-            ids.allocate();
+        // A loaded body stands at the numbers the unit's declaration graphs hold in the entry
+        // program -- the numbers its environment tables name. The pinned program's tables are the
+        // entry program's, so a by-name callee of a loaded body (a call of another function of its
+        // own unit) resolves to the entry program's graph at that number, and this program has to
+        // hold the loaded graph at the same number: a fresh block here would make the resolved
+        // callee a graph this program does not hold.
+        if (declaredIds[u].empty()) {
+            why = std::format("the unit '{}' declares no graph to load", units[u]->module->name());
+            return false;
+        }
+        bases[u] = declaredIds[u].front();
+        for (std::size_t i = 0; i < declaredCount; ++i) {
+            if (graphNumber(declaredIds[u][i]) != graphNumber(bases[u]) + i) {
+                why = std::format(
+                    "the unit '{}' declares its graphs at numbers that are not one block",
+                    units[u]->module->name());
+                return false;
+            }
         }
     }
     for (std::size_t u = 0; u < count; ++u) {
