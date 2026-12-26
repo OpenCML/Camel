@@ -15,6 +15,15 @@
  * constant is taken from the source that moved. Turning the cache off, a cold run and a warm run
  * print the same bytes for all of them.
  *
+ * A fallible tagged tuple `T!` is described by its tag and its payload type, the error type being
+ * part of the form itself. A library whose function types and frames name `T!` is written and read
+ * back like the others, including a value whose error slot holds a failure: its kind and message
+ * read the same from the cache as from source.
+ *
+ * A container whose header states the block format before this one is not read: the miss names the
+ * graph format, the unit is compiled from source and the container is written again under the
+ * format this build reads.
+ *
  * Something the format does not carry is still refused the same way: a function value in a declared
  * graph's static area has the open signature of the graph it names in the static data type, which
  * has no stable description; the write leaves the unit unwritten, its run says why in its cache row,
@@ -129,7 +138,12 @@ for (const unit of STDLIB_UNITS) {
         `${unit}: the cold run compiles the unit from source and writes a container`,
         cold.status === 0 &&
             namesOf(coldRows).includes('gir') &&
-            !coldRows.some((row) => row.detail.includes('not part of this block format')),
+            !coldRows.some(
+                (row) =>
+                    row.detail.includes('not part of this block format') ||
+                    row.detail.includes('cannot be described') ||
+                    row.detail.includes('no stable description')
+            ),
         `exit ${cold.status}, rows ${describe(coldRows)}`
     )
 
@@ -343,6 +357,180 @@ const FUNC_VALUE_EXPECTED = '9\n'
         `stdout ${JSON.stringify([off.stdout, coldAgain.stdout, warmAgain.stdout])}, stderr ${JSON.stringify(
             [off.stderr, coldAgain.stderr, warmAgain.stderr]
         )}`
+    )
+}
+
+// A fallible tagged tuple `T!` states its error type in its form: the stable description writes the
+// tag and the payload type, and the reader rebuilds `T!` from that payload. A declared graph whose
+// function type or frame names `T!` -- a return value, a local, or a parameter -- is written and
+// read back: the payload and the error slot are the ones the source has, a failed value carries its
+// error through the argument and the return, and its error's kind and message read the same from
+// the cache, cold or warm, as from source.
+const FALLIBLE_LIB = `export func text() => string! {
+    return 'ok'
+}
+
+export func number() => int! {
+    let v: int! = 7
+    return v
+}
+
+export func saved() => string! {
+    let s: string! = 'saved'
+    return s
+}
+
+export func pass_on(v: string!) => string! {
+    return v
+}
+
+export func failing() => string! {
+    return error('InvalidArgument', 'bad argument')
+}
+
+export func bad() => int! {
+    return error('InvalidArgument', 'bad number')
+}
+`
+const FALLIBLE_MAIN = `import { text, number, saved, pass_on, failing, bad } from lib
+
+func main() sync {
+    println(text() !! 'no text')
+    println(number() !! 0)
+    println(saved() !! 'no saved')
+    println(pass_on('shown') !! 'no shown')
+    println(pass_on(failing()) !! 'no pass')
+    println(bad() !! 99)
+    println(match bad() {
+        case error e => e.kind
+        case v => 'ok'
+    })
+    println(match bad() {
+        case error e => e.message
+        case v => 'ok'
+    })
+}
+`
+const FALLIBLE_EXPECTED = 'ok\n7\nsaved\nshown\nno pass\n99\nInvalidArgument\nbad number\n'
+
+{
+    const dir = path.join(work, 'fallible')
+    writeFiles(dir, { lib: FALLIBLE_LIB, main: FALLIBLE_MAIN })
+
+    const off = runOff(dir)
+    check(
+        'fallible: the cache off prints the expected answer',
+        off.status === 0 && off.stdout === FALLIBLE_EXPECTED,
+        `exit ${off.status}, stdout ${JSON.stringify(off.stdout)}, stderr ${JSON.stringify(off.stderr)}`
+    )
+
+    const rowsCache = path.join(dir, 'rows-cmc')
+    const cold = run(dir, rowsCache, ['--time-phases'])
+    const coldRows = rowsOf(cold.stderr, 'lib')
+    check(
+        'fallible: the cold run writes a library whose function types and frames name a fallible tuple',
+        cold.status === 0 &&
+            cold.stdout === FALLIBLE_EXPECTED &&
+            namesOf(coldRows).includes('gir') &&
+            !namesOf(coldRows).includes('cache.hit') &&
+            !coldRows.some(
+                (row) =>
+                    row.detail.includes('tagged tuple') ||
+                    row.detail.includes('not part of this block format') ||
+                    row.detail.includes('no stable description')
+            ) &&
+            containersOf(rowsCache).length > 0,
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldRows)}, containers ${JSON.stringify(
+            containersOf(rowsCache)
+        )}`
+    )
+    const warm = run(dir, rowsCache, ['--time-phases'])
+    const warmRows = rowsOf(warm.stderr, 'lib')
+    check(
+        'fallible: the warm run takes the library from the cache and prints the same answer',
+        warm.status === 0 &&
+            warm.stdout === FALLIBLE_EXPECTED &&
+            namesOf(warmRows).includes('cache.hit') &&
+            !namesOf(warmRows).includes('gir'),
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(warmRows)}`
+    )
+    const bytesCache = path.join(dir, 'bytes-cmc')
+    const coldAgain = run(dir, bytesCache)
+    const warmAgain = run(dir, bytesCache)
+    check(
+        'fallible: the cache off, a cold run and a warm run print the same bytes',
+        off.stdout === coldAgain.stdout &&
+            coldAgain.stdout === warmAgain.stdout &&
+            off.stderr === coldAgain.stderr &&
+            coldAgain.stderr === warmAgain.stderr &&
+            off.status === coldAgain.status &&
+            coldAgain.status === warmAgain.status,
+        `exit ${[off.status, coldAgain.status, warmAgain.status]}, stdout ${JSON.stringify(
+            [off.stdout, coldAgain.stdout, warmAgain.stdout]
+        )}, stderr ${JSON.stringify([off.stderr, coldAgain.stderr, warmAgain.stderr])}`
+    )
+}
+
+// A container written under the block format before this one is not read by this build: the
+// header states the graph format the container was written under, and a reader of another format
+// answers a miss that names the graph format, compiles the unit from source and writes it again
+// under the format it reads. The header's graph word is the block format's version: 3.1 before the
+// static area carried object constants and a fallible tuple had a description, 3.2 after.
+const GRAPH_FORMAT_31 = 3 * 65536 + 1
+const GRAPH_FORMAT_32 = 3 * 65536 + 2
+{
+    const dir = path.join(work, 'old-format')
+    writeFiles(dir, {
+        lib: `export func word() => string {
+    return 'old'
+}
+`,
+        main: `import { word } from lib
+
+func main() sync {
+    println(word())
+}
+`,
+    })
+    const cache = path.join(dir, 'cmc')
+    const cold = run(dir, cache, ['--time-phases'])
+    const container = containersOf(cache).find((name) => name.startsWith('lib-'))
+    const file = container === undefined ? '' : path.join(cache, container)
+    const bytes = file === '' ? Buffer.alloc(0) : fs.readFileSync(file)
+    const written = Buffer.from(`graph ${GRAPH_FORMAT_32}`)
+    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_31}`)
+    const at = bytes.indexOf(written)
+    check(
+        'old format: a cold run writes the container under the graph format this build reads',
+        cold.status === 0 && at >= 0,
+        `exit ${cold.status}, containers ${JSON.stringify(containersOf(cache))}, stdout ${JSON.stringify(cold.stdout)}`
+    )
+    if (at >= 0) {
+        fs.writeFileSync(
+            file,
+            Buffer.concat([bytes.subarray(0, at), earlier, bytes.subarray(at + written.length)])
+        )
+    }
+    const crossed = run(dir, cache, ['--time-phases'])
+    const crossedRows = rowsOf(crossed.stderr, 'lib')
+    check(
+        'old format: a container written under the earlier block format is a miss naming the graph format',
+        crossed.status === 0 &&
+            crossed.stdout === 'old\n' &&
+            namesOf(crossedRows).includes('gir') &&
+            !namesOf(crossedRows).includes('cache.hit') &&
+            crossedRows.some((row) => row.detail.includes('the graph format moved')),
+        `exit ${crossed.status}, rows ${describe(crossedRows)}, stdout ${JSON.stringify(crossed.stdout)}`
+    )
+    const again = run(dir, cache, ['--time-phases'])
+    const againRows = rowsOf(again.stderr, 'lib')
+    check(
+        'old format: the unit is written again under the current format and the next run hits',
+        again.status === 0 &&
+            again.stdout === 'old\n' &&
+            namesOf(againRows).includes('cache.hit') &&
+            !namesOf(againRows).includes('gir'),
+        `exit ${again.status}, rows ${describe(againRows)}, stdout ${JSON.stringify(again.stdout)}`
     )
 }
 

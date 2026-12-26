@@ -1,23 +1,23 @@
 id = "compile.module_cache_constants"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "A unit whose declared graphs hold object constants in their static areas is written and read back: the standard library's six units that hold one (graph, io, json, tensor_definitions, tiles, tree) each compile from source and write a container on a cold run and take their cache.hit on a warm one, a local library with a string, a tuple literal, a struct literal and an array literal in its declared graphs prints the same bytes with the cache off, cold and warm and answers a changed string constant from the source that moved, and a function value in a declared graph's static area, whose static data type has no stable description, is refused with the reason in its cache row and leaves the unit compiled from source with the same output."
+desc = "A unit whose declared graphs hold object constants in their static areas is written and read back: the standard library's six units that hold one (graph, io, json, tensor_definitions, tiles, tree) each compile from source and write a container on a cold run and take their cache.hit on a warm one, a local library with a string, a tuple literal, a struct literal and an array literal in its declared graphs prints the same bytes with the cache off, cold and warm and answers a changed string constant from the source that moved, a library whose function types and frames name a fallible tagged tuple is written and read back, including a failed value whose error kind and message read the same from the cache, a container whose header states the earlier block format is a miss that names the graph format and is written again under the current one, and a function value in a declared graph's static area, whose static data type has no stable description, is refused with the reason in its cache row and leaves the unit compiled from source with the same output."
 
 build = ["release"]
 
 # The cases are `test/tools/module-cache-constants.test.mjs`. Each run uses `--cache-root-only` with a
 # cache directory of its own, so the unit's own container is the only one read: the install's
 # pre-generated containers beside the standard library are out of the reading, and a unit that writes
-# nothing has nothing to hit. The rows named at the end are the six units' probe checks and the
-# function-value refusal.
+# nothing has nothing to hit. The rows named at the end are the six units' probe checks, the
+# fallible tagged tuple's checks and the function-value refusal.
 [[tests]]
 name = "constants.readback"
-desc = "six standard-library units and a local library with object constants in their static areas write, read back and print the same bytes with the cache off, cold and warm; a function value in a declared graph's static area is refused"
+desc = "six standard-library units and a local library with object constants in their static areas write, read back and print the same bytes with the cache off, cold and warm; a fallible tagged tuple in a function type or a frame is written and read back; a container written under the earlier block format is a miss that names the graph format and is written again; a function value in a declared graph's static area is refused"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-cache-constants.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["checks, 0 failed", "tensor_definitions", "function value: the graph static data type"]
+expect_stdout_contains = ["checks, 0 failed", "tensor_definitions", "fallible: the warm run", "old format: a container written under the earlier block format", "function value: the graph static data type"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
