@@ -8,7 +8,6 @@
 
 #include "camel/runtime/frozen_resource_owner.h"
 
-#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/type/base.h"
 #include "camel/graph/graph.h"
@@ -16,43 +15,11 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/program.h"
-#include "camel/runtime/reachable.h"
 #include "resource_resolution.h"
-
-#include <map>
-#include <mutex>
-#include <optional>
-#include <utility>
 
 namespace camel::runtime {
 
-namespace core = camel::core;
-
-struct FootprintCache {
-    std::mutex mutex;
-    /// (closure revision, declaration epoch) -> footprint of a finished walk.
-    std::map<std::pair<uint64_t, uint64_t>, GraphFootprint> entries;
-};
-
-FootprintCache &footprintCache() {
-    static FootprintCache cache;
-    return cache;
-}
-
-std::optional<GraphFootprint>
-cachedFootprint(const Program &program, const GCGraph *graph, uint64_t epoch) {
-    FootprintCache &cache = footprintCache();
-    std::lock_guard lock(cache.mutex);
-    if (auto it =
-            cache.entries.find({closureRevision(program, const_cast<GCGraph *>(graph)), epoch});
-        it != cache.entries.end()) {
-        return it->second;
-    }
-    return std::nullopt;
-}
-
 ResourceOwner makeFrozenResourceOwner(const Program &program) {
-    const uint64_t epoch = core::OperatorTable::instance().declarationEpoch();
     ResourceOwner owner;
     owner.callee = [&program](
                        const camel::graph::Graph &graph,
@@ -88,43 +55,6 @@ ResourceOwner makeFrozenResourceOwner(const Program &program) {
             return fn->graph();
         }
         return nullptr;
-    };
-    owner.closureRevision = [&program](const camel::graph::Graph &graph) -> uint64_t {
-        if (const auto *draft = dynamic_cast<const GraphDraft *>(&graph)) {
-            const GCGraph *frozen = program.graph(draft->id());
-            if (frozen == nullptr) {
-                return graphRevision(graph);
-            }
-            uint64_t revision = graphRevision(graph);
-            revision ^= closureRevision(program, const_cast<GCGraph *>(frozen)) +
-                        0x9e3779b97f4a7c15ULL + (revision << 6) + (revision >> 2);
-            return revision;
-        }
-        const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
-        if (frozen == nullptr) {
-            return graphRevision(graph);
-        }
-        return closureRevision(program, const_cast<GCGraph *>(frozen));
-    };
-    owner.cachedFootprint =
-        [&program, epoch](const camel::graph::Graph &graph) -> std::optional<GraphFootprint> {
-        const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
-        if (frozen == nullptr) {
-            return std::nullopt;
-        }
-        return cachedFootprint(program, frozen, epoch);
-    };
-    owner.cacheFootprint = [&program,
-                            epoch](const camel::graph::Graph &graph, GraphFootprint footprint) {
-        const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
-        if (frozen == nullptr) {
-            return;
-        }
-        FootprintCache &cache = footprintCache();
-        std::lock_guard lock(cache.mutex);
-        cache.entries.insert_or_assign(
-            {closureRevision(program, const_cast<GCGraph *>(frozen)), epoch},
-            std::move(footprint));
     };
     owner.graphOfView =
         [&program](const camel::graph::GraphView &view) -> const camel::graph::Graph * {

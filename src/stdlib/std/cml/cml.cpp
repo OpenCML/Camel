@@ -504,7 +504,6 @@ class CmlPrinter {
     std::vector<BigConstant> &bigConstants_;
 
     std::vector<GCGraph *> graphs_;
-    std::unordered_map<const GCGraph *, bool> effectful_;
     std::unordered_set<std::string> topLevelNames_;
     /// The names of the functions the printed file declares (`func map(...)`): a module operator
     /// written by name has to mean the module's, and the program's own function of that name is
@@ -1726,97 +1725,16 @@ class CmlPrinter {
 
     // ---- needs ---------------------------------------------------------------------------
 
-    /// The facts of the program being printed (camel/facts/facts.h): where a region's effects are
-    /// read from. A printer built without the context cannot ask for one, and says so instead of
-    /// computing a second answer beside the store.
+    /// The facts of the program being printed (camel/facts/facts.h): where a node's and a region's
+    /// effects are read from. A printer built without the context cannot ask for one, and says so
+    /// instead of computing a second answer beside the store.
     camel::facts::Store &facts() const {
         if (context_ == nullptr) {
             throw std::logic_error(
                 "std::cml: the context this program was compiled on is not available, so there is "
-                "no fact store to read a region's effects from");
+                "no fact store to read effects from");
         }
         return context_->factsStore();
-    }
-
-    bool isEffectful(const GCGraph *graph) {
-        auto found = effectful_.find(graph);
-        if (found != effectful_.end()) {
-            return found->second;
-        }
-        // Effects can go through cycles (recursion), so the first answer is refined until the
-        // set stops growing.
-        bool changed = true;
-        while (changed) {
-            changed = false;
-            for (auto *candidate : graphs_) {
-                if (effectful_[candidate]) {
-                    continue;
-                }
-                bool effect              = false;
-                const FunctionType *type = candidate->funcType();
-                if (type != nullptr) {
-                    for (size_t i = 0; i < type->normTypesCount(); ++i) {
-                        if (type->normIsVarAt(i)) {
-                            effect = true;
-                        }
-                    }
-                }
-                if (!effect) {
-                    const auto candidatePlan = candidate->execPlan();
-                    for (const gc_node_ref_t ref : candidatePlan->topo) {
-                        const camel::runtime::GCNode *node = candidate->node(ref);
-                        if (node == nullptr) {
-                            continue;
-                        }
-                        if (!candidate->view()
-                                 .predecessors(ref, camel::graph::EdgeKind::Sync)
-                                 .empty()) {
-                            effect = true;
-                            break;
-                        }
-                        if (node->kind == camel::runtime::GCNodeKind::Oper) {
-                            if (!isPureOper(operOf(*candidate, ref))) {
-                                effect = true;
-                                break;
-                            }
-                        } else if (
-                            node->kind == camel::runtime::GCNodeKind::Func ||
-                            node->kind == camel::runtime::GCNodeKind::Call) {
-                            auto *callee = program_.calleeOf(
-                                program_.tableForGraph(*candidate),
-                                *candidate,
-                                ref);
-                            // A call through a function value has no graph the printer can read,
-                            // so nothing here can call it pure: it counts as an effect, because
-                            // dropping it is a false print (A7's
-                            // `effects/writer_table_through_callee`: `apply((x) => { counter = x },
-                            // 41)` writes the caller's `var` through the callee, and the printed
-                            // program read `0` where the source read 41).
-                            if (callee == nullptr || effectful_[callee]) {
-                                effect = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (effect) {
-                    effectful_[candidate] = true;
-                    changed               = true;
-                }
-            }
-        }
-        return effectful_[graph];
-    }
-
-    /// Whether running the operator has no effect: the declaration answers it, and the variable
-    /// operators (`:var/*`, the assignments) are part of the answer -- each declares itself
-    /// state-only, so a call of one is never pure (`src/builtin`, `declareResources` and
-    /// `declareBuiltinOperatorResources`). The record's own answer is asked here
-    /// (`sem::Effect::Pure` is the empty stated clause) rather than special-casing the family,
-    /// which keeps the two from disagreeing.
-    static bool isPureOper(OperId oper) {
-        return camel::core::OperatorTable::instance().effectOf(oper) ==
-               camel::core::sem::Effect::Pure;
     }
 
     /// Whether the one user of `ref` is a `GATE` slot the gate does not hand on. A gate answers
@@ -1891,15 +1809,14 @@ class CmlPrinter {
             // thing it does: it must keep its place as a statement so the printed program observes
             // where the source did. Its inputs are still not forced by the observation: the
             // printed program applies the same passive rule again.
-            return !isPureOper(oper) ||
+            return !camel::runtime::fact::nodeEffects(facts(), *graph_, ref).pure() ||
                    camel::core::OperatorTable::instance().isPassiveObservation(oper);
         }
         case camel::graph::NodeKind::Func:
         case camel::graph::NodeKind::Call: {
-            auto *callee = program_.calleeOf(program_.tableForGraph(*graph_), *graph_, ref);
-            // A call through a function value: no graph to read, so it is an effect (see
-            // `isEffectful` for why -- printing it away loses the write it makes).
-            return callee == nullptr || isEffectful(callee);
+            // The call's effect is its fact (`core.nodeEffects`): the graph it names, or the
+            // clause of the function value it goes through. The printer computes no second answer.
+            return !camel::runtime::fact::nodeEffects(facts(), *graph_, ref).pure();
         }
         case camel::graph::NodeKind::Pick: {
             bool anyArm = false;
