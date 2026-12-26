@@ -12,3 +12,30 @@ para.core	concurrent_recursion.prl	C-1216-793
 para.core	merge_sort_small.prl	C-1216-793
 para.core	sync_order_with_tasks.prl	C-1216-793
 fork_mirror	prl.fork_mirror.second_call_at_first_call_head	C-1216-793
+
+# Held by card C-1216-796 (the next fsh-dev tool prints these as [HELD], not [NEW]; the promotion still refuses them): plan, entry, card.
+# blocks	modules.rules	rules.with_parameters_bound	C-1216-796
+# blocks	modules.rules	rules.with_parameters_the_condition_reads	C-1216-796
+# blocks	modules.rules	rules.right_side_builds_a_closure	C-1216-796
+# blocks	modules.std	array.sort_reference	C-1216-796
+# blocks	modules.stdlib_values	stdlib.array_basic.nvm	C-1216-796
+# blocks	modules.stdlib_values	stdlib.array_basic.fvm	C-1216-796
+# blocks	modules.stdlib_values	stdlib.array_basic.inline_opt	C-1216-796
+# blocks	modules.stream_library	stream_library.values.nvm	C-1216-796
+# blocks	modules.stream_library	stream_library.values.fvm	C-1216-796
+# blocks	modules.optim	optim.trajectory_matches_native.nvm	C-1216-796
+# blocks	modules.optim	optim.trajectory_matches_native.fvm	C-1216-796
+# blocks	modules.array_kernels	array_kernels.axis.nvm	C-1216-796
+# blocks	modules.array_kernels	array_kernels.axis.fvm	C-1216-796
+# blocks	modules.array_reduction_kernels	array_reduction_kernels.nvm	C-1216-796
+# blocks	modules.array_reduction_kernels	array_reduction_kernels.fvm	C-1216-796
+# blocks	modules.array_sort_kernels	array_sort_kernels.nvm	C-1216-796
+# blocks	modules.array_sort_kernels	array_sort_kernels.fvm	C-1216-796
+# blocks	modules.array_sort_kernels	array_sort_kernels.paths	C-1216-796
+# blocks	modules.array_whole	array_whole.nvm	C-1216-796
+# blocks	modules.array_whole	array_whole.fvm	C-1216-796
+# blocks	linear.var_reference	var_function_to_operator	C-1216-796
+# blocks	opt.camel_inline_order_edge	camel_inline.effect_without_reader_keeps_the_clock	C-1216-796
+# blocks	opt.camel_inline_order_edge	camel_inline.effect_without_reader_runs	C-1216-796
+# blocks	opt.camel_inline_order_edge	camel_inline.effect_beyond_inlined_type	C-1216-796
+# blocks	opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	C-1216-796

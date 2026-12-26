@@ -100,3 +100,4 @@
 - **归 794**（不是 788）：4 条 when 条件泛型谓词实例（types::is_plain::<T>、json::encode、nn::save_tree/load_tree；位置已走、记录已发布，缺实例 checkedBody，requestInstanceAtUse 被 canWalkInstance/gir_first 跳过）+ 4 static 展开/静态键无 checkedBody + 1 static loop 序列；794 卡 do 已加「when 条件里没有检查结果的实例」。
 - **底变 20 → 新卡 C-1216-796（defects，未绑）**；先归因：净尖 48e35e9bf6 跑这 20 条 → 红则基属（2451ba3ebf=624 only / fb4e29e86c=624+593 上点名区分；624→lane-kernel-tidy、593→lane-moved-witness）；绿则是树上 1.9/1.10 带的、lane-moved-witness 自修。builder.h FoldRequest/FoldTarget/FoldedCall/fold* 仍等 C-741 第二段。
 ## 23:12 727/560 见 refcount-default；批 90 落 8c3e967fab（787）
+## 2026-12-26T23:17+08:00 关卡 C-1216-788（34d869ba18）：1.8/1.9/1.10 三处第二份收口；批 88 落 integration（788 的合并提交 34d869ba18）。
