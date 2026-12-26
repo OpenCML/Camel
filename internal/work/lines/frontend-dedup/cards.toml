@@ -1,18 +1,8 @@
 [[card]]
-id = "C-1216-791"
-do = "C-619 序 2：记录不答时 builder 重选 operator 规则（resolveUnrecordedGroupedCall，builder_call.cpp 两处调用）；五类入口（编译器生成调用、type 条件读不到、native 组规则缺名字层、NoMatch 缺 import/prelude 规则、Selected 但组内无规则无 URI）让记录覆盖后删 fallback。"
-done = "五类入口由检查器记录/候选行覆盖，resolveUnrecordedGroupedCall 与两处调用删除；-Changed NEW=0；C-482/C-624 探针与 view_node_count_builds 不回归；图/诊断快照逐例归因；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-794"
 do = "C-619 序 2 第三段：私有层记录（generic 模板、规则 when/body、with 形参、match type、static 展开体、when 条件）归本实例 InstanceRecord，键=实例键+路径，建图时同键读；先接读、未命中归零后删重选与 callTypeBindings；单位图建完释放；并收 799 的 from_bytes/__add__ 两处 C-pick。"
 done = "按 D-1227-16 六点：一表到底、已有正式记录不覆盖、builder 一个读入口、单位图建完释放、未命中先计数后改内部错误；分笔 static/match→规则/when→rest 各报编译耗时与峰值内存；新例（同泛型两实例、static 每轮选不同重载、四后端对）；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
 after = ["C-1216-791"]
-
-[[card]]
-id = "C-1216-799"
-do = "C-791 外检查器实参型缺口（7 组）：rule_name 5（tile_scale<2> 型 () => Rule pure vs (r: Rule) => string）、grad 4（() => <null> vs float）、inspect/source/benchmark 10（f32[...] vs f32[3]）、set 1（watch 名未中，待追）；候选行改不动。"
-done = "各位置最小改法到位、原红绿（或按名有据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
 
 [[card]]
 id = "C-1216-830"

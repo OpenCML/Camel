@@ -297,3 +297,11 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - 读数：21 红；[NEW] 14 对 362；0 条归常驻卡。NEW 12 = A（opt.analysis 6 + opt.camel_optimize 6，卡 829，lane-fmt 修）；NEW 2 = modules.rules rules.with_parameters_bound / rules.with_parameters_the_condition_reads（369 表无此红，非缓存红）→ 开 C-1216-830（frontend-dedup），疑 799 第 3 笔 a579973ee0（rule binding use 读成其声明所作的 rule）；TSV 补 2 行 # blocks → 830。
 - 非 NEW 7 = transforms::transpose_loop_condition_reads_state、transforms::open_shape_loop_round_counts.nvm/.fvm、consistency.entry::entry.error_json.nvm/.fvm、trans.cpp::narrow_argmax、opt.camel_inline_order_edge::camel_inline.fs_copies_order（已知）。
 - 树净 dirty 0；门：trace gate 3 commits 0 with traces、check-doc-links exit 0、provenance tip 84441b8d79；未见独立规则 29/30 与 guards/AST 行（按实报，未编造）。102=799+791 在编。
+## 2026-12-27T03:17+08:00 关卡 C-1216-799（0d7dec0108）：102 落 0d7dec0108（799+791 同批；批树 d468a95bd7ec；is-ancestor 84441b8d79 rc=0；build 158.4 s）：7 组实参型缺口修；-Changed run 4y0a（枝尖 84441b8d79，基 9c63bc5693）21 红、14 NEW = A 12（opt.analysis 6 + opt.camel_optimize 6，卡 829）+ modules.rules with_parameters_bound / with_parameters_the_condition_reads 2 条 → 新开 830（疑第 3 笔 a579973ee0）；非 NEW 7 条已知；0 条归常驻卡。
+
+## 2026-12-27T03:17+08:00 关卡 C-1216-791（0d7dec0108）：102 落 0d7dec0108（is-ancestor dbc2e00694 rc=0；与 799 同批；build 158.4 s）：换底 721c9a2cbe31（单笔，4 文件 +212/−10，796 两处 defaults 拷贝保留）；-Changed 读数未出（旧底排队 run 取消，新底由 370 覆盖）；批编译过；rules 29/30 与 guards/AST 由 102 批与后续覆盖。
+
+## 03:15 102 落 0d7dec0108（799+791）；关 799、791
+- 102（seat-2，03:15 推成；p1 4a65c1f816a4 + p2 d468a95bd7ec 批树；is-ancestor 84441b8d79=0、dbc2e00694=0；diff p1..tip 4 文件 +298/−16；build 158.4 s；1 拒 1 并；guards none above；traces 0；moved 9168→9168）。
+- 关 799（读数 14 NEW 分因见 830）、791（读数未出，旧底排队 run 取消，370 覆盖）。
+- 830：2 条 modules.rules 红归 799 第 3 笔；TSV 2 行 # blocks → 830；lane-graph-fuse 改绑 830。
