@@ -5605,23 +5605,21 @@ void planSlotRows(
                 }
             }
         }
+        bool headUsed = false;
+        for (const Use &use : list) {
+            if (use.position == branch.head) {
+                headUsed = true;
+                break;
+            }
+        }
         if (anyArmUses) {
             for (const Use &use : list) {
                 if (use.position == branch.head) {
                     emitNonLast(slot, use);
                 }
             }
-        } else {
-            bool headUsed = false;
-            for (const Use &use : list) {
-                if (use.position == branch.head) {
-                    headUsed = true;
-                    break;
-                }
-            }
-            if (headUsed) {
-                lastUsesAt(list, slot, branch.head, 0);
-            }
+        } else if (headUsed) {
+            lastUsesAt(list, slot, branch.head, 0);
         }
         for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
             const uint32_t armScopeId = 1u + branch.armBegin + arm;
@@ -5690,9 +5688,14 @@ void planSlotRows(
                     self(self, value, slot, armFrom, armTo, false, armScopeId);
                 }
             } else {
+                // The value is full where the arms begin only when it was full at the head and the
+                // head's rows did not give it back: a value whose last use is the head's own rows
+                // (the selector read) is emptied once at the head, on every path, and no arm has it
+                // to drop again.
+                const bool headTakes = headUsed && !anyArmUses;
                 const bool fullAtHead =
-                    arrivesFull[value] != 0 ||
-                    (producePos[value] != UINT32_MAX && producePos[value] < branch.head);
+                    !headTakes && (arrivesFull[value] != 0 || (producePos[value] != UINT32_MAX &&
+                                                               producePos[value] < branch.head));
                 if (fullAtHead) {
                     // The arm neither uses the value nor is it needed after the branch: it comes
                     // back where the arm head is.
