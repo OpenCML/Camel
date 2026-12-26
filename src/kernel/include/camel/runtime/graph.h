@@ -1644,8 +1644,9 @@ class GCGraphManager {
     /// with, so that owner answers when it is facts-visible and holds the graph -- a published
     /// program, a closure program, or the program a pass runs on while it runs. Only the
     /// graph-only answer is used when the owner is not facts-visible or does not hold the graph.
-    const Program *
-    programForFacts(const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr) const;
+    const Program *programForFacts(
+        const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr,
+        bool skipClosurePrograms = false) const;
     /// Visits every published program the manager holds, newest first, under one hold of the graph
     /// space's lock. `programOf` answers "which program holds this graph" for a caller that has the
     /// graph as a value; a reader that has only a face of it -- a `GraphView` from a dump or from

@@ -460,7 +460,7 @@ class Context : public std::enable_shared_from_this<Context> {
     /// second closure for the pair it is building.
     const camel::runtime::Program *programOfRuntimeGraphForFacts(
         const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable = nullptr,
-        bool buildClosure = true) const;
+        bool buildClosure = true, bool skipClosurePrograms = false) const;
     /// Marks a finished, read-only program (an encoded transform group's or a closure's) readable
     /// to the facts store (see GCGraphManager::noteFactsProgram); it is not published.
     void noteFactsRuntimeProgram(const camel::runtime::Program *program);

@@ -815,6 +815,11 @@ class Program final : public camel::core::rtdata::Object {
     /// session's working table is never marked, so facts on a committed graph it copies keep
     /// answering the committed program.
     bool factsVisible_ = false;
+    /// Whether this program is a closure program (made by closureProgramFor over one function
+    /// value): it is a lookup over a value, not a program the value was made in, so a lookup
+    /// that answers the program a closure is built from skips it and the answer does not move
+    /// from one closure program to the next.
+    bool closureProgram_ = false;
 };
 
 /// The closure program of `function`: the program whose root is the value's graph and whose

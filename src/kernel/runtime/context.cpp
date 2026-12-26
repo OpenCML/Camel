@@ -1479,11 +1479,11 @@ Context::programOfRuntimeGraph(const camel::graph::Graph &graph) const {
 }
 
 const camel::runtime::Program *Context::programOfRuntimeGraphForFacts(
-    const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable,
-    bool buildClosure) const {
+    const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable, bool buildClosure,
+    bool skipClosurePrograms) const {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     if (const camel::runtime::Program *program =
-            runtimeGraphMgr_->programForFacts(graph, valueTable);
+            runtimeGraphMgr_->programForFacts(graph, valueTable, skipClosurePrograms);
         program != nullptr || !buildClosure) {
         return program;
     }

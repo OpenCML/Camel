@@ -431,8 +431,24 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
     // Without that table preference, a newer program that copied the tables (or a later closure
     // program) can win the graph-only lookup and its table set need not hold the names the value
     // reaches.
-    const Program *owner =
-        context.programOfRuntimeGraphForFacts(*root, function->envTable(), /*buildClosure=*/false);
+    // A closure program is a lookup made over a value, not a program the value was made in: it
+    // holds the graph it was built for, and its copy maps the graph to a table of its own. A
+    // value with no table of its own (its program has not attached the tables yet) would then
+    // find the closure built for the previous call and build another over it, once per call.
+    // The lookup a closure build makes therefore skips closure programs; only when no other
+    // program holds the graph does the broad lookup stand, so the pair (graph, table) is the
+    // one of the first ask.
+    const Program *owner = context.programOfRuntimeGraphForFacts(
+        *root,
+        function->envTable(),
+        /*buildClosure=*/false,
+        /*skipClosurePrograms=*/true);
+    if (owner == nullptr) {
+        owner = context.programOfRuntimeGraphForFacts(
+            *root,
+            function->envTable(),
+            /*buildClosure=*/false);
+    }
     const EnvTable *table     = closureRootTable(*function, owner);
     ClosurePrograms *closures = root->closurePrograms();
     if (closures != nullptr) {
@@ -1026,13 +1042,17 @@ const Program *GCGraphManager::programOf(const camel::graph::Graph &graph) const
 }
 
 const Program *GCGraphManager::programForFacts(
-    const camel::graph::Graph &graph, const EnvTable *valueTable) const {
+    const camel::graph::Graph &graph, const EnvTable *valueTable, bool skipClosurePrograms) const {
     std::lock_guard lock(mutex_);
-    const auto visible = [](const Program *program) {
+    const auto visible = [skipClosurePrograms](const Program *program) {
         // An encoded transform group or a closure program is finished and read-only, and a fact
         // about one of its graphs must read that program; it is deliberately not in `queryable_`.
         // A session's working copy carries neither mark, so a graph it copies still answers the
-        // committed program.
+        // committed program. A closure program is a lookup over a value, not a program a value
+        // was made in: a closure build skips them (see closureProgramFor).
+        if (skipClosurePrograms && program->closureProgram_) {
+            return false;
+        }
         return program->factsVisible_ || program->queryable_;
     };
     if (valueTable != nullptr) {
@@ -1162,8 +1182,9 @@ Program *GCGraphManager::reserveClosure() {
         if (mem == nullptr) {
             throw std::bad_alloc();
         }
-        program           = new (mem) Program();
-        program->manager_ = this;
+        program                  = new (mem) Program();
+        program->manager_        = this;
+        program->closureProgram_ = true;
         programs_.push_back(program);
     }
     noteGrowth();
