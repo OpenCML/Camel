@@ -256,3 +256,4 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ## 2026-12-26T18:12+08:00 C-776 第一段（receiver）中间状态（lane-exec-unify）
 - 代码/用例提交 `dc59589f9f`（前 `da2519d23c` amend），树净；`-Changed` 在跑。已得：`generic_function_values.plan.toml` run `20261226_175130_64356_iz7a`（nvm,fvm）15/15 PASS、含 receiver_both/second/renamed/instances（nvm+fvm）、新 receiver_cross（to_fixpoint + opt::inline<growth_budget: 0> + opt::cse，nvm）、receiver_graph（std::gir，恰 2 实例，`id<string>` 无 $template/TypeFunc）；既有 8 例全绿；AST 录 6 行（6361/0 stale）；guards 0；moved-entries `generic_values.err_no_context`→`direct_binding` 1 行 derived:true（9097→9115）；grammar in step；traces 0。**既有缺陷**（另开 C-1216-787）：`opt::fold` 这类体含 view/edit 的模板作值传给接收者、实例首次在建图阶段被检查器懒检查时 `Builder::internalOperatorGroup` 内部不变量 SIGABRT（builder_variables.cpp:100）。第一段正式交回随后；二段（容器）照计划。
+## 2026-12-26T18:04+08:00 关卡 C-1216-703（fd65add225）：批 80 落 fd65add225（703+Lane 合并 2 枝）；-Changed 对 360/361 表 NEW=0；规则 29 两条 negative→behavior
