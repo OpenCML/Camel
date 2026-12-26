@@ -130,6 +130,15 @@ class FastVMHostImage {
     std::atomic<size_t> appendedGraphs_{0};
     /// Number of codes_ published for readers; updated only under appendMutex_ after an insert.
     std::atomic<size_t> codeCount_{0};
+    /// Which program's bytecode a pc is: the bytecode range of `graph` that holds `pc`, and the
+    /// program whose entry for the graph that range is. The ranges are laid out in the order the
+    /// compiler wrote them, each starting where the previous one ends, so the range is found by
+    /// its start, and the start names the program. Caller holds `tableMutex_`.
+    struct PcProgram {
+        size_t start                           = 0;
+        const camel::runtime::Program *program = nullptr;
+    };
+    std::optional<PcProgram> programAtPc(const camel::runtime::GCGraph *graph, size_t pc) const;
 };
 
 /// Installs `hook` as the calling thread's safepoint hook for its lifetime and puts back what
