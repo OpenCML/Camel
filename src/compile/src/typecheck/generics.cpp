@@ -165,6 +165,8 @@ void popRoundPath() {
 
 const gct::TypedTree::TypeOfRoundPath &currentRoundPath() { return roundPath(); }
 
+thread_local int recordReadContext = 0;
+
 void releaseRecords(InstanceRecord &record) {
     if (record.records.empty()) {
         return;
@@ -278,6 +280,7 @@ const gct::TypedTree::TypedNode *instanceTyped(
                     std::string(
                         id < record.bodyBegin ? "less" : (id < record.bodyEnd ? "inside" : "more")),
                 1);
+            camel::utils::phase::count(prefix + ".during." + std::to_string(recordReadContext), 1);
         }
     } else {
         camel::utils::phase::count("typecheck.record.read.tree", 1);

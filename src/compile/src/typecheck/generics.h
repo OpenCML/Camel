@@ -176,6 +176,10 @@ const gct::TypedTree::TypeOfRoundPath &currentRoundPath();
 /// the tables and entries it releases; calling it on a unit with no records does nothing.
 void releaseRecords(InstanceRecord &record);
 
+/// Which walk is reading right now, for counting only: 0 elsewhere, 1 the checker's refresh of a
+/// `when` condition, 2 the graph builder's evaluation of a condition. A miss says where it was.
+extern thread_local int recordReadContext;
+
 /// Puts an instance entry in force for the scope of one entry point; the entries nest, because
 /// one instance's body can ask for another instance while it is built.
 class InstanceScope {

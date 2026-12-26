@@ -1638,8 +1638,11 @@ struct TypeChecker::Impl {
                 // refresh: it republishes the answers the shared evaluator reads on the tree.
                 ++self.forceOverlayWrites_;
                 {
+                    const int outerReadContext = camel::compile::typecheck::recordReadContext;
+                    camel::compile::typecheck::recordReadContext = 1;
                     ScopeGuard scopeGuard(self);
                     self.walk(conditionNode, Place{});
+                    camel::compile::typecheck::recordReadContext = outerReadContext;
                 }
                 --self.forceOverlayWrites_;
                 --self.overlayDepth_;
