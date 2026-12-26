@@ -89,3 +89,6 @@
 ## 2026-12-26T19:46+08:00 C-788 1.8：275 条新红分三类；callFallback 是构建期位置唯一求值入口；(A)/(B) 报决策者
 - 枝换底到 48e35e9bf6（含 C-624 publishConditionRecords_）：1.9/1.10 无冲突；1.8 实验笔 6cbdc42f9c（只删 EvalView::callFallback 调用）。
 - 测（旧尖 f696426731，compile+modules+trans 6065 条）：pass 3534 / fail 275 / skip 1798；275 全新红（对 361 表无交叠）：165 条 `when` 条件调用（换底后 C-624 预计消）、**69 条 tag 参数里的调用**（`#where(tiles::gpu(2))` 检查器不走 tag 参数表达式、无调用点记录/checkedBody，旧回退是唯一求值者）、**41 条其它**（static 展开体泛型实例无 checkedBody、extent 表达式 `f32[()]`、static loop 序列、rulesets）。callFallback 是「检查器不类型的构建期位置」唯一调用求值入口；删净只有 (A) 检查器补记录这些构建期位置（新职责、改动大）或 (B) 只删求值器回退、保留 builder fold 入口（与报告删清单 evaluateCallAtBuildTime/foldTargetOfGeneric/foldTargetOfFunction 和 done「原函数与接线删净」冲突）。**默认按 (A) 报决策者裁**；**builder.h 的 FoldRequest/FoldTarget/FoldedCall/fold* 删改等 C-741 第二段落点**（它改 gir builder.h/builder_calls.cpp 冻结签名）；决定前 1.8 不落、6cbdc42f9c 不作交回。换底后 t4 在排队。
+
+## 2026-12-26T19:52+08:00 D-1226-49 第 2 条：C-788 走 (A)，(B) 不取
+- 求值器自己再选一遍就是第二处决定 → **(B) 不取**。先等换底后 t4 读数；**when 165 条若已被 C-624 消掉，tag 参数与其余构建期位置作 C-788 的下一段**：检查器走这些位置时**用同一套检查**，**不为每种位置各写一份记录**；**static 展开体里没有检查结果的实例归 C-1216-794**（已写进 794 卡并告 lane-kernel-tidy）。builder.h 删改仍等 C-741 第二段；1.8 决定前不落。

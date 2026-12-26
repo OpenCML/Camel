@@ -219,3 +219,6 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 ## 2026-12-26T19:40+08:00 D-1226-48：C-624 抽查两点并入 791/794
 - 抽查批 83（C-1216-624）方向对（检查器选、建图器读）。① `const_eval_call.cpp#callTypeBindings` 注释：static loop 体里同一调用每轮检查一次，记录只剩最后一轮绑定，故从写出的类型实参补回——与段 3 同毛病（记录按节点存、没按实例/轮次存）；**写进 C-1216-794 判据：做完后 callTypeBindings 删掉**（已在 794 done 写）。② `overload_resolver.cpp#containsHandleType` 自己递归类型，建图侧 `mentionsGraphHandle` 问同一件事 → **合成一份放类型层，随 C-1216-791 做**；两边对具名结构体、流结尾类型、递归类型的回答若不同，列出并说明以哪个为准（已令 lane-kernel-tidy）。
 - test-tidy 常驻位：lane-reds-448 交完 793 回 C-775 第 5 批（决策者）；lane-prl-each 交完 C-777 绑 C-775 做 defaults 3 plan 小批顶名额（批 5 与慢批归 reds-448）。
+
+## 2026-12-26T19:52+08:00 D-1226-49：static 展开体里没有检查结果的实例并入 C-1216-794
+- 794 卡 do 加「及 static 展开体里没有检查结果的实例」：来自 C-788 1.8 实测（41 条其它里的 static 展开体泛型实例无 checkedBody 等）；lane-moved-witness 交回时把清单/数量移交，794 那页盘点纳入。
