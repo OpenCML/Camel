@@ -124,12 +124,100 @@ install_readers() {
     awk -v ino="$ino" '$2 == "FLOCK" && $4 == "READ" && $6 ~ (":" ino "$") { n++ } END { print n + 0 }' /proc/locks 2>/dev/null || echo 0
 }
 
+# The parent of a process, from its stat line: the command name in parentheses is skipped whole, so
+# spaces in it do not shift the fields.
+install_ppid() {
+    sed 's/^[^)]*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f2
+}
+
+# The run shell at the head of a process's lineage, when there is one. A run shell is the bash that
+# runs the run directory's `run.sh`; the run that owns it is named by the `CAMEL_RUN_ID` its run.sh
+# exports, the same one the run prints and the run panel shows.
+install_run_shell() {
+    local p="$1" cmd
+    while [ -n "$p" ] && [ "$p" != 0 ]; do
+        cmd=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)
+        case "$cmd" in
+            *"/camel-remote-"*"/run.sh"*) printf '%s' "$p"; return 0 ;;
+        esac
+        p=$(install_ppid "$p")
+    done
+    return 1
+}
+
+# One line for the run whose shell is <pid>: its number, the plan its run.sh names and how long that
+# shell has been running (at least as long as the reading it holds).
+install_run_owner() {
+    local p="$1" cmd word dir='' run='' plan='' age
+    cmd=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)
+    for word in $cmd; do
+        case "$word" in
+            */camel-remote-*/run.sh) dir=${word%/*} ;;
+        esac
+    done
+    if [ -n "$dir" ] && [ -f "$dir/run.sh" ]; then
+        run=$(sed -n "s/^export CAMEL_RUN_ID='\([^']*\)'.*/\1/p" "$dir/run.sh" 2>/dev/null | head -1)
+        plan=$(sed -n "s/^export CAMEL_PLAN_TARGET='\([^']*\)'.*/\1/p" "$dir/run.sh" 2>/dev/null | head -1)
+    fi
+    age=$(ps -o etimes= -p "$p" 2>/dev/null | tr -d ' ')
+    printf 'run %s, plan %s, up %ss\n' "${run:-$p}" "${plan:-none}" "${age:-?}"
+}
+
+# Whether <pid> is in the writer's process tree: the writer's run shell (or, outside a run, the
+# process that started this helper) and everything below it. That tree holds the same descriptor
+# open while the wait line is computed, and is not a reading.
+install_writer_process() {
+    local p="$1" root="$2"
+    while [ -n "$p" ] && [ "$p" != 0 ]; do
+        [ "$p" = "$root" ] && return 0
+        p=$(install_ppid "$p")
+    done
+    return 1
+}
+
+# The readings on a lock file now, one line per holder: a run's shell by the run number, plan and age
+# its run.sh names; any other holder by pid, command and age. The kernel's lock table names the
+# short-lived helper that took the lock, which has already exited, so the descriptors themselves are
+# read instead: a run carries the install on descriptor 5. This writer's own run tree also holds that
+# descriptor open (its shell, collect-out and the children this line is written from); that tree is
+# left out, so only the readings are named.
+install_reader_owners() {
+    local f="$1" entry target p cmd runner='' root='' runs='' others='' owners='' age
+    root=$(install_run_shell $$ 2>/dev/null) || root=''
+    if [ -z "$root" ]; then
+        root=$(install_ppid $$ 2>/dev/null) || root=''
+    fi
+    for entry in /proc/[0-9]*/fd/5; do
+        target=$(readlink -- "$entry" 2>/dev/null) || continue
+        [ "$target" = "$f" ] || continue
+        p=${entry#/proc/}; p=${p%%/*}
+        if [ -n "$root" ] && install_writer_process "$p" "$root"; then
+            continue
+        fi
+        runner=$(install_run_shell "$p") || runner=''
+        if [ -n "$runner" ]; then
+            case " $runs " in *" $runner "*) ;; *) runs="$runs $runner" ;; esac
+        else
+            case " $others " in *" $p "*) ;; *) others="$others $p" ;; esac
+        fi
+    done
+    for p in $runs; do
+        owners="${owners}$(install_run_owner "$p")"$'\n'
+    done
+    for p in $others; do
+        cmd=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)
+        age=$(ps -o etimes= -p "$p" 2>/dev/null | tr -d ' ')
+        owners="${owners}$(printf 'pid %s (%s), up %ss\n' "$p" "$(printf '%s' "$cmd" | cut -c1-80)" "${age:-?}")"$'\n'
+    done
+    printf '%s' "$owners"
+}
+
 # install_lock <shared|exclusive> <fd> <dir>: lock the descriptor the caller opened on that install's
 # lock file. Asked once without waiting; when that is refused, one line says what is waited for and the
 # wait is a blocking flock.
 install_lock() {
     need_flock
-    local mode="$1" fd="$2" dir="$3" flag f n
+    local mode="$1" fd="$2" dir="$3" flag f n owners
     case "$mode" in
         shared) flag=-s ;;
         exclusive) flag=-x ;;
@@ -143,7 +231,9 @@ install_lock() {
     fi
     n=$(install_readers "$f")
     if [ "$mode" = exclusive ] && [ "$n" -gt 0 ]; then
-        echo "host-slots: waiting for $n reading(s) of $dir to finish" >&2
+        owners=$(install_reader_owners "$f" | paste -sd ';' - | sed 's/;/; /g')
+        [ -n "$owners" ] || owners='(holder not named)'
+        echo "host-slots: waiting for $n reading(s) of $dir to finish: $owners" >&2
     elif [ "$mode" = exclusive ]; then
         echo "host-slots: waiting for the build writing $dir to finish" >&2
     else
@@ -765,13 +855,43 @@ st_writer_waits_for_reader() {
       CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock exclusive 5 "$dir" 2>"$st_dir/writer-a.err"
       date +%s%N > "$st_dir/writer-a.done"
       sleep 3 5>&- ) >/dev/null 2>&1 &
-    sleep 1
+    sleep 2
     [ ! -e "$st_dir/writer-a.done" ] || { kill "$reader" 2>/dev/null; return 1; }
     grep -q "waiting for 1 reading(s) of $dir to finish" "$st_dir/writer-a.err" || { kill "$reader" 2>/dev/null; return 1; }
     kill "$reader" 2>/dev/null
     local waited=0
     while [ ! -e "$st_dir/writer-a.done" ] && [ "$waited" -lt 30 ]; do sleep 0.1; waited=$((waited + 1)); done
     [ -e "$st_dir/writer-a.done" ]
+}
+
+# The waiting line names the reading it waits for: the run, its plan and the age of its shell.
+st_wait_names_reader() {
+    local dir="$st_dir/inst-e" run_dir="$st_dir/camel-remote-probe-4242-00000000000000" f reader writer waited=0
+    mkdir -p "$dir" "$run_dir"
+    f=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock-path "$dir")
+    cat > "$run_dir/run.sh" <<EOF
+#!/usr/bin/env bash
+set -u
+export CAMEL_RUN_ID='4242-00000000000000'
+export CAMEL_PLAN_TARGET='test/plans/feat/probe.plan.toml'
+exec 5>>'$f'
+CAMEL_SLOT_DIR='$st_dir' bash '$0' install-lock shared 5 '$dir'
+: > '$st_dir/ready-e'
+sleep 5 5>&-
+EOF
+    rm -f "$st_dir/ready-e"
+    bash "$run_dir/run.sh" >/dev/null 2>&1 &
+    reader=$!
+    while [ ! -e "$st_dir/ready-e" ] && [ "$waited" -lt 50 ]; do sleep 0.1; waited=$((waited + 1)); done
+    ( exec 5>>"$f"
+      CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock exclusive 5 "$dir" 2>"$st_dir/writer-e.err"
+      sleep 2 5>&- ) >/dev/null 2>&1 &
+    writer=$!
+    sleep 2
+    grep -q "waiting for 1 reading(s) of $dir to finish: run 4242-00000000000000, plan test/plans/feat/probe.plan.toml, up [0-9]*s" "$st_dir/writer-e.err"
+    local rc=$?
+    kill "$reader" "$writer" 2>/dev/null
+    [ "$rc" = 0 ]
 }
 
 # Two runs reading one install do not wait for each other.
@@ -1131,6 +1251,7 @@ self_test() {
     st_check "one tree packed twice fingerprints the same whatever its files' times" st_same_tree_same_fingerprint
     st_check "a changed file fingerprints differently even with an older time" st_changed_content_differs
     st_check "a writer waits while a reader holds the install, says so, and goes on when the reader ends" st_writer_waits_for_reader
+    st_check "the waiting line names the run, its plan and its age" st_wait_names_reader
     st_check "two readers of one install do not block each other" st_readers_share
     st_check "a reader that dies gives the install back" st_dead_reader_releases
     st_check "a build's exclusive lock turned shared lets readers in and keeps writers out" st_downgrade_keeps_the_install

@@ -9,7 +9,8 @@
  *    matches this checkout. The search section of the generated run script is taken out of the
  *    here-string, its PowerShell escaping undone, and run with bash against a small tree whose
  *    `scripts/build-info.js` is a stand-in that compares a stamp with a fingerprint file. It must
- *    take the matching seat wherever it stands in directory order, refuse only when none matches
+ *    take the matching seat wherever it stands in directory order, read an install kept for another
+ *    tree or a promotion before a slot's own out/<tag>, refuse only when none matches
  *    (naming every candidate and why it did not), and let `-AllowStale` vouch for this tree's own
  *    out/<tag> only.
  * 2. The stack of a crashed case. The runner's classification of a crash and the helper's one-line
@@ -60,7 +61,7 @@ console.log('[camel-remote] changed since the build: src/a.cpp (' + stamp + ' ->
 process.exit(4)
 `
 
-function makeWorld({ own, seats }) {
+function makeWorld({ own, seats, tag = 'debug' }) {
     const dir = tempDir('camel-install-')
     const tree = path.join(dir, 'tree')
     const home = path.join(dir, 'home')
@@ -71,9 +72,9 @@ function makeWorld({ own, seats }) {
         fs.mkdirSync(where, { recursive: true })
         if (fp !== null) fs.writeFileSync(path.join(where, 'build-info.json'), JSON.stringify({ fp }))
     }
-    if (own !== undefined) stamped(path.join(tree, 'out', 'debug'), own)
+    if (own !== undefined) stamped(path.join(tree, 'out', tag), own)
     seats.forEach((fp, index) => {
-        if (fp !== undefined) stamped(path.join(home, 'camel-work', '.slots', `build-${index}`, 'out', 'debug'), fp)
+        if (fp !== undefined) stamped(path.join(home, 'camel-work', '.slots', `build-${index}`, 'out', tag), fp)
     })
     fs.mkdirSync(path.join(home, 'camel-work'), { recursive: true })
     return { dir, tree, home }
@@ -160,6 +161,21 @@ function runSearch(world, options) {
     assert.equal(runSearch(world, { allowStale: false, keptTool }).found, '')
 }
 
+// 1h. a slot's own out/<tag> is the last place looked: an install kept for another tree (here a
+//     promotion's) is preferred to it even when both are of these sources, because the slot's is
+//     what the next build there replaces.
+{
+    const world = makeWorld({ own: 'OLD', seats: ['OLD', 'NOW'], tag: 'latest' })
+    const kept = path.join(world.home, 'camel-work', '.slots', 'retained')
+    fs.mkdirSync(path.join(kept, 'other', 'latest'), { recursive: true })
+    fs.writeFileSync(path.join(kept, 'other', 'latest', 'build-info.json'), JSON.stringify({ fp: 'NOW' }))
+    const keptTool = path.join(world.dir, 'kept.sh')
+    fs.writeFileSync(keptTool, `[ "$1" = retained-path ] && echo "${posix(kept)}/$2/$3"\nexit 0\n`)
+    const got = runSearch(world, { allowStale: false, tag: 'latest', keptTool })
+    assert.equal(posix(got.found), posix(path.join(kept, 'other', 'latest')))
+    assert.doesNotMatch(got.searched, /build-1\/out\/latest/)
+}
+
 // 1g. `build-info.js find` names the install of the same sources in the same configuration, else none.
 {
     const tree = tempDir('camel-find-')
@@ -221,4 +237,4 @@ assert.match(launch.args[1], /ulimit -S -c unlimited/)
     assert.equal(probe.removed, true)
 }
 
-console.log('camel-remote install choice and crash backtrace: 5 install cases, runner crash rules, handler stderr stack, helper without gdb')
+console.log('camel-remote install choice and crash backtrace: 8 install cases, runner crash rules, handler stderr stack, helper without gdb')

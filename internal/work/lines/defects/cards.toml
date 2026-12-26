@@ -37,3 +37,8 @@ done = "13 单位冷热都命中；prelude 含 C-748 的删门；开关缓存输
 id = "C-1216-742"
 do = "6 单位写不进（graph/io/json/tensor_definitions/tiles/tree）：静态区对象常量不在块格式里；补编码；判据：该类冷热都命中、开关缓存 stdout/诊断逐字相同、热命中编译 CPU ms 前→后、失效表补行。"
 done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后；失效表补行；规则 29/30。"
+
+[[card]]
+id = "C-1216-771"
+do = "C-1216-741 第一笔（82ca701f63）缓存键三处缺陷：① 常量用显示文本（double 6 位/float 3 位）→ 1e-8/1e-9 键同，用无损写法并复用已有写值的一份；② 类型够到只一层 → 取闭包；③ 已写类型用子串 find → 按类型引用收集。test/tools/module-cache-invalidation.test.mjs 加三行失效用例（改前红）。"
+done = "三行用例改前尖红、改后绿且读到新值；写键无损（浮点按位）复用已有写值函数；类型够到闭包；按类型引用收集；-Changed 对 357 NEW=0；guards/AST/traces；树净。"
