@@ -12,3 +12,13 @@ para.core	concurrent_recursion.prl	C-1216-793
 para.core	merge_sort_small.prl	C-1216-793
 para.core	sync_order_with_tasks.prl	C-1216-793
 fork_mirror	prl.fork_mirror.second_call_at_first_call_head	C-1216-793
+
+# Reds that stand on integration and stop the next promotion, one `# blocks` row each (`scripts/lib/promotion-cards.mjs`):
+# a branch reading names them as already there, a promotion still refuses them. The row goes in with the card and out with the fix.
+# blocks	compile.fold_calls	fold_calls.not_evaluable	C-1216-809
+# blocks	compile.static_expansion	static_array_values	C-1216-809
+# blocks	compile.static_expansion	static_loop_sequence_custom_range	C-1216-809
+# blocks	compile.static_expansion	static_map_closure	C-1216-809
+# blocks	compile.static_expansion	static_spread	C-1216-809
+# blocks	compile.typing_any	any_typing.placeholders	C-1216-809
+# blocks	compile.when	when.plain_nested	C-1216-809

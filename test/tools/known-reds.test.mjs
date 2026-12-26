@@ -34,6 +34,7 @@ import {
     verdictOf,
 } from '../../scripts/lib/known-reds.mjs'
 import { formatReadRecord, measuredAtOf } from '../../scripts/lib/read-record.mjs'
+import { parseCardTable } from '../../scripts/lib/promotion-cards.mjs'
 import { mergeReadingKnownCounts, newRedLines } from './run-tests.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -432,7 +433,7 @@ delete process.env.CAMEL_READING_MODE
 // red a standing statement owns is not one, and a statement the baseline has used up answers for nothing.
 {
     const tables = {
-        HEAD: 'nowhere.plan\tused_up\tC-1\nnowhere.plan\towned\tC-2\n',
+        HEAD: 'nowhere.plan\tused_up\tC-1\nnowhere.plan\towned\tC-2\n# blocks\tnowhere.plan\tthere_before\tC-3\n',
         baseline: 'nowhere.plan\tused_up\tC-1\n',
     }
     const reports = path.join(smallTree, 'internal', 'reports')
@@ -444,14 +445,17 @@ delete process.env.CAMEL_READING_MODE
         return verb === 'ls-tree' ? '2026-01-01-promotion-reds-cards.tsv\n' : tables[at] ?? null
     }
     const lines = newRedLines(
-        [cardRow, ...['used_up.jit', 'owned.jit', 'plain'].map((test) => ({ plan: 'nowhere.plan', test }))].map((row) => ({ tier: 'fast', ...row })),
+        [cardRow, ...['used_up.jit', 'owned.jit', 'plain', 'there_before.jit'].map((test) => ({ plan: 'nowhere.plan', test }))].map((row) => ({ tier: 'fast', ...row })),
         { root: smallTree, runGit, isBackEnd: (name) => name === 'jit' },
     )
     check(
         'a narrowed reading names the reds a promotion would refuse, and a used-up statement does not own one',
-        lines.length === 3 && lines[0] === '[NEW] nowhere.plan plain' && /used_up\.jit \(the statement of C-1 is used up/.test(lines[1]) && /^\[NEW\] 2 new red\(s\).*, 1 more owned/.test(lines[2]),
+        lines.length === 4 && lines[1] === '[NEW] nowhere.plan plain' && /used_up\.jit \(the statement of C-1 is used up/.test(lines[2]) && /^\[NEW\] 2 new red\(s\).*, 1 more owned/.test(lines[3]),
         lines.join('\n'),
     )
+    check('a red that stands on integration already is said with its card and not counted as brought', /^\[HELD\] nowhere\.plan there_before\.jit .*C-3/.test(lines[0]) && /1 more on integration already/.test(lines[3]), lines.join('\n'))
+    const table = parseCardTable(tables.HEAD)
+    check('a promotion reads no card in the row of a red that blocks it', table.rows.length === 2 && table.blocks.length === 1 && table.refused.length === 0, JSON.stringify(table))
 }
 fs.rmSync(fixtureTree, { recursive: true, force: true })
 
