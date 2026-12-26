@@ -557,3 +557,10 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 ## 02:14 814 落 80c879defcf8（快车道，test-only）关；824 钉位卡开（等 99 落点后绑）
 - **814 落 `80c879defcf8`**：`test/plans/feat/linear/captured_writes.plan.toml` +2/−1（err === ''→err === '[]'，依据 main.cpp#JsonReports 与 55177905807）；点名 PASS run qykr；guards/traces 0；规则 29 单列；快车道 no compile；关卡 814。
 - **C-1216-824**（red-tests，只读钉位）：#1 `opt.effects_kept/opt_matches_interpreter.mnist.nvm` 在 b41e441e705 构建点名跑；#2 `pass_written.inventory.nvm` 在 e49c1ab7a1 或 707f5f6b09 构建点名跑；钉到单提交或最窄区间；归 805 或新卡 + next step。lane-prl-each 待 99 落点后绑定开工。
+## 2026-12-27T03:43+08:00 关卡 C-1216-534（0d86d842b5）：534 无需新改：0975e776bc（12-24）已在尖（随 d96b78ffe1 落 859aef535a），Windows 实跑 native_from.mjs 11 条 ok/PASS（DOT 转义 Windows 路径、URI 不同仍红）；空枝已删；卡漏关，关。
+
+## 03:52 534 关（已在尖）；528 交回；831 新开；531/535 疑似过期
+- 534：0975e776bc（12-24）已归一化 native_from.mjs#comparable DOT 双反斜杠并加 Windows 形行，随 d96b78ffe1 落 859aef535a（3080909dab 祖先）；Windows 实跑 tip 11 条 ok/PASS；空枝已删；卡漏关，已关。
+- 528：枝 lane/C-1216-528-windows-cpp-flags @e7c79d56cd（基 2f9c8b0f92，+6/−1 只 plain_entry_loads.mjs#build：win32 非 MSVC 族不带 -fPIC；POSIX argv 与 msvc /nologo /LD 不变）；Windows 读数：plain_entry_loads 修前 FAIL '-fPIC'→修后 PASS，rc19_seed70 与 debug.format_failure_cpp_agrees 均 PASS；无宿主 run（工作站 Windows 二进制 debug-assertions/out rev 4446fb9f）；对 0d86d842b5 merge-tree rc=0；交 seat-2 快车道。
+- 831 新开（red-tests）：abi_version_refused.mjs 同病（Windows FAIL could not build stub.cmo，'-fPIC'）。
+- 531/535 疑似过期（lane-fact-layer 只读核）：535 —— mm/writings.plan.toml 期望已是 560/928（debug 576/944），desc 写 +8 来自 GCGraph closure-programs 指针 b84cdeded0、非平台填充；531 —— tiles.plan.toml 已无 run_compiled 条目名，换成 devices.cpu_runs_the_program_on_the_host / cpu_selection_is_silent / fallback_warns_once / ordinal_this_machine_lacks_is_an_error 四条。两者先让 owner 核一眼再决定。

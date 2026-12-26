@@ -931,3 +931,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 03:47 809 停手存档（D-1227-33②）
 - 停手三步已做：WIP 一笔 lane/C-1216-809-call-record @706b6046d2（基 3d7f39ec0d，只 src/compile/src/gir/builder_when.cpp −56 行：删 EvalView::callFallback，同 6cbdc42f9c 撤销的反做；探针改动不提交、已撤；树净）；notes D:\Temp\c809\notes.md（7 红原文、四处缺口符号/行、9c63 计数器读数、探针插点与命令）；探针 run 48836 已 -Cancel -CancelCheckout，host 清锁。
 - 809 卡不关：defects 名额满，等 830 交回/落点空出名额再接；706b6046d2 保留，接回时任 defect 车道从该尖或换底后继续；7 红未在 706b6046d2 重测。
+## 03:45 830 迭代（cea19172d5 读数仍未绿；根因改判）
+- run 64064（cea19172d5，Changed 基 3080909dab，base=changed，23 plans，pass 4484/fail 21/skip 12）：2 条 modules.rules 红仍在，报错原文一字不差（Cannot insert data of type '() => Rule pure' into Array with element type 'Rule'，由 with_rules::apply / apply_refusing 记）。
+- 根因：不是（或不只是）ruleBindingCandidate 文本比较；错在数组字面量第二个元素 mul_one_scaled 走 type_checker.cpp typeOfDeclaration → ruleBindingValueType：with 全默认的 rule 返回 functionTypeWithoutWith(funcType) = () => Rule pure，不是 rule 值 Rule。第一处错行 type_checker.cpp ruleBindingValueType 的 `return functionTypeWithoutWith(funcType);`。
+- 修在 965bca388b（同枝）：remaining->normTypesCount()==0 时取其 exit 类型（Rule，isConcrete 才给），否则仍返回剩余函数类型；注释同步；ruleBindingCandidate 与 declarationOfUri 索引两处保留。跑 rules.plan.toml 点名看 2 条红；绿了整趟 -Changed。
