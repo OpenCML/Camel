@@ -133,6 +133,7 @@ void camelRegisterPass_poolCaptureExternalKernel(); // test/passes/test/pool_roo
 void camelRegisterPass_poolCaptureReleaseKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_poolFunctionsInArrayKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_programIdentityKernel(); // test/passes/test/program_identity.cpp
+void camelRegisterPass_reachReadbackKernel(); // test/passes/test/reach_readback.cpp
 void camelRegisterPass_recalleeArityKernel(); // test/passes/test/fault.cpp
 void camelRegisterPass_recalleeTypeKernel(); // test/passes/test/fault.cpp
 void camelRegisterPass_regionEffectsKernel(); // test/passes/test/region_effects.cpp

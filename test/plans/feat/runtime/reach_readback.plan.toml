@@ -1,0 +1,21 @@
+id = "runtime.reach_readback"
+order = 614
+tier = "fast"
+tags = ["feat", "runtime", "graph", "draft", "autodiff", "cache"]
+desc = "A reading of which values reach a tangent-typed port, kept on a draft, is read again after an edge-only change: a node count key stays put when an edge is rewired, the draft's mutation count moves."
+
+# `test::reach_readback` builds a draft with a float port, a value that reads nothing and a reading
+# of which values reach the port, kept the way the forward rewrite keeps it. It then rewires the
+# value onto the port -- an edge changed, no node added or erased -- and reads again: a key that is
+# the node count keeps the old answer, one that is the draft's mutation count takes the reading
+# again.
+[[tests]]
+name = "runtime.reach_readback.edge_only_rewire_is_read_again"
+desc = "Rewiring a value onto a tangent-typed port without adding a node: the node-count key keeps the old reading, the mutation-count key must take the reading again and see the value reach the port."
+kind = "behavior"
+case = "../../../cases/runtime/draft_origin_identity/two_drafts_one_number.cml"
+args = ["${case}", "test::reach_readback"]
+expect_exit = 0
+expect_stdout_contains = ["REACH_READBACK before_count_key=0 before_mutations_key=0 edges_only=1 mutations_moved=1 count_key_after=0 mutations_key_after=1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
