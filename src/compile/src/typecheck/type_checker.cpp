@@ -1421,6 +1421,10 @@ struct TypeChecker::Impl {
             if (headTable == nullptr) {
                 return row;
             }
+            // The head's own operator declarations are not in its declaration list
+            // (`exportedDeclarations` holds the value declarations); their group is read from the
+            // head module itself, as the caller's own layer reads the caller's groups.
+            row.owner = head->get();
             for (const name::Declaration *declaration : headTable->exportedDeclarations(written)) {
                 if (declaration != nullptr) {
                     row.declarations.push_back(declaration);
@@ -5715,12 +5719,17 @@ struct TypeChecker::Impl {
         // imported operator group are operator use sites here.
         const bool isGroup =
             candidates != nullptr && candidates->isOperatorGroupName(module, moduleLevelName(name));
+        // A block head's own operator declarations (`nodes`, `name`, `inline`) are read from the
+        // head's group: the row that holds the name is the head's, and its table does not carry
+        // the declaration in the list a row starts from.
+        const bool isHeadGroup = row.owner != nullptr && candidates != nullptr &&
+                                 candidates->isOperatorGroupName(*row.owner, moduleLevelName(name));
         // A name is an operator use when the candidate source finds an operator group under it,
         // whatever row it was read from: inside a view block or an instantiated generic the row
         // does not carry the module-level import or built-in flags (`graphs`, `reinterp`). The
         // prelude's native functions that are no group (`println`) stay ordinary calls, and the
         // module's own table of body-less natives is an operator group as the builder reads it.
-        return isGroup || row.ownNative;
+        return isGroup || isHeadGroup || row.ownNative;
     }
 
     /// The variable a write target is rooted at, when the builder would rebuild that variable as
@@ -6320,9 +6329,19 @@ struct TypeChecker::Impl {
         }
         // A lambda whose position gave it a concrete function type already has what the call
         // needs; one whose exit is still open is waiting for the position to state it, whether
-        // its parameter types are written or not.
-        if (const auto *function = camel::core::type::asFunctionType(recordedTypeOf(argument));
-            function != nullptr && function->hasExitType() && isConcrete(function->exitType())) {
+        // its parameter types are written or not. The exit a lambda writes is the one it states;
+        // the exit its body was read with (the record may carry it) is still the position's to
+        // state where the lambda leaves it out.
+        bool writesExit = false;
+        if (argument->size() > 0 && argument->at(0) != nullptr &&
+            argument->at(0)->type() == gct::NodeKind::TYPE) {
+            if (const auto *declared =
+                    camel::core::type::asFunctionType(argument->at(0)->dataType());
+                declared != nullptr && declared->hasExitType()) {
+                writesExit = true;
+            }
+        }
+        if (writesExit) {
             return false;
         }
         const auto *unwritten = tree.unwrittenParamsOf(argument);
@@ -9528,6 +9547,18 @@ struct TypeChecker::Impl {
             openExit = false;
         }
         storeFunctionFacts(node, exitType, openExit, sawRecursion, inconclusive);
+        if (node->name().empty() && funcType != nullptr && !funcType->hasExitType() &&
+            exitType != nullptr && isConcrete(exitType) && !inconclusive && !sawRecursion) {
+            // A lambda that writes no exit has the one its body states, the type the graph
+            // builder completes it with: `func (x: int) { ... }` is `(x: int) => void`. The
+            // record carries that function type so a value built from the lambda -- a record
+            // literal whose field is the lambda, a rule's function argument -- has the type the
+            // builder reads for it. A position that states an exit still states it: the call's
+            // completion walks the lambda again against the position it fixed.
+            if (FunctionType *withExit = functionTypeWithExit(funcType, exitType)) {
+                recordType(node, withExit);
+            }
+        }
     }
 
     /// A `return`'s value stands in the position `Builder::expectedExitTypeHere` gives the exit:

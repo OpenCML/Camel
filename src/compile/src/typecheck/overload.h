@@ -122,6 +122,10 @@ struct RowView {
     bool opened    = false;
     std::string openedName;
     std::vector<const name::Declaration *> declarations;
+    /// The module a `view`/`edit` block head names, when that module's table holds the written
+    /// name as its own operator: the name is held by the block head and its candidates are the
+    /// head module's operator group, asked in the head's layer rather than the caller's.
+    const camel::core::module::Module *owner = nullptr;
 };
 
 /// One use of an overloaded construct.
