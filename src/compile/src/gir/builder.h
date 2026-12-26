@@ -5231,11 +5231,16 @@ class Builder {
     std::vector<GCT::TypedTree::TypeOfRound> typeOfRounds_;
     struct TypeOfRoundScope {
         TypeOfRoundScope(Builder &builder, const GCT::node_ptr_t &node, uint32_t index)
-            : builder_(builder) {
-            builder_.typeOfRounds_.push_back(GCT::TypedTree::TypeOfRound{node, index});
+            : builder_(builder), round{node, index} {
+            builder_.typeOfRounds_.push_back(round);
+            camel::compile::typecheck::pushRoundPath(round);
         }
-        ~TypeOfRoundScope() { builder_.typeOfRounds_.pop_back(); }
+        ~TypeOfRoundScope() {
+            camel::compile::typecheck::popRoundPath();
+            builder_.typeOfRounds_.pop_back();
+        }
         Builder &builder_;
+        GCT::TypedTree::TypeOfRound round;
     };
     /// A path assignment (design principles 3.5): `v.f = e`, `v[i] = e`, `v[i].f += e`, any
     /// combination of fields and indices starting at a variable `v`. The whole value of `v` is

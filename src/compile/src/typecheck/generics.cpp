@@ -5,6 +5,7 @@
 
 #include "camel/utils/phase_timer.h"
 
+#include <limits>
 #include <utility>
 
 namespace camel::compile::typecheck {
@@ -20,6 +21,11 @@ void appendKeyField(std::string &key, std::string_view field) {
 std::vector<InstanceEntry> &instanceEntries() {
     static thread_local std::vector<InstanceEntry> entries;
     return entries;
+}
+
+gct::TypedTree::TypeOfRoundPath &roundPath() {
+    static thread_local gct::TypedTree::TypeOfRoundPath path;
+    return path;
 }
 
 } // namespace
@@ -102,6 +108,38 @@ const InstanceRecord *InstanceTable::findByBody(const gct::Tree *tree, gct::Tree
     return nullptr;
 }
 
+InstanceRecord &InstanceTable::unit(const gct::Tree *tree, gct::Tree::NodeId body) {
+    const UnitRecordKey key{tree, body};
+    auto [found, inserted] = units_.try_emplace(key);
+    if (inserted) {
+        found->second = std::make_unique<InstanceRecord>();
+        // The unit record covers its tree: a read inside the body finds it by (tree, id), and
+        // only the records table says whether it has an answer for the round and the node.
+        found->second->bodyTree  = tree;
+        found->second->bodyBegin = 0;
+        found->second->bodyEnd   = std::numeric_limits<gct::Tree::NodeId>::max();
+    }
+    return *found->second;
+}
+
+InstanceRecord *InstanceTable::findUnit(const gct::Tree *tree, gct::Tree::NodeId body) {
+    const auto found = units_.find(UnitRecordKey{tree, body});
+    return found == units_.end() ? nullptr : found->second.get();
+}
+
+void InstanceTable::releaseAll() {
+    for (auto &[text, record] : records_) {
+        (void)text;
+        releaseRecords(record);
+    }
+    for (auto &[key, record] : units_) {
+        (void)key;
+        if (record != nullptr) {
+            releaseRecords(*record);
+        }
+    }
+}
+
 void InstanceTable::noteClone() { camel::utils::phase::count("typecheck.instance.clone", 1); }
 
 void InstanceTable::noteCacheHit() {
@@ -115,6 +153,30 @@ void InstanceTable::noteFailed() { camel::utils::phase::count("typecheck.instanc
 const InstanceEntry *currentInstance() {
     const auto &entries = instanceEntries();
     return entries.empty() ? nullptr : &entries.back();
+}
+
+void pushRoundPath(const gct::TypedTree::TypeOfRound &round) { roundPath().push_back(round); }
+
+void popRoundPath() {
+    if (!roundPath().empty()) {
+        roundPath().pop_back();
+    }
+}
+
+const gct::TypedTree::TypeOfRoundPath &currentRoundPath() { return roundPath(); }
+
+void releaseRecords(InstanceRecord &record) {
+    if (record.records.empty()) {
+        return;
+    }
+    size_t entries = 0;
+    for (const auto &[path, byId] : record.records) {
+        (void)path;
+        entries += byId.size();
+    }
+    record.records.clear();
+    camel::utils::phase::count("typecheck.records.released", 1);
+    camel::utils::phase::count("typecheck.records.entries_released", entries);
 }
 
 void InstanceScope::enter(const InstanceTable *table, const InstanceRecord *record) {
@@ -148,9 +210,30 @@ const InstanceRecord *currentInstanceRecordOf(const gct::Tree *tree, gct::Tree::
 
 const gct::TypedTree::TypedNode *instanceTyped(
     const InstanceRecord &record, const gct::Tree *tree, gct::Tree::NodeId id, const char *port) {
-    // Shape A: the copy's records are the declaration tree's records at the copy's node ids.
-    (void)record;
+    // The unit's private records for the round the walk is in come first: an answer the tree's
+    // shared typed table cannot hold, because the same node has one per round. A miss falls back
+    // to the tree's record at the node's id (Shape A: the copy's ordinary records are there).
+    if (const auto round = record.records.find(currentRoundPath()); round != record.records.end()) {
+        if (const auto found = round->second.find(id); found != round->second.end()) {
+            camel::utils::phase::count("typecheck.record.read.hit", 1);
+            if (port != nullptr) {
+                camel::utils::phase::count(std::string("typecheck.record.read.hit.") + port, 1);
+            }
+            return &found->second;
+        }
+    }
     const gct::TypedTree::TypedNode *typed = tree != nullptr ? tree->typed().find(id) : nullptr;
+    if (typed == nullptr) {
+        camel::utils::phase::count("typecheck.record.read.miss", 1);
+        if (port != nullptr) {
+            camel::utils::phase::count(std::string("typecheck.record.read.miss.") + port, 1);
+        }
+    } else {
+        camel::utils::phase::count("typecheck.record.read.tree", 1);
+        if (port != nullptr) {
+            camel::utils::phase::count(std::string("typecheck.record.read.tree.") + port, 1);
+        }
+    }
     camel::utils::phase::count("gir.instances.table_reads", 1);
     if (port != nullptr) {
         camel::utils::phase::count(std::string("gir.instances.table_reads.") + port, 1);

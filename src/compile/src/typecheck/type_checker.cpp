@@ -644,12 +644,43 @@ struct TypeChecker::Impl {
         Impl &self;
     };
     struct TypeOfRoundScope {
-        TypeOfRoundScope(Impl &owner, const gct::Node *node, uint32_t index) : self(owner) {
-            self.typeOfRounds_.push_back(gct::TypedTree::TypeOfRound{node, index});
+        TypeOfRoundScope(Impl &owner, const gct::Node *node, uint32_t index)
+            : self(owner), round{node, index} {
+            self.typeOfRounds_.push_back(round);
+            pushRoundPath(round);
         }
-        ~TypeOfRoundScope() { self.typeOfRounds_.pop_back(); }
+        ~TypeOfRoundScope() {
+            popRoundPath();
+            self.typeOfRounds_.pop_back();
+        }
         Impl &self;
+        gct::TypedTree::TypeOfRound round;
     };
+    /// The unit whose body the walk is in: a generic instance's record while its copy is checked,
+    /// or the unit record of a function body walked at its declaration. A private walk writes its
+    /// records into the record on top; outside every unit they stay in the private overlay.
+    std::vector<InstanceRecord *> recordFrames_;
+    InstanceRecord *currentRecord() const {
+        return recordFrames_.empty() ? nullptr : recordFrames_.back();
+    }
+    struct RecordFrame {
+        Impl &self;
+        RecordFrame(Impl &impl, InstanceRecord *record) : self(impl) {
+            self.recordFrames_.push_back(record);
+        }
+        ~RecordFrame() { self.recordFrames_.pop_back(); }
+    };
+    /// The unit record of the plain function body rooted at `body` in this checker's tree.
+    InstanceRecord *unitRecordOf(const gct::Node *body) {
+        if (generics == nullptr || body == nullptr || gct::Tree::of(body) != &tree) {
+            return nullptr;
+        }
+        const gct::Tree::NodeId id = tree.idOf(body);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return nullptr;
+        }
+        return &generics->table.unit(&tree, id);
+    }
     /// What a call or operator the checker found no overload for would report, kept until an
     /// expression written only in a `typeof` operand is the one asking: the ordinary walk leaves
     /// the refusal to the graph builder, while the operand walk reports it here.
@@ -965,11 +996,12 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// Where a node's record goes: the current tree's table in the normal pass, and the private
-    /// overlay for a node a body check on demand walks. A node that already has a record in its
-    /// owning tree is never written again by an overlay walk: the tree's record wins and the
-    /// overlay fills only nodes the tree has no record for. A node of another tree is never
-    /// written in that tree at all.
+    /// Where a node's record goes: the current tree's table in the normal pass, the current
+    /// unit's records (see RecordTable) for a private walk under a record frame, and the private
+    /// overlay for a node a body check on demand walks outside every unit. A node that already
+    /// has a record in its owning tree is never written again by an overlay walk: the tree's
+    /// record wins and the overlay fills only nodes the tree has no record for. A node of another
+    /// tree is never written in that tree at all.
     gct::TypedTree::TypedNode *writableRecord(const gct::Node *node) {
         if (node == nullptr) {
             return nullptr;
@@ -992,6 +1024,25 @@ struct TypeChecker::Impl {
             if (existing != nullptr && existing->type != nullptr && forceOverlayWrites_ == 0) {
                 return nullptr;
             }
+            if (InstanceRecord *record = currentRecord(); record != nullptr) {
+                const bool freshTable = record->records.empty();
+                auto &byPath          = record->records[typeOfRounds_];
+                if (freshTable) {
+                    camel::utils::phase::count("typecheck.records.live", 1);
+                }
+                auto slot = byPath.find(id);
+                if (slot == byPath.end()) {
+                    camel::utils::phase::count("typecheck.records.written", 1);
+                    slot = byPath.emplace(id, gct::TypedTree::TypedNode{}).first;
+                }
+                // A capture-only walk looks at a body for its captures: where the same key
+                // already has a formal record (written by the walk the builder reads), it leaves
+                // that record alone.
+                if (captureOnly_ && slot->second.type != nullptr) {
+                    return nullptr;
+                }
+                return &slot->second;
+            }
             return &overlay_[owner][id];
         }
         if (owner != &tree) {
@@ -1000,8 +1051,8 @@ struct TypeChecker::Impl {
         return &typed->entry(id);
     }
 
-    /// A node's record, read from its owning tree first (a body the normal pass walked) and from
-    /// the overlay when the tree has none (a body checked on demand). Never writes.
+    /// A node's record, read from the current unit's records for the round being walked, then
+    /// the private overlay, then its owning tree (a body the normal pass walked). Never writes.
     const gct::TypedTree::TypedNode *findRecord(const gct::node_ptr_t &node) const {
         if (node == nullptr) {
             return nullptr;
@@ -1013,6 +1064,14 @@ struct TypeChecker::Impl {
         const gct::Tree::NodeId id = owner->idOf(node);
         if (id == gct::Tree::kInvalidNodeId) {
             return nullptr;
+        }
+        if (const InstanceRecord *record = currentRecord(); record != nullptr) {
+            if (const auto round = record->records.find(typeOfRounds_);
+                round != record->records.end()) {
+                if (const auto found = round->second.find(id); found != round->second.end()) {
+                    return &found->second;
+                }
+            }
         }
         const auto found = overlay_.find(owner);
         if (found != overlay_.end()) {
@@ -3521,6 +3580,13 @@ struct TypeChecker::Impl {
         const auto [typedBefore, overlayBefore] = recordCounts();
         const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
+        // The private records this check writes are the record's own, and a re-check starts them
+        // from empty; the copy's ordinary records keep going to the tree.
+        record->records.clear();
+        std::optional<RecordFrame> recordFrame;
+        if (table != nullptr) {
+            recordFrame.emplace(*this, record);
+        }
         const auto outerBindings = typeBindings_;
         try {
             typeBindings_      = bindings;
@@ -9479,6 +9545,14 @@ struct TypeChecker::Impl {
     }
 
     void walkFunction(const gct::node_ptr_t &node, Type *position, bool callArgument = false) {
+        // The body of a function walked at its declaration is a unit of its own: a private walk
+        // inside it (a static round, a `match type` arm, a rest expansion, a `when`) writes its
+        // records into this function's unit record, which the graph builder reads with the same
+        // round path while it builds the body.
+        std::optional<RecordFrame> unitFrame;
+        if (InstanceRecord *unit = unitRecordOf(node); unit != nullptr) {
+            unitFrame.emplace(*this, unit);
+        }
         // The declaration is read where its statement stands: from there on the name means this
         // function in the scope around it (a block's generic templates were hoisted when the block
         // was entered). A top-level function is the name table's.
@@ -10163,11 +10237,16 @@ struct TypeChecker::Impl {
             (void)resolveTypeOf(node->at(0)->dataType(), node->at(0));
         }
         const gct::Node *selected = selectedTypeMatchCase(node);
+        Type *selectedResult      = nullptr;
+        uint32_t caseIndex        = 0;
         for (size_t i = 1; i < node->size(); ++i) {
             const gct::node_ptr_t &caseNode = node->at(i);
             if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
                 continue;
             }
+            const uint32_t arm = caseIndex++;
+            // The guard is read before an arm is selected, in the round the match itself is in;
+            // the arm's body is its own round, the one the builder builds the selected arm in.
             if (const gct::node_ptr_t caseGuard = tree.caseGuardOf(caseNode);
                 caseGuard != nullptr) {
                 walk(
@@ -10179,16 +10258,22 @@ struct TypeChecker::Impl {
                 if (unselected) {
                     ++typeMatchUnselected_;
                 }
+                TypeOfRoundScope armRound(*this, node, arm);
                 walk(caseNode->at(0), place);
+                if (caseNode == selected) {
+                    // The selected arm's value is its body's recorded type, read in the arm's
+                    // own round, and it is the type of the match the builder reads.
+                    if (Type *result = recordedTypeOf(caseNode->at(0)); isConcrete(result)) {
+                        selectedResult = result;
+                    }
+                }
                 if (unselected) {
                     --typeMatchUnselected_;
                 }
             }
         }
-        if (selected != nullptr && selected->size() > 0) {
-            if (Type *result = recordedTypeOf(selected->at(0)); isConcrete(result)) {
-                recordType(node, result);
-            }
+        if (selected != nullptr && selected->size() > 0 && selectedResult != nullptr) {
+            recordType(node, selectedResult);
         }
     }
 
