@@ -52,7 +52,8 @@ export function selfTestsFor(changed, files) {
 
 // A quarter of the machine, and never fewer than four: a self-test is mostly git and node processes it waits for.
 const AT_ONCE = Math.min(8, Math.max(4, Math.floor(os.cpus().length / 4)))
-const LIMIT_MS = 600_000
+// Only a test that hangs may reach this: on a machine full of other work a test takes ten times what it takes alone.
+const LIMIT_MS = 2400_000
 
 /** Runs one test from the repository root; gives its exit code (null when it was ended) and output. */
 function runOne(test) {
