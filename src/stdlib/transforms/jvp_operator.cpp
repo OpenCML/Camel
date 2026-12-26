@@ -225,13 +225,27 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // `jvp∘jvp`, a legitimate program, is untouched: there the operand's static type is already
     // `Jvp<F>`, so the call answers `Jvp<Jvp<F>>` and the operand's graph does not have that
     // signature. Only a value that already *is* the answer is answered as it stands.
+    FunctionType *const answered = tt::as_ptr<FunctionType>(norm.resultType());
     {
-        FunctionType *answered           = tt::as_ptr<FunctionType>(norm.resultType());
-        auto *operand                    = function->graph();
+        auto *operand = function->graph();
         if (answered != nullptr && operand->lineage() != camel::runtime::kInvalidGraphId &&
             operand->funcType() != nullptr && operand->funcType()->equals(answered)) {
             printJvpCallReading(readings(), operand->funcType(), answered);
             return toSlot<::Function *>(function);
+        }
+    }
+    // The label of the answer names how many of the function's **leading** `with` parameters
+    // move (`Jvp<F, m>`, `liftSignature`): a lifted closure called with that parameter's value and
+    // direction as ordinary arguments carries the count here, and the run time lifts its code with
+    // those parameters moving. `Jvp<F>` (no value argument) is the reading a function of none of
+    // its `with` parameters moving has, and the one a source `jvp(f)` has.
+    uint32_t movingWith = 0;
+    if (answered != nullptr && answered->isInstanceOfTypeFunction("Jvp") &&
+        !answered->nominalValueArguments().empty() &&
+        answered->nominalValueArguments().front().isInt()) {
+        const int64_t moved = answered->nominalValueArguments().front().number;
+        if (moved > 0 && moved < 32) {
+            movingWith = (1U << static_cast<uint32_t>(moved)) - 1U;
         }
     }
 
@@ -241,7 +255,8 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // Every derivative reads only fused streams (streams note 2.10/R7). Running the library pass
     // is the caller's step (`opt::fuse` or `std::opt`): the entry does not run it, and
     // `buildJvpGraph` refuses an unfused stream construct with the pass to run first.
-    const JvpGraph built = buildJvpGraph(ctx.shared_from_this(), function, readings(), family);
+    const JvpGraph built =
+        buildJvpGraph(ctx.shared_from_this(), function, readings(), family, false, movingWith);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }

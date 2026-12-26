@@ -548,7 +548,7 @@ bool liftDeclaredReverse(
 JvpGraph buildJvpGraphInGroup(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
-    std::string_view name, camel::runtime::GraphId self, std::ostream &os, bool movingCaptures,
+    std::string_view name, camel::runtime::GraphId self, std::ostream &os, uint32_t movingWith,
     const camel::core::RuleFamily &family, const ::Function *closure = nullptr) {
     // The shapes the forward transform refuses by name before the walk reaches a primitive it has
     // no rule for: `each arrived`, a `->first` read and a stream (`named_refusals.h`). A stream
@@ -593,7 +593,7 @@ JvpGraph buildJvpGraphInGroup(
     // read, so a call of the function inside it is a call of this member and not a second lift.
     const bool filedSelf = rt::isValid(self);
     if (filedSelf) {
-        state.callees.emplace(calleeKey(self, movingCaptures ? kMovingCaptures : 0U), member);
+        state.callees.emplace(calleeKey(self, movingWith), member);
     }
     // A function that declares `#vjp(rule)` has the derivative its rule gives, wherever it is
     // differentiated: as a callee (`reverseStubOf`) and as the function asked for, which is lifted
@@ -608,7 +608,7 @@ JvpGraph buildJvpGraphInGroup(
                                 member,
                                 os,
                                 refusal,
-                                movingCaptures ? kMovingCaptures : 0U,
+                                movingWith,
                                 false,
                                 closure,
                                 program))) {
@@ -634,7 +634,7 @@ JvpGraph buildJvpGraphInGroup(
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
-    bool movingCaptures) {
+    bool movingCaptures, uint32_t movingWith) {
     if (function == nullptr || program == nullptr) {
         return JvpGraph{};
     }
@@ -647,7 +647,7 @@ JvpGraph buildJvpGraph(
         function->name(),
         function->id(),
         os,
-        movingCaptures,
+        movingWith | (movingCaptures ? kMovingCaptures : 0U),
         family);
 }
 namespace {
@@ -4404,6 +4404,41 @@ std::optional<bool> JvpLift::liftCall(
                 "code in the program, or call it directly so its graph is one of the program's "
                 "own");
         }
+        // A callee value whose code **is** the closure (a closure this body made, a function
+        // constant) is lifted as that code, closed over the captures the value carries. A value
+        // the program holds only as the **answer** of another graph -- a function that answers a
+        // closure, `vjp::grad<<x>() => float>` applied to a function -- is not that code: the
+        // closure's captures are computed inside that graph and are no nodes of this body. Its
+        // lifted self is the operator applied to the value, typed `Jvp<F, m>` with the moved
+        // count in the label (`liftSignature`); the run time lifts the closure's code with those
+        // leading `with` parameters moving when the call runs (`jvpKernel` reads the count from
+        // the label).
+        const bool codeIsTheClosure =
+            codeGraph->funcType() != nullptr &&
+            (codeGraph->funcType() == calleeType || codeGraph->funcType()->equals(calleeType));
+        if (!codeIsTheClosure) {
+            FunctionType *const liftedSignature = liftSignature(calleeType, movingWith);
+            if (liftedSignature == nullptr) {
+                refuseMovingWith(ref, codeGraph, 1, 0);
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
+            const gc_node_ref_t operand = valueOf[calleeValue] != rt::kInvalidNodeRef
+                                              ? valueOf[calleeValue]
+                                              : copyOf[calleeValue];
+            if (calleeValue >= function.nodeCount() || !copied[calleeValue] ||
+                operand == rt::kInvalidNodeRef) {
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
+            const gc_node_ref_t made =
+                transaction.edit().addOperNode(liftedSignature, nullptr, "transforms:jvp");
+            transaction.edit().setNormInputs(made, std::span<const gc_node_ref_t>(&operand, 1));
+            if (const std::optional<bool> stop = finishCall(made, liftedSignature, movingWith)) {
+                return stop;
+            }
+            return std::nullopt;
+        }
         const bool capturesMove       = movingClosureFills.contains(calleeValue);
         const uint32_t calleeMoving   = movingWith | (capturesMove ? kMovingCaptures : 0U);
         FunctionType *const movedType = liftSignature(codeGraph->funcType(), calleeMoving);
@@ -7102,7 +7137,8 @@ bool liftGraph(
 
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
-    std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures) {
+    std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures,
+    uint32_t movingWith) {
     if (function == nullptr || function->graph() == nullptr) {
         return JvpGraph{};
     }
@@ -7118,7 +7154,7 @@ JvpGraph buildJvpGraph(
         function->graph()->name(),
         function->graph()->id(),
         os,
-        movingCaptures,
+        movingWith | (movingCaptures ? kMovingCaptures : 0U),
         family,
         function);
 }

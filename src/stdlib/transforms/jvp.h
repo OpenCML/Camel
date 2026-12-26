@@ -99,14 +99,19 @@ camel::core::type::FunctionType *jvpTangentSignature(
 /// With `movingCaptures` the captures of `function` carry directions too: the lifted graph lists a
 /// capture port for the direction of each captured value that has a tangent space, after the
 /// captures, so its closure is built over `(captures..., directions...)` (nested-transforms 2.4).
+/// `movingWith` names the **declared** `with` parameters that move, one bit each in declaration
+/// order (`liftSignature`): what `jvp(v)` of a function value reads from the answer type
+/// (`Jvp<F, m>`). A lifted closure whose `with` parameter moves is called with that parameter's
+/// value and direction as ordinary arguments.
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
-    bool movingCaptures = false);
+    bool movingCaptures = false, uint32_t movingWith = 0);
 /// Builds the graph of `reinterp<jvp>(f)` for the function value `function`: its graph is lifted
 /// and its Program and table are the base the result is made over.
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
-    std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures = false);
+    std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures = false,
+    uint32_t movingWith = 0);
 
 } // namespace camel::transforms
