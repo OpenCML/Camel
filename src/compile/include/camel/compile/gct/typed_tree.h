@@ -411,13 +411,15 @@ class TypedBodySource {
     /// Walk the original body of a rest/with-rest declaration at a call. `concreteType` carries
     /// the fixed parameters and the packs as call-site values, `constas` the values its
     /// compile-time parameters take; `call` is the call node the expansion stands for, under
-    /// which a `typeof` inside the body records its round. The return says whether the body was
-    /// walked.
+    /// which a `typeof` inside the body records its round. `exitType` is the result the
+    /// declaration writes, null when it writes none: the body's own result then settles it, and
+    /// `inferredExit`, when given, receives what the walk read. The return says whether the body
+    /// was walked.
     virtual bool checkRestCall(
         const Node *function, camel::core::type::FunctionType *concreteType,
         const camel::core::type::type_bindings_t &bindings,
         const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType,
-        const Node *call = nullptr) = 0;
+        const Node *call = nullptr, Type **inferredExit = nullptr) = 0;
 };
 
 } // namespace camel::compile::gct

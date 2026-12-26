@@ -2201,6 +2201,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.sides_read_their_own_closure_resources"
+desc = "A side that writes no resource clause is read by its own body and never by the other side's clause: a pure left side and a right side whose closure prints reach different resources (the right side touches the console), so the rule is refused where it is written (RuleSidesResultTypeMismatch), and the program does not run."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_rhs_closure_prints.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleSidesResultTypeMismatch"
+expect_diagnostic_line = 5
+expect_output_contains = ["The rule 'call_with_printed_closure' has two sides of different result types", "the left side gives '(dx: int) => int pure'", "the right side gives '(dx: int) => int uses var console'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.jvp_law_is_not_a_rewrite"
 desc = "A forward law of the jvp rule set answers a float on its left and a tangent closure on its right; handing it to a rewrite engine is refused at the rule, naming the rule and both result types, rather than rewriting a float into a function."
 kind = "negative"

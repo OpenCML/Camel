@@ -213,13 +213,16 @@ void ModuleNames::readExports() {
             entry.form = ExportForm::Tag;
         } else if (types.contains(name)) {
             entry.form = ExportForm::Type;
+        } else if (const auto valuesHere = values.find(name); valuesHere != values.end()) {
+            // A name the module's own value statements bind is a value: a body-less declaration
+            // (`export let nan: float`) has its native entity as that value, and its declaration
+            // is the record of the type it writes.
+            entry.form         = ExportForm::Value;
+            entry.declarations = valuesHere->second;
         } else if (nativeExpected && !hasFunctions && !hasGenerics) {
             // The module's own native entity (a C++ module's declaration, or a body-less
             // declaration's operator group) is the entity of the name.
             entry.form = ExportForm::NativeOnly;
-        } else if (const auto valuesHere = values.find(name); valuesHere != values.end()) {
-            entry.form         = ExportForm::Value;
-            entry.declarations = valuesHere->second;
         } else if (hasFunctions) {
             entry.form         = ExportForm::Functions;
             entry.declarations = functionsHere->second;
@@ -307,14 +310,26 @@ RowResult NameTable::importedRow(
     // is not a value, `TagNameAsValue`); only the block-head and prelude rows leave a tag out.
     bool anyEntity = false;
     std::vector<const Declaration *> declarations;
+    // A named import is recorded both as a binding for its local name and as the one-name
+    // namespace of that name, so the same source answers this reference twice. Its declarations
+    // are one export set, not two: the same record is kept once.
+    const auto addDeclarations = [&declarations](const std::vector<const Declaration *> &remote) {
+        for (const Declaration *declaration : remote) {
+            if (declaration == nullptr ||
+                std::find(declarations.begin(), declarations.end(), declaration) !=
+                    declarations.end()) {
+                continue;
+            }
+            declarations.push_back(declaration);
+        }
+    };
     for (const auto &source : sources) {
         const std::string remoteName = source.second.toString();
         const ExportAnswer answer    = exportAnswer(*source.first, remoteName);
         if (answer == ExportAnswer::Entity) {
             anyEntity = true;
             if (const ModuleNames *names = find(source.first.get())) {
-                const auto &remote = names->exportedDeclarations(remoteName);
-                declarations.insert(declarations.end(), remote.begin(), remote.end());
+                addDeclarations(names->exportedDeclarations(remoteName));
             }
         } else if (answer == ExportAnswer::TagOnly) {
             anyEntity = true;

@@ -2563,7 +2563,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             withInputTypes,
             normInputTypes,
             gct,
-            expectedResult);
+            expectedResult,
+            candidates.size() > 1);
         if (targetGraph == nullptr) {
             // The instance does not compile for the types these arguments have, and a scope is
             // open that holds the attempt back (`SpeculativeInstantiation`): the call has no

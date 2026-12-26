@@ -2385,7 +2385,7 @@ class Builder {
         const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
         camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
-        Type *expectedResult = nullptr);
+        Type *expectedResult = nullptr, bool multipleCandidates = false);
     /// A generic call the chosen declaration does not take: the call, the name, the arguments as
     /// a report writes them, why the declaration refused them, and the signature it refused them
     /// by. The chosen declaration is the checker's record or the one declaration a name carries;

@@ -59,9 +59,13 @@ BindingPlan planBinding(const UseSite &site, const std::vector<Candidate> &candi
 /// Complete one candidate's arguments: fixed positions from the plan, defaults from that
 /// candidate's declaration, rest arguments as a pack after the fixed positions. Returns false when
 /// the candidate has no default for a gap or cannot take the arguments at the fixed/pack
-/// positions (the fit then records NoMatch). Never decides applicability or `when`.
+/// positions (the fit then records NoMatch). Never decides applicability or `when`. A declaration
+/// that writes no result type states it by its body; competition between candidates does not place
+/// its arguments (`requireExit`), while a caller that walks that body (the rest-call check) needs
+/// the placement alone.
 bool completeForCandidate(
-    const BindingPlan &plan, const UseSite &site, const Candidate &candidate, BoundArguments &out);
+    const BindingPlan &plan, const UseSite &site, const Candidate &candidate, BoundArguments &out,
+    bool requireExit = true);
 
 /// Whether a candidate's declaration names every parameter, so a name can mark a position (the
 /// builder's `readable`). Rest signatures are not readable; a `with` rest is not an ordinary rest.
