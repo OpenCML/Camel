@@ -3932,8 +3932,24 @@ std::optional<bool> JvpLift::liftFunc(
                 return std::optional<bool>(fail(refusal));
             }
             const rt::GCNode *in = nodeOf(function, input);
-            const gc_node_ref_t half =
+            gc_node_ref_t half =
                 valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input];
+            // A function-typed argument is handed over as its lifted self: the lifted callee's
+            // port for it is the lifted closure type (`liftSignature`), so the value passed is
+            // the one `liftedValueOf` answers for the argument. A value whose type is already a
+            // lifted self (`Jvp` application) is its own lift and travels as it stands.
+            if (in != nullptr && in->dataType() != nullptr &&
+                in->dataType()->code() == TypeCode::Function &&
+                !tt::as_ptr<FunctionType>(const_cast<Type *>(in->dataType()))
+                     ->isInstanceOfTypeFunction("Jvp")) {
+                const gc_node_ref_t lifted =
+                    liftedValueOf(input, const_cast<Type *>(in->dataType()));
+                if (lifted == rt::kInvalidNodeRef) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
+                half = lifted;
+            }
             // The lifted callee takes the value and its tangent as two ordinary
             // arguments (the signature is `(T, T) => ...`), not as one tuple -- and the
             // tangent goes into the second half of the list, so the two are collected
@@ -3962,7 +3978,21 @@ std::optional<bool> JvpLift::liftFunc(
             // a `with` value that cannot move has the zero for its tangent and the
             // callee keeps it in its `with` list.
             if (i < 32 && (moving >> i & 1U) != 0) {
-                values.push_back(half);
+                const rt::GCNode *withFace = nodeOf(function, input);
+                gc_node_ref_t value        = half;
+                if (withFace != nullptr && withFace->dataType() != nullptr &&
+                    withFace->dataType()->code() == TypeCode::Function &&
+                    !tt::as_ptr<FunctionType>(const_cast<Type *>(withFace->dataType()))
+                         ->isInstanceOfTypeFunction("Jvp")) {
+                    const gc_node_ref_t lifted =
+                        liftedValueOf(input, const_cast<Type *>(withFace->dataType()));
+                    if (lifted == rt::kInvalidNodeRef) {
+                        discardBranches();
+                        return std::optional<bool>(fail(refusal));
+                    }
+                    value = lifted;
+                }
+                values.push_back(value);
                 const gc_node_ref_t tangent = tangentSlotOf(input, nodeOf(function, input));
                 if (tangent == rt::kInvalidNodeRef) {
                     discardBranches();
@@ -4295,8 +4325,24 @@ std::optional<bool> JvpLift::liftCall(
                 return std::optional<bool>(fail(refusal));
             }
             const rt::GCNode *in = nodeOf(function, input);
-            values.push_back(
-                valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
+            gc_node_ref_t halfValue =
+                valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input];
+            // The lifted callee's port for a function-typed argument is the lifted closure type
+            // (`liftSignature`): pass the argument's lifted self (`liftedValueOf`), and a value
+            // whose type is already a lifted self as it stands.
+            if (in != nullptr && in->dataType() != nullptr &&
+                in->dataType()->code() == TypeCode::Function &&
+                !tt::as_ptr<FunctionType>(const_cast<Type *>(in->dataType()))
+                     ->isInstanceOfTypeFunction("Jvp")) {
+                const gc_node_ref_t lifted =
+                    liftedValueOf(input, const_cast<Type *>(in->dataType()));
+                if (lifted == rt::kInvalidNodeRef) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
+                halfValue = lifted;
+            }
+            values.push_back(halfValue);
             const gc_node_ref_t tangent = tangentSlotOf(input, in);
             if (tangent == rt::kInvalidNodeRef) {
                 discardBranches();
@@ -4311,9 +4357,22 @@ std::optional<bool> JvpLift::liftCall(
                 discardBranches();
                 return std::optional<bool>(fail(refusal));
             }
-            const gc_node_ref_t value =
+            const rt::GCNode *withFace = nodeOf(function, input);
+            gc_node_ref_t value =
                 valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input];
             if (i - 1 < 32 && (movedWith >> (i - 1) & 1U) != 0) {
+                if (withFace != nullptr && withFace->dataType() != nullptr &&
+                    withFace->dataType()->code() == TypeCode::Function &&
+                    !tt::as_ptr<FunctionType>(const_cast<Type *>(withFace->dataType()))
+                         ->isInstanceOfTypeFunction("Jvp")) {
+                    const gc_node_ref_t lifted =
+                        liftedValueOf(input, const_cast<Type *>(withFace->dataType()));
+                    if (lifted == rt::kInvalidNodeRef) {
+                        discardBranches();
+                        return std::optional<bool>(fail(refusal));
+                    }
+                    value = lifted;
+                }
                 const gc_node_ref_t tangent = tangentSlotOf(input, nodeOf(function, input));
                 if (tangent == rt::kInvalidNodeRef) {
                     discardBranches();
@@ -4381,21 +4440,61 @@ std::optional<bool> JvpLift::liftCall(
     // lift of the callee's type (`liftedShapeOf`). The function the source named may have been
     // made from a value that moves; the lift has already carried those directions in the
     // closure's captures, so the call is the lifted one and not another `jvp(v)` over the lift.
-    if (valueOf[calleeValue] != rt::kInvalidNodeRef) {
-        const LiftedShape calleeLift = liftedShapeOf(calleeType);
-        auto *liftedSignature        = calleeLift.type != nullptr && !calleeLift.pair
-                                           ? tt::as_ptr<FunctionType>(calleeLift.type)
-                                           : nullptr;
+    // A callee that is already its own lift is called as the lifted closure it is: the answer of a
+    // lifted call that lifts by component, a lifted operator's answer, a member read of one, a
+    // closure this body made over captures that move, and a closure value whose own type is
+    // already a `Jvp` application (a lifted code's closure parameter, `liftSignature`). The
+    // function the source named may have been made from a value that moves; the lift has already
+    // carried those directions in the closure's captures, so the call is the lifted one and not
+    // another `jvp(v)` over the lift.
+    const uint32_t movingWith      = movingWithOfCall(ref, calleeType);
+    const bool calleeFaceIsLift    = calleeType->isInstanceOfTypeFunction("Jvp");
+    const bool calleeIsOwnLiftCall = calleeFaceIsLift || knownClosure != rt::kInvalidNodeRef;
+    // A call that hands a direction to a `with` parameter of the callee needs the callee's own
+    // code lifted for that moving set (`liftSignature`), which is the next branch's reading: the
+    // callee's value is its own lift here only when nothing about the call's `with` list moves.
+    if ((calleeIsOwnLiftCall && movingWith == 0) || valueOf[calleeValue] != rt::kInvalidNodeRef) {
+        FunctionType *liftedSignature = nullptr;
+        if (calleeFaceIsLift) {
+            // Its lifted signature is the type it already has; the moving set is the label the
+            // type states (its low bits count the captures that move).
+            liftedSignature = calleeType;
+        } else {
+            const LiftedShape calleeLift = liftedShapeOf(calleeType);
+            if (calleeLift.type != nullptr && !calleeLift.pair) {
+                liftedSignature = tt::as_ptr<FunctionType>(calleeLift.type);
+            }
+        }
         if (liftedSignature != nullptr) {
-            const size_t valueSlots  = liftedSignature->normTypesCount() / 2;
-            const size_t movedCount  = valueSlots > calleeType->normTypesCount()
-                                           ? valueSlots - calleeType->normTypesCount()
-                                           : 0;
+            size_t movedCount = 0;
+            if (calleeFaceIsLift) {
+                const std::optional<size_t> valueCount = jvpValueCountOf(liftedSignature);
+                if (!valueCount.has_value()) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
+                movedCount = *valueCount > calleeType->normTypesCount()
+                                 ? *valueCount - calleeType->normTypesCount()
+                                 : 0;
+            } else {
+                const size_t valueSlots = liftedSignature->normTypesCount() / 2;
+                movedCount              = valueSlots > calleeType->normTypesCount()
+                                              ? valueSlots - calleeType->normTypesCount()
+                                              : 0;
+            }
             const uint32_t movedMask = movedCount > 0 && movedCount < 32
                                            ? (1U << static_cast<uint32_t>(movedCount)) - 1U
                                            : 0U;
+            const gc_node_ref_t liftedSelf =
+                valueOf[calleeValue] != rt::kInvalidNodeRef
+                    ? valueOf[calleeValue]
+                    : (knownClosure != rt::kInvalidNodeRef ? knownClosure : copyOf[calleeValue]);
+            if (liftedSelf == rt::kInvalidNodeRef) {
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
             if (const std::optional<bool> stop =
-                    finishCall(valueOf[calleeValue], liftedSignature, movedMask)) {
+                    finishCall(liftedSelf, liftedSignature, movedMask)) {
                 return stop;
             }
             return std::nullopt;
@@ -4410,7 +4509,6 @@ std::optional<bool> JvpLift::liftCall(
     // their values and directions as ordinary arguments and keeps the rest as carries; the lifted
     // closure is that lifted code closed over the captures this closure carries (and their
     // directions, when the captures move too -- `kMovingCaptures`).
-    const uint32_t movingWith = movingWithOfCall(ref, calleeType);
     if (movingWith != 0) {
         const auto refuseBy = [&](const char *construct, std::string why) {
             refusal.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
@@ -5757,10 +5855,24 @@ std::optional<bool> JvpLift::liftBind(
         if (member >= function.nodeCount() || !copied[member]) {
             return std::nullopt;
         }
-        captures.push_back(
-            valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member]);
+        gc_node_ref_t captured =
+            valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member];
+        // A capture of function type is the lifted closure in lifted code: the fill's code takes
+        // it as a lifted parameter (`liftSignature`), so the value the fill closes over is its
+        // lifted self and not the closure the source held.
+        const rt::GCNode *captureFace = nodeOf(function, member);
+        if (captureFace != nullptr && captureFace->dataType() != nullptr &&
+            captureFace->dataType()->code() == TypeCode::Function) {
+            const gc_node_ref_t lifted =
+                liftedValueOf(member, const_cast<Type *>(captureFace->dataType()));
+            if (lifted != rt::kInvalidNodeRef) {
+                captured = lifted;
+            }
+        }
+        captures.push_back(captured);
     }
     GraphId target = bound->target;
+    Type *bindType = const_cast<Type *>(node->dataType());
     if (movingClosureFills.contains(ref)) {
         for (const gc_node_ref_t member : bound->captures) {
             const rt::GCNode *memberFace = nodeOf(function, member);
@@ -5782,9 +5894,17 @@ std::optional<bool> JvpLift::liftBind(
             captures.push_back(direction);
         }
         target = movingClosureConstants.at(ref).lifted;
+        // The lifted fill is typed by the lifted code's own signature (`liftSignature` with the
+        // captures moving): the value the body holds is the lifted closure, whose type is the
+        // lifted signature, not the source closure type it was made from.
+        if (auto *code = program->graph(bound->target);
+            code != nullptr && code->funcType() != nullptr) {
+            if (FunctionType *liftedClosure = liftSignature(code->funcType(), kMovingCaptures)) {
+                bindType = liftedClosure;
+            }
+        }
     }
-    copyOf[ref] =
-        transaction.edit().addBindNode(target, const_cast<Type *>(node->dataType()), captures);
+    copyOf[ref] = transaction.edit().addBindNode(target, bindType, captures);
     transaction.edit().addDependency(target);
     copied[ref] = true;
     ++copiedKinds;

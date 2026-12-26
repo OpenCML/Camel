@@ -115,12 +115,24 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     // that move.
     std::vector<Type *> values;
     values.reserve(function->normTypesCount());
+    // A value of function type is typed in lifted code by its own lifted self (`liftedShapeOf`): a
+    // closure parameter of a lifted function holds the lifted closure the caller passes (a `Call`
+    // to a lifted value, a capture that moves, a member read of an answer), so the port names the
+    // type that value has, not the type the source's closure parameter had. A function the law
+    // answers nothing for keeps its own type; a parameter of any other type is its own value.
+    const auto liftedValueType = [](Type *type) -> Type * {
+        if (type != nullptr && type->code() == camel::core::type::TypeCode::Function) {
+            Type *const lifted = liftedShapeOf(type).type;
+            return lifted != nullptr ? lifted : type;
+        }
+        return type;
+    };
     for (size_t i = 0; i < function->normTypesCount(); ++i) {
-        values.push_back(function->normTypeAt(i));
+        values.push_back(liftedValueType(function->normTypeAt(i)));
     }
     for (size_t i = 0; i < function->withTypesCount(); ++i) {
         if ((movingWith >> i & 1U) != 0) {
-            values.push_back(function->withTypeAt(i));
+            values.push_back(liftedValueType(function->withTypeAt(i)));
         }
     }
     // Every value becomes two parameters, the value and its tangent, in the two halves described
