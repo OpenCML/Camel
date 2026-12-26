@@ -151,3 +151,6 @@
 - **765 交回**（lane-frontend-typing）：8c001503759（基 b7dc8d6a0d，2 笔，23 文件 +1462/−134）。-Changed run 223437_64728_lczf：total 5017/4957 pass/42 fail/18 skip，[NEW] 32 = 796 的 25 + 788/794 的 7，逐条基侧、无本枝红；declared_and_refused 120.94 ms PASS（checks 10 run 0 failed，2 report-only）；规则 29/30 齐；慢层 663 不重跑。merge-tree 对 f633 干净（d445c69261）；披露基 b7dc（其后 800/g2/741② 未重取）。排批 92。
 - **802 交回**（lane-exec-unify）：3325e21dc5（基 f6330fb87d，5 文件 +65/−2：fmt.cpp visitFuncType 写 TypeParams/WhenClause + visitTypeParams 区分 ::<T> 与 <F>、function_type_when case/golden、format plan 一条、ast_hashes +2）。format 31/31 PASS（含新 format.function_type_when_snapshot）；-Changed run 225129_33260_1cez（26 plan/245 条）NEW=0；checks 7/7；moved +1；规则 29/30 齐。→ 批 91（单枝、先合；23:11 seat-2 起）。
 - 574 起（lane-frontend-typing，lane/C-1216-574-python-callback 从 f633 起，树 frontend-typing）；575 排 574 后。
+## 23:40 765 批 92 已起；802 落批 91
+- 批 92：765（lane/C-1216-765-generic-export-host@f8c0015037）base 941ab05bfd，merge-tree rc=0（tree 043dd3d03900），23:29 起，build 完、regen 45.9 s、途中 fsh-dev 落点 4d35c1ed72 到达自动重并后推。
+- 802 已落  842b5e530（批 91）；lane-exec-unify 接 804（草稿已备；D:\Temp\c804）。
