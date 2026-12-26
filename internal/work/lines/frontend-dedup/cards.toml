@@ -8,3 +8,8 @@ id = "C-1216-657"
 do = "C-554 过渡遗留（D-164 二）：建图器自求 key 的访问由检查器补记录——匿名函数体、带守卫的泛型体、static for 轮次（清单以 C-554 交回为准）；求键与检查器合为一个函数；挂在 C-624 后；过渡可留但不得长期两处求键。"
 done = "三种情形检查器记录齐；求键一处；建图器里写记录的调用为 0；C-554 过渡关闭；-Changed new=0；guards/AST/traces。"
 after = ["C-1216-624"]
+
+[[card]]
+id = "C-1216-791"
+do = "C-619 序 2：记录不答时 builder 重选 operator 规则（resolveUnrecordedGroupedCall，builder_call.cpp 两处调用）；五类入口（编译器生成调用、type 条件读不到、native 组规则缺名字层、NoMatch 缺 import/prelude 规则、Selected 但组内无规则无 URI）让记录覆盖后删 fallback。"
+done = "五类入口由检查器记录/候选行覆盖，resolveUnrecordedGroupedCall 与两处调用删除；-Changed NEW=0；C-482/C-624 探针与 view_node_count_builds 不回归；图/诊断快照逐例归因；guards/AST/traces；规则 29/30；树净。"

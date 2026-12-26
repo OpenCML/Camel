@@ -53,4 +53,4 @@ done = "该单位冷/热命中（或按名拒绝并写明为何不缓存）；-C
 [[card]]
 id = "C-1216-787"
 do = "泛型模板（体含 view/edit，走 graph:graph_of）作值传给跨单位接收者、实例首次在建图阶段被检查器懒检查时，Builder::internalOperatorGroup 内部不变量 SIGABRT（builder_variables.cpp:100 builtin != nullptr）：to_fixpoint(opt::fold, step) 崩，直接调正常。"
-done = "懒检查路径在建图阶段握有/答复 graph:graph_of 所需记录（非补断言）；to_fixpoint(opt::fold, step) 正常；既有用例不回归；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+done = "模板体用到编辑类算子时，作为值传递要么能实例化，要么报普通诊断，不许落到内部不变量；最小例 to_fixpoint(opt::fold, step) 正常；既有用例不回归；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"

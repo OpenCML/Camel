@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-788"
+do = "重复实现清单 1.8/1.9/1.10 收口：删构建期调用回退、资源足迹第二缓存、cml 打印器自算效应三处第二份，分别走 const_eval_call#evaluateCall、facts core.resources、facts core.effects/nodeEffects；详见 architecture history 的清单行号。"
+done = "三处旧路 0 引用（原函数与接线删净）、语义不变：点名读数与快照对、-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
