@@ -285,6 +285,49 @@ UserDefinedModule::ProgramStatus UserDefinedModule::compileAsProgram(
     return loader->buildProgramOfItsOwn(*this, entryFunction, problem, root, expected);
 }
 
+UserDefinedModule::HostCallStatus UserDefinedModule::resolveHostCall(
+    const std::string &entryFunction, const std::vector<camel::core::type::Type *> &argumentTypes,
+    std::string &problem, camel::core::type::FunctionType **instanceType, std::string *instanceKey,
+    std::shared_ptr<const camel::core::error::Diagnostic> *diagnostic) {
+    if (compiling_) {
+        return HostCallStatus::Failed;
+    }
+    // The module has to be at its construction tree: the export table the resolution reads is
+    // filled by a declaration, and the declaration is the loader's (as for compileAsProgram).
+    if (!compileForLoad(shared_from_this(), CompileStage::GCT)) {
+        return HostCallStatus::Failed;
+    }
+    const CompilerService *service = compilerService();
+    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
+    if (loader == nullptr) {
+        reportWithoutLoader();
+        return HostCallStatus::Failed;
+    }
+    struct Compiling {
+        bool &flag;
+        explicit Compiling(bool &f) : flag(f) { flag = true; }
+        ~Compiling() { flag = false; }
+    } compiling(compiling_);
+    const UserDefinedModule::ProgramStatus status = loader->resolveHostCall(
+        *this,
+        entryFunction,
+        argumentTypes,
+        problem,
+        instanceType,
+        instanceKey,
+        diagnostic);
+    switch (status) {
+    case ProgramStatus::Built:
+        return HostCallStatus::Resolved;
+    case ProgramStatus::NoSuchFunction:
+        return HostCallStatus::NoSuchFunction;
+    case ProgramStatus::NotAFunction:
+        return HostCallStatus::NotGeneric;
+    default:
+        return HostCallStatus::Failed;
+    }
+}
+
 // ---- What the kernel reads of the front end -------------------------------------------------
 
 std::vector<UserDefinedModule::ExportedFunction> UserDefinedModule::exportedFunctions() const {

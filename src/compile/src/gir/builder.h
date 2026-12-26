@@ -181,6 +181,27 @@ class Builder {
         const camel::core::module::module_ptr_t &module, const std::string &entryFunction,
         FunctionType *expected = nullptr);
 
+    /// The instance a host's call of the generic function(s) exported under `entryName` asks for,
+    /// given the types its arguments have: the type parameters are fixed from those types alone
+    /// (design principles 13.3 -- a host call has no expression to write type arguments or an
+    /// expected result in), the instance's concrete function type is the template's with them
+    /// substituted, and `instanceKey` is that instance's key in the compile-time table (design
+    /// principles 10.2; modules/units 104: an instance is the same one wherever it is asked for).
+    /// One candidate whose parameters take the types and whose `when` holds fixes the answer; the
+    /// candidates that do not are skipped. When no candidate takes the call, or more than one
+    /// does, the diagnostic a Camel call would report is reported into this builder's diagnostics
+    /// at the declaration (`GenericArgumentsMismatch`, `WhenConditionUnmet`,
+    /// `WithArgumentMissing`, the ambiguous call) and `BuildAbortException` is thrown.
+    /// `resolved` is false for a name that is no type-parameter generic function at all -- the
+    /// host calls it as an ordinary function then.
+    struct HostCallResolution {
+        bool resolved              = false;
+        FunctionType *instanceType = nullptr;
+        std::string instanceKey;
+    };
+    HostCallResolution
+    resolveHostEntry(const std::string &entryName, const std::vector<Type *> &argumentTypes);
+
     compile_graph_ptr_t rootGraph() const { return program_->rootGraph_; }
     /// The units the program has linked from read-back bodies. A unit read back from the module
     /// cache is in this table after its graphs are in the program; the table is the program's, not

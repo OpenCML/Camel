@@ -81,6 +81,20 @@ class SourceModuleLoader {
         UserDefinedModule &module, const std::string &entryFunction, std::string &problem,
         std::shared_ptr<void> &root, camel::core::type::FunctionType *expected) = 0;
 
+    /// Resolves a host's call of the exported function `entryFunction` with arguments whose
+    /// types are `argumentTypes` (see `UserDefinedModule::resolveHostCall`): `Built` with
+    /// `instanceType` the concrete function type of the instance the types call for and
+    /// `instanceKey` its compile-time instance key; `Failed` with the compile-time diagnostic
+    /// (at the declaration, resolved against the module's file) handed back in `diagnostic`; and
+    /// `NoSuchFunction` / `NotAFunction` as `buildProgramOfItsOwn` reports them -- `NotAFunction`
+    /// here for a name that is no type-parameter generic function, which the host calls as an
+    /// ordinary function.
+    virtual UserDefinedModule::ProgramStatus resolveHostCall(
+        UserDefinedModule &module, const std::string &entryFunction,
+        const std::vector<camel::core::type::Type *> &argumentTypes, std::string &problem,
+        camel::core::type::FunctionType **instanceType, std::string *instanceKey,
+        std::shared_ptr<const camel::core::error::Diagnostic> *diagnostic) = 0;
+
     /// The functions the module exports, in declaration order (see
     /// `UserDefinedModule::exportedFunctions`). Only the construction tree is read, so a module
     /// that is parsed answers even when it does not compile.
