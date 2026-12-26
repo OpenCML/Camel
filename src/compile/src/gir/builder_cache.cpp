@@ -718,7 +718,7 @@ std::string Builder::ruleCacheReason(const ModuleUnit &unit) const {
 }
 
 bool Builder::valueHoldsClosureShape(const DraftGraphBuilder *graph) const {
-    return graph != nullptr && valueUsedGraphs_.contains(const_cast<DraftGraphBuilder *>(graph)) &&
+    return graph != nullptr && valuedGraphs_.contains(const_cast<DraftGraphBuilder *>(graph)) &&
            !graph->view().closureNodes().empty();
 }
 

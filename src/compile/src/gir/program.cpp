@@ -1535,28 +1535,28 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         defaultNodes_.swap(updated);
     }
     {
-        std::set<std::pair<DraftGraphBuilder *, node_handle_t>> updated;
-        for (const auto &[graph, node] : lateCaptures_) {
-            DraftGraphBuilder *newGraph = graph;
-            if (graph != nullptr && isTopLevelGraph(graph) && graph != program_->rootGraph_.get()) {
-                newGraph = program_->rootGraph_.get();
+        std::vector<ValueSite> updated;
+        for (ValueSite &site : valueSites_) {
+            if (site.owner && isTopLevelGraph(site.owner.get()) &&
+                site.owner != program_->rootGraph_) {
+                site.owner = program_->rootGraph_;
             }
-            const node_handle_t mapped = mapNode(node);
-            if (mapped != nullptr) {
-                updated.emplace(newGraph, mapped);
+            site.node = mapNode(site.node);
+            if (site.node != nullptr) {
+                updated.push_back(std::move(site));
             }
         }
-        lateCaptures_.swap(updated);
+        valueSites_.swap(updated);
     }
     {
         std::unordered_set<DraftGraphBuilder *> updated;
-        for (DraftGraphBuilder *graph : valueUsedGraphs_) {
+        for (DraftGraphBuilder *graph : valuedGraphs_) {
             if (graph != nullptr && isTopLevelGraph(graph) && graph != program_->rootGraph_.get()) {
                 graph = program_->rootGraph_.get();
             }
             updated.insert(graph);
         }
-        valueUsedGraphs_.swap(updated);
+        valuedGraphs_.swap(updated);
     }
 
     for (auto &[unit, builder] : program_->unitBuilders_) {
