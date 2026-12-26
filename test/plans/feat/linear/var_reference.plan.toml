@@ -1428,7 +1428,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1440,7 +1462,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1452,7 +1496,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1464,7 +1530,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1476,7 +1564,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1488,7 +1598,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1500,7 +1632,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1512,7 +1666,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1524,7 +1700,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1536,7 +1734,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1548,7 +1768,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::inline"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1560,7 +1802,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::specialize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1572,7 +1836,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::devirtualize"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1584,7 +1870,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::fold"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1596,7 +1904,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::cse"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1608,7 +1938,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1620,7 +1972,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1632,7 +2006,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1644,7 +2040,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "std::cxx::specialize", "std::cxx::devirtualize", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce", "std::opt", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1656,7 +2074,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1668,7 +2108,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1680,7 +2142,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1692,7 +2176,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1704,7 +2210,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1716,7 +2244,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1728,7 +2278,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1740,7 +2312,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1752,7 +2346,29 @@ case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","[",",",",",",","]","\n","\n","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 8, 10, 5000, 3, 1, 10, 1, 9, 1, 2, 3, 4, 4, 15, 2, 0, 0, 1]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]

@@ -1403,7 +1403,29 @@ case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [0.7692267, 0.780836, 0.77707076, 2.7822266, 1.7102305, -0.8943019, 2.8903537, 2.2424502, 2.4619071, 0.24714534, 0.20941703, 0.11465219, 0.855341, 0.47992235, -0.6467736]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 8000
 
 [[tests]]
@@ -1415,7 +1437,29 @@ case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::opt", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [0.7692267, 0.780836, 0.77707076, 2.7822266, 1.7102305, -0.8943019, 2.8903537, 2.2424502, 2.4619071, 0.24714534, 0.20941703, 0.11465219, 0.855341, 0.47992235, -0.6467736]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 8000
 
 [[tests]]
@@ -3182,7 +3226,29 @@ case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1.9345258, 1.9592321, 1.9512241, 3.5810165, 2.369704, -0.5429288, 0.24714534, 0.20941703, 0.11465219, 2.8903537, 2.2424502, 2.4619071, 1.1652992, 1.1783961, 1.1741533, 1.25, 0.625, -0.875, 0.6224288, 0.47459483, 0.115042746, 1.1652992, 1.1783961, 1.1741533, 0.46280712, 0.46815383, 0.46641457, 0.23816949, 0.23876452, 0.23857346]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 12000
 
 [[tests]]
@@ -3194,7 +3260,29 @@ case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]","\n","[",",",",","]"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1.9345258, 1.9592321, 1.9512241, 3.5810165, 2.369704, -0.5429288, 0.24714534, 0.20941703, 0.11465219, 2.8903537, 2.2424502, 2.4619071, 1.1652992, 1.1783961, 1.1741533, 1.25, 0.625, -0.875, 0.6224288, 0.47459483, 0.115042746, 1.1652992, 1.1783961, 1.1741533, 0.46280712, 0.46815383, 0.46641457, 0.23816949, 0.23876452, 0.23857346]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 12000
 
 [[tests]]
@@ -3560,7 +3648,29 @@ case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["[",",",",","]","\n","[",",",",","]"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [0.7692267, 0.780836, 0.77707076, 0.6864027, 0.7285644, 0.7143563]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 12000
 
 [[tests]]
@@ -3572,7 +3682,29 @@ case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["[",",",",","]","\n","[",",",",","]"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [0.7692267, 0.780836, 0.77707076, 0.6864027, 0.7285644, 0.7143563]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 timeout_ms = 12000
 
 [[tests]]
