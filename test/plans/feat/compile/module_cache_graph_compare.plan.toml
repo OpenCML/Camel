@@ -1,0 +1,24 @@
+id = "compile.module_cache_graph_compare"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Every standard-library unit is compiled cold into a cache root and read back warm: every runtime graph the read-back constructs carries the descriptor its source build gave it."
+
+build = ["release"]
+
+# The cases are `test/tools/module-cache-graph-compare.test.mjs`. Each unit gets one directory and
+# one cache root: the cold run compiles the unit from source and writes its container, the warm
+# run reads it back. The graphs the two runs constructed are compared by name as sets of
+# descriptors (a hit builds a unit's graphs twice and builds empty placeholder graphs, so order
+# and counts say nothing; the canonical empty graph carries no body and is left out of both
+# sides). A run the harness killed (`rc=null`) is not a reading and its unit is skipped.
+[[tests]]
+name = "graph_compare.readback"
+desc = "the graphs a warm read-back constructs carry the descriptors the cold source build gave them, for each of the 52 standard-library units"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-graph-compare.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["52 checks, 0 failed, 0 skipped"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 1800000

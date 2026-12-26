@@ -3,12 +3,21 @@
 
 #include "camel/runtime/graph_block.h"
 
+#include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/complex.h"
+#include "camel/core/rtdata/string.h"
+#include "camel/core/rtdata/struct.h"
+#include "camel/core/rtdata/tuple.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/base.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/pure.h"
 #include "camel/core/type/stable.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/node_kind.h"
@@ -35,7 +44,13 @@ namespace {
 using camel::core::OperatorTable;
 using camel::core::SymbolTable;
 using camel::core::SymId;
+using camel::core::rtdata::fromSlot;
+using camel::core::rtdata::Object;
+using camel::core::rtdata::toSlot;
+namespace mm = camel::core::mm;
+using camel::core::type::ArrayType;
 using camel::core::type::FunctionType;
+using camel::core::type::StructType;
 using camel::core::type::TupleType;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
@@ -52,6 +67,32 @@ constexpr std::uint32_t kCountCeiling     = 1u << 20;
 constexpr std::uint32_t kKnownBlockFlags  = 0x3Fu;
 // callee, static, rule. A by-value value reference (a subgraph) carries no role.
 constexpr std::uint32_t kKnownRefRoles = 0x0Du;
+
+// The tags a static area's object constants are written with (graph_block.h, "The static area").
+enum StaticConstantTag : std::uint8_t {
+    kStaticConstantNull         = 0,
+    kStaticConstantString       = 1,
+    kStaticConstantComplex      = 2,
+    kStaticConstantCompactArray = 3,
+    kStaticConstantSlotArray    = 4,
+    kStaticConstantTuple        = 5,
+    kStaticConstantStruct       = 6,
+};
+
+// The object types the static area encodes; a scalar is not here because it is written as its word.
+bool supportedStaticConstantType(const Type *type) {
+    switch (type->code()) {
+    case TypeCode::String:
+    case TypeCode::Complex64:
+    case TypeCode::Complex128:
+    case TypeCode::Array:
+    case TypeCode::Tuple:
+    case TypeCode::Struct:
+        return true;
+    default:
+        return false;
+    }
+}
 
 enum BlockFlag : std::uint32_t {
     kBlockHasPermissions = 1u << 0,
@@ -715,6 +756,120 @@ std::string encodePorts(const GCGraph &graph) {
     return ports;
 }
 
+// One value of the static area, by its slot's type. A scalar is its word; an object constant is a
+// tag and a payload that the type says how to read. The constants written here are the ones the
+// reader rebuilds: a string, a complex number, an array, a tuple and a struct. Anything else
+// refuses the whole encoding, so the unit is compiled from source on every run instead of being
+// written unreadable.
+void appendStaticConstant(slot_t slot, const Type *type, std::string &out) {
+    if (type == nullptr) {
+        fail("a static slot has no type");
+    }
+    if (type->isPrimitive() && !type->isGCTraced()) {
+        appendU64(out, static_cast<std::uint64_t>(slot));
+        return;
+    }
+    if (!supportedStaticConstantType(type)) {
+        fail(
+            std::format(
+                "a constant of type '{}' in the static area is not part of this block format",
+                type->toString()));
+    }
+    if (slot == NullSlot) {
+        appendU8(out, kStaticConstantNull);
+        return;
+    }
+    switch (type->code()) {
+    case TypeCode::String: {
+        const auto *text = fromSlot<::String *>(slot);
+        if (text == nullptr) {
+            fail("a string constant in the static area is null");
+        }
+        appendU8(out, kStaticConstantString);
+        appendText(out, std::string_view(text->data(), text->size()));
+        return;
+    }
+    case TypeCode::Complex64:
+    case TypeCode::Complex128: {
+        const auto *value = fromSlot<camel::core::rtdata::Complex *>(slot);
+        if (value == nullptr) {
+            fail("a complex constant in the static area is null");
+        }
+        appendU8(out, kStaticConstantComplex);
+        appendU64(out, std::bit_cast<std::uint64_t>(value->real()));
+        appendU64(out, std::bit_cast<std::uint64_t>(value->imaginary()));
+        return;
+    }
+    case TypeCode::Array: {
+        const auto *array     = fromSlot<::Array *>(slot);
+        const auto *arrayType = static_cast<const ArrayType *>(type);
+        if (array == nullptr) {
+            fail("an array constant in the static area is null");
+        }
+        const bool compact = camel::core::type::arrayStorageFor(arrayType->elemType()) ==
+                             camel::core::type::ArrayStorage::Compact;
+        if (compact != array->isCompact()) {
+            fail(
+                std::format(
+                    "an array constant of type '{}' in the static area is not stored as its "
+                    "element type says",
+                    type->toString()));
+        }
+        appendU8(out, compact ? kStaticConstantCompactArray : kStaticConstantSlotArray);
+        if (array->rank() > kCountCeiling) {
+            fail("an array constant has more dimensions than this block format counts");
+        }
+        appendU32(out, static_cast<std::uint32_t>(array->rank()));
+        for (const std::int64_t extent : array->shapeSpan()) {
+            if (extent < 0) {
+                fail("an array constant has a negative extent");
+            }
+            appendU64(out, static_cast<std::uint64_t>(extent));
+        }
+        if (compact) {
+            appendU64(out, static_cast<std::uint64_t>(array->byteSize()));
+            out.append(
+                reinterpret_cast<const char *>(array->rawData()),
+                static_cast<std::size_t>(array->byteSize()));
+            return;
+        }
+        for (std::uint64_t i = 0; i < array->numel(); ++i) {
+            appendStaticConstant(array->get<slot_t>(i), arrayType->elemType(), out);
+        }
+        return;
+    }
+    case TypeCode::Tuple: {
+        const auto *tuple     = fromSlot<::Tuple *>(slot);
+        const auto *tupleType = static_cast<const TupleType *>(type);
+        if (tuple == nullptr) {
+            fail("a tuple constant in the static area is null");
+        }
+        appendU8(out, kStaticConstantTuple);
+        for (std::size_t i = 0; i < tupleType->size(); ++i) {
+            appendStaticConstant(tuple->get<slot_t>(i), tupleType->typeAt(i), out);
+        }
+        return;
+    }
+    case TypeCode::Struct: {
+        const auto *value      = fromSlot<::Struct *>(slot);
+        const auto *structType = static_cast<const StructType *>(type);
+        if (value == nullptr) {
+            fail("a struct constant in the static area is null");
+        }
+        appendU8(out, kStaticConstantStruct);
+        for (std::size_t i = 0; i < structType->size(); ++i) {
+            appendStaticConstant(value->get<slot_t>(i), structType->typeAt(i), out);
+        }
+        return;
+    }
+    default:
+        fail(
+            std::format(
+                "a constant of type '{}' in the static area is not part of this block format",
+                type->toString()));
+    }
+}
+
 void encodeSlotsAndStatic(
     const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTable &types,
     std::string &slotSection, std::string &staticSection, std::uint32_t &frameSlotCount,
@@ -798,10 +953,7 @@ void encodeSlotsAndStatic(
         if (slotType == nullptr) {
             fail("a static slot has no type");
         }
-        if (!slotType->isPrimitive() || slotType->isGCTraced()) {
-            fail("an object constant in the static area is not part of this block format");
-        }
-        appendU64(staticSection, static_cast<std::uint64_t>(slots[i]));
+        appendStaticConstant(slots[i], slotType, staticSection);
     }
 }
 
@@ -1006,6 +1158,274 @@ encodeGraphBlockImpl(const GCGraph &graph, const GraphBlockEncodeContext &contex
 // Decoding
 // ---------------------------------------------------------------------------------------------
 
+// One value of the static area as the block states it, before any object is made for it. Reading
+// checks the tag, the shape and the counts against the types the block names; a load that only
+// preflights the block ends here and leaves no object behind.
+struct WireConstant {
+    enum class Kind : std::uint8_t {
+        Scalar,
+        Null,
+        String,
+        Complex,
+        CompactArray,
+        SlotArray,
+        Tuple,
+        Struct,
+    };
+
+    Kind kind   = Kind::Null;
+    slot_t word = NullSlot;
+    /// A string's bytes, a complex number's two IEEE doubles, or a compact array's element bytes.
+    std::string bytes;
+    std::vector<std::int64_t> extents;
+    std::vector<WireConstant> children;
+};
+
+WireConstant readStaticConstant(
+    Reader &reader, const Type *type, const GraphBlockLoadContext &context, TypeTable &types) {
+    WireConstant constant;
+    if (type == nullptr) {
+        fail("a static slot has no type");
+    }
+    if (type->isPrimitive() && !type->isGCTraced()) {
+        constant.kind = WireConstant::Kind::Scalar;
+        constant.word = static_cast<slot_t>(reader.u64("a scalar constant value"));
+        return constant;
+    }
+    if (!supportedStaticConstantType(type)) {
+        fail(
+            std::format(
+                "a constant of type '{}' in the static area is not part of this block format",
+                type->toString()));
+    }
+    const std::uint8_t tag = reader.u8("a static constant tag");
+    if (tag == kStaticConstantNull) {
+        constant.kind = WireConstant::Kind::Null;
+        return constant;
+    }
+    const auto rejectTag = [&]() {
+        fail(std::format("a static constant of type '{}' carries tag {}", type->toString(), tag));
+    };
+    switch (type->code()) {
+    case TypeCode::String: {
+        if (tag != kStaticConstantString) {
+            rejectTag();
+        }
+        constant.kind  = WireConstant::Kind::String;
+        constant.bytes = reader.text("a string constant");
+        return constant;
+    }
+    case TypeCode::Complex64:
+    case TypeCode::Complex128: {
+        if (tag != kStaticConstantComplex) {
+            rejectTag();
+        }
+        constant.kind  = WireConstant::Kind::Complex;
+        constant.bytes = std::string(reader.fixed(16, "a complex constant"));
+        return constant;
+    }
+    case TypeCode::Array: {
+        const auto *arrayType = static_cast<const ArrayType *>(type);
+        const bool compact    = camel::core::type::arrayStorageFor(arrayType->elemType()) ==
+                                camel::core::type::ArrayStorage::Compact;
+        if (tag != (compact ? kStaticConstantCompactArray : kStaticConstantSlotArray)) {
+            rejectTag();
+        }
+        constant.kind = compact ? WireConstant::Kind::CompactArray : WireConstant::Kind::SlotArray;
+        const std::uint32_t rank = reader.u32("an array constant's rank");
+        if (rank > kCountCeiling) {
+            fail("an array constant has more dimensions than this block format counts");
+        }
+        constant.extents.reserve(rank);
+        std::uint64_t numel = 1;
+        bool empty          = false;
+        for (std::uint32_t d = 0; d < rank; ++d) {
+            const auto extent = static_cast<std::int64_t>(reader.u64("an array constant's extent"));
+            if (extent < 0) {
+                fail("an array constant has a negative extent");
+            }
+            constant.extents.push_back(extent);
+            if (extent == 0) {
+                empty = true;
+                continue;
+            }
+            if (!empty) {
+                const auto factor = static_cast<std::uint64_t>(extent);
+                if (numel > std::numeric_limits<std::uint64_t>::max() / factor) {
+                    fail("an array constant's shape is larger than this block format counts");
+                }
+                numel *= factor;
+            }
+        }
+        if (empty) {
+            numel = 0;
+        }
+        if (compact) {
+            const auto *layout = camel::core::type::pureDataLayout(arrayType->elemType());
+            const auto elementBytes =
+                layout != nullptr ? static_cast<std::uint64_t>(layout->size) : 0;
+            if (elementBytes == 0) {
+                fail("a compact array constant has an element type with no bytes");
+            }
+            if (numel > std::numeric_limits<std::uint64_t>::max() / elementBytes) {
+                fail("a compact array constant's bytes are larger than this block format counts");
+            }
+            const auto expected = numel * elementBytes;
+            const auto written  = reader.u64("a compact array constant's byte count");
+            if (written != expected) {
+                fail(
+                    std::format(
+                        "a compact array constant states {} bytes and its shape holds {}",
+                        written,
+                        expected));
+            }
+            constant.bytes = std::string(reader.fixed(
+                static_cast<std::size_t>(written),
+                "a compact array constant's bytes"));
+            return constant;
+        }
+        if (numel > reader.remaining()) {
+            fail("a slot array constant has more elements than its bytes hold");
+        }
+        constant.children.reserve(static_cast<std::size_t>(numel));
+        for (std::uint64_t i = 0; i < numel; ++i) {
+            constant.children.push_back(
+                readStaticConstant(reader, arrayType->elemType(), context, types));
+        }
+        return constant;
+    }
+    case TypeCode::Tuple: {
+        if (tag != kStaticConstantTuple) {
+            rejectTag();
+        }
+        constant.kind         = WireConstant::Kind::Tuple;
+        const auto *tupleType = static_cast<const TupleType *>(type);
+        constant.children.reserve(tupleType->size());
+        for (std::size_t i = 0; i < tupleType->size(); ++i) {
+            constant.children.push_back(
+                readStaticConstant(reader, tupleType->typeAt(i), context, types));
+        }
+        return constant;
+    }
+    case TypeCode::Struct: {
+        if (tag != kStaticConstantStruct) {
+            rejectTag();
+        }
+        constant.kind          = WireConstant::Kind::Struct;
+        const auto *structType = static_cast<const StructType *>(type);
+        constant.children.reserve(structType->size());
+        for (std::size_t i = 0; i < structType->size(); ++i) {
+            constant.children.push_back(
+                readStaticConstant(reader, structType->typeAt(i), context, types));
+        }
+        return constant;
+    }
+    default:
+        fail(
+            std::format(
+                "a constant of type '{}' in the static area is not part of this block format",
+                type->toString()));
+    }
+}
+
+// True when rebuilding the constant makes an object of its own: a value that carries the one count
+// its creator takes. A scalar and an empty slot are not objects and take none.
+bool staticConstantIsObject(const WireConstant &constant) {
+    return constant.kind != WireConstant::Kind::Scalar && constant.kind != WireConstant::Kind::Null;
+}
+
+// Gives back the creator's count of the children a rebuilt parent now holds. The parent's typed
+// `set` retained each child, so the count `buildStaticConstant` returned is the parent's to give
+// back once its slot holds the value (draft_session.cpp, cloneStaticSlot, rules the same).
+void releaseAdopted(std::vector<Object *> &adopted) {
+    for (Object *value : adopted) {
+        if (value != nullptr) {
+            value->releaseCount();
+        }
+    }
+    adopted.clear();
+}
+
+// The object a block's constant states, in the process's value space. The top-level slot keeps the
+// count the rebuild gave it for the graph's pool; a nested child's count is given back by its
+// parent here, so each value is held exactly once.
+slot_t buildStaticConstant(const WireConstant &constant, const Type *type) {
+    switch (constant.kind) {
+    case WireConstant::Kind::Scalar:
+        return constant.word;
+    case WireConstant::Kind::Null:
+        return NullSlot;
+    case WireConstant::Kind::String:
+        return toSlot<Object *>(::String::from(constant.bytes, mm::autoSpace()));
+    case WireConstant::Kind::Complex: {
+        std::uint64_t realBits = 0;
+        std::uint64_t imagBits = 0;
+        std::memcpy(&realBits, constant.bytes.data(), sizeof(realBits));
+        std::memcpy(&imagBits, constant.bytes.data() + sizeof(realBits), sizeof(imagBits));
+        return toSlot<Object *>(camel::core::rtdata::Complex::create(
+            std::bit_cast<double>(realBits),
+            std::bit_cast<double>(imagBits),
+            type->code(),
+            mm::autoSpace()));
+    }
+    case WireConstant::Kind::CompactArray: {
+        const auto *arrayType = static_cast<const ArrayType *>(type);
+        auto *array           = ::Array::create(mm::autoSpace(), arrayType, constant.extents);
+        if (array == nullptr || !array->isCompact() || array->byteSize() != constant.bytes.size()) {
+            fail("a compact array constant cannot be rebuilt with the shape and bytes it states");
+        }
+        std::memcpy(array->rawData(), constant.bytes.data(), constant.bytes.size());
+        return toSlot<Object *>(array);
+    }
+    case WireConstant::Kind::SlotArray: {
+        const auto *arrayType = static_cast<const ArrayType *>(type);
+        auto *array           = ::Array::create(mm::autoSpace(), arrayType, constant.extents);
+        std::vector<Object *> adopted;
+        for (std::uint64_t i = 0; i < array->numel(); ++i) {
+            const WireConstant &child = constant.children[static_cast<std::size_t>(i)];
+            const slot_t value        = buildStaticConstant(child, arrayType->elemType());
+            array->set<slot_t>(i, value, arrayType);
+            if (staticConstantIsObject(child)) {
+                adopted.push_back(fromSlot<Object *>(value));
+            }
+        }
+        releaseAdopted(adopted);
+        return toSlot<Object *>(array);
+    }
+    case WireConstant::Kind::Tuple: {
+        const auto *tupleType = static_cast<const TupleType *>(type);
+        auto *tuple           = ::Tuple::create(tupleType->size(), mm::autoSpace());
+        std::vector<Object *> adopted;
+        for (std::size_t i = 0; i < tupleType->size(); ++i) {
+            const WireConstant &child = constant.children[i];
+            const slot_t value        = buildStaticConstant(child, tupleType->typeAt(i));
+            tuple->set<slot_t>(i, value, tupleType);
+            if (staticConstantIsObject(child)) {
+                adopted.push_back(fromSlot<Object *>(value));
+            }
+        }
+        releaseAdopted(adopted);
+        return toSlot<Object *>(tuple);
+    }
+    case WireConstant::Kind::Struct: {
+        const auto *structType = static_cast<const StructType *>(type);
+        auto *value            = ::Struct::create(structType->size(), mm::autoSpace());
+        std::vector<Object *> adopted;
+        for (std::size_t i = 0; i < structType->size(); ++i) {
+            const WireConstant &child = constant.children[i];
+            const slot_t member       = buildStaticConstant(child, structType->typeAt(i));
+            value->set<slot_t>(i, member, structType);
+            if (staticConstantIsObject(child)) {
+                adopted.push_back(fromSlot<Object *>(member));
+            }
+        }
+        releaseAdopted(adopted);
+        return toSlot<Object *>(value);
+    }
+    }
+    fail("a static constant has a kind this block format does not know");
+}
+
 struct DecodedBlock {
     std::uint32_t flags = 0;
     std::vector<WireNode> nodes;
@@ -1020,6 +1440,7 @@ struct DecodedBlock {
     std::vector<Type *> frameTypes;
     const TupleType *staticType = nullptr;
     std::vector<slot_t> staticSlots;
+    std::vector<WireConstant> staticConstants;
     std::vector<std::uint32_t> permissions;
     std::vector<std::uint32_t> attrs;
     std::vector<std::uint32_t> nodeRegions;
@@ -1419,13 +1840,11 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     } else if (staticTypeId != 0 || staticSlotCount != 0) {
         fail("the block names static data without the flag");
     }
-    decoded.staticSlots.resize(staticSlotCount);
+    decoded.staticSlots.clear();
+    decoded.staticConstants.clear();
     for (std::uint32_t i = 0; i < staticSlotCount; ++i) {
         const Type *slotType = static_cast<const TupleType *>(decoded.staticType)->typeAt(i);
-        if (slotType == nullptr || !slotType->isPrimitive() || slotType->isGCTraced()) {
-            fail("an object constant in the static area is not part of this block format");
-        }
-        decoded.staticSlots[i] = static_cast<slot_t>(stat.u64("a static slot value"));
+        decoded.staticConstants.push_back(readStaticConstant(stat, slotType, context, types));
     }
     stat.expectEnd("the static slots");
 
@@ -1808,6 +2227,20 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         return answer;
     }
 
+    // The objects of the static area are made here, after a preflight load has answered, so a
+    // block that is only being tried leaves nothing behind. Each top-level slot keeps the one count
+    // its rebuild gave it: the graph's pool is that slot's holder (`poolOwnsStaticCounts` below).
+    bool holdsObjectConstants = false;
+    if (!decoded.staticConstants.empty()) {
+        decoded.staticSlots.assign(decoded.staticConstants.size(), NullSlot);
+        for (std::size_t i = 0; i < decoded.staticConstants.size(); ++i) {
+            const Type *slotType   = decoded.staticType->typeAt(i);
+            decoded.staticSlots[i] = buildStaticConstant(decoded.staticConstants[i], slotType);
+            holdsObjectConstants =
+                holdsObjectConstants || staticConstantIsObject(decoded.staticConstants[i]);
+        }
+    }
+
     GCGraphDebugRecord *debug =
         createGraphDebugRecord(decoded.mangledName, decoded.name, decoded.nameComesFromSource);
     debug->captureNames     = decoded.captures;
@@ -1922,6 +2355,13 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         [&context](GraphId target) -> GCGraph * {
             return context.program != nullptr ? context.program->graph(target) : nullptr;
         });
+
+    if (holdsObjectConstants) {
+        // The slot's rebuild gave the top-level object one count and nothing else holds it: the
+        // graph's pool is its holder, so the pool gives that count back when the graph goes
+        // (GCGraph::~GCGraph).
+        GCGraphBuildAccess::poolOwnsStaticCounts(graph);
+    }
 
     context.program->bind(context.id, graph);
 

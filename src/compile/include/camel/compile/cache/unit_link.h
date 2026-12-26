@@ -121,8 +121,10 @@ struct UnitLinkResult {
 /// A callee of the body's unit lands on its declared graph's number (`firstGraphId + localId`) or,
 /// on segment 1, on the instance graph's placed number; a callee of another unit lands on the
 /// target's number from the unit's row. A callee of a unit neither table nor `otherUnits` holds
-/// is refused before a graph is bound. A function value or an object constant in a block is refused
-/// by the block format, as it was before this step.
+/// is refused before a graph is bound. A function value in a static area is refused by the block
+/// format, because its type is the open signature of the graph the value names and the type table
+/// names a function type by its closed form; an object constant the block carries is rebuilt by the
+/// reader from the static area's bytes.
 ///
 /// `originIds` is the body's source-origin table materialized in this process (index 0 none), as
 /// `loadUnitBodyIntoProgram` takes it; the loaded graphs bind their node and region origins to

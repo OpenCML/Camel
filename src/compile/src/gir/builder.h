@@ -36,6 +36,7 @@
 
 namespace camel::runtime {
 class Program;
+class GCGraph;
 }
 
 namespace camel::core::type {
@@ -340,6 +341,19 @@ class Builder {
     /// published. A slot whose signature is still undecided, or whose type is a composite over an
     /// open signature, is left as it stands; a slot already closed is left untouched.
     void freezeStoredTypes();
+    /// Binds into `program` (a rule instance's own program, reserved by the context) the bodies
+    /// of the cache hits whose declaration graphs `roots` reach: each such placeholder compile
+    /// graph then stands for the runtime graph the body holds for it, bound at a number this
+    /// program has free. The whole body of the unit is loaded (its declared graphs from a free
+    /// `firstGraphId`, its instances from the numbers placed for them) with the unit's source
+    /// origins materialized as its hit was, and with no unit root (this program has none).
+    /// `preloaded` receives each placeholder compile graph and the runtime graph bound for it,
+    /// the set `encodeToRuntimeProgram` takes. False, with `why`, when a reached unit's body
+    /// cannot be loaded; a caller that then drops the program drops the graphs this call bound.
+    bool loadHitUnitBodiesForProgram(
+        camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
+        std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
+        std::string &why);
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.

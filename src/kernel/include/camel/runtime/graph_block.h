@@ -5,10 +5,10 @@
  * One frozen graph as a block of bytes: what a unit body carries and what a loader turns back into
  * a graph of a target program.
  *
- * The block is self-describing and versioned. Version 3.1 freezes the columns a GCGraph has
+ * The block is self-describing and versioned. Version 3.2 freezes the columns a GCGraph has
  * today: a 28-byte node record without a tangent-argument mask, the four input groups Norm, With,
- * Sync and Order, 8-byte payload words, and the permission, attribute and region columns. It is
- * deliberately not the target layout of the
+ * Sync and Order, 8-byte payload words, the permission, attribute and region columns, and a static
+ * area that holds object constants by type. It is deliberately not the target layout of the
  * graph model's section 4.1 (a 16-byte node, Norm/With and 4-byte payload words): that layout
  * is the graph model's step 3 and is not the storage this tree has. A tree that stores graph
  * blocks under the target layout writes a later version.
@@ -55,11 +55,27 @@
  * Capture names are text, as the graph's name is: version 3.0 wrote them as symbol ids of the
  * writing process, which name unrelated symbols in the process that reads the block.
  *
+ * The static area
+ * ---------------
+ * The STAT section names the static data type as a local type index, then the slot count, then one
+ * value per slot. A slot whose type is a scalar is the eight-byte word itself. An object constant
+ * is a one-byte tag followed by its payload, and the slot's type says how the payload reads: tag 0
+ * is an empty slot; tag 1 a string (its length and bytes); tag 2 a complex number (two IEEE
+ * doubles); tags 3 and 4 an array (its rank, its extents, then for 3 the byte count and the compact
+ * element bytes, for 4 one value per element); tag 5 a tuple or tag 6 a struct (one value per
+ * member, read by the member type). A value of an object type nested in another is written the
+ * same way, by its member's or element's type.
+ *
  * What encoding refuses, instead of dropping it: the unit root graph itself (a graph with no
- * owner), a graph in the non-executable state (one that has writings), an object constant in the
- * static area, and a graph-scoped reference outside the unit and its root. Loading refuses the
- * same non-executable state, any object constant, an external reference, and a missing local
- * reference. The slice that loads a unit's function graphs does not link the unit root.
+ * owner), a graph in the non-executable state (one that has writings), an object constant of a
+ * type this format does not encode (anything outside scalars, strings, complex numbers, arrays,
+ * tuples and structs), and a graph-scoped reference outside the unit and its root. A type with no
+ * stable description refuses the unit before its static area is reached, like any other type the
+ * block's type table cannot name; the static slot of a function value is one, because its type is
+ * the open signature of the graph the value names and the table names a function type by its
+ * closed, interned form. Loading refuses the same non-executable state, an object constant of a
+ * type the format does not encode, an external reference, and a missing local reference. The
+ * slice that loads a unit's function graphs does not link the unit root.
  */
 
 #pragma once
@@ -85,14 +101,15 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.1 is the frozen current-column block
+/// The block format this build writes and reads. Version 3.2 is the frozen current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
 /// local index in its unit body's type table and captures as text. A block written for a unit body
 /// also names its operators by local index in the body's operator URI table; a bare block keeps
-/// the process-local operator id. Version 3.0 wrote captures as process-local symbol ids, version
+/// the process-local operator id. Version 3.1 wrote the static area as scalar slots only and
+/// refused every object constant; version 3.0 wrote captures as process-local symbol ids, version
 /// 2 wrote the tangent-argument mask, and version 1 wrote raw process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
-inline constexpr std::uint16_t kGraphBlockMinorVersion = 1;
+inline constexpr std::uint16_t kGraphBlockMinorVersion = 2;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.

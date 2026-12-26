@@ -19,6 +19,9 @@ build = ["release"]
 # moves with the library's value while the entry is still taken. In one value row the middle unit
 # reads the library's value itself; in the other it calls a library function that captures the
 # value, so the cached call passes the value to that closure-shaped callee as a With argument.
+# The string-constant row changes only the text a library body returns: an object constant the
+# block carries, rebuilt by its reader. The library compiles again, its interface stands, and the
+# unit in between hits and prints the new text through its cached body.
 # One more row is about warnings rather than invalidation: a library with a warning is written with
 # the warning's document in its record, a warm run that reads it back prints the warning again with
 # the very same bytes the cold compile (and a run with the cache off) printed, and rewriting the

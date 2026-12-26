@@ -41,7 +41,10 @@
  * A type a C++ module registered under a (module, name) pair is stated by that pair, not by a
  * declaration in a source module: its description reads back as the very type the module
  * registered, writes the same bytes again, and a pair no module registered is refused with the
- * pair named.
+ * pair named. A tagged tuple is stated by its tag and its payload type: a nullable tuple's bytes
+ * stay the ones it had, a fallible tuple has a description at all, and a tuple whose member is a
+ * fallible tuple names that member by the member's own form and payload.
+ * The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
  * The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
  * container's answer is `Hit`. The same check then compiles a
  * small unit in process, builds its interface from the program's export surface, freezes two of its
@@ -67,6 +70,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/native.h"
 #include "camel/core/type/stable.h"
@@ -1269,6 +1273,75 @@ void checkStableNativeTypes() {
         "a type no module registered has no stable description: " + looseDetail);
 }
 
+/// A tagged tuple's description is its tag and its payload type: `T?` is its payload or the null
+/// arm, `T!` is its payload or its error, and the error type is part of the form itself. A reader
+/// rebuilds the tagged form from that payload, so a fallible tuple has a description at all while a
+/// nullable tuple's bytes are the ones it had before; both read back as the type written, written
+/// again as the same bytes, and a tuple whose member is a fallible tuple names that member by the
+/// member's own form and payload.
+void checkStableTaggedTuples() {
+    using namespace camel::core::type;
+    Type *text          = Type::String();
+    TupleType *nullable = TupleType::nullable(text);
+    TupleType *fallible = TupleType::fallible(text);
+    check(nullable != nullptr && fallible != nullptr, "the check's tagged tuples are made");
+    if (nullable == nullptr || fallible == nullptr) {
+        return;
+    }
+    std::string detail;
+    std::string nullableBytes;
+    check(
+        encodeStableType(nullable, nullableBytes, detail),
+        "a nullable tuple has a stable description: " + detail);
+    check(
+        nullableBytes == std::string("\x15\x01\x01\x00\x00\x00\x07", 7),
+        "a nullable tuple's description is the tag, the nullable form and its payload type");
+    std::string fallibleBytes;
+    check(
+        encodeStableType(fallible, fallibleBytes, detail),
+        "a fallible tuple has a stable description: " + detail);
+    check(
+        fallibleBytes == std::string("\x15\x02\x01\x00\x00\x00\x07", 7),
+        "a fallible tuple's description is the tag, the fallible form and its payload type");
+    Type *readNullable = nullptr;
+    Type *readFallible = nullptr;
+    std::string readDetail;
+    check(
+        decodeStableType(nullableBytes, readNullable, readDetail) && readNullable == nullable,
+        "a nullable tuple's description reads back as the type written: " + readDetail);
+    check(
+        decodeStableType(fallibleBytes, readFallible, readDetail) && readFallible == fallible,
+        "a fallible tuple's description reads back as the type written: " + readDetail);
+    std::string again;
+    check(
+        readNullable != nullptr && encodeStableType(readNullable, again, detail) &&
+            again == nullableBytes,
+        "a nullable tuple's description is written again as the same bytes");
+    again.clear();
+    check(
+        readFallible != nullptr && encodeStableType(readFallible, again, detail) &&
+            again == fallibleBytes,
+        "a fallible tuple's description is written again as the same bytes");
+    TupleType *holding = TupleType::create(std::vector<Type *>{text, fallible});
+    std::string holdingBytes;
+    check(
+        holding != nullptr && encodeStableType(holding, holdingBytes, detail),
+        "a tuple that holds a fallible tuple has a stable description: " + detail);
+    check(
+        holdingBytes ==
+            std::string("\x15\x00\x02\x00\x00\x00\x07\x15\x02\x01\x00\x00\x00\x07", 14),
+        "a tuple's fallible member is described by the member's tag, form and payload type");
+    Type *readHolding = nullptr;
+    check(
+        decodeStableType(holdingBytes, readHolding, readDetail) && readHolding == holding,
+        "a tuple holding a fallible tuple reads back as the type written: " + readDetail);
+    again.clear();
+    check(
+        readHolding != nullptr && encodeStableType(readHolding, again, detail) &&
+            again == holdingBytes,
+        "a tuple holding a fallible tuple is written again as the same bytes");
+}
+
 /// One unit body, twice through the format, then twice through a program's numbering, then once
 /// through a container.
 ///
@@ -1751,6 +1824,7 @@ int checkBody() {
     checkLoadedGraphs(root);
     checkExportSurface(root);
     checkStableNativeTypes();
+    checkStableTaggedTuples();
 
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);

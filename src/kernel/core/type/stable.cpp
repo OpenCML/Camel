@@ -734,15 +734,21 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
         }
         appendByte(out, static_cast<std::uint8_t>(Tag::Tuple));
 
+        const bool tagged = tuple->tag() != TupleType::Tag::None;
+        // A tagged form is described by its tag and its payload type. `T!` states its error type in
+        // the form itself -- `(T, Error)` is what the form is -- so the description writes one type
+        // for both forms, and a reader rebuilds `T?` or `T!` from that payload. The form's own
+        // member layout is not the description: a fallible tuple holds two members at run time.
+        if (tagged && tuple->size() != (tuple->isNullable() ? 1u : 2u)) {
+            detail = "a tagged tuple's members are not the payload and error its tag names";
+            return false;
+        }
+        const std::size_t described = tagged ? 1u : tuple->size();
         appendByte(out, static_cast<std::uint8_t>(tuple->tag()));
-        if (tuple->tag() != TupleType::Tag::None && tuple->size() != 1) {
-            detail = "a tagged tuple does not hold exactly one payload type";
+        if (!appendCount(out, described, detail)) {
             return false;
         }
-        if (!appendCount(out, tuple->size(), detail)) {
-            return false;
-        }
-        for (std::size_t index = 0; index < tuple->size(); ++index) {
+        for (std::size_t index = 0; index < described; ++index) {
             if (!encodeType(tuple->typeAt(index), out, detail, depth + 1)) {
                 return false;
             }

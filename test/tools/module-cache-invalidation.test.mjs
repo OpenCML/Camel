@@ -15,9 +15,9 @@
  * body that leaves the interface alone does not invalidate the importer; a comment added elsewhere
  * does not; a change to the interface does; and a change to the arrangement facts of a declared
  * function -- whether a call of it may be arranged freely -- does, even when the interface bytes
- * stay the same. The last row is the reason the record writes `interface` and the arrangement
- * facts separately: the test reads both out of the containers a run wrote and holds the interface
- * still while the arrangement facts move.
+ * stay the same. The arrangement row is the reason the record writes `interface` and the
+ * arrangement facts separately: the test reads both out of the containers a run wrote and holds
+ * the interface still while the arrangement facts move.
  *
  * One more row covers the import closure: a unit that imports a unit which imports another must be
  * invalidated when the interface of the module two imports away moves, even though its own source
@@ -50,6 +50,10 @@
  * a namespace holds is reached by the last part of its name. The program of those rows prints
  * what the template computes, and the unit in between only calls a function of the library: a
  * warm run before the change reads the unit in between back.
+ *
+ * The last row holds a string constant in a library body: an object in the graph's static area,
+ * carried by the block and rebuilt by its reader. The change moves the library's own source key
+ * and no interface, so the unit in between hits and prints the new text through its cached body.
  *
  * One last check is not an invalidation row: a unit that declares no function graph (a module of a
  * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
@@ -536,6 +540,39 @@ export func wrap::<T>(x: T, s: geo::Shape) => geo::Shape {
 }
 `
 
+// A string constant is an object in a graph's static area: the block carries it by type and its
+// reader rebuilds it. A library whose body changes only which text that constant holds moves its
+// own source key; the interface it shows does not name the text, so the unit that imports it keeps
+// its cache entry and prints the new text through the cached body it already has.
+const TEXT_LIB = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func text() => string {
+    return 'first'
+}
+`
+const TEXT_LIB_CHANGED = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func text() => string {
+    return 'second'
+}
+`
+const TEXT_MID = `import { text } from lib
+
+export func midv() => string {
+    return text() + ' mid'
+}
+`
+const TEXT_MAIN = `import { midv } from mid
+
+func main() sync {
+    println(midv())
+}
+`
+
 // Each row: the sources a cold run is given, the one source the change replaces, the unit whose
 // cache entry the change is judged by, and whether the change must invalidate that entry. A change
 // that moves only the library's body (or adds a comment) prints the new answer through the cached
@@ -758,6 +795,18 @@ const ROWS = [
         before: '12\n',
         after: '13\n',
         interface: 'changed',
+    },
+    {
+        key: 'string_constant',
+        name: '改库函数体里的字符串常量（接口与排布事实不变）：不失效',
+        files: { lib: TEXT_LIB, mid: TEXT_MID, main: TEXT_MAIN },
+        change: { lib: TEXT_LIB_CHANGED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: false,
+        before: 'first mid\n',
+        after: 'second mid\n',
+        interface: 'unchanged',
     },
 ]
 

@@ -177,6 +177,12 @@ class DraftGraphBuilder {
     bool hasFrameLayout() const { return draft().hasFrameLayout(); }
     size_t frameSize() const { return draft().frameSize(); }
     bool parameterized() const { return parameterized_; }
+    /// Whether a cache hit left this declaration graph a placeholder, and the unit whose hit did:
+    /// the unit's function bodies are not built here but loaded into the program after it is
+    /// encoded, at the declarations' numbers. Empty for every graph that is not one.
+    bool isCachedPlaceholder() const { return !cachedPlaceholderUnit_.empty(); }
+    const std::string &cachedPlaceholderUnit() const { return cachedPlaceholderUnit_; }
+    void markCachedPlaceholder(std::string unit) { cachedPlaceholderUnit_ = std::move(unit); }
     void setName(std::string name) { name_ = std::move(name); }
     void setOuterGraph(const graph_ptr_t &graph) { outerGraph_ = graph; }
     /// The enclosing graph while it is alive, empty when there is none or it is gone. The outer
@@ -429,6 +435,10 @@ class DraftGraphBuilder {
     /// what lets the enclosing graph go once the builder that built them is gone.
     std::weak_ptr<DraftGraphBuilder> outerGraph_;
     bool parameterized_ = false;
+    /// The unit whose cache hit left this declaration graph without a body (see
+    /// markCachedPlaceholder): empty until a hit marks it, and never cleared, since a hit unit's
+    /// graph is never built from source in this program.
+    std::string cachedPlaceholderUnit_;
 
     std::unordered_map<runtime::gc_node_ref_t, std::string> nodePortNames_;
     std::unordered_map<runtime::gc_node_ref_t, FuncTarget> funcTargets_;
