@@ -15,11 +15,13 @@
 #include "camel/graph/graph_view.h"
 
 #include "closure_table.h"
+#include "first_with_as_param_operator.h"
 #include "jvp.h"
 #include "lift.h"
 #include "readings.h"
 #include "refusal_text.h"
 #include "reinterp_operator.h"
+#include "split_operator.h"
 #include "transpose_operator.h"
 
 #include "camel/core/context/context.h"
@@ -405,6 +407,188 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return toSlot<::Function *>(result);
 }
 
+/// One ordinary operand and nothing else, for the lift helpers below: the transform operator a
+/// lifted transform applies to the primal closure its lifted operand was made from takes that
+/// closure as its one ordinary argument and no `with` argument.
+class OneOperandView final : public ArgsView {
+  public:
+    OneOperandView(slot_t operand, camel::core::type::Type *operandType)
+        : operand_(operand), type_(operandType) {
+        setResultType(operandType);
+    }
+    size_t size() const override { return 1; }
+    slot_t slot(size_t index) const override {
+        GUARD(index == 0, "a one-operand view has one slot");
+        return operand_;
+    }
+    void setSlot(size_t index, slot_t value) override {
+        GUARD(index == 0, "a one-operand view has one slot");
+        operand_ = value;
+    }
+    camel::core::type::TypeCode code(size_t index) const override {
+        GUARD(index == 0, "a one-operand view has one slot");
+        return type_ != nullptr ? type_->code() : camel::core::type::TypeCode::Function;
+    }
+    camel::core::type::Type *type(size_t index) const override {
+        GUARD(index == 0, "a one-operand view has one slot");
+        return type_;
+    }
+
+  private:
+    slot_t operand_;
+    camel::core::type::Type *type_;
+};
+
+/// `lift_first_with_as_param(v)` and `lift_split_transpose(v)`: the lift of
+/// `first_with_as_param(w)` and of `split_transpose(w)` where `v` is the lift of `w`
+/// (nested-transforms 2.4, 2.5). Both operators read the code of the function they are handed and
+/// answer a closure over the same captures; a lifted function's code is the lifted code, and
+/// splitting or reinterpreting that code is not the lift of what the operator answers at the value
+/// level. So the helper rebuilds the primal closure `w` -- the code `v` was lifted from, closed
+/// over the captures `v` carries -- runs the operator on it, and lifts the answer with its captures
+/// moving, closed over the same
+/// `(captures, directions)` `v` carries: the transpose's rule (`liftTransposeKernel`) applied to
+/// the two operators whose answer is a function value the same way.
+slot_t liftFunctionOperatorKernel(
+    ArgsView &norm, Context &ctx, operator_t primal, const char *what, const char *readingsText) {
+    auto *lifted = norm.get<::Function *>(0);
+    if (lifted == nullptr || lifted->graph() == nullptr) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            std::format("transforms: the lifted {} needs the lifted function value", what));
+    }
+    const camel::runtime::GraphId from          = lifted->graph()->lineage();
+    camel::runtime::GCGraph *code               = nullptr;
+    const camel::runtime::EnvTable *sourceTable = nullptr;
+    if (camel::runtime::isValid(from)) {
+        // The lifted value reaches the source graph and its table through its own closure of
+        // graphs and tables; the program a value names is not read here.
+        for (const auto &[graph, home] : camel::runtime::reachableGraphTables(
+                 *lifted,
+                 ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable()))) {
+            if (graph != nullptr && graph->id() == from) {
+                code        = graph;
+                sourceTable = home;
+                break;
+            }
+        }
+    }
+    if (code == nullptr) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            std::format(
+                "transforms: jvp cannot lift the {} of a function the forward transform "
+                "did not make: the code it reads is the graph the lift was made from, and "
+                "this value does not name one",
+                what));
+    }
+    // The captures of the code are the first members of the closure the lift carries; the layout
+    // the lift carries lists them and then their directions.
+    const size_t captures = code->view().ports(camel::graph::PortGroup::Capture).size();
+    const camel::core::type::TupleType *carriedType = lifted->tupleType();
+    ::Tuple *carried                                = lifted->tuple();
+    if (carried == nullptr ? captures != 0 : carried->size() < captures) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            std::format(
+                "transforms: jvp cannot lift the {} of a function whose closure is smaller "
+                "than the captures of the code it was lifted from",
+                what));
+    }
+    // `w`: the code the lift was made from, closed over the captures the lift carries.
+    const camel::core::type::TupleType *capturedType = carriedType;
+    if (carriedType != nullptr && carriedType->size() > captures) {
+        std::vector<camel::core::type::Type *> members;
+        for (size_t i = 0; i < captures; ++i) {
+            members.push_back(carriedType->typeAt(i));
+        }
+        capturedType = camel::core::type::TupleType::create(members);
+    }
+    camel::runtime::GraphDraftGroup closure(
+        ctx.shared_from_this(),
+        lifted,
+        lifted->graph() != nullptr
+            ? ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable())
+            : nullptr);
+    const camel::runtime::Program *closureProgram = closure.program();
+    // The source graph and the table it is read in both come from the one walk over the value's
+    // closure: a graph a transform made has no module entry of its own, and no default table is
+    // guessed for it.
+    GUARD(
+        sourceTable != nullptr,
+        "the lifted transform's source graph has no module table in the value's closure");
+    ::Function *original =
+        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), sourceTable);
+    for (size_t i = 0; i < captures; ++i) {
+        original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
+    }
+    // The value is made for this lift alone: it carries the code graph and its captured values to
+    // the operator, and nothing else holds it. Rooted while the operator runs -- it allocates, and
+    // a collection may move the value -- and the count it was made with is given back through the
+    // root once the operator has taken what it names.
+    mm::RootHandle originalRoot(
+        mm::autoSpace(),
+        original,
+        original->graph()->funcType(),
+        "transforms.jvp.original");
+    OneOperandView view(
+        toSlot<::Function *>(originalRoot.getAs<::Function>()),
+        originalRoot.getAs<::Function>()->graph()->funcType());
+    auto *applied = camel::core::rtdata::fromSlot<::Function *>(primal(view, view, ctx));
+    originalRoot.getAs<::Function>()->releaseCount();
+    if (applied == nullptr || applied->graph() == nullptr) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            std::format(
+                "transforms: the lifted {} needs the function the transform answers",
+                what));
+    }
+    const bool directions = carried != nullptr && carried->size() > captures;
+    // The lift made here is the forward one, made for this file's own nested transform, and it is
+    // handed no rule set value (both helpers take none): the family it asks is the one the forward
+    // host was registered with, which is the same family a call through `reinterp` names by the
+    // type of the value it carries.
+    const camel::core::RuleFamily family = ruleFamilyOfCall(nullptr, &jvpKernel);
+    const JvpGraph built =
+        buildJvpGraph(ctx.shared_from_this(), applied, readings(), family, directions);
+    if (built.graph == nullptr) {
+        raiseRefusal(TransformName::Jvp, built.stop);
+    }
+    (void)readingsText;
+    auto *result = ::Function::create(
+        built.program,
+        built.graph,
+        lifted->tupleType(),
+        mm::autoSpace(),
+        closureTableFor(
+            built.program,
+            lifted,
+            "the lifted transform result has no module table in the program it was made in"));
+    for (size_t i = 0; carried != nullptr && i < carried->size(); ++i) {
+        result->tuple()->set<slot_t>(i, carried->get<slot_t>(i), lifted->tupleType());
+    }
+    return toSlot<::Function *>(result);
+}
+
+slot_t liftFirstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    // The primal operator is the one the module registered: the rule and what it answers are one
+    // law (`firstWithAsParamSignature`), and the helper asks that law rather than restating it.
+    static const operator_t primal = firstWithAsParamOperatorKernels().at("first_with_as_param");
+    return liftFunctionOperatorKernel(
+        norm,
+        ctx,
+        primal,
+        "first_with_as_param",
+        "first_with_as_param");
+}
+
+slot_t liftSplitTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    static const operator_t primal = splitOperatorKernels().at("split_transpose");
+    return liftFunctionOperatorKernel(norm, ctx, primal, "split_transpose", "split_transpose");
+}
+
 } // namespace
 
 void printJvpCallReading(std::ostream &os, FunctionType *function, const FunctionType *answered) {
@@ -439,6 +623,8 @@ std::unordered_map<std::string, operator_t> operatorKernels() {
     std::unordered_map<std::string, operator_t> kernels = transposeOperatorKernels();
     kernels["jvp"]                                      = &jvpKernel;
     kernels["lift_transpose"]                           = &liftTransposeKernel;
+    kernels["lift_first_with_as_param"]                 = &liftFirstWithAsParamKernel;
+    kernels["lift_split_transpose"]                     = &liftSplitTransposeKernel;
     return kernels;
 }
 
