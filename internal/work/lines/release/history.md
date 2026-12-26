@@ -440,3 +440,9 @@
 
 ## 2026-12-26T19:05+08:00 D-1226-41：366 五条新红为真退化（C-1216-793）；卡表 5 行改指 793；366 改走 publish 不重测
 - 归属 eb2f2299e5（572 段三）：FootprintWalk::of 的环境资源分支丢 access.modifiers、addAccess 只并 mode；rendezvous_point 的 unordered 丢失 → 并行消失。开 C-1216-793（red-tests），lane-reds-448 当轮修（修卡优先于 C-775 批 5）；C-1216-790/792 撤。卡表 `2026-12-26-promotion-reds-cards.tsv` 5 行改指 C-1216-793（落 integration 后核 5 行）；发布走 `promote.mjs publish --job 20261226-100828-7b2af036`（不重测），落尖后由 merge-seat-1 执行并报落点。批 82/83、775 批 4 + C-738 快车道照旧。
+
+## 2026-12-26T19:10+08:00 批 82 落 `8116b1f7dd`；批 83 起（624+593）；775-4+738 快车道落 `46b9269a14`；367 在跑
+- **批 82 落 `8116b1f7dd62a87cde5de5cedcb41011c5865582`**（seat-2，18:49:5x；parents 46b9269a14 + 9aef1b3b7edb（批树：782 合并 p1 2388f6a31cd2（741 合并 ceba272155 + dc4bc2e493）+ p2 28eb40981d）；39 文件 +2147/−359（741 5 笔+D-1226-28 + 782 2 笔）；build 一次 623.6 s、总 1336.2 s；两拒两并；moved 9118→9124（6 added：mm.blocks/blocks.check_counts_in_count_mode、其 .fvm、count_leak_named_at_collection、count_leak_named_at_exit 等）。C-741 第一段落；**C-741 第二段**在 lane-fact-layer（① 实例表/present；② str/re、optim/statistics 帧槽类型号、math 无声明图；③ prelude 最后含删 C-748 门；对象常量 4 + fs/hot → C-742）。
+- **批 83 起**（seat-2，base 8116b1f7dd）：C-624@f2e0fdcfff + C-593@eba8bcebdf（624→593，试并 rc=0）；C-657 等 83 落点。**C-775 批 4 + C-738 快车道落 `46b9269a14`**（seat-1；54 文件 +3836/−252；C-738 已关；775 记批 4 仍开）。
+- **367**（merge-seat-1）：job `20261226-104810-46b9269a`，钉 `46b9269a143`，18:48:10 起，`--publish --jobs 16`；在跑。**D-1226-41** 另令 `promote.mjs publish --job 20261226-100828-7b2af036`（366，不重测）；卡表 5 行已改指 C-1216-793、C-790/792 已撤（文档批 `b79f1f271f`），已令 seat-1 落尖后立即执行 publish。
+- **D-1226-42 执行**：① lane-graph-fuse 已叫起（560 循环段，空槽先给它）；② 789 mutations() 确认、revision() 不另开卡；③ C-786 修法同意 + 同类读取处列全、单一入口，已令 lane-loop-delivery，并转告 lane-graph-fuse；④ 783 拆两笔（形状+点名拒绝；转置），已令 lane-rule-engine-b（789 → 783 第一笔 → 第二笔 → 668），不改公开类型；⑤ C-593 every_kind 名字 item→any handle 是否丢信息，核后写进 C-793 交回；⑥ merge-batch 误报已修（bc984cd041 在 fsh-dev 等快车道），落地后解除座位目录临时限制。
