@@ -2518,8 +2518,18 @@ struct JvpLift {
         // every function with a range loop in it (the case the measurement below pins).
         // A tuple that holds a number beside a differentiable value has no tangent space as a
         // whole and a tangent of its own all the same (`hasPartialTangent`): its call is lifted.
+        // A call that answers a function is not a constant call: the function it answers is the
+        // lift law's function case (`liftedShapeOf`), a lifted closure its body made over the
+        // values it captured, and a call through it is the lifted callee at the lifted arguments.
+        // Copying the call as it stood would hand the answer the source closure type and leave the
+        // call through it to the run-time lift, which cannot read the captured values.
+        const bool answersFunction =
+            calledType != nullptr && calledType->exitType() != nullptr &&
+            calledType->exitType()->code() == TypeCode::Function &&
+            liftedShapeOf(const_cast<Type *>(static_cast<const Type *>(calledType->exitType())))
+                    .type != nullptr;
         const bool answersNoTangentSpace =
-            calledType != nullptr &&
+            calledType != nullptr && !answersFunction &&
             !camel::core::tangentSpaceOf(calledType->exitType()).hasSpace() &&
             !camel::core::hasPartialTangent(calledType->exitType());
         // A call whose `with` argument carries a direction is not a constant even when the
