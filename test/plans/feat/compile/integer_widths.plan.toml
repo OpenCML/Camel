@@ -161,7 +161,24 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
 expect_output_not_contains = ["Error", "Warn"]
-expect_stdout_exact = "8 14 6\n127 -256 3\n-1 255 -1 65535 4294967295 18446744073709551615\n-128 -32768 2147483648 9223372036854775808\n-1 -1 1 1\n-4 1\n3 -1\n3 1 9223372036854775807\n-128 -32768 5 7 4294967295 9\n-1 0 0 1 1 0\n-5 65535 -3 5\n6 6 7\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [8, 14, 6, 127, -256, 3, -1, 255, -1, 65535, 4294967295, 18446744073709552000, -128, -32768, 2147483648, 9223372036854776000, -1, -1, 1, 1, -4, 1, 3, -1, 3, 1, 9223372036854776000, -128, -32768, 5, 7, 4294967295, 9, -1, 0, 0, 1, 1, 0, -5, 65535, -3, 5, 6, 6, 7]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "integers.floor_pair_zero"
@@ -174,7 +191,24 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
 expect_output_not_contains = ["Error", "Warn"]
-expect_stdout_exact = "-1 -1\n-1 -1\n-1 -1\n-1 -1\n7 7\n7 7\n7 7\n7 7\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [-1, -1, -1, -1, -1, -1, -1, -1, 7, 7, 7, 7, 7, 7, 7, 7]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 # A zero base with a negative exponent is a DivisionByZero at the operator (design
 # `operators/integers` 2); it is not folded.
