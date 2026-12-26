@@ -63,3 +63,8 @@ done = "mm.capacity::capacity.perm_query_types 尖上点名 slow 转绿；-Chang
 id = "C-1216-807"
 do = "慢层 consistency.attempt/attempt.library.jit 红（族内独红）：jit snapshot differs from golden——3 处 DivisionByZero 报 library.cml:15:1，金样 16:15；nvm/fvm/prl 过；首红未知（765 慢层 663 趟发现）。查 jit 诊断位置与期望，定性后修实现或改用例。"
 done = "定性并落地（规则 29 单列若改用例）；consistency.attempt 慢层 jit 转绿；-Changed 无新红；guards/AST/traces；树净、新尖 sha。"
+
+[[card]]
+id = "C-1216-808"
+do = "静态区函数值常量真命中（742 3.2 延伸，需 742 落点 + 741 第三段把嵌套图收进单位体）：graph_block 加 Function 常量 tag、supportedStaticConstantType 收 Function、appendStaticConstant 写图引用与捕获元组、loadGraphBlock 重建；引用的图不在单位体内则按名拒绝。"
+done = "probe_missing/random/hot（+optim）冷/热/--no-cache 逐字同、命中、换图编号仍对；体外图按名 miss 且不写坏体；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
