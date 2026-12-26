@@ -9,11 +9,6 @@ do = "设备范围内只服务形状/计划/控制的主机侧运算被要求设
 done = "半页判据获批+修；5 例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-677"
-do = "C-646 gate 的 6 条 GPU 新红（adam 归 C-640；余 5 见交回）：不重跑，对 349、350b 晋级记录 GPU 段看哪条那时已红；四条循环同根查（先看 C-544 与循环状态行）；仅超时才归负载。"
-done = "6 条各判已红或新；四条循环同根；adam 归 C-640；仅超时认负载；读数 new=0。"
-
-[[card]]
 id = "C-1216-679"
 do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各成一段（今天体内节点全 inside_loop 被排除、没做；含 last_arr 无 lowering 的 C-643/C-649 族）。C-638 例改计次 loop 形后这条仍缺。"
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
