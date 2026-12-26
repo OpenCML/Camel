@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -991,37 +992,43 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
     // whose resolver states its own signature (`tiles:inspect`, `autodiff:grad`) keeps that
     // reading.
     if (!out.empty() && builder_.context_ != nullptr) {
+        // The declaration a rule names by URI is looked up in one index built once for this
+        // group call: the module's declarations first, the prelude's after them, so a name the
+        // module claims is not answered by the prelude's declaration of the same URI. Walking
+        // the whole declaration table for each candidate made the group call quadratic.
+        std::unordered_map<std::string, const Declaration *> declarationsByUri;
+        bool declarationsIndexed    = false;
         const auto declarationOfUri = [&](const std::string &uri) -> const Declaration * {
             if (uri.empty()) {
                 return nullptr;
             }
-            const auto scan =
-                [&](const camel::core::module::Module *module) -> const Declaration * {
-                if (module == nullptr) {
-                    return nullptr;
-                }
-                const ModuleNames *names = builder_.nameTables().find(module);
-                if (names == nullptr) {
-                    return nullptr;
-                }
-                for (const auto &declaration : names->declarations) {
-                    if (declaration == nullptr || declaration->node == nullptr) {
-                        continue;
+            if (!declarationsIndexed) {
+                declarationsIndexed    = true;
+                const auto indexModule = [&](const camel::core::module::Module *module) {
+                    if (module == nullptr) {
+                        return;
                     }
-                    const auto tagged = builder_.nativeOperatorUri(declaration->node);
-                    if (tagged.has_value() && *tagged == uri) {
-                        return declaration.get();
+                    const ModuleNames *names = builder_.nameTables().find(module);
+                    if (names == nullptr) {
+                        return;
                     }
+                    for (const auto &declaration : names->declarations) {
+                        if (declaration == nullptr || declaration->node == nullptr) {
+                            continue;
+                        }
+                        const auto tagged = builder_.nativeOperatorUri(declaration->node);
+                        if (tagged.has_value()) {
+                            declarationsByUri.emplace(*tagged, declaration.get());
+                        }
+                    }
+                };
+                indexModule(&user);
+                if (const auto prelude = builder_.context_->preludeModule(); prelude != nullptr) {
+                    indexModule(prelude.get());
                 }
-                return nullptr;
-            };
-            if (const Declaration *found = scan(&user); found != nullptr) {
-                return found;
             }
-            if (const auto prelude = builder_.context_->preludeModule(); prelude != nullptr) {
-                return scan(prelude.get());
-            }
-            return nullptr;
+            const auto found = declarationsByUri.find(uri);
+            return found == declarationsByUri.end() ? nullptr : found->second;
         };
         for (Candidate &candidate : out) {
             if (candidate.form != Candidate::Form::OperatorRule || candidate.signature != nullptr ||

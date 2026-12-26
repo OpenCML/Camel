@@ -2544,53 +2544,15 @@ bool resultTypeKnown(
     return false;
 }
 
-// A rule written `with <tile: int> rule tile_scale(x: T)` is a function of its `with` parameters
-// (`Node::ruleBinding`): a use of its name as a value binds them and is the call that gives the
-// `Rule`. The name table keeps the rule's DECL, which does not carry the mark; the FUNC the DECL
-// declares does, and is found the way the graph builder finds it (`isRuleSideNode`): by name and
-// signature among the module's functions.
-bool ruleBindingCandidate(const Candidate &candidate) {
-    const gct::Node *node = candidate.node;
-    if (node == nullptr) {
-        return false;
-    }
-    if (node->type() == gct::NodeKind::FUNC) {
-        return node->ruleBinding();
-    }
-    if (node->type() != gct::NodeKind::DECL || node->size() == 0 || node->at(0) == nullptr) {
-        return false;
-    }
-    const gct::Tree *tree = gct::Tree::of(node);
-    if (tree == nullptr || tree->root() == nullptr) {
-        return false;
-    }
-    const Type *declared = node->at(0)->dataType();
-    for (size_t i = 0; i < tree->root()->size(); ++i) {
-        const gct::node_ptr_t child = tree->root()->at(i);
-        if (child == nullptr || child->type() != gct::NodeKind::FUNC || !child->ruleBinding() ||
-            child->name() != node->name() || child->size() == 0 || child->at(0) == nullptr) {
-            continue;
-        }
-        const Type *signature = child->at(0)->dataType();
-        if (declared == nullptr || signature == nullptr ||
-            declared->toString() == signature->toString()) {
-            return true;
-        }
-    }
-    return false;
-}
-
 Type *selectedResultType(
     const UseSite &site, const Candidate &candidate, const Fit &fit, const ResolveEnv &env) {
-    if (fit.partialResult != nullptr && fit.partialResult->withTypesCount() == 0 &&
-        fit.partialResult->normTypesCount() == 0 && ruleBindingCandidate(candidate)) {
-        // A rule written `with <tile: int> rule tile_scale(x: T)` is a function of its `with`
-        // parameters (`Node::ruleBinding`): `tile_scale<2>` binds every one of them and has no
-        // ordinary parameter left, so the expression is that function's call and its value is
-        // the rule it makes, the exit type -- not a function value of no parameters. The graph
-        // builder reads the call for the same expression, so the record states its type.
-        Type *exit = fit.partialResult->hasExitType() ? fit.partialResult->exitType() : nullptr;
-        return typeStageStated(exit) ? exit : nullptr;
+    const gct::Node *binding = ruleBindingFunctionOf(candidate.node);
+    if (binding != nullptr && fit.partialResult != nullptr &&
+        fit.partialResult->withTypesCount() == 0 && fit.partialResult->normTypesCount() == 0) {
+        // The use leaves no parameter: the value is the rule (`ruleBindingValueType`), not a
+        // function value of no parameters. A use that leaves one states nothing here.
+        Type *rule = ruleBindingValueType(binding, fit.partialResult);
+        return rule != nullptr && typeStageStated(rule) ? rule : nullptr;
     }
     if (typeStageStated(fit.partialResult)) {
         return fit.partialResult;
@@ -2824,6 +2786,109 @@ Resolution undecidedResolution(std::vector<Candidate> candidates, std::uint8_t s
 }
 
 } // namespace
+
+// A rule written `with <tile: int> rule tile_scale(x: T)` is a function of its `with` parameters
+// (`Node::ruleBinding`): a use of its name as a value binds or defaults them and is the call that
+// gives the `Rule`. The name table keeps the rule's DECL, which does not carry the mark; the FUNC
+// the DECL declares does, and is found the way the graph builder finds it (`isRuleSideNode`): by
+// name and stated type among the module's functions. The checker's name type and the resolver's
+// use type both read this one function and the one value type below, so the two cannot disagree
+// about which function a rule's name is or what type its value has.
+const gct::Node *ruleBindingFunctionOf(const gct::Node *node) {
+    if (node == nullptr) {
+        return nullptr;
+    }
+    if (node->type() == gct::NodeKind::FUNC) {
+        return node->ruleBinding() ? node : nullptr;
+    }
+    if (node->type() != gct::NodeKind::DECL || node->size() == 0 || node->at(0) == nullptr) {
+        return nullptr;
+    }
+    const gct::Tree *tree = gct::Tree::of(node);
+    if (tree == nullptr || tree->root() == nullptr) {
+        return nullptr;
+    }
+    const Type *declared = node->at(0)->dataType();
+    for (size_t i = 0; i < tree->root()->size(); ++i) {
+        const gct::node_ptr_t child = tree->root()->at(i);
+        if (child == nullptr || child->type() != gct::NodeKind::FUNC || !child->ruleBinding() ||
+            child->name() != node->name() || child->size() == 0 || child->at(0) == nullptr) {
+            continue;
+        }
+        Type *signature = child->at(0)->dataType();
+        // The declaration's type node is a copy of the function's, and two copies of one
+        // signature are one signature; their printed text is not the identity (a copy can print
+        // its parameter names where the other does not).
+        if (declared == nullptr || signature == nullptr || declared == signature ||
+            signature->equals(const_cast<Type *>(declared))) {
+            return child;
+        }
+    }
+    return nullptr;
+}
+
+/// A function type with the same ordinary parameters, result and resource clause and no `with`
+/// parameter: the type a rule binding's function has once its `with` parameters are completed.
+/// Null when the signature has a pack or a `constas` parameter, which a rule value does not
+/// carry, or when what is left is not concrete.
+FunctionType *functionTypeWithoutWith(const FunctionType *source) {
+    if (source == nullptr || source->hasRest() || source->hasConstas() || source->hasWithRest()) {
+        return nullptr;
+    }
+    camel::core::type::FunctionTypeFactory factory;
+    factory.setHasCompileInfo(source->hasArgNames());
+    factory.setResources(source->resources());
+    if (source->hasExitType()) {
+        factory.setExitType(source->exitType());
+    }
+    const size_t withCount = source->withTypesCount();
+    for (size_t i = 0; i < source->normTypesCount(); ++i) {
+        const size_t index = withCount + i;
+        const std::string name =
+            index < source->argNamesCount() ? std::string(source->argNameAt(index)) : std::string();
+        factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
+    }
+    FunctionType *built = factory.build();
+    return built != nullptr && isConcrete(built) ? built : nullptr;
+}
+
+/// The type of the value a rule binding answers. A rule whose `with` parameters are all given or
+/// defaulted is the rule the completed call gives: the exit type of the binding function, not a
+/// function value of no parameters (design principles 5.5). `signature` is the binding
+/// function's signature with its `with` parameters present (the declaration's; the tree's
+/// defaults fill them), or with none left (the resolver's fit, which bound them from the use).
+/// Null when a parameter is left, a `with` parameter has no default, or `func` is not a rule
+/// binding's function.
+Type *ruleBindingValueType(const gct::Node *func, const FunctionType *signature) {
+    if (func == nullptr || func->type() != gct::NodeKind::FUNC || !func->ruleBinding() ||
+        signature == nullptr) {
+        return nullptr;
+    }
+    if (signature->withTypesCount() != 0) {
+        const gct::Tree *owner = gct::Tree::of(func);
+        const gct::Tree::ParameterDefaults *defaults =
+            owner != nullptr ? owner->parameterDefaultsOf(func) : nullptr;
+        if (defaults == nullptr || defaults->with.size() < signature->withTypesCount()) {
+            return nullptr;
+        }
+        // Rule ② of the checker's selection step: the `with` parameter the declaration gives
+        // a default is completed by it, so the position is not one the value leaves open.
+        for (size_t i = 0; i < signature->withTypesCount(); ++i) {
+            if (defaults->with[i].expr == nullptr) {
+                return nullptr;
+            }
+        }
+        signature = functionTypeWithoutWith(signature);
+        if (signature == nullptr) {
+            return nullptr;
+        }
+    }
+    if (signature->normTypesCount() != 0 || !signature->hasExitType()) {
+        return nullptr;
+    }
+    Type *rule = signature->exitType();
+    return isConcrete(rule) ? rule : nullptr;
+}
 
 /// A type this stage can state. This is `isConcrete` except that a handle's own unresolved value
 /// type is part of the handle, not an open inference: a call whose result is `Node[][]` states

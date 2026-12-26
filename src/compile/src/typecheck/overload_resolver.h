@@ -27,6 +27,12 @@ class NameTable;
 } // namespace camel::compile
 
 namespace camel::compile::typecheck {
+/// The FUNC statement that is the binding function of the rule a declaration names, and the
+/// type the value has once the rule's `with` parameters are given or defaulted. Both are read
+/// by the checker's name type and the resolver's use type from the one implementation.
+const gct::Node *ruleBindingFunctionOf(const gct::Node *node);
+camel::core::type::Type *
+ruleBindingValueType(const gct::Node *func, const camel::core::type::FunctionType *signature);
 
 class OverloadCandidateSource;
 class ConditionOracle;
