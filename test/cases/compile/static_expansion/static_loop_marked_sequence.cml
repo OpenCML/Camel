@@ -1,0 +1,17 @@
+/**
+ * `static loop ... for x in static seq(3)`: the sequence is a `static` call of a pure declared
+ * function returning `int[]` with the elements 3, 4, 5, and each round's element keys `t.[x]`.
+ * The tuple's positions 3, 4, 5 hold 40, 50, 60; the answer is 150.
+ */
+
+func seq(n: int) => int[] {
+    return [n, n + 1, n + 2]
+}
+
+func sum(t: (int, int, int, int, int, int)) => int {
+    return static loop acc = 0 for x in static seq(3) do acc + t.[x]
+}
+
+func main() sync {
+    println(sum((10, 20, 30, 40, 50, 60)))
+}

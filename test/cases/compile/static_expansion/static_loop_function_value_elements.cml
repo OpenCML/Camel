@@ -1,0 +1,15 @@
+/**
+ * `indices` over an array bound to a local: the rounds come from the array type's constant
+ * extent, so each round's own index `i` keys the access. The array's elements are function-value
+ * calls the build folds; the key does not depend on their values. The answer is 60.
+ */
+
+func main() sync {
+    let t = (10, 20, 30)
+    let step = func (n: int) => int {
+        return n
+    }
+    let xs = [step(0), step(1), step(2)]
+    let total = static loop acc = 0 for i in indices xs do acc + t.[i]
+    println(total)
+}

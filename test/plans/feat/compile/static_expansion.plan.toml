@@ -2220,3 +2220,179 @@ verify_script = '''
   '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "indices_array_extent"
+desc = "`static for i in indices xs` over an array whose type states its extent expands one round per position of that extent, and the round's own index keys the access: the answer is 60."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_for_indices_array_extent.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "indices_function_value_extent"
+desc = "`indices` over a call through a function value returning `int[3]`: the result type's extent fixes the three rounds, and the round's own index keys the access, before the call is folded."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_for_indices_function_value.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_indices_array_extent"
+desc = "`static loop ... for i in indices xs` over a local array whose type states its extent: the rounds are the extent's positions, and the element values the build folds do not decide the key."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_loop_function_value_elements.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_rest_indices_constant"
+desc = "The round names of `indices` over a rest pack: the positions the instantiated pack fixes decide the rounds, each round's index keys the access, and the constant arguments answer 1 + 2 + 3 = 6."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_loop_rest_indices_constant.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_rest_indices_function_value"
+desc = "A static loop over the positions of a rest pack whose call arguments are function-value calls: the pack's positions fix the rounds, the round's index keys the access, and the elements the build folds read 10, 20, 30."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_loop_rest_function_value_sequence.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_rest_indices_top_function_value"
+desc = "The same rest-pack static loop with the function value bound at module top level: the pack's positions still fix the rounds and the answer is 60."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_loop_rest_top_function_value_sequence.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_state_key"
+desc = "A static-loop state used as a static access key is refused: the state's name is no compile-time key, even when the previous round's body gave it a constant round name; the access reports StaticAccessNotConstant."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_loop_state_key.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticAccessNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_state_key_runtime"
+desc = "A static access keyed by a static-loop state that holds a run-time value is refused with StaticAccessNotConstant: a state is no compile-time key."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_loop_state_key_runtime.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticAccessNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_sequence_function_value"
+desc = "A static loop whose sequence is a call through a function value is refused with StaticLoopSequenceNotKnown: the call is not folded into a compile-time sequence, so the number of rounds is open."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_loop_function_value_sequence.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticLoopSequenceNotKnown"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_sequence_array_of_calls"
+desc = "A static loop over an array literal whose elements are function-value calls is refused with StaticLoopSequenceNotKnown: the literal is not folded into a compile-time sequence."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_loop_function_value_literal.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticLoopSequenceNotKnown"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "key_function_value_call"
+desc = "A static access keyed by a call through a local function value is refused: the callee is a value, not a declaration, so the call has no checked body to fold and the access reports FoldCallNotEvaluable naming `idx`."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_loop_key_function_value.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallNotEvaluable"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "key_marked_call"
+desc = "A static access keyed by a marked `static` call of a pure declared function over a round name: the call is computed at build time and its value keys the access; the answer is 60."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_key_marked_call.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_for_marked_sequence"
+desc = "`static for i in indices static seq(3)` over a marked call whose result type states its extent (`int[3]`): the extent fixes the rounds and the round's index keys the access; the answer is 60."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_for_marked_sequence.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_for_marked_sequence_unknown_extent"
+desc = "The same `static for` over `indices static seq(3)` with the call's result type written `int[]`: the rounds come from the folded array's length, and the round's index keys the access; the answer is 60."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_for_marked_sequence_unknown_extent.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_marked_sequence"
+desc = "A static loop over a marked call returning `int[]`: the folded array's elements 3, 4, 5 are the rounds and key the tuple's positions; the answer is 150."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_loop_marked_sequence.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "150\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_key_in_a_guarded_body"
+desc = "A static access inside a generic function's body that a `when` guard guards: `first::<T>(t: (T, T)) => T when is_integer::<T>()` reads `t.[0]`. The body is read once the guard holds, and the key is position 0 of the tuple parameter; the answer is 1."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_key_in_a_guarded_body.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

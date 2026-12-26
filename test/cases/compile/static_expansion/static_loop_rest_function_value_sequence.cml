@@ -1,0 +1,18 @@
+/**
+ * A static loop over a rest pack whose call arguments are function-value calls: `indices xs`
+ * takes the rounds from the positions the instantiated pack fixes, and the key of each access
+ * is the round's own index `i`. The element values are known once the call's arguments are
+ * folded while the graph is built; the key does not depend on them. The loop reads the tuple's
+ * elements 10, 20, 30 and the answer is 60.
+ */
+
+func sum(t: (int, int, int), ...xs) => int {
+    return static loop acc = 0 for i in indices xs do acc + t.[i]
+}
+
+func main() sync {
+    let step = func (n: int) => int {
+        return n
+    }
+    println(sum((10, 20, 30), step(0), step(1), step(2)))
+}

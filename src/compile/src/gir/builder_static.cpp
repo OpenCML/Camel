@@ -1874,11 +1874,12 @@ node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
     if (!key.has_value()) {
-        // The checker did not settle this access: it is in a body the checker leaves to the
-        // builder (a lambda body, a guarded generic instance, a static form inside a match arm
-        // the walk does not enter) or its key names a static-for or match name the checker's
-        // value view does not hold. The builder settles the key as it did before the checker took
-        // ordinary calls and reports its own refusal.
+        // The access the checker left unsettled: it recorded no key and no refusal for it. Those
+        // are the bodies and shapes its walk does not type yet -- a lambda whose pack the position
+        // completes, a call through a function value, an array whose extent the checker's type
+        // does not state. The key is read through the same shared evaluator function the
+        // checker's key walk calls, with the names this body's build holds; the builder writes no
+        // record, and a key the checker settled is never recomputed here.
         if (const auto data = compileTimeKeyData(keyNode); data.has_value() && *data != nullptr) {
             key = keyTextOfData(*data);
         }

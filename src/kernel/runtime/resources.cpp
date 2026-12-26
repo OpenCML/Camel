@@ -418,6 +418,11 @@ void addAccess(GraphFootprint &fp, sem::ResourceAccess access) {
     for (sem::ResourceAccess &known : fp.accesses) {
         if (known.resource == access.resource && known.binding == access.binding) {
             known.mode = unite(known.mode, access.mode);
+            // The words a resource's declaration writes (design principles 3.3): a use united
+            // with another use of the same resource cannot lose what one of them promised
+            // (`sem::uniteModifiers`), and a changed record is a changed footprint the walk's
+            // fixpoint has to see (`merge` compares before and after by equality).
+            known.modifiers = sem::uniteModifiers(known.modifiers, access.modifiers);
             return;
         }
     }
@@ -652,7 +657,11 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 continue;
             }
             if (access.resource.cls == ResourceClass::Ambient) {
-                addAccess(fp, sem::ambientAccess(access.resource.name, access.mode));
+                // The resource's declaration words travel with the access: an inferred clause
+                // keeps them, and a caller's order reading asks them of the clause it reads.
+                addAccess(
+                    fp,
+                    sem::ambientAccess(access.resource.name, access.mode, access.modifiers));
                 continue;
             }
             const ValueOrigin origin = resolver.originOf(*graph, access.value);
@@ -703,10 +712,11 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
             addAccess(
                 fp,
                 sem::ResourceAccess{
-                    .resource = access.resource,
-                    .binding  = binding,
-                    .region   = sem::ResourceRegion{},
-                    .mode     = access.mode,
+                    .resource  = access.resource,
+                    .binding   = binding,
+                    .region    = sem::ResourceRegion{},
+                    .mode      = access.mode,
+                    .modifiers = access.modifiers,
                 });
         }
     }

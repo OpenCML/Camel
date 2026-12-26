@@ -1,0 +1,44 @@
+/**
+ * The `observed` word is the one whose write is nothing at all in the semantics: it enters no
+ * function's resource set, does not affect `pure`, and orders nothing (design principles 3.3, the
+ * resource effect system). `debug::print` writes the `observed` channel `debug::channel`, so a
+ * function whose body only calls it infers the `pure` clause -- and a caller one layer above
+ * inherits that.
+ *
+ * The comparison is the type layer's own: `same::<T>` asks one `T` of the inferred value and of a
+ * function that wrote `pure`; the two agree only when the inferred clause carries no access at all.
+ * A reading where the observed write entered the inferred clause would be a type that differs in
+ * its resources and is reported (`ResourceInferenceConflict`). A `pure` position accepts the value
+ * as well.
+ */
+
+import debug
+
+func observed_only(x: int) => int {
+    return debug::print(x)
+}
+
+func one_layer(x: int) => int {
+    return observed_only(x)
+}
+
+func declared_pure(x: int) => int pure {
+    return x
+}
+
+func take_pure(f: (x: int) => int pure, x: int) => int {
+    return f(x)
+}
+
+func same::<T>(a: T, b: T) => T {
+    return a
+}
+
+func main() {
+    let a = same(observed_only, declared_pure)
+    let b = same(one_layer, declared_pure)
+    println(a(1))
+    println(b(1))
+    println(take_pure(observed_only, 2))
+    println(take_pure(one_layer, 3))
+}

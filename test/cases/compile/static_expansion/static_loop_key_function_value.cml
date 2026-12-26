@@ -1,0 +1,14 @@
+/**
+ * A static loop whose rounds are known and whose access key is a call through a local
+ * function value: the key evaluation cannot read the function value named `idx`, so the access
+ * is refused with `FoldCallNotEvaluable`.
+ */
+
+func sum(t: (int, int, int)) => int {
+    let idx = func (i: int) => int { return i }
+    return static loop acc = 0 for i in 0 .. 3 do acc + t.[idx(i)]
+}
+
+func main() sync {
+    println(sum((10, 20, 30)))
+}
