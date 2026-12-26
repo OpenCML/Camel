@@ -22,383 +22,67 @@ timeout_ms = 10000
 name = "index"
 desc = "An element handed to a `var` parameter: `bump(xs[1])` returns 3, and `xs[1]` holds 3 afterwards."
 case = "../../../cases/linear/byref/path_arg_index.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.trim()
-  const syms = []
-  const nums = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === ' ' || c === '\t' || c === '\r') continue
-    if (c === '\n') { syms.push('\n'); continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
-    syms.push(c)
-  }
-  const wantSyms = ["\n","\n","[",",","]"]
-  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
-  const want = [3, 3, 1, 3]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
-  }
-  }
-  '''
+expect_stdout_exact = "3\n3\n[1, 3]\n"
 
 [[tests]]
 name = "nested_index"
 desc = "An element of an element: `bump(m[i][j])` writes back into `m[1][0]`, and the other places of `m` keep their values."
 case = "../../../cases/linear/byref/path_arg_nested_index.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.trim()
-  const syms = []
-  const nums = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === ' ' || c === '\t' || c === '\r') continue
-    if (c === '\n') { syms.push('\n'); continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
-    syms.push(c)
-  }
-  const wantSyms = ["\n","\n","[","[",",","]",",","[",",","]","]"]
-  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
-  const want = [4, 4, 1, 2, 4, 4]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
-  }
-  }
-  '''
+expect_stdout_exact = "4\n4\n[[1, 2], [4, 4]]\n"
 
 [[tests]]
 name = "field"
 desc = "A field of a `var` struct: `p.a` starts at a name the program may write, as `p.a = 9` does, so it is accepted and `bump(p.a)` writes back into `p.a`; `p.b` is untouched."
 case = "../../../cases/linear/byref/path_arg_field.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-  const values = []
-  for (const line of lines) {
-    for (const token of line.split(/\s+/)) {
-      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-      values.push(Number(token))
-    }
-  }
-  const want = [2, 2, 2]
-  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-  }
-  }
-  '''
+expect_stdout_exact = "2\n2 2\n"
 
 [[tests]]
 name = "field_of_element"
 desc = "A field of an element: `bump(rs[i].f)` writes back into `rs[1].f`; `rs[0].f` keeps its value."
 case = "../../../cases/linear/byref/path_arg_field_of_element.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-  const values = []
-  for (const line of lines) {
-    for (const token of line.split(/\s+/)) {
-      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-      values.push(Number(token))
-    }
-  }
-  const want = [11, 11, 1]
-  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-  }
-  }
-  '''
+expect_stdout_exact = "11\n11 1\n"
 
 [[tests]]
 name = "written_many_times"
 desc = "The callee writes its `var` parameter three times and returns 0: what comes back into `xs[0]` is the parameter's final value, ((1 + 1) * 10) + 5 = 25."
 case = "../../../cases/linear/byref/path_arg_written_many_times.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.trim()
-  const syms = []
-  const nums = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === ' ' || c === '\t' || c === '\r') continue
-    if (c === '\n') { syms.push('\n'); continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
-    syms.push(c)
-  }
-  const wantSyms = ["\n","[",",","]"]
-  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
-  const want = [0, 25, 2]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
-  }
-  }
-  '''
+expect_stdout_exact = "0\n[25, 2]\n"
 
 [[tests]]
 name = "value_semantics"
 desc = "The write-back rebinds the whole variable, so `let a = xs` taken before `bump(xs[0])` keeps the old array."
 case = "../../../cases/linear/byref/path_arg_value_semantics.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.trim()
-  const syms = []
-  const nums = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === ' ' || c === '\t' || c === '\r') continue
-    if (c === '\n') { syms.push('\n'); continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
-    syms.push(c)
-  }
-  const wantSyms = ["\n","[",",","]","[",",","]"]
-  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
-  const want = [2, 2, 2, 1, 2]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
-  }
-  }
-  '''
+expect_stdout_exact = "2\n[2, 2] [1, 2]\n"
 
 [[tests]]
 name = "index_fixed_at_the_call"
 desc = "The place a path argument names is fixed where the call is written: `shift(xs[i], i)` writes back into `xs[0]`, the element `i` named before the call, although the same call writes `i` back as 1."
 case = "../../../cases/linear/byref/path_arg_index_fixed_at_the_call.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.trim()
-  const syms = []
-  const nums = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === ' ' || c === '\t' || c === '\r') continue
-    if (c === '\n') { syms.push('\n'); continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
-    syms.push(c)
-  }
-  const wantSyms = ["\n","[",",",",","]"]
-  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
-  const want = [0, 101, 2, 3, 1]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
-  }
-  }
-  '''
+expect_stdout_exact = "0\n[101, 2, 3] 1\n"
 
 [[tests]]
 name = "index_evaluated_once"
 desc = "The index of a path handed to a `var` parameter is evaluated once, at the call: `bump(xs[next(counter)])` prints `index 0` once, writes 11 back into `xs[0]` and leaves the counter at 1."
 case = "../../../cases/linear/byref/path_arg_index_evaluated_once.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.replace(/\r/g, '').trim()
-  const toks = []
-  const nums = []
-  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '\n') { toks.push('\n'); i++; continue }
-    let j = i
-    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
-    if (isWord(text[j])) {
-      while (j < text.length) {
-        const d = text[j]
-        if (isWord(d)) { j++; continue }
-        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        break
-      }
-      const atom = text.slice(i, j)
-      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
-      i = j
-      continue
-    }
-    toks.push(c); i++
-  }
-  const wantToks = ["index","\u0001","\n","\u0001","\n","[","\u0001",",","\u0001",",","\u0001","]","\u0001"]
-  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
-  const want = ["0","11","11","2","3","1"]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const got = nums[i]
-    const exp = want[i]
-    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
-      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
-    } else {
-      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
-    }
-  }
-  }
-  '''
+expect_stdout_exact = "index 0\n11\n[11, 2, 3] 1\n"
 
 [[tests]]
 name = "pipe_receiver"
 desc = "A pipe's receiver is the same place: `xs[next(counter)]->bump()` evaluates its index once and writes 11 back into `xs[0]`, as the argument in the parentheses does."
 case = "../../../cases/linear/byref/path_arg_pipe_receiver.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.replace(/\r/g, '').trim()
-  const toks = []
-  const nums = []
-  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '\n') { toks.push('\n'); i++; continue }
-    let j = i
-    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
-    if (isWord(text[j])) {
-      while (j < text.length) {
-        const d = text[j]
-        if (isWord(d)) { j++; continue }
-        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        break
-      }
-      const atom = text.slice(i, j)
-      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
-      i = j
-      continue
-    }
-    toks.push(c); i++
-  }
-  const wantToks = ["index","\u0001","\n","\u0001","\n","[","\u0001",",","\u0001",",","\u0001","]","\u0001"]
-  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
-  const want = ["0","11","11","2","3","1"]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const got = nums[i]
-    const exp = want[i]
-    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
-      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
-    } else {
-      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
-    }
-  }
-  }
-  '''
+expect_stdout_exact = "index 0\n11\n[11, 2, 3] 1\n"
 
 [[tests]]
 name = "with_argument"
 desc = "A `var` context parameter takes a path the same way: `tick<xs[next(counter)]>()` evaluates its index once and writes 11 back into `xs[0]`."
 case = "../../../cases/linear/byref/path_arg_with_argument.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.replace(/\r/g, '').trim()
-  const toks = []
-  const nums = []
-  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '\n') { toks.push('\n'); i++; continue }
-    let j = i
-    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
-    if (isWord(text[j])) {
-      while (j < text.length) {
-        const d = text[j]
-        if (isWord(d)) { j++; continue }
-        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        break
-      }
-      const atom = text.slice(i, j)
-      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
-      i = j
-      continue
-    }
-    toks.push(c); i++
-  }
-  const wantToks = ["index","\u0001","\n","\u0001","\n","[","\u0001",",","\u0001",",","\u0001","]","\u0001"]
-  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
-  const want = ["0","11","11","2","3","1"]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const got = nums[i]
-    const exp = want[i]
-    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
-      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
-    } else {
-      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
-    }
-  }
-  }
-  '''
+expect_stdout_exact = "index 0\n11\n[11, 2, 3] 1\n"
 
 [[tests]]
 name = "field_distinct_roots"
 desc = "Two `var` arguments whose paths start at two names: `combine(p.a, q.a)` returns (1 + 1) + (2 + 10) = 14 and writes 2 back into `p.a` and 12 into `q.a`."
 case = "../../../cases/linear/byref/path_arg_field_distinct_roots.cml"
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.replace(/\r/g, '').trim()
-  const toks = []
-  const nums = []
-  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '\n') { toks.push('\n'); i++; continue }
-    let j = i
-    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
-    if (isWord(text[j])) {
-      while (j < text.length) {
-        const d = text[j]
-        if (isWord(d)) { j++; continue }
-        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        break
-      }
-      const atom = text.slice(i, j)
-      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
-      i = j
-      continue
-    }
-    toks.push(c); i++
-  }
-  const wantToks = ["\u0001","\n","p",".","a","=","\u0001","\n","q",".","a","=","\u0001"]
-  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
-  const want = ["14","2","12"]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const got = nums[i]
-    const exp = want[i]
-    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
-      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
-    } else {
-      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
-    }
-  }
-  }
-  '''
+expect_stdout_exact = "14\np.a=2\nq.a=12\n"
 
 [[tests]]
 name = "field_same_root"

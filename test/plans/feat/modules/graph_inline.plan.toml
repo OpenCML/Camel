@@ -46,50 +46,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_function/inline.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.replace(/\r/g, '').trim()
-  const toks = []
-  const nums = []
-  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '\n') { toks.push('\n'); i++; continue }
-    let j = i
-    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
-    if (isWord(text[j])) {
-      while (j < text.length) {
-        const d = text[j]
-        if (isWord(d)) { j++; continue }
-        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        break
-      }
-      const atom = text.slice(i, j)
-      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
-      i = j
-      continue
-    }
-    toks.push(c); i++
-  }
-  const wantToks = ["[","run","]","subject",",","before","any","edit","\n","first","\n","\u0001","\n","[","pure","]","prints","=","\u0001","-",">","\u0001","body","=","\u0001","-",">","\u0001","sum_kept","=","\u0001","sum_reads","=","call","(","inc",")",",","call","(","inc",")","sum_readers","=","\u0001","value","=","const","(","\u0001",")","\n","[","pure","]","body","=","\u0001","node","(","s",")",",","region","=","RegionKind",":",":","Inline","parent_is_sum_region","=","true","\n","[","pure","]","chain","=","std",":","io","/","println","<","-","std",":","io","/","println","gate","<","-","std",":","io","/","println","-",">","std",":","io","/","println","<","-","std",":","io","/","println","gate","<","-","std",":","io","/","println","\n","[","pure","]","the","edited","function","runs",":","\n","first","\n","\u0001","\n","[","stmt","]","prints","=","\u0001","-",">","\u0001","body","=","\u0001","-",">","\u0001","value","=","const","(","\u0001",")","\n","[","stmt","]","last","=","gate","(","written","after","std",":","io","/","println",")","anchor","=","gate","reading","const","(","\u0001",")","\n","[","stmt","]","chain","=","std",":","io","/","println","<","-","std",":","io","/","println","gate","<","-","std",":","io","/","println","-",">","gate","<","-","std",":","io","/","println","gate","<","-","gate","\n","[","stmt","]","the","edited","function","runs",":","\n","first","\n","[","order","]","carried","=","std",":","io","/","println","ordered_after","=","\u0001","\n","[","order","]","prints","=","\u0001","-",">","\u0001","ordered_before","=","\u0001","body","=","\u0001","sum_kept","=","\u0001","\n","[","order","]","the","edited","function","runs","(","the","body","runs",":","its","write","waits","on","the","region","exit","gate",")",":","\n","first","\n","\u0001","\n","announced"]
-  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
-  const want = ["5","2","2","0","1","1","1","42","1","5","2","1","0","1","42","42","2","2","3","2","0","1","5"]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const got = nums[i]
-    const exp = want[i]
-    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
-      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
-    } else {
-      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
-    }
-  }
-  }
-  '''
+expect_stdout_exact = "[run] subject, before any edit\nfirst\n5\n[pure] prints=2->2 body=0->1 sum_kept=1 sum_reads=call(inc),call(inc) sum_readers=1 value=const(42)\n[pure] body=1 node(s), region=RegionKind::Inline parent_is_sum_region=true\n[pure] chain=std:io/println<-std:io/println gate<-std:io/println -> std:io/println<-std:io/println gate<-std:io/println\n[pure] the edited function runs:\nfirst\n5\n[stmt] prints=2->1 body=0->1 value=const(42)\n[stmt] last=gate (written after std:io/println) anchor=gate reading const(42)\n[stmt] chain=std:io/println<-std:io/println gate<-std:io/println -> gate<-std:io/println gate<-gate\n[stmt] the edited function runs:\nfirst\n[order] carried=std:io/println ordered_after=2\n[order] prints=2->3 ordered_before=2 body=0 sum_kept=1\n[order] the edited function runs (the body runs: its write waits on the region exit gate):\nfirst\n5\nannounced\n"
 timeout_ms = 20000
 
 # The other half of the same reading, from the other end: the effect of a call through a function value
