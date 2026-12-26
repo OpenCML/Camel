@@ -381,13 +381,21 @@ class Builder {
     static Builder *owningBuilderOf(
         const camel::core::context::context_ptr_t &context, const DraftGraphBuilder *graph);
 
+    /// True when `graph` is a function graph a function value was made of in this program and that
+    /// captures values. A function value holds the captures its graph had when the value was made,
+    /// as closure ports; a cache body carries the With shape instead. Such a graph is neither
+    /// parameterized by `canonicalizeCacheableGraphs` nor written by `writeUnitsToCache` -- the two
+    /// ask this one question -- and its unit is not written. A function value of a graph without
+    /// captures needs no closure ports and is no reason to keep the unit out of the cache.
+    bool valueHoldsClosureShape(const DraftGraphBuilder *graph) const;
+
     /// Gives the function graphs a cacheable unit will write the one shape a cache body carries:
     /// a function graph that captures values and has no function value made of it takes its
     /// captures as With parameters (`parameterizeCallee`), the shape a direct call gives it, so
     /// whether the program that wrote the unit called the function does not show in the body. A
-    /// graph a value was made of keeps the shape the value needs, and the unit is not written (see
-    /// `writeUnitsToCache`). Called before the entry program's encode, because the body the writer
-    /// records is the runtime graph the encode makes.
+    /// graph a value was made of keeps the shape the value needs (`valueHoldsClosureShape`), and
+    /// the unit is not written (see `writeUnitsToCache`). Called before the entry program's encode,
+    /// because the body the writer records is the runtime graph the encode makes.
     void canonicalizeCacheableGraphs();
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`

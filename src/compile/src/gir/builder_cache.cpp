@@ -717,6 +717,11 @@ std::string Builder::ruleCacheReason(const ModuleUnit &unit) const {
     return {};
 }
 
+bool Builder::valueHoldsClosureShape(const DraftGraphBuilder *graph) const {
+    return graph != nullptr && valueUsedGraphs_.contains(const_cast<DraftGraphBuilder *>(graph)) &&
+           !graph->view().closureNodes().empty();
+}
+
 void Builder::canonicalizeCacheableGraphs() {
     if (program_ == nullptr || !cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
         return;
@@ -736,14 +741,15 @@ void Builder::canonicalizeCacheableGraphs() {
         // The graphs the unit's body carries that capture values get the one shape a cache body
         // takes: the captures are With parameters, the shape a direct call gives a function graph.
         // Whether the program that writes the unit called a function or not does not show in the
-        // body then. A graph a function value was made of keeps the closure shape the value needs;
-        // the writer refuses that unit (writeUnitsToCache), so no body carries the other shape.
+        // body then. A graph a function value was made of keeps the closure shape the value needs
+        // (`valueHoldsClosureShape`); the writer refuses that unit (writeUnitsToCache), so no body
+        // carries the other shape.
         for (const DraftGraphBuilder *graph : ownedGraphs(*unit)) {
             DraftGraphBuilder *const g = const_cast<DraftGraphBuilder *>(graph);
             if (g == nullptr || g->parameterized() || g->view().closureNodes().empty()) {
                 continue;
             }
-            if (valueUsedGraphs_.contains(g)) {
+            if (valueHoldsClosureShape(g)) {
                 continue;
             }
             parameterizeCallee(g);
@@ -2423,19 +2429,20 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // A function value holds the captures its graph had when the value was made: a function
         // graph of a capturing function that has a value keeps closure ports, the other shape a
         // body can give a graph. The writer writes only the With shape, so the unit is not
-        // written; the next run compiles it from source instead.
+        // written; the next run compiles it from source instead. A function value of a graph that
+        // captures nothing is no reason to refuse the unit (`valueHoldsClosureShape`).
         std::string valueUsedGraph;
         for (const DraftGraphBuilder *graph : owned) {
             DraftGraphBuilder *const g = const_cast<DraftGraphBuilder *>(graph);
-            if (g != nullptr && valueUsedGraphs_.contains(g)) {
+            if (valueHoldsClosureShape(g)) {
                 valueUsedGraph = g->name();
                 break;
             }
         }
         if (!valueUsedGraph.empty()) {
             const std::string reason = std::format(
-                "its function graph '{}' is used as a function value in this program, so its "
-                "cache body would not take the one capture shape a body carries",
+                "its function graph '{}' is used as a function value in this program and captures "
+                "values, so its cache body would not take the one capture shape a body carries",
                 valueUsedGraph);
             CAMEL_LOG_INFO_S(
                 "Module",

@@ -8,10 +8,12 @@
  * Two programs share one module whose function captures a top-level value of the module. In the
  * first case the first program only imports the module, so the function is never called there;
  * the second program calls it directly through another module's generic instance. In the reverse
- * case the first program makes a function value of it, and the second calls it directly. Each
- * pair shares one cache root (`--cache-root-only --cache-dir`): the answer of the cache off, the
- * cold run and the warm run are compared byte for byte, the hit is asserted where the container
- * is read, and a unit that is not written says so by the name of the graph that keeps it out.
+ * case the first program makes a function value of it, and the second calls it directly. A
+ * function value of a function without captures needs no closure ports: its unit is written and
+ * read. Each pair shares one cache root (`--cache-root-only --cache-dir`): the answer of the cache
+ * off, the cold run and the warm run are compared byte for byte, the hit is asserted where the
+ * container is read, and a unit that is not written says so by the name of the graph that keeps it
+ * out.
  *
  * Run with `node test/tools/module-cache-capture-shape.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -228,6 +230,52 @@ const ANSWER = '42\n'
         `exit ${later.status} stdout ${JSON.stringify(later.stdout)}, lib rows ${describe(
             rowsOf(later.stderr, 'lib')
         )} stderr ${later.stderr}`
+    )
+}
+
+// A function value of a function that captures nothing needs no closure ports: the unit is still
+// written, and the next run reads its container.
+{
+    const dir = path.join(work, 'plain-value')
+    writeFiles(dir, {
+        lib_plain: `export func add(x: int) => int { return x + 1 }
+`,
+        plain_value: `import lib_plain
+func main() sync {
+    let g = lib_plain::add
+    println(g(1))
+}
+`,
+    })
+    const cache = path.join(dir, 'cmc')
+    const off = runOff(dir, 'plain_value.cml')
+    const cold = run(dir, cache, ['--time-phases'], 'plain_value.cml')
+    const warm = run(dir, cache, ['--time-phases'], 'plain_value.cml')
+    check(
+        'plain-value: the cache-off value use prints the answer',
+        off.status === 0 && off.stdout === '2\n',
+        `exit ${off.status} stdout ${JSON.stringify(off.stdout)} stderr ${off.stderr}`
+    )
+    check(
+        'plain-value: the value-using program compiles the unit from source and prints the answer',
+        cold.status === 0 &&
+            cold.stdout === '2\n' &&
+            namesOf(rowsOf(cold.stderr, 'lib_plain')).includes('gir') &&
+            !namesOf(rowsOf(cold.stderr, 'lib_plain')).includes('cache.hit'),
+        `exit ${cold.status} stdout ${JSON.stringify(cold.stdout)}, lib_plain rows ${describe(
+            rowsOf(cold.stderr, 'lib_plain')
+        )} stderr ${cold.stderr}`
+    )
+    check(
+        'plain-value: a function value without captures keeps its unit cached, and the next run reads it',
+        warm.status === 0 &&
+            warm.stdout === '2\n' &&
+            !/internal error/.test(warm.stderr) &&
+            namesOf(rowsOf(warm.stderr, 'lib_plain')).includes('cache.hit') &&
+            !namesOf(rowsOf(warm.stderr, 'lib_plain')).includes('gir'),
+        `exit ${warm.status} stdout ${JSON.stringify(warm.stdout)}, lib_plain rows ${describe(
+            rowsOf(warm.stderr, 'lib_plain')
+        )} stderr ${warm.stderr}`
     )
 }
 
