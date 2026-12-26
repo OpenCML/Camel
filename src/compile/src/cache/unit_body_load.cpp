@@ -420,8 +420,13 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     // unit binds later is not there when the block is built: the resolver answers null for it.
     // Bind those entries once every graph of the unit is bound -- and before the checks that read
     // them -- from the target program's table, which holds the unit's graphs and the ones the
-    // caller resolved from other units. A by-name entry holds no graph and stays as it is.
+    // caller resolved from other units. A by-name entry holds no graph and stays as it is. A held
+    // instance's graph is the program's already: its references were resolved when it was loaded or
+    // built, and this body's copy of its callee list does not name them.
     for (std::size_t i = 0; i < count; ++i) {
+        if (body.graphs[i].segment == 1 && instancePlacements[body.graphs[i].localId].held) {
+            continue;
+        }
         for (std::size_t j = 0; j < refs[i].size(); ++j) {
             if (refNames[i][j] != camel::core::kEmptySym) {
                 continue;
