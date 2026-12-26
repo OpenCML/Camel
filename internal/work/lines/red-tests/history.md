@@ -489,3 +489,10 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 21:35 719 交回并排批 87；775 批 6 第一组 trace 拒与重切
 - 719 交回（lane-stream-s3-fuse）：lane/C-1216-719-onnx-kept-state-shape@2de4814084（基 157cfe8e93，5 文件 +262/−17）；-Changed run 9772：453/406/4/43、NEW=0 vs 362（4 红皆 known：export_array_fold、export_each_if、ort_library_gradient、narrow_argmax）；slow 点名 run 59648：10 条 8 过 2 红（export_loop_for、export_loop_cond 与基同组）；新用例 ort_loop_state_unknown_extent PASS；ast-hashes exit 0；树净。基已含批 85、此后只 test/plan/docs 变动 → 不重测。批 87 = 719 单枝（seat-2 编译批，base 7647dd618c）。
 - 775 批 6 第一组两次失败：① b60009f79a 被车道 rebase 顶掉（枝动跳过）；② f377a9ed77 被 pre-push process-traces 拒——autodiff.plan.toml:2022 desc 结尾 "This used to be refused." 命中 \bused to be\b；车道 21:26 的删句 b960f58a0e 在第二组之后。定 (b)：车道开 lane/C-1216-775-stdout-6-g1 只带删句重切第一组；-6 冻在 b960f58a0e 留第二组（18 plan ab2fc49f2d）。已令车道冻枝。
+## 2026-12-26T21:42+08:00 关卡 C-1216-719（cc38c5ab78）：onnx 导出保持状态形状（2de4814084）；-Changed NEW=0；慢点新用例 ort_loop_state_unknown_extent PASS；批 87 落 cc38c5ab78
+
+## 21:46 719 落批 87；775 批 6 第一组落；777/657 关
+- 批 87 落 cc38c5ab78（seat-2，21:41:45）：lane/C-1216-719-onnx-kept-state-shape@2de4814084；父 69dd103f34+4c34b9b01c0e；is-ancestor 2de4814084 rc=0；5 文件 +262/−17（exporter.cpp 43、cml 45、py 175、onnx.plan.toml 15、ast_hashes 1）；build 62.7 s、总 453.7 s；guards none above（internal-files 295/300、internal-lines 79149/85000、layer-includes 26/26、operator-uri 143/143、ruleset 1/1）；moved 9151→9152 +1（modules.onnx/ort_loop_state_unknown_extent）；1 拒 1 并（docs 2 笔重跑 check-doc-links、generated 重生成 75.1 s 推前那轮）。C-1216-719 已关（cc38c5ab78）。
+- 775 批 6 第一组落 5fa3370af7（seat-1 快车道，21:44）：lane/C-1216-775-stdout-6-g1@1382d9acc9；父 cc38c5ab78+281f6b95b5d3；8 文件 +7434/−261 只 8 个第一组 plan；无编译；autodiff loop_grad_iterable desc 句子已不在；guards 全 below/no；trace 0；moved 9152→9152 0；途中尖动两次自动重并；total 412.9 s（首推被拒原文：is at cc38c5ab78 expected 69dd103f34）。日志 D:\Temp\merge-seat-1\c775-6-g1-1382d9acc9.log。
+- 批 88 起（seat-2，21:44，base cc38c5ab78）：788@41dd430e60 + 783 第一步@1bfe656669；真编译。
+- 关 C-1216-777（7ddef889d9）、C-1216-657（a944a9ad5d）——随批 84 落 afa1470075（已合入而卡未关）。

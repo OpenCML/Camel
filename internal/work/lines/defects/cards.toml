@@ -30,12 +30,6 @@ do = "6 单位写不进（graph/io/json/tensor_definitions/tiles/tree）：静�
 done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后；失效表补行；规则 29/30。"
 
 [[card]]
-id = "C-1216-777"
-do = "prl 并行 EACH 故障报出竞态：each.fault_stops_rounds_above.parallel.prl 偶发报 Index -1 is out of range for an array of length 0.、the node after the call did not run，应 reported: round 0 faults；早于 C-751。"
-done = "修实现让故障报出稳定（不靠重跑或放宽期望关掉）：30 次连跑无竞态、同句失败不再出现；-Changed 对当时红表 NEW=0；guards/AST/traces；树净。"
-after = ["C-1216-771"]
-
-[[card]]
 id = "C-1216-783"
 do = "C-734 余片（D-187 (b)）：split 后一半不再重算 Lift(forward)，只调被调函数后一半（dw+残差）；前一半答复函数成员=未提升函数；后一半函数成员一格=捕获切向元组（类型取自 BIND 捕获端口、只存拆分内部端口，Lift/Tangent 不动）；调用处整格原样传、被调后一半按端口拆；转置整格余交回；未支持形状点名拒绝。"
 done = "六条 nested（nest_square、nest_cube、nest_quartic、nested_grad_min、nested_grad_through_a_binding、hessian_of_a_quadratic）转绿摘 known_fail；只调后一半、不重算前向；不靠放宽期望；guards/AST/traces；规则 29/30。"
