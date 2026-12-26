@@ -181,14 +181,25 @@ void attachModuleTable(
                                                     ? source->envTables()->table(moduleKey)
                                                     : nullptr;
         if (table != nullptr) {
+            // A table set belongs to one program: the target takes a set of its own with the same
+            // modules, entries and import links, and its graphs resolve in this module's table of
+            // that set. No collection may run between the rebuild and the attach.
+            camel::core::mm::NoCollectionScope noCollection;
+            camel::runtime::EnvTableSet *own =
+                camel::runtime::copyEnvTableSet(*source->envTables());
+            if (own == nullptr) {
+                throw std::runtime_error(
+                    "the definition program's environment tables could not be rebuilt");
+            }
+            const camel::runtime::EnvTable *ownTable = own->table(moduleKey);
             std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *>
                 graphTables;
             for (camel::runtime::GCGraph *graph : target.graphs()) {
-                if (graph != nullptr) {
-                    graphTables.emplace(graph->id(), table);
+                if (graph != nullptr && ownTable != nullptr) {
+                    graphTables.emplace(graph->id(), ownTable);
                 }
             }
-            target.setEnvTables(source->envTables());
+            target.setEnvTables(own);
             target.setGraphEnvTables(std::move(graphTables));
             rebindProgramFunctionValues(target);
         }

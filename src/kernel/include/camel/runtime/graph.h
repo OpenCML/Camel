@@ -1614,16 +1614,24 @@ class GCGraphManager {
     /// Makes a finished, read-only program readable to the facts store: an encoded transform
     /// group's program or a closure program. It is not committed and does not enter `programOf`.
     /// Facts about its graphs (their callees, sequence use, program summaries) must resolve in the
-    /// program that holds them. A session's working copy is never marked.
+    /// program that holds them. A session's working copy is never marked. A program a pass runs
+    /// on is marked for the length of the pass and forgotten when the pass is over
+    /// (`forgetFactsProgram`); the registry of facts-visible programs has the same length before
+    /// and after a pass.
     void noteFactsProgram(const Program *program);
+    /// Takes the facts-readable mark back: the program is finished as a source of facts. The
+    /// sweep frees it once nothing holds it.
+    void forgetFactsProgram(const Program *program);
     /// The program a fact resolves for `graph`: the newest published program, encoded group or
     /// closure program that holds it. A draft or a session's working copy is skipped, so a
     /// committed graph copied into one still answers its committed program. When `valueTable` is
-    /// given, a published program whose tables hold that table is preferred: two program versions
-    /// can hold the same graph while only the value's own program carries the table it was made
-    /// with; the table is part of the value (Function::envTable). A closure program borrows its
-    /// owner's table set and holds the same graph, but it is a read-only view, not an owner, so it
-    /// is not a candidate. Only the graph-only answer is used when no published program has it.
+    /// given, a program whose tables hold that table is preferred: two program versions can hold
+    /// the same graph while only the value's own program carries the table it was made with; the
+    /// table is part of the value (Function::envTable). Every program owns its own table set
+    /// (`Program::setEnvTables`), so the value answers the program it was made in: a published
+    /// program first, then a facts-visible program whose tables hold the table -- a closure
+    /// program, the program a pass runs on while it runs. Only the graph-only answer is used when
+    /// no program has the value's table.
     const Program *
     programForFacts(const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr) const;
     /// Visits every published program the manager holds, newest first, under one hold of the graph
@@ -1735,6 +1743,9 @@ class GCGraphManager {
 
     mutable std::recursive_mutex mutex_;
     std::vector<Program *> programs_;
+    /// How many programs are marked facts-visible (`noteFactsProgram`): a pass registers its
+    /// closure program and forgets it when the pass is over, so the count returns to what it was.
+    size_t factsPrograms_ = 0;
     /// The programs `publish` made queryable, oldest first. `programs_` is what the collector
     /// traces and sweeps; this list is what a reader asks, and a program enters it only once its
     /// tables, graphs and root are complete. The sweep removes a dead program from both.

@@ -669,6 +669,29 @@ class Program final : public camel::core::rtdata::Object {
         GUARD(
             !queryable_ || envTables_ == nullptr || envTables_ == tables,
             "A published program's table can be attached once; it cannot be replaced.");
+        if (tables != nullptr) {
+            // A table set belongs to one program: the program that attaches it owns it, and a
+            // second program that needs the same names builds a set of its own
+            // (`copyEnvTableSet`). Attaching one set to a second program is an internal error.
+            GUARD(
+                tables->owner_ == nullptr || tables->owner_ == this,
+                "An environment table set belongs to one program; it cannot be attached to a "
+                "second one.");
+            if (tables->owner_ == nullptr) {
+                for (const EnvTable *table : tables->all()) {
+                    GUARD(
+                        table == nullptr || table->owner_ == nullptr || table->owner_ == this,
+                        "An environment table belongs to one program; it cannot be attached to a "
+                        "second one.");
+                }
+                for (const EnvTable *table : tables->all()) {
+                    if (table != nullptr) {
+                        const_cast<EnvTable *>(table)->owner_ = this;
+                    }
+                }
+                const_cast<EnvTableSet *>(tables)->owner_ = this;
+            }
+        }
         if (envTables_ != tables) {
             noteEnvironmentTablesChanged();
         }
@@ -679,25 +702,26 @@ class Program final : public camel::core::rtdata::Object {
     }
     /// A working copy of another program holds the same graphs and the same names: a session's
     /// work table answers a by-name call through the tables of the program it copies, exactly as
-    /// that program does. It is not a load of its own, so it does not build a second table set.
-    void adoptEnvironmentTables(const Program &other) {
-        GUARD(!queryable_, "A published program is read-only; its tables cannot be adopted.");
-        envTables_   = other.envTables_;
-        graphTables_ = other.graphTables_;
-    }
+    /// that program does, in a table set of its own (`copyEnvTableSet`): a set belongs to one
+    /// program, and the copy is a different program.
+    void adoptEnvironmentTables(const Program &other);
 
     /// Makes this a satellite over the closure of a function value: the value's graph is the
     /// root, every graph the value reaches through its graph and its table is held, and the tables
-    /// its names resolve in are rebuilt from the value's table as a table set of this program's
-    /// own (`copyEnvTableClosure`) and indexed by graph. A graph the value reaches through a
-    /// by-name call resolves in the table that owns it as an entry, else in the table it was
-    /// reached with. The graphs are the versions the value reaches: `owner`, the program the
-    /// value's graph belongs to, resolves a by-name call's id and names the table a graph's names
-    /// fall back to, and a primal a lifted graph names is taken from the value's own tables
-    /// (reachable.cpp, walkFunctionGraphs). `owner` is passed explicitly -- the value is not asked
-    /// for its program -- and may be null when the caller has none: the value's own table then
-    /// seeds the closure. The owner program is neither held nor pinned by this program, and this
-    /// program holds those versions and takes none in.
+    /// its names resolve in are indexed by graph. Those tables are the closure's own set, never
+    /// the owner's: the owner's whole table set when the value's table is one of that program's
+    /// module tables (the closure holds the whole set, so a name a rewritten or generated graph
+    /// acquired from another module resolves through the tables the graph was built against), a
+    /// set rebuilt from the value's table (`copyEnvTableClosure`) otherwise. A graph the value
+    /// reaches through a by-name call resolves in the table that owns it as an entry, else in the
+    /// table it was reached with. The graphs are the versions the value reaches: `owner`, the
+    /// program the value's graph belongs to, resolves a by-name call's id and names the table a
+    /// graph's names fall back to, and a primal a lifted graph names is taken from the value's own
+    /// tables (reachable.cpp, walkFunctionGraphs). `owner` is passed explicitly -- the value is not
+    /// asked for its program -- and may be null when the caller has none: the value's own table
+    /// then seeds the closure. The owner program is neither held nor pinned by this program, and
+    /// this program holds those versions and takes none in. A value made over the closure carries
+    /// the closure's table and belongs to the closure.
     void holdClosureOf(const Function &function, const Program *owner);
 
     /// The graph to module-table index of this program version. It selects the table a caller

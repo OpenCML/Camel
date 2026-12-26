@@ -478,6 +478,28 @@ EnvTableSet *remapEnvTableGraphs(
     return builder.build();
 }
 
+EnvTableSet *copyEnvTableSet(const EnvTableSet &tables) {
+    EnvTableSetBuilder builder;
+    for (const EnvTable *table : tables.all()) {
+        if (table != nullptr) {
+            builder.addModule(table->moduleKey());
+        }
+    }
+    for (const EnvTable *table : tables.all()) {
+        if (table == nullptr) {
+            continue;
+        }
+        for (const EnvEntry &entry : table->entries()) {
+            builder.addEntry(entry.key, entry.graph);
+        }
+        for (const auto &[target, targetTable] : table->imports()) {
+            (void)targetTable;
+            builder.addImport(table->moduleKey(), target);
+        }
+    }
+    return builder.build();
+}
+
 EnvTableSet *copyEnvTableClosure(
     const EnvTable *root, const std::unordered_map<const GCGraph *, GCGraph *> &fresh) {
     if (root == nullptr) {
