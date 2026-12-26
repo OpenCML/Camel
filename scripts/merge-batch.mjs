@@ -212,6 +212,7 @@ import { processTracesReason, readProcessTraces } from './lib/process-traces.mjs
 import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS, isBuildInput } from './common.js'
 import { buildTouch, generatorTouch } from './lib/build-scope.mjs'
 import { runWatchedSync } from './lib/job.mjs'
+import { SELF_TEST, selfTestsFor } from './lib/self-tests.mjs'
 import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
 import { enforced as guardsEnforced, enforcedAgainst as guardsEnforcedAgainst, ratchet as guardsRatchet, sentence as guardsSentence, snapshot as guardsSnapshot, writeBaseline as writeGuardsBaseline } from './lib/guards-ratchet.mjs'
 
@@ -231,7 +232,6 @@ const HOST_PROGRAM = '-Build release -RunCamel "test/cases/modules/graph_pass/ty
 const HOST_SLOTS_CHECK = '-NoBuild -Check host-slots'
 // The oversight plugin beside them runs nothing on the host.
 const HOST_CHAIN = /^(?:internal\/tools\/(?:camel-(?!oversight\/)|host|run-registry)|scripts\/host-)/
-const SELF_TEST = /\.test\.(?:mjs|ps1)$/
 
 // The configurations `--build-config` accepts, and the CMake name each one is: the file has to say
 // which configuration the batch built, and `release` is the default (see the usage above for why).
@@ -1639,30 +1639,21 @@ function runBuild(command, label) {
 
 /**
  * What a batch that is not built is asked instead: the self-tests of the tools it changes (the changed
- * tests, and the test that carries a changed tool's name), and one host run when it changes what every
+ * tests, and the tests that carry a changed tool's name), and one host run when it changes what every
  * host run goes through. The merged tree is in the seat. Returns why it may not land, or ''.
  */
 function checkChangedTools(files, hostCheck) {
     const tools = files.filter((file) => /^(?:scripts|internal\/tools|test\/tools)\//.test(file))
-    const tests = new Set()
-    for (const file of tools) {
-        const stem = file.replace(/(?:\.test)?\.[^./]+$/, '')
-        for (const at of [stem, `test/tools/${path.posix.basename(stem)}`]) {
-            for (const test of [`${at}.test.mjs`, `${at}.test.ps1`]) if (fs.existsSync(path.join(seat, test))) tests.add(test)
-        }
-        if (SELF_TEST.test(file) && fs.existsSync(path.join(seat, file))) tests.add(file)
+    const tracked = spawnSync('git', ['-C', seat, 'ls-files', 'scripts', 'internal/tools', 'test/tools'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+    const tests = selfTestsFor(tools, tracked.stdout.split('\n').filter(Boolean))
+    if (tests.length > 0) {
+        const out = spawnSync(process.execPath, [fileURLToPath(new URL('./lib/self-tests.mjs', import.meta.url)), ...tests], { cwd: seat, encoding: 'utf8', maxBuffer: 1 << 26 })
+        const lines = `${out.stdout ?? ''}${out.stderr ?? ''}`.trim().split('\n')
+        const from = lines.findIndex((line) => /^the self-test .* fails:$/.test(line))
+        for (const line of from < 0 ? lines : lines.slice(0, from)) process.stdout.write(`merge-batch: ${line}\n`)
+        if (out.status !== 0) return `a self-test fails on the merged tree:\n  ${(from < 0 ? lines.slice(-8) : lines.slice(from)).join('\n  ')}`
     }
-    const shell = process.platform === 'win32' ? 'powershell' : 'pwsh'
-    // Windows PowerShell started below pwsh inherits pwsh's module path and finds modules it cannot load
-    // (`Get-FileHash` is then no command). Without the variable it builds its own.
-    const testEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PSMODULEPATH'))
     const tail = (out) => `${out.stdout ?? ''}${out.stderr ?? ''}`.trim().split('\n').slice(-8).join('\n  ')
-    for (const test of [...tests].sort()) {
-        const command = test.endsWith('.ps1') ? [shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', test]] : [process.execPath, [test]]
-        const out = spawnSync(command[0], command[1], { cwd: seat, env: testEnv, encoding: 'utf8', timeout: 600_000, maxBuffer: 1 << 26 })
-        process.stdout.write(`merge-batch: self-test ${test}: exit ${out.status}\n`)
-        if (out.status !== 0) return `the self-test ${test} fails on the merged tree:\n  ${tail(out)}`
-    }
     if (!tools.some((file) => HOST_CHAIN.test(file) && !SELF_TEST.test(file))) return ''
     const onHost = (work) => spawnSync(hostCheck.split('{seat}').join(seat).split('{work}').join(work), { cwd: seat, shell: true, encoding: 'utf8', timeout: 2400_000, maxBuffer: 1 << 28 })
     const out = onHost(HOST_PROGRAM)

@@ -24,7 +24,7 @@ tags = ["feat", "linear", "fvm", "nvm", "differential"]
 #
 # **Why it is slow.** It runs one program twice for every program the tree declares -- a few thousand
 # processes -- which is the cost of a full-layer reading, not of a test a developer runs after a
-# change: it is named in `SLOW_PLANS` (`scripts/plan-inventory.mjs`), so the release gate runs it and
+# change: its tier is `slow`, so the release gate runs it and
 # a change to the tool reaches it through the file rule kept ahead of the general `test/tools/` one.
 #
 # **Where the reading is kept.** The console keeps a test's standard output only when the entry

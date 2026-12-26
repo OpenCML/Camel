@@ -1755,7 +1755,7 @@ const DEFAULT_JOBS = (() => {
 })()
 
 // The layers are `fast`, `slow`, `milestone` and `all`: one name per destination, so "the slow
-// layer" is only ever the release gate's slow layer (the plans named in SLOW_PLANS, run in full)
+// layer" is only ever the release gate's slow layer (every plan that holds a slow test, read at `--tier slow`)
 // and never the unsampled copies of a sweep. `milestone` is what only runs at a milestone: the
 // unsampled copies of a sweep and the plans the policy holds back (benchmarks, soaks, fuzzing,
 // PyTorch comparisons, progen). `all` is every plan in the tree.

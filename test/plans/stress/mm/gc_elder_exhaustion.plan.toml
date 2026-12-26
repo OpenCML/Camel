@@ -37,10 +37,8 @@ The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: 
 #     this file sat in is what let a defect live for weeks, because `--tier fast` never read it.
 #   over 2 s, under 30 s -- 11 entries, 2.09-8.47 s (`nested_filter` 3.78-5.34 s, `nested_fold`
 #     6.10-8.47 s, `nested_foreach` 3.27-4.65 s, `nested_map_simplify_nvm` 2.09 s). They stay out of
-#     the developer loop by the same 2 s line, and they are `slow`: this file is in
-#     `scripts/plan-inventory.mjs#SLOW_PLANS`, so the release gate runs all 22 entries, one plan at a
-#     time, at every gate -- where a red is seen at the next gate rather than at the 09:00 cron that
-#     is the milestone layer's only reader.
+#     the developer loop by the same 2 s line, and they are `slow`. A stress plan is
+#     in no layer: a run reads this file when a target names it.
 #
 # The measurement is not the one that motivated the move, and the difference is the point: while the
 # four `fold` entries were red they died of SIGSEGV before compiling and cost 0.1 s each

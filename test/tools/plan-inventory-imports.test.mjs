@@ -18,6 +18,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 
 import { importClosure, selfCheckVerdicts } from '../../scripts/plan-inventory.mjs'
+import { selfTestsFor } from '../../scripts/lib/self-tests.mjs'
 
 // A fixture tree, written and removed by the test that uses it: `files` maps a tree-relative path to
 // the text the file holds.
@@ -99,6 +100,7 @@ test('a helper a started test imports is not a self-check no plan starts, and on
         files: 3,
         covered: 1,
         imported: 1,
+        owned: 0,
         recorded: 0,
         viaImport: [{ file: 'tools/harness.test.mjs', from: 'tools/start.test.mjs', line: 1 }],
     })
@@ -115,4 +117,13 @@ test('a helper a started test imports is not a self-check no plan starts, and on
     assert.equal(withEntry.reading.recorded, 0)
     assert.match(withEntry.problems[0], /tools\/start\.test\.mjs imports it \(line 1\); remove the entry/)
     assert.equal(withEntry.problems.length, 2)
+})
+
+test('a self-check that carries the name of a tool is run by a change of the tool', () => {
+    const verdict = selfCheckVerdicts({ files: ['tools/a-split.test.mjs'], named: new Set(), reached: new Map(), recorded: new Map(), owned: new Set(['tools/a-split.test.mjs']) })
+    assert.deepEqual(verdict.problems, [])
+    assert.equal(verdict.reading.owned, 1)
+    const files = ['scripts/a.mjs', 'scripts/a-b.mjs', 'scripts/a.test.mjs', 'test/tools/a-split.test.mjs', 'test/tools/a-b-deep.test.mjs', 'test/tools/c.test.mjs']
+    assert.deepEqual(selfTestsFor(['scripts/a.mjs'], files), ['scripts/a.test.mjs', 'test/tools/a-split.test.mjs'])
+    assert.deepEqual(selfTestsFor(['scripts/a-b.mjs', 'test/tools/c.test.mjs'], files), ['test/tools/a-b-deep.test.mjs', 'test/tools/c.test.mjs'])
 })

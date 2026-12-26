@@ -2399,3 +2399,16 @@ expect_exit = 0
 expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.clang_format_check"
+tier = "slow"
+desc = "`test/tools/clang-format-check.test.mjs`: the format check names the files the pinned clang-format would change, and says so when the pinned version is not there."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/clang-format-check.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["clang-format-check: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
