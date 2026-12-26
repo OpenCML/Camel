@@ -19,11 +19,6 @@ do = "扩 C-1216-308：rules.from_functions Windows Release 实读 560/928、pin
 done = "Windows Release rules.from_functions 绿；Linux 552/920、Debug 568/936 不变；C-1216-308 记录平台依据"
 
 [[card]]
-id = "C-1216-641"
-do = "tiles 循环只读终值：编译循环问 terminal_readers.h#loopDeliveredSequenceIsTerminal（不另写判断、不按 last 名认）：只终值读者→设备循环只带状态不造收集数组；last 接终状态、轮数/判空接静态轮数；须轮数静态已知且≥1，否则原拒绝点名；要整列照旧拒绝；计次 while 同问。含 C-718 crosslane。"
-done = "static_loop_device、multi_state_loop_device、nested_loop_state 与 loop_boundaries 的 crosslane 绿；三例写法/期望不改；C-637 conditional→->last 同笔改注释；-Changed NEW=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-649"
 do = "设备范围内只服务形状/计划/控制的主机侧运算被要求设备程序（并 C-642/C-643/C-644：plan-only range/helper、loop-result struct 算子、optional/tag 算子）。先交半页判据：哪些值留主机、按值流向判（不按算子名列白名单）；批复后写码；不许只给 CPU 放行、不许拆用例。"
 done = "半页判据获批+修；5 例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
@@ -47,3 +42,8 @@ done = "按“两边都已知且同才写数”改；新用例绿（0/2 轮 ORT 
 id = "C-1216-770"
 do = "358 新红：runtime.draft_origin_identity.two_drafts_one_number 地址复用循环 64 次未命中（stdout 148 字节=首行+MISSING 行）；357 绿、358 红。先定因（357..358 只有 bc11867fef 动过 builder 头，被检代码未变），修到稳定绿；被检事实不改松。"
 done = "该例在晋级整层 PASS；-Changed 对 357 表 NEW=0；guards/AST/traces；规则 29/30 单列。"
+
+[[card]]
+id = "C-1216-773"
+do = "C-1216-641（74120b7d8e）tiles/compiler.cpp 把循环终态当收集数组最后一项：图上收集槽与状态无关（loop.h）；两槽时 last 取哪个都给同一终态。体编完后逐槽比：是下一轮状态才按终态答，否则带该槽最后一轮值或按名拒绝；TerminalSequence::member 用或删。核 count 对数组长度≠轮数的形状。"
+done = "两条用例改前红后绿：① scan 后 map 再 last（开 std::opt 融合）与 std::nvm 比；② 两个收集槽各取 last；有显卡则在显卡上读。-Changed 对 358 表 NEW=0；guards/AST/traces；规则 29/30；树净。"
