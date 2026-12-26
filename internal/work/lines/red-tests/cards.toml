@@ -39,7 +39,6 @@ do = "C-664 补：exporter.cpp#keptStateShape 维度合并——两边都已知�
 done = "按“两边都已知且同才写数”改；新用例绿（0/2 轮 ORT vs Camel）；原绿两条若翻红报哪个算子必须要该维（不再往初值写）；-Changed NEW=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-[[card]]
 id = "C-1216-793"
 do = "晋级 366 五条新红是真退化：eb2f2299e5 让编译侧走 footprintOf 丢了资源修饰词。resources.cpp FootprintWalk::of 的 ambientAccess 不带 access.modifiers，addAccess 并同资源只并 mode；两处带 modifiers、合并用 sem::uniteModifiers，查 merge/相等/不动点。"
 done = "五条新红转绿（fork_mirror 与 para.core 4 的 met a peer 计数回原样）；新增用例：只调 unordered 资源的函数推断子句带 unordered、经一层再调也在，idempotent/overwriting/observed 同查；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
