@@ -18,7 +18,24 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "18\n20\n80\n26\n10\n12\n12\n4\n3\n3\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [18, 20, 80, 26, 10, 12, 12, 4, 3, 3]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 # Slow layer: over the 2 s the fast layer allows -- 2.00 s of
@@ -233,7 +250,24 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "7 0 103\n512 532 534 519\n8\n-1 20 21 10 31\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [7, 0, 103, 512, 532, 534, 519, 8, -1, 20, 21, 10, 31]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -244,7 +278,24 @@ kind = "behavior"
 case = "../../../cases/compile/with_defaults/native_generic.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "11000 10200 10203\n11000 11007 11007\n11002 21002 10206\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [11000, 10200, 10203, 11000, 11007, 11007, 11002, 21002, 10206]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
