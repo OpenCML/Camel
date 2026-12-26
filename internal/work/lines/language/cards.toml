@@ -24,3 +24,8 @@ after = ["C-1216-747"]
 id = "C-1216-776"
 do = "抽查 820a3f09a3（C-747）：applyGenericFunctionValueType 给泛型函数形参只定一个具体类型（按同名/位置猜），实例键只记类型不记模板。按 generics.cn.md 5.4 连同容器取法改：键记模板身份（模块+限定名+已绑 with 形参）；体内形参即模板、走现有泛型调用选路；删那三个函数与按名按位找实参；常量下标/static for 同一条。"
 done = "both/second/T 改名三例先跑记结果；to_fixpoint 式跨单位接收者；两模板同接收者两实例、同模板一个；nvm/fvm 各一次；applyGenericFunctionValueType 等三处按名按位找实参为 0；检查器与建图器同一条记录；-Changed 对 360 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-797"
+do = "① opt::fold(main)、opt::inline<growth_budget: 0>(main) 报 CaptureAfterRecursiveCall（cse(main) 正常），passes[1](main) 按 5.4 该能用——查差在哪一步；② static loop … for t in passes（常量数组按元素）须能用，可变元数元组不算缺陷。排 776 后。"
+done = "① 举证哪一步判 CaptureAfterRecursiveCall、为何 fold/inline 与 cse 不同，并给修法或按名有依据拒绝；② 按元素展开可用或证明是可变元数元组；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"

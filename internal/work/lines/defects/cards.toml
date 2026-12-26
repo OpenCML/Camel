@@ -52,5 +52,5 @@ done = "模板体用到编辑类算子时，作为值传递要么能实例化，
 
 [[card]]
 id = "C-1216-796"
-do = "批 83 后 20 条例句 t3 过→t4 挂（788 t4 读数，条目与报错原文在 defects history）：builder 普通重载 NoMatchingFunction（with 参数默认值丢失）、ElementTypeMismatch（with 参数 rule 闭包入数组）、stream 值位置；疑 C-624/C-593/741①，先二分定来源后修。"
-done = "20 条全部绿（或按名有依据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+do = "批 83 后底变：20 条 t3 过→t4 挂（788 t4 读数）+ 46b9 起 -Changed 的 NEW 25 条（名单在 defects history）；症状 builder 普通重载 NoMatchingFunction（with 参数默认值丢失）、ElementTypeMismatch、stream 值位置；疑 C-624/C-593/741①，先做批 83 归因后修。"
+done = "25+20 条全绿（或按名有依据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"

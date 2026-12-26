@@ -694,3 +694,20 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 
 ## 2026-12-26T20:30+08:00 新卡 C-1216-796：批 83 后 20 条底变（788 t4 读数）；归因未定
 - C-1216-796（defects，未绑）：批 83 后 20 条例句 t3 过→t4 挂（条目与报错原文见 architecture history 20:30 条）：builder 普通重载 NoMatchingFunction（with 参数默认值丢失）、ElementTypeMismatch（with 参数 rule 闭包入数组）、stream 值位置；疑 C-624/C-593/741①，先二分定来源后修。lane-moved-witness 用保留二进制在净尖 48e35e9bf6 归因，结果出来我点名归谁（624→lane-kernel-tidy；593→lane-moved-witness；741①→lane-fact-layer）。
+
+## 2026-12-26T21:00+08:00 C-1216-796 扩为 25+20 条底变；25 名单（DM 要）；归因先做批 83
+- 25 条 NEW（lane-nvm-residual run `20261226_200426_16072_1qy8`，`-Changed` base 46b9269a143c，72 文件/7862 条；★=与底变 20 重合）：
+  - `linear.var_reference`：var_function_to_operator
+  - `modules.array_kernels`：★array_kernels.axis.fvm、array_kernels.axis.nvm
+  - `modules.array_reduction_kernels`：★array_reduction_kernels.fvm、array_reduction_kernels.nvm
+  - `modules.array_sort_kernels`：★array_sort_kernels.fvm、array_sort_kernels.nvm、★array_sort_kernels.paths
+  - `modules.array_whole`：★array_whole.fvm、array_whole.nvm
+  - `modules.optim`：★optim.trajectory_matches_native.fvm、optim.trajectory_matches_native.nvm
+  - `modules.rules`：★rules.right_side_builds_a_closure、★rules.with_parameters_bound、★rules.with_parameters_the_condition_reads
+  - `modules.std`：★array.sort_reference
+  - `modules.stdlib_values`：★stdlib.array_basic.fvm、★stdlib.array_basic.inline_opt、stdlib.array_basic.nvm
+  - `modules.stream_library`：★stream_library.values.fvm、stream_library.values.nvm
+  - `opt.camel_inline_order_edge`：camel_inline.effect_beyond_inlined_type、camel_inline.effect_without_reader_keeps_the_clock、camel_inline.effect_without_reader_runs
+  - `opt.commit_fault_shapes`：fig5_rejected_commit.mnist_anchor_unreachable
+- ★13 条在底变 20 里；新 12 条 = 7 个 .nvm + linear.var_reference + camel_inline_order_edge 3 + commit_fault_shapes 1；底变 20 里另 7 条这次没出红（autodiff.loop_branch/two_loops、transforms×2、tiles.placement.staged_library_pullback、onnx.ort_library_gradient、trans.cpp.narrow_argmax）。
+- **D-1226-52 #2**：25 条并进 C-1216-796（卡 do/done 已改 25+20）；按归因出的枝主修；**晋级 369 等它**；完整名单发决策者（他按名单补选择规则：检查器与建图器改动现在不选 feat/modules 的数组、规则、标准库与 feat/linear）；归因先做最可疑的批 83，**用现成的安装前后各跑一次这 25 条，不另构建**（lane-moved-witness 做，净尖 48e35=后，前用 8116b1f7dd/46b9 系保留安装；净尖红→2451/fb4e 分 624/593；绿→其树 1.9/1.10）。
