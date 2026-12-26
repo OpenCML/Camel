@@ -1066,6 +1066,11 @@ static const runtime::Program *outlineRegionsAttempt(
                 // and that is refused where the use is, as a shape.
                 if (structuralOperator(oper))
                     continue;
+                // A last/length/empty reader of a loop that carries only its final state asks a
+                // terminal question; the host answers it from that state and the static round
+                // count, exactly as it does outside a device scope.
+                if (terminalReaderOfTerminalLoop(owner, *graph, id, context.factsStore()))
+                    continue;
                 const auto *lowering = operatorLowering(oper);
                 if (!lowering || !lowering->supported() ||
                     (lowering->kind == LoweringKind::StaticShapeIndex &&

@@ -121,6 +121,11 @@ integerListPlanInput(const runtime::GCGraph &graph, runtime::gc_node_ref_t node)
 std::optional<runtime::gc_node_ref_t> staticIndexSource(
     const runtime::GCGraph &graph, runtime::gc_node_ref_t node, bool requireInRange = false);
 
+/// A last/length/empty reader of a loop whose delivered sequence is read only by terminal readers.
+bool terminalReaderOfTerminalLoop(
+    const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph,
+    runtime::gc_node_ref_t node, camel::facts::Store &facts);
+
 /// The static lowering result for a candidate whose data operands are deferred inputs.
 /// Returns an empty string when the operator can be outlined.
 std::string operatorEligibility(

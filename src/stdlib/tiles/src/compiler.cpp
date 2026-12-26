@@ -34,6 +34,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/terminal_readers.h"
 #include "src/stdlib/tensor/attrs.h"
 #include "src/stdlib/tensor/kernels/normalization.h"
 #include "src/stdlib/tensor/ops/registry.h"
@@ -290,6 +291,8 @@ struct IntegerArrayInput {
     /// that constructing and copying the input hands the temporary's one reference back once.
     std::shared_ptr<::Array> ownedHost;
 };
+struct TerminalLoop;
+struct TerminalSequence;
 struct Value {
     ty::Type *type = nullptr;
     std::optional<ConstArg> constant;
@@ -312,7 +315,49 @@ struct Value {
     bool loopElement = false; // Exact i64 body port, materialized only by an explicit conversion.
     bool invocationValue = false; // Data supplied as an ordinary argument, not an index constant.
     bool shapeMetadata   = false; // The integer list came from a declared shape query.
+    // A loop that delivers only terminal answers carries its final state and round count instead
+    // of the sequence. Its sequence components still read as values: a member read of one makes
+    // the delivered sequence below, and the terminal operators consume that.
+    std::shared_ptr<TerminalLoop> terminalLoop;
+    std::shared_ptr<TerminalSequence> terminalSequence;
 };
+// The final state a terminal-read loop has after its last round, and the static number of rounds.
+// A loop value with a collection is a tuple whose last components are the delivered sequences; the
+// loop carries this instead of those arrays, and each delivered sequence is made from it when the
+// member read names one.
+struct TerminalLoop {
+    Value finalState;
+    Value initialState;
+    std::optional<size_t> rounds;
+    size_t stateCount      = 0;
+    size_t collectionCount = 0;
+};
+struct TerminalSequence {
+    Value state;
+    Value initialState;
+    std::optional<size_t> rounds;
+    size_t member = 0;
+};
+/// Whether the default a terminal sequence reader carries is the state the loop started from.
+/// The empty reader then delivers that state through the loop's computed result, not through
+/// the alias the caller wrote, so the value keeps the program's output and is still the same state.
+bool sameTerminalState(const Value &left, const Value &right) {
+    if (left.type != nullptr && right.type != nullptr && !left.type->equals(right.type))
+        return false;
+    if (left.tensor != SIZE_MAX || right.tensor != SIZE_MAX)
+        return left.tensor == right.tensor;
+    if (left.constant.has_value() != right.constant.has_value() ||
+        (left.constant && *left.constant != *right.constant))
+        return false;
+    if (left.integerArrayInput || right.integerArrayInput)
+        return left.integerArrayInput == right.integerArrayInput;
+    if (left.fields.size() != right.fields.size())
+        return false;
+    for (size_t i = 0; i < left.fields.size(); ++i)
+        if (!sameTerminalState(left.fields[i], right.fields[i]))
+            return false;
+    return true;
+}
 template <class Visit> void forEachValueLeaf(const Value &value, Visit &&visit) {
     if (value.type && ty::tree::isInternal(value.type)) {
         for (const auto &field : value.fields)
@@ -1015,7 +1060,7 @@ class Compiler {
     };
     static std::optional<CountedWhileGraph>
     countedWhileOf(const rt::GCGraph &graph, const rt::LoopView &view) {
-        if (view.kind() != core::LoopKind::While || view.stateCount() < 2 || view.collectionCount())
+        if (view.kind() != core::LoopKind::While || view.stateCount() < 2)
             return std::nullopt;
         const auto &table     = core::OperatorTable::instance();
         const auto operandsOf = [&](rt::gc_node_ref_t ref, std::string_view uri) {
@@ -1033,7 +1078,8 @@ class Compiler {
         if (std::ranges::find(captures, compare[1]) == captures.end())
             return std::nullopt;
         const auto next = transforms::fillPayloadOf(graph, view.nextState());
-        if (!next || next->fillKind != rt::GCFillKind::Tuple || next->size() != view.stateCount())
+        if (!next || next->fillKind != rt::GCFillKind::Tuple ||
+            next->size() != view.stateCount() + view.collectionCount())
             return std::nullopt;
         if (std::ranges::any_of(view.regionNodes(), [&](rt::gc_node_ref_t inner) {
                 return placementOf(graph.view(), inner).fact == "host" ||
@@ -1076,9 +1122,41 @@ class Compiler {
         // The body's effects are the `core.regionEffects` fact at the loop that owns the region: a
         // region is not an anchor of its own, and this must not compute a copy of the answer.
         const rt::fact::RegionEffects regions = rt::fact::regionEffectsOf(facts, *frame.graph, id);
+        // A loop that captures its rounds into a collection array can be carried by its final
+        // state alone when every read of that array is a terminal reader. Ask the core's reader
+        // question (it walks the sequence uses, including last_or's function graph) rather than
+        // matching operator or function names here; the loop compiler only carries the states.
+        const bool hasCollections = view.collectionCount() != 0;
+        std::uint8_t asked        = 0;
+        bool terminalCollection   = false;
+        if (hasCollections && view.valueType() != nullptr &&
+            view.valueType()->code() == ty::TypeCode::Tuple) {
+            rt::terminal_readers_detail::SequenceFactReader reader(frame.graph, nullptr, &facts);
+            const auto calleeOf = [&](const rt::GCGraph &at,
+                                      rt::gc_node_ref_t node) -> const rt::GCGraph * {
+                return runtimeOwner_.callee
+                           ? dynamic_cast<const rt::GCGraph *>(runtimeOwner_.callee(at, node))
+                           : nullptr;
+            };
+            terminalCollection = rt::terminal_readers_detail::loopDeliveredSequenceIsTerminalWith(
+                *frame.graph,
+                calleeOf,
+                reader,
+                id);
+            if (terminalCollection)
+                (void)rt::terminal_readers_detail::loopDeliveredSequenceIsReadWith(
+                    *frame.graph,
+                    calleeOf,
+                    reader,
+                    id,
+                    rt::terminal_readers_detail::kEverySequenceQuestion,
+                    true,
+                    &asked);
+        }
         const auto counted = countedWhileOf(*frame.graph, view);
         if ((view.kind() != core::LoopKind::For && !counted) || view.stateCount() == 0 ||
-            view.collectionCount() || !regions.body.pure() || (counted && !regions.cond.pure()))
+            (hasCollections && !terminalCollection) || !regions.body.pure() ||
+            (counted && !regions.cond.pure()))
             throw UnsupportedComputation("tiles requires a pure static For loop");
         // The body is a region of the graph that has the node.
         auto *body = frame.graph;
@@ -1090,14 +1168,21 @@ class Compiler {
             const auto domain = facts.obtain<rt::fact::LoopDomain>(
                 camel::facts::loopDomainKind(),
                 std::span<const camel::facts::Anchor>(anchors));
-            if (!domain || !domain->extent || *domain->extent < 0 ||
-                body->node(*view.bodyElementParam())->dataType()->code() != ty::TypeCode::Int64)
-                throw UnsupportedComputation("tiles loop requires a static int[] domain");
+            const bool bodyElementIsInt =
+                body->node(*view.bodyElementParam())->dataType()->code() == ty::TypeCode::Int64;
             auto values = integerList(eval(frame, *view.iterable()));
-            if (!values || !std::holds_alternative<std::vector<int64_t>>(*values))
+            if (!values || !std::holds_alternative<std::vector<int64_t>>(*values)) {
+                if (!domain || !domain->extent || *domain->extent < 0 || !bodyElementIsInt)
+                    throw UnsupportedComputation("tiles loop requires a static int[] domain");
                 throw UnsupportedComputation("tiles loop requires exact static int[] values");
+            }
+            // A loop inside a callee (fold over a supplied array) has no LoopDomain fact because
+            // its iterable is a port there; the caller's exact array still gives its rounds.
+            if (!bodyElementIsInt || (domain && domain->extent && *domain->extent < 0))
+                throw UnsupportedComputation("tiles loop requires a static int[] domain");
             region->domain = std::get<std::vector<int64_t>>(std::move(*values));
-            if (region->domain.size() != static_cast<size_t>(*domain->extent))
+            if (domain && domain->extent &&
+                region->domain.size() != static_cast<size_t>(*domain->extent))
                 throw std::runtime_error("core loop domain disagrees with static array");
         }
         Compiler nested(facts, runtimeOwner_, context_);
@@ -1128,12 +1213,55 @@ class Compiler {
         // (a tensor literal, a tuple FILL template, the round counter's initial value) is not a
         // capture (a constant is not a capture).
         const std::vector<rt::gc_node_ref_t> outerRefs = view.externalInputs(false);
+        // A function value a loop body calls is compiled through, not carried by the device
+        // loop: the values it captured become the loop's inputs. Its function value itself stays
+        // in the activation frame so the nested compiler resolves the call.
+        const auto rebind = [&](auto &&self, const Value &captured) -> Value {
+            if (captured.type && captured.type->code() == ty::TypeCode::Function) {
+                Value rebound = captured;
+                rebound.fields.clear();
+                for (const auto &field : captured.fields)
+                    rebound.fields.push_back(self(self, field));
+                return rebound;
+            }
+            if (captured.type && ty::tree::isInternal(captured.type)) {
+                Value rebound{.type = captured.type};
+                for (const auto &field : captured.fields)
+                    rebound.fields.push_back(self(self, field));
+                return rebound;
+            }
+            return bind(captured, region->captureInputs);
+        };
         for (auto ref : outerRefs) {
             const auto outer = eval(frame, ref);
             if (counted && counted->limit == ref)
                 region->countedWhile =
                     LoopRegion::CountedWhile{counted->counter, region->captureInputs.size()};
-            captures.push_back(bind(outer, region->captureInputs));
+            captures.push_back(rebind(rebind, outer));
+        }
+        // The device recurrence reads only the state tree, so the delivered sequence is its final
+        // state. Answer last/last_or/count/empty from the static round count and that state; a
+        // `last` needs a round to take and is answered only when the count is known and at least
+        // one, while last_or's default and the count can answer a loop that made no round.
+        std::optional<size_t> rounds;
+        if (terminalCollection) {
+            if (!counted) {
+                rounds = region->domain.size();
+            } else {
+                const auto &start = initials[counted->counter];
+                const auto limit  = eval(frame, counted->limit);
+                if (start.constant && limit.constant &&
+                    std::holds_alternative<int64_t>(*start.constant) &&
+                    std::holds_alternative<int64_t>(*limit.constant)) {
+                    const auto first = std::get<int64_t>(*start.constant);
+                    const auto bound = std::get<int64_t>(*limit.constant);
+                    rounds           = bound > first ? static_cast<size_t>(bound - first) : 0;
+                }
+            }
+            if (!rounds || ((asked & rt::terminal_readers_detail::sequenceQuestion(
+                                         core::SequenceUse::Last)) != 0 &&
+                            *rounds == 0))
+                throw UnsupportedComputation("tiles requires a pure static For loop");
         }
         // One activation is lowered once. The device loop carries the recurrence;
         // Compiler::call is never repeated according to the domain's trip count.
@@ -1152,10 +1280,25 @@ class Compiler {
         // disappear.
         nested.eval(activation, view.bodyResult());
         const auto result = nested.eval(activation, view.nextState());
-        if (states.size() > 1 && result.fields.size() != states.size())
-            throw UnsupportedComputation("loop next-state tuple arity mismatch");
+        std::vector<Value> nextStates;
+        if (terminalCollection) {
+            // The body result is the state tree followed by the collection values the loop no
+            // longer carries. Only the state fields become next states.
+            const size_t expected = states.size() + view.collectionCount();
+            if (!ty::tree::isInternal(result.type) || result.fields.size() != expected)
+                throw UnsupportedComputation("loop next-state tuple arity mismatch");
+            nextStates.assign(
+                result.fields.begin(),
+                result.fields.begin() + static_cast<std::ptrdiff_t>(states.size()));
+        } else if (states.size() == 1) {
+            nextStates.push_back(result);
+        } else {
+            if (result.fields.size() != states.size())
+                throw UnsupportedComputation("loop next-state tuple arity mismatch");
+            nextStates = result.fields;
+        }
         for (size_t i = 0; i < states.size(); ++i) {
-            const auto &next = states.size() == 1 ? result : result.fields[i];
+            const auto &next = nextStates[i];
             if (!sameLoopTree(states[i], next))
                 throw UnsupportedComputation("tiles loop next state must preserve the state tree");
             forEachValueLeaf(next, [&](const Value &value) {
@@ -1217,7 +1360,7 @@ class Compiler {
         }
         kernel::validateLoopRegion(program, node);
         const auto producer = append(std::move(node));
-        Value output{.type = view.valueType()};
+        Value output{.type = terminalCollection ? view.collectionElemType(0) : view.valueType()};
         size_t slot  = 0;
         auto project = [&](const Value &value) {
             const auto type = program.nodes[producer].results[slot];
@@ -1231,11 +1374,33 @@ class Compiler {
                         .attributes = {static_cast<int64_t>(slot++)},
                         .dtype      = type.dtype})};
         };
-        if (initials.size() == 1)
-            return mapLoopLeaves(initials.front(), project);
-        for (const auto &initial : initials)
-            output.fields.push_back(mapLoopLeaves(initial, project));
-        return output;
+        Value finalState;
+        if (initials.size() == 1) {
+            finalState = mapLoopLeaves(initials.front(), project);
+        } else {
+            finalState.type = output.type;
+            for (const auto &initial : initials)
+                finalState.fields.push_back(mapLoopLeaves(initial, project));
+        }
+        if (terminalCollection) {
+            Value initialState;
+            if (initials.size() == 1) {
+                initialState = initials.front();
+            } else {
+                initialState.type   = output.type;
+                initialState.fields = initials;
+            }
+            auto delivered             = std::make_shared<TerminalLoop>();
+            delivered->finalState      = std::move(finalState);
+            delivered->initialState    = std::move(initialState);
+            delivered->rounds          = rounds;
+            delivered->stateCount      = view.stateCount();
+            delivered->collectionCount = view.collectionCount();
+            Value loopValue{.type = view.valueType()};
+            loopValue.terminalLoop = std::move(delivered);
+            return loopValue;
+        }
+        return finalState;
     }
 
     Value eval(Frame &f, rt::gc_node_ref_t id) {
@@ -1280,6 +1445,15 @@ class Compiler {
                 // Do not visit or lower the other arm: it may contain an effect,
                 // fault, or unsupported operation that is unreachable in this instance.
                 out = eval(f, arms[arm]);
+                if (arm == 0 && condition.constant && std::get<bool>(*condition.constant) &&
+                    condition.terminalSequence &&
+                    sameTerminalState(out, condition.terminalSequence->initialState)) {
+                    // last_or on an empty loop wrote the initial state as its default; take the
+                    // loop's own computed initial state so the value still has a computed writer.
+                    out = condition.terminalSequence->state;
+                    if (node->dataType() != nullptr)
+                        out.type = node->dataType();
+                }
                 break;
             }
             case rt::GCNodeKind::Func: {
@@ -1437,11 +1611,67 @@ class Compiler {
                                     "negative");
                             index = static_cast<size_t>(*at);
                         }
+                        if (aggregate.terminalLoop) {
+                            const auto &terminal = *aggregate.terminalLoop;
+                            if (index < terminal.stateCount) {
+                                Value state = terminal.stateCount == 1
+                                                  ? terminal.finalState
+                                                  : terminal.finalState.fields.at(index);
+                                state.type  = node->dataType();
+                                out         = std::move(state);
+                                break;
+                            }
+                            if (index < terminal.stateCount + terminal.collectionCount) {
+                                auto sequence          = std::make_shared<TerminalSequence>();
+                                sequence->state        = terminal.finalState;
+                                sequence->initialState = terminal.initialState;
+                                sequence->rounds       = terminal.rounds;
+                                sequence->member       = index;
+                                Value delivered{.type = node->dataType()};
+                                delivered.terminalSequence = std::move(sequence);
+                                out                        = std::move(delivered);
+                                break;
+                            }
+                        }
                         out = aggregate.fields.at(index);
                         break;
                     }
                     throw UnsupportedComputation(
                         "operator context arguments are not supported yet");
+                }
+                if (kernelArguments.norm.size() == 1 &&
+                    (shape == camel::ops::OperShape::LastElement ||
+                     shape == camel::ops::OperShape::LengthOnly ||
+                     shape == camel::ops::OperShape::Emptiness)) {
+                    const Value sequence = eval(f, kernelArguments.norm.front());
+                    if (sequence.terminalSequence) {
+                        const auto &terminal = *sequence.terminalSequence;
+                        if (!terminal.rounds)
+                            throw UnsupportedComputation(
+                                "a terminal sequence needs a static round count");
+                        if (shape == camel::ops::OperShape::LastElement) {
+                            if (!terminal.rounds || *terminal.rounds == 0)
+                                throw UnsupportedComputation(
+                                    "a terminal last needs a round to take");
+                            Value state = terminal.state;
+                            state.type  = node->dataType();
+                            out         = std::move(state);
+                        } else if (shape == camel::ops::OperShape::LengthOnly) {
+                            Value length{
+                                .type     = node->dataType(),
+                                .constant = static_cast<int64_t>(*terminal.rounds)};
+                            length.tensor = append(constantNode(length));
+                            out           = std::move(length);
+                        } else {
+                            out = Value{
+                                .type     = node->dataType(),
+                                .constant = terminal.rounds && *terminal.rounds == 0};
+                            // A branch on this emptiness reads from the sequence's own state when
+                            // the branch's value is the state the loop started from.
+                            out.terminalSequence = sequence.terminalSequence;
+                        }
+                        break;
+                    }
                 }
                 for (auto in : kernelArguments.norm)
                     args.push_back(eval(f, in));
@@ -2879,6 +3109,57 @@ std::optional<size_t> runtimeShapeOperand(
         return i;
     }
     return std::nullopt;
+}
+
+// A terminal reader of a loop whose delivered sequence is read only by terminal readers. Such a
+// reader asks the core's question rather than reading the sequence; the region pass must leave it
+// on the host, because the loop it reads carries only states and has no device sequence to read.
+bool terminalReaderOfTerminalLoop(
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, rt::gc_node_ref_t id,
+    camel::facts::Store &facts) {
+    const auto shape = rt::shapeOfOperation(graph, id);
+    if (shape != camel::ops::OperShape::LastElement && shape != camel::ops::OperShape::LengthOnly &&
+        shape != camel::ops::OperShape::Emptiness)
+        return false;
+    const auto norm = graph.normInputsOf(id);
+    if (norm.size() != 1)
+        return false;
+    const auto sequence = norm.front();
+    const auto *source  = graph.node(sequence);
+    if (source == nullptr)
+        return false;
+    rt::gc_node_ref_t loop = sequence;
+    if (source->kind != rt::GCNodeKind::Loop) {
+        if (source->kind != rt::GCNodeKind::Oper)
+            return false;
+        const auto read = rt::memberReadOf(graph, sequence);
+        if (!read || read->kind != rt::MemberKind::TupleIndex)
+            return false;
+        const auto *loopNode = graph.node(read->value);
+        if (loopNode == nullptr || loopNode->kind != rt::GCNodeKind::Loop)
+            return false;
+        const rt::LoopView view(graph, read->value);
+        const auto *valueType = view.valueType();
+        if (valueType == nullptr || valueType->code() != ty::TypeCode::Tuple)
+            return false;
+        const auto *tuple  = static_cast<const ty::TupleType *>(valueType);
+        const size_t parts = tuple->size();
+        const size_t collections =
+            std::min<size_t>(graph.loopCollectionCountOf(read->value), parts);
+        if (read->place < parts - collections)
+            return false;
+        loop = read->value;
+    }
+    rt::terminal_readers_detail::SequenceFactReader reader(&graph, nullptr, &facts);
+    const auto calleeOf = [&](const rt::GCGraph &at,
+                              rt::gc_node_ref_t node) -> const rt::GCGraph * {
+        return graphs.callee ? dynamic_cast<const rt::GCGraph *>(graphs.callee(at, node)) : nullptr;
+    };
+    return rt::terminal_readers_detail::loopDeliveredSequenceIsTerminalWith(
+        graph,
+        calleeOf,
+        reader,
+        loop);
 }
 
 std::string operatorEligibility(
