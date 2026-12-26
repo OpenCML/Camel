@@ -504,3 +504,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **结论：在这个基上这两个小例不泄漏**（count 模式 counts 无行、RSS 无别名相关增长）；要成「泄漏回归例」需按新形状施工时再钉读数口径（或换可观测：RSS 或 MarkSweep 下读——但 MarkSweep 下帧不持计数、可比性不成立）。**C-779 关**（表 + 两例读数 + 结论齐；不改代码、不落补丁）。
 - 下一步：lane-graph-fuse 取批 77/78 后的现尖（含 79411771ec、2dbf09e385）做 **C-317 消毒读数**（先换底再 `-Sanitize address -Env ASAN_OPTIONS=detect_leaks=0` 跑 tuple_state、box_of_a_round；脚本另带 loop_grad_tuple_state、autodiff.tuple_state_while_write、benchmarks.rq3.tuple_state_while_loop、compile.stream/stream.unfold、stream.unfold_sequence、each.fault_stops_rounds_above.parallel）。
 ## 2026-12-26T16:08+08:00 关卡 C-1216-779（77ea01bf84）：表进 refcount-default history；两个泄漏小例读数原文给出（此基不泄漏，RSS 无差别）；另报 count 模式下 --gc-check counts 空转；不改代码不落补丁
+
+
+## 2026-12-26T16:16+08:00 D-1226-20：规格定稿（以合入后为准）；无「借用」态；两处对不上的答案；捕获进帧各复制；C-560 分两段
+- **D-1226-20（taken）**：规格 `docs/design/release/internals/slot-ownership.cn.md` 已推 fsh-dev（696a38eb51 → 77ea01bf84）；**例外表（C-1216-779）做得好，据它定稿**；卡面与 C-757/760/761 的 after 已改好、不要覆盖。**没有「借用」状态**——帧里每个计数槽自己持有一份，非空就欠一份、空就不欠；动作只有复制、移动、交还。两处对不上的答案：**状态原样交回**由图上来源判定——下一状态的分量沿只转发值的节点就是同一个状态槽、没有动作；经 `if` 汇合来的不算，各臂移动进汇合槽、再移动回来；**算子把实参原样交回**——算子自己加一，计划不记。**与此前口径不同**：函数值捕获改为进帧时各复制一份、不再借用；直接调用时捕获就是普通 with 实参；`holdDirectTailClosureCaptures` 与帧上的捕获归属标志随之删掉。
+- **分两段合入**（派 lane-graph-fuse）：① 新行表与静态核对器（规格第 9 节）先不启用，对全部用例编译出的图核对、报「通过几张、不通过按原因归类」；不改运行行为、可先进批。② 四执行器一起换新表、删旧例外与附表；JIT 与并行后端若要第二人，第一段合入后再加、不同时改同一文件。规格里做不到或自相矛盾处**带最小例来问**、不用例外绕过；读数只要卡面点名项、整层归晋级；**C-779 泄漏两例读数附作第二段验收例**。
