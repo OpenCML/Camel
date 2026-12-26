@@ -545,3 +545,7 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - **817 关**；820/822 派 lane-fact-layer（red-tests，先 820 后 822；不占缺陷名额）；821 入 defects 排队（额满 796/812）。- **820/822 派 lane-fact-layer**（先 820 改 import.audit 计数 → 点名 pass；再绑 822 用保留构建 51f0ca1b97 点名 2 条 graph_facts 二分，只钉不改）；**822 卡已开**（do 196）。
 ## 02:00 820 交回（import.audit 转绿）→ 快车道；822 接上
 - **820 交回收下**（lane-fact-layer，枝 `lane/C-1216-820-import-audit-count` @ `d63d5045b58`，基 5cda2975cb，2 文件 +2/−2）：点名 `import.audit` PASS（run 20261227_013253_61836_mvjm，1/1，exit 0，tier slow，test-only 复用 retained 构建、树净）。规则 29：`import_cost.plan.toml:23` 断 32/0/2/30 → 33/0/2/31（依据 import-audit.mjs#moduleNames 从 registry_all.cml 的 import 行取表现 33 行；含 `import debug`；工具注释要求同笔改）；`test/tools/import-audit.mjs:61-63` 同句 30→31、32→33。guards 0、traces 0、doc-links 0、无 .cml 无 AST。**走快车道**（test-only，不编译，交 merge-seat-2 现在合，seat-1 在编 98 不冲突）。lane 转 822。
+## 2026-12-27T01:48+08:00 关卡 C-1216-820（45ba21f9d8）：import.audit 转绿：计数 32/0/2/30→33/0/2/31（依据模块表 33 行含 import debug）、import-audit.mjs 同句 30/31、32/33；点名 PASS（run mvjm 1/1）；guards/traces/doc-links 0；快车道落 45ba21f9d8（2 文件 +3/−3，no compile）。
+
+## 02:10 820 快车道落 45ba21f9d8，关 820
+- 820 落 `45ba21f9d8`（父 4446fb9f5f + 2ba1fda7fa24；is-ancestor d63d5045b58 rc=0；2 文件 +3/−3；no compile，builds 0；guards 296/300、79561/85000、layer-includes 26/26、uri 143/143、ruleset 1/1；traces 0；moved 9164→9164）；**C-1216-820 关**。820 之后 lane-fact-layer 转 822。
