@@ -13,3 +13,8 @@ after = ["C-1216-791"]
 id = "C-1216-799"
 do = "C-791 外检查器实参型缺口（7 组）：rule_name 5（tile_scale<2> 型 () => Rule pure vs (r: Rule) => string）、grad 4（() => <null> vs float）、inspect/source/benchmark 10（f32[...] vs f32[3]）、set 1（watch 名未中，待追）；候选行改不动。"
 done = "各位置最小改法到位、原红绿（或按名有据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-818"
+do = "合 containsHandleType 与 mentionsGraphHandle：OtherType 加 isGraphHandle()（默认 false，graph/handle.cpp 答 true）；单份遍历 core/type containsGraphHandle(type)；旧两函数删、两侧改调；只读验 Node[][] 在 1259 现答；变化逐条。"
+done = "单独一笔；先于 794 段 3；规则 29/30；变化逐条；树净。"
