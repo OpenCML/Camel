@@ -6000,6 +6000,7 @@ e836cdb0b71b8213 ok test/cases/para/handoff/fault_independent_effects.cml
 46070bbda772532b ok test/cases/para/handoff/fork_cost.cml
 e2cbb9a190f7b828 ok test/cases/para/handoff/handoff_prl_poison.cml
 6aeb8d946904bdbb ok test/cases/para/handoff/jit_append.cml
+d503afcc1a8b6ebf ok test/cases/para/handoff/loop_collect_by_index.cml
 9aa31cddd57e7620 ok test/cases/para/handoff/shapes.cml
 89638b574a9531da ok test/cases/para/prl/nested_three_deep.cml
 51cbe7e719dcc2e9 ok test/cases/para/wait/wait_boundary_nested.cml
