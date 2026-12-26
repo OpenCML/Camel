@@ -10,6 +10,7 @@
  * `scripts/plan-inventory.mjs` counts such a test as started.
  */
 
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from './child-process.mjs'
@@ -48,7 +49,8 @@ export function selfTestsFor(changed, files) {
         .sort()
 }
 
-const AT_ONCE = 4
+// A quarter of the machine, and never fewer than four: a self-test is mostly git and node processes it waits for.
+const AT_ONCE = Math.min(8, Math.max(4, Math.floor(os.cpus().length / 4)))
 const LIMIT_MS = 600_000
 
 /** Runs one test from the repository root; gives its exit code (null when it was ended) and output. */
@@ -87,8 +89,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const failed = []
     const worker = async () => {
         for (let test = queue.shift(); test !== undefined; test = queue.shift()) {
+            const from = Date.now()
             const out = await runOne(test)
-            process.stdout.write(`self-test ${test}: exit ${out.code}\n`)
+            process.stdout.write(`self-test ${test}: exit ${out.code} in ${Math.round((Date.now() - from) / 1000)} s\n`)
             if (out.code !== 0) failed.push(out)
         }
     }
