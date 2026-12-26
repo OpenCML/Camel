@@ -2,3 +2,8 @@
 id = "C-1216-832"
 do = "584 余项的两条计时口径：merge_sort.cml 的秒行仍纳秒/1e9（time::timed 已秒，恒 0.00）；merge_sort_blocks_timed.cml 在 4446 编不过（timed 泛型位 range 不转 int[]）→ 改 to_array、按秒打印"
 done = "两夹具按秒打印或去掉恒零行，to_array 可用；4446 现装跑通输出非零秒；规则 29 单列；读数原文"
+
+[[card]]
+id = "C-1216-833"
+do = "832 同类计时夹具：benchmarks/cc/hot/*_timed、cc/paper-data/*timed、parallel/cases mc_pi/monte_carlo_timed、rq2/c3*、perf/para.plan.toml:173 仍写 whole nanoseconds/xx_ns（time::timed 已秒）；按 832 的改法改秒口径"
+done = "清单各夹具改秒口径、4446 现装跑通输出非零秒；规则 29 单列；读数原文；guards/AST/traces"
