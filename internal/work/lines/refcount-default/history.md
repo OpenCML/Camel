@@ -561,3 +561,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - C-1216-786 关（随批 85 落 3b0ccf6f1d）：ACCS/CAST 快路与 JIT 元素读补 ReturnedValueFrameScope（retainForFrame 单入口）；TSan 240 轮 0 竞态；-Changed 只余 796 一条。
 - C-1216-560：口径 (B)——收集数组槽 C 取图上既有、类型即收集数组的 access 节点槽（计划按 (B) 填 collectionSlots）；不改 kernel/frame_layout/FramePool。lane-graph-fuse 枝尖 4beca840a1（三笔：collectionSlotList/collectionSlots + plan 填槽）；决策者 D-1226-62 令新车道从枝尖接 → 交 lane-stream-s3-fuse（名额上限 16 开不了新成员）。
 ## 2026-12-26T21:09+08:00 关卡 C-1216-786（3b0ccf6f1d）：ACCS/CAST 快路与 JIT 元素读补 ReturnedValueFrameScope（retainForFrame 单入口）；TSan 240 轮 0 竞态；-Changed 仅 796 一条；随批 85 落 3b0ccf6f1d
+
+## 2026-12-26 21:35 560 槽来源改判与 560 交接（D-1226-62/63/64/66）
+- 收集槽（D-1226-63 #2）：不取 (B)；**图定型时帧布局 runtimeDataType 在节点槽之后为每个 LOOP 的每个收集数组各添一槽，由图唯一算出、计划只引用序号**（先例 loopOwnedSlots）。改动面：帧布局 5、块读回重算 3、JIT 取址 0、计划 1；尾段三数只由一个函数回答，三处减尾都调它；先单独提交「减尾统一」再加收集槽。`lane/C-1216-560-slot-ownership@4beca840a1` 交 lane-stream-s3-fuse（719 换底后接）。
+- D-1226-62：新成员 spawn 被 16 名额上限拒 → 空下的 lane-stream-s3-fuse 接 560；lane-graph-fuse 转 C-1216-799；C-783 第一段给 lane-rule-engine-b（决策者点名）；C-740 未派（defects 名额满）。
+- 批 85 落 3b0ccf6f1d：C-1216-786 关（ACCS/CAST 快路与 JIT 元素读补 ReturnedValueFrameScope，retainForFrame 单入口；TSan 240 轮 0 竞态）。

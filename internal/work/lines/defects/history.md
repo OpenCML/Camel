@@ -722,3 +722,7 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - 崩的是**命中后新造的实例化空壳**：泛型规则体（opt::unfold*/opt::inline when 模板）实例化时克隆被调声明图 `graph::recursive(n: Node)`、`declaration_tags(n)`、`size(g: Graph)`；开缓存命中时被调单位无 GIR 体 → reachable nodes=1、bytes 496、nodes=1、payloadWords 0、edges 0，带 funcType 却无返回节点 → readRuntimeGraphReturn 守卫 SIGABRT。关缓存现编 7/7/3 节点正常。
 - 防线落点改到「命中后的实例化/克隆处」（被调图来自命中且无 GIR 体不得造空图：按不命中重编该单位或拒绝这次命中/实例化；写时断言同理）；graph_block 读回处的 None 检查抓不到。52 单位「写完即读回逐项比」+ 并入 unitcache 自测仍在做（D-1226-61）。
 - 798 已 drop：6 条全在 362 表（pin 46b9，18:45），741 第一段在 8116（18:47）后才落；t3（f696 19:06）绿、t4（48e35 19:25）红 → 归批 83（2de8/C-624），已含 C-1216-796 的 20 条。
+## 2026-12-26 21:35 742 修法口径与 560 槽来源改判（D-1226-63/64/66）
+- 742（D-1226-64 #1/#2）：不是「遇到就按不命中重编」——`graph::recursive` 非泛型、已从缓存装好完整图，**能指向就指向**；确实要克隆的（`with` 参数/捕获）**从装好的冻结图克隆**；空壳断言留克隆处；「按不命中重编」只在前两条做不到时用并列形状。另顺带列一份“命中后还从源码体取东西”的位置（后面用，不在本卡修）。
+- 560（D-1226-63 #2、D-1226-66）：收集槽（i）废弃、(B) 废弃 → **图定型时帧布局 runtimeDataType 在节点槽之后，为每个 LOOP 的每个收集数组各添一槽，由图唯一算出（不写进图内容、不由计划扩），计划只引用序号**；先例 `loopOwnedSlots`（旧做法删时取代）。改动面：帧布局 5 处（graph.cpp frameWithBranchSlots 等）、块读回后重算 3 处、JIT 取址 0 处、计划 1 处替换。**补：尾段三数（节点槽数、分支槽起点、收集槽起点）只由一个函数回答，graph.cpp/draft.cpp/graph_block.cpp 三处减尾都调它；先单独提交「减尾统一」（行为不变）再加收集槽。** 枝 `lane/C-1216-560-slot-ownership@4beca840a1` 交 lane-stream-s3-fuse（719 换底后接）。
+- 783 第一步方案同意（D-1226-66）；799 给 lane-graph-fuse（3b0ccf6f1d 开枝）。
