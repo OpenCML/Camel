@@ -733,7 +733,7 @@ f26e6b05f311f803 ok src/stdlib/fs.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 eb8f3309aa610713 ok src/stdlib/io.cml
-b4dfee117fca4ee1 ok src/stdlib/jit.cml
+c867884905fb53c1 ok src/stdlib/jit.cml
 faefe69520f7e061 ok src/stdlib/json.cml
 bfee6b5e91c4421a ok src/stdlib/laws.cml
 d5c4a3fb2f42b583 ok src/stdlib/math.cml
