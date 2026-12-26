@@ -801,3 +801,7 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 00:00 批 93 落 fc66c71b93（740）；812 排队、797① 改派（D-1226-88）
 - 批 93 落 c66c71b93（740；父 3a569de833 + d43ad08583；is-ancestor d2f28b2577 rc=0）。
 - **D-1226-88**：缺陷线 2 名额不放宽、不绕绑定；**812 停卡排队**（已写改动提交枝上放着；796 或 742+801 落一张即补绑）；名额次序 812 → 805 → 809 真修；809 撤回枝算 796 席。**lane-rule-engine-b 改接 language 线 C-1216-797 第①条**（opt::fold(main)/opt::inline<growth_budget: 0>(main) 报 CaptureAfterRecursiveCall 而 cse(main) 正常，先查差在哪一步；② 等 776）。文档批改为只在合并位空闲或刚落一批之后推（批 93 与文档批撞了两次）。
+## 00:10 809 卡补入 cards.toml；809 撤回枝 9e61560222 在跑读数
+- **C-1216-809 卡此前只在 history 与 TSV 7 行里，cards.toml 没有**（lane-fact-layer 核出：941ab05bfd 与 baf581ea16 的 cards.toml 均无；我 23:26 的 add 没落了盘）。现补入 defects cards.toml（do 192 字、done 97 字）；binding 重试待车道自绑。
+- **撤回枝** lane/C-1216-809-revert-callfallback 自 baf581ea16：9e61560222 = git revert 6cbdc42f9c（只此一笔：builder_when.cpp +56；6cbdc42f9c 未改 test/cases 或 test/plans，788 批里 test/plans 唯一改动属 05fc69347b/bf9ecf08e8，不随它）；已起构建 + 16 个计划（compile.fold_calls/static_expansion/typing_any/when + 796 名单 12）；宿主：/home/zjwei/camel-work/.remote-runs/20261226-235154-3729775.out。
+- 784 探针车道不再动（784 已关；单位并 808）。

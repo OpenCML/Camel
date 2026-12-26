@@ -68,3 +68,8 @@ done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对�
 id = "C-1216-812"
 do = "741 第三段：单位里嵌套图引用不在声明函数图内（refers to graph N, which is not one of the unit's graphs）；挡 analysis/fs/optim/perf/re/statistics 6 单位与 rulesets.transpose/vmap（52 单位探针，见 810）；把嵌套图收进单位体或按名拒绝。"
 done = "上述 8 单位冷热都命中（或按名拒绝并写明）；开关缓存逐字同；热命中编译 CPU ms 前→后；失效表补行；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-809"
+do = "批 88 回归：compile 7 红——fold_calls.not_evaluable、static_expansion 4 条、typing_any.placeholders、when.plain_nested；build-time call 报 no checked body（const_eval_call.cpp:308）；补检查器记录，不恢复 callFallback。"
+done = "7 条转绿；-Changed 对当时表 NEW=0（796/809 名单除）；guards/AST/traces；规则 29/30；树净；规则 30 的旧路（callFallback）不再回来。"
