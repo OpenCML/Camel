@@ -76,7 +76,7 @@ const VALUE_OPTIONS = new Set([
     '-t',
 ])
 
-const SITE_LINE = /^\[camel\] GC counts (premature|leak): site=(.+?) directory=(.+?) kind=(\d+) object=(\S+) thread=(\d+)$/
+const SITE_LINE = /^\[camel\] GC counts (premature|leak): site=(.+?) directory=(.+?) kind=(\d+) type=(\S+) object=(\S+) thread=(\d+)$/
 const SUMMARY_LINE = /^\[camel\] GC counts: premature=(\d+) leak=(\d+)(?: \((first mismatches listed)\))?$/
 const DIRECTORY_LINE = /^\[camel\] GC counts directory (.+?): premature=(\d+) leak=(\d+)$/
 
@@ -326,8 +326,9 @@ export function parseGcCountsReports(text) {
                 site: match[2],
                 directory: match[3],
                 kindId: Number(match[4]),
-                object: match[5],
-                thread: Number(match[6]),
+                typeName: match[5],
+                object: match[6],
+                thread: Number(match[7]),
             })
             current = null
             continue
