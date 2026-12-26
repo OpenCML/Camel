@@ -171,8 +171,66 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
             }
         }
     }
-    if (!body.graphs.empty() && body.segmentCount == 0) {
-        detail = "the body holds graphs and no segment to put them in";
+    if (body.segmentCount > 2) {
+        detail = "the body names " + std::to_string(body.segmentCount) +
+                 " segments, and a body holds at most two: its declared graphs and its instance "
+                 "graphs";
+        return false;
+    }
+    // The graphs are stored segment 0 first and then segment 1, each in ascending ordinal order; a
+    // segment's graphs are numbered from 0 without gaps. What a callee's ordinal and an interface
+    // entry name is checked against the count of the segment they belong to.
+    std::uint32_t segmentGraphs[2] = {0, 0};
+    for (std::size_t index = 0; index < body.graphs.size(); ++index) {
+        const UnitBodyGraph &graph = body.graphs[index];
+        if (graph.segment >= body.segmentCount) {
+            detail = "graph " + std::to_string(index) + " belongs to segment " +
+                     std::to_string(graph.segment) + " of " + std::to_string(body.segmentCount);
+            return false;
+        }
+        if (index > 0 && graph.segment < body.graphs[index - 1].segment) {
+            detail = "graph " + std::to_string(index) + " is on segment " +
+                     std::to_string(graph.segment) + " after segment " +
+                     std::to_string(body.graphs[index - 1].segment) +
+                     ": a body stores segment 0 and then segment 1";
+            return false;
+        }
+        if (graph.localId != segmentGraphs[graph.segment]) {
+            detail = "graph " + std::to_string(index) + " of segment " +
+                     std::to_string(graph.segment) + " is numbered " +
+                     std::to_string(graph.localId) +
+                     ": a segment's graphs are numbered from 0 without gaps, so that a callee can "
+                     "name one by its ordinal";
+            return false;
+        }
+        ++segmentGraphs[graph.segment];
+        if (graph.segment == 0) {
+            if (!graph.instanceKey.empty() || !graph.templateName.empty() ||
+                !graph.templateNamespace.empty() || !graph.instanceName.empty() ||
+                !graph.qualifiedName.empty() || !graph.signature.empty() ||
+                !graph.closedSignature.empty()) {
+                detail = "graph " + std::to_string(index) +
+                         " is one of the unit's declared graphs and carries instance identity";
+                return false;
+            }
+        } else if (graph.instanceKey.empty()) {
+            detail = "graph " + std::to_string(index) +
+                     " is an instance graph and carries no instance key";
+            return false;
+        } else if (graph.templateNamespace.size() > kCountCeiling) {
+            detail = "graph " + std::to_string(index) +
+                     " holds more template namespace parts than this format counts";
+            return false;
+        }
+    }
+    if ((body.segmentCount >= 1 && segmentGraphs[0] == 0) ||
+        (body.segmentCount < 1 && segmentGraphs[0] != 0) ||
+        (body.segmentCount == 2 && segmentGraphs[1] == 0) ||
+        (body.segmentCount < 2 && segmentGraphs[1] != 0)) {
+        detail = "the body says it holds " + std::to_string(body.segmentCount) +
+                 " segment(s) and holds " + std::to_string(segmentGraphs[0]) + " declared and " +
+                 std::to_string(segmentGraphs[1]) +
+                 " instance graph(s): a body counts the segments it holds, and each is non-empty";
         return false;
     }
     if (body.interfaceBytes.empty()) {
@@ -191,67 +249,69 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
                      body.unit + "'";
             return false;
         }
-        if (entry.localId >= body.graphs.size()) {
+        if (entry.localId >= segmentGraphs[0]) {
             detail = "the interface names graph " + std::to_string(entry.localId) + " of '" +
-                     entry.module + "', and the body holds " + std::to_string(body.graphs.size()) +
-                     " graph(s)";
+                     entry.module + "', and the unit declares " + std::to_string(segmentGraphs[0]) +
+                     " function graph(s)";
             return false;
         }
     }
     for (std::size_t index = 0; index < body.graphs.size(); ++index) {
         const UnitBodyGraph &graph = body.graphs[index];
-        if (graph.localId != index) {
-            detail = "graph " + std::to_string(index) + " is numbered " +
-                     std::to_string(graph.localId) +
-                     ": a body's graphs are numbered from 0 without gaps, so that a callee of this "
-                     "unit can name one by its id";
-            return false;
-        }
-        if (graph.segment >= body.segmentCount) {
-            detail = "graph " + std::to_string(graph.localId) + " belongs to segment " +
-                     std::to_string(graph.segment) + " of " + std::to_string(body.segmentCount);
-            return false;
-        }
+        const std::string where    = "graph " + std::to_string(graph.localId) + " of segment " +
+                                     std::to_string(graph.segment);
         for (const UnitBodyCallee &callee : graph.callees) {
             if (!callee.name.empty()) {
-                if (callee.external || callee.localId != 0 || !callee.moduleKey.empty()) {
-                    detail = "graph " + std::to_string(graph.localId) +
-                             " names a callee by name and also gives it a graph id or a unit key";
+                if (callee.external || callee.segment != 0 || callee.localId != 0 ||
+                    !callee.moduleKey.empty()) {
+                    detail = where +
+                             " names a callee by name and also gives it a graph id, a segment or "
+                             "a unit key";
                     return false;
                 }
                 continue;
             }
             if (callee.external) {
                 if (callee.moduleKey.empty()) {
-                    detail = "graph " + std::to_string(graph.localId) +
-                             " calls another unit's graph and names no unit";
+                    detail = where + " calls another unit's graph and names no unit";
+                    return false;
+                }
+                if (callee.segment != 0) {
+                    detail = where + " calls another unit's graph on segment " +
+                             std::to_string(callee.segment) +
+                             ", and another unit's graphs are its declared ones";
                     return false;
                 }
             } else {
                 if (!callee.moduleKey.empty()) {
-                    detail = "graph " + std::to_string(graph.localId) +
-                             " calls its own unit's graph and names a unit key as well";
+                    detail = where + " calls its own unit's graph and names a unit key as well";
                     return false;
                 }
-                if (callee.localId >= body.graphs.size()) {
-                    detail = "graph " + std::to_string(graph.localId) + " calls graph " +
-                             std::to_string(callee.localId) + ", and the unit holds " +
-                             std::to_string(body.graphs.size());
+                if (callee.segment >= body.segmentCount) {
+                    detail = where + " calls a graph on segment " + std::to_string(callee.segment) +
+                             ", and the body holds " + std::to_string(body.segmentCount) +
+                             " segment(s)";
+                    return false;
+                }
+                if (callee.localId >= segmentGraphs[callee.segment]) {
+                    detail = where + " calls graph " + std::to_string(callee.localId) +
+                             " of segment " + std::to_string(callee.segment) +
+                             ", and the unit "
+                             "holds " +
+                             std::to_string(segmentGraphs[callee.segment]) + " graph(s) in it";
                     return false;
                 }
             }
         }
         if (graph.nodeOrigins.size() > kCountCeiling ||
             graph.regionOrigins.size() > kCountCeiling) {
-            detail = "graph " + std::to_string(graph.localId) +
-                     " has more origin entries than this format counts";
+            detail = where + " has more origin entries than this format counts";
             return false;
         }
         const auto checkOriginIndex = [&](std::uint32_t origin, const char *what) -> bool {
             if (origin > body.origins.size()) {
-                detail = "graph " + std::to_string(graph.localId) + "'s " + what +
-                         " names origin " + std::to_string(origin) + ", and the body holds " +
-                         std::to_string(body.origins.size());
+                detail = where + "'s " + what + " names origin " + std::to_string(origin) +
+                         ", and the body holds " + std::to_string(body.origins.size());
                 return false;
             }
             return true;
@@ -310,10 +370,21 @@ UnitBodyEncoding encodeUnitBody(const UnitBody &body) {
     for (const UnitBodyGraph &graph : body.graphs) {
         putU32(bytes, graph.localId);
         putU32(bytes, graph.segment);
+        putString(bytes, graph.instanceKey);
+        putString(bytes, graph.templateName);
+        putU32(bytes, static_cast<std::uint32_t>(graph.templateNamespace.size()));
+        for (const std::string &part : graph.templateNamespace) {
+            putString(bytes, part);
+        }
+        putString(bytes, graph.instanceName);
+        putString(bytes, graph.qualifiedName);
+        putString(bytes, graph.signature);
+        putString(bytes, graph.closedSignature);
         putString(bytes, graph.block);
         putU32(bytes, static_cast<std::uint32_t>(graph.callees.size()));
         for (const UnitBodyCallee &callee : graph.callees) {
             putU32(bytes, callee.external ? 1u : 0u);
+            putU32(bytes, callee.segment);
             putU32(bytes, callee.localId);
             putString(bytes, callee.moduleKey);
             putString(bytes, callee.name);
@@ -443,6 +514,34 @@ bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail)
             detail = "the body ends inside graph " + std::to_string(index);
             return false;
         }
+        if (!cursor.text(graph.instanceKey) || !cursor.text(graph.templateName)) {
+            detail = "the body ends inside graph " + std::to_string(index) + "'s instance identity";
+            return false;
+        }
+        std::uint32_t namespaceCount = 0;
+        if (!cursor.u32(namespaceCount)) {
+            detail =
+                "the body ends before graph " + std::to_string(index) + "'s template namespace";
+            return false;
+        }
+        if (namespaceCount > kCountCeiling) {
+            detail = "graph " + std::to_string(index) + " counts " +
+                     std::to_string(namespaceCount) + " template namespace parts";
+            return false;
+        }
+        graph.templateNamespace.resize(namespaceCount);
+        for (std::string &part : graph.templateNamespace) {
+            if (!cursor.text(part)) {
+                detail =
+                    "the body ends inside graph " + std::to_string(index) + "'s template namespace";
+                return false;
+            }
+        }
+        if (!cursor.text(graph.instanceName) || !cursor.text(graph.qualifiedName) ||
+            !cursor.text(graph.signature) || !cursor.text(graph.closedSignature)) {
+            detail = "the body ends inside graph " + std::to_string(index) + "'s instance names";
+            return false;
+        }
         if (!cursor.text(graph.block)) {
             detail = "the body ends inside graph " + std::to_string(index) + "'s block";
             return false;
@@ -460,8 +559,9 @@ bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail)
         graph.callees.resize(calleeCount);
         for (UnitBodyCallee &callee : graph.callees) {
             std::uint32_t external = 0;
-            if (!cursor.u32(external) || !cursor.u32(callee.localId) ||
-                !cursor.text(callee.moduleKey) || !cursor.text(callee.name)) {
+            if (!cursor.u32(external) || !cursor.u32(callee.segment) ||
+                !cursor.u32(callee.localId) || !cursor.text(callee.moduleKey) ||
+                !cursor.text(callee.name)) {
                 detail = "the body ends inside a callee of graph " + std::to_string(index);
                 return false;
             }
@@ -551,9 +651,12 @@ bool resolveUnitBody(
         }
     }
     resolved.assign(body.graphs.size(), {});
-    for (const UnitBodyGraph &graph : body.graphs) {
-        std::vector<UnitBodyCalleeTarget> &targets = resolved[graph.localId];
+    for (std::size_t index = 0; index < body.graphs.size(); ++index) {
+        const UnitBodyGraph &graph                 = body.graphs[index];
+        std::vector<UnitBodyCalleeTarget> &targets = resolved[index];
         targets.reserve(graph.callees.size());
+        const std::string graphName = "graph " + std::to_string(graph.localId) + " of segment " +
+                                      std::to_string(graph.segment);
         for (const UnitBodyCallee &callee : graph.callees) {
             if (!callee.name.empty()) {
                 UnitBodyCalleeTarget target;
@@ -565,21 +668,31 @@ bool resolveUnitBody(
             const std::string key = callee.external ? callee.moduleKey : body.unit;
             const auto found      = byKey.find(key);
             if (found == byKey.end()) {
-                detail = "graph " + std::to_string(graph.localId) + " calls unit '" + key +
-                         "', and the program does not hold it";
+                detail = graphName + " calls unit '" + key + "', and the program does not hold it";
                 return false;
             }
             const UnitNumbering &numbering = *found->second;
-            if (callee.localId >= numbering.graphCount) {
-                detail = "graph " + std::to_string(graph.localId) + " calls graph " +
-                         std::to_string(callee.localId) + " of '" + key + "', which holds " +
-                         std::to_string(numbering.graphCount);
-                return false;
+            uint32_t programNumber         = 0;
+            if (!callee.external && callee.segment == 1) {
+                if (callee.localId >= numbering.instanceGraphNumbers.size()) {
+                    detail = graphName + " calls instance graph " + std::to_string(callee.localId) +
+                             " of its own unit, and the unit has no program number for it";
+                    return false;
+                }
+                programNumber = numbering.instanceGraphNumbers[callee.localId];
+            } else {
+                if (callee.localId >= numbering.graphCount) {
+                    detail = graphName + " calls graph " + std::to_string(callee.localId) +
+                             " of '" + key + "', which holds " +
+                             std::to_string(numbering.graphCount);
+                    return false;
+                }
+                programNumber = numbering.firstGraphNumber + callee.localId;
             }
             UnitBodyCalleeTarget target;
             target.moduleKey          = key;
             target.localId            = callee.localId;
-            target.programGraphNumber = numbering.firstGraphNumber + callee.localId;
+            target.programGraphNumber = programNumber;
             targets.push_back(std::move(target));
         }
     }

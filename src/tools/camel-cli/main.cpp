@@ -536,8 +536,11 @@ int runCommand(int argc, char *argv[]) {
         struct ReleaseExternalResources {
             ~ReleaseExternalResources() {
                 // A value still live when the run ends releases what it holds outside the heap and
-                // finalizes once. The foreign handles keep their own exit path below.
+                // finalizes once. The foreign handles keep their own exit path below. The count
+                // check comes first, while the values still carry the counts the program left:
+                // finalizing one changes what is held.
                 if (camel::core::mm::autoSpaceExists()) {
+                    camel::core::mm::autoSpace().checkCountsAtExit();
                     camel::core::mm::autoSpace().finalizeValuesAtExit();
                 }
                 // The program has stopped, so the lifetimes the count already released are finished

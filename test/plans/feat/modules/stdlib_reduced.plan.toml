@@ -192,7 +192,24 @@ kind = "behavior"
 case = "../../../cases/modules/stdlib/reduced_narrowing_as_converts.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "0.1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [0.1]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

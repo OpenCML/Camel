@@ -39,6 +39,6 @@ do = "C-664 补：exporter.cpp#keptStateShape 维度合并——两边都已知�
 done = "按“两边都已知且同才写数”改；新用例绿（0/2 轮 ORT vs Camel）；原绿两条若翻红报哪个算子必须要该维（不再往初值写）；-Changed NEW=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-792"
-do = "promotion 362 新红 fork_mirror prl.fork_mirror.second_call_at_first_call_head：验证报 second call chain 5 is not emitted at first call chain 1 head；疑与 prl 调度同族（751 loopPcsOfAtPc/572-3），先判负载偶发再修。"
-done = "先判是否负载偶发（原文与同基复跑，同 C-1216-790 口径）；不是偶发则修实现或把用例判据改成自己等到顺序成立；断言不改松；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
+id = "C-1216-793"
+do = "晋级 366 五条新红是真退化：eb2f2299e5 让编译侧走 footprintOf 丢了资源修饰词。resources.cpp FootprintWalk::of 的 ambientAccess 不带 access.modifiers，addAccess 并同资源只并 mode；两处带 modifiers、合并用 sem::uniteModifiers，查 merge/相等/不动点。"
+done = "五条新红转绿（fork_mirror 与 para.core 4 的 met a peer 计数回原样）；新增用例：只调 unordered 资源的函数推断子句带 unordered、经一层再调也在，idempotent/overwriting/observed 同查；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"

@@ -35,6 +35,10 @@ struct SlotContent {
 /// an object only once a managed space or a view cell is known to hold it.
 SlotContent contentOfSlot(slot_t slot);
 
+/// The name of `kind`'s value class (`ArraySlots`, `Tuple`, ...): what a reading prints to say
+/// which kind of value it is about.
+const char *valueKindName(ValueKind kind);
+
 /// Whether `slot` holds what `type` states: an object of the kind the type's code gives it (any
 /// object for a type whose values may be of several kinds), nothing for a type that still binds
 /// and no value for a type with no runtime value. A scalar type takes any word and the spaces are

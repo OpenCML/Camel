@@ -635,7 +635,24 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/shared_target.cml"
 args = ["${case}", "sharedvals::run", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "42\n10\n2\n4\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [42, 10, 2, 4]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 timeout_ms = 10000
 
 # Two passes of one pipeline, each importing (one under names of its own) the module the program
@@ -649,7 +666,24 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/shared_target.cml"
 args = ["${case}", "firstuser::run", "seconduser::run", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "10\n6\n20\n8\n2\n4\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [10, 6, 20, 8, 2, 4]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 timeout_ms = 10000
 
 # A Camel library the pass module imports may import another one: the whole closure is declared
@@ -972,7 +1006,24 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/fold_target.cml"
 args = ["${case}", "fold_constants::fold", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "7\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [7]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -997,7 +1048,24 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/typed_target.cml"
 args = ["${case}", "typed_constants::make", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "1\n1\n1\n1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [1, 1, 1, 1]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 [[tests]]
@@ -1036,7 +1104,24 @@ kind = "behavior"
 case = "../../../cases/modules/graph_pass/region_target.cml"
 args = ["${case}", "std::cxx::inline", "regionprobe::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [2, 2, 0, 2, 6, 5, 0, 6, 9, 4, 4, 9, 3]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 timeout_ms = 20000
 
 

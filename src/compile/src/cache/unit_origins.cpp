@@ -64,15 +64,35 @@ bool attachUnitBodyOrigins(
                  " graph(s) and the encoder " + "offered " + std::to_string(graphs.size());
         return false;
     }
+    // The graphs are stored segment 0 first and then segment 1, each in ascending ordinal order;
+    // a segment's graphs are numbered from 0 without gaps (the order a load checks too). Origins
+    // are attached per graph, so the order is all that ties a graph's origins to the graph the
+    // encoder offers at the same position.
+    std::uint32_t segmentGraphs[2] = {0, 0};
     for (std::size_t index = 0; index < graphs.size(); ++index) {
         if (graphs[index] == nullptr) {
             detail = graphAt(index) + " has no runtime graph to take origins from";
             return false;
         }
-        if (body.graphs[index].localId != index) {
-            detail = "the body's graphs are not in ascending local id order";
+        const auto &graph = body.graphs[index];
+        if (graph.segment >= body.segmentCount) {
+            detail = graphAt(index) + " belongs to segment " + std::to_string(graph.segment) +
+                     " of " + std::to_string(body.segmentCount);
             return false;
         }
+        if (index > 0 && graph.segment < body.graphs[index - 1].segment) {
+            detail = graphAt(index) + " is on segment " + std::to_string(graph.segment) +
+                     " after segment " + std::to_string(body.graphs[index - 1].segment) +
+                     ": a body stores its declared graphs and then its instance graphs";
+            return false;
+        }
+        if (graph.localId != segmentGraphs[graph.segment]) {
+            detail = graphAt(index) + " of segment " + std::to_string(graph.segment) +
+                     " is numbered " + std::to_string(graph.localId) +
+                     ": a segment's graphs are numbered from 0 without gaps";
+            return false;
+        }
+        ++segmentGraphs[graph.segment];
     }
 
     std::map<std::uint64_t, PendingOrigin> pending;

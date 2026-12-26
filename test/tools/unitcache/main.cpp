@@ -386,6 +386,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
                 unitGraph.callees.push_back(
                     {false,
                      0,
+                     0,
                      "",
                      std::string(camel::core::symbolText(selected[i]->refName(r)))});
                 continue;
@@ -407,7 +408,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
                 allCalleesLocal = false;
                 break;
             }
-            unitGraph.callees.push_back({false, static_cast<std::uint32_t>(local), ""});
+            unitGraph.callees.push_back({false, 0, static_cast<std::uint32_t>(local), ""});
         }
         if (!allCalleesLocal) {
             break;
@@ -1303,16 +1304,29 @@ int checkBody() {
     first.localId = 0;
     first.segment = 0;
     first.block   = "block-of-graph-0";
-    first.callees.push_back({false, 1, ""});
+    first.callees.push_back({false, 1, 0, "", ""});
 
     camel::compile::cache::UnitBodyGraph second;
     second.localId = 1;
-    second.segment = 1;
+    second.segment = 0;
     second.block   = "block-of-graph-1";
-    second.callees.push_back({true, 2, "math"});
-    second.callees.push_back({true, 0, "app"});
+    second.callees.push_back({true, 0, 2, "math", ""});
+    second.callees.push_back({true, 0, 0, "app", ""});
 
-    body.graphs = {first, second};
+    camel::compile::cache::UnitBodyGraph instance;
+    instance.localId         = 0;
+    instance.segment         = 1;
+    instance.instanceKey     = "key-of-instance";
+    instance.templateName    = "pick";
+    instance.templateNamespace = {"unit_check"};
+    instance.instanceName    = "pick<int>";
+    instance.qualifiedName   = "unit_check::pick<int>";
+    instance.signature       = "(x: int) => int";
+    instance.closedSignature = "(x: int) => int!";
+    instance.block           = "block-of-graph-2";
+    instance.callees.push_back({false, 0, 0, "", ""});
+
+    body.graphs = {first, second, instance};
 
     const camel::compile::cache::UnitBodyEncoding once = camel::compile::cache::encodeUnitBody(body);
     check(once.encoded, "the body encodes");
@@ -1332,11 +1346,11 @@ int checkBody() {
     }
     check(
         decoded.unit == body.unit && decoded.interfaceBytes == body.interfaceBytes &&
-            decoded.segmentCount == body.segmentCount && decoded.graphs.size() == 2,
-        "the unit's name, its interface, its segments and its two graphs came back");
+            decoded.segmentCount == body.segmentCount && decoded.graphs.size() == 3,
+        "the unit's name, its interface, its segments and its three graphs came back");
     check(
-        decoded.graphs.size() == 2 && decoded.graphs[0].block == first.block &&
-            decoded.graphs[1].block == second.block,
+        decoded.graphs.size() == 3 && decoded.graphs[0].block == first.block &&
+            decoded.graphs[1].block == second.block && decoded.graphs[2].block == instance.block,
         "the unit's graph blocks came back byte for byte");
     check(
         decoded.typeTable == body.typeTable,
@@ -1346,6 +1360,25 @@ int checkBody() {
             decoded.graphs[1].callees[0].moduleKey == "math" &&
             decoded.graphs[1].callees[0].localId == 2,
         "a callee of another unit came back as its unit's key and the graph's id in it");
+    check(
+        decoded.graphs[2].instanceKey == instance.instanceKey &&
+            decoded.graphs[2].templateName == instance.templateName &&
+            decoded.graphs[2].templateNamespace == instance.templateNamespace &&
+            decoded.graphs[2].instanceName == instance.instanceName &&
+            decoded.graphs[2].qualifiedName == instance.qualifiedName &&
+            decoded.graphs[2].signature == instance.signature &&
+            decoded.graphs[2].closedSignature == instance.closedSignature,
+        "the instance graph came back with its key and the identity its manifest row prints");
+    check(
+        decoded.graphs[0].instanceKey.empty() && decoded.graphs[0].instanceName.empty() &&
+            decoded.graphs[0].templateNamespace.empty() && decoded.graphs[1].instanceKey.empty() &&
+            decoded.graphs[1].instanceName.empty(),
+        "the declared graphs came back with no instance identity");
+    check(
+        decoded.graphs[0].callees.size() == 1 && !decoded.graphs[0].callees[0].external &&
+            decoded.graphs[0].callees[0].segment == 1 &&
+            decoded.graphs[0].callees[0].localId == 0,
+        "a callee of this unit came back as the segment and the ordinal inside it");
 
     const camel::compile::cache::UnitBodyEncoding twice =
         camel::compile::cache::encodeUnitBody(decoded);
@@ -1526,6 +1559,48 @@ int checkBody() {
             "a body whose interface names a graph outside its own graphs is refused");
     }
 
+    camel::compile::cache::UnitBody instanceWithoutKey = body;
+    instanceWithoutKey.graphs[2].instanceKey.clear();
+    check(
+        !camel::compile::cache::encodeUnitBody(instanceWithoutKey).encoded,
+        "an instance graph that carries no instance key is refused");
+    camel::compile::cache::UnitBody declaredWithIdentity = body;
+    declaredWithIdentity.graphs[0].instanceKey           = "key-of-instance";
+    check(
+        !camel::compile::cache::encodeUnitBody(declaredWithIdentity).encoded,
+        "a declared graph that carries instance identity is refused");
+    camel::compile::cache::UnitBody segmentsOutOfOrder = body;
+    segmentsOutOfOrder.graphs                          = {first, instance, second};
+    check(
+        !camel::compile::cache::encodeUnitBody(segmentsOutOfOrder).encoded,
+        "a body that puts an instance graph before a declared one is refused");
+    camel::compile::cache::UnitBody ordinalGap = body;
+    ordinalGap.graphs[2].localId               = 1;
+    check(
+        !camel::compile::cache::encodeUnitBody(ordinalGap).encoded,
+        "an instance graph whose ordinal is not 0 is refused: a segment numbers from 0");
+    camel::compile::cache::UnitBody calleePastSegment = body;
+    calleePastSegment.graphs[0].callees[0].segment    = 1;
+    calleePastSegment.graphs[0].callees[0].localId    = 1;
+    check(
+        !camel::compile::cache::encodeUnitBody(calleePastSegment).encoded,
+        "a callee that names an ordinal its segment does not hold is refused");
+    camel::compile::cache::UnitBody externalOnInstance = body;
+    externalOnInstance.graphs[2].callees[0].external   = true;
+    externalOnInstance.graphs[2].callees[0].segment    = 1;
+    externalOnInstance.graphs[2].callees[0].moduleKey  = "math";
+    check(
+        !camel::compile::cache::encodeUnitBody(externalOnInstance).encoded,
+        "an external callee on segment 1 is refused: another unit's graphs are its declared ones");
+    const camel::compile::cache::UnitNumbering withoutInstanceNumber[] = {
+        {"unit_check", 2, 1, {}}, {"math", 3, 3, {}}, {"app", 1, 6, {}}};
+    std::vector<std::vector<camel::compile::cache::UnitBodyCalleeTarget>> unnumbered;
+    std::string unnumberedWhy;
+    check(
+        !camel::compile::cache::resolveUnitBody(
+            body, withoutInstanceNumber, unnumbered, unnumberedWhy),
+        "a callee of an instance graph is refused when its unit has no program number for it");
+
     std::string versionOneBody = once.bytes;
     const std::size_t versionAt =
         sizeof(std::uint32_t) + camel::compile::cache::kBodyMagic.size();
@@ -1544,9 +1619,9 @@ int checkBody() {
     // The same two units in another order: unit_check first, then math and app; and app first, then
     // math and unit_check. Every unit's graphs get a base of their own, so the numbers move.
     const camel::compile::cache::UnitNumbering orderA[] = {
-        {"unit_check", 2, 1}, {"math", 3, 3}, {"app", 1, 6}};
+        {"unit_check", 2, 1, {4}}, {"math", 3, 3, {}}, {"app", 1, 6, {}}};
     const camel::compile::cache::UnitNumbering orderB[] = {
-        {"app", 1, 1}, {"math", 3, 2}, {"unit_check", 2, 5}};
+        {"app", 1, 1, {}}, {"math", 3, 2, {}}, {"unit_check", 2, 5, {8}}};
     std::vector<std::vector<camel::compile::cache::UnitBodyCalleeTarget>> resolvedA;
     std::vector<std::vector<camel::compile::cache::UnitBodyCalleeTarget>> resolvedB;
     std::string detailA;
@@ -1557,7 +1632,7 @@ int checkBody() {
     check(
         camel::compile::cache::resolveUnitBody(decoded, orderB, resolvedB, detailB),
         "the callees resolve in the second order");
-    bool sameIdentity = resolvedA.size() == resolvedB.size() && resolvedA.size() == 2;
+    bool sameIdentity = resolvedA.size() == resolvedB.size() && resolvedA.size() == 3;
     for (std::size_t graph = 0; sameIdentity && graph < resolvedA.size(); ++graph) {
         if (resolvedA[graph].size() != resolvedB[graph].size()) {
             sameIdentity = false;

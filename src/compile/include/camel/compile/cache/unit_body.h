@@ -73,28 +73,38 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// holds: an empty table names no operator, so a block that names an operator node is refused. No
 /// body carries a top-level segment yet. Version 9 removes the result alias and the allocated
 /// resource from a function or stream type's stable resources, since both are facts of the graph
-/// and not of the type.
-inline constexpr std::uint32_t kBodyVersion = 9;
+/// and not of the type. Version 10 gives a body its two segments: segment 0 holds the graphs the
+/// unit declares, in declaration order, and segment 1 holds the graphs of the generic instances the
+/// unit built, each with the instance key its manifest row carries and the identity that row
+/// prints. A graph's `localId` is its ordinal inside its own segment, and a callee names the
+/// segment and the ordinal of the graph it calls. The instance identity of a declared graph is
+/// empty, and a body whose segment 1 is empty is a one-segment body.
+inline constexpr std::uint32_t kBodyVersion = 10;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
 /// A by-name entry is written as its encoded environment-table key; it names no graph id and no
 /// unit, and the load resolves it through the target program's environment tables. A by-value
-/// callee of this unit is written as the graph's id inside this unit, because both ids are this
-/// unit's own and the load only renumbers them. A by-value callee of another unit is written as
-/// that unit's module key and the graph's id inside it: the key is the unit's stable identity, and
-/// the id is meaningful only once the key names the unit whose number table the id is read in.
+/// callee of this unit is written as the segment and the graph's ordinal inside that segment,
+/// because both are this unit's own and the load only renumbers them. A by-value callee of another
+/// unit is written as that unit's module key and the graph's id inside that unit's declared graphs:
+/// the key is the unit's stable identity, and the id is meaningful only once the key names the unit
+/// whose number table the id is read in. Another unit's instance graphs are reached through the
+/// instance table, never as a callee of this body, so an external callee is always on segment 0.
 struct UnitBodyCallee {
     /// Whether the callee is another unit's graph (by value only).
     bool external = false;
-    /// The graph's id inside this unit when `external` is false, and inside the unit `moduleKey`
-    /// names when it is true. Zero for a by-name callee.
+    /// The segment the callee's graph is in when `external` is false: 0 for a declared graph, 1 for
+    /// an instance graph. Zero for an external or by-name callee.
+    std::uint32_t segment = 0;
+    /// The graph's ordinal inside `segment` when `external` is false, and inside the unit
+    /// `moduleKey` names when it is true. Zero for a by-name callee.
     std::uint32_t localId = 0;
     /// The unit the callee belongs to. Empty when `external` is false: a key here would be a
     /// second way to say "this unit", and the load would have to decide which one wins.
     std::string moduleKey;
     /// The encoded environment-table key when the reference is by name; empty for a by-value
-    /// reference. A by-name entry names no graph id, unit key or external flag.
+    /// reference. A by-name entry names no graph id, unit key, segment or external flag.
     std::string name;
 };
 
@@ -126,11 +136,28 @@ struct UnitBodyOrigin {
 
 /// One graph of the unit's body.
 struct UnitBodyGraph {
-    /// The graph's id inside this unit. The body's graphs are numbered from 0 without gaps, which
-    /// is what lets a callee name one by count alone.
+    /// The graph's ordinal inside its segment: segment 0 holds the graphs the unit declares, in
+    /// declaration order, and segment 1 holds the graphs of the unit's generic instances, in
+    /// ascending instance-key order. A segment's graphs are numbered from 0 without gaps, which is
+    /// what lets a callee name one by segment and count alone.
     std::uint32_t localId = 0;
-    /// The top-level segment the graph belongs to.
+    /// The top-level segment the graph belongs to: 0 for a declared function graph, 1 for an
+    /// instance graph. A body holds at most these two segments.
     std::uint32_t segment = 0;
+    /// The instance's key, exactly the text the unit's manifest instance row carries
+    /// (`encodeInstanceKey` over the template's identity and its type and constant arguments).
+    /// Empty for a declared graph; required for an instance graph.
+    std::string instanceKey;
+    /// The instance's identity as the manifest row prints it: the template's base name and the
+    /// parts of its namespace, the instance's name and qualified name, its concrete signature and
+    /// its closed signature. Empty for a declared graph. The load fills the row's names from here,
+    /// and the instance table's key from `instanceKey`.
+    std::string templateName;
+    std::vector<std::string> templateNamespace;
+    std::string instanceName;
+    std::string qualifiedName;
+    std::string signature;
+    std::string closedSignature;
     /// The graph block's own bytes, carried unchanged.
     std::string block;
     /// The graphs this one calls, in the order its reference table holds them.
@@ -150,7 +177,9 @@ struct UnitBody {
     /// The module's interface, as the bytes `unit_interface.h` writes: its exported function graphs
     /// by module, qualified name and signature, each with its local graph id.
     std::string interfaceBytes;
-    /// How many top-level segments the body holds.
+    /// How many top-level segments the body holds: 0 when it holds no graph, 1 when it holds only
+    /// the unit's declared graphs, 2 when it also holds instance graphs. A segment named here is
+    /// not empty.
     std::uint32_t segmentCount = 0;
     /// The unit's type table: index 0 is no type (not stored); entry `i` is the stable description
     /// of local type `i + 1`. Each block the body holds names its types by these indices.
@@ -162,7 +191,8 @@ struct UnitBody {
     /// index 0 is no origin (not stored); entry `i` is body-local origin `i`. Every origin the
     /// graph maps below name, and their transitive parent/input closure, is in this table.
     std::vector<UnitBodyOrigin> origins;
-    /// The body's graphs, in ascending `localId` order.
+    /// The body's graphs: segment 0 in ascending `localId` order, then segment 1 in ascending
+    /// `localId` order.
     std::vector<UnitBodyGraph> graphs;
 };
 
@@ -176,8 +206,8 @@ struct UnitBodyEncoding {
     std::string detail;
 };
 
-/// The body as bytes, in the canonical form: graphs in ascending id order, every integer four
-/// bytes little-endian, every string a count and its bytes.
+/// The body as bytes, in the canonical form: segment 0 in ascending id order and then segment 1 in
+/// ascending id order, every integer four bytes little-endian, every string a count and its bytes.
 UnitBodyEncoding encodeUnitBody(const UnitBody &body);
 
 /// The inverse of `encodeUnitBody`. False when `bytes` is not a body this format writes, with
@@ -186,13 +216,29 @@ UnitBodyEncoding encodeUnitBody(const UnitBody &body);
 /// truncated body is refused rather than sized.
 bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail);
 
-/// Where a unit's graphs sit in the program being assembled: the unit's key, how many graphs it
-/// contributed, and the program number its first graph took. A program numbers each unit's graphs
-/// from its own base, so the base is the only thing a load order decides here.
+/// Where a unit's graphs sit in the program being assembled: the unit's key, how many declared
+/// graphs it contributed, the program number its first declared graph took, and the program number
+/// each of its instance graphs took (segment 1, by ordinal). A unit's declared graphs are one
+/// stretch numbered from the base; an instance graph takes the number the instance table gave it,
+/// which for a copy another unit already holds in the program is that copy's number. A program
+/// numbers each unit's graphs from its own base, so the base is the only thing a load order decides
+/// here.
 struct UnitNumbering {
     std::string moduleKey;
     std::uint32_t graphCount       = 0;
     std::uint32_t firstGraphNumber = 0;
+    std::vector<std::uint32_t> instanceGraphNumbers;
+};
+
+/// Where one of a body's instance graphs lands in the program being loaded into: the program number
+/// the instance table gave the instance, and whether the program already holds a graph there.
+/// `held` true is the instance another unit built or loaded first: the same instance, so the body's
+/// copy is not bound again and a callee of it lands on the graph the program holds. `held` false
+/// is a free number the body's own graph is bound at. A declared graph has no placement: it lands
+/// at the unit's base plus its ordinal.
+struct UnitBodyInstancePlacement {
+    std::uint32_t programGraphNumber = 0;
+    bool held                        = false;
 };
 
 /// A callee as the program knows it: the unit whose graph it is, the id inside that unit, and the
@@ -211,10 +257,13 @@ struct UnitBodyCalleeTarget {
 /// The identity a callee resolves to -- the unit's key and the graph's id inside it -- is the same
 /// under every numbering; only the program number it lands on moves with the unit's base. That is
 /// what lets a cached body be loaded into a program that imports the same libraries in another
-/// order, and it is why the body stores the key rather than a number.
+/// order, and it is why the body stores the key rather than a number. A callee of this unit
+/// resolves through this unit's own numbering: a declared graph to the base plus its ordinal, an
+/// instance graph to the program number its instance took. A callee of another unit is always one
+/// of that unit's declared graphs.
 ///
-/// False when a callee names a unit `units` does not hold, with `detail` naming the graph and the
-/// key.
+/// False when a callee names a unit `units` does not hold or an ordinal its numbering does not
+/// place, with `detail` naming the graph and the key.
 bool resolveUnitBody(
     const UnitBody &body, std::span<const UnitNumbering> units,
     std::vector<std::vector<UnitBodyCalleeTarget>> &resolved, std::string &detail);

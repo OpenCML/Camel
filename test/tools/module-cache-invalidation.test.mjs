@@ -40,12 +40,16 @@
  * it, an unexported function it names contributes its interface (signature, resources, captures)
  * and not its body, and an unexported template it names contributes its own digest. Each of those
  * is a row: the body itself invalidates, the comment does not, the helper's body does not while
- * its signature and the inner template's body do. A constant the body holds reaches the declaration
+ * its signature and the inner template's body do. One row has the middle unit build an instance of
+ * the library's generic function: the instance graph is in the middle unit's body, under the
+ * template's key, and the change to the template's body must refuse that body and print the answer
+ * the new template body gives. A constant the body holds reaches the declaration
  * by its value and not its printed text: a double or a float whose digits a printed form would cut
  * short is two declarations. An unexported type the declaration names, in its body or only in its
- * signature, reaches by its declaration and so do the types that declaration names in turn. The
- * program of those rows prints what the template computes, and the unit in between only calls a
- * function of the library: a warm run before the change reads the unit in between back.
+ * signature, reaches by its declaration and so do the types that declaration names in turn. A type
+ * a namespace holds is reached by the last part of its name. The program of those rows prints
+ * what the template computes, and the unit in between only calls a function of the library: a
+ * warm run before the change reads the unit in between back.
  *
  * One last check is not an invalidation row: a unit that declares no function graph (a module of a
  * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
@@ -397,6 +401,17 @@ export func outer::<T>(a: T) => T {
 }
 `
 
+// A unit in between that builds an instance of the library's generic function: the instance graph
+// is inside its body, under the template's key, so the template's body is part of what the body was
+// built from. The change moves the library and the dependent's entry must be refused, and the
+// answer must be the one the new template body gives.
+const TPL_MID = `import { pick } from lib
+
+export func midv(x: int) => int {
+    return pick(x, x + 1) * 10
+}
+`
+
 // Two constants whose printed forms are the same: a double's six fixed decimals make `1e-8` and
 // `1e-9` both `0.000000`, and a float's three make `0.12345` and `0.12346` both `0.123`. The
 // program prints what the template multiplies the constant by, so the new answer is read back too.
@@ -436,6 +451,27 @@ export func scaled::<T>(x: T) => f32 {
     return k * 1000000.0
 }
 `
+// A composite constant inside a generic body: the tuple prints the same to six decimals for both
+// values, and what it is made of is part of the declaration the interface's digest carries. The
+// answer the template multiplies the constant by is read back too.
+const TPL_COMPOSITE_LIB = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func scaled::<T>(x: T) => f64 {
+    let k: (f64, f64) = (0.00000001, 0.0)
+    return k.0 * 1000000000000.0
+}
+`
+const TPL_COMPOSITE_LIB_CHANGED = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func scaled::<T>(x: T) => f64 {
+    let k: (f64, f64) = (0.00000002, 0.0)
+    return k.0 * 1000000000000.0
+}
+`
 const TPL_CONSTANT_MAIN = `import { scaled } from lib
 import { midv } from mid
 
@@ -468,6 +504,35 @@ export func libv(x: int) => int {
 
 export func wrap::<T>(x: T, o: Outer) => Outer {
     return o
+}
+`
+
+// A namespaced type of the library that the template names with its namespace: the declaration's
+// name in the module is `geo::Shape` and the template writes `geo::Shape`, and the type's fields
+// are reached by the last part of the name as a type outside a namespace is. The template's body
+// does not move; the namespace's type does.
+const TPL_NS_TYPE_LIB = `namespace geo {
+    type Shape = { a: int }
+}
+
+export func libv(x: int) => int {
+    return x + 1
+}
+
+export func wrap::<T>(x: T, s: geo::Shape) => geo::Shape {
+    return s
+}
+`
+const TPL_NS_TYPE_LIB_CHANGED = `namespace geo {
+    type Shape = { a: int, c: int }
+}
+
+export func libv(x: int) => int {
+    return x + 2
+}
+
+export func wrap::<T>(x: T, s: geo::Shape) => geo::Shape {
+    return s
 }
 `
 
@@ -623,6 +688,18 @@ const ROWS = [
         interface: 'changed',
     },
     {
+        key: 'template_instance_body',
+        name: '改库泛型函数的体（依赖方的体里建着它的实例）：失效，答案跟着新模板体变',
+        files: { lib: TPL_LIB, mid: TPL_MID, main: MAIN },
+        change: { lib: TPL_LIB_BODY },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '10\n',
+        after: '20\n',
+        interface: 'changed',
+    },
+    {
         key: 'template_double_constant',
         name: '改泛型体里的 double 常量（打印文本相同，值不同）：失效',
         files: { lib: TPL_DOUBLE_LIB, mid: MID, main: TPL_CONSTANT_MAIN },
@@ -632,6 +709,18 @@ const ROWS = [
         invalidates: true,
         before: '10000.0\n12\n',
         after: '1000.0000000000001\n12\n',
+        interface: 'changed',
+    },
+    {
+        key: 'template_composite_constant',
+        name: '改泛型体里的 tuple 常量（打印 6 位小数看不出差别，值不同）：失效',
+        files: { lib: TPL_COMPOSITE_LIB, mid: MID, main: TPL_CONSTANT_MAIN },
+        change: { lib: TPL_COMPOSITE_LIB_CHANGED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '10000.0\n12\n',
+        after: '20000.0\n12\n',
         interface: 'changed',
     },
     {
@@ -651,6 +740,18 @@ const ROWS = [
         name: '改泛型签名够到的未导出类型经另一个类型够到的类型字段：失效',
         files: { lib: TPL_TYPE_LIB, mid: MID, main: MAIN },
         change: { lib: TPL_TYPE_LIB_CHANGED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '12\n',
+        after: '13\n',
+        interface: 'changed',
+    },
+    {
+        key: 'template_namespaced_type_field',
+        name: '改泛型签名够到的命名空间内未导出类型的字段：失效',
+        files: { lib: TPL_NS_TYPE_LIB, mid: MID, main: MAIN },
+        change: { lib: TPL_NS_TYPE_LIB_CHANGED },
         target: 'mid',
         units: ['lib', 'mid'],
         invalidates: true,

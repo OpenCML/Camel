@@ -3235,11 +3235,18 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
                                   ? manifest.graphs.size() - declaredIds.size()
                                   : 0);
     for (const auto &record : instances) {
-        if (record.owner != &unit || record.graph == nullptr) {
+        const bool loadedInstance = record.graph == nullptr;
+        if (record.owner != &unit) {
+            continue;
+        }
+        if (loadedInstance && record.loadedGraphNumber == 0) {
             continue;
         }
         UnitManifest::InstanceRow row;
-        row.module                = identityOfModule(record.templateModule, moduleKey);
+        row.module = loadedInstance
+                         ? (record.loadedTemplateModuleKey.empty() ? moduleKey
+                                                                   : record.loadedTemplateModuleKey)
+                         : identityOfModule(record.templateModule, moduleKey);
         row.templateModule = row.module;
         row.templateName   = record.templateName;
         row.templateNamespace     = record.templateNamespace;
@@ -3256,7 +3263,8 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
                                         ? identityOfModule(record.owner->module.get(), moduleKey)
                                         : moduleKey;
         row.localId               = static_cast<std::uint32_t>(nextInstanceLocal++);
-        row.programId             = graphNumber(record.graph->graphId());
+        row.programId =
+            loadedInstance ? record.loadedGraphNumber : graphNumber(record.graph->graphId());
         row.graph                 = record.graph;
         row.requesters            = record.requesters;
         if (row.requesters.empty()) {
@@ -3271,6 +3279,28 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
                 state->table.find(row.key) != nullptr ? "gir.instances.key_match"
                                                       : "gir.instances.key_missing",
                 1);
+        }
+        // A unit whose body was loaded has graph rows only for the graphs its declarations name:
+        // the instance graphs are the body's second segment or the top-level values' own builds,
+        // and the row here is what gives the program's tables the graph at the instance's number.
+        if (loaded != nullptr) {
+            UnitManifest::GraphRow graphRow;
+            graphRow.localId     = row.localId;
+            graphRow.programId   = row.programId;
+            graphRow.ownerModule = rootModule;
+            graphRow.parentProgramId =
+                program_->rootGraph_ != nullptr ? graphNumber(program_->rootGraph_->graphId()) : 0;
+            graphRow.rootSubgraph    = true;
+            graphRow.installed       = row.programId != 0;
+            graphRow.fromCache       = loadedInstance;
+            graphRow.name            = record.instanceName;
+            graphRow.kind            = "instance";
+            graphRow.templateModule  = row.module;
+            graphRow.signature       = record.signature;
+            graphRow.closedSignature = record.closedSignature;
+            graphRow.declaringModule = row.module;
+            graphRow.graph           = record.graph;
+            manifest.graphs.push_back(std::move(graphRow));
         }
         manifest.instanceRows.push_back(row);
     }
@@ -3501,8 +3531,27 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
                 graphModules.try_emplace(numbering.firstGraphNumber + offset, identity);
             }
         }
-        for (const camel::runtime::GraphId loadedId : loaded->graphs) {
-            const std::uint32_t referencedId     = camel::runtime::toValue(loadedId);
+        // A loaded unit's instance graphs belong to their template's module, as the graph rows say:
+        // a reference to one of them is a reference to that module's graph.
+        for (const UnitManifest::GraphRow &row : manifest.graphs) {
+            if (!row.installed || row.programId == 0 || row.kind != "instance") {
+                continue;
+            }
+            const std::string module =
+                row.templateModule.empty() ? row.ownerModule : row.templateModule;
+            if (!module.empty()) {
+                graphModules.try_emplace(row.programId, module);
+            }
+        }
+        // The name references are read from the unit's runtime graphs in the body's order: its
+        // declared graphs and then its instance graphs.
+        for (const UnitManifest::GraphRow &row : manifest.graphs) {
+            if (!row.installed || row.programId == 0) {
+                continue;
+            }
+            const camel::runtime::GraphId loadedId =
+                static_cast<camel::runtime::GraphId>(row.programId);
+            const std::uint32_t referencedId     = row.programId;
             const camel::runtime::GCGraph *graph = program_->runtimeProgram_->graph(loadedId);
             if (graph == nullptr) {
                 continue;

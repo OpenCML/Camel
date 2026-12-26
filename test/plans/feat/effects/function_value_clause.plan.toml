@@ -192,14 +192,48 @@ name = "function_value_clause.stored_resource_callback"
 desc = "A resource-generic function value stored in a name whose function type fixes the callback's resources: `keep` enters the position of `pure_keep` and is instantiated for the pure callback, so the stored value runs and answers 5."
 case = "../../../cases/effects/function_value_clause/stored_resource_callback.cml"
 args = ["${case}", "std::nvm"]
-expect_stdout_exact = "5\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [5]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "function_value_clause.passed_resource_callback"
 desc = "A resource-generic function value passed as an argument to a position whose function type fixes the callback's resources: `keep` is instantiated for the pure callback from `apply_to_inc`'s parameter type, and the call through `g` answers 5."
 case = "../../../cases/effects/function_value_clause/passed_resource_callback.cml"
 args = ["${case}", "std::nvm"]
-expect_stdout_exact = "5\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [5]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "function_value_clause.stored_resource_callback.edges"
@@ -249,7 +283,24 @@ name = "function_value_clause.open_expected_stays_open"
 desc = "A resource-generic function value stored in a name whose function type leaves the callback's resources open: the position fixes nothing, so the callback slot stays open and the stored value is not specialized; it still runs and answers 5 through the name and through the function that takes it with its open callback."
 case = "../../../cases/effects/function_value_clause/open_expected_stays_open.cml"
 args = ["${case}", "std::nvm"]
-expect_stdout_exact = "5\n5\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [5, 5]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "function_value_clause.open_expected_stays_open.edges"

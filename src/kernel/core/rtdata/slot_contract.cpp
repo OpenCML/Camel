@@ -12,10 +12,6 @@
 
 namespace camel::core::rtdata {
 
-namespace {
-
-namespace type = camel::core::type;
-
 const char *valueKindName(ValueKind kind) {
     switch (kind) {
     case ValueKind::Unknown:
@@ -67,6 +63,10 @@ const char *valueKindName(ValueKind kind) {
     }
     return "a kind outside the value kinds";
 }
+
+namespace {
+
+namespace type = camel::core::type;
 
 /// Whether a managed space holds the word: the value heap's two spaces while the heap exists, and
 /// the two spaces the compiler keeps objects in. The heap verifier proves a pointer names an object

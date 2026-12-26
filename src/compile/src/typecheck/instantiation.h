@@ -27,11 +27,17 @@ using camel::core::data::data_ptr_t;
 using camel::core::type::FunctionType;
 using camel::core::type::type_bindings_t;
 
-/// The value of a `constas` constant as an instance name and an instance key show it: strings
-/// quoted, so that `f("w")` is `f<"w">`; a float is its bits in hex, so two floats whose printed
-/// decimals agree are still two values. The same text is written for a constant wherever a key
-/// carries one (`camel/compile/gir#Builder::templateInterfaceFacts`).
+/// The value of a `constas` constant as an instance key carries it: strings quoted, so that
+/// `f("w")` is `f<"w">`; a float is its bits in hex; a tuple, struct or array is the text of its
+/// members by the same rule, so two values that differ are two texts at every depth. The same
+/// text is written for a constant wherever a key carries one
+/// (`camel/compile/gir#Builder::templateInterfaceFacts`).
 std::string constasTextOf(const data_ptr_t &data);
+
+/// The same value as a person reads it in an instance name and a report: a float is the shortest
+/// decimal that reads back as the same value of its own type, and a value built from values is
+/// the text of its members by that rule; no key is made from this text.
+std::string constasDisplayTextOf(const data_ptr_t &data);
 
 /// The instance's own type bindings (not the outer bindings of an enclosing instance, and not a
 /// dependent-value binding) and its `constas` values in the order the declaration writes them.

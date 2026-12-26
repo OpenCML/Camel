@@ -5,10 +5,10 @@
 consistency.comprehension	each.fault_stops_rounds_above.parallel.prl	C-1216-777
 pass_call_in_program	runtime.pass_call.run_after_opt	C-1216-781
 
-# New reds of promotion 362 on 7b2af036533: the four parallel core cases wait for a peer themselves
-# (C-1216-790); the fork-mirror chain position is judged for load flakiness first (C-1216-792).
-para.core	concurrent_calls.prl	C-1216-790
-para.core	concurrent_recursion.prl	C-1216-790
-para.core	merge_sort_small.prl	C-1216-790
-para.core	sync_order_with_tasks.prl	C-1216-790
-fork_mirror	prl.fork_mirror.second_call_at_first_call_head	C-1216-792
+# New reds of promotion 362 on 7b2af036533: one regression, the footprint walk dropping resource modifiers (C-1216-793).
+# (C-1216-793); the fork-mirror chain position is judged for load flakiness first (C-1216-793).
+para.core	concurrent_calls.prl	C-1216-793
+para.core	concurrent_recursion.prl	C-1216-793
+para.core	merge_sort_small.prl	C-1216-793
+para.core	sync_order_with_tasks.prl	C-1216-793
+fork_mirror	prl.fork_mirror.second_call_at_first_call_head	C-1216-793

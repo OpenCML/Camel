@@ -398,10 +398,49 @@ verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
 const names = doc.graphs.map((g) => g.name)
-const first = names.find((name) => name.includes("1L, 2L"))
-const second = names.find((name) => name.includes("3L, 4L"))
-assert(first && second, `expected the instances tag<(1L, 2L)> and tag<(3L, 4L)>, got ${names.join(', ')}`)
+const first = names.find((name) => name.includes("(1, 2)"))
+const second = names.find((name) => name.includes("(3, 4)"))
+assert(first && second, `expected the instances tag<(1, 2)> and tag<(3, 4)>, got ${names.join(', ')}`)
 assert(first !== second, 'the two tuple values must make two instances')
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_composite_value"
+desc = "A tuple, an array and a struct of floats are `constas` values, and each is part of the instance key element by element: two values that differ only below the six decimals a print shows (`0.00000001` and `0.00000002`) are two instances, and each body reads its own value's first member and answers whether it is above `0.000000015` -- 2 for the lower value and 1 for the higher, six calls in all."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_composite_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "2\n1\n2\n1\n2\n1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_composite_value_graph"
+desc = "The instance name of a composite `constas` value writes its members in their shortest decimal that reads back as the same float: `tupleAbove<(1e-08, 0.0)>` and `tupleAbove<(2e-08, 0.0)>` are two graphs, as are the array and the struct pairs. Six values make six graphs whose names differ; a name cut down to `0.000000` would name both values alike."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_composite_value.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const names = doc.graphs.map((g) => g.name)
+const wanted = [
+  ["tupleAbove", "(1e-08, 0.0)"],
+  ["tupleAbove", "(2e-08, 0.0)"],
+  ["arrayAbove", "[1e-08, 0.0]"],
+  ["arrayAbove", "[2e-08, 0.0]"],
+  ["structAbove", "{ a: 1e-08, b: 0.0 }"],
+  ["structAbove", "{ a: 2e-08, b: 0.0 }"],
+]
+const found = wanted.map(([fn, value]) => names.find((name) => name.includes(fn) && name.includes(value)))
+assert(found.every((name) => name), `expected the six instance names ${wanted.map(([, value]) => value).join(', ')}, got ${names.join(', ')}`)
+assert(new Set(found).size === wanted.length, `the six values must make six graphs, got ${found.join(', ')}`)
+assert(!names.some((name) => name.includes('0.000000')), `an instance name cut the value down: ${names.join(', ')}`)
 }
 """
 timeout_ms = 8000

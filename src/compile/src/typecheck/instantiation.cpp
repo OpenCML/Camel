@@ -7,8 +7,16 @@
 
 #include "instantiation.h"
 
+#include "camel/core/data/composite/array.h"
+#include "camel/core/data/composite/struct.h"
+#include "camel/core/data/composite/tuple.h"
+#include "camel/core/data/null.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/data/ref.h"
 #include "camel/core/type/members.h"
+#include "camel/utils/assert.h"
+#include "camel/utils/number_text.h"
+#include "const_eval.h"
 
 #include <bit>
 #include <cstddef>
@@ -42,75 +50,298 @@ struct OpenInstances {
 
 thread_local OpenInstances openInstances;
 
+/// The low `digits` hex digits of `bits`, in lowercase, after a `0x`.
+std::string hexBits(std::uint64_t bits, int digits) {
+    char text[24];
+    std::snprintf(text, sizeof(text), "0x%0*llx", digits, static_cast<unsigned long long>(bits));
+    return std::string(text);
+}
+
+/// A value of a kind the closed set of compile-time values does not know: a compiler fault. The
+/// text of a value is written from the value kind it is, never from a printed form that would
+/// read as some other value.
+[[noreturn]] void valueHasNoText(const char *where, const data_ptr_t &data) {
+    const std::string type =
+        data != nullptr && data->type() != nullptr ? data->type()->toString() : "nothing";
+    GUARD(false, std::string(where) + " has no text for a value of type '" + type + "'");
+}
+
 } // namespace
 
 std::string constasTextOf(const data_ptr_t &data) {
     if (data == nullptr || data->type() == nullptr) {
         return "?";
     }
-    if (std::dynamic_pointer_cast<StringData>(data)) {
+    if (data->isNull()) {
+        return "null";
+    }
+    if (std::dynamic_pointer_cast<StringData>(data) != nullptr) {
         return data->toString();
+    }
+    if (const auto ref = std::dynamic_pointer_cast<RefData>(data)) {
+        return "DREF<" + ref->ref() + ">";
+    }
+    if (std::dynamic_pointer_cast<camel::compile::const_eval::ClosureData>(data) != nullptr) {
+        return "<closure>";
     }
     // A constant's text is its value and never a printed form that cuts it down: a float is its
     // bits in hex, so `1e-8` and `1e-9`, or two floats a decimal print rounds to the same three
-    // digits, are two texts. The same text is the instance's argument text in its key.
-    const auto hexBits = [](std::uint64_t bits, int digits) {
-        char text[24];
-        std::snprintf(
-            text,
-            sizeof(text),
-            "0x%0*llx",
-            digits,
-            static_cast<unsigned long long>(bits));
-        return std::string(text);
-    };
+    // digits, are two texts. A value built from values is the text of its members by the same
+    // rule, so `(1e-8, 0.0)` and `(1e-9, 0.0)` are two texts as are the two floats themselves.
+    if (const auto tuple = std::dynamic_pointer_cast<TupleData>(data)) {
+        std::string text = "(";
+        for (std::size_t i = 0; i < tuple->size(); ++i) {
+            text += i == 0 ? "" : ", ";
+            text += constasTextOf(tuple->get(i));
+        }
+        return text + ")";
+    }
+    if (const auto array = std::dynamic_pointer_cast<ArrayData>(data)) {
+        const std::vector<data_ptr_t> &items = array->raw();
+        if (array->isRankZero()) {
+            GUARD(items.size() == 1, "a rank-zero array holds the one element it stands for");
+            return constasTextOf(items.front());
+        }
+        std::string text = "[";
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            text += i == 0 ? "" : ", ";
+            text += constasTextOf(items[i]);
+        }
+        return text + "]";
+    }
+    if (const auto structure = std::dynamic_pointer_cast<StructData>(data)) {
+        const std::map<std::string, data_ptr_t> &fields = structure->raw();
+        if (fields.empty()) {
+            return "{}";
+        }
+        std::string text = "{ ";
+        bool first       = true;
+        for (const auto &[name, value] : fields) {
+            text += first ? "" : ", ";
+            first = false;
+            text += name + ": " + constasTextOf(value);
+        }
+        return text + " }";
+    }
     const TypeCode code = data->type()->code();
     switch (code) {
     case TypeCode::Bool:
-        if (auto flag = std::dynamic_pointer_cast<PrimaryData<bool>>(data)) {
+        if (const auto flag = std::dynamic_pointer_cast<PrimaryData<bool>>(data)) {
             return flag->data() ? "true" : "false";
         }
         break;
     case TypeCode::Int8:
-        return std::to_string(
-            static_cast<int>(std::dynamic_pointer_cast<PrimaryData<int8_t>>(data)->data()));
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<int8_t>>(data)) {
+            return std::to_string(static_cast<int>(value->data()));
+        }
+        break;
     case TypeCode::Int16:
-        return std::to_string(
-            static_cast<int>(std::dynamic_pointer_cast<PrimaryData<int16_t>>(data)->data()));
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<int16_t>>(data)) {
+            return std::to_string(static_cast<int>(value->data()));
+        }
+        break;
     case TypeCode::Int32:
-        return std::to_string(std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)->data());
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)) {
+            return std::to_string(value->data());
+        }
+        break;
     case TypeCode::Int64:
-        return std::to_string(std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)->data());
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)) {
+            return std::to_string(value->data());
+        }
+        break;
     case TypeCode::UInt8:
-        return std::to_string(
-            static_cast<unsigned>(std::dynamic_pointer_cast<PrimaryData<uint8_t>>(data)->data()));
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<uint8_t>>(data)) {
+            return std::to_string(static_cast<unsigned>(value->data()));
+        }
+        break;
     case TypeCode::UInt16:
-        return std::to_string(
-            static_cast<unsigned>(std::dynamic_pointer_cast<PrimaryData<uint16_t>>(data)->data()));
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<uint16_t>>(data)) {
+            return std::to_string(static_cast<unsigned>(value->data()));
+        }
+        break;
     case TypeCode::UInt32:
-        return std::to_string(std::dynamic_pointer_cast<PrimaryData<uint32_t>>(data)->data());
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<uint32_t>>(data)) {
+            return std::to_string(value->data());
+        }
+        break;
     case TypeCode::UInt64:
-        return std::to_string(std::dynamic_pointer_cast<PrimaryData<uint64_t>>(data)->data());
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<uint64_t>>(data)) {
+            return std::to_string(value->data());
+        }
+        break;
     case TypeCode::Float32:
-        return hexBits(
-            std::bit_cast<std::uint32_t>(
-                std::dynamic_pointer_cast<PrimaryData<float>>(data)->data()),
-            8);
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<float>>(data)) {
+            return hexBits(std::bit_cast<std::uint32_t>(value->data()), 8);
+        }
+        break;
     case TypeCode::Float64:
-        return hexBits(
-            std::bit_cast<std::uint64_t>(
-                std::dynamic_pointer_cast<PrimaryData<double>>(data)->data()),
-            16);
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<double>>(data)) {
+            return hexBits(std::bit_cast<std::uint64_t>(value->data()), 16);
+        }
+        break;
     case TypeCode::BFloat16:
     case TypeCode::Float16:
-        if (auto half = std::dynamic_pointer_cast<HalfData>(data)) {
+        if (const auto half = std::dynamic_pointer_cast<HalfData>(data)) {
             return hexBits(half->bits(), 4);
+        }
+        break;
+    case TypeCode::Complex64:
+        if (const auto value = std::dynamic_pointer_cast<ComplexData>(data)) {
+            return "c64(" +
+                   hexBits(std::bit_cast<std::uint32_t>(static_cast<float>(value->real())), 8) +
+                   ", " +
+                   hexBits(
+                       std::bit_cast<std::uint32_t>(static_cast<float>(value->imaginary())),
+                       8) +
+                   ")";
+        }
+        break;
+    case TypeCode::Complex128:
+        if (const auto value = std::dynamic_pointer_cast<ComplexData>(data)) {
+            return "c128(" + hexBits(std::bit_cast<std::uint64_t>(value->real()), 16) + ", " +
+                   hexBits(std::bit_cast<std::uint64_t>(value->imaginary()), 16) + ")";
         }
         break;
     default:
         break;
     }
-    return data->toString();
+    valueHasNoText("constas key text", data);
+}
+
+std::string constasDisplayTextOf(const data_ptr_t &data) {
+    if (data == nullptr || data->type() == nullptr) {
+        return "?";
+    }
+    if (data->isNull()) {
+        return "null";
+    }
+    if (std::dynamic_pointer_cast<StringData>(data) != nullptr) {
+        return data->toString();
+    }
+    if (const auto ref = std::dynamic_pointer_cast<RefData>(data)) {
+        return "DREF<" + ref->ref() + ">";
+    }
+    if (std::dynamic_pointer_cast<camel::compile::const_eval::ClosureData>(data) != nullptr) {
+        return "<closure>";
+    }
+    // A value a person reads: a float is the shortest decimal that reads back as the same value
+    // of its own type (`camel::utils::floatText`), never the bits its key carries.
+    if (const auto tuple = std::dynamic_pointer_cast<TupleData>(data)) {
+        std::string text = "(";
+        for (std::size_t i = 0; i < tuple->size(); ++i) {
+            text += i == 0 ? "" : ", ";
+            text += constasDisplayTextOf(tuple->get(i));
+        }
+        return text + ")";
+    }
+    if (const auto array = std::dynamic_pointer_cast<ArrayData>(data)) {
+        const std::vector<data_ptr_t> &items = array->raw();
+        if (array->isRankZero()) {
+            GUARD(items.size() == 1, "a rank-zero array holds the one element it stands for");
+            return constasDisplayTextOf(items.front());
+        }
+        std::string text = "[";
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            text += i == 0 ? "" : ", ";
+            text += constasDisplayTextOf(items[i]);
+        }
+        return text + "]";
+    }
+    if (const auto structure = std::dynamic_pointer_cast<StructData>(data)) {
+        const std::map<std::string, data_ptr_t> &fields = structure->raw();
+        if (fields.empty()) {
+            return "{}";
+        }
+        std::string text = "{ ";
+        bool first       = true;
+        for (const auto &[name, value] : fields) {
+            text += first ? "" : ", ";
+            first = false;
+            text += name + ": " + constasDisplayTextOf(value);
+        }
+        return text + " }";
+    }
+    const TypeCode code = data->type()->code();
+    switch (code) {
+    case TypeCode::Bool:
+        if (const auto flag = std::dynamic_pointer_cast<PrimaryData<bool>>(data)) {
+            return flag->data() ? "true" : "false";
+        }
+        break;
+    case TypeCode::Int8:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<int8_t>>(data)) {
+            return std::to_string(static_cast<int>(value->data()));
+        }
+        break;
+    case TypeCode::Int16:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<int16_t>>(data)) {
+            return std::to_string(static_cast<int>(value->data()));
+        }
+        break;
+    case TypeCode::Int32:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)) {
+            return std::to_string(value->data());
+        }
+        break;
+    case TypeCode::Int64:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)) {
+            return std::to_string(value->data());
+        }
+        break;
+    case TypeCode::UInt8:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<uint8_t>>(data)) {
+            return std::to_string(static_cast<unsigned>(value->data()));
+        }
+        break;
+    case TypeCode::UInt16:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<uint16_t>>(data)) {
+            return std::to_string(static_cast<unsigned>(value->data()));
+        }
+        break;
+    case TypeCode::UInt32:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<uint32_t>>(data)) {
+            return std::to_string(value->data());
+        }
+        break;
+    case TypeCode::UInt64:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<uint64_t>>(data)) {
+            return std::to_string(value->data());
+        }
+        break;
+    case TypeCode::Float32:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<float>>(data)) {
+            return camel::utils::floatText<float>(value->data());
+        }
+        break;
+    case TypeCode::Float64:
+        if (const auto value = std::dynamic_pointer_cast<PrimaryData<double>>(data)) {
+            return camel::utils::floatText<double>(value->data());
+        }
+        break;
+    case TypeCode::BFloat16:
+    case TypeCode::Float16:
+        if (const auto half = std::dynamic_pointer_cast<HalfData>(data)) {
+            // `HalfData::toString` is the shortest text that reads back as the half value.
+            return half->toString();
+        }
+        break;
+    case TypeCode::Complex64:
+        if (const auto value = std::dynamic_pointer_cast<ComplexData>(data)) {
+            return camel::utils::complexText<float>(
+                static_cast<float>(value->real()),
+                static_cast<float>(value->imaginary()));
+        }
+        break;
+    case TypeCode::Complex128:
+        if (const auto value = std::dynamic_pointer_cast<ComplexData>(data)) {
+            return camel::utils::complexText<double>(value->real(), value->imaginary());
+        }
+        break;
+    default:
+        break;
+    }
+    valueHasNoText("constas display text", data);
 }
 
 void instanceArgumentsOf(

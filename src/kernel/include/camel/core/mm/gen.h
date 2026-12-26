@@ -195,6 +195,13 @@ class GenerationalAllocatorWithGC : public IAllocator {
     /// exit path (foreign handles) are left to it; the data blocks and other values go here.
     void finalizeValuesAtExit();
 
+    /// --gc-check counts in the count collector at the end of a run: marks what the roots reach,
+    /// values included, and compares every live counted value's count with that mark, the
+    /// comparison a collection makes. A disagreement ends the process the way one inside a
+    /// collection does; a clean comparison prints how many objects were compared. Nothing here for
+    /// another collector or without the check.
+    void checkCountsAtExit();
+
     /// Process-level state is registered by the owner that holds it and unregistered by that same
     /// owner. There is one allocator per process and more than one `Context` may exist at once (a
     /// language server analysing several entries, a tool that builds a second context beside its
@@ -432,8 +439,8 @@ class GenerationalAllocatorWithGC : public IAllocator {
     std::unordered_map<rtdata::Object *, const type::Type *> objectTypes_;
     // The live values that must be finalized at exit (mm/alloc/allocator.h: noteFinalizable).
     std::unordered_set<rtdata::Object *> finalizables_;
-    // markPhase's input: in count mode only the graph space is marked, and value references are
-    // not traced.
+    // markPhase's input: in count mode the graph space is marked, and value references are traced
+    // only for the counts check (gen.cpp, the count collector's branch of the major collection).
     bool traceValues_   = true;
     bool recordLayouts_ = false; // objectTypes_ is being filled (see recordObjectTypeUnlocked)
     // Every object markObject has marked since the last clearMarks(): the ledger the collector
@@ -505,8 +512,16 @@ class GenerationalAllocatorWithGC : public IAllocator {
 
     void markObject(rtdata::Object *obj, const type::Type *objType, bool includeValues);
     // --gc-check counts: names the values whose count and mark disagree, per allocation site and
-    // per site directory. Runs after marking, before either value space is swept.
-    void reportCountMismatchesUnlocked() const;
+    // per site directory. Runs after marking, before either value space is swept, and at exit in
+    // the count collector. Returns what it found and how many counted values it compared;
+    // `countMode` asks for the count-mode report, which prints the number compared when the
+    // comparison is clean.
+    struct CountsCheckResult {
+        uint64_t premature = 0;
+        uint64_t leak      = 0;
+        uint64_t checked   = 0;
+    };
+    CountsCheckResult reportCountMismatchesUnlocked(bool countMode) const;
 
     // Sweep unmarked objects from the elder space.
     void sweepOldGen();

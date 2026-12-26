@@ -244,8 +244,8 @@ test('count mode excludes the tests that already read a counts report and counts
 
 test('a report is read from its site lines, its summary and its directory totals', () => {
     const stderr = [
-        '[camel] GC counts premature: site=src/kernel/core/mm/gen.cpp:123 directory=src/kernel/core/mm kind=7 object=0x1 thread=1',
-        '[camel] GC counts leak: site=src/kernel/core/mm/gen.cpp:124 directory=src/kernel/core/mm kind=7 object=0x2 thread=1',
+        '[camel] GC counts premature: site=src/kernel/core/mm/gen.cpp:123 directory=src/kernel/core/mm kind=7 type=Struct object=0x1 thread=1',
+        '[camel] GC counts leak: site=src/kernel/core/mm/gen.cpp:124 directory=src/kernel/core/mm kind=7 type=Struct object=0x2 thread=1',
         '[camel] GC counts: premature=1 leak=1',
         '[camel] GC counts directory src/kernel/core/mm: premature=1 leak=1',
         '[camel] GC counts: premature=0 leak=0',
@@ -266,7 +266,7 @@ test('a report is read from its site lines, its summary and its directory totals
 test('truncation and unknown names are read as printed', () => {
     const reports = parseGcCountsReports(
         [
-            '[camel] GC counts premature: site=unknown directory=unknown kind=0 object=0x0 thread=0',
+            '[camel] GC counts premature: site=unknown directory=unknown kind=0 type=Unknown object=0x0 thread=0',
             '[camel] GC counts: premature=90 leak=0 (first mismatches listed)',
             '[camel] GC counts directory unknown: premature=90 leak=0',
         ].join('\n'),
@@ -280,9 +280,9 @@ test('truncation and unknown names are read as printed', () => {
 test('an unknown site row is counted from its kind, not read as a number', () => {
     const reports = parseGcCountsReports(
         [
-            '[camel] GC counts leak: site=unknown directory=unknown kind=6 object=0x1 thread=0',
-            '[camel] GC counts leak: site=unknown directory=unknown kind=6 object=0x2 thread=0',
-            '[camel] GC counts premature: site=unknown directory=unknown kind=1 object=0x3 thread=0',
+            '[camel] GC counts leak: site=unknown directory=unknown kind=6 type=Tuple object=0x1 thread=0',
+            '[camel] GC counts leak: site=unknown directory=unknown kind=6 type=Tuple object=0x2 thread=0',
+            '[camel] GC counts premature: site=unknown directory=unknown kind=1 type=String object=0x3 thread=0',
             '[camel] GC counts: premature=1 leak=2',
             '[camel] GC counts directory unknown: premature=1 leak=2',
         ].join('\n'),
