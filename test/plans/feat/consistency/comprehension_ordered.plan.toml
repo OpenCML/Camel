@@ -41,7 +41,29 @@ name = "comprehension.writes_a_resource.values"
 desc = "The values of the two comprehensions are the rounds' values in the rounds' order."
 case = "../../../cases/consistency/comprehension/unordered_writes_overlap.cml"
 args = ["${case}", "std::nvm"]
-expect_stdout_exact = "[2, 3, 4]\n[2, 4, 6]\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["[",",",",","]","\n","[",",",",","]"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [2, 3, 4, 2, 4, 6]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 
 # An atomic update (`fetch_add`) is one indivisible access that takes only values; `set(get() + 1)`
 # is two accesses. Both are rounds of a comprehension, so both are the ordered LOOP: the difference

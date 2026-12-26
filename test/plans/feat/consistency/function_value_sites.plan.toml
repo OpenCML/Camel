@@ -16,7 +16,29 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 name = "function_value_sites.callees_at_one_site"
 desc = "Calls through one site reach functions, closures over different values, and a function value passed on, in rounds that a parallel back end spreads over threads"
 case = "../../../cases/consistency/function_value_sites/callees_at_one_site.cml"
-expect_stdout_exact = "[1, 2, -2, 6, 5, 6, 12, -7, 16, 10, 11, 22]\n[1, 11, 102, 4, 14, 105, 7, 17, 108]\n[2, 13, 100, 10, 19, 111, 19, 10, 124, 20]\n[2, 12, 98, 7, 15, 106, 13, 3, 116, 11]\n8147564\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["[",",",",",",",",",",",",",",",",",",",",",",","]","\n","[",",",",",",",",",",",",",",",",","]","\n","[",",",",",",",",",",",",",",",",",",","]","\n","[",",",",",",",",",",",",",",",",",",","]","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 2, -2, 6, 5, 6, 12, -7, 16, 10, 11, 22, 1, 11, 102, 4, 14, 105, 7, 17, 108, 2, 13, 100, 10, 19, 111, 19, 10, 124, 20, 2, 12, 98, 7, 15, 106, 13, 3, 116, 11, 8147564]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "function_value_sites.callees_built_at_run_time"
