@@ -5717,6 +5717,12 @@ class Builder {
             std::vector<std::string> requesters;
             compile_graph_ptr_t graph;
             bool named = false;
+            /// An instance whose graph came from a cached unit's body: its graph is in the runtime
+            /// program at this number, with no compile graph behind it. The template's module is
+            /// named by the identity its instance key carries, which is a module this program may
+            /// not hold; that text is what its manifest row names as the template's module.
+            std::uint32_t loadedGraphNumber = 0;
+            std::string loadedTemplateModuleKey;
         };
         std::vector<GenericInstanceRecord> genericInstances_;
         // ---- The root graph, and which unit owns which part of it ----

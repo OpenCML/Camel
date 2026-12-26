@@ -15,6 +15,7 @@
 #include <format>
 #include <limits>
 #include <span>
+#include <unordered_set>
 #include <vector>
 
 namespace camel::compile::cache {
@@ -39,7 +40,8 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, GraphId firstGraphId, Program &program, GraphId unitRoot,
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees,
     const camel::core::type::StableTypeContext *typeContext,
-    std::span<const std::uint32_t> originIds, bool requireUnitRootInProgram) {
+    std::span<const std::uint32_t> originIds, bool requireUnitRootInProgram,
+    std::span<const UnitBodyInstancePlacement> instancePlacements) {
     if (!camel::runtime::isValid(firstGraphId)) {
         return refuse("no first graph number was given");
     }
@@ -66,20 +68,16 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         return refuse("the body holds more graphs than a program number can name");
     }
     const std::uint64_t first = camel::runtime::toValue(firstGraphId);
-    if (first + count - 1 > std::numeric_limits<std::uint32_t>::max()) {
-        return refuse("the unit's graph range runs past the program's graph numbers");
-    }
 
+    // A body stores segment 0 (its declared graphs) and then segment 1 (its instance graphs), each
+    // numbered from 0 without gaps. What segment a graph is in decides its program number: a
+    // declared graph lands at the unit's base plus its ordinal, an instance graph at the number its
+    // placement names -- the instance table gives an instance one number in a program, shared by
+    // every unit that asks for it.
+    std::size_t declaredCount = 0;
+    std::size_t instanceCount = 0;
     for (std::size_t i = 0; i < count; ++i) {
         const UnitBodyGraph &graph = body.graphs[i];
-        if (graph.localId != i) {
-            return refuse(
-                std::format(
-                    "the body's graph {} has local id {}; a body numbers its graphs 0..{} in order",
-                    i,
-                    graph.localId,
-                    count - 1));
-        }
         if (graph.segment >= body.segmentCount) {
             return refuse(
                 std::format(
@@ -88,6 +86,138 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                     graph.segment,
                     body.segmentCount));
         }
+        if (graph.segment == 0) {
+            if (instanceCount != 0) {
+                return refuse(
+                    std::format(
+                        "the body's graph {} is on segment 0 after a graph of segment 1: a body "
+                        "stores its declared graphs and then its instance graphs",
+                        i));
+            }
+            if (graph.localId != declaredCount) {
+                return refuse(
+                    std::format(
+                        "the body's graph {} has local id {}; segment 0 numbers its graphs 0..{} "
+                        "in "
+                        "order",
+                        i,
+                        graph.localId,
+                        declaredCount == 0 ? 0 : declaredCount - 1));
+            }
+            ++declaredCount;
+        } else if (graph.segment == 1) {
+            if (graph.localId != instanceCount) {
+                return refuse(
+                    std::format(
+                        "the body's graph {} has local id {}; segment 1 numbers its graphs 0..{} "
+                        "in "
+                        "order",
+                        i,
+                        graph.localId,
+                        instanceCount == 0 ? 0 : instanceCount - 1));
+            }
+            ++instanceCount;
+        } else {
+            return refuse(
+                std::format(
+                    "the body's graph {} names segment {}; a body holds at most its declared "
+                    "graphs and its instance graphs",
+                    i,
+                    graph.segment));
+        }
+    }
+    if (declaredCount != 0 &&
+        first + declaredCount - 1 > std::numeric_limits<std::uint32_t>::max()) {
+        return refuse("the unit's declared graph range runs past the program's graph numbers");
+    }
+    if (instancePlacements.size() != instanceCount) {
+        return refuse(
+            std::format(
+                "the body holds {} instance graph(s) and the caller gave {} placement(s)",
+                instanceCount,
+                instancePlacements.size()));
+    }
+
+    // The program number each graph takes. No two graphs of the body take one number: the declared
+    // graphs are one stretch from the base, and an instance's number is its own even when another
+    // unit's copy of the same instance already holds it.
+    std::vector<GraphId> numbers(count, kInvalidGraphId);
+    {
+        std::unordered_set<std::uint32_t> taken;
+        for (std::size_t i = 0; i < count; ++i) {
+            const UnitBodyGraph &graph = body.graphs[i];
+            std::uint32_t number       = 0;
+            if (graph.segment == 0) {
+                number = static_cast<std::uint32_t>(first + graph.localId);
+            } else {
+                number = instancePlacements[graph.localId].programGraphNumber;
+                if (number == 0) {
+                    return refuse(
+                        std::format(
+                            "the body's instance graph {} has no program number",
+                            graph.localId));
+                }
+            }
+            if (!taken.insert(number).second) {
+                return refuse(
+                    std::format(
+                        "the body's graph {} and another of its graphs take program number {}",
+                        i,
+                        number));
+            }
+            numbers[i] = static_cast<GraphId>(number);
+        }
+    }
+    // A declared graph's number must be free: it is the slot the unit's declarations reserved. An
+    // instance's number is free when the body's graph is bound there, and held when the same
+    // instance is already the program's: the copy the program holds is the instance, so the body's
+    // graph is not bound a second time.
+    for (std::size_t i = 0; i < count; ++i) {
+        const UnitBodyGraph &graph = body.graphs[i];
+        const GraphId number       = numbers[i];
+        if (graph.segment == 0) {
+            if (program.graph(number) != nullptr) {
+                return refuse(
+                    std::format(
+                        "the target program already holds graph {}",
+                        camel::runtime::toValue(number)));
+            }
+            continue;
+        }
+        const bool held    = instancePlacements[graph.localId].held;
+        const bool present = program.graph(number) != nullptr;
+        if (held && !present) {
+            return refuse(
+                std::format(
+                    "the body's instance graph {} is held at program graph {}, and the target "
+                    "program holds no graph there",
+                    graph.localId,
+                    camel::runtime::toValue(number)));
+        }
+        if (!held && present) {
+            return refuse(
+                std::format(
+                    "the target program already holds graph {}, and the body's instance graph {} "
+                    "was not placed on it",
+                    camel::runtime::toValue(number),
+                    graph.localId));
+        }
+    }
+
+    // The program number a callee of the body's own unit lands on: a declared graph at the base
+    // plus its ordinal, an instance graph at the number its placement gave it.
+    const auto ownNumber = [&](const UnitBodyCallee &callee) -> GraphId {
+        if (callee.segment == 0) {
+            return callee.localId < declaredCount ? static_cast<GraphId>(first + callee.localId)
+                                                  : kInvalidGraphId;
+        }
+        if (callee.segment == 1 && callee.localId < instanceCount) {
+            return static_cast<GraphId>(instancePlacements[callee.localId].programGraphNumber);
+        }
+        return kInvalidGraphId;
+    };
+    for (std::size_t i = 0; i < count; ++i) {
+        const UnitBodyGraph &graph = body.graphs[i];
         if (!resolvedCallees.empty() && resolvedCallees[i].size() != graph.callees.size()) {
             return refuse(
                 std::format(
@@ -122,13 +252,14 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                             callee.moduleKey,
                             callee.localId));
                 }
-                if (callee.localId >= count) {
+                if (ownNumber(callee) == kInvalidGraphId) {
                     return refuse(
                         std::format(
-                            "the body's graph {} calls local graph {} and the body has {} graph(s)",
+                            "the body's graph {} calls its own graph {} of segment {} and the "
+                            "body has no such graph",
                             i,
                             callee.localId,
-                            count));
+                            callee.segment));
                 }
                 continue;
             }
@@ -151,15 +282,25 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                             target.localId));
                 }
             } else {
-                const GraphId expected = static_cast<GraphId>(first + callee.localId);
+                const GraphId expected = ownNumber(callee);
+                if (expected == kInvalidGraphId) {
+                    return refuse(
+                        std::format(
+                            "the body's graph {} calls its own graph {} of segment {} and the "
+                            "body has no such graph",
+                            i,
+                            callee.localId,
+                            callee.segment));
+                }
                 if (target.moduleKey != body.unit || target.localId != callee.localId ||
                     target.programGraphNumber != camel::runtime::toValue(expected)) {
                     return refuse(
                         std::format(
-                            "the body's graph {} names its own graph {} and the caller resolved "
-                            "unit '{}' graph {} as program graph {}",
+                            "the body's graph {} names its own graph {} of segment {} and the "
+                            "caller resolved unit '{}' graph {} as program graph {}",
                             i,
                             callee.localId,
+                            callee.segment,
                             target.moduleKey,
                             target.localId,
                             targetNumber));
@@ -179,7 +320,7 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                 refs[i].push_back(kInvalidGraphId);
                 refNames[i].push_back(camel::core::internSymbol(callee.name));
             } else if (resolvedCallees.empty()) {
-                refs[i].push_back(static_cast<GraphId>(first + callee.localId));
+                refs[i].push_back(ownNumber(callee));
                 refNames[i].push_back(camel::core::kEmptySym);
             } else {
                 refs[i].push_back(static_cast<GraphId>(resolvedCallees[i][j].programGraphNumber));
@@ -188,11 +329,13 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         }
     }
 
-    auto resolveLocal = [first, count](std::uint32_t localId) -> GraphId {
-        if (localId >= count) {
+    // A block names a graph of its own unit by its unit-local id, the index in the body's graph
+    // list: segment 0 first, then segment 1. That is the same order `numbers` is in.
+    auto resolveLocal = [&numbers](std::uint32_t localId) -> GraphId {
+        if (localId >= numbers.size()) {
             return kInvalidGraphId;
         }
-        return static_cast<GraphId>(first + localId);
+        return numbers[localId];
     };
 
     // The operator table belongs to the body: a block names its operators by the table's local
@@ -235,9 +378,15 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     UnitBodyLoadResult result;
     result.graphs.resize(count, nullptr);
     for (std::size_t i = 0; i < count; ++i) {
+        if (body.graphs[i].segment == 1 && instancePlacements[body.graphs[i].localId].held) {
+            // The program already holds the instance's graph: the body's copy is the same instance,
+            // so the graph the program holds is what this body's graph is.
+            result.graphs[i] = program.graph(numbers[i]);
+            continue;
+        }
         GraphBlockLoadContext context;
         context.program             = &program;
-        context.id                  = static_cast<GraphId>(first + i);
+        context.id                  = numbers[i];
         context.refs                = std::span<const GraphId>(refs[i].data(), refs[i].size());
         context.refNames =
             std::span<const camel::core::SymId>(refNames[i].data(), refNames[i].size());

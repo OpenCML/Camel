@@ -333,11 +333,20 @@ function operatorTableOf(text) {
     const graphCount = readU32At(text, start + 16)
     for (let i = 0; i < graphCount; i++) {
         at += 4 + 4 // local id, segment
+        readString() // instance key
+        readString() // template name
+        const templateNamespace = readU32At(text, at)
+        at += 4
+        for (let k = 0; k < templateNamespace; k++) readString()
+        readString() // instance name
+        readString() // qualified name
+        readString() // signature
+        readString() // closed signature
         readString() // block
         const calleeCount = readU32At(text, at)
         at += 4
         for (let j = 0; j < calleeCount; j++) {
-            at += 4 + 4 // external, local id
+            at += 4 + 4 + 4 // external, segment, local id
             readString() // module key
             readString() // name
         }
@@ -406,8 +415,17 @@ function bodyGraphsOf(text) {
     for (let index = 0; index < graphCount; index++) {
         const localId = readU32At(text, at)
         at += 4
-        readU32At(text, at) // segment
+        const segment = readU32At(text, at)
         at += 4
+        readString() // instance key
+        readString() // template name
+        const templateNamespace = readU32At(text, at)
+        at += 4
+        for (let k = 0; k < templateNamespace; k++) readString()
+        readString() // instance name
+        readString() // qualified name
+        readString() // signature
+        readString() // closed signature
         readString() // block
         const calleeCount = readU32At(text, at)
         at += 4
@@ -416,18 +434,20 @@ function bodyGraphsOf(text) {
         for (let j = 0; j < calleeCount; j++) {
             const external = readU32At(text, at)
             at += 4
+            const calleeSegment = readU32At(text, at)
+            at += 4
             const calleeLocalId = readU32At(text, at)
             at += 4
             const moduleKey = readString()
             const name = readString()
-            callees.push({ external, localId: calleeLocalId, moduleKey, name })
+            callees.push({ external, segment: calleeSegment, localId: calleeLocalId, moduleKey, name })
         }
         const nodeOrigins = readU32At(text, at)
         at += 4 + nodeOrigins * 4
         const regionOrigins = readU32At(text, at)
         at += 4 + regionOrigins * 4
         at += 4 // graph origin
-        graphs.push({ localId, calleeCount, firstCalleeAt, callees })
+        graphs.push({ localId, segment, calleeCount, firstCalleeAt, callees })
     }
     return graphs
 }
@@ -447,22 +467,10 @@ function withFirstCalleeCallingItsOwnGraph(text) {
     }
     const at = graph.firstCalleeAt
     const name = graph.callees[0].name
-    if (name === '') {
-        const localId = graph.localId
-        const replacement = String.fromCharCode(
-            localId & 0xff,
-            (localId >>> 8) & 0xff,
-            (localId >>> 16) & 0xff,
-            (localId >>> 24) & 0xff
-        )
-        return text.slice(0, at + 4) + replacement + text.slice(at + 8)
-    }
-    // The entry is external 0, a local id, an empty module key and the name. Replace it by an
-    // internal by-value entry for the graph itself and shorten the body by the name's length.
-    const moduleLength = readU32At(text, at + 8)
-    const nameLengthAt = at + 12 + moduleLength
-    const nameLength = readU32At(text, nameLengthAt)
-    const entryEnd = nameLengthAt + 4 + nameLength
+    // The entry is external 0, the callee's segment and local id, an empty module key and a name.
+    // An entry that names its callee is replaced by an internal by-value entry for the graph
+    // itself and the body is shortened by the name's length; an entry that already is internal
+    // keeps its length and only takes the graph's own segment and local id.
     const u32 = (value) =>
         String.fromCharCode(
             value & 0xff,
@@ -470,7 +478,15 @@ function withFirstCalleeCallingItsOwnGraph(text) {
             (value >>> 16) & 0xff,
             (value >>> 24) & 0xff
         )
-    const replacement = u32(0) + u32(graph.localId) + u32(0) + u32(0)
+    const own = u32(graph.segment) + u32(graph.localId)
+    if (name === '') {
+        return text.slice(0, at + 4) + own + text.slice(at + 12)
+    }
+    const moduleLength = readU32At(text, at + 12)
+    const nameLengthAt = at + 16 + moduleLength
+    const nameLength = readU32At(text, nameLengthAt)
+    const entryEnd = nameLengthAt + 4 + nameLength
+    const replacement = u32(0) + own + u32(0) + u32(0)
     const shortened =
         text.slice(0, at) + replacement + text.slice(entryEnd)
     const split = shortened.indexOf('\n\n')

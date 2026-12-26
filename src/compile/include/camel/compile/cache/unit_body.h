@@ -230,6 +230,17 @@ struct UnitNumbering {
     std::vector<std::uint32_t> instanceGraphNumbers;
 };
 
+/// Where one of a body's instance graphs lands in the program being loaded into: the program number
+/// the instance table gave the instance, and whether the program already holds a graph there.
+/// `held` true is the instance another unit built or loaded first: the same instance, so the body's
+/// copy is not bound again and a callee of it lands on the graph the program holds. `held` false
+/// is a free number the body's own graph is bound at. A declared graph has no placement: it lands
+/// at the unit's base plus its ordinal.
+struct UnitBodyInstancePlacement {
+    std::uint32_t programGraphNumber = 0;
+    bool held                        = false;
+};
+
 /// A callee as the program knows it: the unit whose graph it is, the id inside that unit, and the
 /// program number that pair resolves to; or a by-name callee, which resolves to no graph number
 /// until the program's environment tables are attached.
