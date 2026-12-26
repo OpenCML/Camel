@@ -632,6 +632,11 @@ struct TypeChecker::Impl {
     /// current round's types over any older record: the operand's nodes can have one type in one
     /// round and another in the next.
     size_t forceOverlayWrites_ = 0;
+    /// The namespace tag scopes whose block-level tag arguments this walk already read. A
+    /// namespace block is not a tree node: its own tag uses live on the block's scope and the
+    /// declarations inside it carry copies, so the block's arguments are read from the first
+    /// declaration that inherits the scope.
+    std::unordered_set<uint32_t> walkedTagScopes_;
     struct StaticTypeWalkScope {
         explicit StaticTypeWalkScope(Impl &owner) : self(owner) { ++self.staticTypeWalk_; }
         ~StaticTypeWalkScope() { --self.staticTypeWalk_; }
@@ -6711,14 +6716,15 @@ struct TypeChecker::Impl {
         }
         const bool operatorCallee = isOperatorUse(named);
         const bool predicate      = conditionOwner_ != nullptr;
-        if (predicate && !operatorCallee && tapp == nullptr) {
-            // A `when` condition's operator call is the operator path's; an ordinary call there
-            // is a predicate use.
-            return;
-        }
+        // A `when` condition's operator call is the operator path's; a type test written with its
+        // types (`is_plain::<T>()`) is a predicate site; a call of an ordinary function is the
+        // call it names and is resolved like any other, so the record the shared evaluator reads
+        // in the condition is the one this walk publishes (the condition's own answer stays the
+        // builder's until the condition's records are republished for a candidate).
         UseSite site;
-        site.kind       = operatorCallee ? UseSiteKind::Operator
-                                         : (predicate ? UseSiteKind::Predicate : UseSiteKind::Call);
+        site.kind        = operatorCallee ? UseSiteKind::Operator
+                                          : (predicate && tapp != nullptr ? UseSiteKind::Predicate
+                                                                          : UseSiteKind::Call);
         site.node        = node;
         site.callee      = target;
         site.operatorRef = tree.operRefOf(named);
@@ -8709,6 +8715,153 @@ struct TypeChecker::Impl {
         conditionOwner_ = outerOwner;
     }
 
+    /// Whether a written expression holds a call anywhere: a tag argument the normal walk leaves
+    /// unread needs the checker's records only when the builder evaluating it reaches a call.
+    bool holdsCall(const gct::node_ptr_t &node, std::unordered_set<const gct::Node *> &seen) {
+        if (node == nullptr || !seen.insert(node).second) {
+            return false;
+        }
+        if (node->type() == gct::NodeKind::LINK) {
+            return true;
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            if (holdsCall(node->at(i), seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The build-time values a `#` tag takes (`#where(...)`, `#on(tiles::gpu(0))`): the arguments
+    /// are expressions the builder evaluates through the calls' records (`const_eval_call`). The
+    /// normal walk reads a node's tags not at all; each argument that holds a call is walked here
+    /// in the private overlay -- no diagnostic the tag's own reader states is stated twice -- and
+    /// only the calls' answers are published on the tree, where the builder reads them: the
+    /// checked selection (`recordResolution`) and the operator identity (`recordSelected`).
+    void walkTagArguments(const gct::node_ptr_t &node) {
+        if (node == nullptr ||
+            (tree.tagUsesOf(node) == nullptr && tree.fieldTagUsesOf(node) == nullptr)) {
+            return;
+        }
+        const std::vector<std::string> outerNamespace = namespacePath_;
+        if (node->type() == gct::NodeKind::FUNC || node->type() == gct::NodeKind::DECL) {
+            // A tag inherited from an enclosing namespace block is written where the block is, and
+            // the declaration's own namespace path includes that block's.
+            const std::vector<std::string> declared = namespacesOf(node);
+            if (!declared.empty()) {
+                namespacePath_ = declared;
+            }
+        }
+        const auto walkArguments = [this](const std::vector<gct::node_ptr_t> &arguments) {
+            for (const gct::node_ptr_t &argument : arguments) {
+                std::unordered_set<const gct::Node *> seen;
+                if (!holdsCall(argument, seen)) {
+                    continue;
+                }
+                PrivateBodyGuard guard(*this);
+                walk(argument, Place{});
+            }
+        };
+        const auto walkUses = [this, &walkArguments](const std::vector<gct::TagUse> &uses) {
+            for (const gct::TagUse &use : uses) {
+                if (use.inherited && use.scope != 0) {
+                    // A tag written on a namespace block is evaluated by the builder at the block
+                    // (its scope), not at the declarations that inherit it: the declarations carry
+                    // copies whose arguments the builder never reads. The block's own arguments
+                    // are read here, once, in the namespace path of the declaration that inherits
+                    // the block.
+                    if (!walkedTagScopes_.insert(use.scope).second) {
+                        continue;
+                    }
+                    const auto *scopes = tree.namespaceTagScopes();
+                    if (scopes == nullptr) {
+                        continue;
+                    }
+                    const auto found = scopes->find(use.scope);
+                    if (found == scopes->end()) {
+                        continue;
+                    }
+                    for (const gct::TagUse &block : found->second.uses) {
+                        walkArguments(block.args);
+                    }
+                    continue;
+                }
+                walkArguments(use.args);
+            }
+        };
+        if (const auto *uses = tree.tagUsesOf(node); uses != nullptr) {
+            walkUses(*uses);
+        }
+        if (const auto *fields = tree.fieldTagUsesOf(node); fields != nullptr) {
+            for (const auto &field : *fields) {
+                walkUses(field.second);
+            }
+        }
+        namespacePath_ = outerNamespace;
+    }
+
+    /// The calls written in the extents of a declaration's signature types (`f32[conv_out(n, k)]`):
+    /// the builder runs one at the call that binds every name it reads (`foldExtentCall`), through
+    /// the shared evaluator, which reads the call's record. The normal walk reads a signature's
+    /// type as a type and never enters its extent expression; each call is walked here in the
+    /// private overlay with the names it reads bound as the int-typed values they stand for (a
+    /// dimension's length, a `constas` value), so the call's answer is recorded on its own node as
+    /// any call the normal pass walks.
+    void walkExtentCalls(const gct::node_ptr_t &node) {
+        const gct::node_ptr_t head = node != nullptr && node->size() > 0 ? node->at(0) : nullptr;
+        if (head == nullptr || head->dataType() == nullptr) {
+            return;
+        }
+        std::unordered_set<const camel::core::type::Type *> seenTypes;
+        std::unordered_set<const gct::Node *> walkedCalls;
+        const auto walkCall = [&](const camel::core::type::ExtentExpr &expr) {
+            if (expr.op != camel::core::type::ExtentExpr::Op::Call || expr.call == nullptr) {
+                return;
+            }
+            const gct::Node *raw = static_cast<const gct::Node *>(expr.call.get());
+            if (raw == nullptr || !walkedCalls.insert(raw).second) {
+                return;
+            }
+            const gct::node_ptr_t call = const_cast<gct::Node *>(raw);
+            ScopeGuard scope(*this);
+            for (const std::string &name : expr.callNames) {
+                if (!name.empty()) {
+                    scopes_.back().values[name] = Binding{Type::Int64(), {}};
+                }
+            }
+            PrivateBodyGuard guard(*this);
+            walk(call, Place{});
+        };
+        const std::function<void(const camel::core::type::ExtentExpr &)> walkExpression =
+            [&](const camel::core::type::ExtentExpr &expr) {
+                walkCall(expr);
+                for (const auto &part : {expr.lhs, expr.rhs}) {
+                    if (part != nullptr) {
+                        walkExpression(*part);
+                    }
+                }
+            };
+        std::function<void(const camel::core::type::Type *)> walkType;
+        walkType = [&](const camel::core::type::Type *type) {
+            if (type == nullptr || !seenTypes.insert(type).second) {
+                return;
+            }
+            if (type->code() == TypeCode::Array) {
+                const auto *array = static_cast<const camel::core::type::ArrayType *>(type);
+                for (const camel::core::type::ExtentForm &extent : array->extents()) {
+                    if (!extent.isComputed() || extent.expression() == nullptr) {
+                        continue;
+                    }
+                    walkExpression(*extent.expression());
+                }
+            }
+            camel::core::type::forEachTypeMember(type, [&](const camel::core::type::Type *member) {
+                walkType(member);
+            });
+        };
+        walkType(head->dataType());
+    }
+
     /// A lambda's parameters that left their type unwritten take it from the function type of the
     /// position the lambda stands in (design principles 5.9). The graph builder completes the
     /// written signature before building the body; the checker does the same for the narrow shape
@@ -8796,6 +8949,8 @@ struct TypeChecker::Impl {
         // function in the scope around it (a block's generic templates were hoisted when the block
         // was entered). A top-level function is the name table's.
         bindFunctionDeclaration(node);
+        walkTagArguments(node);
+        walkExtentCalls(node);
         if (node->nativeDeclaration() || node->size() < 2 || node->ruleBinding()) {
             walkConditionOf(node);
             return;
@@ -8946,6 +9101,9 @@ struct TypeChecker::Impl {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
         }
+        // Tags written on the block (`#kernel { ... }`): their arguments are build-time values the
+        // builder evaluates through the calls' records.
+        walkTagArguments(node);
         // The `using namespace` statements of this block are in force in it and in what it holds.
         const UsingGuard usingGuard(*this, node);
         RootGuard rootGuard(*this);
@@ -10137,7 +10295,13 @@ struct TypeChecker::Impl {
         case gct::NodeKind::TYPE:
         case gct::NodeKind::TCASE:
         case gct::NodeKind::EXPT:
+            return;
         case gct::NodeKind::DECL:
+            // A type declaration's node: the tags it takes and the calls in its field's extents
+            // are the build-time values the builder evaluates (`walkTagArguments`,
+            // `walkExtentCalls`); the declaration itself is read by name.
+            walkTagArguments(node);
+            walkExtentCalls(node);
             return;
         default:
             if (place.expected != nullptr) {
