@@ -54,4 +54,4 @@ export native func exec::<F, A>(args: A) => ResultOf<F>! uses f when is_function
 /// `moveStatementPlaceOnto` and `replaceValueUsesOnto`, the same two steps `tiles::compile` makes for
 /// an outlined region, so the edges of a replacement have one implementation.
 /// @example (func (x: int) => int { x * x })->compile    // the pass, as a function a pipeline can name
-export native func compile::<F>(f: F) => F! when is_function::<F>() from 'jit:compile'
+export native func compile::<F>(f: F) => F! pure when is_function::<F>() from 'jit:compile'
