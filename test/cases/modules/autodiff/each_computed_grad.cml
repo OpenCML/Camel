@@ -1,0 +1,63 @@
+/**
+ * A computing `each` is differentiated by its own rule, in every shape a gradient reaches it:
+ * the iterated array itself (each round's gradient back to the element's position), a captured
+ * weight the body reads in every round (its per-round gradients summed by the EACH's tree), a
+ * filter that keeps two of three rounds, a body that returns a tuple (then mapped through), and
+ * an empty filtered EACH whose captured weight has no round to sum: its value is an empty array,
+ * so the loss sums it round by round through a loop state and reads the state after the loop,
+ * the initial state being the whole sum of no round. The values and gradients below are all exact.
+ */
+import { grad, with_grad } from autodiff
+
+func sumArray(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do s + x)->last
+}
+
+with <xs: float[]>
+func doubled() => float {
+    let ys = each for x in xs do x * 2.0
+    return sumArray(ys)
+}
+
+with <w: float>
+func scaled(xs: float[]) => float {
+    let ys = each for x in xs do x * w + 1.0
+    return sumArray(ys)
+}
+
+with <w: float>
+func kept() => float {
+    let xs = [1.0, 2.0, 3.0]
+    return (each for x in xs if x > 1.5 do x * w)->last
+}
+
+with <xs: float[]>
+func pairSum() => float {
+    let ys = each for x in xs do (x * 2.0, x + 1.0)
+    return sumArray(ys->map<func (p: (float, float)) => float { p.0 * p.1 }>)
+}
+
+with <w: float>
+func empty() => float {
+    let xs = [1.0, 2.0]
+    let ys = each for x in xs if x > 10.0 do x * w
+    var total = 0.0
+    loop for y in ys do {
+        total = total + y
+        y
+    }
+    return total
+}
+
+func main() sync {
+    let (d, dx) = with_grad(doubled)<[1.0, 2.0, 3.0] as float[]>()
+    let (s, sw) = with_grad(scaled)<2.0>([1.0, 2.0, 3.0] as float[])
+    let (k, kw) = with_grad(kept)<2.0>()
+    let pg = grad(pairSum)<[1.0, 2.0, 3.0] as float[]>()
+    let (e, ew) = with_grad(empty)<2.0>()
+    println('doubled {} grad {}'->format<d, dx>)
+    println('scaled {} grad {}'->format<s, sw>)
+    println('kept {} grad {}'->format<k, kw>)
+    println('pairSum grad {}'->format<pg>)
+    println('empty {} grad {}'->format<e, ew>)
+}

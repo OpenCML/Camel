@@ -88,7 +88,6 @@ using camel::core::sem::ResourceSignature;
 using rt::eachIsTheElement;
 using rt::gc_node_ref_t;
 using rt::GCGraph;
-using rt::hasComputedEach;
 using rt::kInvalidNodeRef;
 using rt::LoopView;
 using type::ArrayType;
@@ -524,6 +523,10 @@ bool regionMember(const rt::GraphTransaction &transaction, uint32_t r, uint32_t 
     }
 }
 
+/// What a control node's regions read from around them; defined below with `externalInputsOf`.
+std::vector<gc_node_ref_t>
+regionReadsOf(const rt::GraphTransaction &transaction, gc_node_ref_t node);
+
 /// Nodes the value of `root` depends on, inputs before users. Only nodes of `region` are
 /// followed: a node of a nested region (a loop body, an arm) is run by that region, and the
 /// values it reads outside are handled where the region is. `extra` adds edges a rewrite made
@@ -553,8 +556,9 @@ std::vector<gc_node_ref_t> valueOrder(
         // dependencies of the node though not graph edges. Without them a read that the loop's
         // own inputs do not reach would not be visited, and its gradient would be lost at the
         // loop's site without a diagnostic.
-        if (kindOf(transaction, node) == camel::graph::NodeKind::Loop) {
-            for (gc_node_ref_t read : rt::LoopView(draft, node).externalInputs(false)) {
+        if (kindOf(transaction, node) == camel::graph::NodeKind::Loop ||
+            kindOf(transaction, node) == camel::graph::NodeKind::Each) {
+            for (gc_node_ref_t read : regionReadsOf(transaction, node)) {
                 if (!seen.contains(read) &&
                     regionMember(transaction, draft.nodeRegion(read), region)) {
                     stack.emplace_back(read, false);
@@ -614,6 +618,27 @@ externalInputsOf(const rt::GraphTransaction &transaction, uint32_t region) {
     }
     std::sort(externals.begin(), externals.end());
     return externals;
+}
+
+/// What a control node's regions read from around them: dependencies of the node that are not
+/// graph edges. A loop's condition and body and an each's body are regions of their own, and the
+/// values they capture are read outside them; a gradient reaches them only through those reads.
+std::vector<gc_node_ref_t>
+regionReadsOf(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
+    const auto &draft = transaction.graph();
+    if (kindOf(transaction, node) == camel::graph::NodeKind::Loop) {
+        return rt::LoopView(draft, node).externalInputs(false);
+    }
+    std::vector<gc_node_ref_t> reads;
+    if (kindOf(transaction, node) != camel::graph::NodeKind::Each) {
+        return reads;
+    }
+    for (uint32_t region : draft.view().regionsOwnedBy(node)) {
+        for (gc_node_ref_t read : externalInputsOf(transaction, region)) {
+            reads.push_back(read);
+        }
+    }
+    return reads;
 }
 
 /// Whether anything `node` runs after is ordered (code with effects): the control input a
@@ -813,48 +838,6 @@ std::string uniqueSuffix() {
 /// it depends on a differentiated value is refused instead (see Backward::run).
 bool carriesGradient(Type *type) { return camel::core::carriesGradient(type); }
 
-/// A call's argument at a stream port whose elements can carry a gradient, where `active` says
-/// that argument reaches the value being differentiated. A call with such an argument has no
-/// rule for what happens to the elements' gradients, so the derivative must refuse it rather
-/// than treat the call as a constant (design principles 9.9).
-template <typename Active>
-std::optional<gc_node_ref_t> activeStreamArgument(
-    const std::vector<Type *> &ports, std::span<const gc_node_ref_t> inputs, Active &&active) {
-    if (inputs.size() != ports.size()) {
-        return std::nullopt;
-    }
-    for (size_t i = 0; i < ports.size(); ++i) {
-        const StreamType *stream = asStreamType(ports[i]);
-        if (stream != nullptr && carriesGradient(stream->elemType()) && active(inputs[i])) {
-            return inputs[i];
-        }
-    }
-    return std::nullopt;
-}
-
-template <typename Active>
-std::optional<gc_node_ref_t>
-activeStreamArgument(GCGraph *callee, std::span<const gc_node_ref_t> inputs, Active &&active) {
-    const std::vector<Type *> ports = portTypesOf(callee->view());
-    return activeStreamArgument(ports, inputs, std::forward<Active>(active));
-}
-
-/// The refusal for a call that is passed a stream whose elements can carry a gradient and which
-/// reaches a differentiated value, where the callee reads it with an EACH whose body computes:
-/// that EACH has no rule yet, so treating the call as a constant would drop the gradient without a
-/// sign (design principles 9.9).
-std::string streamCallRefusal(std::string_view calleeName, Type *elementType) {
-    return std::format(
-        "cannot differentiate through this call of '{}': it is passed a stream of '{}' whose "
-        "elements can carry a gradient and which depends on a differentiated parameter, and the "
-        "callee reads it with an 'each' whose body computes (only an 'each' that hands out the "
-        "element itself has a rule yet); that stream's contribution to the gradient has no "
-        "derivative rule and would be dropped without a diagnostic. Read the stream with a "
-        "consumer the derivative has a rule for, or stop depending on the differentiated value",
-        calleeName,
-        elementType == nullptr ? std::string("unknown") : elementType->toString());
-}
-
 /// The rule a plan follows for "this port gets a gradient": every type that has a tangent, except
 /// in a loop, where only the types a gradient can be carried in do (carriesGradient).
 using TangentEligibility = bool (*)(Type *);
@@ -1026,6 +1009,29 @@ struct RunRecord {
 /// The residuals are values, not closures, so the tape is ordinary arrays of the residual types.
 /// Built when the loop that uses the body is rewritten, because its caller has to know how many
 /// slots the tape has and of what types.
+/// The tape plan of an EACH whose body computes: the body pullback (dy and the residual values
+/// of one round), and the values that make up the tape one round collects. There is no state:
+/// the element is the body's only state-like port.
+struct EachBodyPlan {
+    PullbackPlan graphs;
+    std::string name;
+    bool nameComesFromSource = false;
+    std::vector<Type *> captureTypes;
+    std::vector<gc_node_ref_t> captureValues;
+    std::vector<Type *> elementTypes; // the body region's ports
+    std::vector<gc_node_ref_t> elementPorts;
+    std::vector<Type *> residualTypes;
+    std::vector<gc_node_ref_t> residualValues;
+    /// captures, then the element ports: the ports of the body pullback.
+    std::vector<Type *> portTypes;
+    /// The body's result and its tangent: the element value the EACH hands out per round.
+    Type *valueType = nullptr;
+    Type *dyType    = nullptr;
+    /// The tape's element: (value, residuals...), or (value, 1) when there are no residuals.
+    Type *tapeElementType = nullptr;
+    bool roundCounter     = false;
+};
+
 struct LoopBodyPlan {
     PullbackPlan graphs; // forward = body.fwd, pullback = body.pb
     /// The name the two graphs were reserved under (`<body>.tape`), so that the graphs of the
@@ -1406,6 +1412,9 @@ class ForwardRewrite {
     /// Gives a LOOP node collection slots for what its body's pullback reads, and records it as a
     /// call site whose pullback is the synthesized reverse loop (design principles 3.10, 9.9).
     void rewriteLoop(gc_node_ref_t loop);
+    /// Gives an EACH whose body computes a tape and records the projection of its value as a
+    /// call site whose pullback is the synthesized reverse EACH.
+    void rewriteEach(gc_node_ref_t each);
     /// Whether a value depends, through the graph's data and control edges, on a port that
     /// carries a tangent. A loop over an array that does not can never need the array's
     /// gradient: nothing differentiated flows into it, so its reverse pass does not carry one
@@ -1438,7 +1447,7 @@ class ForwardRewrite {
     std::unordered_set<gc_node_ref_t> untaped_;
     std::unordered_set<gc_node_ref_t> identityEaches_;
     std::unordered_set<gc_node_ref_t> reach_; // see dependsOnTangentPort
-    bool reachComputed_ = false;
+    size_t reachNodes_ = static_cast<size_t>(-1); // the node count `reach_` was read at
     std::deque<mm::RootHandle> roots_;
 };
 
@@ -1664,9 +1673,6 @@ class Backward final : public VjpBuilder {
     /// An input of `call` (for a closure call, a captured value as well) that is a function
     /// value carrying an active value, or kInvalidNodeRef.
     gc_node_ref_t activeFunctionInput(gc_node_ref_t call) const;
-    /// An input of `call` at a stream port whose elements can carry a gradient and which reaches
-    /// a differentiated value (active or tainted), or kInvalidNodeRef.
-    gc_node_ref_t activeStreamInput(gc_node_ref_t call) const;
     /// The node the function a refused `call` calls was chosen at, or kInvalidNodeRef when the
     /// call names it: the same choice refusalReason's words describe, as a place.
     gc_node_ref_t chosenFunction(gc_node_ref_t call) const;
@@ -1729,6 +1735,8 @@ class Engine {
     ~Engine() { currentSource = outerSource_; }
 
     GCGraph *gradient(GCGraph *function, bool withValue, bool hasAux);
+    /// The tape plan of an EACH whose body computes; built once per (draft, node).
+    EachBodyPlan &eachBodyPlanFor(rt::GraphTransaction &transaction, gc_node_ref_t each);
 
     /// The gradient of a function that declares its own derivative (`#vjp(rule)`): the derived
     /// graph calls the rule instead of differentiating the body (see the definition).
@@ -1860,6 +1868,7 @@ class Engine {
     LoopBodyPlan buildLoopBody(
         rt::GraphTransaction &transaction, gc_node_ref_t loop, size_t stateCount, bool iterates,
         bool arrayGradient, bool runCollection, Type *deliveredElementType);
+    EachBodyPlan buildEachBody(rt::GraphTransaction &transaction, gc_node_ref_t each);
 
     camel::core::context::context_ptr_t context_;
     /// The program the differentiated function belongs to, and that function's graph. A reader
@@ -1880,6 +1889,7 @@ class Engine {
     std::unordered_map<rt::GraphId, std::vector<size_t>> pullbackCapturePorts_;
     std::map<std::pair<const rt::GraphTransaction *, gc_node_ref_t>, LoopBodyPlan> loopBodyPlans_;
     std::set<std::pair<const rt::GraphTransaction *, gc_node_ref_t>> loopBodiesBeingBuilt_;
+    std::map<std::pair<const rt::GraphTransaction *, gc_node_ref_t>, EachBodyPlan> eachBodyPlans_;
     std::deque<Pending> pending_;
     rt::RuntimeGraphDraftSession inlining_;
     size_t followed_ = 0;
@@ -2327,20 +2337,15 @@ void ForwardRewrite::run() {
         case camel::graph::NodeKind::Loop:
             // A LOOP, and only a LOOP: an EACH owns regions the way a loop does, but `rewriteLoop`
             // reads a node through `LoopView`, which takes a LOOP node and refuses anything else
-            // (runtime/loop.cpp), so an EACH collected here would only be refused by the view it
-            // is handed to. Nothing is lost by leaving it out: a gradient reaches a LOOP through
-            // its tape, and no gradient reaches an EACH -- the transpose of the operations that
-            // build its array is refused by the rules today (`skip=rule-ranks`), so the
-            // differentiation that would need one ends before this scan; and a graph that merely
-            // holds an EACH, a comprehension in a function that also has a loop, transposes to the
-            // same answer with the EACH in it. When an EACH does become differentiable, this
-            // choice is the one to revisit: it needs a rewrite of its own, not this call.
+            // (runtime/loop.cpp), so an EACH is taped by `rewriteEach` instead, in its own pass
+            // after the loops and calls it reads have been rewritten.
             loops.push_back(id);
             break;
         case camel::graph::NodeKind::Each:
             // An EACH whose body is the element itself copies its space into an array; its
-            // transpose is the identity, recorded here for the backward pass. Any other EACH has
-            // no rule yet (a call whose body has one is refused at the call).
+            // transpose is the identity, recorded here for the backward pass. A computing EACH is
+            // taped after the loops and calls it reads have been rewritten, so its captures name
+            // the values those sites recorded.
             eaches.push_back(id);
             break;
         case camel::graph::NodeKind::Data:
@@ -2374,6 +2379,13 @@ void ForwardRewrite::run() {
     // the values the call sites recorded.
     for (gc_node_ref_t loop : loops) {
         rewriteLoop(loop);
+    }
+    // An EACH that computes in its body is taped after the loops and calls it reads have been
+    // rewritten, so its captures are the values the sites of those calls name.
+    for (gc_node_ref_t each : eaches) {
+        if (!eachIsTheElement(draft().view(), each)) {
+            rewriteEach(each);
+        }
     }
 }
 
@@ -3107,9 +3119,15 @@ void buildReverseClosure(
 }
 
 bool ForwardRewrite::dependsOnTangentPort(gc_node_ref_t node) {
-    if (!reachComputed_) {
+    // The rewrite adds nodes as it goes: the tape and the projection an EACH is rewritten into are
+    // users of the values the rounds read, and a later rewrite (a loop over the EACH's value, a
+    // later EACH over it) asks about them. A reading kept from before they existed would say the
+    // value does not depend on a parameter, and its site would carry no gradient at all.
+    const size_t nodes = draft().nodeSlotCount();
+    if (reachNodes_ != nodes) {
+        reach_.clear();
         std::vector<gc_node_ref_t> work;
-        for (gc_node_ref_t id = 0; id < draft().nodeSlotCount(); ++id) {
+        for (gc_node_ref_t id = 0; id < nodes; ++id) {
             if (draft().alive(id) && kindOf(transaction_, id) == camel::graph::NodeKind::Port &&
                 hasTangentType(typeOf(transaction_, id))) {
                 reach_.insert(id);
@@ -3130,9 +3148,480 @@ bool ForwardRewrite::dependsOnTangentPort(gc_node_ref_t node) {
                 }
             }
         }
-        reachComputed_ = true;
+        reachNodes_ = nodes;
     }
     return reach_.contains(node);
+}
+
+/// An EACH's With inputs are the result of its body region and the slot its rounds are counted in.
+/// A constructed EACH without them leaves the body region's result unread, and the back end then
+/// refuses the graph ("a region's result is not a node the exit depends on").
+void bindEachWithInputs(
+    rt::GraphTransaction &transaction, gc_node_ref_t each, gc_node_ref_t bodyResult,
+    uint32_t parentRegion) {
+    auto &draft          = transaction.edit();
+    const uint32_t saved = draft.insertRegion();
+    draft.setInsertRegion(parentRegion);
+    const gc_node_ref_t countPort = addPort(transaction, Type::Int64());
+    draft.setInsertRegion(saved);
+    const std::array<gc_node_ref_t, 2> with{bodyResult, countPort};
+    draft.setWithInputs(each, with);
+}
+/// One component of each tuple of an array as an array of that component. The projection is an
+/// EACH of its own: the tape holds the value first and the residuals after it, and a user of the
+/// EACH names the value, not the tape.
+gc_node_ref_t addProjectionEach(
+    rt::GraphTransaction &transaction, gc_node_ref_t source, uint32_t parentRegion, Type *elemType,
+    size_t component) {
+    auto &draft              = transaction.edit();
+    Type *const sourceType   = typeOf(transaction, source);
+    Type *const tupleType    = sourceType != nullptr && sourceType->code() == TypeCode::Array
+                                   ? tt::as_ptr<ArrayType>(sourceType)->elemType()
+                                   : sourceType;
+    const gc_node_ref_t node = draft.addEachNode(
+        rt::GCEachBody{.join = rt::EachJoin::Collect, .spaceForm = 0},
+        ArrayType::create(elemType));
+    const uint32_t region = draft.addRegion(rt::GCRegionKind::EachBody, parentRegion, node, 0);
+    const uint32_t saved  = draft.insertRegion();
+    draft.setInsertRegion(region);
+    const gc_node_ref_t port = addPort(transaction, tupleType);
+    const std::array<gc_node_ref_t, 1> ports{port};
+    draft.setRegionPorts(region, ports);
+    draft.setRegionParams(
+        region,
+        rewrittenFunctionType(param_vec_t{}, param_vec_t{{tupleType, false}}, Type::Void()));
+    const gc_node_ref_t value = addAccs(transaction, elemType, port, component);
+    draft.setRegionResult(region, value);
+    draft.setInsertRegion(saved);
+    const std::array<gc_node_ref_t, 1> inputs{source};
+    draft.setNormInputs(node, inputs);
+    bindEachWithInputs(transaction, node, value, parentRegion);
+    return node;
+}
+
+/// The sum of an array of capture gradients, as the tangent of the captured value. The sum is the
+/// tree `pairwise_fold` fixes by the round count (design principles 4.2): while the layer holds
+/// more than one part, adjacent pairs are summed in parallel and an odd last part is carried to the
+/// next layer; the top is the sum. An empty array has no rounds and sums to zero.
+gc_node_ref_t sumGradientArray(
+    rt::GraphTransaction &transaction, gc_node_ref_t array, Type *captureType,
+    gc_node_ref_t capturePrimal) {
+    auto &draft                      = transaction.edit();
+    Type *const arrayType            = typeOf(transaction, array);
+    const ArrayType *const arrayInfo = asArrayType(arrayType);
+    GUARD(arrayInfo != nullptr, "autodiff: an EACH's capture gradient is not an array.");
+    Type *const elemType          = arrayInfo->elemType();
+    const gc_node_ref_t zeroIndex = addLoopInt(transaction, 0);
+    const gc_node_ref_t one       = addLoopInt(transaction, 1);
+    const gc_node_ref_t two       = addLoopInt(transaction, 2);
+    const std::array<gc_node_ref_t, 1> lenInput{array};
+    const gc_node_ref_t len =
+        addOper(transaction, Type::Int64(), camel::core::uri::StructLenArr, lenInput);
+    const std::array<gc_node_ref_t, 2> emptyInput{len, zeroIndex};
+    const gc_node_ref_t empty =
+        addOper(transaction, Type::Bool(), camel::core::uri::EqualsInt64, emptyInput);
+    const gc_node_ref_t zero = addZeroTangent(transaction, captureType, capturePrimal);
+    rt::BranchScope<decltype(draft)> branch(draft);
+    const uint32_t outer    = draft.insertRegion();
+    const uint32_t emptyArm = branch.addArm(outer);
+    draft.setInsertRegion(outer);
+    branch.setArmResult(emptyArm, zero);
+    const uint32_t treeArm = branch.addArm(outer);
+    draft.setInsertRegion(treeArm);
+    const gc_node_ref_t round = addPort(transaction, Type::Int64());
+    const gc_node_ref_t loop  = draft.addLoopNode(
+        rt::GCLoopBody{.kind = camel::core::LoopKind::While, .collectionCount = 0},
+        arrayType);
+    const std::array<gc_node_ref_t, 1> loopInputs{array};
+    draft.setNormInputs(loop, loopInputs);
+    const uint32_t condRegion = draft.addRegion(rt::GCRegionKind::LoopCond, treeArm, loop, 0);
+    const uint32_t bodyRegion = draft.addRegion(rt::GCRegionKind::LoopBody, treeArm, loop, 1);
+    draft.setInsertRegion(condRegion);
+    const gc_node_ref_t condLayer = addPort(transaction, arrayType);
+    const std::array<gc_node_ref_t, 1> condPorts{condLayer};
+    draft.setRegionPorts(condRegion, condPorts);
+    draft.setRegionParams(
+        condRegion,
+        rewrittenFunctionType(param_vec_t{}, param_vec_t{{arrayType, false}}, Type::Void()));
+    const std::array<gc_node_ref_t, 1> condLenInput{condLayer};
+    const gc_node_ref_t condLen =
+        addOper(transaction, Type::Int64(), camel::core::uri::StructLenArr, condLenInput);
+    const std::array<gc_node_ref_t, 2> condInput{condLen, two};
+    const gc_node_ref_t cond =
+        addOper(transaction, Type::Bool(), camel::core::uri::GreaterThanOrEqualInt64, condInput);
+    draft.setRegionResult(condRegion, cond);
+    draft.setInsertRegion(bodyRegion);
+    const gc_node_ref_t bodyLayer = addPort(transaction, arrayType);
+    const std::array<gc_node_ref_t, 1> bodyPorts{bodyLayer};
+    draft.setRegionPorts(bodyRegion, bodyPorts);
+    draft.setRegionParams(
+        bodyRegion,
+        rewrittenFunctionType(param_vec_t{}, param_vec_t{{arrayType, false}}, Type::Void()));
+    const std::array<gc_node_ref_t, 1> bodyLenInput{bodyLayer};
+    const gc_node_ref_t bodyLen =
+        addOper(transaction, Type::Int64(), camel::core::uri::StructLenArr, bodyLenInput);
+    const std::array<gc_node_ref_t, 2> halfInput{bodyLen, two};
+    const gc_node_ref_t half =
+        addOper(transaction, Type::Int64(), camel::core::uri::DivideInt64, halfInput);
+    const std::array<gc_node_ref_t, 3> indexInput{zeroIndex, half, one};
+    const gc_node_ref_t indices = addOper(
+        transaction,
+        ArrayType::create(Type::Int64()),
+        camel::core::uri::RangeInts,
+        indexInput);
+    const gc_node_ref_t pairs = draft.addEachNode(
+        rt::GCEachBody{.join = rt::EachJoin::Collect, .spaceForm = 0},
+        ArrayType::create(elemType));
+    const std::array<gc_node_ref_t, 1> eachInputs{indices};
+    draft.setNormInputs(pairs, eachInputs);
+    const uint32_t eachRegion = draft.addRegion(rt::GCRegionKind::EachBody, bodyRegion, pairs, 0);
+    draft.setInsertRegion(eachRegion);
+    const gc_node_ref_t roundPort = addPort(transaction, Type::Int64());
+    const std::array<gc_node_ref_t, 1> eachPorts{roundPort};
+    draft.setRegionPorts(eachRegion, eachPorts);
+    draft.setRegionParams(
+        eachRegion,
+        rewrittenFunctionType(param_vec_t{}, param_vec_t{{Type::Int64(), false}}, Type::Void()));
+    const std::array<gc_node_ref_t, 2> twiceInput{roundPort, two};
+    const gc_node_ref_t twice =
+        addOper(transaction, Type::Int64(), camel::core::uri::MultiplyInt64, twiceInput);
+    const std::array<gc_node_ref_t, 2> lhsAt{bodyLayer, twice};
+    const gc_node_ref_t lhs = addOper(transaction, elemType, camel::core::uri::IndexArr, lhsAt);
+    const std::array<gc_node_ref_t, 2> rhsIndexInput{twice, one};
+    const gc_node_ref_t rhsIndex =
+        addOper(transaction, Type::Int64(), camel::core::uri::AddInt64, rhsIndexInput);
+    const std::array<gc_node_ref_t, 2> rhsAt{bodyLayer, rhsIndex};
+    const gc_node_ref_t rhs  = addOper(transaction, elemType, camel::core::uri::IndexArr, rhsAt);
+    const gc_node_ref_t part = addTangentSum(transaction, captureType, lhs, rhs);
+    draft.setRegionResult(eachRegion, part);
+    bindEachWithInputs(transaction, pairs, part, bodyRegion);
+    draft.setInsertRegion(bodyRegion);
+    const std::array<gc_node_ref_t, 2> remInput{bodyLen, two};
+    const gc_node_ref_t rem =
+        addOper(transaction, Type::Int64(), camel::core::uri::ModuloInt64, remInput);
+    const std::array<gc_node_ref_t, 2> oddInput{rem, one};
+    const gc_node_ref_t odd =
+        addOper(transaction, Type::Bool(), camel::core::uri::EqualsInt64, oddInput);
+    const std::array<gc_node_ref_t, 2> lastIndexInput{bodyLen, one};
+    const gc_node_ref_t lastIndex =
+        addOper(transaction, Type::Int64(), camel::core::uri::SubInt64, lastIndexInput);
+    const std::array<gc_node_ref_t, 2> lastAt{bodyLayer, lastIndex};
+    const gc_node_ref_t last = addOper(transaction, elemType, camel::core::uri::IndexArr, lastAt);
+    // `append` takes the array as its norm input and the value to add as its `with` input
+    // (prelude: `with <value: T> ... append(xs)`), the way the builder writes a repeated append.
+    const std::array<gc_node_ref_t, 1> appendInput{pairs};
+    const gc_node_ref_t appended =
+        addOper(transaction, arrayType, camel::core::uri::StructAppendArr, appendInput);
+    const std::array<gc_node_ref_t, 1> appendValue{last};
+    draft.setWithInputs(appended, appendValue);
+    rt::BranchScope<decltype(draft)> oddBranch(draft);
+    const uint32_t oddOuter = draft.insertRegion();
+    const uint32_t oddArm   = oddBranch.addArm(oddOuter);
+    draft.setInsertRegion(oddArm);
+    draft.setInsertRegion(oddOuter);
+    oddBranch.setArmResult(oddArm, appended);
+    const uint32_t evenArm = oddBranch.addArm(oddOuter);
+    draft.setInsertRegion(evenArm);
+    draft.setInsertRegion(oddOuter);
+    oddBranch.setArmResult(evenArm, pairs);
+    const gc_node_ref_t next = oddBranch.finishBranch(arrayType, odd);
+    draft.setInsertRegion(bodyRegion);
+    draft.setRegionResult(bodyRegion, next);
+    const std::array<gc_node_ref_t, 3> with{
+        draft.region(bodyRegion).result,
+        draft.region(condRegion).result,
+        round};
+    draft.setWithInputs(loop, with);
+    draft.setInsertRegion(treeArm);
+    const std::array<gc_node_ref_t, 2> topAt{loop, zeroIndex};
+    const gc_node_ref_t top = addOper(transaction, elemType, camel::core::uri::IndexArr, topAt);
+    draft.setInsertRegion(outer);
+    branch.setArmResult(treeArm, top);
+    return branch.finishBranch(elemType, empty);
+}
+
+/// The reverse pass of a computed EACH as one function: the tape of each round and the cotangent
+/// of the array the EACH handed out give the gradients of the site's inputs. Every round is
+/// posed separately by an EACH over the tape and the cotangent; a capture's per-round gradients
+/// are summed, and the element gradients are the array the iterated array's gradient receives.
+void buildEachReverseClosure(
+    rt::GraphTransaction &transaction, const EachBodyPlan &plan, TupleType *siteTangents,
+    Type *dyType, TupleType *closureType, bool carryArray) {
+    auto &draft = transaction.edit();
+    draft.setFuncType(
+        rewrittenFunctionType(param_vec_t{}, param_vec_t{{dyType, false}}, siteTangents));
+    draft.setClosureType(closureType);
+    const gc_node_ref_t dy = addPort(transaction, dyType);
+    draft.appendNormPort(dy);
+    const gc_node_ref_t tape = addPort(transaction, ArrayType::create(plan.tapeElementType));
+    draft.appendClosureNode(tape);
+    std::vector<gc_node_ref_t> capturePorts(plan.captureTypes.size(), kInvalidNodeRef);
+    for (size_t c = 0; c < plan.captureTypes.size(); ++c) {
+        if (!plan.graphs.tangentIndex(c)) {
+            continue;
+        }
+        capturePorts[c] = addPort(transaction, plan.captureTypes[c]);
+        draft.appendClosureNode(capturePorts[c]);
+    }
+    const ArrayType *const dyArrayType = asArrayType(dyType);
+    GUARD(dyArrayType != nullptr, "autodiff: the EACH cotangent is not an array.");
+    Type *const dyElemType = dyArrayType->elemType();
+    const std::array<gc_node_ref_t, 1> lenInput{tape};
+    const gc_node_ref_t len =
+        addOper(transaction, Type::Int64(), camel::core::uri::StructLenArr, lenInput);
+    const gc_node_ref_t zeroIndex = addLoopInt(transaction, 0);
+    const gc_node_ref_t oneIndex  = addLoopInt(transaction, 1);
+    const std::array<gc_node_ref_t, 3> indexArgs{zeroIndex, len, oneIndex};
+    const gc_node_ref_t indices = addOper(
+        transaction,
+        ArrayType::create(Type::Int64()),
+        camel::core::uri::RangeInts,
+        indexArgs);
+    // The reverse EACH's value is the rounds' tangents: each round's body pullback answers one
+    // tangent per body port (its captures, then its elements), and the closure reads one component
+    // of that tuple per site port.
+    const gc_node_ref_t reverseEach = draft.addEachNode(
+        rt::GCEachBody{.join = rt::EachJoin::Collect, .spaceForm = 0},
+        ArrayType::create(plan.graphs.tangentsType));
+    const std::array<gc_node_ref_t, 1> eachInputs{indices};
+    draft.setNormInputs(reverseEach, eachInputs);
+    const uint32_t bodyRegion = draft.addRegion(rt::GCRegionKind::EachBody, 0, reverseEach, 0);
+    const uint32_t saved      = draft.insertRegion();
+    draft.setInsertRegion(bodyRegion);
+    const gc_node_ref_t roundPort = addPort(transaction, Type::Int64());
+    const std::array<gc_node_ref_t, 1> bodyPorts{roundPort};
+    draft.setRegionPorts(bodyRegion, bodyPorts);
+    draft.setRegionParams(
+        bodyRegion,
+        rewrittenFunctionType(param_vec_t{}, param_vec_t{{Type::Int64(), false}}, Type::Void()));
+    const std::array<gc_node_ref_t, 2> tapeAt{tape, roundPort};
+    const gc_node_ref_t tapeElem =
+        addOper(transaction, plan.tapeElementType, camel::core::uri::IndexArr, tapeAt);
+    const std::array<gc_node_ref_t, 2> dyAt{dy, roundPort};
+    const gc_node_ref_t dyElem = addOper(transaction, dyElemType, camel::core::uri::IndexArr, dyAt);
+    std::vector<gc_node_ref_t> args{dyElem};
+    for (size_t c = 0; c < plan.residualTypes.size(); ++c) {
+        args.push_back(addAccs(transaction, plan.residualTypes[c], tapeElem, c + 1));
+    }
+    const gc_node_ref_t pb = draft.addFuncNode(plan.graphs.pullback, plan.graphs.tangentsType);
+    draft.setNormInputs(pb, args);
+    draft.setRegionResult(bodyRegion, pb);
+    draft.setInsertRegion(saved);
+    bindEachWithInputs(transaction, reverseEach, pb, draft.nodeRegion(reverseEach));
+    std::vector<gc_node_ref_t> results;
+    for (size_t c = 0; c < plan.captureTypes.size(); ++c) {
+        if (!plan.graphs.tangentIndex(c)) {
+            continue;
+        }
+        const size_t position = *plan.graphs.tangentIndex(c);
+        Type *const elemType  = plan.graphs.tangentsType->typeAt(position);
+        const gc_node_ref_t projected =
+            addProjectionEach(transaction, reverseEach, 0, elemType, position);
+        results.push_back(
+            sumGradientArray(transaction, projected, plan.captureTypes[c], capturePorts[c]));
+    }
+    if (carryArray) {
+        GUARD(
+            plan.elementTypes.size() == 1,
+            "autodiff: an EACH over a tuple space has no array gradient rule.");
+        const auto position = plan.graphs.tangentIndex(plan.captureTypes.size());
+        GUARD(position.has_value(), "autodiff: an iterated array's element has no gradient.");
+        Type *const elemType = plan.graphs.tangentsType->typeAt(*position);
+        results.push_back(addProjectionEach(transaction, reverseEach, 0, elemType, *position));
+    }
+    ASSERT(
+        results.size() == siteTangents->size(),
+        "autodiff: an EACH reverse pass does not return one gradient per site port.");
+    setResult(transaction, addAggregate(transaction, siteTangents, results));
+}
+
+void ForwardRewrite::rewriteEach(gc_node_ref_t each) {
+    EachBodyPlan &plan = engine_.eachBodyPlanFor(transaction_, each);
+    if (plan.dyType == nullptr || plan.tapeElementType == nullptr) {
+        return;
+    }
+    auto &draft                                 = transaction_.edit();
+    Type *const oldType                         = typeOf(transaction_, each);
+    const auto payload                          = draft.eachBodyOf(each);
+    const std::vector<gc_node_ref_t> normInputs = copyOf(draft.normInputsOf(each));
+    std::optional<gc_node_ref_t> iterable;
+    Type *iterableType = nullptr;
+    if (!normInputs.empty()) {
+        iterable     = normInputs.front();
+        iterableType = typeOf(transaction_, *iterable);
+    }
+    // What of the EACH's space a gradient reaches: the rule carries one array or stream, one
+    // round per element, each round's element cotangent going back to the element's position. A
+    // space of several sequences, a keyed EACH, a round that hands out a run, and a filter or
+    // arrival-order join over an active sequence have no such positional rule: each is refused by
+    // name here rather than losing the gradient it cannot place.
+    std::vector<gc_node_ref_t> activeSpace;
+    for (gc_node_ref_t input : normInputs) {
+        if (carriesGradient(typeOf(transaction_, input)) && dependsOnTangentPort(input)) {
+            activeSpace.push_back(input);
+        }
+    }
+    const bool spaceIsOneSequence =
+        normInputs.size() == 1 && iterableType != nullptr &&
+        (iterableType->code() == TypeCode::Array || iterableType->code() == TypeCode::Stream) &&
+        payload.spaceForm == 0;
+    const bool carryArray = spaceIsOneSequence && !activeSpace.empty();
+    uint32_t bodyRegion   = camel::graph::kNoRegion;
+    bool keyed            = false;
+    bool spreads          = false;
+    for (const uint32_t region : draft.view().regionsOwnedBy(each)) {
+        const auto record = draft.view().region(region);
+        if (record.kind == camel::graph::RegionKind::EachBody) {
+            bodyRegion = region;
+            spreads    = record.exit != camel::graph::RegionExit::Value;
+        }
+        if (record.kind == camel::graph::RegionKind::EachKey) {
+            keyed = true;
+        }
+    }
+    GUARD(
+        bodyRegion != camel::graph::kNoRegion,
+        "autodiff: an EACH has no body region to rewrite.");
+    if (keyed) {
+        failAt(draft.nodeOrigin(each), "a keyed 'each' has no derivative rule");
+    }
+    if (spreads) {
+        failAt(
+            draft.nodeOrigin(each),
+            "an 'each' whose round hands out a run has no derivative rule");
+    }
+    if (!carryArray && !activeSpace.empty()) {
+        failAt(
+            draft.nodeOrigin(each),
+            "an 'each' whose iterated space is not one array or stream and whose elements can "
+            "carry a gradient has no derivative rule");
+    }
+    if (carryArray && payload.join != rt::EachJoin::Collect) {
+        failAt(
+            draft.nodeOrigin(each),
+            "an 'each' that filters or collects its rounds in arrival order and whose iterated "
+            "array or stream carries a gradient has no rule for that gradient yet");
+    }
+    std::vector<Type *> tapeTypes{plan.valueType};
+    tapeTypes.insert(tapeTypes.end(), plan.residualTypes.begin(), plan.residualTypes.end());
+    if (plan.roundCounter) {
+        tapeTypes.push_back(Type::Int64());
+    }
+    Type *const tapeElem = TupleType::create(tapeTypes);
+    // The tape is an ARRAY of the rounds' residuals whatever the EACH hands its users (a loop's
+    // tape is its collection slot, an array, over a stream as over an array; design `skeleton`
+    // 4, table row EACH). A stream-space EACH that delivers a stream therefore collects its tape
+    // here, and the projection below hands the users the stream again, read off the tape.
+    if (oldType == nullptr ||
+        (oldType->code() != TypeCode::Array && oldType->code() != TypeCode::Stream)) {
+        failAt(
+            draft.nodeOrigin(each),
+            "an 'each' whose result is not an array or a stream has no derivative rule");
+    }
+    Type *const newType           = ArrayType::create(tapeElem);
+    const gc_node_ref_t oldResult = draft.region(bodyRegion).result;
+    // The tape is built inside the body region: a region's result has to be a node of that region,
+    // and a tuple (or the gate that waits for the old result) made in the parent would be refused
+    // by the back end as a result that is not a node the region holds.
+    const uint32_t tapeInsert = draft.insertRegion();
+    draft.setInsertRegion(bodyRegion);
+    std::vector<gc_node_ref_t> components{oldResult};
+    components.insert(components.end(), plan.residualValues.begin(), plan.residualValues.end());
+    if (plan.roundCounter) {
+        components.push_back(addLoopInt(transaction_, 1));
+    }
+    const gc_node_ref_t fill = addAggregate(transaction_, TupleType::create(tapeTypes), components);
+    gc_node_ref_t bodyResult = fill;
+    if (oldResult != kInvalidNodeRef && oldResult != fill) {
+        bodyResult = gateWaiting(transaction_, fill, oldResult);
+    }
+    draft.setRegionResult(bodyRegion, bodyResult);
+    // The body's result is the EACH's first With input, and that input is what keeps the region's
+    // result live: the region now hands out the tape, so the node names the tape from here on.
+    std::vector<gc_node_ref_t> eachWith = copyOf(draft.withInputsOf(each));
+    if (eachWith.empty()) {
+        eachWith.push_back(bodyResult);
+    } else {
+        eachWith.front() = bodyResult;
+    }
+    draft.setWithInputs(each, eachWith);
+    draft.setInsertRegion(tapeInsert);
+    // The node's value changed shape, so its frame slot changes with it: the slot type is the
+    // type the frame was laid out with, and a type written only into the header leaves the old
+    // shape in the layout (the taped array would be built as the old element type and every
+    // reader of the tape would read the wrong tuple). A fresh slot carries the new type; the
+    // old one is simply no longer read.
+    draft.setNodeDataType(each, newType);
+    draft.setNodeDataIndex(each, draft.allocateRuntimeSlot(newType));
+
+    // The projection the users of the EACH now name: the value member of the tape's tuple.
+    const gc_node_ref_t projection =
+        draft.addEachNode(rt::GCEachBody{.join = rt::EachJoin::Collect, .spaceForm = 0}, oldType);
+    const uint32_t projectionRegion =
+        draft.addRegion(rt::GCRegionKind::EachBody, draft.nodeRegion(each), projection, 0);
+    const uint32_t saved = draft.insertRegion();
+    draft.setInsertRegion(projectionRegion);
+    const gc_node_ref_t port = addPort(transaction_, tapeElem);
+    const std::array<gc_node_ref_t, 1> ports{port};
+    draft.setRegionPorts(projectionRegion, ports);
+    draft.setRegionParams(
+        projectionRegion,
+        rewrittenFunctionType(param_vec_t{}, param_vec_t{{tapeElem, false}}, Type::Void()));
+    const gc_node_ref_t projectedValue = addAccs(transaction_, plan.valueType, port, 0);
+    draft.setRegionResult(projectionRegion, projectedValue);
+    draft.setInsertRegion(saved);
+    // The projection reads the taped EACH only after the old users have been moved to it; a
+    // redirect after the input was written would make the projection read itself.
+    redirectValue(each, projection);
+    const std::array<gc_node_ref_t, 1> projectionInput{each};
+    draft.setNormInputs(projection, projectionInput);
+    bindEachWithInputs(transaction_, projection, projectedValue, draft.nodeRegion(projection));
+
+    std::vector<gc_node_ref_t> siteValues = plan.captureValues;
+    std::vector<Type *> siteTypes         = plan.captureTypes;
+    if (carryArray) {
+        siteValues.push_back(*iterable);
+        siteTypes.push_back(iterableType);
+    }
+    const PullbackPlan site = makePlanTypes(siteTypes, oldType, carriesGradient);
+    const std::string key   = plan.name + ".reverse";
+    const rt::GraphId closureKey =
+        engine_.group().reserve("autodiff.each/" + key, key, plan.nameComesFromSource);
+    // The reverse closure reads the tape and the captured values the body's rules read. It never
+    // reads the iterated array or stream itself: its per-round element gradients are the round's
+    // element tangent, projected out of the tape. An iterated stream therefore stays out of the
+    // closure's captures (a closure does not capture a stream) while still being the site port the
+    // array of those element gradients belongs to.
+    std::vector<Type *> closureTypes{ArrayType::create(tapeElem)};
+    std::vector<gc_node_ref_t> closureValues{each};
+    for (size_t c = 0; c < plan.captureTypes.size(); ++c) {
+        if (plan.graphs.tangentIndex(c)) {
+            closureTypes.push_back(plan.captureTypes[c]);
+            closureValues.push_back(plan.captureValues[c]);
+        }
+    }
+    TupleType *const closureType = TupleType::create(closureTypes);
+    auto closure                 = rt::GraphTransaction::open(closureKey);
+    buildEachReverseClosure(
+        *closure,
+        plan,
+        site.tangentsType,
+        site.pullbackType->normTypeAt(0),
+        closureType,
+        carryArray);
+    engine_.group().define(closureKey, std::move(closure));
+    const gc_node_ref_t pullback = addClosure(
+        engine_.group(),
+        transaction_,
+        closureKey,
+        site.pullbackType,
+        closureType,
+        closureValues);
+    CallSite recorded;
+    recorded.pullback = pullback;
+    recorded.inputs   = std::move(siteValues);
+    recorded.plan     = site;
+    sites_.emplace(projection, std::move(recorded));
 }
 
 void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
@@ -3859,27 +4348,6 @@ void ForwardRewrite::rewriteClosureCall(
     for (gc_node_ref_t capture : graph->closureNodes()) {
         portTypes.push_back(graph->node(capture)->dataType());
     }
-    {
-        std::vector<gc_node_ref_t> closureInputs;
-        const std::vector<gc_node_ref_t> withInputs = copyOf(draft().withInputsOf(call));
-        if (!withInputs.empty()) {
-            closureInputs.insert(closureInputs.end(), withInputs.begin() + 1, withInputs.end());
-        }
-        for (gc_node_ref_t input : draft().normInputsOf(call)) {
-            closureInputs.push_back(input);
-        }
-        closureInputs.insert(closureInputs.end(), captures.begin(), captures.end());
-        const auto streamInput =
-            activeStreamArgument(portTypes, closureInputs, [&](gc_node_ref_t input) {
-                return dependsOnTangentPort(input);
-            });
-        if (streamInput.has_value() && hasComputedEach(graph->view())) {
-            const auto *stream = asStreamType(typeOf(transaction_, *streamInput));
-            failAt(
-                draft().nodeOrigin(call),
-                streamCallRefusal(graph->name(), stream == nullptr ? nullptr : stream->elemType()));
-        }
-    }
     const bool carriesFlow =
         machineryTangentTypeOf(type->loweredExitType()) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || graph->isMacro()) {
@@ -3991,29 +4459,8 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
     // What a call of the callee is worth: its declared result and, beside it, the final value of
     // each `var` parameter (FunctionType::loweredExitType), which flows to the caller's names.
     Type *valueType        = type->loweredExitType();
-    const auto refuseActiveStreamArgument = [&]() {
-        // The refusal is about the stream a call is passed, not about the call's result: a call
-        // whose callee reads the stream with a computing `each` is refused even when the result
-        // has no tangent of its own (a stream result, whose tangent is the array of its elements'
-        // position tangents) and even when the call would otherwise be differentiated.
-        std::vector<gc_node_ref_t> callInputs = copyOf(draft().withInputsOf(call));
-        for (gc_node_ref_t input : draft().normInputsOf(call)) {
-            callInputs.push_back(input);
-        }
-        const auto streamInput = activeStreamArgument(callee, callInputs, [&](gc_node_ref_t input) {
-            return dependsOnTangentPort(input);
-        });
-        if (!streamInput.has_value() || !hasComputedEach(callee->view())) {
-            return;
-        }
-        const auto *stream = asStreamType(typeOf(transaction_, *streamInput));
-        failAt(
-            draft().nodeOrigin(call),
-            streamCallRefusal(callee->name(), stream == nullptr ? nullptr : stream->elemType()));
-    };
     const bool carriesFlow = machineryTangentTypeOf(valueType) != nullptr && anyTangent(portTypes);
     if (!carriesFlow || callee->isMacro()) {
-        refuseActiveStreamArgument();
         return;
     }
     if (hasRule(callee)) {
@@ -4050,7 +4497,6 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
             });
         return;
     }
-    refuseActiveStreamArgument();
     std::vector<gc_node_ref_t> inputs = copyOf(draft().withInputsOf(call));
     for (gc_node_ref_t input : draft().normInputsOf(call)) {
         inputs.push_back(input);
@@ -4769,8 +5215,9 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             }
             return false;
         }
-        if (kindOf(forwardTransaction_, read) == camel::graph::NodeKind::Loop) {
-            for (gc_node_ref_t inner : rt::LoopView(forward, read).externalInputs(false)) {
+        if (kindOf(forwardTransaction_, read) == camel::graph::NodeKind::Loop ||
+            kindOf(forwardTransaction_, read) == camel::graph::NodeKind::Each) {
+            for (gc_node_ref_t inner : regionReadsOf(forwardTransaction_, read)) {
                 if (self(inner, self)) {
                     return true;
                 }
@@ -4903,9 +5350,14 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         // A loop's value may be an aggregate, read after the loop through a projection
         // (Fill/Accs). The projection only passes its gradient on when the loop counts as
         // active, so the loop must see what its regions read: otherwise the gradient of a
-        // composite state is dropped at the projection without a diagnostic.
-        if (kindOf(forwardTransaction_, node) == camel::graph::NodeKind::Loop && !inputActive) {
-            for (gc_node_ref_t read : rt::LoopView(forward, node).externalInputs(false)) {
+        // composite state is dropped at the projection without a diagnostic. An EACH's body is
+        // the same: a value it captures in every round (a weight the rounds multiply by) reaches
+        // the node through the body region, not through the node's inputs, which are the space
+        // and the tape the body's result was rewritten into.
+        if ((kindOf(forwardTransaction_, node) == camel::graph::NodeKind::Loop ||
+             kindOf(forwardTransaction_, node) == camel::graph::NodeKind::Each) &&
+            !inputActive) {
+            for (gc_node_ref_t read : regionReadsOf(forwardTransaction_, node)) {
                 if (readsActive(read, readsActive)) {
                     inputActive = true;
                     break;
@@ -5071,34 +5523,10 @@ gc_node_ref_t Backward::activeFunctionInput(gc_node_ref_t call) const {
     return kInvalidNodeRef;
 }
 
-gc_node_ref_t Backward::activeStreamInput(gc_node_ref_t call) const {
-    // Only a direct call names its callee in the graph (`Func`, or a `Bind` closure): the other
-    // call kinds choose it at run time and `calleeOf` has no graph to read for them.
-    const camel::graph::NodeKind kind = kindOf(forwardTransaction_, call);
-    if (kind != camel::graph::NodeKind::Func && kind != camel::graph::NodeKind::Bind) {
-        return kInvalidNodeRef;
-    }
-    GCGraph *const callee = calleeOf(forwardTransaction_, call);
-    if (callee == nullptr || !hasComputedEach(callee->view())) {
-        return kInvalidNodeRef;
-    }
-    std::vector<gc_node_ref_t> inputs = copyOf(forward().withInputsOf(call));
-    for (gc_node_ref_t input : forward().normInputsOf(call)) {
-        inputs.push_back(input);
-    }
-    const auto stream = activeStreamArgument(callee, inputs, [&](gc_node_ref_t input) {
-        return active_.contains(input) || tainted_.contains(input);
-    });
-    return stream.value_or(kInvalidNodeRef);
-}
-
 gc_node_ref_t Backward::chosenFunction(gc_node_ref_t call) const {
     // The words of refusalReason, as the place they are about: the input that carries the
     // function value when one does (the reason then explains why it is not evident), and the
     // callee the call names otherwise, which the reason names too.
-    if (const gc_node_ref_t input = activeStreamInput(call); input != kInvalidNodeRef) {
-        return input;
-    }
     if (const gc_node_ref_t input = activeFunctionInput(call); input != kInvalidNodeRef) {
         return input;
     }
@@ -5110,13 +5538,6 @@ gc_node_ref_t Backward::chosenFunction(gc_node_ref_t call) const {
 }
 
 std::string Backward::refusalReason(gc_node_ref_t call) const {
-    if (const gc_node_ref_t streamInput = activeStreamInput(call); streamInput != kInvalidNodeRef) {
-        const auto *stream    = asStreamType(typeOf(forwardTransaction_, streamInput));
-        GCGraph *const callee = calleeOf(forwardTransaction_, call);
-        return streamCallRefusal(
-            callee == nullptr ? std::string_view() : callee->name(),
-            stream == nullptr ? nullptr : stream->elemType());
-    }
     static constexpr std::string_view passed =
         "it is passed (as an argument or a captured value) a function value that depends on a "
         "differentiated parameter, and which function that is is not evident where it is "
@@ -5301,8 +5722,7 @@ void Backward::visit(gc_node_ref_t node) {
         // on the differentiated parameter through a function that could not be followed into
         // the callee. Taking the call for a constant would drop that part of the gradient
         // without any sign of it.
-        if (activeFunctionInput(node) != kInvalidNodeRef ||
-            activeStreamInput(node) != kInvalidNodeRef) {
+        if (activeFunctionInput(node) != kInvalidNodeRef) {
             refused_.push_back(node);
         }
         return;
@@ -5978,6 +6398,123 @@ void Engine::build(Pending &pending) {
 
     group_.define(plan.forward, std::move(pending.source));
     group_.define(plan.pullback, std::move(pullbackOwner));
+}
+
+EachBodyPlan &Engine::eachBodyPlanFor(rt::GraphTransaction &transaction, gc_node_ref_t each) {
+    const auto key = std::make_pair(&transaction, each);
+    if (auto it = eachBodyPlans_.find(key); it != eachBodyPlans_.end()) {
+        return it->second;
+    }
+    EachBodyPlan plan = buildEachBody(transaction, each);
+    return eachBodyPlans_.emplace(key, std::move(plan)).first->second;
+}
+
+EachBodyPlan Engine::buildEachBody(rt::GraphTransaction &transaction, gc_node_ref_t each) {
+    EachBodyPlan plan;
+    auto &draft         = transaction.edit();
+    const auto &view    = draft.view();
+    uint32_t bodyRegion = camel::graph::kNoRegion;
+    for (const uint32_t region : view.regionsOwnedBy(each)) {
+        if (view.region(region).kind == camel::graph::RegionKind::EachBody) {
+            bodyRegion = region;
+            break;
+        }
+    }
+    GUARD(
+        bodyRegion != camel::graph::kNoRegion,
+        "autodiff: an EACH has no body region to differentiate.");
+    const std::vector<gc_node_ref_t> bodyPorts = copyOf(view.regionParameters(bodyRegion));
+    plan.elementPorts                          = bodyPorts;
+    for (gc_node_ref_t port : bodyPorts) {
+        plan.elementTypes.push_back(typeOf(transaction, port));
+    }
+    const std::vector<gc_node_ref_t> external = externalInputsOf(transaction, bodyRegion);
+    refuseFunctionValuesReadAsData(transaction, bodyRegion, external);
+    plan.captureValues = external;
+    for (gc_node_ref_t value : external) {
+        plan.captureTypes.push_back(typeOf(transaction, value));
+    }
+    plan.valueType = typeOf(transaction, draft.region(bodyRegion).result);
+    plan.dyType =
+        carriesGradient(plan.valueType) ? machineryTangentTypeOf(plan.valueType) : nullptr;
+    if (plan.dyType == nullptr) {
+        return plan;
+    }
+    plan.portTypes = plan.captureTypes;
+    plan.portTypes.insert(plan.portTypes.end(), plan.elementTypes.begin(), plan.elementTypes.end());
+    plan.name                = std::format("each{}.tape", static_cast<size_t>(each));
+    plan.nameComesFromSource = false;
+    plan.graphs              = reservePullback(
+        plan.name,
+        makePlanTypes(plan.portTypes, plan.valueType, carriesGradient),
+        plan.nameComesFromSource);
+
+    const GraphScope scope{.role = GraphRole::LoopBody};
+    ForwardRewrite rewrite(*this, transaction, scope, bodyRegion);
+    rewrite.run();
+
+    const gc_node_ref_t value = draft.region(bodyRegion).result;
+    auto pullbackOwner        = rt::GraphTransaction::open(plan.graphs.pullback);
+    auto &pullback            = pullbackOwner->edit();
+    pullback.setFuncType(plan.graphs.pullbackType);
+    const gc_node_ref_t dy = addPort(*pullbackOwner, plan.dyType);
+    pullback.appendNormPort(dy);
+    std::vector<gc_node_ref_t> boundary = external;
+    boundary.insert(boundary.end(), bodyPorts.begin(), bodyPorts.end());
+    std::vector<gc_node_ref_t> differentiated;
+    for (size_t i = 0; i < boundary.size(); ++i) {
+        if (plan.graphs.tangentIndex(i)) {
+            differentiated.push_back(boundary[i]);
+        }
+    }
+    const std::unordered_set<gc_node_ref_t> boundarySet(boundary.begin(), boundary.end());
+    Backward backward(
+        *this,
+        transaction,
+        *pullbackOwner,
+        rewrite.sites(),
+        scope,
+        refusals(),
+        std::move(differentiated),
+        /*residualPorts=*/true,
+        boundarySet,
+        rewrite.untapedLoops(),
+        rewrite.identityEaches());
+    backward.seed(value, dy);
+    std::vector<gc_node_ref_t> order = valueOrder(transaction, value, bodyRegion);
+    order.insert(order.begin(), boundary.begin(), boundary.end());
+    backward.run(order);
+
+    std::vector<gc_node_ref_t> tangents;
+    for (size_t i = 0; i < plan.graphs.portTypes.size(); ++i) {
+        if (plan.graphs.tangentIndex(i)) {
+            tangents.push_back(backward.gradient(boundary[i]));
+        }
+    }
+    const std::vector<gc_node_ref_t> residuals = backward.residuals();
+    plan.residualValues                        = residuals;
+    for (gc_node_ref_t residual : residuals) {
+        plan.residualTypes.push_back(typeOf(transaction, residual));
+    }
+    setResult(*pullbackOwner, addAggregate(*pullbackOwner, plan.graphs.tangentsType, tangents));
+    pruneUnreachable(*pullbackOwner);
+    pullback.setClosureType(nullptr);
+    param_vec_t pullbackParams{{plan.dyType, false}};
+    for (Type *residual : plan.residualTypes) {
+        pullbackParams.emplace_back(residual, false);
+    }
+    pullback.setFuncType(
+        rewrittenFunctionType(param_vec_t{}, pullbackParams, plan.graphs.tangentsType));
+
+    std::vector<Type *> tapeTypes{plan.valueType};
+    tapeTypes.insert(tapeTypes.end(), plan.residualTypes.begin(), plan.residualTypes.end());
+    plan.roundCounter = residuals.empty();
+    if (plan.roundCounter) {
+        tapeTypes.push_back(Type::Int64());
+    }
+    plan.tapeElementType = TupleType::create(tapeTypes);
+    group_.define(plan.graphs.pullback, std::move(pullbackOwner));
+    return plan;
 }
 
 const LoopBodyPlan &Engine::loopBodyPlanFor(
@@ -6822,10 +7359,6 @@ gradientSignature(FunctionType *function, bool withValue, bool hasAux) {
         signature.functionType = signature.functionType->withResources(carried);
     }
     return signature;
-}
-
-void refuseStreamCallAt(uint64_t origin, std::string_view calleeName, Type *elementType) {
-    failAt(origin, streamCallRefusal(calleeName, elementType));
 }
 
 GradientGraph buildGradientGraph(

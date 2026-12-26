@@ -1,0 +1,25 @@
+/**
+ * A call passed a stream whose elements carry a gradient is differentiated through the callee's
+ * computing `each`: `doubledLast` reads its stream with an `each` whose body multiplies each
+ * element by two and keeps the last. The stream comes from a loop that builds it from the
+ * differentiated `w`; at w = 2 and a = 0 the loop's rounds leave states 4, 8 and 16, the callee's
+ * last value is 32 and the gradient with respect to w is 16. A call taken for a constant would
+ * report zero, and a reverse pass reading the rounds in the wrong order would report a different
+ * number.
+ */
+import { with_grad } from autodiff
+
+func doubledLast(s: float..) => float {
+    return (each for x in s do x * 2.0)->last
+}
+
+with <w: float>
+func loss(a: float) => float {
+    let s = loop v = w while v < 10.0 do v * 2.0 + a
+    return doubledLast(s)
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>(0.0)
+    println('loss {} grad {}'->format<v, g>)
+}

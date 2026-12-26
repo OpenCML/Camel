@@ -67,13 +67,6 @@ struct GradientSignature {
 /// JAX's `has_aux` does.
 std::string differentiationRefusal(type::FunctionType *function, bool hasAux = false);
 
-/// Refuses a call at its own origin: the callee is passed a stream that can carry a gradient and
-/// reads it with an `each` whose body computes, so that stream's contribution has no rule yet.
-/// Declared here so the derivative's entry can refuse the call before the graph is inlined and the
-/// call -- and its name -- is gone; the reverse walk refuses the same shape at the call it reaches.
-[[noreturn]] void
-refuseStreamCallAt(uint64_t origin, std::string_view calleeName, type::Type *elementType);
-
 /// The signature of grad(f) (or with_grad(f)), or nullopt when f cannot be differentiated
 /// (see differentiationRefusal). With `hasAux` the transform gives `(gradient, aux)` where grad
 /// gives the gradient, and `((value, aux), gradient)` where with_grad gives the pair, which is

@@ -4094,6 +4094,8 @@ a1662695f1123b27 ok test/cases/modules/autodiff/custom_rule.cml
 f9e2fa3ab75a274e ok test/cases/modules/autodiff/dependency_chain.cml
 79e81495aa83abba ok test/cases/modules/autodiff/discrete_zero.cml
 b2c7457c93fe186e ok test/cases/modules/autodiff/discrete_zero_refuse.cml
+9ba0431ca3fe8c0f ok test/cases/modules/autodiff/each_computed_grad.cml
+7ca4847cb2713bfc ok test/cases/modules/autodiff/each_computed_jvp.cml
 8bd185494764567d no test/cases/modules/autodiff/err_vjp_annotation.cml
 ca888c4de4e9e5a8 ok test/cases/modules/autodiff/f64_broadcast_grad.cml
 e709ecb0350fa638 ok test/cases/modules/autodiff/f64_matmul_grad_width.cml
@@ -4296,7 +4298,7 @@ dd0719dc8b2ecaa0 ok test/cases/modules/autodiff/second_order_refused_vjp.cml
 bb227055a8a2e03c ok test/cases/modules/autodiff/slice_grad.cml
 16b1027f3bda1e90 ok test/cases/modules/autodiff/slice_grad_negative_step.cml
 b6175dc3be3ac67d ok test/cases/modules/autodiff/slice_open_end.cml
-0d740ad3637e6be5 ok test/cases/modules/autodiff/stream_param_call_refused.cml
+87c97dc8656b47d5 ok test/cases/modules/autodiff/stream_param_call_grad.cml
 4ef501b4419fba9b ok test/cases/modules/autodiff/struct_member_read_grad.cml
 354a6f2a4e5fd997 ok test/cases/modules/autodiff/tensor_grad_check.cml
 8113c790a800a726 ok test/cases/modules/autodiff/top_level_uses_the_rule.cml
@@ -5547,6 +5549,8 @@ af330cf952c07787 ok test/cases/modules/tiles/source.cml
 c22e3ac3b83382b6 ok test/cases/modules/tiles/stated_extents.cml
 9266ddc8a2f7f01d ok test/cases/modules/tiles/take_rows.cml
 570ad112c08cb5ea ok test/cases/modules/tiles/take_wait_only.cml
+12c11d2b3d4a8450 ok test/cases/modules/tiles/terminal_collection_leaf.cml
+c1dd76e2c590bed1 ok test/cases/modules/tiles/terminal_collection_state.cml
 a50bf03099ee0b52 ok test/cases/modules/tiles/timed_callback_instances.cml
 a0e467dc550cd296 ok test/cases/modules/tiles/untaken_capture.cml
 1675f056f5fd1560 ok test/cases/modules/tiles/upload_download_grad.cml

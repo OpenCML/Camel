@@ -1,0 +1,23 @@
+// A computing EACH under forward mode.
+//
+// `each for x in xs do x * 2.0` is a repetition whose body computes from the round's
+// element. The forward lift zips the array with its tangent, hands each round the
+// element's pair, and reads the value and the direction back out of the pairs the
+// rounds answer. Along `dxs = [1, 1, 1]` the sum has value 12.0 and tangent 6.0.
+import rulesets.jvp
+import { jvp } from transforms
+
+func sumArray(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do s + x)->last
+}
+
+func total(xs: float[]) => float {
+    let ys = each for x in xs do x * 2.0
+    return sumArray(ys)
+}
+
+func main() sync {
+    let (value, tangent) = jvp(total)([1.0, 2.0, 3.0], [1.0, 1.0, 1.0])
+    println('jvp value=', value)
+    println('jvp tangent=', tangent)
+}
