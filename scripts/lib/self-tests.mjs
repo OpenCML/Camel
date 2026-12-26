@@ -65,7 +65,7 @@ function runOne(test) {
     return new Promise((resolve) => {
         const child = spawn(program, args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: DETACH_TREE })
         let said = ''
-        const take = (chunk) => (said = (said + chunk).slice(-20_000))
+        const take = (chunk) => (said = (said + chunk).slice(-2_000_000))
         child.stdout.on('data', take)
         child.stderr.on('data', take)
         const limit = setTimeout(() => {
@@ -84,8 +84,16 @@ function runOne(test) {
     })
 }
 
+/** What a failed test is reported by: the checks it names as failed, each with a few lines of what it saw, or its last lines when it names none. */
+export function failureLines(said) {
+    const lines = said.trim().split('\n')
+    const named = lines.flatMap((line, at) => (/^\s*(?:FAIL|not ok)\b/.test(line) ? [lines.slice(at, at + 5)] : [])).flat()
+    return named.length > 0 ? named.slice(0, 60) : lines.slice(-8)
+}
+
 // `node scripts/lib/self-tests.mjs <test>...` runs the tests, a few at a time. It prints one line for
-// each, the last lines of each one that failed, and exits 1 when one did.
+// each, what failed in each one that did with the file its whole output is kept in, and exits 1 when
+// one did.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     // The largest first: a long test that starts last is waited for alone.
     const sizeOf = (test) => fs.statSync(test, { throwIfNoEntry: false })?.size ?? 0
@@ -100,6 +108,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         }
     }
     await Promise.all(Array.from({ length: AT_ONCE }, worker))
-    for (const { test, said } of failed) process.stdout.write(`the self-test ${test} fails:\n  ${said.trim().split('\n').slice(-8).join('\n  ')}\n`)
+    for (const { test, said } of failed) {
+        const kept = path.join(os.tmpdir(), `self-test-${path.basename(test)}-${process.pid}.log`)
+        fs.writeFileSync(kept, said)
+        process.stdout.write(`the self-test ${test} fails:\n  ${failureLines(said).join('\n  ')}\n  whole output: ${kept}\n`)
+    }
     process.exitCode = failed.length > 0 ? 1 : 0
 }

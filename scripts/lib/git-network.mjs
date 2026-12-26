@@ -14,11 +14,17 @@
 import { spawnSync } from './child-process.mjs'
 
 /** Seconds to wait before each further attempt; `CAMEL_GIT_RETRY_WAITS` replaces it ("0,0" in a test). */
-export function retryWaits(env = process.env) {
+export function retryWaits(env = process.env, waits = [10, 30, 60, 120]) {
     const text = env.CAMEL_GIT_RETRY_WAITS
-    if (text === undefined) return [10, 30, 60, 120]
+    if (text === undefined) return waits
     return text.split(',').filter((one) => one.trim() !== '').map(Number).filter((one) => one >= 0)
 }
+
+/**
+ * The waits of a batch's push: about half an hour in all. The batch is built and checked by then, so
+ * waiting out a broken connection costs less than building it again.
+ */
+export const pushWaits = (env = process.env) => retryWaits(env, [10, 30, 60, 120, 300, 300, 300, 300, 300])
 
 const TRANSPORT = [
     /schannel/i,

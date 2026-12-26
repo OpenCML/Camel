@@ -407,7 +407,8 @@ const remoteAtHang = git(remote, ['rev-parse', 'integration']);
 const hung = spawnSync(
     process.execPath,
     [tool, '--seat', seat, '--lanes', lanesFile, '--build', `node "${hangStub}"`, '--build-timeout', '3', '--push', '--base', 'origin/integration'],
-    { encoding: 'utf8', timeout: 60000 },
+    // The tool ends the build by itself; this bound is only for a tool that does not, on a busy machine too.
+    { encoding: 'utf8', timeout: 480000 },
 );
 const hungOut = `${hung.stdout}${hung.stderr}`;
 check(

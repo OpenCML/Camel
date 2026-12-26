@@ -41,6 +41,12 @@ const text = { type: 'string' }
 const { values: opt } = parseArgs({
     options: { seat: text, remote: { ...text, default: 'origin' }, every: { ...text, default: '120' }, 'host-check': text, 'merge-tool': text, watch: { type: 'boolean' }, status: { type: 'boolean' } },
 })
+/** Why a landing stopped, from what the merge said: the checks it names as failed and where their whole output is, or its last lines. */
+const whyOf = (said) => {
+    const lines = said.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('MERGE_BATCH'))
+    const named = lines.filter((line) => /^(?:FAIL|not ok)\b|^whole output: /.test(line))
+    return named.some((line) => !line.startsWith('whole output')) ? named.join(' / ').slice(0, 2000) : lines.slice(-6).join(' / ').slice(-800)
+}
 const say = (line) => process.stdout.write(`fast-lane: ${line}\n`)
 const stop = (line) => {
     process.stderr.write(`fast-lane: ${line}\n`)
@@ -153,7 +159,7 @@ function pass() {
             const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : !stands(name, sha) || (out.status === TIP_MOVED && git(['rev-parse', integration]) !== base) ? 'overtaken' : 'failed'
             const row = { sha, outcome, at: Date.now(), since: same ? last.since : Date.now() }
             // An overtaken run says why it stopped too: a stop the arrival did not cause would otherwise be read as one it did.
-            if (outcome === 'failed' || outcome === 'overtaken') row.why = said.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('MERGE_BATCH')).slice(-6).join(' / ').slice(-800)
+            if (outcome === 'failed' || outcome === 'overtaken') row.why = whyOf(said)
             seen[name] = row
             say(`${name}@${sha.slice(0, 10)}: ${outcome}${row.why ? `: ${row.why}` : ''}`)
         }
