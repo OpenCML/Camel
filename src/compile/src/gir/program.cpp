@@ -3216,7 +3216,11 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
                 program_->rootGraph_ != nullptr ? graphNumber(program_->rootGraph_->graphId()) : 0;
             row.rootSubgraph = true;
             row.installed    = true;
-            row.fromCache    = false;
+            // A cache hit's declared function graphs are the graphs of the body it read back,
+            // though only the placeholder stands in for them until the body is loaded; the
+            // instance graphs the hit built from source are its own builds.
+            row.fromCache =
+                manifest.fromCache && declaredLocal.contains(graphNumber(graph->graphId()));
             if (const auto instance = instanceOfGraph.find(graph);
                 instance != instanceOfGraph.end()) {
                 row.kind           = "instance";

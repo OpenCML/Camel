@@ -2009,6 +2009,7 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
             }
             auto &info                                          = found->second;
             const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
+            bool addedInstanceRecord                            = false;
             if (declared.empty()) {
                 // A unit that declares no function graph has no body to load: its declarations are
                 // the whole of what it holds, and the body a hit takes carries no graph.
@@ -2018,7 +2019,6 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                         "a cached unit has no declared function graph: " + unit->module->name());
                 }
                 info.loaded = true;
-                fillUnitManifest(*unit);
                 continue;
             }
             const std::uint32_t first = graphNumber(declared.front());
@@ -2031,7 +2031,6 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
             }
             if (program_->loadedUnits_.find(unit->module->name()) != nullptr) {
                 info.loaded = true;
-                fillUnitManifest(*unit);
                 continue;
             }
             for (std::size_t i = 0; i < declared.size(); ++i) {
@@ -2229,6 +2228,7 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                     record.requesters            = {ownerIdentity};
                     record.loadedGraphNumber     = placements[planIndex].programGraphNumber;
                     program_->genericInstances_.push_back(std::move(record));
+                    addedInstanceRecord = true;
                     ++planIndex;
                 }
             }
@@ -2259,7 +2259,13 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                 }
             }
             info.loaded = true;
-            fillUnitManifest(*unit);
+            if (addedInstanceRecord) {
+                // The body carried an instance the program had not built: its manifest row was
+                // not in the manifest the build filled, so fill the unit again now that the
+                // record is there. A body whose instances the program already holds needs no
+                // second fill: every value the manifest reports was fixed when the build ended.
+                fillUnitManifest(*unit);
+            }
             linkedAny = true;
         }
         if (linkedAny) {
