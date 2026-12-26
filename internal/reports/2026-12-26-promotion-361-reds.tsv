@@ -1,28 +1,28 @@
-# 39 failed in this layer; 2 taken in as known; 48 left in this table, 11 not read here and carried from the baseline
+# 52 failed in this layer; 4 taken in as known; 49 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 consistency.entry	entry.error_json.fvm	assertion	verification exited 1
-consistency.entry	entry.error_json.jit	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
-consistency.entry	entry.error_json.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
-consistency.entry	entry.error_json.prl	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+consistency.entry	entry.error_json.jit	assertion	verification exited 1
+consistency.entry	entry.error_json.nvm	assertion	verification exited 1
+consistency.entry	entry.error_json.prl	assertion	verification exited 1
 defun	defun.effects.kept	exit	expected exit 0, got exit 1
 defun	defun.nested_signature.lowered	exit	expected exit 0, got exit 1
 defun	defun.widened_parameter.wrapped	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.for_while.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.struct_weight.fvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.struct_weight.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+loop_gradient	loop_gradient.struct_weight.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_states.fvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.two_states.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+loop_gradient	loop_gradient.two_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.two_tangent_states.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_iterable_length	assertion	expect_stdout_exact differs: first difference at offset 29 (expected 41 chars, got 40 chars): expected "loop_grad_iterable_length n2=3.0 n4=10.0\\n", got "loop_grad_iterable_length n2=0.0 n4=0.0\\n"
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_branch.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.two_loops.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
 modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	assertion	verification exited 1
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
@@ -37,6 +37,7 @@ modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, g
 modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
+pass_call_in_program	runtime.pass_call.run_after_opt	exit	expected exit 0, got exit 1
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
 runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expected exit 0, got exit 1
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
@@ -46,5 +47,5 @@ runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected 
 tools.program_facts	program_facts.known_targets	assertion	verification exited 1
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
-transforms	open_shape_loop_round_counts.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'skip=state'
