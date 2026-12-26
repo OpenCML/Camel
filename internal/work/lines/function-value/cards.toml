@@ -13,12 +13,11 @@ after = ["C-1216-565", "C-1216-566", "C-1216-567"]
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-781"
-do = "承接 C-563（4a423b8d79）引入的 363 新红 runtime.pass_call.run_after_opt（归 C-563，D-1226-19）：现尖点名跑复现；同树撤 4a423b8d79 复跑确认归属（仍红换撤 1c319e01de）；查 programForFacts 带表遍只看已发布程序、遍产物未发布时落只按图查（旧程序或空）。"
-done = "根因修在查询或发布处（值属于哪个程序只有一个答案；不在 pass.cpp 退回 function->program()、不改期望）；pass_call_in_program 整份计划四后端点名绿；-Changed 对 360 表 NEW=0；guards/AST/traces；规则 29/30；树净。"
-after = ["C-1216-785"]
-
-[[card]]
 id = "C-1216-789"
 do = "pullback.cpp 的 reach_ 用节点数判断旧读数能不能用，只改连线、不增节点时会用到过期结果；改用草稿的 revision()（draft.h 已有）。"
 done = "reach_ 改用 draft revision()；加只改连线的回读用例；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-795"
+do = "C-1216-781 第二笔：programForFacts 删两遍 envTables()->all() 扫描，改读 valueTable->owner()（visible 且 holds 才答，否则落 graph-only 循环）；graph.h 声明注释同改；fact.cpp:842 的 graph-only 调用不动。"
+done = "值属于哪个程序只有一个答案（修在查询处）；pass_call_in_program 四后端点名全绿；facts/transform 计划读数；-Changed 对 362 表 NEW=0；guards/AST/traces；规则 29/30；树净。"

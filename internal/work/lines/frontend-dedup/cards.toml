@@ -17,5 +17,5 @@ done = "五类入口由检查器记录/候选行覆盖，resolveUnrecordedGroupe
 [[card]]
 id = "C-1216-794"
 do = "C-619 序 2 第三段：写在源码里、检查器只在私有层走过的体（generic 模板、规则 when/body、with 形参、match type）。检查一个实例得到的记录属于那个实例、建该实例的图时就读它，键同实例键；不写回共享树、不让建图器重选。先报一页：私有层何时丢弃、留到建图完成要多少内存、同一模板多实例各读各。"
-done = "先报一页（丢弃时机/内存/多实例各读各），决策者定后再写；normal pass 这些体的 fallback 命中清零（重数读数）；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
+done = "先报一页（丢弃时机/内存/多实例各读各），决策者定后再写；同毛病 callTypeBindings（const_eval_call.cpp：static loop 体记录只剩最后一轮绑定、从写出类型实参补回）做完后删掉；normal pass 这些体的 fallback 命中清零；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
 after = ["C-1216-791"]

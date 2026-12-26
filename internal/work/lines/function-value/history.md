@@ -268,3 +268,8 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ## 2026-12-26T19:30+08:00 C-1216-781 第二笔派工（lane-nvm-residual，after 785；卡 after 已写 C-1216-785）
 - 785 交回后接 781 第二笔：base 8c6bd8c323（cea272155 已在）；枝 `lane/C-1216-781-pass-call-opt-run`；2 文件：`src/kernel/runtime/program.cpp` `programForFacts`（975–1023）删两遍 `envTables()->all()` 扫描改读 `valueTable->owner()` + `visible(owner) && owner->holds(graph)` 再落回 graph-only 循环；`src/kernel/include/camel/runtime/graph.h` 声明注释同改（1625–1634）；graph-only 调用 `src/stdlib/rewrite/fact.cpp:842` 不动。不需新测试文件；交回带 `pass_call_in_program` 四后端点名全绿、facts/transform 计划读数、-Changed 对 **362** 表 NEW=0、guards/AST/traces、规则 29/30。
+## 2026-12-26T19:36+08:00 关卡 C-1216-781（ceba272155）：第一笔已落批 82 ceba272155（741 第一段同批）；第二笔（programForFacts 去两遍扫描读 owner）另开 C-1216-795。
+
+
+## 2026-12-26T19:40+08:00 D-1226-48：781 第一笔已合→关卡（ceba272155），第二笔另开 C-1216-795
+- C-1216-781 以批 82 落点 ceba272155 关（result 已写）；第二笔另开 C-1216-795（function-value）：programForFacts 删两遍 envTables()->all() 扫描、改读 valueTable->owner()（visible 且 holds 才答，否则落 graph-only 循环）；graph.h 注释同改；fact.cpp:842 graph-only 调用不动。lane-nvm-residual 换绑 795、枝改 `lane/C-1216-795-pass-call-opt-run`。after 字段随 781 关闭失效。
