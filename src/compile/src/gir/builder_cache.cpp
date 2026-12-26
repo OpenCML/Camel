@@ -541,11 +541,66 @@ std::vector<camel::runtime::GraphId> Builder::declaredFunctionGraphs(const Modul
     return ids;
 }
 
-std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() const {
+namespace {
+
+/// A slot list is a layout a graph records as a type: the frame's runtime data type and the static
+/// area's type are the tuples of the slot types, encoded and compared as types. An open signature
+/// is a function's identity while its body is built and has no place in the type table
+/// (`FunctionType::isOpen`), so a slot that still declared one could be neither encoded nor read
+/// back. The graph is frozen once its body's facts are in, and a slot that declared a signature
+/// whose result the body decided records the closed signature of the same parts, interned like any
+/// other type (`FunctionType::closed`). A signature whose result is undecided (a resource-generic
+/// template) stays live, and so does a composite over an open signature: neither is a type the
+/// type table holds. Only a slot whose recorded type is an open, decided function is closed, and a
+/// list is set only when one of its slots changed, so a graph whose slots are already closed keeps
+/// the layout it has.
+void freezeSlotTypes(camel::runtime::GraphDraft &draft) {
+    auto closed = [](camel::core::type::Type *type) -> camel::core::type::Type * {
+        if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
+            return type;
+        }
+        auto *signature = static_cast<camel::core::type::FunctionType *>(type);
+        if (!signature->isOpen() || !signature->hasExitType()) {
+            return type;
+        }
+        return signature->closed();
+    };
+    if (draft.hasFrameLayout()) {
+        const auto slots = draft.runtimeSlotTypes();
+        std::vector<camel::core::type::Type *> frozen(slots.begin(), slots.end());
+        bool changed = false;
+        for (camel::core::type::Type *&slot : frozen) {
+            camel::core::type::Type *const was = slot;
+            slot                               = closed(slot);
+            changed                            = changed || slot != was;
+        }
+        if (changed) {
+            draft.setRuntimeSlotTypes(frozen);
+        }
+    }
+    const auto staticSlots = draft.staticSlotTypes();
+    if (!staticSlots.empty()) {
+        std::vector<camel::core::type::Type *> frozen(staticSlots.begin(), staticSlots.end());
+        bool changed = false;
+        for (camel::core::type::Type *&slot : frozen) {
+            camel::core::type::Type *const was = slot;
+            slot                               = closed(slot);
+            changed                            = changed || slot != was;
+        }
+        if (changed) {
+            draft.setStaticSlotTypes(frozen);
+        }
+    }
+}
+
+} // namespace
+
+std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() {
     std::vector<compile_graph_ptr_t> graphs;
     if (program_ == nullptr) {
         return graphs;
     }
+    freezeStoredTypes();
     for (const ModuleUnit *unit : program_->unitOrder_) {
         if (unit == nullptr || unit->module == nullptr) {
             continue;
@@ -596,6 +651,26 @@ std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &un
             return graphNumber(a->graphId()) < graphNumber(b->graphId());
         });
     return graphs;
+}
+
+void Builder::freezeStoredTypes() {
+    if (program_ == nullptr) {
+        return;
+    }
+    for (const ModuleUnit *unit : program_->unitOrder_) {
+        if (unit == nullptr || unit->module == nullptr) {
+            continue;
+        }
+        // A unit taken from the cache has its graphs laid in by the load, and its declarations are
+        // not encoded from source; the graphs this build built are the ones that are frozen.
+        const auto found = program_->cacheUnits_.find(unit);
+        if (found != program_->cacheUnits_.end() && found->second.hit) {
+            continue;
+        }
+        for (const DraftGraphBuilder *graph : ownedGraphs(*unit)) {
+            freezeSlotTypes(const_cast<DraftGraphBuilder *>(graph)->edit());
+        }
+    }
 }
 
 bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const {
