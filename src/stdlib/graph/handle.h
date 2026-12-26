@@ -72,6 +72,10 @@ class HandleType final : public type::OtherType {
     /// function (design principles 5.9).
     bool determinesTypeParameters() const override { return false; }
 
+    /// Every handle kind of this module is a graph handle: one resource per value, read by a view
+    /// or an edit block and good only while that block runs (docs/design/graph-editing 3).
+    bool isGraphHandle() const override;
+
     /// A node's argument is the type of the value it stands for, so the algebra reads it (design
     /// principles 5.9): `Node<T>` against `Node<int>` binds `T` to `int`. A draft's argument is the
     /// type of the function it commits, for the same reason: the algebra reads it off the parameter

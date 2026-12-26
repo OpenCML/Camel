@@ -27,6 +27,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/ref.h"
+
 #include "camel/execute/fault_inputs.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
@@ -1834,6 +1835,79 @@ bool varFormalThatMayBeHandedOn(const GCGraph &graph, gc_node_ref_t value) {
     return false;
 }
 
+/// The chain of the group's region subtree that runs each topo position, or UINT32_MAX when the
+/// position is outside those chains (the continuation, or a region no chain of the group runs).
+/// A position in a region nested inside a chain is still a read of that outer chain: the inner
+/// fork marks it too late for the outer continuation.
+std::vector<uint32_t>
+groupChainAt(const ExecPlan &plan, uint32_t r, const ExecPlan::ExecRegion &group, uint32_t count) {
+    std::vector<uint32_t> chainAt(count, UINT32_MAX);
+    const auto chainOfNode = [&](gc_node_ref_t node) -> int64_t {
+        if (node >= plan.topoIndexByRef.size()) {
+            return -1;
+        }
+        const uint32_t produced = plan.topoIndexByRef[node];
+        if (produced == ExecPlan::kNotInPlan) {
+            return -1;
+        }
+        for (uint32_t c = 0; c < group.chainCount; ++c) {
+            const uint32_t begin = plan.regionChainStarts[group.chainBegin + c];
+            const uint32_t end   = plan.regionChainStarts[group.chainBegin + c + 1];
+            for (uint32_t k = begin; k < end; ++k) {
+                const uint32_t itemIndex = plan.regionItems[group.itemBegin + plan.regionChains[k]];
+                const gc_node_ref_t member = plan.items[itemIndex].node;
+                if (member < plan.topoIndexByRef.size() &&
+                    plan.topoIndexByRef[member] == produced) {
+                    return c;
+                }
+            }
+        }
+        return -1;
+    };
+    for (uint32_t c = 0; c < group.chainCount; ++c) {
+        const uint32_t begin = plan.regionChainStarts[group.chainBegin + c];
+        const uint32_t end   = plan.regionChainStarts[group.chainBegin + c + 1];
+        for (uint32_t k = begin; k < end; ++k) {
+            const uint32_t itemIndex = plan.regionItems[group.itemBegin + plan.regionChains[k]];
+            const gc_node_ref_t node = plan.items[itemIndex].node;
+            if (node < plan.topoIndexByRef.size()) {
+                const uint32_t position = plan.topoIndexByRef[node];
+                if (position < chainAt.size()) {
+                    chainAt[position] = c;
+                }
+            }
+        }
+    }
+    for (uint32_t position = 0; position < count; ++position) {
+        if (chainAt[position] != UINT32_MAX || position >= plan.topo.size()) {
+            continue;
+        }
+        const gc_node_ref_t node = plan.topo[position];
+        if (node >= plan.regionOf.size()) {
+            continue;
+        }
+        int32_t owner = plan.regionOf[node];
+        while (owner != ExecPlan::kNoRegion && owner != static_cast<int32_t>(r)) {
+            const auto &owned = plan.regions[owner];
+            if (owned.parent == static_cast<int32_t>(r)) {
+                if (owned.parentItem < group.itemCount) {
+                    const uint32_t parentItemIndex = group.itemBegin + owned.parentItem;
+                    const int64_t chain            = chainOfNode(plan.items[parentItemIndex].node);
+                    if (chain >= 0) {
+                        chainAt[position] = static_cast<uint32_t>(chain);
+                    }
+                }
+                break;
+            }
+            if (owned.parent < 0) {
+                break;
+            }
+            owner = owned.parent;
+        }
+    }
+    return chainAt;
+}
+
 void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf) {
     const size_t count = plan.topo.size();
     plan.storageReuseAt.assign(count, StorageReuse::None);
@@ -1947,7 +2021,6 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     plan.forkShared.clear();
     plan.forkSharedChains.clear();
     plan.forkSharedUpdates.clear();
-    plan.forkSharedMarks.clear();
     std::vector<uint32_t> forkReturnAt(count, UINT32_MAX);
     struct ForkGroup {
         bool loop         = false;
@@ -2159,10 +2232,10 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
             }
         }
     }
-    // The hand-off table: for each chain of a region's fork group, the values it receives from a
-    // chain that precedes it and still holds a reference in its slot, with the slot and traced type
-    // the hand-off marks. The producer is the plan's own answer (the topo order and the region
-    // tree); the hand-off runs this table before offering a chain instead of re-deriving it.
+    // The hand-off table: for each chain of a region's fork group, every value the chain reads
+    // that it did not produce itself (a value another chain made, a formal or capture, or a value
+    // the continuation outside the group holds). The producer is the plan's own answer (topo
+    // order and the region tree); the hand-off marks this table before offering a chain.
     plan.forkSharedMarks.resize(
         plan.regionChainStarts.empty() ? 0 : plan.regionChainStarts.size() - 1);
     if (const auto *runtimeType = graph.runtimeDataType(); runtimeType != nullptr) {
@@ -2217,33 +2290,300 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
                 }
                 return chainOfNode(value);
             };
+            std::vector<uint32_t> chainAt = groupChainAt(plan, r, group, count);
+            uint32_t groupStart           = count;
             for (uint32_t c = 0; c < group.chainCount; ++c) {
-                std::vector<ExecPlan::ForkSharedMark> &marks =
-                    plan.forkSharedMarks[group.chainBegin + c];
-                for (const ExecPlan::ForkShared &shared : plan.forkShared) {
-                    if (shared.region != r) {
+                const size_t chainIndex = group.chainBegin + c;
+                if (chainIndex < plan.regionChainHeadPlaces.size()) {
+                    groupStart = std::min(groupStart, plan.regionChainHeadPlaces[chainIndex]);
+                }
+            }
+            for (size_t value = 0; value < valueUses.usesAt.size(); ++value) {
+                const auto &uses = valueUses.usesAt[value];
+                if (uses.empty()) {
+                    continue;
+                }
+                std::vector<uint8_t> seen(group.chainCount, 0);
+                std::vector<uint32_t> chainList;
+                for (uint32_t position : uses) {
+                    if (position >= chainAt.size() || chainAt[position] == UINT32_MAX) {
                         continue;
                     }
-                    const auto chains = plan.forkSharedChains.begin() + shared.chainBegin;
-                    if (std::find(chains, chains + shared.chainCount, c) ==
-                        chains + shared.chainCount) {
+                    const uint32_t c = chainAt[position];
+                    if (seen[c] == 0) {
+                        seen[c] = 1;
+                        chainList.push_back(c);
+                    }
+                }
+                if (chainList.empty()) {
+                    continue;
+                }
+                const GCNode *node = graph.node(static_cast<gc_node_ref_t>(value));
+                if (node == nullptr || node->dataIndex == 0) {
+                    continue;
+                }
+                // A capture is a value the frame holds in its static area before any chain runs:
+                // its node has a negative data index like a graph constant, but a constant is
+                // the graph's static area's own and is shared at publication, while a capture
+                // travels with the frame the chains share. Mark the frame's static slot for it.
+                const bool capture = node->dataIndex < 0 && value < plan.topoIndexByRef.size() &&
+                                     plan.topoIndexByRef[value] != ExecPlan::kNotInPlan;
+                if (node->dataIndex < 0 && !capture) {
+                    continue;
+                }
+                const auto *type =
+                    capture ? node->dataType()
+                            : (static_cast<size_t>(node->dataIndex) < runtimeType->size()
+                                   ? runtimeType->typeAt(static_cast<size_t>(node->dataIndex))
+                                   : nullptr);
+                if (type == nullptr || !type->isGCTraced()) {
+                    continue;
+                }
+                const int64_t producer  = producerChain(static_cast<gc_node_ref_t>(value));
+                const uint32_t produced = value < plan.topoIndexByRef.size()
+                                              ? plan.topoIndexByRef[value]
+                                              : ExecPlan::kNotInPlan;
+                if (producer < 0 && !capture) {
+                    // A value the continuation makes after the fork is not in its slot yet when
+                    // the chain is offered: its slot still holds whatever came before it. Mark it
+                    // at the place that makes it (not here) or not at all; marking the old slot
+                    // would share an array the continuation may still rewrite in place. A formal,
+                    // a capture or a data constant is in its slot before the fork however late
+                    // its use is placed in the walk.
+                    const camel::graph::NodeKind valueKind =
+                        graph.view().kindOf(static_cast<gc_node_ref_t>(value));
+                    const bool alwaysPresent = valueKind == camel::graph::NodeKind::Data ||
+                                               valueKind == camel::graph::NodeKind::Port ||
+                                               valueKind == camel::graph::NodeKind::Func ||
+                                               valueKind == camel::graph::NodeKind::Bind;
+                    if (!alwaysPresent && produced != ExecPlan::kNotInPlan &&
+                        produced >= groupStart) {
                         continue;
                     }
-                    const int64_t producer = producerChain(shared.value);
-                    if (producer >= 0 && producer >= static_cast<int64_t>(c)) {
+                }
+                bool marked = false;
+                for (const uint32_t c : chainList) {
+                    // The producing chain also reads the value (it is the continuation that keeps
+                    // running while the others are offered), so its frame must be marked too. Only
+                    // a value it makes after the fork is not in the slot at the offer; a capture
+                    // is in the frame's static area before the fork.
+                    if (!capture && producer == static_cast<int64_t>(c) &&
+                        produced != ExecPlan::kNotInPlan && produced >= groupStart) {
                         continue;
                     }
-                    const GCNode *node = graph.node(shared.value);
-                    if (node == nullptr || node->dataIndex <= 0 ||
-                        static_cast<size_t>(node->dataIndex) >= runtimeType->size()) {
+                    auto &marks = plan.forkSharedMarks[group.chainBegin + c];
+                    const ExecPlan::ForkSharedMark mark{.slot = node->dataIndex, .type = type};
+                    if (std::find(marks.begin(), marks.end(), mark) == marks.end()) {
+                        marks.push_back(mark);
+                    }
+                    marked = true;
+                }
+                if (!marked) {
+                    continue;
+                }
+                // A value marked shared for another chain cannot be written in place by an update
+                // the plan proved in place (`Input`): the plan runs the copying form instead, so
+                // the writer does not reuse the operand's storage. An update the plan left to the
+                // array's own count (`ByArrayCount`, a `var` formal's last use) keeps that answer:
+                // the marked array's count is in its shared state and answers "not alone", so the
+                // in-place form the node names copies by itself (Array::writeAnswer).
+                for (const uint32_t position : uses) {
+                    if (position >= count) {
                         continue;
                     }
-                    const auto *type = runtimeType->typeAt(static_cast<size_t>(node->dataIndex));
+                    if (plan.storageReuseAt[position] != StorageReuse::Input) {
+                        continue;
+                    }
+                    const gc_node_ref_t at = plan.topo[position];
+                    const GCNode *useNode  = graph.node(at);
+                    if (useNode == nullptr ||
+                        graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
+                        continue;
+                    }
+                    const auto *body = graph.nodeBodyAs<GCOperBody>(at);
+                    if (body == nullptr || !table.inPlaceForm(body->uri()).has_value()) {
+                        continue;
+                    }
+                    plan.storageReuseAt[position] = StorageReuse::Copy;
+                }
+            }
+            // A fork inside a loop shares the loop's own state with the continuation until the
+            // loop ends, whether or not a node use names it; the loop-exit give-back and the
+            // continuation's call tail both reach it. Mark the loop's state slots for every chain.
+            for (const ExecLoop &loop : plan.loops) {
+                if (groupStart < loop.begin || groupStart > loop.position) {
+                    continue;
+                }
+                const auto markStateSlot = [&](gc_data_idx_t slot) {
+                    if (slot <= 0 || static_cast<size_t>(slot) >= runtimeType->size()) {
+                        return;
+                    }
+                    const auto *type = runtimeType->typeAt(static_cast<size_t>(slot));
                     if (type == nullptr || !type->isGCTraced()) {
+                        return;
+                    }
+                    for (uint32_t c = 0; c < group.chainCount; ++c) {
+                        auto &marks = plan.forkSharedMarks[group.chainBegin + c];
+                        const ExecPlan::ForkSharedMark mark{.slot = slot, .type = type};
+                        if (std::find(marks.begin(), marks.end(), mark) == marks.end()) {
+                            marks.push_back(mark);
+                        }
+                    }
+                };
+                markStateSlot(loop.stateSlot);
+                markStateSlot(loop.roundValueSlot);
+                if (loop.stateSlots != nullptr) {
+                    for (uint32_t j = 0; j < loop.stateCount; ++j) {
+                        markStateSlot(loop.stateSlots[j]);
+                    }
+                }
+            }
+        }
+    }
+    // The other table of the same walk: the references that come back, and the holds that balance
+    // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
+    planRefRows(graph, plan, valueUses, forkReturnAt, calleeOf);
+    // A formal or a capture is read at a call tail by the reference rows, which name no node use;
+    // mark it after `planRefRows` has named the references. The graph reads it, so a chain that
+    // reads it and the continuation share it before the fork.
+    if (const auto *runtimeType = graph.runtimeDataType(); runtimeType != nullptr) {
+        std::vector<uint32_t> slotProduced(runtimeType->size(), ExecPlan::kNotInPlan);
+        std::vector<gc_node_ref_t> slotValue(runtimeType->size(), kInvalidNodeRef);
+        for (size_t value = 0; value < graph.nodeCount(); ++value) {
+            const GCNode *node = graph.node(static_cast<gc_node_ref_t>(value));
+            if (node != nullptr && node->dataIndex > 0 &&
+                static_cast<size_t>(node->dataIndex) < slotProduced.size() &&
+                value < plan.topoIndexByRef.size()) {
+                slotProduced[node->dataIndex] = plan.topoIndexByRef[value];
+                slotValue[node->dataIndex]    = static_cast<gc_node_ref_t>(value);
+            }
+        }
+        for (uint32_t r = 0; r < plan.regions.size(); ++r) {
+            const ExecPlan::ExecRegion &group = plan.regions[r];
+            if (group.chainCount < 2) {
+                continue;
+            }
+            uint32_t groupStart = count;
+            for (uint32_t c = 0; c < group.chainCount; ++c) {
+                const size_t chainIndex = group.chainBegin + c;
+                if (chainIndex < plan.regionChainHeadPlaces.size()) {
+                    groupStart = std::min(groupStart, plan.regionChainHeadPlaces[chainIndex]);
+                }
+            }
+            const std::vector<uint32_t> chainAt = groupChainAt(plan, r, group, count);
+            const auto shareValue               = [&](gc_node_ref_t value) {
+                const GCNode *node = graph.node(value);
+                if (node == nullptr || node->dataIndex <= 0 ||
+                    static_cast<size_t>(node->dataIndex) >= runtimeType->size()) {
+                    return;
+                }
+                const auto *type = runtimeType->typeAt(static_cast<size_t>(node->dataIndex));
+                if (type == nullptr || !type->isGCTraced()) {
+                    return;
+                }
+                for (uint32_t c = 0; c < group.chainCount; ++c) {
+                    auto &marks = plan.forkSharedMarks[group.chainBegin + c];
+                    const ExecPlan::ForkSharedMark mark{.slot = node->dataIndex, .type = type};
+                    if (std::find(marks.begin(), marks.end(), mark) == marks.end()) {
+                        marks.push_back(mark);
+                    }
+                }
+                if (value < valueUses.usesAt.size()) {
+                    for (const uint32_t position : valueUses.usesAt[value]) {
+                        if (position >= count) {
+                            continue;
+                        }
+                        if (plan.storageReuseAt[position] != StorageReuse::Input) {
+                            continue;
+                        }
+                        const gc_node_ref_t at = plan.topo[position];
+                        if (graph.node(at) == nullptr ||
+                            graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
+                            continue;
+                        }
+                        const auto *body = graph.nodeBodyAs<GCOperBody>(at);
+                        if (body == nullptr || !table.inPlaceForm(body->uri()).has_value()) {
+                            continue;
+                        }
+                        plan.storageReuseAt[position] = StorageReuse::Copy;
+                    }
+                }
+            };
+            for (const uint32_t position : plan.refIncomingPositions) {
+                if (position < plan.topo.size()) {
+                    shareValue(plan.topo[position]);
+                }
+            }
+            for (size_t value = 0; value < plan.refBorrowedAt.size(); ++value) {
+                if (plan.refBorrowedAt[value] != 0) {
+                    shareValue(static_cast<gc_node_ref_t>(value));
+                }
+            }
+            // A call tail or a loop exit names a frame slot in its reference rows and no node use:
+            // a loop state, a call argument, a borrow the use walk never reaches. Mark the slots
+            // those rows reach, when the value is in the frame before the fork. The rows of a chain
+            // are read at every position the chain runs: its own items and those of the regions
+            // nested in them, the same mapping the use walk above is given.
+            for (uint32_t c = 0; c < group.chainCount; ++c) {
+                for (uint32_t position = 0; position < count; ++position) {
+                    if (chainAt[position] != c) {
                         continue;
                     }
-                    marks.push_back(
-                        ExecPlan::ForkSharedMark{.slot = node->dataIndex, .type = type});
+                    for (const ExecPlan::RefAction &action : plan.refActionsAt(position)) {
+                        if (action.fromStatic) {
+                            // A static-area value is the graph's constant, shared at publication;
+                            // it is not a fork-group value.
+                            continue;
+                        }
+                        if (action.usesProduced) {
+                            continue;
+                        }
+                        if (action.slot < 0) {
+                            // A capture: the frame holds it in its static area before the fork,
+                            // whatever position the walk gives the value's node. A call tail or a
+                            // loop exit gives a reference to it; mark the slot the chains share.
+                            const GCNode *node = action.value < graph.nodeCount()
+                                                     ? graph.node(action.value)
+                                                     : nullptr;
+                            const auto *type   = node == nullptr ? nullptr : node->dataType();
+                            if (type != nullptr && type->isGCTraced()) {
+                                for (uint32_t cc = 0; cc < group.chainCount; ++cc) {
+                                    auto &marks = plan.forkSharedMarks[group.chainBegin + cc];
+                                    const ExecPlan::ForkSharedMark mark{
+                                        .slot = action.slot,
+                                        .type = type};
+                                    if (std::find(marks.begin(), marks.end(), mark) ==
+                                        marks.end()) {
+                                        marks.push_back(mark);
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+                        if (action.slot == 0 ||
+                            static_cast<size_t>(action.slot) >= runtimeType->size()) {
+                            continue;
+                        }
+                        const uint32_t produced = slotProduced[action.slot];
+                        if (produced != ExecPlan::kNotInPlan && produced >= groupStart) {
+                            continue;
+                        }
+                        if (slotValue[action.slot] != kInvalidNodeRef) {
+                            shareValue(slotValue[action.slot]);
+                            continue;
+                        }
+                        const auto *type = runtimeType->typeAt(static_cast<size_t>(action.slot));
+                        if (type == nullptr || !type->isGCTraced()) {
+                            continue;
+                        }
+                        for (uint32_t cc = 0; cc < group.chainCount; ++cc) {
+                            auto &marks = plan.forkSharedMarks[group.chainBegin + cc];
+                            const ExecPlan::ForkSharedMark mark{.slot = action.slot, .type = type};
+                            if (std::find(marks.begin(), marks.end(), mark) == marks.end()) {
+                                marks.push_back(mark);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2256,9 +2596,6 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         plan.storageReuseCount(StorageReuse::Input),
         plan.storageReuseCount(StorageReuse::ByArrayCount),
         plan.storageReuseCount(StorageReuse::Copy));
-    // The other table of the same walk: the references that come back, and the holds that balance
-    // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
-    planRefRows(graph, plan, valueUses, forkReturnAt, calleeOf);
     checkLoopBodyRanges(graph, plan);
 }
 
@@ -3439,16 +3776,21 @@ void planRefRows(
                 return row.kind == ExecPlan::RefEntryKind::GiveBack && row.releasesSlot &&
                        (valueIsProduced(entry.value) || incoming);
             };
+            const bool fromStatic = external && !inTopo;
+            // A static-area value is borrowed from the graph's pool: its row cannot move a
+            // reference the frame does not hold. A Handoff (the callee keeps the base it was
+            // given) therefore becomes a Retain (the callee gets its own hold).
+            const bool staticHandoff = fromStatic && entry.kind == ExecPlan::RefEntryKind::Handoff;
             plan.refActions.push_back(
                 ExecPlan::RefAction{
                     .slot         = slot,
                     .count        = entry.count,
-                    .kind         = entry.kind,
+                    .kind         = staticHandoff ? ExecPlan::RefEntryKind::Retain : entry.kind,
                     .usesProduced = usesProduced,
                     .releasesSlot = entry.releasesSlot,
-                    .returnsBase  = returnsBaseFor(entry),
+                    .returnsBase  = staticHandoff ? false : returnsBaseFor(entry),
                     .preCall      = entry.preCall,
-                    .fromStatic   = external && !inTopo,
+                    .fromStatic   = fromStatic,
                     .value        = entry.value});
         }
         plan.refActionOffsets[idx + 1] = static_cast<uint32_t>(plan.refActions.size());

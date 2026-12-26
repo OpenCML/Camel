@@ -23,6 +23,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/other.h"
 #include "camel/core/type/text.h"
 #include "camel/execute/entry_args.h"
 #include "camel/graph/draft_view.h"
@@ -366,7 +367,7 @@ void Builder::EffectAnalysis::addDraftUseThroughHandles(
         if (!draft.alive(port)) {
             continue;
         }
-        if (mentionsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(port))))) {
+        if (containsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(port))))) {
             addParamUse(walk, index, sem::ResourceClass::Handle, kDraftResourceName, mode);
         }
     }

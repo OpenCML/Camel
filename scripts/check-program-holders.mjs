@@ -56,6 +56,28 @@
  * does not report. An unqualified `Program` takes the identity of the namespace it is declared in,
  * so a bare `Program *` inside `camel::tiles` is the tiles one. A qualifier this file does not know
  * is reported, not skipped: a holder the check cannot place is a holder to look at.
+ *
+ * --- the count branches the same file guards -----------------------------------
+ * `values-memory.cn.md` section 3 says `rc > 0` is owned by the thread that made it and is added and
+ * dropped as an ordinary integer, while `rc < 0` is shared and uses atomic changes; a value handed
+ * to another thread is marked shared (with its data blocks) before the handoff. Making the positive
+ * branch atomic hides a missing mark from TSan without making two threads stop writing the same
+ * value at once. The rule is therefore on the shapes in
+ * `src/kernel/include/camel/core/rtdata/base.h`, one place and one count:
+ *
+ *   - `retainCount`, `dropCount` and `markSharedCount` are found by name as definitions and their
+ *     bodies are read by balancing braces;
+ *   - no `compare_exchange` (any spelling) may appear in those three bodies;
+ *   - `fetch_add` and `fetch_sub` may each appear at most once across the three bodies -- the
+ *     negative-count branch is the one place; `loadCount`'s atomic read is the design and is not
+ *     counted;
+ *   - a missing `base.h` or a missing one of the three functions is an error (exit 2), never a
+ *     silent pass: a function renamed or moved must be re-anchored here.
+ *
+ * The present tree passes (zero findings). Changing a positive-count branch to an atomic
+ * read-modify-write, or renaming one of the three functions, is refused. A finding is added to the
+ * unexplained count (`guard-count`) and fails the check with exit 1; the Program holder rules and
+ * exemption table above are not changed by this block.
  */
 
 import fs from 'node:fs'
@@ -336,6 +358,92 @@ function sourceFilesUnder(target) {
     return files
 }
 
+const REFCOUNT_SOURCE = 'src/kernel/include/camel/core/rtdata/base.h'
+const REFCOUNT_FUNCTIONS = ['retainCount', 'dropCount', 'markSharedCount']
+
+// A definition is `name(...) [const] [noexcept] { ... }`: calls and declarations end in `;` and
+// are skipped. The body is read by matching braces, so a name mentioned inside another function
+// does not answer for a definition.
+function refcountFunction(source, name) {
+    const pattern = new RegExp(`\\b${name}\\s*\\(`, 'g')
+    let match
+    while ((match = pattern.exec(source)) !== null) {
+        let index = match.index + match[0].length
+        let depth = 1
+        while (index < source.length && depth > 0) {
+            if (source[index] === '(') depth += 1
+            else if (source[index] === ')') depth -= 1
+            index += 1
+        }
+        if (depth !== 0) continue
+        for (;;) {
+            while (index < source.length && /\s/.test(source[index])) index += 1
+            if (source.startsWith('const', index) && !/[\w$]/.test(source[index + 5] ?? '')) {
+                index += 5
+                continue
+            }
+            if (source.startsWith('noexcept', index) && !/[\w$]/.test(source[index + 8] ?? '')) {
+                index += 8
+                continue
+            }
+            break
+        }
+        if (source[index] !== '{') continue
+        const open = index
+        let braces = 0
+        for (let at = open; at < source.length; at += 1) {
+            if (source[at] === '{') braces += 1
+            else if (source[at] === '}') {
+                braces -= 1
+                if (braces === 0) return { body: source.slice(open, at + 1), start: open }
+            }
+        }
+        return null
+    }
+    return null
+}
+
+function refcountProblems(file) {
+    const raw = fs.readFileSync(file, 'utf8')
+    const text = withoutCommentsAndStrings(raw)
+    const lineAt = (offset) => text.slice(0, offset).split('\n').length
+    const shown = path.relative(ROOT, file).split(path.sep).join('/')
+    const problems = []
+    const seen = { fetch_add: 0, fetch_sub: 0 }
+    for (const name of REFCOUNT_FUNCTIONS) {
+        const found = refcountFunction(text, name)
+        if (found === null) {
+            console.error(
+                `check-program-holders: ${shown}: ${name} has no definition, so the count rule ` +
+                    'cannot be read; re-anchor the check where the function moved',
+            )
+            process.exit(2)
+        }
+        for (const token of ['compare_exchange', 'fetch_add', 'fetch_sub']) {
+            for (const hit of found.body.matchAll(new RegExp(token, 'g'))) {
+                const line = lineAt(found.start + hit.index)
+                if (token === 'compare_exchange') {
+                    problems.push(
+                        `${shown}:${line}: ${name} uses ${token}; ` +
+                            'a positive count changes with a plain add or subtract ' +
+                            '(values-memory.cn.md section 3)',
+                    )
+                    continue
+                }
+                seen[token] += 1
+                if (seen[token] > 1) {
+                    problems.push(
+                        `${shown}:${line}: ${name} has a second ${token}; ` +
+                            'only the negative-count branch changes a count atomically ' +
+                            '(values-memory.cn.md section 3)',
+                    )
+                }
+            }
+        }
+    }
+    return problems
+}
+
 parseOptions(process.argv.slice(2), {
     label: 'check-program-holders',
     usage: 'node scripts/check-program-holders.mjs [--enforce] [--path <p>]...',
@@ -370,6 +478,18 @@ if (scanned.length === 0) {
     process.exit(2)
 }
 
+const refcountFile =
+    paths.find((target) => path.basename(target) === 'base.h' && fs.existsSync(target)) ??
+    path.join(ROOT, REFCOUNT_SOURCE)
+if (!fs.existsSync(refcountFile)) {
+    console.error(
+        `check-program-holders: ${REFCOUNT_SOURCE} is missing, so the count rule cannot be read; ` +
+            're-anchor the check where the count functions moved',
+    )
+    process.exit(2)
+}
+const refcount = refcountProblems(refcountFile)
+
 const holders = scanned
     .flatMap((file) => holdersIn(file))
     .filter((holder) => !EXEMPT_CLASSES.has(holder.className))
@@ -385,12 +505,25 @@ for (const holder of unexplained) {
             `${holder.exemption.why} (${holder.type})`,
     )
 }
+for (const line of refcount) console.log(line)
 console.log(
     `holders=${holders.length} exempt=${exempt.length} unexplained=${unexplained.length}`,
 )
 // The count a caller reads, in the one shape `scripts/guards.mjs` and the gate both parse: the
-// unexplained holders are the debt, and `holders=` above is the population it is drawn from.
-printGuardCount(NAME, unexplained.length)
+// unexplained holders and the count-branch findings are the debt, and `holders=` above is the
+// population it is drawn from.
+printGuardCount(NAME, unexplained.length + refcount.length)
+
+// The count-branch rule of values-memory.cn.md section 3 is a wall: an atomic positive add hides the
+// missing shared mark that TSan would report. The holder report stays report-only unless enforced.
+if (refcount.length > 0) {
+    console.error(
+        'check-program-holders: a count branch uses an atomic read-modify-write; a positive count ' +
+            'is plain (rc > 0 owned by its thread) and a value is marked shared before it travels ' +
+            '(values-memory.cn.md section 3)',
+    )
+    process.exit(1)
+}
 
 // The report is the default: the numbers are a work item, not a wall. The gate is the unexplained
 // count alone -- a holder that stated a reason is a decision, and a decision is not a failure.

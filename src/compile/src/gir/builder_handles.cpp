@@ -47,82 +47,6 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
-bool Builder::mentionsGraphHandle(const Type *type, int depth) {
-    if (type == nullptr || depth > 16) {
-        return false;
-    }
-    switch (type->code()) {
-    case TypeCode::Tuple: {
-        const auto *tuple = static_cast<const TupleType *>(type);
-        for (size_t i = 0; i < tuple->size(); ++i) {
-            if (mentionsGraphHandle(tuple->typeAt(i), depth + 1)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    case TypeCode::Struct: {
-        const auto *record = static_cast<const StructType *>(type);
-        for (size_t i = 0; i < record->size(); ++i) {
-            if (mentionsGraphHandle(record->typeAt(i), depth + 1)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    case TypeCode::Array:
-        return mentionsGraphHandle(static_cast<const ArrayType *>(type)->elemType(), depth + 1);
-    case TypeCode::Stream:
-        return mentionsGraphHandle(static_cast<const StreamType *>(type)->elemType(), depth + 1);
-    case TypeCode::Function:
-        return signatureMentionsGraphHandle(static_cast<const FunctionType *>(type));
-    default:
-        break;
-    }
-    if (const auto *box = RefType::as(const_cast<Type *>(type)); box != nullptr) {
-        return mentionsGraphHandle(box->contentType(), depth + 1);
-    }
-    if (const auto *enumType = asEnumType(type); enumType != nullptr) {
-        for (size_t tag = 0; tag < enumType->variantCount(); ++tag) {
-            for (Type *field : enumType->variant(tag).fieldTypes) {
-                if (mentionsGraphHandle(field, depth + 1)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-    if (isOtherType(type->code())) {
-        const auto *other = static_cast<const OtherType *>(type);
-        // The handle types of the `graph` module are its types with a value or a function as a
-        // type argument at most; they are named by the module they are written in.
-        if (other->mangle().rfind("graph.", 0) == 0) {
-            return true;
-        }
-        for (Type *argument : other->paramsSpan()) {
-            if (mentionsGraphHandle(argument, depth + 1)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-bool Builder::signatureMentionsGraphHandle(const FunctionType *function) {
-    if (function == nullptr) {
-        return false;
-    }
-    for (size_t i = 0; i < function->withTypesCount() + function->normTypesCount(); ++i) {
-        const Type *parameter = i < function->withTypesCount()
-                                    ? function->withTypeAt(i)
-                                    : function->normTypeAt(i - function->withTypesCount());
-        if (mentionsGraphHandle(parameter, 1)) {
-            return true;
-        }
-    }
-    return function->hasExitType() && mentionsGraphHandle(function->exitType(), 1);
-}
-
 namespace {
 
 /// The operators that change a graph: those whose record declares a write of the draft resource.
@@ -204,7 +128,7 @@ void Builder::checkHandleScopes() {
                     type = tagged->payloadType();
                 }
                 if (type != nullptr && type->code() != TypeCode::Function &&
-                    mentionsGraphHandle(type)) {
+                    containsGraphHandle(type)) {
                     report(
                         SemanticDiag::HandleOutsideBlock,
                         node,
@@ -223,7 +147,7 @@ void Builder::checkHandleScopes() {
             // What a view block hands on is the value of its body: no handle, and no closure that
             // took one with it.
             const FunctionType *type = body->funcType();
-            if (type->hasExitType() && mentionsGraphHandle(type->exitType())) {
+            if (type->hasExitType() && containsGraphHandle(type->exitType())) {
                 node_handle_t at = nullptr;
                 for (draft_node_ref_t id = 0; id < draft.nodeSlotCount() && at == nullptr; ++id) {
                     if (draft.alive(id) && nodeKindOf(draft.ref(id)) != runtime::GCNodeKind::Port) {

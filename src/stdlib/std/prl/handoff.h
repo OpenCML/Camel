@@ -214,7 +214,7 @@ class BytecodeHandoff {
     Interpreter &interpreterOfThisThread(bool opensRun);
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);
-    /// Marks the values the offered chain shares with its fork group, before the chain can run.
+    /// Marks the values the offered chain reads but did not produce before the chain can run.
     void markSharedValues(ctx::Frame &frame, uint32_t offeredChain);
     static uint64_t nextRunId();
 

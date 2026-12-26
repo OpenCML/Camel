@@ -28,6 +28,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/members.h"
+#include "camel/core/type/other.h"
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
@@ -935,67 +936,6 @@ bool openTypeArgument(const ArgView &arg) {
     return arg.type == nullptr || camel::core::type::containsTypeVar(arg.type);
 }
 
-/// Whether the type holds a resource handle. A handle whose value type is not stated (a bare
-/// `Node`) is a value of its own for fitting, even though its type is not concrete: it binds a
-/// generic variable as the argument's type, while a bare `Node` inside a handle array still names
-/// that array's element and not a type the call may defer.
-bool containsHandleType(const Type *type) {
-    if (type == nullptr) {
-        return false;
-    }
-    if (sem::isHandleType(type)) {
-        return true;
-    }
-    switch (type->code()) {
-    case TypeCode::Array:
-        return containsHandleType(
-            static_cast<const camel::core::type::ArrayType *>(type)->elemType());
-    case TypeCode::Stream: {
-        const auto *stream = static_cast<const camel::core::type::StreamType *>(type);
-        return containsHandleType(stream->elemType()) ||
-               (stream->terminalType() != nullptr && containsHandleType(stream->terminalType()));
-    }
-    case TypeCode::Tuple:
-        for (Type *member : static_cast<const camel::core::type::TupleType *>(type)->types()) {
-            if (containsHandleType(member)) {
-                return true;
-            }
-        }
-        return false;
-    case TypeCode::Struct: {
-        const auto *record = static_cast<const camel::core::type::StructType *>(type);
-        const auto members = record->named() ? record->typeArgs() : record->types();
-        return std::any_of(members.begin(), members.end(), [](Type *member) {
-            return containsHandleType(member);
-        });
-    }
-    case TypeCode::Function: {
-        const auto *function = static_cast<const FunctionType *>(type);
-        const auto with      = function->withTypesSpan();
-        const auto norm      = function->normTypesSpan();
-        return std::any_of(
-                   with.begin(),
-                   with.end(),
-                   [](Type *member) { return containsHandleType(member); }) ||
-               std::any_of(
-                   norm.begin(),
-                   norm.end(),
-                   [](Type *member) { return containsHandleType(member); }) ||
-               (function->hasExitType() && containsHandleType(function->exitType()));
-    }
-    default:
-        break;
-    }
-    if (type->isOtherType()) {
-        for (Type *param : static_cast<const camel::core::type::OtherType *>(type)->paramsSpan()) {
-            if (containsHandleType(param)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 /// Bind the variables the pattern writes, including from an argument whose type still holds a
 /// handle's own open value type. `unifyTypeVars` will not bind to a type that contains a variable,
 /// which is right for a type variable the enclosing body owns, but a handle's unresolved value
@@ -1371,7 +1311,8 @@ Fit fitCall(
                     if (deferredLambdaArgument(arg, env)) {
                         continue;
                     }
-                    if (!openTypeArgument(arg) && !containsHandleType(arg.type)) {
+                    if (!openTypeArgument(arg) &&
+                        !camel::core::type::containsGraphHandle(arg.type)) {
                         fit.state = Fit::State::Undecided;
                         return fit;
                     }
@@ -1393,7 +1334,8 @@ Fit fitCall(
                     if (deferredLambdaArgument(arg, env)) {
                         continue;
                     }
-                    if (!openTypeArgument(arg) && !containsHandleType(arg.type)) {
+                    if (!openTypeArgument(arg) &&
+                        !camel::core::type::containsGraphHandle(arg.type)) {
                         fit.state = Fit::State::Undecided;
                         return fit;
                     }
@@ -1439,7 +1381,7 @@ Fit fitCall(
                     return;
                 }
                 if (camel::core::type::containsTypeVar(actual)) {
-                    if (containsHandleType(actual)) {
+                    if (camel::core::type::containsGraphHandle(actual)) {
                         bindHandleTypeVars(pattern, actual, fit.bindings);
                     }
                     return;
@@ -2828,7 +2770,7 @@ bool typeStageStated(Type *type) {
     if (camel::core::type::containsTypeVar(type)) {
         return false;
     }
-    return containsHandleType(type);
+    return camel::core::type::containsGraphHandle(type);
 }
 
 Resolution resolveStage(

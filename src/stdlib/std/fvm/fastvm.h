@@ -73,10 +73,8 @@ struct FastVmChainHook {
     /// number of graph calls open on this thread before the chain's graph (the recursion limit's
     /// floor), and `faultDepth` the fault-isolation depth the chain runs in. `offeredChain` is the
     /// plan's index of the chain this FORK offers (over its region's chain table); the host marks
-    /// the values the offered chain shares with its group before the chain can be taken. Empty
-    /// when the FORK names no chain. `flags` is the FORK instruction's flags: when
-    /// `BytecodeHeader::kForkShares` is clear the plan's table for the offered chain is empty and
-    /// there is nothing to mark; the host can skip the plan lookup and the mark walk.
+    /// every traced value its activation frame holds before the chain can be taken. Empty when
+    /// the FORK names no chain. `flags` is the FORK instruction's flags.
     void (*fork)(
         void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
         std::optional<uint32_t> offeredChain, uint8_t flags) = nullptr;
