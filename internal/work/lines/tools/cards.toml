@@ -2,3 +2,8 @@
 id = "C-1216-723"
 do = "TSan 构建把主检出 build/test-modules/*.cmo 写成带 TSan 符号，随后 release 跑出 4 条假红（impl_body_effect）：按构建种类分目录，或构建种类变了他就重编，二选一；别靠人记得重置。"
 done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假红）；自测/读数；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-851"
+do = "留存清理缺口（846 读数，D-1227-58 放行）：checkout 的 test/results 无规则管（31 棵合计 16.8 GB）；/tmp 27 个遗留 slot-tree.tar（10.4 GB）与 /tmp/c* 探针（17.5 GB）是跑挂/被杀/Cancel 的 run 留下的，camel-remote 只打印不删、/tmp/c* 连点名都没有。造清理规则。"
+done = "规则落地：checkout test/results 按龄/占用回收；/tmp 无主 scratch（slot-tree.tar、/tmp/c*）按龄回收并点名；Camel.git 不 gc/prune；清理日志可查；只删我们名下的东西。"
