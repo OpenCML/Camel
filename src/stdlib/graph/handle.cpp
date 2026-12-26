@@ -193,6 +193,8 @@ const HandleType *asHandleType(const Type *type, HandleKind kind) {
     return HandleType::is(type, kind) ? static_cast<const HandleType *>(type) : nullptr;
 }
 
+bool HandleType::isGraphHandle() const { return true; }
+
 std::string HandleType::toString() const {
     Type *value = valueType();
     const std::string name = draft_ ? std::string("Draft") : std::string(handleKindName(kind_));

@@ -3941,11 +3941,6 @@ class Builder {
     // operator written in a view block. A handle is a graph-module type, so the walk over the
     // bodies runs only when some body is written in a scope that names one.
     void checkHandleScopes();
-    /// Whether `type` mentions a graph-module handle (`Graph`, `Node<T>`, `Region`, `TypeRef`, `Op`,
-    /// `Tag`, `Draft<F>`) anywhere inside it: in a part, a field, an element, a type argument, or
-    /// what a function takes or returns.
-    static bool mentionsGraphHandle(const camel::core::type::Type *type, int depth = 0);
-    static bool signatureMentionsGraphHandle(const camel::core::type::FunctionType *type);
     // The place a reference is reached at through the values `call` hands to a box of `content`:
     // a closure's captures are a fact about its graph and its type does not spell them, so the
     // walk follows the content into the value the call hands in -- a record's field, a tuple's

@@ -21,6 +21,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/other.h"
 #include "camel/core/type/text.h"
 #include "camel/runtime/resources.h"
 #include "camel/utils/type.h"
@@ -411,7 +412,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             // graphs), is what the callee may edit or read: the call is ordered with every access
             // before it, since what it does through the container is not in its footprint.
             for (const draft_node_ref_t input : draft.normInputsOf(id)) {
-                if (mentionsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(input))))) {
+                if (containsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(input))))) {
                     callTakesHandleByType = true;
                 }
             }

@@ -1933,7 +1933,7 @@ void Builder::buildFuncBody(
     HandleScope handleScope = HandleScope::Plain;
     if (const int blockKind = GCT::Tree::of(gct)->blockKindOf(gct); blockKind != 0) {
         handleScope = blockKind == 2 ? HandleScope::Edit : HandleScope::View;
-    } else if (signatureMentionsGraphHandle(funcType)) {
+    } else if (containsGraphHandle(funcType)) {
         handleScope = HandleScope::Helper;
     } else if (name.empty() && !handleScopeStack_.empty()) {
         handleScope = handleScopeStack_.back();
