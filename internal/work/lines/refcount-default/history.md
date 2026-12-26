@@ -532,3 +532,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 测试：feat/mm/blocks 添 4 条（check_counts_in_count_mode nvm/fvm、count_leak_named_at_exit、count_leak_named_at_collection）；新 pass test::leak_count + 注册表生成表（150 test kernels / 210 total，--check 一致）；gc-mode 解析器收 `type=`。规则 29：`test/tools/gc-mode.test.mjs` 3 例站名行加 `type=Struct/Unknown/Tuple/String`（旧 kind=7 object=0x1 → 新 kind=7 type=Struct object=0x1 等；依据：站点行现打印值类名）；规则 30 不涉（无 src/compile）。
 - -Changed run `20261226_174358_60564_08y4`（27 计划）：total 7931/pass 7830/fail 46/skip 51、`[NEW] 1 new red` = `runtime.pass_call.run_after_opt`（C-1216-781 的，裸基 34f5676604 run `20261226_175706_52752_szpy` 同错同红：rules::simplify 图归属 `__root__`，来源 4a423b8d79 改 pass.cpp；我树复现 run `20261226_175501_38128_05xu`）；非本条。guards 0、process-traces 0（2 commits read）、doc-links 0、plan-fields 0、ast-hashes run `20261226_180023_36648_mygo` exit 0；树净。C-778 4 条慢层无读数（排队被杀）。C-779 两例 leak 按 D-1226-27 记录不另开卡。
 - **裁**：收，进批 82（批 81 落点后与 C-593 重交后一起；换底到当时尖核 merge-tree）。
+
+- 交回：lane/C-1216-782-counts-check@28eb40981d（C-1216-782，批 82 候选）
