@@ -386,3 +386,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **C-317**（fter=["C-1216-768"] 已满足）：枝早已合入（505261b9a6e、9b6206df1b3 两笔），余下只有 done 的消毒读数（tuple_state、box_of_a_round 无报告）→ lane-graph-fuse 在现尖做（D-1226-15 族序第一位），绿即关。
 - **C-776**（泛型函数值进容器）：团队 16 人已满（空 dev 槽 1 个要等有车道交回才派人），卡开着无主；批 77 落点后再派（与 C-765 同区，不让同一车道同时持两卡）。
 - **D-1226-15**（已 ack）：12 条 ref.* 不修不改期望、不开卡；不做二分；族序 C-317 → C-772 → 按条数；下一趟计数全趟报总崩溃与同名单差。逐条核对结论已报：12 条旁均无 Count 条目（ref.plan.toml 的 .count 只给 foreach_gives_back、fold_takes_its_initial、unselected_arm_use、fault_copies、round_fault_held、array_element 六对）。
+
+## 2026-12-26T15:40+08:00 C-518 done 加一句（跨 6 个 ref.* 用例的期望随默认换计数一起改）；fsh-dev b7852b1226 等快车道
+- **C-518 卡面**（D-1226-16 ②）：done 加「把默认换成计数那笔把 6 个 ref.* 用例期望改为 released=1 live=0 disposed=0 并点名读绿」（为压 200 字上限略缩了前文措辞，语义不变）。6 个用例 = compile.ref :: ref.tuple_member_read_twice、ref.struct_field_read_twice、ref.two_tuples_one_box、ref.member_read_in_arm_and_after、ref.var_param_plain、ref.var_param_alias（×nvm/fvm 共 12 条；现只断言默认模式 created=1 counted=1 released=0 live=1 disposed=1，无 Count 条目；不补、现在不改期望）。
+- **fsh-dev**：决策者修好 6 条既有红推 7852b1226（含 6cfbb5e2e 读数修法；camel-remote 名下 29 份自测 Windows PowerShell 全绿）；快车道 watcher state landing=fsh-dev@b7852b1226（15:31:54 起）正在合；落地后各车道起下一趟 camel-remote 前先合一次集成尖。
