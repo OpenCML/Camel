@@ -458,3 +458,8 @@
 - **362 归属证据原文**：`2026-12-26-promotion-362-reds.tsv` 只有 plan/test/class/evidence 四列无归属列；归属在 `record.json`：`known_by_card` 5 项 = fork_mirror→C-1216-792、para.core×4→C-1216-790；`turned_red_with_card` 同 5 项同卡；`cards_read_at: 46b9269a143c`；`cards_at_publish.known_by_card` 同、`unowned: []`（367 无 new red，publish 没重读尖卡表）。已推记录不改写；真卡 C-1216-793。
 
 - **D-1226-46**（同意按默认：批 83 落点后 seat-2 亲手跑 fsh-dev、批 84 排后）：根因归决策者修两处——自测并行跑；只改工具的枝遇编译批落地重并到新尖继续推、不作废。watcher 19:05 失败日志原文取不到（内存 spawnSync、overtaken why 空）已报，替代证据已列；建议 tee 输出到文件、exit3 不叫 overtaken。
+
+## 2026-12-26T19:46+08:00 369 取消；fsh-dev 快车道被工具自测挡住（诊断）
+- **369**：seat-1 19:31:04 起、钉 48e35e9bf6（job 20261226-113104-48e35e9b，--publish --jobs 16，卡表 7 行）；决策者 D-1226-48 第 3 条要「等 fsh-dev 与批 84 落点后起、最好含 793」→ 19:41 令 `promote.mjs cancel` → exit 0、`cancelled by the caller`、elapsed 10m30s、停在 `[PASS] resident_loop_declares_its_blocks`；**未发布、无记录枝/tag**；cleanup 两次 exit 0；lock 释放；host 尾巴 tree-debug-info pgid 418141（369 子进程组）按记录 PID 树 TERM/KILL，tmp 留证。
+- **fsh-dev 快车道两趟失败**：watcher 19:07 趟撞批 83 到达；seat-2 手跑 19:13:35–19:35:44 exit 2 **未推、座位 reset 回 cd715f1ad6**——`merge-batch-remerge.test.mjs` exit 1 `ended after 600 s`（self-tests 单测上限；5da78701bc 加 2 场景 seat-moved-in-check/push，watcher 头趟同文件 18:52:29→18:59:29 已 7 min）；`merge-batch.test.mjs` 61 条 1 failed = pace 段 `a build with no finished step but a busy tree is not timed out`（stub 纯 CPU 空转 8000 ms 不打印 step、`--build-timeout 6`；负载下 8.7 s 内 busy 采样没判成忙 → `timed out after 8.7 s, no plan run / last progress none`；与 5da78701bc 推法无关，余量薄）。
+- 两趟同 lane 并发自测互相当负载（watcher 19:07 + seat-2 19:13 + lane 构建）。已报决策者（元层）：remerge 预算、busy-tree 余量、同一 lane 只跑一趟、是否暂停 watcher。**默认**：fsh-dev 不重起等工具修；785 等；批 84 等 793 交回照起；369 新趟等 fsh-dev+批 84 落点。
