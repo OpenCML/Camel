@@ -34,11 +34,6 @@ do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各�
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-800"
-do = "旧红 6 条（autodiff.loop_branch/.two_loops、transforms 两条、onnx.ort_library_gradient、trans.cpp.narrow_argmax）：361/362 表已红、没卡。从晋级表往回找第一次变红那趟再定哪一笔；关缓存对比照做。"
-done = "第一次变红的晋级趟次与来源提交写清（或按名有据留待）；关缓存对比录完；不挡 369。"
-
-[[card]]
 id = "C-1216-803"
 do = "mm.retype float_to_int nvm/fvm 与 mm.capacity perm_query_types 三条慢红：对照晋级 361/362 提交、用现成安装点名跑，找出各是哪一笔起的；capacity 若在 796 探针里随修法变绿则记 796。"
 done = "三条各给首红趟/首红提交或证据不足说明；capacity 归属定（796 或另归）；附读数原文、命令、安装 sha；不改期望。"
