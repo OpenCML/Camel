@@ -53,3 +53,8 @@ done = "25+20 条全绿（或按名有依据拒绝）；-Changed 对当时表 NE
 id = "C-1216-801"
 do = "规则实例 pinned program 里命中单位的占位图被编成 0 节点空壳：主程序实例指向命中图编号不克隆；pinned program 编码前由同一装载器从容器装它用到的图连同被调图（按单位键+序号）；占位谓词记账；编码处断言仍是占位且不属后装组→报编译器错（单位+图）；when 调命中函数再调同单位函数的用例，冷写/热读。"
 done = "4 条崩溃转绿（开/关缓存）、-Changed 对 362 NEW=0、guards/AST/traces、规则 29/30、树净、新尖 sha。"
+
+[[card]]
+id = "C-1216-805"
+do = "C-1216-624 回归：慢层 mm.capacity::capacity.perm_query_types（首红 2de80972b6）——generic-call-record 的 fold 重载解析拒 int[] 实参（NoMatchingFunction，s: int..）；修回归（不归 796）；慢层该条点名转绿。"
+done = "mm.capacity::capacity.perm_query_types 尖上点名 slow 转绿；-Changed 快层无新红（或仅 796 子集）；guards/AST/traces；规则 29/30；树净、新尖 sha。"
