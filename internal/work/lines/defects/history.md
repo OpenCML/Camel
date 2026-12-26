@@ -825,3 +825,10 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **C-1216-807 关**（批 95 落 2b6fddb193）。
 - **C-1216-787 关**（批 90 落 8c3e967fab）。
 - 797① 改判为修后的落点与笔数（lane-rule-engine-b）：3 笔（① captures/linkCaptureSites 不动点同轮补 With+BIND 输入、无捕获 BIND→静态函数常量、builder.h 删 valueUsedGraphs_/lateCaptures_ 加 ValueSite/valuedGraphs_、builder_calls.cpp 值站点与 valuedGraphs_；② 诊断退役 registry/examples + catalog/camel-for-ai 重生成 + TEXT_COVERAGE_RECORDED 136→135 + 05_modules.md:263/en + technical/04 + builder.h 注释；③ 用例 recursive_late_local_var 改可运行 walk(3)=0、fold(main)/inline<growth_budget:0>(main)/互递归/两层嵌套 四后端、plan 改条加条、规则 29 单列旧→新→依据）；已同意，按笔落。
+## 00:30 批 97? 775 批 8 快车道落 9d681b918b；802 关、813 移 red-tests；D-1227-3/4
+- **775 批 8 落 9d681b918b**（快车道，seat-1；父 69d8945809 + e5b25a35ae；is-ancestor e5b25a35ae rc=0；7 文件 +1035/−45 全 test/plans；无编译）。775 卡仍开（批 9 = slow numeric 139 条/~18 plans）。
+- **C-1216-802 关**（批 91 落 0842b5e530）。
+- **C-1216-813 由 defects 移到 red-tests**（D-1227-3 #2）：三条慢层基红（opt.generic constant_conversion_folds.the_node_is_there_before_the_fold、modules.graph pass_module_error_is_a_secondary_location、modules.graph timeit_json_reports_a_failing_pass_library_as_invalid_pass_parameter），lane-fact-layer 806 交回后归因（写明来源提交/线），查明来源再定修在哪条线，不占缺陷名额。
+- **D-1227-3**：796 的 -Changed run 提到队首（其余在排后移、在跑的不打断）；796 读数 25 条全绿 NEW=0 即单枝进批（批 97），落点一到立刻起 369。
+- **D-1227-4**：更正——起 369 不加读慢层（整层慢测试要负责人批准），369 照常只读快层；慢层在负责人答复前只按卡点名跑。
+- 队列 00:30：在跑 rules-actions、fn-values；在排 has-aux-third(799, 00:14:19)、tangent-tuple(783, 15:10)、count-mode(796, 22:58)、wait-fallback(568, 26:40)、conv2d-shaped(776, 26:29)、prl-each(668, 26:59)、debug-assertions(727? 00:09:52)…；seat-1 正在重排把 796 提前。

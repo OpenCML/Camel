@@ -207,3 +207,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 23:12 775 第 7 批（-7）交回 → 快车道
 - lane-reds-448：枝 lane/C-1216-775-stdout-assertions-7@ff3a12839c（基 f6330fb87d；2 笔 80fe1c1891 C 组 54 plan/244 条、ff3a12839c D 组 88 plan/117 条）；142 文件 +15893/−448（全 test/plans）。-Changed run 225145_55820_iche（142 plan/361 条）：2855/2809/44/2，[NEW] 26 = 796 的 21 + 809 的 5（均在其 plan 集内），本枝 361 条内 0 红；guards none above；AST 6384/0 stale；TSV 两份（c775-batch7-facts.tsv / c775-batch7d-facts.tsv）；树净。→ 快车道（纯测试，不编树），交 seat-1 在 fsh-dev 快车道之后起（fast-lane 树被 watcher 占着）。
 - lane-reds-448 接 807。
+## 00:30 775 批 8 落 9d681b918b（快车道，seat-1）
+- lane/C-1216-775-stdout-assertions-8@e5b25a35ae（基 4005893e8a，1 commit，7 文件 +1035/−45 全 test/plans）：slow/milestone structured 45 条/7 plans 改 verify_script（批 5 口径）；点名 slow 7 plans 390/387/3（3 红为未改条目基红，已开 C-1216-813 归 red-tests）；-Changed fast 479/475/2、NEW=0；checks 0；guards 0；traces 0。落 9d681b918b（父 69d8945809 + e5b25a35ae；is-ancestor rc=0）。
+- 批 9 候：slow numeric 139 条/~18 plans（gpu 2、stress 2 不动）。

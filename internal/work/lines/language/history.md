@@ -159,3 +159,9 @@
 ## 00:12 797① 改判为修（D-1227-2）；776 起手
 - 797① 不再按名拒绝：函数值也登记 CaptureSite，体未建完时先建空输入 BIND，linkCaptureSites 最小不动点按次序补输入（与调用补 With 同一循环），链接后无捕获的 BIND 换静态函数常量；删 valueUsedGraphs_ 与 CaptureAfterRecursiveCall（诊断表+示例），recursive_late_local_var.cml 改可运行 walk(3)=0；补 fold(main)/inline<growth_budget: 0>(main)/互递归/两层嵌套捕获四条四后端。报错入口文件名 vs opt.cml 行列：查是否所有跨文件诊断都这样，是则开 defects 卡。
 - 776：lane-exec-unify 用既有枝 lane/C-1216-776-generic-value-key（8db17ce0a2→cad72c9f90+ce04a1c79a，换底 cdaeec4da2）；plan 语义合 + ast_hashes 重记 + moved-entries 9164→9173（9/0/1）；待 804（批 96）落点后换底重记 + -Changed。
+## 2026-12-27T00:20+08:00 关卡 C-1216-802（0842b5e530）：批 91 落 0842b5e530；格式器保留函数类型 <F> 与 when；format_keeps_ast 两文件绿；格式器用例新增 <F>+when 往返
+
+## 00:30 802 关（批 91 0842b5e530）；776 换底 69d8945809 → 27c4b893bd + 5c2643873a（无冲突；ast_hashes 6402、plan 19 条、31 文件 +1263/−283；上轮重记 0/0/0、gfv 21/21、7 checks 0；终 -Changed 在跑）
+- **797①**（lane-rule-engine-b）：三笔计划已同意（captures/linkCaptureSites 不动点补 With+BIND 输入、无捕获 BIND→静态函数常量、builder.h 删 valueUsedGraphs_/lateCaptures_ 加 ValueSite/valuedGraphs_、builder_calls.cpp valuedGraphs_；诊断退役 registry/examples + 重生成 + TEXT_COVERAGE_RECORDED 136→135；recursive_late_local_var 改可运行 + 四条四后端用例 + 规则 29 单列）。报错入口文件名 vs opt.cml 行列错位先对照现有跨文件诊断，不为此改代码。
+
+## 00:30 668 步 2 第一笔 292c8047cb（不行为变）；liftFuncValue 试改遇内部错（BIND fill 型 vs lifted exit；提升 callee 闭包形参端口型），已回退、修法入 D:\Temp\c668-step2-notes.md 末节 NEXT SESSION（选法 (a) 闭包形参按提升型定型 + 四处小改）；已按 D-1226-86 发压缩消息，本轮若仍零代码换车道。
