@@ -69,6 +69,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/extent.h"
 #include "camel/core/type/members.h"
+#include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
@@ -2316,7 +2317,7 @@ struct TypeChecker::Impl {
         }
         const BindingPlan plan = planBinding(site, resolution.candidates);
         BoundArguments bound;
-        if (!completeForCandidate(plan, site, candidate, bound)) {
+        if (!completeForCandidate(plan, site, candidate, bound, false)) {
             skip("complete");
             return;
         }
@@ -2375,14 +2376,21 @@ struct TypeChecker::Impl {
                            ? instanceType->exitType()
                            : nullptr;
         }
-        if (exitType == nullptr) {
+        // A declaration that writes no result type (`tree_map`'s match over its shape) states it
+        // by its body at the call: the walk below reads it from the body the call expands, and
+        // the result is recorded on the call once the walk is done. A result the declaration
+        // does write but the instance still leaves open is not guessed here.
+        const bool exitFromBody = exitType == nullptr && !signature->hasExitType();
+        if (exitType == nullptr && !exitFromBody) {
             skip("type");
             return;
         }
         const auto concrete = [&](Type *type) { return type != nullptr && isConcrete(type); };
         camel::core::type::FunctionTypeFactory factory;
         factory.setHasCompileInfo(signature->hasArgNames());
-        factory.setExitType(exitType);
+        if (exitType != nullptr) {
+            factory.setExitType(exitType);
+        }
         for (size_t i = 0; i < withCount; ++i) {
             const std::string name(signature->argNameAt(i));
             if (withPack && i + 1 == withCount) {
@@ -2474,6 +2482,7 @@ struct TypeChecker::Impl {
         }
         camel::utils::phase::count("typecheck.rest.started.checker", 1);
         camel::utils::phase::count("typecheck.instance.started.checker", 1);
+        Type *inferredExit = nullptr;
         try {
             InstanceWalkScope walkScope(guardKey, tmpl);
             if (!source->checkRestCall(
@@ -2482,13 +2491,18 @@ struct TypeChecker::Impl {
                     fullBindings,
                     &constas,
                     exitType,
-                    site.node)) {
+                    site.node,
+                    &inferredExit)) {
                 camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
                 return;
             }
         } catch (...) {
             camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
             return;
+        }
+        if (inferredExit != nullptr) {
+            recordType(site.node, inferredExit);
+            recordPending(site.node, false);
         }
         camel::utils::phase::count("typecheck.rest.checked", 1);
         camel::utils::phase::count("typecheck.instance.checked", 1);
@@ -3248,7 +3262,7 @@ struct TypeChecker::Impl {
         const gct::Node *func, camel::core::type::FunctionType *concreteType,
         const camel::core::type::type_bindings_t &bindings,
         const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType,
-        const gct::Node *call) {
+        const gct::Node *call, Type **inferredExit) {
         if (func == nullptr || func->type() != gct::NodeKind::FUNC || concreteType == nullptr ||
             gct::Tree::of(func) != &tree) {
             return false;
@@ -3272,6 +3286,18 @@ struct TypeChecker::Impl {
                 function,
                 true,
                 constas);
+            // A declaration that writes no result type states it by its body (`tree_map`'s match
+            // over the shape): the records the walk just left in the overlay are what the body
+            // gives, read here before the overlay goes away.
+            if (inferredExit != nullptr && exitType == nullptr) {
+                Type *inferred    = nullptr;
+                bool inconclusive = false;
+                bool openExit     = false;
+                inferExitType(function, inferred, inconclusive, openExit, false);
+                if (!inconclusive && isConcrete(inferred)) {
+                    *inferredExit = inferred;
+                }
+            }
         } catch (...) {
             typeBindings_ = outerBindings;
             throw;
@@ -4226,6 +4252,38 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The statement that binds a rule's name when the declaration is a rule with `with`
+    /// parameters: the name table's record is the declaration (`DECL`) node, which keeps the
+    /// declaration's signature and defaults, while the rule's binding function is the top-level
+    /// `FUNC` statement marked as the rule's binding. A name that is not a rule binding answers
+    /// its declaration node.
+    const gct::Node *
+    ruleBindingFunctionOf(const name::ModuleNames &declaring, const name::Declaration &decl) const {
+        if (decl.node != nullptr && decl.node->ruleBinding()) {
+            return decl.node;
+        }
+        if (declaring.tree == nullptr || declaring.tree->root() == nullptr) {
+            return nullptr;
+        }
+        const gct::node_ptr_t root = declaring.tree->root();
+        for (size_t i = 0; i < root->size(); ++i) {
+            const gct::node_ptr_t &child = root->at(i);
+            if (child == nullptr || child->type() != gct::NodeKind::FUNC || !child->ruleBinding() ||
+                child->name() != decl.name) {
+                continue;
+            }
+            Type *childSignature =
+                child->size() > 0 && child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
+            const Type *declaredSignature = decl.signature;
+            if (declaredSignature == nullptr || childSignature == declaredSignature ||
+                (childSignature != nullptr &&
+                 childSignature->equals(const_cast<Type *>(declaredSignature)))) {
+                return child;
+            }
+        }
+        return nullptr;
+    }
+
     /// The type of a name the module's own declarations answer for, when the table names it and
     /// the row's value is a single declaration this stage can type: a value its walk typed, or a
     /// plain function whose written signature and result type are concrete. A generic, a decorated
@@ -4250,14 +4308,24 @@ struct TypeChecker::Impl {
             }
             Type *signature = const_cast<camel::core::type::FunctionType *>(decl.signature);
             auto *funcType  = camel::core::type::asFunctionType(signature);
+            const gct::Node *bindingFunction = ruleBindingFunctionOf(*declaring, decl);
             if (funcType == nullptr || !isConcrete(signature) || !funcType->hasExitType() ||
                 !isConcrete(funcType->exitType()) || funcType->hasRest() ||
                 funcType->hasConstas() || funcType->hasWithRest()) {
                 return nullptr;
             }
+            // A rule binding read as a value is the rule with its defaulted `with` parameters
+            // completed: the value type is the function type those parameters leave.
+            if (Type *ruleValue = ruleBindingValueType(bindingFunction, signature);
+                ruleValue != nullptr) {
+                return ruleValue;
+            }
             return signature;
         }
-        // A value: the type the declaration's own tree recorded where its name is bound.
+        // A value: the type the declaration's own tree recorded where its name is bound. A tree
+        // another module declared writes no typed record this stage can read (the record lives in
+        // the tree that typed it), so the declaration node's own facts state the type there: the
+        // type a native value declares and the type a cell the declaration writes.
         if (declaring->tree == nullptr || decl.node == nullptr) {
             return nullptr;
         }
@@ -4266,7 +4334,64 @@ struct TypeChecker::Impl {
             return nullptr;
         }
         Type *type = recordedTypeOf(binding);
-        return isConcrete(type) ? type : nullptr;
+        if (isConcrete(type)) {
+            return type;
+        }
+        if (Type *native = declaring->tree->nativeValueTypeOf(binding); isConcrete(native)) {
+            return native;
+        }
+        for (size_t i = 0; i < binding->size(); ++i) {
+            const gct::node_ptr_t &child = binding->at(i);
+            if (child == nullptr) {
+                continue;
+            }
+            if (child->type() == gct::NodeKind::TYPE) {
+                if (Type *written = child->dataType(); isConcrete(written)) {
+                    return written;
+                }
+            }
+            if (child->type() == gct::NodeKind::CAST) {
+                if (Type *written = child->targetType(); isConcrete(written)) {
+                    return written;
+                }
+            }
+            if (child->type() == gct::NodeKind::DATA && child->data() != nullptr) {
+                if (Type *written = child->data()->type(); isConcrete(written)) {
+                    return written;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    /// The value type of a rule binding read as a value: a rule whose `with` parameters all have
+    /// defaults is a `Rule` value by its name alone (design principles 5.5), and the value the
+    /// graph builder builds for it (`Builder::ruleBindingValueOf`) applies those defaults and
+    /// answers the rule's function type without them. A `with` parameter with no default leaves
+    /// the name a function of it, with no value type of its own. Null for a node that is not a
+    /// rule binding or a signature that has no `with` parameter.
+    Type *ruleBindingValueType(const gct::Node *node, Type *signature) const {
+        if (node == nullptr || !node->ruleBinding()) {
+            return nullptr;
+        }
+        const auto *funcType = camel::core::type::asFunctionType(signature);
+        if (funcType == nullptr || funcType->withTypesCount() == 0) {
+            return nullptr;
+        }
+        const gct::Tree *owner = gct::Tree::of(node);
+        const gct::Tree::ParameterDefaults *defaults =
+            owner != nullptr ? owner->parameterDefaultsOf(node) : nullptr;
+        if (defaults == nullptr || defaults->with.size() < funcType->withTypesCount()) {
+            return nullptr;
+        }
+        // Rule ② of the checker's selection step: the `with` parameter the declaration gives a
+        // default is completed by it, so the position is not one the value leaves open.
+        for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
+            if (defaults->with[i].expr == nullptr) {
+                return nullptr;
+            }
+        }
+        return functionTypeWithoutWith(funcType);
     }
 
     /// The node a top-level value statement binds `name` at (`collectTopLevelBoundNames`'s
@@ -4651,6 +4776,10 @@ struct TypeChecker::Impl {
                 func->at(0) != nullptr) {
                 Type *signature = func->at(0)->dataType();
                 if (isConcrete(signature)) {
+                    if (Type *ruleValue = ruleBindingValueType(func, signature);
+                        ruleValue != nullptr) {
+                        return concreteValue(ruleValue);
+                    }
                     return concreteValue(signature);
                 }
             }
@@ -4658,10 +4787,8 @@ struct TypeChecker::Impl {
         }
         if (local.empty() && row.declarations.size() == 1) {
             const name::Declaration *declaration = row.declarations.front();
-            if (declaration != nullptr && declaration->signature != nullptr &&
-                isConcrete(const_cast<Type *>(static_cast<const Type *>(declaration->signature)))) {
-                return concreteValue(
-                    const_cast<Type *>(static_cast<const Type *>(declaration->signature)));
+            if (declaration != nullptr) {
+                return concreteValue(typeOfDeclaration(*declaration));
             }
         }
         return nullptr;
@@ -5819,6 +5946,30 @@ struct TypeChecker::Impl {
                 // on the way to a name): the checker's own read of the expression has it.
                 valueType = typeOfExpression(node->at(0));
             }
+            // A lambda's own record is the type it writes, whose exit an unwritten one leaves
+            // open: the value the name holds is the lambda's type with the exit its body states,
+            // the type the graph builder builds the value with. The body was walked above, so the
+            // facts state it.
+            if (const auto *function =
+                    valueType != nullptr ? camel::core::type::asFunctionType(valueType) : nullptr;
+                function != nullptr && !function->hasExitType()) {
+                gct::node_ptr_t lambda = node->at(0);
+                while (lambda != nullptr && lambda->type() == gct::NodeKind::CAST &&
+                       castIsIdentity(lambda)) {
+                    lambda = lambda->size() > 0 ? lambda->at(0) : nullptr;
+                }
+                if (lambda != nullptr && lambda->type() == gct::NodeKind::FUNC &&
+                    lambda->name().empty()) {
+                    const auto found = functionFacts_.find(lambda);
+                    if (found != functionFacts_.end() && isConcrete(found->second.exitType)) {
+                        if (FunctionType *completed =
+                                functionTypeWithExit(function, found->second.exitType);
+                            completed != nullptr) {
+                            valueType = completed;
+                        }
+                    }
+                }
+            }
             if (valueType != nullptr && isConcrete(valueType)) {
                 recordType(node, valueType);
                 boundType =
@@ -6235,6 +6386,69 @@ struct TypeChecker::Impl {
         return factory.build();
     }
 
+    /// A function type with the same ordinary parameters, result and resource clause and no `with`
+    /// parameter: the type a rule binding's value has once its defaulted `with` parameters are
+    /// completed (`Builder::ruleBindingValueOf`), and the reading of a rule whose name alone is a
+    /// value. Null when the remaining type is not concrete or the signature has a pack or a
+    /// `constas` parameter, which a rule value does not carry.
+    static FunctionType *functionTypeWithoutWith(const FunctionType *source) {
+        if (source == nullptr || source->hasRest() || source->hasConstas() ||
+            source->hasWithRest()) {
+            return nullptr;
+        }
+        camel::core::type::FunctionTypeFactory factory;
+        factory.setHasCompileInfo(source->hasArgNames());
+        factory.setResources(source->resources());
+        if (source->hasExitType()) {
+            factory.setExitType(source->exitType());
+        }
+        const size_t withCount = source->withTypesCount();
+        for (size_t i = 0; i < source->normTypesCount(); ++i) {
+            const size_t index     = withCount + i;
+            const std::string name = index < source->argNamesCount()
+                                         ? std::string(source->argNameAt(index))
+                                         : std::string();
+            factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
+        }
+        FunctionType *built = factory.build();
+        return built != nullptr && isConcrete(built) ? built : nullptr;
+    }
+
+    /// A function type with the given resource clause and everything else of `source`: the clause
+    /// a rule side's own body states, made the result type the side answers for the comparison
+    /// with the other side (design principles 3.3).
+    static FunctionType *functionTypeWithResources(
+        const FunctionType *source, const camel::core::sem::ResourceSignature &resources) {
+        if (source == nullptr || source->hasRest() || source->hasConstas() ||
+            source->hasWithRest()) {
+            return nullptr;
+        }
+        camel::core::type::FunctionTypeFactory factory;
+        factory.setHasCompileInfo(source->hasArgNames());
+        factory.setResources(resources);
+        if (source->hasExitType()) {
+            factory.setExitType(source->exitType());
+        }
+        const size_t withCount = source->withTypesCount();
+        for (size_t i = 0; i < withCount; ++i) {
+            const std::string name =
+                i < source->argNamesCount() ? std::string(source->argNameAt(i)) : std::string();
+            factory.addWithArg(
+                name,
+                source->withTypeAt(i),
+                source->withIsVarAt(i),
+                source->withNeedsCompileTimeAt(i));
+        }
+        for (size_t i = 0; i < source->normTypesCount(); ++i) {
+            const size_t index     = withCount + i;
+            const std::string name = index < source->argNamesCount()
+                                         ? std::string(source->argNameAt(index))
+                                         : std::string();
+            factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
+        }
+        return factory.build();
+    }
+
     /// Walk a lambda whose position leaves its exit to the body: the known parameter types are
     /// completed from the position, the body is walked, and its exit is written back on the
     /// lambda. The call is then fitted again so the result type the position's type variable
@@ -6618,10 +6832,130 @@ struct TypeChecker::Impl {
                 !isConcrete(rightResult) || leftResult->equals(rightResult)) {
                 continue;
             }
+            // The two sides answer one result type. When the result is a function value, a side
+            // that wrote no resource clause is read by its own body, never by the other side's
+            // clause: a right side whose closure prints writes `console` (design principles 3.3),
+            // and the pure left side does not make that pure. Each side's body answers for itself
+            // and the two answers are compared with the parameters and the exit.
+            Type *leftClosed       = leftResult;
+            Type *rightClosed      = rightResult;
+            bool clauseRead        = true;
+            const auto closeClause = [&](const gct::Node *sideFunction,
+                                         Type *result,
+                                         Type *&closed) {
+                const auto *function = camel::core::type::asFunctionType(result);
+                if (function == nullptr || function->resources().mode !=
+                                               camel::core::sem::ResourceSignature::Mode::Generic) {
+                    return;
+                }
+                const std::optional<camel::core::sem::ResourceSignature> inferred =
+                    ambientClauseOfBody(sideResultExpression(sideFunction));
+                if (!inferred.has_value()) {
+                    clauseRead = false; // the body's reach is the graph builder's effect analysis
+                    return;
+                }
+                if (FunctionType *written = functionTypeWithResources(function, *inferred);
+                    written != nullptr) {
+                    closed = written;
+                } else {
+                    clauseRead = false;
+                }
+            };
+            closeClause(maker.left, leftResult, leftClosed);
+            closeClause(maker.right, rightResult, rightClosed);
+            if (clauseRead) {
+                if (leftClosed->equals(rightClosed)) {
+                    continue;
+                }
+            } else if (!camel::core::type::typeEqualsIgnoringResources(leftResult, rightResult)) {
+                // The clause is the builder's to answer; a difference the written types state
+                // themselves is still reported here.
+            } else {
+                continue;
+            }
             diagnostics->of(SemanticDiag::RuleSidesResultTypeMismatch)
                 .atOrigin(node->origin())
-                .commit(ruleName, leftResult->toString(), rightResult->toString());
+                .commit(ruleName, leftClosed->toString(), rightClosed->toString());
         }
+    }
+
+    /// The resource clause a function value's own body reaches, read from the calls the body
+    /// makes, for a function value that wrote no clause: the ambient resources those calls
+    /// declare (`println`'s `console`), joined; a body whose calls reach nothing states `pure`,
+    /// the empty concrete signature the effect analysis gives a body with no access. A clause is
+    /// answered only when the checker can read the body to the end: a call whose selection says
+    /// nothing of its resources, a call that reaches a value through a parameter or a `var` cell,
+    /// a write, or a `var` parameter of the body itself leaves the answer to the graph builder's
+    /// effect analysis, which reads the built body (nullopt here). The clause is the body's own:
+    /// the other side's clause never stands in for it, so a body that prints is not `pure` beside
+    /// a `pure` sibling.
+    std::optional<camel::core::sem::ResourceSignature>
+    ambientClauseOfBody(const gct::Node *value) const {
+        if (value == nullptr || value->type() != gct::NodeKind::FUNC || value->size() < 2 ||
+            value->at(1) == nullptr) {
+            return std::nullopt;
+        }
+        if (const auto *function = camel::core::type::asFunctionType(value->at(0)->dataType());
+            function != nullptr) {
+            for (size_t i = 0; i < function->withTypesCount(); ++i) {
+                if (function->withIsVarAt(i)) {
+                    return std::nullopt; // a `var` parameter reads the caller's cell
+                }
+            }
+            for (size_t i = 0; i < function->normTypesCount(); ++i) {
+                if (function->normIsVarAt(i)) {
+                    return std::nullopt; // a `var` parameter reads the caller's cell
+                }
+            }
+        }
+        camel::core::sem::ResourceSignature reached;
+        reached.mode     = camel::core::sem::ResourceSignature::Mode::Concrete;
+        bool read        = true;
+        const auto visit = [&](auto &&self, const gct::Node *node) -> void {
+            if (!read || node == nullptr) {
+                return;
+            }
+            switch (node->type()) {
+            case gct::NodeKind::FUNC:
+            case gct::NodeKind::DATA:
+            case gct::NodeKind::TYPE:
+            case gct::NodeKind::VARI:
+                return; // a value or a declaration written inside is not run by this body
+            case gct::NodeKind::ASSIGN:
+                read = false; // a write to a cell is a resource the builder's analysis names
+                return;
+            case gct::NodeKind::LINK: {
+                const gct::TypedTree::TypedNode *record = findRecord(const_cast<gct::Node *>(node));
+                if (record == nullptr || record->selected.signature == nullptr) {
+                    read = false;
+                    return;
+                }
+                const camel::core::sem::ResourceSignature clause =
+                    record->selected.signature->resources();
+                // Only what the calls state of themselves: an open clause, a resource bound to a
+                // parameter or a capture, a class without a name and a `uses only` set all leave
+                // the body's reach to the effect analysis.
+                if (clause.mode != camel::core::sem::ResourceSignature::Mode::Concrete ||
+                    !clause.params.empty() || !clause.captures.empty() || !clause.anyOf.empty() ||
+                    clause.onlySet) {
+                    read = false;
+                    return;
+                }
+                reached = camel::core::sem::both(reached, clause);
+                break;
+            }
+            default:
+                break;
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                self(self, node->at(i));
+            }
+        };
+        visit(visit, value->at(1));
+        if (!read) {
+            return std::nullopt;
+        }
+        return reached;
     }
 
     /// The result a call through a function value states: the signature the value is held under,
@@ -10206,8 +10540,17 @@ struct TypeChecker::Impl {
         StaticTypeWalkScope staticWalk(*this);
         if (node->comprehensionSameShape()) {
             const gct::node_ptr_t shape = node->comprehensionShapeType();
-            if (shape != nullptr && gct::hasTypeOfPlaceholder(shape->dataType())) {
-                (void)resolveTypeOf(shape->dataType(), shape);
+            if (shape != nullptr) {
+                if (gct::hasTypeOfPlaceholder(shape->dataType())) {
+                    (void)resolveTypeOf(shape->dataType(), shape);
+                }
+                // The value a shape comprehension writes has the shape of its written type
+                // (`T { static for ... }`): once the instance's type variables are bound, that is
+                // the value's type, and a `match type` arm whose result is this value states the
+                // type its body gives (`tree_map`). An open shape leaves it unrecorded.
+                if (Type *type = resolveTypeOf(shape->dataType(), shape); isConcrete(type)) {
+                    recordType(node, type);
+                }
             }
         }
         if (const gct::node_ptr_t generator = node->comprehensionGenerator();
@@ -10499,9 +10842,16 @@ bool TypeChecker::checkRestCall(
     const gct::Node *function, camel::core::type::FunctionType *concreteType,
     const camel::core::type::type_bindings_t &bindings,
     const std::map<std::string, camel::core::data::data_ptr_t> *constas,
-    camel::core::type::Type *exitType, const gct::Node *call) {
-    return impl_ != nullptr &&
-           impl_->checkRestCall(function, concreteType, bindings, constas, exitType, call);
+    camel::core::type::Type *exitType, const gct::Node *call,
+    camel::core::type::Type **inferredExit) {
+    return impl_ != nullptr && impl_->checkRestCall(
+                                   function,
+                                   concreteType,
+                                   bindings,
+                                   constas,
+                                   exitType,
+                                   call,
+                                   inferredExit);
 }
 
 } // namespace camel::compile::typecheck

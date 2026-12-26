@@ -876,7 +876,25 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                         for (Candidate &kept : unique) {
                             if (kept.form != Candidate::Form::OperatorRule &&
                                 kept.nativeUri == candidate.nativeUri) {
+                                // The rule stands for the written native declaration it
+                                // implements: the declaration's `with` defaults are how the call
+                                // leaves those parameters out, and the rule that replaces it
+                                // carries them.
+                                if (candidate.defaults == nullptr) {
+                                    candidate.defaults = kept.defaults;
+                                }
                                 kept = candidate;
+                            }
+                        }
+                    } else if (
+                        candidate.form != Candidate::Form::OperatorRule &&
+                        !candidate.nativeUri.empty()) {
+                        // The same pair read in the other order: the rule is already kept and the
+                        // declaration that stands for it follows.
+                        for (Candidate &kept : unique) {
+                            if (kept.form == Candidate::Form::OperatorRule &&
+                                kept.nativeUri == candidate.nativeUri && kept.defaults == nullptr) {
+                                kept.defaults = candidate.defaults;
                             }
                         }
                     }

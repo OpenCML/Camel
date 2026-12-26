@@ -828,6 +828,31 @@ bool argumentFitsParameter(
     return evidence.compositeEnters && evidence.compositeEnters(parameter, arg.type);
 }
 
+/// Rule ③ of the selection step (`Builder::genericCandidateBinds`, the old binder's
+/// `rangeEntersArray`): an array parameter whose element the declaration leaves to a type
+/// variable takes a range written in its position. The range's array stands in for the argument
+/// while the type variables are bound and while the parameter is checked (an array of unknown
+/// size, the array the range answers with, design principles 5.4); a fixed length, a fixed rank
+/// or another element type is a different entrance and not this one.
+bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArray) {
+    if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
+        param->code() != TypeCode::Array || !value->equals(rangeValue)) {
+        return false;
+    }
+    if (param->assignableFrom(rangeArray)) {
+        return true;
+    }
+    const auto *array = dynamic_cast<const camel::core::type::ArrayType *>(param);
+    if (array == nullptr || array->anyRank() || array->rank() > 1) {
+        return false;
+    }
+    if (array->rank() == 1 && !array->extents().front().isUnknown()) {
+        return false;
+    }
+    Type *element = array->elemType();
+    return element != nullptr && element->code() == TypeCode::TypeVar;
+}
+
 /// A lambda argument whose parameter types are not written yet (`fold<func (acc, x) ...>`): its
 /// type is filled from the selected signature after the call is chosen, so it neither binds nor
 /// decides a candidate's type variables here. The graph builder's generic fitting read the same
@@ -1033,12 +1058,42 @@ Type *argumentMatchType(const ArgView &arg, Type *parameter, const ResolveEnv &e
     if (openTypeArgument(arg)) {
         return parameter;
     }
+    // A function value whose own result the checker has not recorded (`let build = func (...) { ...
+    // }` read before the bound name stated its result): its written parameters are what the
+    // argument states, and the position states the exit, exactly as for a lambda written with its
+    // result unwritten. The result variable the position's exit names is then left to the builder,
+    // which binds the instance from the argument's own type.
+    if (const FunctionType *value = asFunction(arg.type);
+        value != nullptr && !value->hasExitType()) {
+        if (FunctionType *filled = deferredLambdaMatchType(arg, asFunction(parameter));
+            filled != nullptr) {
+            return filled;
+        }
+    }
     return arg.type;
 }
 
-Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &env) {
+Fit fitCall(
+    const UseSite &inputSite, const Candidate &candidate, const ResolveEnv &env,
+    bool rangesEnter = true) {
     Fit fit;
     fit.generic = candidate.isGeneric();
+    // The three rules the old binder (`Builder::genericCandidateBinds`) applied, stated here once
+    // by rule and not by declaration; each is spelled out where it is about a position:
+    //   ① 先绑有名类型 (named types first): a type variable written at an unnamed-struct position
+    //     and at a named one takes the named position's type (the binding loop's four passes).
+    //   ② 缺省的 `with` 参数 (a defaulted `with` parameter): a `with` parameter the call leaves
+    //     out takes the default its declaration writes; a position with no default refuses the
+    //     candidate (the `withMissing` block below).
+    //   ③ 大小未知的数组 (an array of unknown extent): a range handed to an array parameter binds
+    //     as the array the range answers with while variables bind and the parameter is
+    //     checked (`rangeEntersArray`), and only where no candidate takes the range itself
+    //     (`map(r: Range)` beside `map(xs: T[])`): the selection step retries with this rule
+    //     after every candidate refused the call as written.
+    // The arguments the fit reads are this call's own copy: a `with` parameter the call leaves
+    // out is completed here by the default its declaration writes (rule ②), and the binding, the
+    // fit and the condition all read the one completed list.
+    UseSite site = inputSite;
     // An operator's written arguments can be untyped while the checker walks a generic or
     // lambda body: a receiver parameter (`y + 1`, `v * 2`) has no type until the call supplies
     // it, and the graph builder reads the call with the concrete types. A `void` operand is not
@@ -1105,12 +1160,34 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     // type variable to the cell instead (`T` = `int[3]&` for `commit(r: T&, v: T)`) makes the
     // ordinary position of the same call fail to match the same `T`.
     const auto valueOfArg    = [](const ArgView &arg) { return valueTypeOf(arg.type); };
+    // Rule ③ of the selection step: a range in an array position (`sort(0..200000)` with `xs: T[]`)
+    // stands in as the array of its element type while the variables are bound and the parameter
+    // is checked, the same conversion the old binder's `rangeEntersArray` made. The range's value
+    // type and array type are the candidate source's, as the builder's are. `rangesEnter` is the
+    // retry the old binder did only after every candidate refused the call as written: a Range
+    // in an array position enters the array only where no candidate takes the Range itself
+    // (`map(r: Range)` is the direct reading beside the array form), or every Range call with
+    // both forms would be ambiguous.
+    Type *rangeValue       = env.candidates != nullptr ? env.candidates->rangeValueType() : nullptr;
+    Type *rangeArray       = env.candidates != nullptr ? env.candidates->rangeArrayType() : nullptr;
+    const auto rangeActual = [&](Type *parameter, Type *actual) -> Type * {
+        return rangesEnter && rangeEntersArray(parameter, actual, rangeValue, rangeArray)
+                   ? rangeArray
+                   : actual;
+    };
     const auto fitsParameter = [&](Type *parameter, Type *actual) {
         return (parameter != nullptr && parameter->assignableFrom(actual)) ||
                untypedArrayFits(parameter, actual);
     };
     const auto fitsArg = [&](Type *parameter, const ArgView &arg) {
-        return fitsParameter(parameter, valueOfArg(arg));
+        return fitsParameter(parameter, rangeActual(parameter, valueOfArg(arg)));
+    };
+    // The type relation is asked of the parameter the declaration's variables were substituted
+    // into, while whether a Range enters is asked of the parameter as the declaration wrote it
+    // (`rangeEntersArray`): a position written as a type variable (`fold`'s `initial: U`) is not an
+    // array position, whatever type another argument binds `U` to, so the range does not enter it.
+    const auto fitsWrittenArg = [&](Type *parameter, Type *written, const ArgView &arg) {
+        return fitsParameter(parameter, rangeActual(written, valueOfArg(arg)));
     };
     const auto argumentForCheck = [&](Type *parameter, Type *actual) -> Type * {
         return untypedArrayFits(parameter, actual) ? parameter : actual;
@@ -1147,10 +1224,20 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     if (!mapWithArguments(signature, site, orderedWith, withMissing)) {
         return fit;
     }
+    // Rule ② of the selection step (`Builder::genericCandidateBinds`, the old binder's `with`
+    // binding): a `with` parameter the call leaves out is completed by the default its
+    // declaration writes, the declaration's own value taking its parameter's type; the position
+    // is skipped in binding and is checked as the argument the default gives. The old binder
+    // skipped the missing position the same way, standing the default in for it. A position the
+    // declaration gives no default refuses the candidate: the argument list does not take this
+    // overload. Only a native form the compiler itself fills (`place` at `debug::print`, and the
+    // form a native declaration selects) stays open for a missing slot it fills itself; an open
+    // candidate would make every call with one such sibling undecided and hide the conditions
+    // the other candidates failed (`array::sum` on a `string[]`). Such a candidate reads its own
+    // `when` again only after the arguments bind its variables, which is what the fit below
+    // does.
+    std::vector<ArgView> completedWith;
     if (withMissing) {
-        // A `with` parameter left out takes a default, which the binding stage completes; a
-        // required one the call does not give makes the candidate not fit. The pack position of a
-        // `with` rest is not a fixed parameter and is never reported missing here.
         bool allDefaulted =
             candidate.defaults != nullptr && candidate.defaults->with.size() >= fixedWith;
         for (size_t i = 0; i < fixedWith && allDefaulted; ++i) {
@@ -1159,17 +1246,31 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                 allDefaulted = false;
             }
         }
-        // A missing `with` parameter this declaration gives no default refuses the candidate: the
-        // argument list does not take this overload. Only a native form the compiler itself fills
-        // (`place` at `debug::print`, and the form a native declaration selects) and a completed
-        // default stay open; an open candidate would make every call with one such sibling
-        // undecided and hide the conditions the other candidates failed (`array::sum` on a
-        // `string[]`). Such a candidate reads its own `when` again only after the arguments bind
-        // its variables, which is what the fit below does.
-        if (allDefaulted || candidate.native || candidate.nativeRule != nullptr) {
-            fit.state = Fit::State::Undecided;
+        if (!allDefaulted) {
+            if (candidate.native || candidate.nativeRule != nullptr) {
+                fit.state = Fit::State::Undecided;
+            }
+            return fit;
         }
-        return fit;
+        completedWith.reserve(fixedWith);
+        for (size_t i = 0; i < fixedWith; ++i) {
+            if (orderedWith[i] != nullptr) {
+                continue;
+            }
+            const gct::Tree::ParameterDefault &value = candidate.defaults->with[i];
+            ArgView completed;
+            completed.node = value.expr;
+            completed.type = signature->withTypeAt(i);
+            completed.literalData =
+                value.expr != nullptr && value.expr->type() == gct::NodeKind::DATA;
+            completed.value.known = completed.literalData;
+            completed.value.data  = completed.literalData ? value.expr : nullptr;
+            completed.value.value = completed.literalData ? value.expr->data() : nullptr;
+            completed.fromDefault = true;
+            completedWith.push_back(completed);
+            orderedWith[i] = &completedWith.back();
+        }
+        withMissing = false;
     }
     if (!hasRest && !withPack) {
         if (site.normArgs.size() != normCount) {
@@ -1211,8 +1312,22 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                    (arg.node != nullptr && (arg.node->type() == gct::NodeKind::DATA ||
                                             gct::computedCompositeLiteral(arg.node)));
         };
-        for (int pass = 0; pass < 2; ++pass) {
-            const bool writtenPass = pass == 1;
+        // Rule ① of the selection step (`Builder::genericCandidateBinds`): a variable that occurs
+        // at an unnamed-struct position and at a named one takes the named type. An argument whose
+        // value is an unnamed struct (`{ w: Tensor, b: Tensor }`, the shape a `tree_map` result
+        // has) binds after the arguments whose type is a named one: `update(opt, qd, g, t)` with
+        // `params: P` and `state: AdamState<P>` binds `P = Tensors` from `t` and not from the
+        // written-out form. The old binder bound in the same two groups (named first, unnamed
+        // after). The written forms (literals) bind after both, as before: `append<4.0>(xs)`
+        // keeps `T = f32` from `xs`.
+        const auto unnamedStructArgument = [](const ArgView &arg) {
+            Type *actual = valueTypeOf(arg.type);
+            return actual != nullptr && actual->code() == TypeCode::Struct &&
+                   !static_cast<const camel::core::type::StructType *>(actual)->named();
+        };
+        for (int pass = 0; pass < 4; ++pass) {
+            const bool writtenPass = pass >= 2;
+            const bool unnamedPass = pass == 1 || pass == 3;
             if (writtenPass && site.expected != nullptr && isConcrete(site.expected) &&
                 signature->hasExitType()) {
                 // The position the call stands at solves a variable its result names, before a
@@ -1237,11 +1352,11 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     // other positions; the expanded signature is checked after they are.
                     return true;
                 }
-                if (writtenForm(arg) != writtenPass) {
+                if (writtenForm(arg) != writtenPass || unnamedStructArgument(arg) != unnamedPass) {
                     return true;
                 }
                 const auto before = fit.bindings;
-                if (!bindTypeVars(pattern, valueOfArg(arg), fit.bindings)) {
+                if (!bindTypeVars(pattern, rangeActual(pattern, valueOfArg(arg)), fit.bindings)) {
                     if (writtenPass) {
                         fit.bindings = before;
                         return true;
@@ -1319,7 +1434,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                 if (arg.fromDefault || arg.literalData || pattern == nullptr) {
                     return;
                 }
-                Type *actual = valueOfArg(arg);
+                Type *actual = rangeActual(pattern, valueOfArg(arg));
                 if (actual == nullptr) {
                     return;
                 }
@@ -1418,16 +1533,42 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
         for (size_t i = 0; i < resolved->withTypesCount(); ++i) {
             camel::core::type::collectTypeVars(resolved->withTypeAt(i), withVars);
         }
-        bool awaitInstance = camel::core::type::containsTypeCall(resolved) || hasOpenWithValue;
+        // A deferred lambda argument whose exit the call's result reads (`timed(func (x: int) { ...
+        // }, x)`, the lambda written with no exit clause): its type is the position's function
+        // type, and the result type variable is the lambda's own exit, which the selected call
+        // settles when the lambda's body is walked. The entry is decided by the candidate's
+        // parameters, as the builder's generic fit decided it; the body's exit is not known before
+        // it is walked.
+        std::vector<std::string> lambdaExitVars;
+        for (size_t i = 0; i < fixedNorm && i < site.normArgs.size(); ++i) {
+            const ArgView &arg = site.normArgs[i];
+            const FunctionType *value = asFunction(arg.type);
+            const bool openResult =
+                deferredLambdaArgument(arg, env) || (value != nullptr && !value->hasExitType());
+            if (!openResult) {
+                continue;
+            }
+            if (const FunctionType *position = asFunction(resolved->normTypeAt(i));
+                position != nullptr && position->hasExitType() && position->exitType() != nullptr) {
+                camel::core::type::collectTypeVars(position->exitType(), lambdaExitVars);
+            }
+        }
+        bool awaitInstance = camel::core::type::containsTypeCall(resolved) || hasOpenWithValue ||
+                             !lambdaExitVars.empty();
         for (const std::string &name : fit.typeNames) {
             if (findTypeBinding(fit.bindings, name) != nullptr) {
                 continue;
             }
             // A variable only the not-yet-built `with` values can bind (the accumulator of
             // `fold` whose initial value is an un-walked `T(0)`) is bound in the builder when it
-            // types those values; the checker still decides the entry by its condition.
-            if (!hasOpenWithValue ||
-                std::find(withVars.begin(), withVars.end(), name) == withVars.end()) {
+            // types those values; the checker still decides the entry by its condition. The same
+            // holds for the exit a deferred lambda's body settles.
+            const bool inWith = hasOpenWithValue &&
+                                std::find(withVars.begin(), withVars.end(), name) != withVars.end();
+            const bool inLambdaExit =
+                std::find(lambdaExitVars.begin(), lambdaExitVars.end(), name) !=
+                lambdaExitVars.end();
+            if (!inWith && !inLambdaExit) {
                 awaitInstance = false;
                 break;
             }
@@ -1460,7 +1601,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
             if (openTypeArgument(arg)) {
                 continue;
             }
-            if (!fitsArg(parameter, arg)) {
+            if (!fitsWrittenArg(parameter, signature->withTypeAt(i), arg)) {
                 return fit;
             }
         }
@@ -1476,7 +1617,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsArg(parameter, arg)) {
+            if (!fitsWrittenArg(parameter, signature->normTypeAt(i), arg)) {
                 return fit;
             }
         }
@@ -1487,7 +1628,8 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                 if (arg.fromDefault || deferredLambdaArgument(arg, env)) {
                     continue;
                 }
-                if (!fitsArg(element, arg) && !argumentFitsParameter(element, arg, env, true)) {
+                if (!fitsWrittenArg(element, signature->withRestType(), arg) &&
+                    !argumentFitsParameter(element, arg, env, true)) {
                     return fit;
                 }
             }
@@ -1505,7 +1647,8 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsArg(parameter, arg) && !valueFitsParameter(parameter, arg.type)) {
+            if (!fitsWrittenArg(parameter, signature->withTypeAt(i), arg) &&
+                !valueFitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -1521,7 +1664,8 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsArg(parameter, arg) && !valueFitsParameter(parameter, arg.type)) {
+            if (!fitsWrittenArg(parameter, signature->normTypeAt(i), arg) &&
+                !valueFitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -1544,15 +1688,28 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
         for (const ArgView *arg : orderedWith) {
             const size_t index = withActual.size();
             Type *parameter    = resolved->withTypeAt(index);
-            withActual.push_back(
-                argumentForCheck(parameter, argumentMatchType(*arg, parameter, env)));
+            Type *given        = argumentMatchType(*arg, parameter, env);
+            if (arg->fromDefault && given != nullptr) {
+                // A completed default was created with the declaration's parameter type, the
+                // template's variables unbound: the position's type is what the call bound them to.
+                if (Type *bound = camel::core::type::substituteTypeVars(given, fit.bindings);
+                    bound != nullptr) {
+                    given = bound;
+                }
+            }
+            withActual.push_back(argumentForCheck(
+                parameter,
+                arg->fromDefault ? given : rangeActual(signature->withTypeAt(index), given)));
         }
         type_vec_t actual;
         actual.reserve(normCount);
         for (size_t i = 0; i < normCount; ++i) {
             Type *parameter = resolved->normTypeAt(i);
-            actual.push_back(
-                argumentForCheck(parameter, argumentMatchType(site.normArgs[i], parameter, env)));
+            actual.push_back(argumentForCheck(
+                parameter,
+                rangeActual(
+                    signature->normTypeAt(i),
+                    argumentMatchType(site.normArgs[i], parameter, env))));
         }
         if (!StaticFuncTypeResolver(resolved).resolve(withActual, actual).has_value()) {
             // The builder tries the call a second time with the arguments that enter their
@@ -1561,11 +1718,11 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
             // relation above sees none of those, so a candidate that only fits after entering
             // is still a candidate here. Only the written evidence enters (`valueFitsParameter`
             // alone would admit a variable of another numeric type, which the language refuses).
-            const auto enters = [&](Type *parameter, const ArgView &arg) {
+            const auto enters = [&](Type *parameter, Type *written, const ArgView &arg) {
                 if (arg.fromDefault) {
                     return true;
                 }
-                if (parameter->assignableFrom(arg.type)) {
+                if (parameter->assignableFrom(rangeActual(written, arg.type))) {
                     return true;
                 }
                 const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env);
@@ -1588,9 +1745,9 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     }
                     ArgView effective = *orderedWith[i];
                     effective.type    = filled;
-                    entered           = enters(parameter, effective);
+                    entered           = enters(parameter, signature->withTypeAt(i), effective);
                 } else {
-                    entered = enters(parameter, *orderedWith[i]);
+                    entered = enters(parameter, signature->withTypeAt(i), *orderedWith[i]);
                 }
             }
             // A group rule's ordinary arguments reach its resolver as written; only a `with`
@@ -1614,13 +1771,13 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     if (operatorRuleSite) {
                         entered = parameter != nullptr && parameter->assignableFrom(effective.type);
                     } else {
-                        entered = enters(parameter, effective);
+                        entered = enters(parameter, signature->normTypeAt(i), effective);
                     }
                 } else if (operatorRuleSite) {
                     entered =
                         parameter != nullptr && parameter->assignableFrom(site.normArgs[i].type);
                 } else {
-                    entered = enters(parameter, site.normArgs[i]);
+                    entered = enters(parameter, signature->normTypeAt(i), site.normArgs[i]);
                 }
             }
             if (!entered) {
@@ -1828,15 +1985,17 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
                 }
             }
         }
+        // A `void` argument is the type the written form states for an argument the call leaves
+        // out of an optional position (`__slice__`'s `end`): the graph builder asks the same rule
+        // with the same `void` actual (`Builder`'s operator group path passes the call's argument
+        // types straight to `resolve`), so the rule reads it here as it reads it there.
         for (const ArgView &arg : site.normArgs) {
-            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type) ||
-                (arg.type != nullptr && arg.type->code() == TypeCode::Void)) {
+            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type)) {
                 return std::nullopt;
             }
         }
         for (const ArgView &arg : site.withArgs) {
-            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type) ||
-                (arg.type != nullptr && arg.type->code() == TypeCode::Void)) {
+            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type)) {
                 return std::nullopt;
             }
         }
@@ -2675,7 +2834,7 @@ bool typeStageStated(Type *type) {
 Resolution resolveStage(
     const UseSite &site, const ResolveEnv &env, int stage,
     const std::vector<Candidate> *prepared = nullptr, const BindingPlan *plan = nullptr,
-    bool partialEntering = false) {
+    bool partialEntering = false, bool rangesEnter = true) {
     Resolution resolution;
     resolution.stage = static_cast<std::uint8_t>(stage);
     // `x != y` is `x == y` followed by `!` on the result; selection names the equality operator
@@ -2742,7 +2901,7 @@ Resolution resolveStage(
             // the rule's own resolver answers it, as the builder's group path always did.
             fit = fitOperator(candidateSite, candidate, env);
         } else {
-            fit = fitCall(candidateSite, candidate, env);
+            fit = fitCall(candidateSite, candidate, env, rangesEnter);
         }
         if (fit.conditionFailed) {
             const std::string text = fit.conditionText.empty() && candidate.when != nullptr
@@ -3229,28 +3388,6 @@ Resolution resolveStage(
 
 namespace {
 
-bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArray) {
-    if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
-        param->code() != TypeCode::Array || !value->equals(rangeValue)) {
-        return false;
-    }
-    if (param->assignableFrom(rangeArray)) {
-        return true;
-    }
-    // `xs: T[]`: an array whose element the declaration leaves to a type variable writes the
-    // same position. A fixed length, a fixed rank or another element type is a different
-    // entrance and not this one.
-    const auto *array = dynamic_cast<const camel::core::type::ArrayType *>(param);
-    if (array == nullptr || array->anyRank() || array->rank() > 1) {
-        return false;
-    }
-    if (array->rank() == 1 && !array->extents().front().isUnknown()) {
-        return false;
-    }
-    Type *element = array->elemType();
-    return element != nullptr && element->code() == TypeCode::TypeVar;
-}
-
 type_vec_t operatorRangeRetryTypes(
     const Resolution &resolution, const std::vector<ArgView> &args, Type *rangeValue,
     Type *rangeArray) {
@@ -3376,7 +3513,36 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
             camel::utils::phase::count("typecheck.overload.binding_rest", 1);
         }
     }
-    Resolution resolution = resolveStage(site, env, 0, &candidates, &plan);
+    // Rule ③ of the selection step (`Builder::genericCandidateBinds`, the old binder's
+    // `chooseGenericOverload`): a Range enters an array position only where no candidate takes
+    // the Range itself. The first reading is the call as written (`rangesEnter` false); a call
+    // no candidate takes at all is read again with a Range in an array position entering the
+    // array the range answers with (`sort(0..n)` with `xs: T[]`), while a call a Range
+    // overload takes (`map(r: Range)` beside `map(xs: T[])`) is already answered and is not
+    // tried both ways, which would make every such call ambiguous.
+    Resolution resolution = resolveStage(site, env, 0, &candidates, &plan, false, false);
+    if (site.kind == UseSiteKind::Call &&
+        (resolution.status == Resolution::Status::NoMatch ||
+         resolution.status == Resolution::Status::UnmetCondition)) {
+        Type *rangeValue = env.candidates != nullptr ? env.candidates->rangeValueType() : nullptr;
+        const auto isRangeArg = [&](Type *type) {
+            return rangeValue != nullptr && type != nullptr && type->equals(rangeValue);
+        };
+        bool hasRange = false;
+        for (const ArgView &arg : site.normArgs) {
+            hasRange = hasRange || isRangeArg(arg.type);
+        }
+        for (const ArgView &arg : site.withArgs) {
+            hasRange = hasRange || isRangeArg(arg.type);
+        }
+        if (hasRange) {
+            Resolution withRange = resolveStage(site, env, 0, &candidates, &plan, false, true);
+            if (withRange.status != Resolution::Status::NoMatch &&
+                withRange.status != Resolution::Status::UnmetCondition) {
+                resolution = std::move(withRange);
+            }
+        }
+    }
     if (site.kind == UseSiteKind::Call) {
         // Entering is tried only after the written types leave a definite no-match: a stage that
         // selects, is ambiguous, or cannot decide stops the stages, and an undecided candidate

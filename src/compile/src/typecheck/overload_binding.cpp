@@ -373,13 +373,14 @@ BindingPlan planBinding(const UseSite &site, const std::vector<Candidate> &candi
 }
 
 bool completeForCandidate(
-    const BindingPlan &plan, const UseSite &site, const Candidate &candidate, BoundArguments &out) {
+    const BindingPlan &plan, const UseSite &site, const Candidate &candidate, BoundArguments &out,
+    bool requireExit) {
     out = BoundArguments{};
     if (!plan.applies || plan.unresolved || candidate.signature == nullptr) {
         return false;
     }
     const FunctionType *signature = candidate.signature;
-    if (!signature->hasExitType()) {
+    if (!signature->hasExitType() && requireExit) {
         return false;
     }
     const bool withPack         = signature->hasWithRest();

@@ -1,0 +1,14 @@
+// A rule's two sides are two writings of one value. The left side returns a closure that
+// writes `pure`; the right side writes a closure and no resource clause, so the resources it
+// reaches are its own body's: `println` touches the console, and the pure left side does not
+// make the right side pure. The rule is refused where it is written.
+rule call_with_printed_closure(f: (x: int) => ((dx: int) => int pure), x: int) {
+    f(x) => func (dx: int) => int {
+        println(x)
+        dx
+    }
+}
+
+func main() sync {
+    println(true)
+}
