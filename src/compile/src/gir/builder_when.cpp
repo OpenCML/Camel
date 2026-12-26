@@ -148,6 +148,62 @@ class Builder::EvalView final : public ConstEvalView {
         return builder_.typedRecordOf(node);
     }
 
+    data_ptr_t callFallback(
+        const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee,
+        const std::vector<data_ptr_t> &arguments, const std::vector<data_ptr_t> &withArguments,
+        const type_bindings_t &vars, size_t depth, bool allowComposite,
+        const ConstEvalRuntime &runtime, std::string &callName) const override {
+        (void)runtime;
+        // The stage's own selection path, for a call the checker did not record (a builder
+        // selected static-call body, or a condition the checker reads as a predicate use). This
+        // is the same selection and the same refusal wording the body fold used before the
+        // evaluator became shared.
+        const auto evalArgument = [this, allowComposite](const GCT::node_ptr_t &expression) {
+            return builder_.compileTimeExpression(expression, allowComposite, names_);
+        };
+        const FoldedCall folded = builder_.evaluateCallAtBuildTime(
+            call,
+            callee,
+            arguments,
+            evalArgument,
+            vars,
+            depth,
+            false,
+            allowComposite,
+            names_,
+            builder_.staticExpansionCall() != nullptr,
+            &withArguments);
+        callName = folded.call;
+        switch (folded.refusal) {
+        case FoldRefusal::None:
+            break;
+        case FoldRefusal::NotAProgramCall:
+            throw EvalFailure{
+                EvalProblem::Construct,
+                folded.call,
+                "it calls '" + (folded.call.empty() ? std::string("an expression") : folded.call) +
+                    "', which this build-time evaluation cannot read" +
+                    (folded.reason.empty() ? std::string{} : ": " + folded.reason)};
+        case FoldRefusal::ArgumentNotConstant:
+            throw EvalFailure{EvalProblem::ArgumentNotConstant, folded.call, folded.reason};
+        case FoldRefusal::HasEffects:
+            throw EvalFailure{EvalProblem::Effects, folded.call, folded.reason};
+        case FoldRefusal::TooDeep:
+            throw EvalFailure{EvalProblem::TooDeep, folded.call, folded.reason};
+        case FoldRefusal::ResultNotConstantKind:
+            throw EvalFailure{EvalProblem::ResultNotConstantKind, folded.call, folded.reason};
+        case FoldRefusal::NotEvaluable:
+            throw EvalFailure{EvalProblem::Construct, folded.call, folded.reason};
+        }
+        if (folded.data == nullptr) {
+            throw EvalFailure{
+                EvalProblem::Construct,
+                folded.call,
+                "the call has no value at build time"};
+        }
+        return folded.data;
+    }
+
   private:
     Builder &builder_;
     EvalNameSource names_;
