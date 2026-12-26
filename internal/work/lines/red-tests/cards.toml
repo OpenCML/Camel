@@ -4,11 +4,6 @@ do = "Windows tiles:run_compiled 在 --devices cpu、两平台 GPU none 下报 D
 done = "Windows 4 条 tiles 无 CUDA、--devices cpu 下全绿且无设备被点名；Linux 仍绿；未放宽断言"
 
 [[card]]
-id = "C-1216-535"
-do = "扩 C-1216-308：rules.from_functions Windows Release 实读 560/928、pin 552/920（+8/+8）；先查多出 8 字节属哪个对象/填充，再改平台感知期望或断言稳定量；不改语义、不弱化其他断言"
-done = "Windows Release rules.from_functions 绿；Linux 552/920、Debug 568/936 不变；C-1216-308 记录平台依据"
-
-[[card]]
 id = "C-1216-649"
 do = "设备范围内只服务形状/计划/控制的主机侧运算被要求设备程序（并 C-642/C-643/C-644：plan-only range/helper、loop-result struct 算子、optional/tag 算子）。先交半页判据：哪些值留主机、按值流向判（不按算子名列白名单）；批复后写码；不许只给 CPU 放行、不许拆用例。"
 done = "半页判据获批+修；5 例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
