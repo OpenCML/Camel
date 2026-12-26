@@ -27,11 +27,6 @@ do = "旧回收器退场 S1：默认/唯一 Count。删 MarkSweep 模式与 --gc
 done = "MarkSweep 模式/collectorMode()/kind=mark-sweep/--gc-mode 双模式在 src、test/tools 为 0；默认即 Count；--gc-check counts 在 Count 下可用；gc-mode、value_allocation、graph_space 点名绿；default 层无新增红；guards/AST/traces"
 
 [[card]]
-id = "C-1216-542"
-do = "按 R1 持有者规则改写引用计数：计划行/交接/循环状态表/槽覆盖/帧结束五处收成一条；形参槽拥有；非末次读不加一，非末次更新由计划定复制；prl 同读值等各链结束交还；分两步（普通节点与形参→循环与流）"
-done = "每步默认模式无新增红、计数模式红数只减不增；新增用例『旧数组更新后仍被读，四后端读到旧值』；五处释放点随改写消失；guards/AST/traces/规则 29；验收性能对照在工作站；非 var 形参在第二步计数如实后才放开。第一步补回只守 `--copies` 为 `by-count`，运行时 `copied 32/33` 如实写交回、不锁成期望"
-
-[[card]]
 id = "C-1216-560"
 do = "C-1216-542 第二步（循环与流）：调用处若是旧值的最后一次使用（`v = f(v)` 就是），引用交给被调者、调用者的槽在调用时清空、不再留一份；返回值写回时重新成为持有者；prl 同读值等各链结束交还；非 var 形参计数如实后放开"
 done = "默认模式无新增红、计数模式红数只减不增；递归追加（程序 32 轮 + 入口共 33 次 append）`in-place 33、copied 0`，四后端、默认与计数两种模式都读；循环状态表/槽覆盖/帧结束的释放点随改写消失；changed 对当时红表 new=0；guards/AST/traces；规则 29 表"
