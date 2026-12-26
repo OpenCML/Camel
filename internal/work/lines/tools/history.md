@@ -304,3 +304,5 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 23:12 802 批 91 起；804 草稿备好
 - 802（lane/C-1216-802-format-type-when@3325e21dc5）批 91 单枝（23:11 seat-2，base 8c3e967fab）。
 - 804（lane-exec-unify）：草稿在 D:\Temp\c804\check.py + frontend.plan.toml——format_roundtrip_verdict/guard（FMTCHECK 摘要 files/changed、CHANGED 行；changed≠0/摘要缺/files 不符/非零退出 → 不写记录并点名）；snapshot(update=True) 在 drop_guard 后写记录前对 chosen+unrecorded 跑 fmtcheck；_self_test 加三例；镜像里 self-test OK。等 802 落点起 lane/C-1216-804-parsecheck-format-roundtrip。
+## 23:40 fsh-dev 快车道：775-7 与 3eff17d08f 落成；锁事件结论
+- 775 第 7 批（纯测试）seat-1 手工批 23:14:50–23:24:35（591.5 s）落 7776b538b3；期间 23:17:19 watcher 的 fsh-dev pass 撞上同树重并的 index.lock 失败。seat-1 只读查：无锁文件残存（瞬态）、无 git 在用、无进程占树；是 watcher 与手工批争 fast-lane 树（我此前让 seat-1 用 fast-lane 树）。定：fast-lane 树只给 watcher，手工快车道批改用 merge-seat-1 树。seat-1 清 fsh-dev failed 行（备份 camel-fast-lane.json.bak-merge-seat-1），23:29:49 pass 重试（fsh-dev 尖已动到 3eff17d08f）→ 23:34:23 落 4d35c1ed72（is-ancestor 3eff17d08f rc=0）。

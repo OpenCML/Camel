@@ -71,5 +71,5 @@ done = "probe_missing/random/hot（+optim）冷/热/--no-cache 逐字同、命�
 
 [[card]]
 id = "C-1216-810"
-do = "52 单位：HIT 36；非 HIT 16：本卡 transpose/vmap；742 opt/rulesets.int8/jvp；784 probe_missing；808 hot/random；741③ analysis/fs/optim/perf/re/statistics；prelude/str。"
+do = "740 换底复测后：原门（帧槽类型 id 不在表；math/tensor not declared function graphs）已被 741② 关掉——math/tensor 命中，transpose/vmap 改报 refers to graph N（741③ 族）；本卡余 prelude、str（region's form port）2 单位待核。"
 done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净、新尖 sha。"
