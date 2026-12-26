@@ -2,3 +2,8 @@
 id = "C-1216-723"
 do = "TSan 构建把主检出 build/test-modules/*.cmo 写成带 TSan 符号，随后 release 跑出 4 条假红（impl_body_effect）：按构建种类分目录，或构建种类变了他就重编，二选一；别靠人记得重置。"
 done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假红）；自测/读数；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-846"
+do = "构建机可用空间 40 分钟少约 17 GB（05:20 168 GB→05:59 151 GB），retained 18.7 GB、记录 16.2 GB 合计涨不到 1 GB。经 camel-remote 在构建机只读量一次并报 hostname：camel-work 下各子目录（车道构建树、合并位、晋级树、ccache）大小 + 最近 2 小时内变大的前五处，含我们的 /tmp。只列不删。"
+done = "回报：增长在哪一类、构建期间临时占用还是会留下来；会留下来的写明现有哪条清理规则该管它、为什么没管到；我们名下对不上 17 GB 就写其余不在我们名下，不列别人账号/路径/命令行；不删任何东西。"
