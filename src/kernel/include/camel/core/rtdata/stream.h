@@ -225,6 +225,7 @@ class Stream : public rtdata::Object {
     virtual void print(std::ostream &os, const type::Type *type) const override;
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
+    void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
   private:
     explicit Stream(

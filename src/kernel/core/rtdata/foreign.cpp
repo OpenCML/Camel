@@ -399,6 +399,25 @@ bool retainReturnedValue(slot_t slot) noexcept {
     return retainCountNow(object);
 }
 
+bool releaseReturnedValue(slot_t slot) noexcept {
+    if (slot == NullSlot || slot == DeadSlot) {
+        return false;
+    }
+    const SlotContent content = contentOfSlot(slot);
+    if (content.form != SlotContent::Form::Object ||
+        isViewPointer(reinterpret_cast<void *>(static_cast<uintptr_t>(slot)))) {
+        return false;
+    }
+    auto *object = fromSlot<Object *>(slot);
+    if (object == nullptr) {
+        return false;
+    }
+    if (releaseValuesAtZero() || returnedValueFrameHoldsCounts) {
+        return giveBackTracedCount(object);
+    }
+    return giveBackCountNow(object);
+}
+
 namespace {
 
 // The anchor's own counters. Atomic: a scheduler that runs nodes on several threads asks from all

@@ -318,6 +318,58 @@ struct StagedIndirectCall {
 bool holdClosureCapture(
     const camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t port, slot_t value);
 
+/// A direct call to a nested function passes its captured values as trailing with arguments; the
+/// callee borrows them from the caller's frame. A direct tail call releases that frame, so the
+/// target takes one reference for each counted capture before the release, as an indirect tail
+/// call does with the function value's closure tuple. `values` are the arguments the call staged,
+/// in the order of `dstSlots`, the target ports they fill. Returns whether any reference was
+/// taken; the target frame then owns its closure captures (`markClosureCapturesOwned`).
+///
+/// A direct call's target can list its captures as with ports without a closure tuple: the call
+/// names its target graph and hands the captures as ordinary trailing arguments, so the with
+/// ports, not `closureNodes()` (which describes the tuple an indirect call reads), are the ports
+/// to hold. Both are visited; a closure port that is also a with port is not counted twice.
+inline bool holdDirectTailClosureCaptures(
+    const camel::runtime::GCGraph *target, std::span<const slot_t> values,
+    std::span<const camel::runtime::gc_data_idx_t> dstSlots) {
+    if (target == nullptr) {
+        return false;
+    }
+    bool ownsClosureCaptures = false;
+    const auto holdPort      = [&](camel::runtime::gc_node_ref_t portRef) {
+        const camel::runtime::GCNode *port = target->node(portRef);
+        if (port == nullptr) {
+            return;
+        }
+        for (size_t argIndex = 0; argIndex < dstSlots.size() && argIndex < values.size();
+             ++argIndex) {
+            if (dstSlots[argIndex] != port->dataIndex) {
+                continue;
+            }
+            if (holdClosureCapture(target, portRef, values[argIndex])) {
+                ownsClosureCaptures = true;
+            }
+            return;
+        }
+    };
+    for (const camel::runtime::gc_node_ref_t portRef : target->withPorts()) {
+        holdPort(portRef);
+    }
+    for (const camel::runtime::gc_node_ref_t portRef : target->closureNodes()) {
+        bool alsoWithPort = false;
+        for (const camel::runtime::gc_node_ref_t withRef : target->withPorts()) {
+            if (withRef == portRef) {
+                alsoWithPort = true;
+                break;
+            }
+        }
+        if (!alsoWithPort) {
+            holdPort(portRef);
+        }
+    }
+    return ownsClosureCaptures;
+}
+
 /// Reads the norm arguments, with arguments and closure tuple an indirect call hands its callee
 /// from `from`, laid out for `targetGraph`, without writing any frame. `callerGraph` is the graph
 /// that holds the CALL node `callNodeRef`. With `holdClosureCaptures`, the counted captures of the

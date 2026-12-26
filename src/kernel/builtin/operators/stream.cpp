@@ -11,6 +11,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/base.h"
@@ -37,6 +38,7 @@ slot_t __stream__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
         return NullSlot;
     }
     Array *sequence = norm.hostArray(0);
+    bool madeSequence = false;
     if (sequence == nullptr) {
         // The sequence the program wrote is empty and was handed on as no array at all: a stream
         // of no element still has a sequence to read no position from, and an array of no element
@@ -45,6 +47,7 @@ slot_t __stream__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
             std::source_location::current(),
             camel::rt::detail::valueAllocator(),
             0);
+        madeSequence = true;
     }
     const auto *arrayType = static_cast<const ArrayType *>(sequenceType);
     Stream *stream        = Stream::createSequenceAt(
@@ -54,6 +57,10 @@ slot_t __stream__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
         arrayType->firstDimensionElement(),
         sequence->size(),
         camel::rt::detail::valueAllocator());
+    if (madeSequence) {
+        // The stream took its own hold of the empty sequence; this one was only the maker's.
+        sequence->releaseCount();
+    }
     return toSlot(static_cast<Object *>(stream));
 }
 
@@ -83,6 +90,20 @@ struct EndingDrain {
     std::int64_t rounds = 0;
     slot_t terminal     = NullSlot;
     bool hasTerminal    = false;
+    // The frame a terminal is read from belongs to the activity the drain lets go before
+    // `ending` builds its record. The terminal takes a reference of its own while that frame is
+    // still alive; `endingRecord` then retains its own and this one is dropped when the drain
+    // leaves the operator. Without that reference the terminal's state is released with the
+    // frame, and the record would build from a freed value.
+    bool ownsTerminal = false;
+    EndingDrain()     = default;
+    ~EndingDrain() {
+        if (ownsTerminal) {
+            releaseReturnedValue(terminal);
+        }
+    }
+    EndingDrain(const EndingDrain &)            = delete;
+    EndingDrain &operator=(const EndingDrain &) = delete;
 };
 
 /// Drains one opened consumption. A fault answered under a boundary is thrown as its diagnostic:
@@ -115,8 +136,12 @@ void drainActivity(camel::core::exec::StreamActivity *activity, EndingDrain &dra
     }
     slot_t terminal = NullSlot;
     if (activity->endedWith(terminal)) {
-        drained.terminal    = terminal;
-        drained.hasTerminal = true;
+        if (drained.ownsTerminal) {
+            releaseReturnedValue(drained.terminal);
+        }
+        drained.terminal     = terminal;
+        drained.hasTerminal  = true;
+        drained.ownsTerminal = retainReturnedValue(terminal);
     }
 }
 
@@ -140,6 +165,10 @@ void drainRecipe(const ::Stream &recipe, EndingDrain &drained) {
             }
             // The fault is one element of the boundary's stream, at the position it reached.
             ++drained.rounds;
+            if (drained.ownsTerminal) {
+                releaseReturnedValue(drained.terminal);
+                drained.ownsTerminal = false;
+            }
             drained.hasTerminal = false;
             drained.terminal    = NullSlot;
         }
