@@ -656,6 +656,31 @@ struct TypeChecker::Impl {
         Impl &self;
         gct::TypedTree::TypeOfRound round;
     };
+    /// An instance's own private records are keyed by the rounds of its body: a body checked on
+    /// demand starts at its own root, not inside the round the calling walk or build stands in.
+    /// The checker's stack and the path the reads use are both put aside for the check and put
+    /// back after it.
+    struct InstanceRoundPathScope {
+        Impl &self;
+        gct::TypedTree::TypeOfRoundPath outerRounds;
+        gct::TypedTree::TypeOfRoundPath outerShared;
+        explicit InstanceRoundPathScope(Impl &impl)
+            : self(impl), outerRounds(impl.typeOfRounds_), outerShared(currentRoundPath()) {
+            impl.typeOfRounds_.clear();
+            while (!currentRoundPath().empty()) {
+                popRoundPath();
+            }
+        }
+        ~InstanceRoundPathScope() {
+            while (!currentRoundPath().empty()) {
+                popRoundPath();
+            }
+            for (const auto &round : outerShared) {
+                pushRoundPath(round);
+            }
+            self.typeOfRounds_ = std::move(outerRounds);
+        }
+    };
     /// The unit whose body the walk is in: a generic instance's record while its copy is checked,
     /// or the unit record of a function body walked at its declaration. A private walk writes its
     /// records into the record on top; outside every unit they stay in the private overlay.
@@ -3583,6 +3608,9 @@ struct TypeChecker::Impl {
         const auto [typedBefore, overlayBefore] = recordCounts();
         const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
+        // The body of an instance carries the rounds inside it, not the round of the request that
+        // asked for it: its private records are read the same way when the builder builds it.
+        InstanceRoundPathScope roundPaths(*this);
         // The private records this check writes are the record's own, and a re-check starts them
         // from empty; the copy's ordinary records keep going to the tree.
         record->records.clear();

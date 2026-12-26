@@ -5048,6 +5048,12 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             bodyFunction = typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey, &constas);
             instanceRead.emplace(*this, bodyKey);
         }
+        // The rounds a body's private records are keyed by belong to the body: an instance is
+        // built from its own root, not inside the round the call that asked for it stands in.
+        std::optional<InstanceRoundPathScope> instanceRounds;
+        if (!checkRoot) {
+            instanceRounds.emplace(*this);
+        }
         if (funcType->hasExitType() && GCT::hasTypeOfPlaceholder(funcType->exitType())) {
             // A result type may be computed from the parameters (`AdamState<typeof(params)>`).
             // The checker has resolved it on the checked copy; read its answer there before the
