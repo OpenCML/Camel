@@ -174,3 +174,10 @@
 ## 2026-12-27T02:16+08:00 关卡 C-1216-574（c660deb86d）：4/4 点名 PASS（limits 312.68 ms、python_binding.session 26.11 s、.boundary 1.01 s、python_generic.session 681.05 ms）；-Changed fast 6445/6370/43/32 NEW=0（43=22 在 362 + 21 HELD）；clang-syntax exit 0；ast-hashes 6394/0；guards 0；traces 0；规则 29 七项单列（TSV D:\Temp\c1216_574_rule29.tsv，无放宽）；规则 30 不涉 src/compile；自有 2 NEW（limit.raised.option.nvm SIGSEGV）已由 NodePolicy::onNativeCall 出线修；落 100 c660deb86d。
 
 ## 2026-12-27T04:30+08:00 关卡 C-1216-776（93e1daaf39）：776 随批 103 落 93e1daaf39（批增删 38 文件 +1334/−349：776 31 文件 + 620 7 文件）；gfv 21/21 绿、读数 7653/7522/81/50 NEW 23=12（829）+10（827）+1（829）均有卡；moved 9171→9180；AST 6402 行；批 builds 1 876.8 s；776 关。
+
+## 06:00 104 落 ec4161990e5b（seat-2，05:56:56，exit 0；base fef4242bf2）
+- 落点 **ec4161990e5b1290fc785cd6e11b5fc988979475**：p1 `334156498594`（记录/363 + module-cache 规格到达），p2 `aace147d6269`（批树）；批链 p2 各=车道尖：`643ae87c71`(797) → `ea4b999b07`(531) → `ab87b4ecf3`(806) → `7400c7531a`(586) → `0d6d7e0a5f`(821) → 生成笔 `085d84d806` → `aace147d62`。规则 14：ls-remote == ec4161990e5b ✓；规则 15：5 条尖 + 827(8aff4b9c18b) + 830(352c8278cf) is-ancestor rc=0 ✓。
+- 推时尖被推走（334156498594：fsh-dev 14618baf9f 仅 docs/design/module-cache/README.cn.md + promotion-363 记录/红表，无 build input）→ 1 拒 1 重合。builds 1，286.9 s；regen 主机 77.8 s（exit 0）；total 679.5 s；moved 9183→9188（+5=797 的 5 例，0 移 0 删）；traces 0（16 commit 9 读/7 merge 不读）；guards none above（internal-files 296/300、internal-lines 79762/85000、layer-includes 26/26、operator-uri 143/143、ruleset 1/1）。
+- 文件 38 = 车道 35 ∪ 797 换底新增 builder_cache.cpp ∪ 2 生成文档（821 走生成步改 docs/reference/camel-for-ai-stdlib-signatures.md、docs/stdlib-reference.md 与 ast_hashes.txt：jit.cml 行 b4dfee117fca4ee1→c867884905fb53c1）。568 未进（→105）。
+
+- **797（lane-rule-engine-b，枝 C-1216-797-opt-recursive-capture @ d2984759a0，4 笔）随批落（is-ancestor rc=0）；卡关**：① opt::fold(main)/opt::inline<growth_budget:0>(main) 的 CaptureAfterRecursiveCall 查因并修（25 文件 +407/−147；新增 5 例移入 9188）；② static loop for t in passes 按元素展开可用；-NoBuild 复核轮 NEW=0、ast-hashes 0、TREE clean；换底 4498839072 后 builder_cache.cpp:721 用 valuedGraphs_（827 的 valueHoldsClosureShape 同源），fresh 轮 run 18488 在跑、到后补记；规则 29 新增 5 例、规则 30 一处表。

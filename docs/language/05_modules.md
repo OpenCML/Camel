@@ -260,4 +260,4 @@ func f() => int {
 - 顶层的值不能直接或间接地依赖自己——经过别的值、经过它的初始化表达式调用的函数、经过别的模块都算——否则是 `SemanticDiag::ModuleValueCycle`，定位在闭合环的那次引用，消息里列出整条链：`The value 'a' depends on itself: a (m.cml:1:1) -> b (m.cml:2:1) -> a`。函数之间互相调用不是环。
 - 类型也不能跨模块成环：`a` 的 `type A = { b: B }` 用到 `b` 的 `B`，而 `b` 的 `type B = { a: A }` 又用到 `A`，是 `SemanticDiag::ModuleTypeCycle`（设计原则 10.1），定位在闭合环的那次引用，消息列出整条环：`cycle_a::A -> cycle_b::B -> cycle_a::A`。
 - 被导入的模块里叫 `main` 的函数是普通的函数，只有入口模块的 `main` 是程序的入口。
-- 递归的函数在调用自己之后才用到的顶层值照常传给递归调用；但在调用自己之后才用到的**变量**是 `SemanticDiag::CaptureAfterRecursiveCall`：那次调用已经按当时知道的变量排好了读写的顺序。把对变量的第一次使用写在递归调用之前，或把它作为参数传入。
+- 递归的函数在调用自己之后才用到的顶层值、**变量**照常传给递归调用：函数值带着造出时图的捕获，图在造出之后才取到的捕获在链接步补到值上和直接调用上（`linkCaptureSites`）。

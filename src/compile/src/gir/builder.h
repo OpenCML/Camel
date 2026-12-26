@@ -1557,10 +1557,11 @@ class Builder {
     // It is a table of its own rather than `captureOriginOf_`, which also says what a WRITE to the
     // port writes (builder_expr.cpp, `recordWrite`): a write to a round's port writes the round's
     // state, not the value the state started from.
-    // Graphs whose function value has been made (a DATA node of the function, or a FILL of it
-    // with its captures). The value holds the captures the graph had then, so the graph
-    // cannot take one more.
-    // The captures refused so (CaptureAfterRecursiveCall), each reported once.
+    // Graphs whose function value has been made (a DATA node of the function, or a BIND node of it
+    // with its captures). A graph that has captures and a value made is called through the value:
+    // the value holds the captures the graph had when it was made, and a direct call passes the
+    // graph's captures as `with` inputs. A graph with no captures yet is still called directly:
+    // its value takes the captures it makes later at the link step.
     // A direct call of a graph (a FUNC node): its captures are passed as With inputs after
     // the declared `with` arguments, in the order of the callee's capture ports. Each one is an
     // edge of the call from the moment it is made (`addCaptureSite`): the value a call is handed
@@ -1585,6 +1586,23 @@ class Builder {
         size_t firstCapture = 0;
         // Whether the link step has placed those captures already.
         bool placed = false;
+    };
+    // A function value made of `target` in `owner`: a static function constant (a DATA node, when
+    // the target has no captures) or a BIND node closed over them. Its inputs are the target's
+    // capture ports in order: the captures the target had when the value was made, and the ones it
+    // takes later. `linkCaptureSites` appends the later ones to the value's inputs, in the same
+    // least fixpoint that passes a call its callee's later captures. A value made while its graph's
+    // body is still being built is a BIND node from the start, since the captures may still grow;
+    // a BIND node with none left at the end is the static function constant it would have been.
+    struct ValueSite {
+        compile_graph_ptr_t owner;
+        node_handle_t node;
+        compile_graph_ptr_t target = {};
+        // How many of the target's captures are the node's inputs already.
+        size_t linked = 0;
+        // Whether the node is a static function constant: the first capture that arrives after it
+        // was made turns it into a BIND node closed over the target's captures.
+        bool constant = false;
     };
     /// The value of `origin` as `graph` sees it: `origin` when it is a node of `graph`;
     /// otherwise the capture port of `graph` bound to it, made (with the ports of the graphs
@@ -3620,6 +3638,13 @@ class Builder {
     // CALL of its value when its value was made before).
     node_handle_t createFuncDataNode(
         const compile_graph_ptr_t &graph, bool callableAsResult, bool allowParameterization);
+    // The two nodes a function value of `graph` is: the static function constant (`owner` holds
+    // it), and the BIND node closed over the captures `graph` has now, in the order of its capture
+    // ports.
+    node_handle_t
+    staticFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph);
+    node_handle_t
+    bindFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph);
     // Makes a callee's captured values its with-parameters: each closure port becomes a with port
     // after the declared `with` parameters and the closure node is removed. A direct call passes
     // the captures as its With inputs.
@@ -5995,9 +6020,9 @@ class Builder {
         std::unordered_map<node_handle_t, std::string> originNames_;
         std::unordered_map<node_handle_t, std::string> moduleVariableResources_;
         std::unordered_map<node_handle_t, node_handle_t> machinePortOrigin_;
-        std::unordered_set<DraftGraphBuilder *> valueUsedGraphs_;
-        std::set<std::pair<DraftGraphBuilder *, node_handle_t>> lateCaptures_;
+        std::unordered_set<DraftGraphBuilder *> valuedGraphs_;
         std::vector<CaptureSite> captureSites_;
+        std::vector<ValueSite> valueSites_;
         std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
         std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;
         std::unordered_map<node_handle_t, std::vector<Argument>> boundWithArgs_;
@@ -6114,10 +6139,9 @@ class Builder {
         program_->moduleVariableResources_;
     std::unordered_map<node_handle_t, node_handle_t> &machinePortOrigin_ =
         program_->machinePortOrigin_;
-    std::unordered_set<DraftGraphBuilder *> &valueUsedGraphs_ = program_->valueUsedGraphs_;
-    std::set<std::pair<DraftGraphBuilder *, node_handle_t>> &lateCaptures_ =
-        program_->lateCaptures_;
+    std::unordered_set<DraftGraphBuilder *> &valuedGraphs_ = program_->valuedGraphs_;
     std::vector<CaptureSite> &captureSites_ = program_->captureSites_;
+    std::vector<ValueSite> &valueSites_                    = program_->valueSites_;
     std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> &decoratedOf_ =
         program_->decoratedOf_;
     std::unordered_map<std::string, compile_graph_ptr_t> &operatorValueGraphs_ =

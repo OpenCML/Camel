@@ -462,14 +462,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::CaptureAfterRecursiveCall,
-            {
-                "CaptureAfterRecursiveCall",
-                "The function '{1}' uses '{0}' only after it is called in its own recursion, where the call could not pass it.",
-                "A function that calls itself, directly or through other functions, must use a variable it captures, or be complete, before the recursive call that would pass it: a call is ordered among the uses of the variables it was known to use, and a function value holds what the function captured when it was made. Use '{0}' before the recursive call, or pass it as a parameter.",
-            },
-        },
-        {
             SemanticDiag::AmbiguousName,
             {
                 "AmbiguousName",

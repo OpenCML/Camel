@@ -288,6 +288,28 @@ void Builder::parameterizeCallee(DraftGraphBuilder *callee) {
     callee->setParameterized(true);
 }
 
+node_handle_t
+Builder::staticFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph) {
+    auto *staticFunc     = createStaticFunction(owner, graph);
+    const auto slotIndex = owner->addStaticSlot(
+        camel::core::rtdata::toSlot<StaticFunction *>(staticFunc),
+        graph->funcType());
+    const auto dataRef =
+        owner->edit().addDataNode(graph->funcType(), slotIndex, static_cast<uint8_t>(0));
+    return owner->view().ref(dataRef);
+}
+
+node_handle_t
+Builder::bindFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph) {
+    // The closure: the captured values, as `owner` sees them, in the order of the closure ports.
+    node_vec_t refNodes;
+    const std::vector<CapturedValue> captured = capturedValues_[graph.get()];
+    for (const CapturedValue &value : captured) {
+        refNodes.push_back(captureInto(owner, value.origin, value.name));
+    }
+    return owner->addBindNode(graph, graph->funcType(), refNodes);
+}
+
 node_handle_t Builder::createFuncDataNode(
     const graph_ptr_t &graph, bool callableAsResult, bool allowParameterization) {
     GUARD(
@@ -309,9 +331,9 @@ node_handle_t Builder::createFuncDataNode(
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     auto graphOrigin   = sourceContext ? graphOriginOf(graph) : camel::source::kInvalidOriginId;
     const bool hasClosure = !graph->view().closureNodes().empty();
-    const bool valueMade  = valueUsedGraphs_.contains(graph.get());
+    const bool valued     = valuedGraphs_.contains(graph.get());
 
-    if (allowParameterization && (graph->parameterized() || !hasClosure || !valueMade)) {
+    if (allowParameterization && (graph->parameterized() || !hasClosure || !valued)) {
         // A direct call: a FUNC node. At the first one the callee's capture ports become
         // with-ports after its declared ones (it is "parameterized"); every direct call then
         // passes its captures as With inputs after the declared `with` arguments: linked as edges
@@ -338,29 +360,41 @@ node_handle_t Builder::createFuncDataNode(
         return createFuncDataNode(forwardingGraphOf(graph), true, false);
     }
 
-    // A function value. It holds the captures the graph has now (filled into it), so the
-    // graph can take no more (see captureInto).
-    valueUsedGraphs_.insert(graph.get());
-    node_handle_t resultNode = nullptr;
-    if (!hasClosure) {
-        auto *staticFunc     = createStaticFunction(currGraph_, graph);
-        const auto slotIndex = currGraph_->addStaticSlot(
-            camel::core::rtdata::toSlot<StaticFunction *>(staticFunc),
-            graph->funcType());
-        const auto dataRef =
-            currGraph_->edit().addDataNode(graph->funcType(), slotIndex, static_cast<uint8_t>(0));
-        resultNode = currGraph_->view().ref(dataRef);
-    } else {
-        // The closure: the captured values, as the current graph sees them, in the order of
-        // the closure ports.
-        node_vec_t refNodes;
-        const std::vector<CapturedValue> captured = capturedValues_[graph.get()];
-        for (const CapturedValue &value : captured) {
-            refNodes.push_back(captureInto(currGraph_, value.origin, value.name));
+    // A function value. It carries the captures the graph has now, and the ones the graph takes
+    // later: it is a site of the link step (linkCaptureSites), which appends those to its inputs.
+    valuedGraphs_.insert(graph.get());
+    const bool bodyOpen = [&] {
+        // A module function's body was built above (ensureFunctionBuilt), or came from the unit
+        // cache as a finished body (BuildState::Built, with no bodyStates_ entry): its captures
+        // are the ones it has. A function being built (a value of itself made in its own body)
+        // is Building; a graph built outside the walk holds its state in bodyStates_.
+        if (const auto known = program_->topLevelFunctions_.find(graph.get());
+            known != program_->topLevelFunctions_.end() && known->second != nullptr) {
+            return known->second->state != BuildState::Built;
         }
-        auto bindNode = currGraph_->addBindNode(graph, graph->funcType(), refNodes);
-        resultNode = bindNode;
+        const auto state = bodyStates_.find(graph.get());
+        return state == bodyStates_.end() || state->second != BodyState::Built;
+    }();
+    node_handle_t valueNode = nullptr;
+    if (bodyOpen) {
+        // Its body is still being built (a value made in the recursive function itself, or a
+        // graph built outside the walk): the captures may still grow, so the value is a BIND node
+        // from the start, even with none; one that still has none once linked is the static
+        // function constant.
+        valueNode = bindFunctionValue(currGraph_, graph);
+    } else if (!hasClosure) {
+        valueNode = staticFunctionValue(currGraph_, graph);
+    } else {
+        valueNode = bindFunctionValue(currGraph_, graph);
     }
+    ValueSite site;
+    site.owner    = currGraph_;
+    site.node     = valueNode;
+    site.target   = graph;
+    site.linked   = capturedValues_[graph.get()].size();
+    site.constant = !bodyOpen && !hasClosure;
+    valueSites_.push_back(std::move(site));
+    node_handle_t resultNode = valueNode;
     if (!callableAsResult) {
         // A direct call of a graph whose value was made before: called through a value.
         bool terminalSealed = false;

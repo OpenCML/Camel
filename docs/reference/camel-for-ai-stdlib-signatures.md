@@ -1075,7 +1075,7 @@ census: (f: F) => F! uses var console when is_function::<F>()
 
 ```text
 exec: <f: F> (args: A) => ResultOf<F>! uses f when is_function::<F>()
-compile: (f: F) => F! when is_function::<F>()
+compile: (f: F) => F! pure when is_function::<F>()
 ```
 
 **`pyplot`** — import { ... } from pyplot — 1 name(s)

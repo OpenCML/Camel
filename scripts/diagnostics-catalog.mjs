@@ -1680,8 +1680,10 @@ if (mode === '--name-coverage' || mode === '--name-coverage-check') {
 // the sentence itself, which nothing else reads.
 const TEXT_ASSERTED_RUN = 12
 
+// 136 -> 135: `CaptureAfterRecursiveCall` (0x0000D2) is retired, and the one case that quoted its
+// sentence, `compile.module_load/load.recursive_late_local_var`, is a case that runs.
 const TEXT_COVERAGE_RECORDED = new Map([
-    ['semantic', 136],
+    ['semantic', 135],
     ['internal', 0],
     ['lexical', 3],
     ['syntax', 14],

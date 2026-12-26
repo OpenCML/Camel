@@ -49,16 +49,36 @@ struct WorkToken {
 };
 
 /// What the pool counted. Read it before the destructor.
+///
+/// The three time columns are one partition of each participant's time in the pool: the time its
+/// own work ran (`ownNs`), the time it ran a token taken from another participant's queue
+/// (`helpNs`), and the time it was stopped -- looking for a token, waiting for one to be pushed, or
+/// waiting at a join for a group to finish (`idleNs`). A participant's work includes whatever it
+/// ran beneath it: a token run that itself joins and helps is still the work of the token run it
+/// started in. The rows are the pool's participants in slot order; the calling thread is the last
+/// one when it attached. The columns of a participant begin when its thread entered the pool, and
+/// a reader adds the stretch since the last change of what it was doing.
 struct WorkPoolStats {
     std::uint64_t forks         = 0;   ///< tokens pushed
     std::uint64_t selfPops      = 0;   ///< tokens popped at the bottom by their own worker
     std::uint64_t stolen        = 0;   ///< tokens taken at the top by another worker
     std::uint64_t takeToStartNs = 0;   ///< sum over taken tokens of "taken" to "started"
     std::uint64_t joinWaitNs    = 0;   ///< sum over joins of the nanoseconds they waited
-    std::vector<std::uint64_t> ownNs;  ///< per worker: running its own tokens
-    std::vector<std::uint64_t> helpNs; ///< per worker: running tokens taken from others
-    std::vector<std::uint64_t> idleNs; ///< per worker: stopped, waiting for a token
+    /// Nanoseconds from the pool's opening to the reading: the window the rows cover.
+    std::uint64_t windowNs = 0;
+    std::vector<std::uint64_t> ownNs;  ///< per worker: its own work running
+    std::vector<std::uint64_t> helpNs; ///< per worker: a token taken from another's queue running
+    std::vector<std::uint64_t> idleNs; ///< per worker: stopped, waiting for work or at a join
+    /// Per worker: its thread's CPU time (user + system) since it entered the pool, kept only by a
+    /// profile build (`camel/profile/build_mode.h`); zeros in Release.
+    std::vector<std::uint64_t> cpuNs;
 };
+
+/// The calling thread's CPU time (user + system) in nanoseconds, from the platform's own thread
+/// clock (Linux: `CLOCK_THREAD_CPUTIME_ID`, Windows: `GetThreadTimes`), or zero where the platform
+/// has no such clock. Two readings delimit what a thread did, independent of what else the machine
+/// was doing.
+std::uint64_t threadCpuNanos() noexcept;
 
 /// One worker's queue: Chase--Lev. The owner pushes and pops at the bottom; anyone else steals at
 /// the top, which is the oldest token it holds. A slot is the fields of a token, and the payload
@@ -247,6 +267,8 @@ class WorkPool {
 
     unsigned threads_ = 1;
     unsigned started_ = 0;
+    /// The steady-clock nanosecond the pool opened: the start of the window `stats()` reports.
+    std::uint64_t openedAtNs_ = 0;
 
     std::vector<std::unique_ptr<WorkDeque>> queues_;
     std::vector<std::unique_ptr<Worker>> workers_;
@@ -285,6 +307,11 @@ class WorkPool {
     static void runTask(void *task);
 
     Counters &countersFor(unsigned id) noexcept;
+    /// Make `activity` the participant's current activity, folding the stretch it has spent in the
+    /// one it was doing into that activity's column. Called by the participant's own thread only.
+    void enterActivity(Worker &worker, unsigned activity);
+    /// Record the participant thread's CPU time so far (a profile build only).
+    static void sampleThreadCpu(Worker &worker);
     void parkSelf(unsigned id);
     void unparkSelf(unsigned id);
     void wakeThread(Worker &worker);

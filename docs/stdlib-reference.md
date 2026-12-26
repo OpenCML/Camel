@@ -9556,7 +9556,7 @@ the function reads and writes: the effect is the callee's, not this operator's.
 #### `compile`
 
 ```camel
-compile: (f: F) => F! when is_function::<F>()
+compile: (f: F) => F! pure when is_function::<F>()
 ```
 
 Replaces every call of a function whose graph carries `#jit` with `jit:exec` on that function's
@@ -9565,6 +9565,7 @@ scheduling pass written after it does). The write is `camel/runtime/graph_edit.h
 `moveStatementPlaceOnto` and `replaceValueUsesOnto`, the same two steps `tiles::compile` makes for
 an outlined region, so the edges of a replacement have one implementation.
 
+- Pure.
 - Example: `(func (x: int) => int { x * x })->compile` gives `the pass, as a function a pipeline can name`
 
 <a id="pyplot"></a>

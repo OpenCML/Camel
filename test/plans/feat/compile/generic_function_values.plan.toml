@@ -309,3 +309,29 @@ assert(!out.includes('TypeFunc'), 'a generic function type reached the graph')
 }
 """
 timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.fold_applied_to_main"
+desc = "`opt::fold` applied to `main` from inside `main`: the pass's graph captures opt's rule values, and the value `main` made from its own body before those captures existed is a BIND node that is given them at the link step; the pass is handed its function and the program prints 1."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/fold_applied_to_main.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "1\n"
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.inline_applied_to_main"
+desc = "`opt::inline<growth_budget: 0>` applied to `main` from inside `main`: the pass's graph captures opt's unfold values, and the value `main` made from its own body before those captures existed is a BIND node that is given them at the link step; the pass is handed its function and the program prints 1."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/inline_applied_to_main.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "1\n"
+timeout_ms = 10000
