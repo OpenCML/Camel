@@ -135,7 +135,8 @@ node_handle_t Builder::functionValueOf(node_handle_t node, const GCT::node_ptr_t
         if (genericDrefs_.contains(node)) {
             // A generic function with its `with` arguments bound is still a generic function
             // value, with those arguments carried until a use gives it a call or a type position.
-            // The position materializes it (genericValueFor / materializeGenericFunctionValue).
+            // The position takes it (genericValueFor), or a receiver call passes the template on
+            // with those `with` values packed in the tuple of its instance.
             return node;
         }
         // `f<w>` as a value is a partial application (design principles 4.4). The binding

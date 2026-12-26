@@ -1878,7 +1878,8 @@ bool Builder::writtenInOpenBody(const GCT::Node *func) const {
 void Builder::buildFuncBody(
     const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
     const std::string &name, const TagFacts &bodyTags, const FunctionType *written,
-    const ConstasValues *bodyConstas) {
+    const ConstasValues *bodyConstas,
+    const std::vector<GenericValueParameter> *genericValueParameters) {
     // A rule's right side is expanded where the rule is applied: while the pattern is built its
     // `static` calls stay marked calls (design principles 6.5). A lambda written in the right side
     // is part of it; a function it calls is a body of its own and is built as one. The rule
@@ -2029,6 +2030,80 @@ void Builder::buildFuncBody(
             }
             if (recorder_) {
                 recordDeclaration(graph->nodePortName(port), port, gct);
+            }
+        }
+        // A receiver's generic-function parameter carries a template, not a function: the value
+        // the call gives it is the tuple of the template's bound `with` arguments, and the name
+        // the body writes is bound to the template itself (the generic DREF the value came from),
+        // with the tuple's members as the template's bound `with` arguments. The body's
+        // applications of the name then take the ordinary generic call path: each one asks the
+        // template's instance for the types of its own arguments, in the unit it is built in.
+        if (genericValueParameters != nullptr && !genericValueParameters->empty()) {
+            for (const GenericValueParameter &parameter : *genericValueParameters) {
+                size_t index = funcType->argNamesCount();
+                for (size_t i = 0; i < funcType->argNamesCount(); ++i) {
+                    if (funcType->argNameAt(i) == parameter.name) {
+                        index = i;
+                        break;
+                    }
+                }
+                if (index == funcType->argNamesCount()) {
+                    continue;
+                }
+                const size_t withCount = funcType->withTypesCount();
+                const bool inWith      = index < withCount;
+                Type *tupleType =
+                    inWith ? funcType->withTypeAt(index) : funcType->normTypeAt(index - withCount);
+                const auto *tuple = tupleType != nullptr
+                                        ? tt::as_ptr<camel::core::type::TupleType>(tupleType)
+                                        : nullptr;
+                if (tuple == nullptr || tuple->size() != parameter.boundWithNames.size()) {
+                    continue;
+                }
+                // The runtime port of the parameter: the `constas` parameters are not ports.
+                size_t portIndex = 0;
+                if (inWith) {
+                    for (size_t i = 0; i < index; ++i) {
+                        if (!funcType->withIsConstasAt(i)) {
+                            ++portIndex;
+                        }
+                    }
+                } else {
+                    for (size_t i = 0; i + withCount < index; ++i) {
+                        if (!funcType->normIsConstasAt(i)) {
+                            ++portIndex;
+                        }
+                    }
+                }
+                node_handle_t port = nullptr;
+                if (inWith && portIndex < withPorts.size()) {
+                    port = graph->view().ref(withPorts[portIndex]);
+                } else if (!inWith && portIndex < normPorts.size()) {
+                    port = graph->view().ref(normPorts[portIndex]);
+                }
+                if (port == nullptr) {
+                    continue;
+                }
+                node_handle_t value = currGraph_->addDrefNode(
+                    std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{
+                        std::make_shared<graph_set_t>()});
+                genericDrefs_[value] = parameter.tmpl;
+                registerNodeOrigin(context_, value, gct, "gir.dref.generic.value");
+                std::vector<Argument> bound;
+                bound.reserve(tuple->size());
+                for (size_t i = 0; i < tuple->size(); ++i) {
+                    node_handle_t member = memberReadNodeOf(port, tuple->typeAt(i), i, gct);
+                    bound.push_back(
+                        Argument{
+                            member,
+                            gct,
+                            i < parameter.boundWithNames.size()
+                                ? std::optional<std::string>(parameter.boundWithNames[i])
+                                : std::nullopt});
+                }
+                boundWithArgs_[value]   = std::move(bound);
+                boundWithOrigin_[value] = gct;
+                rebindNode(parameter.name, value);
             }
         }
         // The checker reports a captured parameter at its declaration, while a port carries the

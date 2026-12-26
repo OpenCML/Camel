@@ -1347,6 +1347,12 @@ b62951e7a2f8989d ok test/cases/compile/generic_function_values/graph.cml
 2f6228b64be7cb68 ok test/cases/compile/generic_function_values/jit.cml
 bef15983b609267c ok test/cases/compile/generic_function_values/nvm.cml
 e62b1ddb80645984 ok test/cases/compile/generic_function_values/prl.cml
+14cf0960d7069618 ok test/cases/compile/generic_function_values/receiver_both.cml
+af54a4d030fea0b5 ok test/cases/compile/generic_function_values/receiver_cross.cml
+e707a0d2ef325dd1 ok test/cases/compile/generic_function_values/receiver_instances.cml
+a4fe656248149535 ok test/cases/compile/generic_function_values/receiver_lib.cml
+62eb549703431355 ok test/cases/compile/generic_function_values/receiver_renamed.cml
+c6e16805a29d0804 ok test/cases/compile/generic_function_values/receiver_second.cml
 815f4a0721bcda52 ok test/cases/compile/generic_function_values/when_at_application.cml
 8fc8df75b4f37d08 ok test/cases/compile/generic_head/chain.cml
 c3a4987a9e604fac ok test/cases/compile/generic_head/err_duplicate_head_param.cml

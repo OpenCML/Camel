@@ -42,7 +42,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.jit"
-desc = "A generic function type with `when`, a receiver whose parameter is that type, and the passed template `opt::inline<growth_budget: 0>` materialized at the receiver's application (jit)."
+desc = "A generic function type with `when`, a receiver whose parameter is that type, and the passed template `opt::inline<growth_budget: 0>` applied by the receiver's body, at the receiver's own types, with its bound `with` argument travelling in the call (jit)."
 kind = "behavior"
 case = "../../../cases/compile/generic_function_values/jit.cml"
 args = ["${case}", "${backend}"]
@@ -171,6 +171,91 @@ verify_script = """
 const out = input.normalized.stdout.trim()
 const want = ["6"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.receiver_both"
+desc = "A receiver parameter of generic function type (`f: <T>(x: T) => T`): the body applies the passed template at the type of each argument it gives it (`int` and `string`), not at a type guessed from the parameter's name or position. The three renamed examples of the card (`both`, `second`, `both_renamed`) read here."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/receiver_both.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "(1, x)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.receiver_second"
+desc = "The same receiver parameter applied only at the receiver's second type argument: the template is instantiated at `B` (`string`), not at `A`."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/receiver_second.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "x\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.receiver_renamed"
+desc = "The generic function type at a receiver parameter names its own type parameter `B`, the same name as the receiver's second type parameter: the two variables are different, so the passed template works `B` at `string` and the receiver's `B` is still `string`."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/receiver_renamed.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "(1, x)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.receiver_instances"
+desc = "Two templates given to one receiver (`id`, `pick`) are two instances; one template given twice is one instance. Read once on nvm and once on fvm."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/receiver_instances.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_exact = "(1, a)\n(2, b)\n(3, c)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.receiver_cross"
+desc = "A receiver written in another unit (`receiver_lib::to_fixpoint`), given templates the caller writes, `opt::inline<growth_budget: 0>` (a bound `with` argument travelling in the call) and `opt::cse` (none): the receiver's unit produces the instance for each template and the body applies it at the type of the argument, so `growth_budget: 0` reaches `inline` and the step still runs once."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/receiver_cross.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "7\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "generic_function_values.receiver_graph"
+desc = "The graph of `run(id, 1, 'a')`, `run(pick, 2, 'b')` and `run(id, 3, 'c')`: each instance of the receiver is named by the template it was given, so the two templates are two instances and the repeated template is one, and the passed template reaches the graph as the template itself, not as a value or a type variable."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/receiver_instances.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const graphs = [...out.matchAll(/subgraph cluster_\w+ \{\s*label="([^"]*)"/g)].map((m) => m[1])
+const runs = graphs.filter((l) => l.startsWith('run'))
+assert(runs.length === 2, `expected two run instances, got ${runs.length}: ${runs.join(', ')}`)
+assert(runs.some((l) => l.includes('id in @')), `no run instance names id: ${runs.join(', ')}`)
+assert(runs.some((l) => l.includes('pick in @')), `no run instance names pick: ${runs.join(', ')}`)
+assert(graphs.filter((l) => l === 'id<int>').length === 1, `expected one id<int> graph: ${graphs.join(', ')}`)
+assert(graphs.filter((l) => l === 'id<string>').length === 1, `expected one id<string> graph: ${graphs.join(', ')}`)
+assert(!out.includes('$template'), 'a template binding reached the graph')
+assert(!out.includes('TypeFunc'), 'a generic function type reached the graph')
 }
 """
 timeout_ms = 10000

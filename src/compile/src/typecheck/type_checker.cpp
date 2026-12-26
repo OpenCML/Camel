@@ -2637,14 +2637,48 @@ struct TypeChecker::Impl {
             }
         }
         // A receiver parameter whose type is itself a generic function type (`p: Pass`): the
-        // receiver's type arguments give it a concrete function type, and that type joins the
-        // instance key. The graph builder applies the same rule to the same declared parameters
-        // and receiver type arguments; both write the same hidden binding, so one receiver is
-        // one instance under one key.
+        // value the call gives it is a generic function value (a template, with its `with`
+        // arguments bound). Its concrete type in this instance is the tuple of the template's
+        // bound `with` argument types, and the hidden binding carries the template's identity (its
+        // qualified name, the `with` parameters its value binds, and the module it is declared
+        // in). The graph builder computes the same tuple and the same identity from the same value
+        // and the same declaration, and writes the same hidden binding, so the checked copy and
+        // the graph are one instance under one key. No function type is guessed: when the
+        // argument does not say which template it is (a local or a name already bound under a
+        // generic function type), the checker leaves the instance to the graph builder, which
+        // builds it on demand.
         std::vector<std::pair<std::string, camel::core::type::Type *>> genericParameterOverrides;
         if (tmpl->funcType != nullptr) {
             const camel::core::type::FunctionType *declared = tmpl->funcType;
             const size_t declaredWith                       = declared->withTypesCount();
+            // Where each written `with` argument of the call is bound in the declaration.
+            std::vector<int> withPosition(site.withArgs.size(), -1);
+            {
+                std::vector<bool> filled(declaredWith, false);
+                size_t next = 0;
+                for (size_t k = 0; k < site.withArgs.size(); ++k) {
+                    int at = -1;
+                    if (site.withArgs[k].name.has_value()) {
+                        for (size_t j = 0; j < declaredWith; ++j) {
+                            if (declared->argNameAt(j) == *site.withArgs[k].name) {
+                                at = static_cast<int>(j);
+                                break;
+                            }
+                        }
+                    } else {
+                        while (next < declaredWith && filled[next]) {
+                            ++next;
+                        }
+                        if (next < declaredWith) {
+                            at = static_cast<int>(next);
+                        }
+                    }
+                    if (at >= 0 && static_cast<size_t>(at) < declaredWith && !filled[at]) {
+                        filled[at]      = true;
+                        withPosition[k] = at;
+                    }
+                }
+            }
             for (size_t i = 0; i < declaredWith + declared->normTypesCount(); ++i) {
                 camel::core::type::Type *declaredType =
                     i < declaredWith ? declared->withTypeAt(i)
@@ -2655,23 +2689,131 @@ struct TypeChecker::Impl {
                     !static_cast<TypeFunctionType *>(resolved)->functionValue()) {
                     continue;
                 }
-                camel::core::type::Type *concrete = applyGenericFunctionValueType(
-                    static_cast<TypeFunctionType *>(resolved),
-                    fullBindings,
-                    tmpl->headParams);
-                if (concrete == nullptr || concrete->code() != TypeCode::Function ||
-                    !isConcrete(concrete)) {
-                    continue;
-                }
                 const std::string name(declared->argNameAt(i));
                 if (name.empty()) {
                     continue;
                 }
+                const gct::node_ptr_t *argument = nullptr;
+                if (i < declaredWith) {
+                    for (size_t k = 0; k < site.withArgs.size(); ++k) {
+                        if (withPosition[k] == static_cast<int>(i)) {
+                            argument = &site.withArgs[k].node;
+                            break;
+                        }
+                    }
+                } else if (
+                    i - declaredWith < site.normArgs.size() &&
+                    !site.normArgs[i - declaredWith].missing) {
+                    argument = &site.normArgs[i - declaredWith].node;
+                }
+                // Unwrap the value: the template name, and the `with` arguments bound to it.
+                gct::node_ptr_t base = argument != nullptr ? *argument : nullptr;
+                std::vector<std::pair<std::optional<std::string>, gct::node_ptr_t>> bound;
+                for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
+                    if (base->type() != gct::NodeKind::WITH || base->size() == 0) {
+                        break;
+                    }
+                    const gct::Tree *withTree = gct::Tree::of(base);
+                    const auto *names =
+                        withTree != nullptr ? withTree->argumentNamesOf(base) : nullptr;
+                    for (size_t k = 1; k < base->size(); ++k) {
+                        std::optional<std::string> written;
+                        if (names != nullptr && k - 1 < names->size()) {
+                            written = (*names)[k - 1];
+                        }
+                        bound.emplace_back(written, base->at(k));
+                    }
+                    base = base->at(0);
+                }
+                const gct::TypedTree::TypedNode *baseRecord =
+                    base != nullptr ? findRecord(base) : nullptr;
+                const auto *passedTemplate =
+                    baseRecord != nullptr && baseRecord->resolution != nullptr
+                        ? static_cast<const camel::compile::Template *>(
+                              baseRecord->resolution->selectedTemplate)
+                        : nullptr;
+                if (passedTemplate == nullptr || passedTemplate->funcType == nullptr ||
+                    passedTemplate->funcType->hasWithRest()) {
+                    skip("generic_value");
+                    return;
+                }
+                const camel::core::type::FunctionType *passedSignature = passedTemplate->funcType;
+                const size_t passedWith = passedSignature->withTypesCount();
+                if (bound.size() > passedWith) {
+                    skip("generic_value");
+                    return;
+                }
+                // Which `with` parameters of the passed template its value binds, in declaration
+                // order (the same normalization the graph builder makes).
+                std::vector<size_t> position(bound.size(), passedWith);
+                std::vector<bool> filled(passedWith, false);
+                for (size_t k = 0; k < bound.size(); ++k) {
+                    size_t at = passedWith;
+                    if (bound[k].first.has_value()) {
+                        for (size_t j = 0; j < passedWith; ++j) {
+                            if (passedSignature->argNameAt(j) == *bound[k].first) {
+                                at = j;
+                                break;
+                            }
+                        }
+                    } else {
+                        for (size_t j = 0; j < passedWith; ++j) {
+                            if (!filled[j]) {
+                                at = j;
+                                break;
+                            }
+                        }
+                    }
+                    if (at == passedWith || filled[at]) {
+                        skip("generic_value");
+                        return;
+                    }
+                    filled[at]  = true;
+                    position[k] = at;
+                }
+                std::vector<std::string> boundNames;
+                std::vector<camel::core::type::Type *> boundTypes;
+                for (size_t j = 0; j < passedWith; ++j) {
+                    if (!filled[j]) {
+                        continue;
+                    }
+                    if (passedSignature->withIsConstasAt(j)) {
+                        skip("generic_value");
+                        return;
+                    }
+                    size_t which = 0;
+                    for (; which < bound.size(); ++which) {
+                        if (position[which] == j) {
+                            break;
+                        }
+                    }
+                    camel::core::type::Type *boundType = camel::core::type::substituteTypeVars(
+                        passedSignature->withTypeAt(j),
+                        passedTemplate->outerBindings);
+                    if (boundType == nullptr || !isConcrete(boundType)) {
+                        skip("generic_value");
+                        return;
+                    }
+                    boundNames.emplace_back(passedSignature->argNameAt(j));
+                    boundTypes.push_back(boundType);
+                }
+                const camel::core::module::Module *passedModule = passedTemplate->module;
+                const std::string passedModuleIdentity =
+                    passedModule != nullptr
+                        ? (passedModule->context() != nullptr
+                               ? passedModule->context()->moduleIdentity(*passedModule)
+                               : passedModule->name())
+                        : std::string();
+                const std::string identityText = passedTemplateIdentityText(
+                    passedModuleIdentity,
+                    passedTemplate->qualifiedName,
+                    boundNames);
                 const std::string hiddenName = passedTemplateBindingName(name);
                 if (camel::core::type::findTypeBinding(fullBindings, hiddenName) == nullptr) {
-                    fullBindings.emplace_back(hiddenName, concrete);
+                    fullBindings.emplace_back(hiddenName, passedTemplateIdentityType(identityText));
                 }
-                genericParameterOverrides.emplace_back(name, concrete);
+                camel::core::type::Type *tupleType = passedTemplateParameterType(boundTypes);
+                genericParameterOverrides.emplace_back(name, tupleType);
             }
         }
         if (resolution.status != Resolution::Status::Selected) {
@@ -2747,11 +2889,11 @@ struct TypeChecker::Impl {
         }
         camel::core::type::FunctionType *instanceType =
             camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
-        // The receiver's generic-function parameter is the function type its position has in this
-        // instance; the body applies the passed function at that type as an ordinary function
-        // value call. The graph builder calls the same helper on the same declared signature, so
-        // the checked copy and the graph see one signature for one instance.
-        instanceType = withGenericFunctionParameterTypes(instanceType, &genericParameterOverrides);
+        // The receiver's generic-function parameter is the tuple of the passed template's bound
+        // `with` argument types in this instance; the body applies the template, and the graph
+        // builder calls the same helper on the same declared signature, so the checked copy and
+        // the graph see one signature for one instance.
+        instanceType = withConcreteGenericValueParameters(instanceType, genericParameterOverrides);
         // The parameters must be concrete before the body can be checked; the result type may
         // still be a `typeof` placeholder, a `match type` waiting for a value, or a result the
         // body is the one to settle. `instanceFunction` computes it from the checked copy.

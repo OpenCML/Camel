@@ -205,20 +205,30 @@ whose parameter has a generic function type all apply the value the same way.
 | argument of a generic function | the solver above | `resolveGenericCall` |
 | direct name binding (`let g = id`, `let p = f<w>`) | nothing yet: the value stays generic | `visitNRefNode` -> `genericValueFor(..., allowBareBinding)` |
 | declared generic function type (`let h: Id = id`) and `id as Id` | the written generic function type | `genericValueFor` with `expectedIsFunctionValue` |
-| parameter of a generic receiver (`p: Pass` in `to_fixpoint::<F>`) | the receiver's type arguments; `p` becomes `(f: F) => F!` and the passed template is materialized at it | receiver block in `instantiateForCallBinding`; key carries `$template:<parameter>` |
+| parameter of a generic receiver (`p: Pass` in `to_fixpoint::<F>`) | the passed template's identity (module, qualified name, bound `with` parameters); the parameter becomes the tuple of the template's bound `with` argument types and the body applies the template | `passedTemplateArgumentOf` and step 4 of `instantiateForCallBinding`; the checker's `requestInstanceAtUse`; key carries `$template:<parameter>` |
 | `let f: (x: int) => int = id`, `id as (x: int) => int` | the written type | GCT emits a `CAST` for a declared function type; `visitCastNode` resolves it and adds no node |
 | `return id` | the declared return type | `visitExitNode` |
 | argument of a built-in operator (`map`, `filter`, `fold`, ...) | trial, see below | `settleGenericOperatorArguments` |
 | `println(id)`, an array element used through a runtime index | nothing: `GenericFunctionAsValue`, naming the variables | `rejectNameWithoutValue`, `visitNRefNode` |
 
-A receiver parameter whose declared type is a generic function type is specialized by the
-receiver's own type arguments: the signature the checker and the graph build has the concrete
-function type at that parameter, and the hidden binding `$template:<parameter>` joins the
-common instance key, so two receivers that pass different function types are two instances.
-The passed generic function value is materialized as an ordinary function value of that type
-(`materializeGenericFunctionValue`); the receiver body's call through `p` is an ordinary
-function-value call, and the graph holds only the concrete instances. Identical concrete
-instances are shared through the existing instance table. A generic function value put into an array or another container has no concrete function type
+A receiver parameter whose declared type is a generic function type (`p: Pass` in
+`to_fixpoint::<F>`) takes the template the caller passed, not a function type. Its type in the
+receiver instance is the tuple of the template's bound `with` argument types (the empty tuple
+when the template binds none), and the hidden binding `$template:<parameter>` joins the common
+instance key with the template's identity: the module it is declared in, its qualified name,
+and the `with` parameters its value binds (not their values, which travel in the tuple). Two
+receivers given different templates are two instances; one template is one instance however
+the receiver's body applies it; a receiver given `f<w: 0>` and one given `f<w: 1>` is one
+instance, since the values are what the calls pass. The checker and the graph builder read one
+record: both compute the tuple and the identity from the same declaration and the same value,
+and the receiver body binds the parameter's name to the template itself. Each application
+`p(x)` in the body then takes the ordinary generic call path: it asks the template's instance
+for the types its own arguments have there, in the unit the receiver's instance is built in,
+and the template's `when` is checked at that application. The graph holds only the concrete
+instances. When the call does not say which template it passes — a local or a name already
+bound under a generic function type — the checker leaves the instance to the graph builder,
+which builds it on demand under the same key.
+A generic function value put into an array or another container has no concrete function type
 to store and is refused with `GenericFunctionAsValue` where it enters the container; a
 run-time index cannot choose a template either. Constant-index extraction (`passes[1](main)`)
 and `static for` over such a container are refused the same way.

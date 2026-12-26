@@ -2551,15 +2551,34 @@ class Builder {
     node_handle_t genericValueFor(
         node_handle_t node, camel::core::type::Type *expected, const GCT::node_ptr_t &origin,
         bool allowBareBinding = false);
-    /// The function value of a generic function at a position that expects a concrete function
-    /// type, with the `with` arguments already bound to the value (`opt::inline<growth_budget:
-    /// 0>`). A value without bound `with` arguments is the ordinary instantiation of
-    /// `genericValueFor`; one with them is the instantiation of the full signature followed by the
-    /// partial application that carries those arguments, so the position gets a function value of
-    /// the remaining signature.
-    node_handle_t materializeGenericFunctionValue(
-        node_handle_t node, camel::core::type::FunctionType *expected,
-        const GCT::node_ptr_t &origin);
+    /// A generic function value a call gives to a parameter whose type is a generic function type
+    /// (`id` to `both`, `opt::inline<growth_budget: 0>` to `to_fixpoint`): the template the value
+    /// names and the `with` parameters its value binds, by the template's declared names and the
+    /// concrete types they take, in declaration order. Its applications in the receiver's body
+    /// instantiate the template; the `with` values travel through the receiver call in a tuple.
+    struct PassedTemplateArgument {
+        generic_template_ptr_t tmpl;
+        std::vector<std::string> withNames;
+        std::vector<camel::core::type::Type *> withTypes;
+        std::vector<node_handle_t> withValues;
+    };
+    /// Reads the generic function value at `node` for a position whose declared type is a generic
+    /// function type: the template (from `tmpl` when the position's candidate is already chosen)
+    /// and its bound `with` arguments. False when the node names no single template, or when a
+    /// bound `with` argument is a `constas` one or its parameter's type is not concrete; the
+    /// caller reports why.
+    bool passedTemplateArgumentOf(
+        node_handle_t node, const generic_template_ptr_t &tmpl, PassedTemplateArgument &out,
+        std::string &why);
+    /// A receiver parameter that carries a generic function value in one instance: the parameter's
+    /// name, the template its applications instantiate, and the `with` parameters its value binds
+    /// (the components the call packs into the parameter's tuple).
+    struct GenericValueParameter {
+        std::string name;
+        generic_template_ptr_t tmpl;
+        std::vector<std::string> boundWithNames;
+        camel::core::type::Type *parameterType = nullptr;
+    };
     /// The generic function type of a template: its own type parameters, the function type they
     /// shape, and the declaration's `when` condition (design principles 5.5).
     camel::core::type::TypeFunctionType *
@@ -2728,8 +2747,7 @@ class Builder {
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const camel::core::type::ExtentValues &extents, const ConstasValues &constas,
         const GCT::node_ptr_t &call,
-        const std::vector<std::pair<std::string, camel::core::type::Type *>> *parameterOverrides =
-            nullptr);
+        const std::vector<GenericValueParameter> *genericValueParameters = nullptr);
     /// The type and `constas` argument texts of one instance, in the program manifest's order.
     /// The instance key and the manifest row's argument lists are built from this one helper.
     struct InstanceArguments {
@@ -3024,7 +3042,8 @@ class Builder {
     void buildFuncBody(
         const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
         const std::string &name, const TagFacts &bodyTags, const FunctionType *written = nullptr,
-        const ConstasValues *bodyConstas = nullptr);
+        const ConstasValues *bodyConstas                                 = nullptr,
+        const std::vector<GenericValueParameter> *genericValueParameters = nullptr);
 
     /// Evaluates a declaration's `when` condition at one instantiation. `signature` is the
     /// declaration's signature with the instance's types bound, so the `with` parameter names

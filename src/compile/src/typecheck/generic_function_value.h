@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A generic function value passed to a generic receiver: the type its position has for the
- * receiver's arguments, and the hidden binding that keeps two such values apart in the common
- * instance table.
+ * A generic function value passed to a generic receiver: the template identity its position
+ * carries for the receiver's version, and the concrete type that position takes in the receiver
+ * instance.
  */
 
 #pragma once
 
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
 
 #include <string>
@@ -19,10 +20,10 @@
 namespace camel::compile {
 
 /// The name of the binding a generic receiver carries for one of its generic-function parameters.
-/// The value is the concrete function type the parameter's generic function type takes at the
-/// receiver's own type arguments; it is part of the instance key, so a receiver specialized for
-/// one passed function type is not the instance of another. Both the type checker and the graph
-/// builder write it, and both read the same parameter names and receiver type arguments.
+/// The value is the identity of the template the caller passed (its qualified name, the `with`
+/// parameters its value has bound, and the module it is declared in). It is part of the instance
+/// key, so a receiver specialized for one template is not the instance of another, and one
+/// template is one instance however its applications type it.
 inline std::string passedTemplateBindingName(std::string_view parameterName) {
     return std::string("$template:") + std::string(parameterName);
 }
@@ -31,51 +32,57 @@ inline bool isPassedTemplateBinding(std::string_view name) {
     return name.starts_with("$template:");
 }
 
-/// The concrete function type of a generic function value at a receiver instance: the generic
-/// function type's parameters take the receiver's type arguments, matched by name where the
-/// receiver binds that name and by position otherwise. Null when a parameter cannot be given a
-/// type; then the position stays a generic function type and the call says so.
-inline camel::core::type::Type *applyGenericFunctionValueType(
-    const camel::core::type::TypeFunctionType *typeFunction,
-    const camel::core::type::type_bindings_t &bindings,
-    const std::vector<std::string> &receiverParameters) {
-    if (typeFunction == nullptr || !typeFunction->functionValue()) {
-        return nullptr;
-    }
-    camel::core::type::type_vec_t arguments;
-    arguments.reserve(typeFunction->params().size());
-    for (size_t i = 0; i < typeFunction->params().size(); ++i) {
-        if (typeFunction->isValueParam(i)) {
-            return nullptr;
+/// The receiver parameter a passed-template binding stands for (`$template:f` -> `f`).
+inline std::string passedTemplateParameterName(std::string_view bindingName) {
+    return std::string(bindingName.substr(std::string_view("$template:").size()));
+}
+
+/// The identity text of a generic function value: the template's qualified name, the `with`
+/// parameters its value binds (`with <a, b>`), and the module identity that tells two modules of
+/// one name apart. The text takes no function type: what the receiver's applications do with the
+/// template is what fixes their instances, and the value's own applied types are none of them.
+inline std::string passedTemplateIdentityText(
+    const std::string &moduleIdentity, const std::string &qualifiedName,
+    const std::vector<std::string> &boundWithNames) {
+    std::string text = qualifiedName;
+    if (!boundWithNames.empty()) {
+        text += " with <";
+        for (size_t i = 0; i < boundWithNames.size(); ++i) {
+            text += (i == 0 ? "" : ", ") + boundWithNames[i];
         }
-        camel::core::type::Type *bound =
-            camel::core::type::findTypeBinding(bindings, typeFunction->params()[i]);
-        if (bound == nullptr && i < receiverParameters.size()) {
-            bound = camel::core::type::findTypeBinding(bindings, receiverParameters[i]);
-        }
-        if (bound == nullptr) {
-            return nullptr;
-        }
-        arguments.push_back(bound);
+        text += ">";
     }
-    camel::core::type::Type *applied = typeFunction->apply(arguments);
-    if (applied == nullptr || camel::core::type::containsTypeVar(applied)) {
-        return nullptr;
-    }
-    return applied;
+    text += " in " + moduleIdentity;
+    return text;
+}
+
+/// The type that carries a template identity as a binding value. A type variable is a type with
+/// no structure and no runtime value, so the identity is compared, printed and keyed as the text
+/// it is, and takes part in no assignability or instantiation of a signature.
+inline camel::core::type::Type *passedTemplateIdentityType(const std::string &identityText) {
+    return camel::core::type::TypeVarType::create(identityText, false);
+}
+
+/// The concrete type a receiver's generic-function parameter has in its instance: the tuple of
+/// the types of the template's bound `with` arguments, in declaration order. The values travel
+/// through the receiver call in this tuple, and the body applies the template with them; a
+/// template with no bound `with` argument carries the empty tuple.
+inline camel::core::type::Type *
+passedTemplateParameterType(const std::vector<camel::core::type::Type *> &boundWithTypes) {
+    return camel::core::type::TupleType::create(boundWithTypes);
 }
 
 /// The receiver's signature with each generic-function parameter it receives replaced by the
-/// concrete function type that parameter has in this instance. The type checker and the graph
-/// builder both start from the declared signature and both call this, so the checked copy and the
-/// graph carry one signature for one instance.
-inline camel::core::type::FunctionType *withGenericFunctionParameterTypes(
+/// concrete type that parameter has in this instance (the tuple of the bound `with` argument
+/// types). The type checker and the graph builder both start from the declared signature and
+/// both call this, so the checked copy and the graph carry one signature for one instance.
+inline camel::core::type::FunctionType *withConcreteGenericValueParameters(
     camel::core::type::FunctionType *signature,
-    const std::vector<std::pair<std::string, camel::core::type::Type *>> *overrides) {
-    if (signature == nullptr || overrides == nullptr || overrides->empty()) {
+    const std::vector<std::pair<std::string, camel::core::type::Type *>> &overrides) {
+    if (signature == nullptr || overrides.empty()) {
         return signature;
     }
-    for (const auto &[name, type] : *overrides) {
+    for (const auto &[name, type] : overrides) {
         const size_t withCount = signature->withTypesCount();
         bool replaced          = false;
         for (size_t i = 0; i < withCount; ++i) {
