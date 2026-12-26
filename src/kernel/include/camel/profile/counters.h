@@ -19,8 +19,6 @@
 
 #include "camel/profile/build_mode.h"
 
-#include <chrono>
-
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -64,11 +62,6 @@ struct ThreadCounts {
     std::uint64_t joinWaitNs = 0;
     /// Task graphs a scheduler scope started (`std::prl`; legacy, 0 on the single bytecode path).
     std::uint64_t taskGraphs = 0;
-    /// Nanoseconds this thread spent running work, counted where the work runs: a chunk of an
-    /// element call, or a hosted call the hand-off ran here. What is left of a thread's life is not
-    /// visible here: the worker's own wait for its next task is inside the executor this tree does
-    /// not own, so a reader sees busy time per thread and derives the rest.
-    std::uint64_t busyNs = 0;
     /// Frames this thread took from, and gave back to, a frame pool (`std::prl`).
     std::uint64_t frameTake = 0;
     std::uint64_t frameGive = 0;
@@ -130,7 +123,6 @@ inline ThreadCounts totals() {
         sum.eachSplit += counts->eachSplit;
         sum.joinWaitNs += counts->joinWaitNs;
         sum.taskGraphs += counts->taskGraphs;
-        sum.busyNs += counts->busyNs;
         sum.frameTake += counts->frameTake;
         sum.frameGive += counts->frameGive;
         sum.frameListEmpty += counts->frameListEmpty;
@@ -139,18 +131,6 @@ inline ThreadCounts totals() {
         sum.jitInlineRc += counts->jitInlineRc;
     }
     return sum;
-}
-
-/// Every thread's own record, copied in registration order: a reading that wants one row per thread
-/// rather than the sum, so that a run can show which threads worked and which waited.
-inline std::vector<ThreadCounts> rows() {
-    std::lock_guard lock(detail::registry().mutex);
-    std::vector<ThreadCounts> out;
-    out.reserve(detail::registry().threads.size());
-    for (const ThreadCounts *counts : detail::registry().threads) {
-        out.push_back(*counts);
-    }
-    return out;
 }
 
 /// The difference between two totals, for a run that wants only what it did itself: a process that
@@ -170,7 +150,6 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
     delta.eachSplit         = now.eachSplit - before.eachSplit;
     delta.joinWaitNs        = now.joinWaitNs - before.joinWaitNs;
     delta.taskGraphs        = now.taskGraphs - before.taskGraphs;
-    delta.busyNs            = now.busyNs - before.busyNs;
     delta.frameTake         = now.frameTake - before.frameTake;
     delta.frameGive         = now.frameGive - before.frameGive;
     delta.frameListEmpty    = now.frameListEmpty - before.frameListEmpty;
@@ -179,42 +158,5 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
     delta.jitInlineRc       = now.jitInlineRc - before.jitInlineRc;
     return delta;
 }
-
-/// Times one stretch of a thread's work into its record: the write is one `uint64_t` on the
-/// thread's own record. A Release build's `if constexpr` leaves no clock read and no write, and the
-/// object an introduction still makes is the empty one the optimizer drops.
-///
-/// A scope inside another scope counts nothing of its own: the outermost one is the stretch, and
-/// the work a nested call does is already inside it. Without that, a scope that runs the very graph
-/// its caller waits for would be counted twice.
-class BusyScope {
-  public:
-    BusyScope() {
-        if constexpr (kProfile) {
-            if (level()++ == 0) {
-                start_ = std::chrono::steady_clock::now();
-            }
-        }
-    }
-    ~BusyScope() {
-        if constexpr (kProfile) {
-            if (--level() == 0) {
-                thread().busyNs +=
-                    static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                                   std::chrono::steady_clock::now() - start_)
-                                                   .count());
-            }
-        }
-    }
-    BusyScope(const BusyScope &)            = delete;
-    BusyScope &operator=(const BusyScope &) = delete;
-
-  private:
-    static int &level() {
-        static thread_local int nesting = 0;
-        return nesting;
-    }
-    std::chrono::steady_clock::time_point start_{};
-};
 
 } // namespace camel::profile::counters
