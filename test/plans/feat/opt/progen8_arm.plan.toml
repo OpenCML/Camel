@@ -42,12 +42,16 @@ expect_exit = 0
 backends = ["nvm"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
+verify_script = '''
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
 assert(out === '', `unexpected output: ${out}`)
+const bad = ['Runtime graph', 'breaks the branch-arm invariant', "Pass '", 'internal error', 'failed']
+for (const sentence of bad) {
+  assert(!input.normalized.output.includes(sentence), `the run reported: ${input.normalized.output}`)
 }
-"""
+}
+'''
 
 [[tests]]
 name = "progen8_arm.reference"
