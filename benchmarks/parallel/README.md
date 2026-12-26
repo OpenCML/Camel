@@ -96,6 +96,11 @@ T_S, T_1, T_P and the three ratios per cluster and over both.
 
 `--stats` adds `stats=true` to the `std::prl` configurations and keeps the scheduler's own
 count next to the time, so a profile build's evidence and its timing come from one run.
+`--camel-flag WORDS` hands camel options to every run, an option and its value together
+(`--camel-flag "--spaces block_mb=8192"`), and `--pass-param PASS:NAME=VALUE` hands a parameter to
+the pass it names, written after that pass word wherever a configuration or the equivalence check's
+`std::nvm` reference names the pass (`--pass-param std::prl:gc_stats=1`; a leg without that pass is
+left as it was). `--self-test` checks the command line those options build and exits.
 `--json` keeps every sample, `--out` writes the table, `--resume` adds further clusters to
 an existing `--json`, and `--p0` selects the spec's five programs and the 1/2/4/8/16 ladder.
 
@@ -107,4 +112,9 @@ python3 benchmarks/parallel/prl_timing.py --p0 --runs 9 --clusters 2 --cpus 0-15
 # one program, one comparison
 python3 benchmarks/parallel/prl_timing.py --configs std::fvm std::prl:1,4 \
     benchmarks/parallel/cases/mc_pi.cml
+
+# a larger block space and the scheduler's own count, from one run
+python3 benchmarks/parallel/prl_timing.py --configs std::fvm std::prl:16 --stats \
+    --camel-flag "--spaces block_mb=8192" --pass-param std::prl:gc_stats=1 \
+    test/cases/para/core/merge_sort.cml
 ```

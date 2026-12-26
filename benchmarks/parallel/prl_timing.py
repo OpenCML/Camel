@@ -47,9 +47,17 @@ What one run does, in order:
 scheduler's own count (a profile build has them): the number of task graphs and the join
 bookkeeping, next to the time, without a second run.
 
+`--camel-flag WORDS` gives camel words before the program -- an option and its value, e.g.
+`--camel-flag "--spaces block_mb=8192"` -- on every run, the equivalence check's `std::nvm`
+reference included, since they are options of the process. `--pass-param PASS:NAME=VALUE` writes a
+parameter right after the pass word it names, in every configuration and equivalence run that names
+that pass, e.g. `--pass-param std::prl:gc_stats=1` (design principles 9.3); a configuration without
+that pass is left as it was, so a `std::prl` parameter never reaches a `std::fvm` leg. `--self-test`
+checks the command those options build and exits.
+
 A configuration is `<pass>[+<pass>...][:<threads>[,<threads>...]]`, as in `prl_bench.py`:
 `std::fvm`, `std::prl:1,2,4,8,16`. A build is `<name>=<CAMEL_HOME>[,VAR=VALUE...]`. A program
-takes parameters with `--arg NAME=VALUE` (repeatable).
+takes parameters with `--arg NAME=VALUE` (repeatable, after the program and before the passes).
 
 Examples:
 
@@ -463,6 +471,54 @@ def digest_of(path: str, want_stats: bool) -> Tuple[str, List[str]]:
     return sha.hexdigest()[:12], stats
 
 
+def flag_words(specs: Sequence[str]) -> List[str]:
+    """The words `--camel-flag` gives camel before the program: each occurrence is split on whitespace."""
+    words: List[str] = []
+    for spec in specs:
+        parts = spec.split()
+        if not parts:
+            raise ValueError("--camel-flag needs at least one word")
+        words += parts
+    return words
+
+
+def pass_param_map(specs: Sequence[str]) -> Dict[str, List[str]]:
+    """The pass parameters `--pass-param` adds, by the pass word they name: each occurrence is
+    `PASS:NAME=VALUE` and becomes the `NAME=VALUE` word written after that pass word."""
+    params: Dict[str, List[str]] = {}
+    for spec in specs:
+        pass_word, colon, word = spec.rpartition(":")
+        name, sep, _ = word.partition("=")
+        if not colon or not pass_word or not sep or not name:
+            raise ValueError(f"--pass-param needs PASS:NAME=VALUE, got {spec!r}")
+        params.setdefault(pass_word, []).append(word)
+    return params
+
+
+def camel_command(
+    home: str,
+    program: str,
+    config: Config,
+    camel_flags: Sequence[str],
+    arg_words: Optional[Sequence[str]],
+    pass_params: Dict[str, List[str]],
+    stats: bool,
+) -> List[str]:
+    """The command one run starts. Camel reads its options before the program and takes a pass's
+    parameters as `key=value` words after the pass name (docs/cli.md); the program's own parameters
+    (`--arg`) sit after the program and before the passes."""
+    command = [camel_binary(home)] + list(camel_flags)
+    if config.threads is not None:
+        command += ["-t", str(config.threads)]
+    command += [program] + list(arg_words or [])
+    for pass_word in config.passes:
+        command.append(pass_word)
+        command += list(pass_params.get(pass_word, []))
+    if stats and config.parallel:
+        command += ["stats=true"]
+    return command
+
+
 def run_once(
     home: str,
     program: str,
@@ -472,14 +528,12 @@ def run_once(
     stats: bool,
     retain: bool,
     arg_words: Optional[List[str]] = None,
+    camel_flags: Optional[List[str]] = None,
+    pass_params: Optional[Dict[str, List[str]]] = None,
 ) -> Sample:
-    command = [camel_binary(home)]
-    if config.threads is not None:
-        command += ["-t", str(config.threads)]
-    # The program's own parameters go after the file and before the passes (docs/cli.md, --arg).
-    command += [program] + list(arg_words or []) + config.passes
-    if stats and config.parallel:
-        command += ["stats=true"]
+    command = camel_command(
+        home, program, config, camel_flags or [], arg_words, pass_params or {}, stats
+    )
     env = dict(os.environ)
     env["CAMEL_HOME"] = home
     env["PATH"] = os.path.join(home, "bin") + os.pathsep + env.get("PATH", "")
@@ -636,6 +690,92 @@ def print_table(
             sink.append(f"  [{label}] " + "  ".join(parts))
 
 
+def self_test() -> int:
+    """The words the options give camel: options before the program, `--arg` after the program and
+    before the passes, a pass parameter after the pass word it names and nowhere else."""
+    home = os.path.join("self-test-home")
+    camel = camel_binary(home)
+    fvm = Config("std::fvm", ["std::fvm"], None, False)
+    nvm = Config("std::nvm", ["std::nvm"], None, False)
+    prl = Config("std::opt+std::prl -t 4", ["std::opt", "std::prl"], 4, True)
+    params = {"std::opt": ["safe_fp=false"], "std::prl": ["gc_stats=1", "fanout_all=true"]}
+    checks: List[Tuple[str, object, object]] = [
+        (
+            "a program and its pass",
+            camel_command(home, "p.cml", fvm, [], None, {}, False),
+            [camel, "p.cml", "std::fvm"],
+        ),
+        (
+            "the thread count before the program",
+            camel_command(home, "p.cml", prl, [], None, {}, False),
+            [camel, "-t", "4", "p.cml", "std::opt", "std::prl"],
+        ),
+        (
+            "camel flags before the program and the thread count",
+            camel_command(home, "p.cml", prl, ["--spaces", "block_mb=8192"], None, {}, False),
+            [camel, "--spaces", "block_mb=8192", "-t", "4", "p.cml", "std::opt", "std::prl"],
+        ),
+        (
+            "program arguments after the file and before the passes",
+            camel_command(home, "p.cml", prl, ["--no-cache"], ["--arg", "n=8"], {}, False),
+            [camel, "--no-cache", "-t", "4", "p.cml", "--arg", "n=8", "std::opt", "std::prl"],
+        ),
+        (
+            "each pass parameter after its own pass, the profile count last",
+            camel_command(home, "p.cml", prl, [], ["--arg", "n=8"], params, True),
+            [
+                camel,
+                "-t",
+                "4",
+                "p.cml",
+                "--arg",
+                "n=8",
+                "std::opt",
+                "safe_fp=false",
+                "std::prl",
+                "gc_stats=1",
+                "fanout_all=true",
+                "stats=true",
+            ],
+        ),
+        (
+            "a configuration without the named pass is left as it was",
+            camel_command(home, "p.cml", fvm, [], None, params, True),
+            [camel, "p.cml", "std::fvm"],
+        ),
+        (
+            "the equivalence reference keeps camel flags, arguments and its own pass parameter only",
+            camel_command(home, "p.cml", nvm, ["--no-cache"], ["--arg", "n=8"], params, False),
+            [camel, "--no-cache", "p.cml", "--arg", "n=8", "std::nvm"],
+        ),
+        (
+            "a flag occurrence is split into words",
+            flag_words(["--spaces block_mb=8192", "--no-cache"]),
+            ["--spaces", "block_mb=8192", "--no-cache"],
+        ),
+        (
+            "a pass parameter names its pass and keeps one word",
+            pass_param_map(["std::prl:gc_stats=1", "std::opt:safe_fp=false"]),
+            {"std::prl": ["gc_stats=1"], "std::opt": ["safe_fp=false"]},
+        ),
+    ]
+    failed = [
+        f"{name}: got {got!r}, want {want!r}" for name, got, want in checks if got != want
+    ]
+    for bad in ("gc_stats=1", "std::prl:=1", "std::prl:gc_stats", "std::prl"):
+        try:
+            pass_param_map([bad])
+        except ValueError:
+            continue
+        failed.append(f"--pass-param {bad!r} was accepted")
+    if failed:
+        for line in failed:
+            print(f"prl_timing self-test: FAILED: {line}")
+        return 1
+    print(f"prl_timing self-test: OK ({len(checks)} checks)")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="One instrument for T_S, T_1, T_P and the three ratios of std::prl."
@@ -651,6 +791,21 @@ def main() -> int:
     )
     parser.add_argument("--configs", nargs="+", default=[], metavar="PASS[:T,T...]")
     parser.add_argument("--arg", action="append", default=[], metavar="NAME=VALUE")
+    parser.add_argument(
+        "--camel-flag",
+        action="append",
+        default=[],
+        metavar="WORDS",
+        help="words camel reads before the program, e.g. --camel-flag '--spaces block_mb=8192' (repeatable)",
+    )
+    parser.add_argument(
+        "--pass-param",
+        action="append",
+        default=[],
+        metavar="PASS:NAME=VALUE",
+        help="a parameter written after the pass word it names, e.g. std::prl:gc_stats=1 (repeatable)",
+    )
+    parser.add_argument("--self-test", action="store_true", help="run the built-in checks and exit")
     parser.add_argument("--cpus", default="", help="CPU list to pin to, e.g. 0-15 or 0,2,4,6")
     parser.add_argument("--pin-per-thread", action="store_true")
     parser.add_argument("--runs", type=int, default=9, help="timed runs per configuration per cluster")
@@ -671,6 +826,8 @@ def main() -> int:
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
 
+    if args.self_test:
+        return self_test()
     programs = list(args.programs)
     if args.p0 or not programs:
         here = os.path.dirname(os.path.abspath(__file__))
@@ -694,6 +851,11 @@ def main() -> int:
         if not name or not sep:
             parser.error(f"--arg needs NAME=VALUE, got {spec!r}")
         arg_words += ["--arg", spec]
+    try:
+        camel_flags = flag_words(args.camel_flag)
+        pass_params = pass_param_map(args.pass_param)
+    except ValueError as problem:
+        parser.error(str(problem))
 
     cpus = parse_cpus(args.cpus) if args.cpus else []
     if args.runs < 5 and not args.quiet:
@@ -736,6 +898,12 @@ def main() -> int:
         f"[load] source={'sysbusy' if IS_WIN else 'loadavg'} begin={load_begin:.2f} "
         f"max_allowed={args.load_max:.1f}",
     ] + [f"# build {line}" for line in build_header]
+    if camel_flags:
+        header.append("# camel-flags " + " ".join(camel_flags))
+    if pass_params:
+        header.append(
+            "# pass-params " + " ".join(f"{p}:{w}" for p, words in pass_params.items() for w in words)
+        )
     verdict = "可比的窗口" if not reasons else "不可比"
     header.append(f"verdict={verdict}" + ("" if not reasons else " (" + "; ".join(reasons) + ")"))
     header.append(
@@ -785,6 +953,8 @@ def main() -> int:
             args.stats,
             retain=False,
             arg_words=arg_words,
+            camel_flags=camel_flags,
+            pass_params=pass_params,
         )
         sample.cluster = cluster
         sample.warm = warm
@@ -808,6 +978,9 @@ def main() -> int:
     if not args.no_equivalence:
         for program in programs:
             probe = Cell(program, builds[0][0], Config("std::nvm", ["std::nvm"], None, False))
+            # The reference is the plain std::nvm stack: the camel flags are options of the process
+            # and apply on both sides, and a pass parameter reaches this run only if it names the
+            # pass this run has.
             reference = run_once(
                 homes[probe.build],
                 program,
@@ -817,6 +990,8 @@ def main() -> int:
                 False,
                 retain=False,
                 arg_words=arg_words,
+                camel_flags=camel_flags,
+                pass_params=pass_params,
             )
             parallel_config = next(
                 (c for c in configs if c.parallel and c.threads == widest), None
@@ -830,6 +1005,8 @@ def main() -> int:
                 False,
                 retain=False,
                 arg_words=arg_words,
+                camel_flags=camel_flags,
+                pass_params=pass_params,
             )
             same = reference.digest == other.digest and reference.exit == 0 == other.exit
             equivalence[program] = "same" if same else "differs"
@@ -887,6 +1064,8 @@ def main() -> int:
             "equivalence": equivalence,
             "runs": args.runs,
             "clusters": args.clusters,
+            "camel_flags": camel_flags,
+            "pass_params": list(args.pass_param),
             "cells": [
                 {
                     "program": cell.program,
