@@ -234,12 +234,12 @@ struct GraphNodeRef {
 /// What the walk needs from the owner of a graph that the graph itself does not store. The view
 /// answers what the graph contains; an owner answers what a reader resolves through the program
 /// the graph was built in: the graph behind a function value or a name, the reach a body under
-/// construction has so far, which captured values are cells of a module, and the revision and
-/// cache a result is kept under.
+/// construction has so far, which captured values are cells of a module, and the cache a result is
+/// kept under.
 ///
 /// Every callback is optional. An owner that leaves one empty gets the reading the graph's own
-/// content gives: no live reach, no module-variable identity beyond the graph's captures, the
-/// graph's own revision, and no cache shared across calls.
+/// content gives: no live reach, no module-variable identity beyond the graph's captures, and no
+/// cache shared across calls.
 struct ResourceOwner {
     /// The graph a direct call, a Bind or a named function value runs. Null when the owner
     /// resolves none. Unlike `GraphView::calleeOf`, the answer includes BIND targets and names
@@ -264,11 +264,8 @@ struct ResourceOwner {
         captureOrigin;
     /// The captured values of a graph, by capture position, as the nodes they came from.
     std::function<std::vector<GraphNodeRef>(const camel::graph::Graph &)> capturedValues;
-    /// A revision that fixes everything `footprintOf` reads: the graph's content and the content
-    /// of every graph it reaches. A changed value (or a freed graph) gets a new revision.
-    std::function<std::uint64_t(const camel::graph::Graph &)> closureRevision;
-    /// The footprint cached for the graph at its current closure revision, and the write that
-    /// keeps one there. The owner decides the lifetime and invalidation of what it keeps.
+    /// The footprint cached for the graph by a caller that keeps one, and the write that keeps it
+    /// there. The owner decides the lifetime and invalidation of what it keeps.
     std::function<std::optional<GraphFootprint>(const camel::graph::Graph &)> cachedFootprint;
     std::function<void(const camel::graph::Graph &, GraphFootprint)> cacheFootprint;
     /// The graph a view belongs to, for a caller that holds only the view.

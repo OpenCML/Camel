@@ -9,9 +9,9 @@
  * recursive graphs depend on each other. They are computed as a least fixpoint: a graph met
  * again while its own footprint is being collected contributes what is known of it so far,
  * and the walk is repeated until no footprint grows (each one is a set over a finite domain,
- * so it ends). A footprint that came out of a finished walk is cached by the closure revision of
- * the graph (closureRevision: a new one whenever the graph or a graph it refers to changes) and the
- * operator declaration epoch, which together fix everything it was computed from.
+ * so it ends). A footprint that came out of a finished walk may be kept by the caller through the
+ * owner's `cachedFootprint`/`cacheFootprint` callbacks (resources.h); the walk itself keeps no
+ * result between calls, and in a run the facts store (`core.resources`) is the one that keeps them.
  */
 
 #include "camel/runtime/resources.h"
@@ -483,12 +483,12 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
 /// The walk that collects footprints (see the file comment).
 class FootprintWalk {
   public:
-    FootprintWalk(const ResourceOwner &owner, uint64_t epoch) : owner_(owner) { (void)epoch; }
+    explicit FootprintWalk(const ResourceOwner &owner) : owner_(owner) {}
 
     /// The footprint of `graph`, as far as the walk knows it.
     GraphFootprint of(const camel::graph::Graph *graph);
 
-    /// The fixpoint for `graph`, cached.
+    /// The fixpoint for `graph`, kept by the owner when it has a cache.
     GraphFootprint run(const camel::graph::Graph *graph) {
         if (graph == nullptr) {
             return {};
@@ -1851,7 +1851,7 @@ std::optional<FunctionValueAt> functionValueAt(
 }
 
 GraphFootprint footprintOf(const ResourceOwner &owner, const camel::graph::Graph &graph) {
-    FootprintWalk walk(owner, core::OperatorTable::instance().declarationEpoch());
+    FootprintWalk walk(owner);
     return walk.run(&graph);
 }
 
@@ -2083,7 +2083,7 @@ bool exclusive(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) {
 
 std::vector<RequiredOrdering> requiredOrderings(const ResourceOwner &owner, const GCGraph &graph) {
     // One walk for the whole query (each callee's footprint is a finished fixpoint).
-    FootprintWalk walk(owner, core::OperatorTable::instance().declarationEpoch());
+    FootprintWalk walk(owner);
     Resolver resolver(owner, [&walk](const camel::graph::Graph *callee) {
         return walk.run(callee);
     });
@@ -2486,7 +2486,7 @@ struct UnnamedReading {
 /// second walk of a graph already measured costs one lookup.
 std::optional<UnnamedReading>
 firstUnnamedReading(const ResourceOwner &owner, const GCGraph &graph) {
-    FootprintWalk walk(owner, core::OperatorTable::instance().declarationEpoch());
+    FootprintWalk walk(owner);
     Resolver resolver(owner, [&walk](const camel::graph::Graph *callee) {
         return walk.run(callee);
     });
@@ -3352,7 +3352,7 @@ struct RoundsReading {
 RoundsReading
 readRounds(const ResourceOwner &programOwner, const GCGraph &graph, gc_node_ref_t owner) {
     RoundsReading reading;
-    FootprintWalk walk(programOwner, core::OperatorTable::instance().declarationEpoch());
+    FootprintWalk walk(programOwner);
     Resolver resolver(programOwner, [&walk](const camel::graph::Graph *callee) {
         return walk.run(callee);
     });
@@ -3489,7 +3489,7 @@ struct CommitCheckWalks::Impl {
 
     FootprintWalk &walks() {
         if (!walk) {
-            walk.emplace(programOwner, core::OperatorTable::instance().declarationEpoch());
+            walk.emplace(programOwner);
             resolver.emplace(programOwner, [this](const camel::graph::Graph *callee) {
                 return walk->run(callee);
             });
@@ -3499,7 +3499,7 @@ struct CommitCheckWalks::Impl {
 
     FootprintWalk &walksBefore() {
         if (!beforeWalk) {
-            beforeWalk.emplace(beforeOwner, core::OperatorTable::instance().declarationEpoch());
+            beforeWalk.emplace(beforeOwner);
             beforeResolver.emplace(beforeOwner, [this](const camel::graph::Graph *callee) {
                 return beforeWalk->run(callee);
             });
@@ -3749,7 +3749,7 @@ bool commitAddsAccess(
     if (made.empty()) {
         return false;
     }
-    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
+    FootprintWalk walk(program);
     Resolver resolver(program, [&walk](const camel::graph::Graph *callee) {
         return walk.run(callee);
     });
