@@ -303,3 +303,6 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - test/cases/para/core/merge_sort.cml 的 `Mergesort completed in X seconds` 在 4446fb9f5f 上恒 0.00：time::timed 自 3f273c763a0（12-09）由 (R,int) 纳秒改 (R,float) 秒，该行仍 f64(nanoseconds)/1e9；实测 n=2e6 打印 0.00，同程序 now 差分 0.05 正常。→ 开 832。
 - benchmarks/parallel/cases/merge_sort_blocks_timed.cml 在 4446fb9f5f 编不过：timed(call, arr) 报 takes 1 and 2 given（range 形 arr 不转 int[]，需 to_array）；sort_seconds 同样仍是纳秒/1e9。→ 开 832。
 - handback-1 的"shuffle ~19s"实为 to_array(0..n) 的推导式 [i for i in to_range(...)]（prelude.cml:1386-1393），非 shuffle：fvm n=8e6 gen 38.3s / shuffle 0.62s / sort 0.68s；n=1e6 gen 3.73 / shuffle 0.049 / sort 0.074（load≈28，非静窗）。静窗后补正式读数。
+## 2026-12-27T04:04+08:00 关卡 C-1216-589（f9adcda7c3）：589 快车道落 f9adcda7c3（seat-2 04:03；no compile；p1 9dfe8c65f6 + 批树 c8aa15b1ee88→e6633f2904；is-ancestor rc=0；diff 3 文件 +79 全测试档；1 拒 1 并；guards/traces/moved +2 绿）：无状态 LOOP 2048 轮用例 + handoff 两条（fast/slow profile）+ AST 行；-Changed 150/149/0/1 NEW 0；grain.loop_collect_by_index PASS；profile slow grain.loop_collect_taken PASS。589 关。
+
+- 589 落 f9adcda7c3（04:03，seat-2 快车道；p1 9dfe8c65f6 + 批树 c8aa15b1ee88→e6633f2904；1 拒 1 并；3 文件 +79；no compile；moved +2）→ 589 关。
