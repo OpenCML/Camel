@@ -279,3 +279,13 @@ verify_script = """
 }
 """"]
 
+[[tests]]
+name = "benchmarks.parallel.prl_timing_params"
+desc = "`benchmarks/parallel/prl_timing.py --self-test`: the words its options give camel are in the order camel reads -- an option and its value before the program (`--camel-flag`), the program's `--arg` words after the file and before the passes, a `--pass-param` after the pass that takes it -- and the equivalence check's `std::nvm` reference keeps the camel flags without a pass parameter."
+kind = "behavior"
+tool = "python"
+case = "../../../../benchmarks/parallel/prl_timing.py"
+args = ["${case}", "--self-test"]
+expect_exit = 0
+expect_stdout_contains = ["prl_timing self-test: OK"]
+timeout_ms = 60000
