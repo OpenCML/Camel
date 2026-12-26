@@ -242,3 +242,4 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 - **更正：C-pick 14 位置/7 组里只有 `error` 是候选行问题**；其余 **13 位置是检查器实参型与 builder 不同，候选行改不动**：rule_name 5（`tile_scale<2>` 检查器型 `() => Rule pure` vs 候选 `(r: Rule) => string`）、grad 4（`<x: float> () => <null>` vs `float`）、inspect/source/benchmark 10（`f32[...]` vs `f32[3]`）、set 1（watch 名未命中，待追）。**D-1226-59 #2：791 段 1 按默认 (b)**，只交候选行能解决的（③④⑤+B/E/error，32 位置）；13+set 归 **C-1216-799**；**D-none 1,447 留段 2 随 fallback 删**。**C-799 方向：检查器与建图器对同一实参算两型是要消掉的分歧，以检查器为准；差在检查器补，不让建图器改算；`f32[...]` 对 `f32[3]` 10 处先看能否由检查器记下已知形状。**
 ## 21:24 C-1216-799 开工
 - lane-graph-fuse 停 560 后接 C-799（D-1226-62 #3）：树 has-aux-third，枝 lane/C-1216-799-checker-arg-types，从 3b0ccf6f1d 开，notes D:\Temp\d1226\C-799-notes.md；方向=以检查器为准、差在检查器补；不与 791 并做。
+## 2026-12-26T21:41+08:00 关卡 C-1216-657（afa1470075）：建图器自求 key 改由检查器记录（a944a9ad5d）；批 84 落 afa1470075
