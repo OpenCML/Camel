@@ -156,3 +156,6 @@
 - 802 已落  842b5e530（批 91）；lane-exec-unify 接 804（草稿已备；D:\Temp\c804）。
 ## 00:00 797① 派 lane-rule-engine-b
 - D-1226-88：797 第①条（opt::fold(main)/opt::inline<growth_budget: 0>(main) 报 CaptureAfterRecursiveCall，cse(main) 正常，查差在哪一步）派 lane-rule-engine-b，不等 776；② 仍等 776。812（defects，排队）已写改动在其枝上放着。
+## 00:12 797① 改判为修（D-1227-2）；776 起手
+- 797① 不再按名拒绝：函数值也登记 CaptureSite，体未建完时先建空输入 BIND，linkCaptureSites 最小不动点按次序补输入（与调用补 With 同一循环），链接后无捕获的 BIND 换静态函数常量；删 valueUsedGraphs_ 与 CaptureAfterRecursiveCall（诊断表+示例），recursive_late_local_var.cml 改可运行 walk(3)=0；补 fold(main)/inline<growth_budget: 0>(main)/互递归/两层嵌套捕获四条四后端。报错入口文件名 vs opt.cml 行列：查是否所有跨文件诊断都这样，是则开 defects 卡。
+- 776：lane-exec-unify 用既有枝 lane/C-1216-776-generic-value-key（8db17ce0a2→cad72c9f90+ce04a1c79a，换底 cdaeec4da2）；plan 语义合 + ast_hashes 重记 + moved-entries 9164→9173（9/0/1）；待 804（批 96）落点后换底重记 + -Changed。

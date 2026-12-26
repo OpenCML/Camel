@@ -808,3 +808,11 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 00:05 批 94 落 70f287d832（809 撤回枝）；TSV 中 809 的 7 行删除
 - 批 94 落 **70f287d832**（父 6558bb817d + 9e61560222；is-ancestor 9e61560222 rc=0；只 builder_when.cpp +56 revert 6cbdc42f9c）；同笔删 internal/reports/2026-12-26-promotion-reds-cards.tsv 中 809 的 7 行 # blocks（48? 49→42 要看实际）；lane-fact-layer 读数 RUN_EXIT=0、TREE_STATE=clean（4 计划 7 红转绿、796 名单 12 计划无新红）。
 - **369 起跑条件**：撤回枝已落；只剩 **796** 落 → 我起 promote.mjs start --publish。
+## 00:12 批 95 落 2b6fddb193（807）；797① 改判为修（D-1227-2）；776/806/574/799 起手读数
+- 批 95 落 2b6fddb193（807；父 cdaeec4da2 + 5925cd13ae；is-ancestor ab04372aff rc=0；2 文件 +21/−10；build 270.4 s；1 拒 1 并（docs 2 笔）；moved 0；traces 0）。
+- **D-1227-1**：306? 无；lane-fact-layer 接 red-tests C-1216-806（mm.retype counts_same；定性=topologySame 逐图 node/edge 相等、总数 13/10 不变，读数判行为/口径）；809-revert 与 796 的 run 均已自行结束、队列无可撤（seat-1 核）；fsh-dev 无待合枝。
+- **D-1227-2**：797① 改判为修——函数值登记 CaptureSite、体未建完先建空输入 BIND、linkCaptureSites 最小不动点补位置（与调用补 With 同循环）、无捕获 BIND 换静态函数常量、删 valueUsedGraphs_ 与 CaptureAfterRecursiveCall、recursive_late_local_var 改可运行 walk(3)=0、四条四后端用例；跨文件诊断文件名/行列错配查是否通病（是则开 defects 卡）。
+- **776**（lane-exec-unify）：枝 lane/C-1216-776-generic-value-key，8db17ce0a2→换底 cdaeec4da2→cad72c9f90+ce04a1c79a；plan 语义合（保留 fuse_pass_as_a_value/fold_pass_called_directly，接 6 receiver+4 container，err_generic_value_container→err_runtime_index）；ast_hashes 6402=6394+6+3−1；moved 9164→9173（9/0/1）；both/second/T 三例现状与改法一句。
+- **574**（lane-frontend-typing）：尖 58898d44fd 已换底 cdaeec4da2；python_binding 三入口全绿；-Changed 在跑。
+- **799**（lane-stream-s3-fuse）：三笔 7d232e7344（ruleBindingCandidate DECL→FUNC）；inspect/source/benchmark、grad、set 已绿；rule_name 待复测；之后撤探针、换底、9 entry + -Changed。
+- **742+801**（lane-fmt）：尖 c5bf3216e6（换底 6558bb817d，11 笔；跨单位链 warm 修法=按名调用经 env 表查归属→单位入闭包；52 单位写完即读回逐图比 + module_cache_graph_compare；最终 -Changed 在跑）。
