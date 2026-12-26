@@ -605,3 +605,8 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 
 ## 2026-12-26T15:40+08:00 C-1216-777 卡面改「修实现」并排 C-771 之后（D-1226-16 ③）
 - **C-1216-777**（prl 并行 EACH 故障报出竞态）：决策者裁——同一二进制 12 次红 1 次且早于这几批，是既有竞态；**并行下故障没有稳定报出，不是测试抖动，规则要求结果总是确定的 → 卡要修实现，不许靠重跑或放宽期望关掉**。done 改为「修实现让故障报出稳定（不靠重跑或放宽期望关掉）：30 次连跑无竞态、同句失败不再出现；-Changed 对当时红表 NEW=0；guards/AST/traces；树净。」加 fter=["C-1216-771"]（排在 defects 里 C-771 之后）。
+## 2026-12-26T16:06+08:00 关卡 C-1216-771（2dbf09e385）：批 78 落 2dbf09e385；771 枝 e47e64cdeb ancestor rc=0；-Changed 对 360 NEW=0（7 红=6 旧+1 争卡 C-777）；table.readback_invalidation PASS 14.08s；规则 29/30 已列
+
+
+## 2026-12-26T16:08+08:00 批 78 落 2dbf09e385；C-771 关
+- **批 78 落 `2dbf09e385`**（p1 8030fc2a2a + p2 af867cba1937；a0dfa3954e、e47e64cdeb ancestor rc=0，7 文件 +824/−89，builds 115.3 s）。**C-1216-771 关**（commit 2dbf09e385）；C-734 的 nested-captures 片已落（卡留余片）。C-1216-777 仍 after C-1216-771 → 现可派；C-771 落的文件：module-cache-invalidation.test.mjs、builder_template_facts.cpp、instantiation.{cpp,h}。
