@@ -15,11 +15,6 @@ done = "六条 nested 转绿摘 known_fail；split 后一半只调被调函数�
 after = ["C-1216-783"]
 
 [[card]]
-id = "C-1216-738"
-do = "unused_effect_chain.graph（std::cxx::dce 直线程序 `0 prints left`、无 region）旧慢红（C-730 交回点名）：先基尖复现，查 C++ dce 是否该删这串；修实现或按规格给依据。"
-done = "该例绿（或按规格归因）；-Changed 对 355 表 NEW=0、guards/AST/traces、规则 29/30。"
-
-[[card]]
 id = "C-1216-740"
 do = "带规则单位 7 个（opt/rules/rulesets.int8/jvp/probe_missing/transpose/vmap）不命中：规则索引不重放；命中时重建规则索引（随单位存缓存或装载时由图重建二选一），冷编与热命中查到的规则逐项一致；probe_batch 故意带错不缓存、不立卡。"
 done = "规则单位冷热都命中（probe_batch 除外，分母 52）；命中时索引重建、冷热查到规则一致；五程序热命中 CPU ms 前→后；失效表补行；规则 29/30。"
