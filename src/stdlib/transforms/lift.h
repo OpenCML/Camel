@@ -70,6 +70,18 @@ LiftedShape liftedShapeOf(camel::core::type::Type *type);
 camel::core::type::FunctionType *
 liftSignature(camel::core::type::FunctionType *function, uint32_t movingWith = 0);
 
+/// The bit of `movingWith` that says the **captures** of the lifted function move too
+/// (nested-transforms 2.2/2.4). A closure made in a body captures values the body computed, and
+/// when those depend on the differentiated parameters the closure's lift differentiates through
+/// them: its code gets a second port per captured value that has a tangent space, after the
+/// captures, and the lifted closure is built over `(captures, their tangents)`. The `with`
+/// positions use the low bits, so the flag never collides with a position a `with` list could
+/// reach; it is a flag, not a count, and a signature whose moving values are carries alone is
+/// still a lift (`liftSignature` answers it with no parameter). A closure with no parameter but a
+/// moving capture therefore has a forward transform of its own, which is how a call of it hands
+/// the capture's direction in.
+constexpr uint32_t kMovingCaptures = 1U << 31;
+
 /// The tangent slot `Lift` writes for a **value**: the value's **user** tangent
 /// (`gradientTypeOf`) when it has one -- a number, a boolean and a discrete array or aggregate
 /// included, each being its own type at zero -- and the empty tuple where the user has no gradient

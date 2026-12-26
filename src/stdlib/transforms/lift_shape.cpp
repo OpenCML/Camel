@@ -138,7 +138,12 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
         // the same answer `liftedParametersOf` and `valuePortsOf` read the shape back with.
         params.emplace_back(liftTangentOf(type), false);
     }
-    if (params.empty()) {
+    if (params.empty() && (movingWith & kMovingCaptures) == 0) {
+        // A function of no parameter and no moving capture has nothing to differentiate and is
+        // refused here. A closure whose **captures** move is the one exception: its directions
+        // arrive with the captures (`movingClosureTypeOf`), not as parameters, so its code still
+        // has a forward transform of its own -- one that takes no parameter and answers
+        // `(value, tangent)` read from its closure.
         return nullptr;
     }
     // The `with` list, in the declaration's order and of its own type: the body reads a weight

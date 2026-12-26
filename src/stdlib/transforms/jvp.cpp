@@ -460,16 +460,8 @@ implBodiesOf(LiftState &state) {
     return state.implByKernel;
 }
 
-/// The bit of the `movingWith` set that says the **captures** of the lifted function move too
-/// (nested-transforms 2.2/2.4). A closure made in the body captures values the body computed, and
-/// when those depend on the differentiated parameters the closure's lift differentiates through
-/// them: its code gets a second port per captured value that has a tangent space, after the
-/// captures, and the lifted closure is built over `(captures, their tangents)`. The with positions
-/// use the low bits, so the flag never collides with a position a list could reach.
-constexpr uint32_t kMovingCaptures = 1U << 31;
-
 /// The closure layout of a lift whose captures move: the captures, then the direction of each
-/// capture that has a tangent space, in the same order (`kMovingCaptures`).
+/// capture that has a tangent space, in the same order (`kMovingCaptures`, `lift.h`).
 const camel::core::type::TupleType *
 movingClosureTypeOf(const camel::core::type::TupleType *closure) {
     if (closure == nullptr) {
@@ -2341,6 +2333,30 @@ struct JvpLift {
         }
         return mask;
     }
+    /// The same reading for a **call through a value** (`Call` node): its `with` input list starts
+    /// with the callee (`withInputs().front()`), so position `i - 1` is the callee's `i`-th `with`
+    /// parameter and the mask's bit `i - 1` names it, the same numbering `movingWithOf` uses for
+    /// the direct call's `with` list.
+    uint32_t movingWithOfCall(gc_node_ref_t ref, const FunctionType *calledType) {
+        uint32_t mask = 0;
+        if (calledType == nullptr) {
+            return mask;
+        }
+        const std::span<const gc_node_ref_t> withArgs = function.withInputsOf(ref);
+        for (size_t i = 1;
+             i < withArgs.size() && i - 1 < calledType->withTypesCount() && i - 1 < 32;
+             ++i) {
+            const gc_node_ref_t input = withArgs[i];
+            if (input >= function.nodeCount() || !mayMove[input] ||
+                calledType->withIsVarAt(i - 1) || calledType->withTypeAt(i - 1) == nullptr ||
+                !(camel::core::tangentSpaceOf(calledType->withTypeAt(i - 1)).hasSpace() ||
+                  camel::core::hasPartialTangent(calledType->withTypeAt(i - 1)))) {
+                continue;
+            }
+            mask |= 1U << (i - 1);
+        }
+        return mask;
+    }
     std::unordered_map<gc_node_ref_t, uint32_t> movingWithAt;
     std::unordered_set<gc_node_ref_t> constantCalls;
     std::unordered_set<gc_node_ref_t> movingClosureFills;
@@ -4197,10 +4213,6 @@ std::optional<bool> JvpLift::liftCall(
         discardBranches();
         return std::optional<bool>(fail(refusal));
     }
-    if (refuseMovingWith(ref, nullptr, 1, 0)) {
-        discardBranches();
-        return std::optional<bool>(fail(refusal));
-    }
     // A call through a closure whose code is known -- a closure this body built from a
     // function value and the values it captures -- is a call of that code with the
     // captures as extra arguments (nested-transforms 2.5, the `transpose` row): the
@@ -4247,6 +4259,211 @@ std::optional<bool> JvpLift::liftCall(
                            ? tt::as_ptr<FunctionType>(const_cast<Type *>(faceType))
                            : nullptr;
     if (calleeType == nullptr) {
+        discardBranches();
+        return std::optional<bool>(fail(refusal));
+    }
+    // The call's arguments from the lifted signature, shared by both ways the callee is lifted: the
+    // values of the ordinary arguments, then (when a `with` set moves) the values of the moving
+    // `with` arguments, the tangents of each in that order (`liftSignature`), and the remaining
+    // `with` arguments as they stand.
+    auto finishCall = [&](gc_node_ref_t liftedValue,
+                          const FunctionType *liftedType,
+                          uint32_t movedWith) -> std::optional<bool> {
+        const size_t valueSlots = liftedType->normTypesCount() / 2;
+        std::vector<gc_node_ref_t> values;
+        std::vector<gc_node_ref_t> tangents;
+        for (gc_node_ref_t input : function.normInputsOf(ref)) {
+            if (input >= function.nodeCount() || !copied[input]) {
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
+            const rt::GCNode *in = nodeOf(function, input);
+            values.push_back(
+                valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
+            const gc_node_ref_t tangent = tangentSlotOf(input, in);
+            if (tangent == rt::kInvalidNodeRef) {
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
+            tangents.push_back(tangent);
+        }
+        std::vector<gc_node_ref_t> carries;
+        for (size_t i = 1; i < withInputs.size(); ++i) {
+            const gc_node_ref_t input = withInputs[i];
+            if (input >= function.nodeCount() || !copied[input]) {
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
+            const gc_node_ref_t value =
+                valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input];
+            if (i - 1 < 32 && (movedWith >> (i - 1) & 1U) != 0) {
+                const gc_node_ref_t tangent = tangentSlotOf(input, nodeOf(function, input));
+                if (tangent == rt::kInvalidNodeRef) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
+                values.push_back(value);
+                tangents.push_back(tangent);
+                continue;
+            }
+            carries.push_back(value);
+        }
+        if (values.size() != valueSlots || carries.size() != liftedType->withTypesCount()) {
+            discardBranches();
+            return std::optional<bool>(fail(refusal));
+        }
+        // The call's answer is the lifted callee's answer, and its shape is `Lift<call's type>` --
+        // read from the same law the signature was built with, so the node's type and the callee's
+        // signature cannot disagree. A pair-shaped answer is carried as the walk's two halves (the
+        // projections below); an answer that lifts by component *is* the lifted value, and a reader
+        // of member j projects the lifted member from it.
+        const LiftedShape answer = liftedShapeOf(node->dataType());
+        if (answer.type == nullptr) {
+            // The law answers nothing for this answer type: the copy would answer a value the
+            // readers cannot project. Refused, not guessed.
+            discardBranches();
+            return std::optional<bool>(fail(refusal));
+        }
+        std::vector<gc_node_ref_t> arguments;
+        arguments.reserve(values.size() + tangents.size());
+        arguments.insert(arguments.end(), values.begin(), values.end());
+        arguments.insert(arguments.end(), tangents.begin(), tangents.end());
+        const gc_node_ref_t made = transaction.edit().addCallNode(answer.type);
+        if (!arguments.empty()) {
+            transaction.edit().setNormInputs(made, arguments);
+        }
+        std::vector<gc_node_ref_t> callWith;
+        // The first `with` input is the callee value (`nodevm.cpp#NodeVMSchedPass::run` reads
+        // `withInputs().front()`): the lifted callee, from either route.
+        callWith.reserve(1 + carries.size());
+        callWith.push_back(liftedValue);
+        callWith.insert(callWith.end(), carries.begin(), carries.end());
+        transaction.edit().setWithInputs(made, callWith);
+        copyOf[ref] = made;
+        if (answer.pair) {
+            const gc_node_ref_t half = transaction.edit().addMemberReadNode(node->dataType(), 0);
+            transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&made, 1));
+            const gc_node_ref_t halfTangent =
+                transaction.edit().addMemberReadNode(node->dataType(), 1);
+            transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&made, 1));
+            valueOf[ref]   = half;
+            tangentOf[ref] = halfTangent;
+            pairIsTheCopy.insert(ref);
+        } else {
+            // No value half and no tangent half: the answer carries the function component as its
+            // lifted self, and the value components as their pairs.
+            valueOf[ref] = made;
+        }
+        copied[ref] = true;
+        ++copiedKinds;
+        return std::nullopt;
+    };
+    // A call through a value that hands a direction to a `with` parameter of the callee: `jvp(v)`
+    // keeps the `with` list as it stands (a `with` value takes no direction, `liftSignature`), so
+    // the call has nowhere to put the direction -- unless the callee's **code is known** (a
+    // closure this body built, a function constant). That code is lifted for the set of positions
+    // that move, the same lift a direct call of it gets (`liftFuncValue`): the moving `with`
+    // parameters stand after the ordinary ones in both halves (`liftSignature`), so the call hands
+    // their values and directions as ordinary arguments and keeps the rest as carries; the lifted
+    // closure is that lifted code closed over the captures this closure carries (and their
+    // directions, when the captures move too -- `kMovingCaptures`).
+    const uint32_t movingWith = movingWithOfCall(ref, calleeType);
+    if (movingWith != 0) {
+        const auto refuseBy = [&](const char *construct, std::string why) {
+            refusal.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+            refusal.stop.construct = construct;
+            refusal.stop.why       = std::move(why);
+            os << "REINTERP jvp function=" << name
+               << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+            noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+            discardBranches();
+            return std::optional<bool>(fail(refusal));
+        };
+        // The label of a lifted signature names how many of the **leading** `with` parameters
+        // move (`Jvp<F, m>` expands `liftSignature(F, m)` to that prefix), so a later position has
+        // no lift to name it.
+        if ((movingWith & (movingWith + 1U)) != 0) {
+            return refuseBy(
+                "a call that hands a value with a tangent to a `with` parameter that is not one of "
+                "the leading ones",
+                "a lift of a callee names how many of its leading `with` parameters move, and this "
+                "call hands a direction to a later one; pass the value as an ordinary argument");
+        }
+        const auto bound     = bindOf(function, calleeValue);
+        const GraphId codeId = bound ? bound->target : calleeIdAt(calleeValue);
+        const rt::GCGraph *codeGraph =
+            rt::isValid(codeId) && program != nullptr ? program->graph(codeId) : nullptr;
+        if (codeGraph == nullptr) {
+            return refuseBy(
+                "a call that hands a value with a tangent to a `with` parameter of a function "
+                "whose "
+                "code this program does not hold",
+                "the callee's graph is not among the graphs of the program the transform reads, so "
+                "the lift cannot carry the direction into its `with` parameter; keep the "
+                "function's "
+                "code in the program, or call it directly so its graph is one of the program's "
+                "own");
+        }
+        const bool capturesMove       = movingClosureFills.contains(calleeValue);
+        const uint32_t calleeMoving   = movingWith | (capturesMove ? kMovingCaptures : 0U);
+        FunctionType *const movedType = liftSignature(codeGraph->funcType(), calleeMoving);
+        if (movedType == nullptr) {
+            // The code has no forward transform for this moving set (its result has no tangent
+            // space, or it has neither a parameter nor a moving capture): a direction handed to a
+            // `with` parameter would be lost, which is the refusal this call normally answers.
+            refuseMovingWith(ref, codeGraph, 1, 0);
+            discardBranches();
+            return std::optional<bool>(fail(refusal));
+        }
+        const std::optional<GraphId> liftedCode = liftedCalleeFor(codeId, *codeGraph, calleeMoving);
+        if (!liftedCode.has_value()) {
+            discardBranches();
+            return std::optional<bool>(fail(refusal));
+        }
+        std::vector<gc_node_ref_t> captures;
+        if (bound) {
+            for (const gc_node_ref_t member : bound->captures) {
+                if (member >= function.nodeCount() || !copied[member]) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
+                captures.push_back(
+                    valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member]);
+            }
+            if (capturesMove) {
+                for (const gc_node_ref_t member : bound->captures) {
+                    const rt::GCNode *memberFace = nodeOf(function, member);
+                    Type *memberType             = memberFace != nullptr
+                                                       ? const_cast<Type *>(memberFace->dataType())
+                                                       : nullptr;
+                    if (memberType == nullptr ||
+                        !camel::core::tangentSpaceOf(memberType).hasSpace()) {
+                        continue;
+                    }
+                    gc_node_ref_t direction = tangentOf[member];
+                    if (direction == rt::kInvalidNodeRef) {
+                        direction = zeroConstantFor(memberType);
+                    }
+                    if (direction == rt::kInvalidNodeRef) {
+                        direction = zeroOfValueAtRunTime(copyOf[member], memberType);
+                    }
+                    if (direction == rt::kInvalidNodeRef) {
+                        discardBranches();
+                        return std::optional<bool>(fail(refusal));
+                    }
+                    captures.push_back(direction);
+                }
+            }
+        }
+        const gc_node_ref_t liftedValue =
+            transaction.edit().addBindNode(*liftedCode, movedType, captures);
+        transaction.edit().addDependency(*liftedCode);
+        if (const std::optional<bool> stop = finishCall(liftedValue, movedType, movingWith)) {
+            return stop;
+        }
+        return std::nullopt;
+    }
+    if (refuseMovingWith(ref, nullptr, 1, 0)) {
         discardBranches();
         return std::optional<bool>(fail(refusal));
     }
@@ -4424,92 +4641,9 @@ std::optional<bool> JvpLift::liftCall(
         discardBranches();
         return std::optional<bool>(fail(refusal));
     }
-    // The value half's length is the lifted signature's own answer, not a count read
-    // here: a call whose arguments do not fill exactly one value per slot is refused
-    // rather than written one place off.
-    const size_t valueSlots = liftedType->normTypesCount() / 2;
-    std::vector<gc_node_ref_t> values;
-    std::vector<gc_node_ref_t> tangents;
-    for (gc_node_ref_t input : function.normInputsOf(ref)) {
-        if (input >= function.nodeCount() || !copied[input]) {
-            discardBranches();
-            return std::optional<bool>(fail(refusal));
-        }
-        const rt::GCNode *in = nodeOf(function, input);
-        values.push_back(valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
-        const gc_node_ref_t tangent = tangentSlotOf(input, in);
-        if (tangent == rt::kInvalidNodeRef) {
-            discardBranches();
-            return std::optional<bool>(fail(refusal));
-        }
-        tangents.push_back(tangent);
+    if (const std::optional<bool> stop = finishCall(liftedValue, liftedType, 0)) {
+        return stop;
     }
-    if (values.size() != valueSlots) {
-        discardBranches();
-        return std::optional<bool>(fail(refusal));
-    }
-    // The `with` arguments of the call, as the values they are: the lifted callee
-    // declares `f`'s `with` list as its own (`jvpSignature`), so a direction for one
-    // has no slot to go in and the value is what the call passes.
-    std::vector<gc_node_ref_t> carries;
-    for (size_t i = 1; i < withInputs.size(); ++i) {
-        const gc_node_ref_t input = withInputs[i];
-        if (input >= function.nodeCount() || !copied[input]) {
-            discardBranches();
-            return std::optional<bool>(fail(refusal));
-        }
-        carries.push_back(valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
-    }
-    if (carries.size() != liftedType->withTypesCount()) {
-        discardBranches();
-        return std::optional<bool>(fail(refusal));
-    }
-    // The call's answer is the lifted callee's answer, and its shape is `Lift<call's
-    // type>` -- read from the same law the signature was built with, so the node's type
-    // and the callee's signature cannot disagree. A pair-shaped answer is carried as
-    // the walk's two halves (the projections below); an answer that lifts by component
-    // *is* the lifted value, and a reader of member j projects the lifted member from
-    // it.
-    const LiftedShape answer = liftedShapeOf(node->dataType());
-    if (answer.type == nullptr) {
-        // The law answers nothing for this answer type: the copy would answer a value
-        // the readers cannot project. Refused, not guessed.
-        discardBranches();
-        return std::optional<bool>(fail(refusal));
-    }
-    std::vector<gc_node_ref_t> arguments;
-    arguments.reserve(values.size() + tangents.size());
-    arguments.insert(arguments.end(), values.begin(), values.end());
-    arguments.insert(arguments.end(), tangents.begin(), tangents.end());
-    const gc_node_ref_t made = transaction.edit().addCallNode(answer.type);
-    if (!arguments.empty()) {
-        transaction.edit().setNormInputs(made, arguments);
-    }
-    std::vector<gc_node_ref_t> callWith;
-    // The first `with` input is the callee value (`nodevm.cpp#NodeVMSchedPass::run`
-    // reads `withInputs().front()`): the callee value's lifted self, from either route above.
-    callWith.reserve(1 + carries.size());
-    callWith.push_back(liftedValue);
-    callWith.insert(callWith.end(), carries.begin(), carries.end());
-    transaction.edit().setWithInputs(made, callWith);
-    copyOf[ref] = made;
-    if (answer.pair) {
-        const gc_node_ref_t half = transaction.edit().addMemberReadNode(node->dataType(), 0);
-        transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&made, 1));
-        const gc_node_ref_t halfTangent = transaction.edit().addMemberReadNode(node->dataType(), 1);
-        transaction.edit().setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&made, 1));
-        valueOf[ref]   = half;
-        tangentOf[ref] = halfTangent;
-        pairIsTheCopy.insert(ref);
-    } else {
-        // No value half and no tangent half: the answer carries the function component
-        // as its lifted self, and the value components as their pairs.
-        valueOf[ref] = made;
-    }
-    copied[ref] = true;
-    ++copiedKinds;
-    return std::nullopt;
-
     return std::nullopt;
 }
 
