@@ -534,3 +534,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **裁**：收，进批 82（批 81 落点后与 C-593 重交后一起；换底到当时尖核 merge-tree）。
 
 - 交回：lane/C-1216-782-counts-check@28eb40981d（C-1216-782，批 82 候选）
+
+## 2026-12-26T18:58+08:00 C-786 定位（lane-loop-delivery）：ACCS 快路消费答案缺一份自持
+- 根因（不是"还两次"、不是负计数丢更新）：一份该有的计数从没加上——`fault_after_caught` 里 prelude::range_count/range_nth 读的 `r.start`/`r.stop`（int?，counted 非 Ref）在 ACCS 快路（`camel::fvm::accsOf`，bytecode_semantics.h:110，gotovm.cpp:1006 与 JIT trampoline.cpp:447）调 retainReturnedValue(member)，但调用点在 runNode 之外、ReturnedValueFrameScope 没设（单线程探针 RRET count=2 scope=0 relZero=0）；retainReturnedValue 在 scope=0 且非 Count 模式走 retainCountNow，只算 Ref 与 Foreign，对 Enum/Tuple/Struct 这类 counted 非 Ref 不 retain → 帧 hold=1（FVM 池 fastvm.h:709 恒 true）→ 计划行按答案自持一份给回 RETAIN 却从没拿到 → 每次读净 -1（range_count 2→1、range_nth 1→0）；Count 模式 relZero=1 走 retainTracedCount 才对（2→3）；多线程下该对象被标记经 Range 记录递归标 shared（首条 REF shared=1 count=-2），两次 drop 同时到 0 → 双写 kFlagCountZero（C-786 的 TSan）。归因：6c8d7afe75（2026-12-18 frame hold counted values，已在基内）旧账；C-727 标记只把它从"正数 plain 竞争"暴露成"shared 到 0 的 flags 竞争"。
+- 最小修（diag 枝已验编译中，未落 lane 枝）：bytecode_semantics.h 加 detail::retainForFrame(frame, value)（ReturnedValueFrameScope counts(frame.holdsCounts()) + retainReturnedValue）；accsOf 的 Tuple/Struct 两处 + castOf 两处、JIT trampoline.cpp:306 index-read 一处改用它；不动 C-727 两笔。**落枝裁**：C-786 单列 `lane/C-1216-786-count-race` 从现尖起（不并 C-727），先交 C-786 再交 C-727；C-786 修后读数（单线程 count 稳定 2→2、TSan 240 趟 stress + para 组归零、-Changed 361 表 NEW=0、规则 29/30、guards/AST/traces、树净）由 lane-loop-delivery 交回。
