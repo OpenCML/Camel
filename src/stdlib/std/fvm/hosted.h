@@ -89,8 +89,11 @@ class FastVMHostImage {
     size_t codeCount() const { return codeCount_.load(std::memory_order_acquire); }
     /// The image as a reading sees it: where each graph's bytecode sits in `codes()`.
     std::span<const BytecodeIndex> graphs() const { return graphs_; }
-    /// The loop places of `graph` in the image built for the program the image names, or nullptr.
-    const std::vector<LoopPc> *loopPcsOf(const camel::runtime::GCGraph *graph) const;
+    /// The loop places of `graph` for the bytecode range of this image that holds `pc`, or nullptr
+    /// when `pc` is not in one of the graph's ranges here. A graph version's loops sit at different
+    /// places in each program's bytecode, and a frame runs one program's range, so the caller names
+    /// the pc it is running rather than a program some compile selected last.
+    const std::vector<LoopPc> *loopPcsOfAtPc(const camel::runtime::GCGraph *graph, size_t pc) const;
     /// The loop places of `graph`'s entry for `program`, or nullptr.
     const std::vector<LoopPc> *
     loopPcsOf(const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const;
@@ -112,7 +115,6 @@ class FastVMHostImage {
     std::vector<BytecodeIndex> graphs_;
     // The entries of the program build() was given; `entries()` reads these.
     std::unordered_map<camel::runtime::GCGraph *, size_t> entries_;
-    std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs_;
     // Every program's entries, including the ones appended for a function value's program. A graph
     // version can be held by several programs and each has its own bytecode, keyed by the program
     // whose table its by-name callees are read in.
