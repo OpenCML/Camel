@@ -42,3 +42,8 @@ done = "三条各给首红趟/首红提交或证据不足说明；capacity 归�
 id = "C-1216-806"
 do = "mm.retype::retype.float_to_int.nvm/.fvm 慢红（绿到 ffc673bea5、红从 9cac3fa7d7，窗口 1661 笔；图内容同，counts_same=0 而 f64_before=5 int_nodes=6）：先读 counts_same 比什么——f64→int 后多一次转换节点是行为变，只是计数口径就改用例；读代码能定先定，不二分。"
 done = "定性并落地：行为变→修实现并指到具体提交；口径变→改用例（规则 29 单列）；缺证据才二分；读数原文、guards/AST/traces、树净、新尖 sha。"
+
+[[card]]
+id = "C-1216-813"
+do = "慢层基线红 3 条（基上同在、未改条目）：opt.generic constant_conversion_folds；modules.graph pass_module_error_is_a_secondary_location；modules.graph timeit_json_reports_a_failing_pass_library_as_invalid_pass_parameter。"
+done = "归因写明来源提交/线；查明来源再定修在哪条线（不占缺陷名额）；3 条绿或按名有依据拒绝；规则 29/30；树净。"

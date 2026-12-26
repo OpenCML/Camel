@@ -63,3 +63,4 @@ done = "上述 8 单位冷热都命中（或按名拒绝并写明）；开关缓
 id = "C-1216-809"
 do = "批 88 回归：compile 7 红——fold_calls.not_evaluable、static_expansion 4 条、typing_any.placeholders、when.plain_nested；build-time call 报 no checked body（const_eval_call.cpp:308）；补检查器记录，不恢复 callFallback。"
 done = "7 条转绿；-Changed 对当时表 NEW=0（796/809 名单除）；guards/AST/traces；规则 29/30；树净；规则 30 的旧路（callFallback）不再回来。"
+
