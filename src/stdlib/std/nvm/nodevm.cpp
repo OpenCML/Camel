@@ -889,109 +889,7 @@ struct NodeVMSchedPass::NodePolicy {
         Function *func = currFrame->get<Function *>(planDataIndex(*currPlan, withInputs.front()));
         GUARD(func != nullptr, "NodeVM CALL resolved a null Function callee.");
         if (func->targetKind() == FunctionTargetKind::Native) {
-            // A native target is a function that is not a graph: the host's own entry runs here,
-            // not an activation. The plan's rows at this call hand the arguments' references to
-            // the callee; the entry reads them borrowed, so this node keeps them alive across the
-            // call (the host may come back into the runtime and collect while it runs) and gives
-            // them back once it returns -- what a callee's frame does with its formals after their
-            // last use. The entry answers with a reference of its own, as a callee's answer does.
-            // The call runs here even at a position the plan marks tail: the answer a tail call
-            // would have handed on is this node's result, and the walk goes on with it.
-            const NativeFunctionTarget &target = func->target().native;
-            GUARD(target.entry != nullptr, "NodeVM CALL of a native function value has no entry.");
-            const auto normRefs = currRuntimeGraph->normInputsOf(nodeRef);
-            const auto withRefs = currRuntimeGraph->withInputsOf(nodeRef);
-            GUARD(
-                normRefs.size() == target.normalCount,
-                std::format(
-                    "NodeVM CALL of a native function value: the call passes {} argument(s), the "
-                    "value takes {}.",
-                    normRefs.size(),
-                    target.normalCount));
-            GUARD(
-                withRefs.size() >= 1 + target.withCount,
-                std::format(
-                    "NodeVM CALL of a native function value: the call passes {} with argument(s), "
-                    "the value takes {}.",
-                    withRefs.size() - 1,
-                    target.withCount));
-            // Read every argument before the rows run: a handoff may empty a slot.
-            std::vector<slot_t> normalArgs;
-            std::vector<slot_t> withArgs;
-            normalArgs.reserve(normRefs.size());
-            withArgs.reserve(target.withCount);
-            std::deque<camel::core::mm::RootHandle> handed;
-            auto readArgument = [&](gc_node_ref_t ref, std::vector<slot_t> &into) {
-                // The argument is the value behind any forwarding gate: the plan's rows name the
-                // value, and its type is the question those rows ask.
-                const gc_node_ref_t valueRef =
-                    camel::runtime::valueBehindGates(*currRuntimeGraph, ref);
-                const GCNode *valueNode = currRuntimeGraph->node(valueRef);
-                GUARD(valueNode != nullptr, "NodeVM CALL argument resolved to no node.");
-                const slot_t value = currFrame->get<slot_t>(valueNode->dataIndex);
-                into.push_back(value);
-                const auto *valueType =
-                    currFrame->typeAt<camel::core::type::Type>(valueNode->dataIndex);
-                if (!camel::runtime::isCountedType(valueType) || value == NullSlot ||
-                    value == DeadSlot) {
-                    return;
-                }
-                auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
-                if (object == nullptr) {
-                    return;
-                }
-                handed.emplace_back(
-                    camel::core::mm::autoSpace(),
-                    object,
-                    valueType,
-                    "native call argument");
-            };
-            for (const gc_node_ref_t ref : normRefs) {
-                readArgument(ref, normalArgs);
-            }
-            for (size_t k = 0; k < target.withCount; ++k) {
-                readArgument(withRefs[1 + k], withArgs);
-            }
-            camel::runtime::applyRefEntriesBeforeCall(
-                *currPlan,
-                currFrame,
-                static_cast<uint32_t>(i),
-                false);
-            const bool holdsCounts = currFrame->holdsCounts();
-            auto giveBackHanded    = [&] {
-                for (const camel::core::mm::RootHandle &root : handed) {
-                    auto *object = static_cast<camel::core::rtdata::Object *>(root.get());
-                    if (object == nullptr) {
-                        continue;
-                    }
-                    if (holdsCounts) {
-                        camel::core::rtdata::giveBackTracedCount(object);
-                    } else {
-                        camel::core::rtdata::giveBackCountNow(object);
-                    }
-                }
-            };
-            slot_t callResult = NullSlot;
-            try {
-                callResult = target.entry(
-                    func,
-                    std::span<const slot_t>(normalArgs.data(), normalArgs.size()),
-                    std::span<const slot_t>(withArgs.data(), withArgs.size()),
-                    0,
-                    *owner.context_);
-            } catch (...) {
-                giveBackHanded();
-                throw;
-            }
-            giveBackHanded();
-            callResult = camel::execute::finishCallResult(
-                callResult,
-                currPlan->dropsCallResultAt(i),
-                currFrame);
-            if (n->dataIndex != 0) {
-                currFrame->set(n->dataIndex, callResult);
-            }
-            return NodeOutcome::Continue;
+            return onNativeCall(func);
         }
         Function *callee = func;
         const camel::runtime::Program *closure =
@@ -1412,6 +1310,17 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
+    // A CALL node whose callee is a function value with a native target: the host's own entry runs
+    // here instead of an activation. Out of line, and not inlined: a recursion holds one such frame
+    // per open call, so the locals of this path must not be part of every activation's frame. The
+    // plan's rows at this call hand the arguments' references to the callee; the entry reads them
+    // borrowed, so this node keeps them alive across the call (the host may come back into the
+    // runtime and collect while it runs) and gives them back once it returns -- what a callee's
+    // frame does with its formals after their last use. The entry answers with a reference of its
+    // own, as a callee's answer does. The call runs here even at a position the plan marks tail:
+    // the answer a tail call would have handed on is this node's result, and the walk goes on.
+    __attribute__((noinline)) NodeOutcome onNativeCall(Function *func);
+
     CAMEL_ALWAYS_INLINE NodeOutcome onLoop() {
         // Every loop the builders make is a region of its graph: its rounds ran at the events of
         // the plan and the state is its value. A loop of the old graph form (a condition graph and
@@ -1455,6 +1364,99 @@ struct NodeVMSchedPass::NodePolicy {
     // refusal for one that reaches here.
     CAMEL_ALWAYS_INLINE NodeOutcome onJoin() { return onUnsupported(); }
 };
+
+__attribute__((noinline)) NodeOutcome NodeVMSchedPass::NodePolicy::onNativeCall(Function *func) {
+    Frame *&currFrame                          = walk.frame;
+    camel::runtime::GCGraph *&currRuntimeGraph = walk.runtimeGraph;
+    const camel::runtime::ExecPlan *&currPlan  = walk.plan;
+    const NativeFunctionTarget &target         = func->target().native;
+    GUARD(target.entry != nullptr, "NodeVM CALL of a native function value has no entry.");
+    const auto normRefs = currRuntimeGraph->normInputsOf(nodeRef);
+    const auto withRefs = currRuntimeGraph->withInputsOf(nodeRef);
+    GUARD(
+        normRefs.size() == target.normalCount,
+        std::format(
+            "NodeVM CALL of a native function value: the call passes {} argument(s), the "
+            "value takes {}.",
+            normRefs.size(),
+            target.normalCount));
+    GUARD(
+        withRefs.size() >= 1 + target.withCount,
+        std::format(
+            "NodeVM CALL of a native function value: the call passes {} with argument(s), "
+            "the value takes {}.",
+            withRefs.size() - 1,
+            target.withCount));
+    // Read every argument before the rows run: a handoff may empty a slot.
+    std::vector<slot_t> normalArgs;
+    std::vector<slot_t> withArgs;
+    normalArgs.reserve(normRefs.size());
+    withArgs.reserve(target.withCount);
+    std::deque<camel::core::mm::RootHandle> handed;
+    auto readArgument = [&](gc_node_ref_t ref, std::vector<slot_t> &into) {
+        // The argument is the value behind any forwarding gate: the plan's rows name the value,
+        // and its type is the question those rows ask.
+        const gc_node_ref_t valueRef = camel::runtime::valueBehindGates(*currRuntimeGraph, ref);
+        const GCNode *valueNode      = currRuntimeGraph->node(valueRef);
+        GUARD(valueNode != nullptr, "NodeVM CALL argument resolved to no node.");
+        const slot_t value = currFrame->get<slot_t>(valueNode->dataIndex);
+        into.push_back(value);
+        const auto *valueType = currFrame->typeAt<camel::core::type::Type>(valueNode->dataIndex);
+        if (!camel::runtime::isCountedType(valueType) || value == NullSlot || value == DeadSlot) {
+            return;
+        }
+        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+        if (object == nullptr) {
+            return;
+        }
+        handed
+            .emplace_back(camel::core::mm::autoSpace(), object, valueType, "native call argument");
+    };
+    for (const gc_node_ref_t ref : normRefs) {
+        readArgument(ref, normalArgs);
+    }
+    for (size_t k = 0; k < target.withCount; ++k) {
+        readArgument(withRefs[1 + k], withArgs);
+    }
+    camel::runtime::applyRefEntriesBeforeCall(
+        *currPlan,
+        currFrame,
+        static_cast<uint32_t>(i),
+        false);
+    const bool holdsCounts = currFrame->holdsCounts();
+    auto giveBackHanded    = [&] {
+        for (const camel::core::mm::RootHandle &root : handed) {
+            auto *object = static_cast<camel::core::rtdata::Object *>(root.get());
+            if (object == nullptr) {
+                continue;
+            }
+            if (holdsCounts) {
+                camel::core::rtdata::giveBackTracedCount(object);
+            } else {
+                camel::core::rtdata::giveBackCountNow(object);
+            }
+        }
+    };
+    slot_t callResult = NullSlot;
+    try {
+        callResult = target.entry(
+            func,
+            std::span<const slot_t>(normalArgs.data(), normalArgs.size()),
+            std::span<const slot_t>(withArgs.data(), withArgs.size()),
+            0,
+            *owner.context_);
+    } catch (...) {
+        giveBackHanded();
+        throw;
+    }
+    giveBackHanded();
+    callResult =
+        camel::execute::finishCallResult(callResult, currPlan->dropsCallResultAt(i), currFrame);
+    if (n->dataIndex != 0) {
+        currFrame->set(n->dataIndex, callResult);
+    }
+    return NodeOutcome::Continue;
+}
 
 KeyedEachRunState::KeyedEachRunState() {
     camel::core::mm::autoSpace().registerExternalRootTracer(
