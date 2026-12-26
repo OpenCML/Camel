@@ -1043,6 +1043,166 @@ for (const row of ROWS) {
     )
 }
 
+// ---- The units that declare rules: a cold run writes them and the next run takes them ----
+//
+// A module's rules and their heads are read with its declarations (`rule_index.h`), and the index a
+// transform asks by a head is filed once the unit's body is built. A body taken from the cache skips
+// that build, so the hit files the same rules again, and the unit `rules` is written by a cold run
+// and taken from the cache by the next one. The other units that declare rules are not kept out for
+// declaring rules: a reason of their own keeps them out. `rulesets.probe_batch` is the fixture that
+// writes a wrong rule on purpose: its unit is in error, is never cached, and is not a defect.
+
+const RULES_MAIN = `import opt
+import rules
+import rulesets.int8
+import rulesets.jvp
+import rulesets.probe_missing
+import rulesets.transpose
+import rulesets.vmap
+
+func main() sync {
+    println(1)
+}
+`
+const RULE_UNITS = [
+    'opt',
+    'rules',
+    'rulesets.int8',
+    'rulesets.jvp',
+    'rulesets.probe_missing',
+    'rulesets.transpose',
+    'rulesets.vmap',
+]
+
+const rulesDir = path.join(work, 'rules-units')
+const rulesCache = path.join(work, 'rules-units-cache')
+const rulesEntry = path.join(rulesDir, 'main.cml')
+const CACHED_ARGS = ['--cache-dir', rulesCache, '--cache-root-only']
+writeFiles(rulesDir, { main: RULES_MAIN })
+
+/** The cache row a run recorded for one unit; its detail is the bare name or the name with a reason. */
+function rowOfUnit(stderr, unit) {
+    return cacheRows(stderr).find((one) => one.detail === unit || one.detail.startsWith(`${unit} (`))
+}
+
+function fateOfUnit(stderr, unit) {
+    const row = rowOfUnit(stderr, unit)
+    return row === undefined ? 'no row' : row.name
+}
+
+function fateLine(stderr) {
+    return RULE_UNITS.map((unit) => {
+        const row = rowOfUnit(stderr, unit)
+        return row === undefined ? `${unit}=no row` : `${unit}=${row.name}(${row.detail})`
+    }).join(', ')
+}
+
+const coldRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::nvm'], {
+    cwd: rulesDir,
+    encoding: 'utf-8',
+    env: { ...process.env, CAMEL_HOME: home },
+    timeout: 180000,
+})
+check(
+    'a cold run of a program that imports the units declaring rules compiles and answers',
+    coldRules.status === 0 && coldRules.stdout.trim() === '1',
+    `exit ${coldRules.status}, stdout ${JSON.stringify(coldRules.stdout)}, stderr ${JSON.stringify(coldRules.stderr).slice(-1500)}`
+)
+check(
+    'a cold run records no hit for the units declaring rules',
+    RULE_UNITS.every((unit) => fateOfUnit(coldRules.stderr, unit) !== 'cache.hit'),
+    fateLine(coldRules.stderr)
+)
+const warmRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::nvm'], {
+    cwd: rulesDir,
+    encoding: 'utf-8',
+    env: { ...process.env, CAMEL_HOME: home },
+    timeout: 180000,
+})
+check(
+    'no unit declaring rules is kept out of the cache for declaring rules',
+    warmRules.status === 0 &&
+        RULE_UNITS.every((unit) => {
+            const row = rowOfUnit(warmRules.stderr, unit)
+            return row !== undefined && (row.name === 'cache.hit' || !row.detail.includes('declares rules'))
+        }),
+    `exit ${warmRules.status}, ${fateLine(warmRules.stderr)}`
+)
+check(
+    'the unit rules is written by a cold run and taken from the cache by the next one',
+    fateOfUnit(coldRules.stderr, 'rules') !== 'cache.hit' &&
+        fateOfUnit(warmRules.stderr, 'rules') === 'cache.hit',
+    `cold ${fateLine(coldRules.stderr)}, warm ${fateLine(warmRules.stderr)}`
+)
+
+// What the index holds is asked through the pass a reader lists it with: a run that builds the
+// units and a run that takes them from the cache answer the same listing, item for item.
+function listingRun() {
+    return spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::rulesets', 'std::nvm'], {
+        cwd: rulesDir,
+        encoding: 'utf-8',
+        env: { ...process.env, CAMEL_HOME: home },
+        timeout: 180000,
+    })
+}
+fs.rmSync(rulesCache, { recursive: true, force: true })
+const listingCold = listingRun()
+const listingWarm = listingRun()
+function firstDifference(left, right) {
+    if (left === right) return 'identical'
+    let at = 0
+    while (at < left.length && at < right.length && left[at] === right[at]) at += 1
+    return `differ at ${at}: ${JSON.stringify(left.slice(at, at + 80))} vs ${JSON.stringify(right.slice(at, at + 80))}`
+}
+check(
+    'a cold run and a hit answer the rulesets listing with the same text',
+    listingCold.status === 0 &&
+        listingWarm.status === 0 &&
+        listingCold.stdout.length > 0 &&
+        listingCold.stdout === listingWarm.stdout,
+    `exit ${listingCold.status}/${listingWarm.status}, stdout lengths ${listingCold.stdout.length}/${listingWarm.stdout.length}, ${firstDifference(listingCold.stdout, listingWarm.stdout)}, rows ${fateLine(listingWarm.stderr)}`
+)
+check(
+    'the hit that answers the rulesets listing took the unit rules from the cache',
+    fateOfUnit(listingWarm.stderr, 'rules') === 'cache.hit',
+    fateLine(listingWarm.stderr)
+)
+
+// The fixture that writes a wrong rule on purpose: its unit is in error, so it is never cached and
+// never answered from a cache; it opens no card.
+const batchDir = path.join(work, 'probe-batch')
+const batchCache = path.join(work, 'probe-batch-cache')
+writeFiles(batchDir, { main: 'import rulesets.probe_batch\n\nfunc main() sync {\n    println(1)\n}\n' })
+function batchRun() {
+    return spawnSync(
+        camel,
+        ['--cache-dir', batchCache, '--cache-root-only', '--time-phases', path.join(batchDir, 'main.cml'), 'std::nvm'],
+        {
+            cwd: batchDir,
+            encoding: 'utf-8',
+            env: { ...process.env, CAMEL_HOME: home },
+            timeout: 120000,
+        }
+    )
+}
+const batchCold = batchRun()
+const batchWarm = batchRun()
+const batchRows = (stderr) =>
+    cacheRows(stderr)
+        .filter((one) => one.detail === 'rulesets.probe_batch' || one.detail.startsWith('rulesets.probe_batch ('))
+        .map((one) => `${one.name}(${one.detail})`)
+        .join(', ')
+check(
+    'a unit that writes a wrong rule is in error and is not cached in either run',
+    batchCold.status !== 0 &&
+        batchWarm.status !== 0 &&
+        cacheRows(batchCold.stderr).some((one) => one.name === 'cache.miss') &&
+        cacheRows(batchWarm.stderr).some((one) => one.name === 'cache.miss') &&
+        !cacheRows(batchCold.stderr).some((one) => one.name === 'cache.hit' && one.detail === 'rulesets.probe_batch') &&
+        !cacheRows(batchWarm.stderr).some((one) => one.name === 'cache.hit' && one.detail === 'rulesets.probe_batch'),
+    `exit ${batchCold.status}/${batchWarm.status}, cold ${batchRows(batchCold.stderr)}, warm ${batchRows(batchWarm.stderr)}`
+)
+
 fs.rmSync(work, { recursive: true, force: true })
 
 let failed = 0
