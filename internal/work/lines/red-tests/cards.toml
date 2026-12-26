@@ -19,11 +19,6 @@ do = "mm.retype::retype.float_to_int.nvm/.fvm 慢红（绿到 ffc673bea5、红�
 done = "定性并落地：行为变→修实现并指到具体提交；口径变→改用例（规则 29 单列）；缺证据才二分；读数原文、guards/AST/traces、树净、新尖 sha。"
 
 [[card]]
-id = "C-1216-822"
-do = "817 遗留 2 条未钉：modules.graph_facts rewrite_opt / rewrite_macro_simplify（root valid=0 stale=1，core.controlRegions 只在版本线带到新 root）；用保留构建 51f0ca1b97 点名 -Entry 二分（红→6acfacc2e79；绿续 953714e561 等），不整趟；钉后归线。"
-done = "两条钉到单一提交或写明区间+依据；归属线定；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-824"
 do = "814 #1/#2 慢红钉位（只读）：#1 effects_kept/opt_matches_interpreter.mnist.nvm 在 b41e441e705 构建点名跑；#2 pass_written.inventory.nvm 在 e49c1ab7a1 或 707f5f6b09 构建点名跑；钉到单提交或最窄区间。"
 done = "两条各钉到单提交或最窄区间，写清归哪张卡（805 或新卡）与 next step；读数与原文；树净。"
