@@ -1,0 +1,32 @@
+/**
+ * A value built from values is part of the instance key at every depth (design principles 5.4,
+ * 5.6): a tuple, an array and a struct of floats are members of the closed set of compile-time
+ * values, and two of them that differ only below the decimals a print shows are two arguments and
+ * two instances. Each of the three functions answers whether the first member of its parameter is
+ * above `0.000000015`: 1 for `0.00000002` and 2 for `0.00000001`, so an instance key that cut the
+ * value down to `0.000000` would answer the same for both calls.
+ */
+with <constas p: (float, float)>
+func tupleAbove(x: float) => int {
+    return if p.0 > 0.000000015 then { 1 } else { 2 }
+}
+
+with <constas p: float[]>
+func arrayAbove(x: float) => int {
+    return if p[0] > 0.000000015 then { 1 } else { 2 }
+}
+
+type Pair = { a: float, b: float }
+
+func structAbove(constas p: Pair) => int {
+    return if p.a > 0.000000015 then { 1 } else { 2 }
+}
+
+func main() sync {
+    println(tupleAbove<(0.00000001, 0.0)>(1.0))
+    println(tupleAbove<(0.00000002, 0.0)>(1.0))
+    println(arrayAbove<[0.00000001, 0.0]>(1.0))
+    println(arrayAbove<[0.00000002, 0.0]>(1.0))
+    println(structAbove({ a: 0.00000001, b: 0.0 }))
+    println(structAbove({ a: 0.00000002, b: 0.0 }))
+}

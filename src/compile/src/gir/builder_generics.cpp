@@ -106,9 +106,17 @@ std::string templateQualifiedNameOf(const GenericTemplate &tmpl) {
     return qualified;
 }
 
-/// The value as an instance name shows it: strings quoted, so that `f("w")` is `f<"w">`.
+/// The value as an instance key carries it: strings quoted, floats in hex bits, a value built
+/// from values the text of its members by the same rule.
 std::string constasTextOf(const data_ptr_t &data) {
     return camel::compile::typecheck::constasTextOf(data);
+}
+
+/// The value as an instance name and a report show it: strings quoted, floats as the shortest
+/// decimal that reads back as the same value, a value built from values the text of its members
+/// by the same rule.
+std::string constasDisplayTextOf(const data_ptr_t &data) {
+    return camel::compile::typecheck::constasDisplayTextOf(data);
 }
 
 namespace {
@@ -4506,9 +4514,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         if (found == constas.end()) {
             continue;
         }
-        constasValues += (constasValues.empty() ? "" : ", ") + constasTextOf(found->second.data);
-        constasText +=
-            (constasText.empty() ? "" : ", ") + name + " = " + constasTextOf(found->second.data);
+        constasValues +=
+            (constasValues.empty() ? "" : ", ") + constasDisplayTextOf(found->second.data);
+        constasText += (constasText.empty() ? "" : ", ") + name + " = " +
+                       constasDisplayTextOf(found->second.data);
     }
     const std::string instanceArguments = bindingsText.empty()  ? constasText
                                           : constasText.empty() ? bindingsText

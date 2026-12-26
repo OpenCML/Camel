@@ -10,8 +10,13 @@
  * from source and misses. A unit with a top-level value is written and taken the same way: the
  * body holds its function graphs, the hit builds the values from their declarations, and the
  * captures the body recorded are handed to the cached graphs by their callers, so the warm run
- * prints the bytes the cold one prints. A unit whose graph names a native type a module registered
- * is written and taken the same way, under a cache root of the run's own so the containers such a
+ * prints the bytes the cold one prints. A unit whose function body builds a generic instance is
+ * written with the instance in a second segment of its body, under the instance's key: the warm
+ * run binds the instance graph at a number of the program's own and the table names it, so a second
+ * unit that asks for the same instance calls it by that name. A unit
+ * whose graph names a native type
+ * a module registered is written and taken the same way, under a cache root of the run's own so the
+ * containers such a
  * program writes for the standard library's generic-only units stay out of the shared install: the
  * type's stable description is the module and name the module registered the type under. A unit
  * that holds a graph its body cannot carry, such as a lambda inside a top-level value, still misses
@@ -104,6 +109,44 @@ func main() sync {
     println(use(4))
 }
 `
+// A unit whose function body calls a generic function: the body carries its declared graphs and
+// the instance graph it built, the instance in a segment of its own under its instance key. A
+// second unit calls the same generic with the same type argument: its body only names the
+// instance, and the warm run resolves that name through the table the first unit's row fills.
+const INSTANCE_LIB = `func twice::<T>(x: T) => T {
+    return x + x
+}
+
+export func scale(x: int) => int {
+    return twice(x) * 3
+}
+`
+const INSTANCE_MAIN = `import { scale } from instance_lib
+
+func main() sync {
+    println(scale(7))
+}
+`
+const SHARED_FIRST = `export func twice::<T>(x: T) => T {
+    return x + x
+}
+
+export func one(x: int) => int {
+    return twice(x)
+}
+`
+const SHARED_SECOND = `import { twice } from shared_first
+
+export func two(x: int) => int {
+    return twice(x) + 1
+}
+`
+const SHARED_MAIN = `import { two } from shared_second
+
+func main() sync {
+    println(two(7))
+}
+`
 const EXPECTED_STDOUT = '42\n'
 const RULE_LIB = `import { Rule } from rewrite
 import { int_distribute } from rules
@@ -154,6 +197,11 @@ function writeCase() {
     fs.writeFileSync(path.join(work, 'value_main.cml'), VALUE_MAIN)
     fs.writeFileSync(path.join(work, 'lambda_lib.cml'), LAMBDA_LIB)
     fs.writeFileSync(path.join(work, 'lambda_main.cml'), LAMBDA_MAIN)
+    fs.writeFileSync(path.join(work, 'instance_lib.cml'), INSTANCE_LIB)
+    fs.writeFileSync(path.join(work, 'instance_main.cml'), INSTANCE_MAIN)
+    fs.writeFileSync(path.join(work, 'shared_first.cml'), SHARED_FIRST)
+    fs.writeFileSync(path.join(work, 'shared_second.cml'), SHARED_SECOND)
+    fs.writeFileSync(path.join(work, 'shared_main.cml'), SHARED_MAIN)
     fs.writeFileSync(path.join(work, 'rule_lib.cml'), RULE_LIB)
     fs.writeFileSync(path.join(work, 'rule_main.cml'), RULE_MAIN)
     fs.writeFileSync(path.join(work, 'arity_lib.cml'), ARITY_LIB)
@@ -333,11 +381,20 @@ function operatorTableOf(text) {
     const graphCount = readU32At(text, start + 16)
     for (let i = 0; i < graphCount; i++) {
         at += 4 + 4 // local id, segment
+        readString() // instance key
+        readString() // template name
+        const templateNamespace = readU32At(text, at)
+        at += 4
+        for (let k = 0; k < templateNamespace; k++) readString()
+        readString() // instance name
+        readString() // qualified name
+        readString() // signature
+        readString() // closed signature
         readString() // block
         const calleeCount = readU32At(text, at)
         at += 4
         for (let j = 0; j < calleeCount; j++) {
-            at += 4 + 4 // external, local id
+            at += 4 + 4 + 4 // external, segment, local id
             readString() // module key
             readString() // name
         }
@@ -406,8 +463,17 @@ function bodyGraphsOf(text) {
     for (let index = 0; index < graphCount; index++) {
         const localId = readU32At(text, at)
         at += 4
-        readU32At(text, at) // segment
+        const segment = readU32At(text, at)
         at += 4
+        readString() // instance key
+        readString() // template name
+        const templateNamespace = readU32At(text, at)
+        at += 4
+        for (let k = 0; k < templateNamespace; k++) readString()
+        readString() // instance name
+        readString() // qualified name
+        readString() // signature
+        readString() // closed signature
         readString() // block
         const calleeCount = readU32At(text, at)
         at += 4
@@ -416,18 +482,20 @@ function bodyGraphsOf(text) {
         for (let j = 0; j < calleeCount; j++) {
             const external = readU32At(text, at)
             at += 4
+            const calleeSegment = readU32At(text, at)
+            at += 4
             const calleeLocalId = readU32At(text, at)
             at += 4
             const moduleKey = readString()
             const name = readString()
-            callees.push({ external, localId: calleeLocalId, moduleKey, name })
+            callees.push({ external, segment: calleeSegment, localId: calleeLocalId, moduleKey, name })
         }
         const nodeOrigins = readU32At(text, at)
         at += 4 + nodeOrigins * 4
         const regionOrigins = readU32At(text, at)
         at += 4 + regionOrigins * 4
         at += 4 // graph origin
-        graphs.push({ localId, calleeCount, firstCalleeAt, callees })
+        graphs.push({ localId, segment, calleeCount, firstCalleeAt, callees })
     }
     return graphs
 }
@@ -447,22 +515,10 @@ function withFirstCalleeCallingItsOwnGraph(text) {
     }
     const at = graph.firstCalleeAt
     const name = graph.callees[0].name
-    if (name === '') {
-        const localId = graph.localId
-        const replacement = String.fromCharCode(
-            localId & 0xff,
-            (localId >>> 8) & 0xff,
-            (localId >>> 16) & 0xff,
-            (localId >>> 24) & 0xff
-        )
-        return text.slice(0, at + 4) + replacement + text.slice(at + 8)
-    }
-    // The entry is external 0, a local id, an empty module key and the name. Replace it by an
-    // internal by-value entry for the graph itself and shorten the body by the name's length.
-    const moduleLength = readU32At(text, at + 8)
-    const nameLengthAt = at + 12 + moduleLength
-    const nameLength = readU32At(text, nameLengthAt)
-    const entryEnd = nameLengthAt + 4 + nameLength
+    // The entry is external 0, the callee's segment and local id, an empty module key and a name.
+    // An entry that names its callee is replaced by an internal by-value entry for the graph
+    // itself and the body is shortened by the name's length; an entry that already is internal
+    // keeps its length and only takes the graph's own segment and local id.
     const u32 = (value) =>
         String.fromCharCode(
             value & 0xff,
@@ -470,7 +526,15 @@ function withFirstCalleeCallingItsOwnGraph(text) {
             (value >>> 16) & 0xff,
             (value >>> 24) & 0xff
         )
-    const replacement = u32(0) + u32(graph.localId) + u32(0) + u32(0)
+    const own = u32(graph.segment) + u32(graph.localId)
+    if (name === '') {
+        return text.slice(0, at + 4) + own + text.slice(at + 12)
+    }
+    const moduleLength = readU32At(text, at + 12)
+    const nameLengthAt = at + 16 + moduleLength
+    const nameLength = readU32At(text, nameLengthAt)
+    const entryEnd = nameLengthAt + 4 + nameLength
+    const replacement = u32(0) + own + u32(0) + u32(0)
     const shortened =
         text.slice(0, at) + replacement + text.slice(entryEnd)
     const split = shortened.indexOf('\n\n')
@@ -760,6 +824,62 @@ check(
             (row) => row.name === 'cache.hit' && row.detail.startsWith('lambda_lib')
         ),
     `exit ${lambdaWarm.status}, stdout ${JSON.stringify(lambdaWarm.stdout)}, rows ${describe(cacheRows(lambdaWarm.stderr))}`
+)
+clearCache()
+
+// --- a generic instance: the body's second segment, and a second unit naming the same instance --
+
+const instanceCold = run(['--time-phases'], 'instance_main.cml')
+check(
+    'a unit whose function body builds a generic instance runs cold and writes its container',
+    instanceCold.status === 0 &&
+        instanceCold.stdout === EXPECTED_STDOUT &&
+        fs.existsSync(cacheFile('instance_lib')) &&
+        cacheRows(instanceCold.stderr).some(
+            (row) => row.name === 'cache.miss' && row.detail.includes('instance_lib')
+        ),
+    `exit ${instanceCold.status}, stdout ${JSON.stringify(instanceCold.stdout)}, rows ${describe(cacheRows(instanceCold.stderr))}`
+)
+const instanceWarm = run(['--time-phases'], 'instance_main.cml')
+check(
+    'a warm run takes the instance-holding unit from its body and prints the same answer',
+    instanceWarm.status === 0 &&
+        instanceWarm.stdout === EXPECTED_STDOUT &&
+        cacheRows(instanceWarm.stderr).some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('instance_lib')
+        ) &&
+        !phaseRows(instanceWarm.stderr).some(
+            (row) => row.name === 'gir' && row.detail === 'instance_lib'
+        ),
+    `exit ${instanceWarm.status}, stdout ${JSON.stringify(instanceWarm.stdout)}, rows ${describe(cacheRows(instanceWarm.stderr))}`
+)
+const sharedCold = run(['--time-phases'], 'shared_main.cml')
+check(
+    'two units asking one instance both run cold and print the same answer',
+    sharedCold.status === 0 &&
+        sharedCold.stdout === '15\n' &&
+        fs.existsSync(cacheFile('shared_first')) &&
+        fs.existsSync(cacheFile('shared_second')),
+    `exit ${sharedCold.status}, stdout ${JSON.stringify(sharedCold.stdout)}, rows ${describe(cacheRows(sharedCold.stderr))}`
+)
+const sharedWarm = run(['--time-phases'], 'shared_main.cml')
+check(
+    'a warm run takes both units from their bodies, the second naming the instance the first owns',
+    sharedWarm.status === 0 &&
+        sharedWarm.stdout === '15\n' &&
+        cacheRows(sharedWarm.stderr).some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('shared_first')
+        ) &&
+        cacheRows(sharedWarm.stderr).some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('shared_second')
+        ),
+    `exit ${sharedWarm.status}, stdout ${JSON.stringify(sharedWarm.stdout)}, rows ${describe(cacheRows(sharedWarm.stderr))}`
+)
+const sharedOff = run(['--time-phases', '--no-cache'], 'shared_main.cml')
+check(
+    'a run with --no-cache prints the shared-instance program the same bytes',
+    sharedOff.status === 0 && sharedOff.stdout === '15\n',
+    `exit ${sharedOff.status}, stdout ${JSON.stringify(sharedOff.stdout)}`
 )
 clearCache()
 

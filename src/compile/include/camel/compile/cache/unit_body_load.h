@@ -9,7 +9,10 @@
  * builder can load it. What this file decides is only how the blocks of one body become graphs:
  *
  *  - every graph block is decoded by the runtime graph block format and bound under the program
- *    number its unit-local id has in this load (`firstGraphId + localId`);
+ *    number its unit-local id has in this load: a declared graph (segment 0) at `firstGraphId +
+ *    localId`, an instance graph (segment 1) at the number its placement names. A placement that
+ *    says the program already holds the instance's graph binds nothing for that graph: the copy the
+ *    program holds is the instance, and the body's copy is not bound again;
  *  - a callee of the unit is resolved through the unit's own number table, never through a number
  *    frozen into the body. A callee of another unit is resolved only when the caller passes the
  *    targets that unit's table gave; without them an external callee is refused, as are an object
@@ -63,9 +66,15 @@ struct UnitBodyLoadResult {
     std::vector<camel::runtime::GCGraph *> graphs;
 };
 
-/// Loads every graph of `body` into `program`, numbering the unit's graphs from `firstGraphId`:
-/// graph `localId` takes `firstGraphId + localId`. `firstGraphId` must be a valid graph number and
-/// the body's local ids must be 0..count-1 in order (the canonical form `decodeUnitBody` produces).
+/// Loads every graph of `body` into `program`, numbering the unit's declared graphs from
+/// `firstGraphId`: segment-0 graph `localId` takes `firstGraphId + localId`. `firstGraphId` must be
+/// a valid graph number and each segment's graphs must be numbered from 0 without gaps, segment 0
+/// first (the canonical form `decodeUnitBody` produces). `instancePlacements` holds one placement
+/// per segment-1 graph, in ordinal order: the program number the instance table gave the instance
+/// and whether the program already holds it. It must be empty for a body with no instance graph,
+/// and one entry per instance graph otherwise; a placement of a held instance must name a graph the
+/// program holds, and a placement of a new instance a free number. With no placements at all a body
+/// with instance graphs is refused: nothing gives those graphs a program number.
 /// `unitRoot`, when valid, must already be a graph of `program` -- unless this is a trial load
 /// (`requireUnitRootInProgram` false), which only records the root number as the owner token; the
 /// graphs the body owns through the unit root are linked to it. `kInvalidGraphId` leaves that
@@ -104,6 +113,7 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {},
     const camel::core::type::StableTypeContext *typeContext            = nullptr,
-    std::span<const std::uint32_t> originIds = {}, bool requireUnitRootInProgram = true);
+    std::span<const std::uint32_t> originIds = {}, bool requireUnitRootInProgram = true,
+    std::span<const UnitBodyInstancePlacement> instancePlacements = {});
 
 } // namespace camel::compile::cache

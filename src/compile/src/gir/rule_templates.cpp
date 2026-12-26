@@ -119,7 +119,7 @@ std::string withArgumentsText(
         if (i < names.size()) {
             text += names[i] + " = ";
         }
-        text += constasTextOf(with[i]);
+        text += constasDisplayTextOf(with[i]);
     }
     return text;
 }
@@ -647,7 +647,7 @@ std::string boundArgumentsText(const GenericRuleEntry &entry, const StaticBindin
     std::string text;
     for (const std::string &name : entry.boundParams) {
         text += (text.empty() ? "" : ", ") + name + " = " +
-                constasTextOf(bindingValueOf(bindings, name));
+                constasDisplayTextOf(bindingValueOf(bindings, name));
     }
     return text;
 }
