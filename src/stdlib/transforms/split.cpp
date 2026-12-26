@@ -589,7 +589,6 @@ liftedGraphOfValue(const rt::Program *program, const Type *liftedType, const Typ
     }
     for (const rt::GCGraph *candidate : program->graphs()) {
         if (candidate == nullptr || candidate->funcType() == nullptr ||
-            !candidate->funcType()->isInstanceOfTypeFunction("Jvp") ||
             !candidate->funcType()->equals(const_cast<Type *>(liftedType))) {
             continue;
         }
@@ -727,12 +726,12 @@ bool liftedMemberCallSiteOf(
     // The lifted code's captures are its closure ports: values first, then their directions, so
     // the code is cut with its captures as parameters only when both halves are of one length.
     const size_t captures = site.code->closureNodes().size();
-    if (captures == 0 || captures % 2 != 0) {
-        return false;
-    }
     // The lifted code is the function value the call goes through: its signature is the member's
     // own type, which is what says the code and the member are the same function.
     const rt::GCNode *calleeFace = graph.node(callee);
+    if (captures == 0 || captures % 2 != 0) {
+        return false;
+    }
     return calleeFace != nullptr && calleeFace->dataType() != nullptr &&
            site.code->funcType() != nullptr &&
            site.code->funcType()->equals(const_cast<Type *>(calleeFace->dataType()));
@@ -780,6 +779,13 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
     }
     if (const rt::GCGraph *named = resolve(ref); named != nullptr) {
         return named;
+    }
+    // A call through a function member of a lifted answer whose lift the cut can read here: the
+    // member's lifted code with its captures as parameters, the graph the call is cut as.
+    LiftedMemberCallSite site;
+    if (memberCallSiteOf(graph, program, ref, site) && site.code != nullptr &&
+        site.answer != rt::kInvalidNodeRef) {
+        return closureCodeAsParams(program, site.code->id());
     }
     return nullptr;
 }
@@ -940,6 +946,17 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
             }
         }
         tangents.push_back(all[i]);
+    }
+    // A call through a function member of a lifted answer: what crosses the cut is the cut of the
+    // member's lifted code with its captures as parameters, whose tangent half takes the call's own
+    // tangents and then the directions of the captures it closes on -- the answer call's tangents,
+    // in the answer's order.
+    LiftedMemberCallSite memberSite;
+    if (memberCallSiteOf(graph, program, ref, memberSite) &&
+        memberSite.answer != rt::kInvalidNodeRef) {
+        for (gc_node_ref_t argument : tangentArgumentsOf(graph, program, memberSite.answer)) {
+            tangents.push_back(argument);
+        }
     }
     return tangents;
 }

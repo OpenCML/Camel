@@ -1402,6 +1402,23 @@ struct Half {
                 // and, for an answer that is neither a lift nor a call through one, the call
                 // itself.
                 const std::span<const gc_node_ref_t> calleeInputs = source->withInputsOf(ref);
+                // The member's lifted code is at hand where the cut runs: the call is the call of
+                // the cut of that code, its forward half at the call's value arguments and the
+                // values the answer call passes for the captures.
+                if (const LiftedMemberCallSite memberSite = memberSiteOf(ref);
+                    memberSite.code != nullptr) {
+                    if (tangent) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a function member of a lifted answer",
+                            "the backward half reads the call itself, and what crosses the cut of "
+                            "it is the member's linear half, taken at the call's tangent arguments "
+                            "and the captures' directions");
+                    }
+                    return copyMemberPairCall(ref, inputs, memberSite, refusal);
+                }
                 if (!calleeInputs.empty() &&
                     std::find(
                         unliftedFunctions.begin(),
