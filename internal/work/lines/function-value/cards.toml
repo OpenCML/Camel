@@ -11,13 +11,3 @@ do = "函数值 S5 收尾：`func.h` 里没有 Program 指针与图编号；`Fun
 done = "全树函数值 `->program()` 0 命中；`func.h` 无 Program 指针/图编号；changed 对 343 表 new=0"
 after = ["C-1216-565", "C-1216-566", "C-1216-567"]
 page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
-id = "C-1216-789"
-do = "pullback.cpp 的 reach_ 用节点数判断旧读数能不能用，只改连线、不增节点时会用到过期结果；改用草稿的 revision()（draft.h 已有）。"
-done = "reach_ 改用 draft revision()；加只改连线的回读用例；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
-id = "C-1216-795"
-do = "C-1216-781 第二笔：programForFacts 删两遍 envTables()->all() 扫描，改读 valueTable->owner()（visible 且 holds 才答，否则落 graph-only 循环）；graph.h 声明注释同改；fact.cpp:842 的 graph-only 调用不动。"
-done = "值属于哪个程序只有一个答案（修在查询处）；pass_call_in_program 四后端点名全绿；facts/transform 计划读数；-Changed 对 362 表 NEW=0；guards/AST/traces；规则 29/30；树净。"
