@@ -235,3 +235,8 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 ## 2026-12-26T20:30+08:00 C-1216-794 卡面加「when 条件里没有检查结果的实例」
 - lane-moved-witness 移交 9 条归 794：4 static 展开/静态键无 checkedBody + 1 static loop 序列 + 4 when 条件泛型谓词实例（types::is_plain::<T>、json::encode、nn::save_tree/load_tree；位置已走、记录已发布，缺实例 checkedBody）。794 一页与段 3 一起盘点（何时丢弃、留到建图完成的内存、同模板多实例各读各）。
 ## 2026-12-26T20:19+08:00 关卡 C-1216-624（cd715f1ad6）：批 83 落点 cd715f1ad6（枝 lane/C-1216-624-generic-call-record 经 2451ba3ebf 合入；泛型调用选路读检查器记录，旧选路函数与调用点删净，C-619 序 1 完）
+
+
+## 2026-12-26T21:05+08:00 C-791 段 1 收窄为 32 位置；13 处+set 开 C-1216-799（方向：以检查器为准）
+- lane-kernel-tidy：C-791 段 1 ③④⑤ 已提交 `lane/C-1216-791-operator-fallback@b1bc6c83e8`（主机 build 槽排队）。③ B（29 位置）：RowView 加 owner，块头模块行（headStack 分支）认块头模块的 operator group，候选在 user 之外追加块头模块自己的 operatorCandidates；④ error（1 位置）：appendRuleGroup 在 fixed/declared 都缺时取 resolver 的 graftedSignature，operatorCandidates 末尾对带 grafted 签名的规则按 from URI 找声明补 defaults（及缺的 signature）→ `error(kind)` Selected；⑤ E（3 位置）：非规则候选的 (module,name) 等于某规则 URI 的 OperatorTable definition 时丢弃该函数候选（sigmoid/relu/mean 只剩规则）。
+- **更正：C-pick 14 位置/7 组里只有 `error` 是候选行问题**；其余 **13 位置是检查器实参型与 builder 不同，候选行改不动**：rule_name 5（`tile_scale<2>` 检查器型 `() => Rule pure` vs 候选 `(r: Rule) => string`）、grad 4（`<x: float> () => <null>` vs `float`）、inspect/source/benchmark 10（`f32[...]` vs `f32[3]`）、set 1（watch 名未命中，待追）。**D-1226-59 #2：791 段 1 按默认 (b)**，只交候选行能解决的（③④⑤+B/E/error，32 位置）；13+set 归 **C-1216-799**；**D-none 1,447 留段 2 随 fallback 删**。**C-799 方向：检查器与建图器对同一实参算两型是要消掉的分歧，以检查器为准；差在检查器补，不让建图器改算；`f32[...]` 对 `f32[3]` 10 处先看能否由检查器记下已知形状。**

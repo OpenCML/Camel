@@ -54,3 +54,8 @@ done = "模板体用到编辑类算子时，作为值传递要么能实例化，
 id = "C-1216-796"
 do = "批 83 后底变：20 条 t3 过→t4 挂（788 t4 读数）+ 46b9 起 -Changed 的 NEW 25 条（名单在 defects history）；症状 builder 普通重载 NoMatchingFunction（with 参数默认值丢失）、ElementTypeMismatch、stream 值位置；疑 C-624/C-593/741①，先做批 83 归因后修。"
 done = "25+20 条全绿（或按名有依据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-798"
+do = "C-741 第一段 dc4bc2e493（批 82b 8116b1f7dd）带入 6 条底变（autodiff 2、transforms 2、onnx gradient、trans.cpp narrow_argmax；清单在 defects history）；9aef 即红、46b9 不红；先查 dc4bc2e493 的 composite constas 键改动。"
+done = "6 条全绿（或按名有依据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
