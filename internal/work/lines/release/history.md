@@ -418,3 +418,8 @@
 - C-1216-785（tools）：开卡并派 lane-nvm-residual（枝 `lane/C-1216-785-readings-archive` 自现尖），五项照 D-1226-36（打包规则、三处认得包、summary+durations 包旁、清仓限量+存量后台单线程低优先级、四类自测；先最旧 20 趟试报 du 前后与用时；做完前 cap 照旧不删）；C-774 已核后关（b6cfbb5e2e 6h 保护）。
 - 晋级：D-1226-36 令「现在从 integration 尖起一趟晋级，不等 C-781（红有卡不挡发布）」→ 已令 merge-seat-1（promote.mjs start --publish）。
 - 批 80 落 fd65add225（703+773 关）；批 81 = C-781 单枝（seat-2 在编）；C-775 批 2 快车道（seat-1 在合）；批 82 候选 = C-782（刚交回）+ C-593（换底 b557dd3bfc，待重交读数）。C-775 b3 枝 `da6437389a` 待交回。
+
+## 2026-12-26T18:45+08:00 D-1226-37/38/39 执行：C-668/P10 排队空槽、741 第一段今天先合、晋级 366 已在跑、批 81 在编
+- 批 81（C-781 单枝，9 文件进编译，core 头 → 整树重编 1073 步）在 seat-2 编到 [349/1073]@18:12:42，母尖 4b3a6884，预计 ~15 min；批 80 已落 fd65add225（703/773 已关）；批 82 候选 = C-782（已交回）+ C-593（换底 b557dd3bfc，待交回）；C-775 批 2 假成功未落（f3ead73a 悬空 reflog；merge-batch 假阳性报决策者），待 81 落点后 seat-2 补跑；C-775 批 3 已交回（da6437389a，纯测试）。
+- **D-1226-38**：两空槽（12/14 时）已在 D-1226-36 用掉（nvm-residual→C-785；frontend-typing→C-738/765，738 按 D-1226-39 归测试整理入 775 下一批）→ 现在 13/14 满；C-668 排 lane-rule-engine-b（C-783 交回后；同 defects 线换卡不占名额）；C-788（P10）排 lane-moved-witness（C-593 交回后）；要立刻派需超 14 槽或打断，按排队默认。C-741（lane-fact-layer）：按决策者令要它能单独成立的那部分今天先交回，已令其现在就交并报第二段剩余；合不了报卡在哪一步。晋级：已起（seat-1 job `20261226-100828-7b2af036`，钉 7b2af036533，18:08:28，--publish --jobs 16）→ 按令不动、不等批 81。
+- **merge-batch 假阳性**（报决策者）：merge-batch.mjs 2349–2374 的 pushed 判定按 `HEAD==远端`，18:08:20 seat-1 的 HEAD 被外部 checkout 到 7b2af036（晋级钉尖）→ 批 `lane/C-1216-775-stdout-assertions-2` 的合并 f3ead73a 未推（"Everything up-to-date" exit 0、summary pushed 7b2af036），远端无 26558a80fe。
