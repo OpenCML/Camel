@@ -9,9 +9,3 @@ id = "C-1216-586"
 do = "P4 L430：每线程报做自己的/帮别人的/停着的时间与 CPU 时间（现 `[prl] threads:` 只有 busy_ms/idle_ms），并给 `-t16` merge_sort 的 CPU ≤1.1×(own+help) 读数。"
 done = "三种时间与 CPU 逐线程报出；merge_sort -t16 满足 ≤1.1×(own+help) 或给出根因。"
 after = ["C-1216-461"]
-
-[[card]]
-id = "C-1216-620"
-do = "src/stdlib/std/fvm/version_state.cpp 的 jitCompileMutex() 是进程级静态锁，两个互不相干的 Context 编译会互相等（D-1224-129 一）。锁改归拥有代码页、页表与后端成员的那个对象；同文件 engineStateFillMutex 归版本自己或 Context。"
-done = "fvm 目录不再有进程级可写静态量；若后端代码页确为进程共用，写明哪个成员、为什么；guards/AST/traces；读数。"
-after = ["C-1216-585"]
