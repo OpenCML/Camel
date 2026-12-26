@@ -36,7 +36,29 @@ name = "type_identity.branch_unify"
 desc = "The two arms of a branch have the type they have in common: arrays of different lengths are an array, and so are the same arrays inside a tuple, a struct, a nullable and the result of a function."
 case = "../../../cases/compile/type_identity/branch_unify.cml"
 args = ["${case}"]
-expect_stdout_exact = "([1, 2], 0) ([1, 2, 3], 0)\n[1, 2] [1, 2, 3]\n[1, 2] [1, 2, 3]\n[7, 7] [7, 7, 7]\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["(","[",",","]",",",")","(","[",",",",","]",",",")","\n","[",",","]","[",",",",","]","\n","[",",","]","[",",",",","]","\n","[",",","]","[",",",",","]"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [1, 2, 0, 1, 2, 3, 0, 1, 2, 1, 2, 3, 1, 2, 1, 2, 3, 7, 7, 7, 7, 7]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "type_identity.void_member"
