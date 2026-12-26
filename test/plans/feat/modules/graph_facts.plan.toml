@@ -782,10 +782,13 @@ args = ["${case}", "test::sequence_use"]
 expect_exit = 0
 expect_stdout_contains = ["SEQUENCE_USE prelude::last_or<(float[], int)> (float[], int)[] last_or", "SEQUENCE_USE prelude::last_or<(float[], int), pure> (float[], int).. pure last_or"]
 
-# A loop's effect summary comes from its form and its regions (core.effects, read through
-# `effects`): a bounded `for` whose rounds cannot fault neither faults nor may not end; a `for`
-# whose round may fault still ends; a `while` may not end, and says may fault exactly when its
-# condition or a round may; a call through a function value keeps both bits.
+# A loop's effect summary comes from its form, its space and its regions (core.effects, read
+# through `effects`): a bounded `for` whose rounds cannot fault neither faults nor may not end; a
+# `for` whose round may fault still ends; a `while` may not end, and says may fault exactly when
+# its condition or a round may; a call through a function value keeps both bits. A `for` whose space
+# is a stream may fault (pulling the element runs the producer's body) and may not end; over a
+# stream and a counted sequence together it may fault but ends; over a finite stream whose producer
+# faults it still may not end. EACH is not read this way and is unchanged.
 [[tests]]
 name = "loop_effect_summary"
 desc = "`effects` on six functions with loops, printing `may_fault` then `may_not_terminate` for each. `bounded`, a `loop acc = 0 for x in xs do acc + x` over an array whose round cannot fault, prints `false false`: the `for` is bounded and none of its condition, filter or body may fault. `bounded_faulty`, the same `for` with `100 / d` in its round, prints `true false`: the round may fault and a `for` still ends with its array. A `for` whose round calls `f(x)` through a function value (a function value written in `main`, printed under `bounded_via_value`) prints `true true`. `spin`, a `while` whose condition and round cannot fault, prints `false true`: a `while` has no bound to read and may not end, and its fault is still only what its regions say. `spin_faulty` (a `while` with `100 / d` in its round) and the `while` whose round calls through a function value (printed under `spin_via_value`) print `true true`. Before a loop's two bits were read from its form and its regions, every one of the six printed `true true`."
@@ -794,4 +797,39 @@ case = "../../../cases/modules/graph_facts/loop_effects.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "bounded\nfalse\nfalse\nbounded_faulty\ntrue\nfalse\nbounded_via_value\ntrue\ntrue\nspin\nfalse\ntrue\nspin_faulty\ntrue\ntrue\nspin_via_value\ntrue\ntrue\n"
+timeout_ms = 20000
+
+# The three cases below pin the two bits a `for` over a stream adds to its summary (core.effects,
+# read through `effects`): a stream space is pulled one element a round, pulling runs the
+# producer's body, which may fault, and the stream need not end. A tuple that holds a stream
+# beside counted components ends with the shortest counted one, so only the fault is the loop's
+# own; a `for` over an array or a tuple of arrays is not read differently.
+[[tests]]
+name = "loop_over_infinite_stream"
+desc = "`effects` on a `for` over an infinite stream, printing `may_fault` then `may_not_terminate`. `endless` binds `s: int..` to the stream a `loop i = start while true do i + 1` hands, then loops `loop acc = 0 for x in s do acc + x`, and prints `true true`: pulling an element runs the producer's body in the loop, which may fault, and the stream need not end. The control `bounded`, the same loop over an array, prints `false false`. Before a loop's space was read, the `for` over that stream added nothing: the `may_not_terminate` the summary had was the `while`'s alone, and the fault was only what the rounds said."
+kind = "behavior"
+case = "../../../cases/modules/graph_facts/loop_over_infinite_stream.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "endless\ntrue\ntrue\nbounded\nfalse\nfalse\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "loop_over_stream_and_array"
+desc = "`effects` on a `for` whose space is several sequences, one of them a stream, printing `may_fault` then `may_not_terminate`. `paired` (`for (x, y) in (stream(xs), ys)`, the stream first) and `paired_other` (`(ys, stream(xs))`, the array first) both print `true false`: a round takes one element of every component, the rounds are ended by the shortest counted component (`ys`), so the loop ends, but a stream component is pulled a round and pulling runs the producer's body in the loop, so it may fault. The loop over the same two arrays (`counted`) prints `true true`, and neither bit is the loop's space: each component is read at the round's number with `[]`, which panics, and the shortest count is a call through a function value (`prelude::shortest`), which the walk reads as may fault and may not terminate. The control `bounded`, a `for` over one array, prints `false false`."
+kind = "behavior"
+case = "../../../cases/modules/graph_facts/loop_over_stream_and_array.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "paired\ntrue\nfalse\npaired_other\ntrue\nfalse\ncounted\ntrue\ntrue\nbounded\nfalse\nfalse\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "loop_over_faulting_stream"
+desc = "`effects` on a `for` over a finite stream whose producer may fault, printing `may_fault` then `may_not_terminate`. `faulty_finite` loops `for v in s` over `faulty_producer(xs)`, an `each for x in stream(xs) do 100 / x`: a stream that ends after the elements of `xs` but whose producer divides by zero when an element is pulled; the round `acc + v` cannot fault by itself. It prints `true true`: the loop's space is a stream, so pulling may fault and the graph does not know the stream ends. The control `bounded`, the same loop over an array, prints `false false`. Before a loop's space was read, the producer's fault reached the summary through the call, but the `for` over its stream added no `may_not_terminate`: every `for` was taken to end with a finite sequence."
+kind = "behavior"
+case = "../../../cases/modules/graph_facts/loop_over_faulting_stream.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "faulty_finite\ntrue\ntrue\nbounded\nfalse\nfalse\n"
 timeout_ms = 20000

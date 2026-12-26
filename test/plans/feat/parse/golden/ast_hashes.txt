@@ -4440,6 +4440,9 @@ fcf4ba309699ef9b ok test/cases/modules/graph_edits/replace_exit_sync_other_reade
 a2e36a9e6da0309b ok test/cases/modules/graph_facts/draft_effects_refused.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
 a695e2385fc3e160 ok test/cases/modules/graph_facts/loop_effects.cml
+92d029855a5a8f82 ok test/cases/modules/graph_facts/loop_over_faulting_stream.cml
+56f4b00b0ff7abd4 ok test/cases/modules/graph_facts/loop_over_infinite_stream.cml
+a913e48eada209ca ok test/cases/modules/graph_facts/loop_over_stream_and_array.cml
 8ca6b5e550b9a586 ok test/cases/modules/graph_function/block_helper_order.cml
 94eedd3a56ae1a0e ok test/cases/modules/graph_function/commit_effect.cml
 0678da6e590ded04 ok test/cases/modules/graph_function/commit_effect_function_node.cml

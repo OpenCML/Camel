@@ -1,0 +1,35 @@
+/**
+ * The effect summary of a `for` over a finite stream whose producer may fault, read through
+ * `effects` (the core.effects fact). `faulty_finite` loops `for v in s` over `faulty_producer(xs)`,
+ * a stream that ends after the elements of `xs` (the `each` walks `stream(xs)`) but whose producer
+ * divides by zero when an element is pulled; the round `acc + v` cannot fault by itself. The fact
+ * reads the loop's space, not whether the stream ends: it answers `may_fault` true (pulling the
+ * element runs the producer, which may fault) and `may_not_terminate` true (the graph does not know
+ * the stream ends). The control `bounded` is the same loop over an array: neither bit. Before a
+ * loop's space was read, the producer's fault reached the summary through the call, but the `for`
+ * over its stream added no `may_not_terminate`: every `for` was taken to end with a finite sequence.
+ */
+import { effects } from graph
+
+func faulty_producer(xs: int[]) => int.. {
+    return each for x in stream(xs) do 100 / x
+}
+
+func faulty_finite(xs: int[]) => int.. {
+    return loop acc = 0 for v in faulty_producer(xs) do acc + v
+}
+
+func bounded(xs: int[]) => int[] {
+    return loop acc = 0 for x in xs do acc + x
+}
+
+func main() sync {
+    let f = effects(faulty_finite)
+    let b = effects(bounded)
+    println('faulty_finite')
+    println(f.may_fault)
+    println(f.may_not_terminate)
+    println('bounded')
+    println(b.may_fault)
+    println(b.may_not_terminate)
+}
