@@ -2023,6 +2023,22 @@ static std::vector<Residual> residualsOfWithContext(
     // list -- a value that only a tangent argument reads is not before the cut, and the forward
     // half, which copies by value arguments alone, never computes it.
     const auto valueInputsOf = [&](gc_node_ref_t ref, std::vector<gc_node_ref_t> &onward) -> bool {
+        // A closure the lift made over moving captures -- `Bind(lifted code, (values, directions))`
+        // -- is read by the forward half as the un-lifted code closed over its **value** captures
+        // alone (`readFunctionAnswer`): a direction is the second half's to make from its own
+        // tangents. A value only a direction reads is therefore not before the cut; counting it
+        // there would carry it as a residual whose computation belongs to the backward half (the
+        // value half has no port to hand a direction's producer to, and refused on the reason).
+        if (const rt::GCNode *face = ref < lifted.nodeCount() ? lifted.node(ref) : nullptr;
+            face != nullptr && face->kind == rt::GCNodeKind::Bind) {
+            ExitHalves::FunctionAnswer fn;
+            std::string bindWhy;
+            if (readFunctionAnswer(lifted, program, context, ref, fn, bindWhy) &&
+                rt::isValid(fn.primalCode)) {
+                onward.insert(onward.end(), fn.valueCaptures.begin(), fn.valueCaptures.end());
+                return true;
+            }
+        }
         const auto *lateCallee                     = calleeGraphOf(lifted, program, ref);
         const std::vector<gc_node_ref_t> arguments = dataInputsOf(lifted.view(), ref);
         const size_t withArguments                 = callCarriesOf(lifted, ref).size();
