@@ -120,3 +120,8 @@ after = ["C-1216-768"]
 id = "C-1216-772"
 do = "计数模式下每次调用里带 loop-state 的 ending 开销超线性：budget_bound.2048/4096 在 600s 长限仍 exit 124（默认模式约 6s）；探针 N=1000/2000/4000 约 1/4/21s、RSS 随调用线性涨，疑 loop-state 引用行（rows）随调用累积；定位累积处修掉。"
 done = "budget_bound 两例计数模式在计划时限内完成且结果同默认；N=8660 探针计数与默认回到常数倍；--gc-check free 干净；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-779"
+do = "applyRefActionsImpl 八例外（borrowed、loopOwned、handedOver、transferred、loopStateSlot、stateComponentHeld、stateComponentSlot、unreturnedCopies）逐条：哪笔加的、为哪个用例、缺哪条计划静态信息、新形状里对应哪条；对不上处写最小例。"
+done = "表进 refcount-default history（八例外全列、逐条归属与对应）；两个泄漏小例（状态两分量初值同一数组；分量另存名字且都在下一轮后用）--gc kind=count --gc-check counts 读数原文给出；不改代码、不落补丁。"
