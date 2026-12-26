@@ -75,6 +75,7 @@ assert(facts.some(f => f.kind === 'core.instance' && f.value === 'none'), 'an in
 assert(value('core.reorder', 'layer', 2) === 'contract', 'matmul freedom')
 assert(value('core.reorder', 'total', 1) === 'regroup, permute', 'sum freedom under reassociate')
 assert(value('core.effects', 'count') === 'may fault, may not terminate', 'loop effects')
+assert(value('core.effects', 'twice') === 'may fault', 'for loop ends with its array; the last it calls may fault')
 const loopFor = find('core.loopDomain', 'twice')
 assert(loopFor && loopFor.anchors[1].graph === 'twice' && loopFor.value.includes('= 2; element port 2 reads xs(t)'), 'for domain')
 assert(value('core.loopDomain', 'count') === 'while: rounds unbounded (no sequence)', 'while domain')
@@ -780,3 +781,17 @@ case = "../../../cases/compile/transforms/jvp_loop_terminal_stream.cml"
 args = ["${case}", "test::sequence_use"]
 expect_exit = 0
 expect_stdout_contains = ["SEQUENCE_USE prelude::last_or<(float[], int)> (float[], int)[] last_or", "SEQUENCE_USE prelude::last_or<(float[], int), pure> (float[], int).. pure last_or"]
+
+# A loop's effect summary comes from its form and its regions (core.effects, read through
+# `effects`): a bounded `for` whose rounds cannot fault neither faults nor may not end; a `for`
+# whose round may fault still ends; a `while` may not end, and says may fault exactly when its
+# condition or a round may; a call through a function value keeps both bits.
+[[tests]]
+name = "loop_effect_summary"
+desc = "`effects` on six functions with loops, printing `may_fault` then `may_not_terminate` for each. `bounded`, a `loop acc = 0 for x in xs do acc + x` over an array whose round cannot fault, prints `false false`: the `for` is bounded and none of its condition, filter or body may fault. `bounded_faulty`, the same `for` with `100 / d` in its round, prints `true false`: the round may fault and a `for` still ends with its array. A `for` whose round calls `f(x)` through a function value (a function value written in `main`, printed under `bounded_via_value`) prints `true true`. `spin`, a `while` whose condition and round cannot fault, prints `false true`: a `while` has no bound to read and may not end, and its fault is still only what its regions say. `spin_faulty` (a `while` with `100 / d` in its round) and the `while` whose round calls through a function value (printed under `spin_via_value`) print `true true`. Before a loop's two bits were read from its form and its regions, every one of the six printed `true true`."
+kind = "behavior"
+case = "../../../cases/modules/graph_facts/loop_effects.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "bounded\nfalse\nfalse\nbounded_faulty\ntrue\nfalse\nbounded_via_value\ntrue\ntrue\nspin\nfalse\ntrue\nspin_faulty\ntrue\ntrue\nspin_via_value\ntrue\ntrue\n"
+timeout_ms = 20000
