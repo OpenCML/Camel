@@ -40,6 +40,7 @@
 #include "camel/profile/profile.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/utils/type.h"
+#include "runtime/graph_build.h"
 
 #include <algorithm>
 #include <atomic>
@@ -731,6 +732,24 @@ void buildLoopTables(
     std::vector<uint32_t> guarded; // the repetitions that get a guard record
     std::optional<ControlRegions> regions;
     uint32_t streamLoops = 0; // the place of each stream-space loop in the frame's table
+    // The frame is the graph's: after its value slots and its branch slots it holds, per loop
+    // that collects, one slot per array the loop collects, in the order of the loops. The graph
+    // places them (`frameTailOf`); the plan keeps the slot each loop's own begin at, counted in
+    // the order of the nodes because the loops below are walked in the plan's order.
+    const camel::runtime::FrameTail frameTail = camel::runtime::frameTailOf(graph);
+    std::vector<gc_data_idx_t> collectionBegin(graph.nodeCount(), 0);
+    {
+        std::size_t next = frameTail.collectionBegin;
+        for (gc_node_ref_t node = 0; node < graph.nodeCount(); ++node) {
+            collectionBegin[node] = static_cast<gc_data_idx_t>(next);
+            if (view.kindOf(node) == ViewKind::Loop) {
+                const uint32_t held = view.loopFormOf(node).collectionCount;
+                if (camel::runtime::loopValueHoldsCollectionSlots(view.typeOf(node), held)) {
+                    next += held;
+                }
+            }
+        }
+    }
     for (uint32_t li = 0; li < plan.topo.size(); ++li) {
         const gc_node_ref_t ref = plan.topo[li];
         // A repetition is asked by the face: its kind, its form, the regions it owns and the ports
@@ -1179,6 +1198,16 @@ void buildLoopTables(
             loop.filterResultNode = valueBehindGates(graph, filterRecord.result);
             loop.filterResultSlot = dataIndexOf(graph, loop.filterResultNode);
         }
+        if (!loop.terminalRecord && !loop.keyed && loop.collectionCount != 0 &&
+            camel::runtime::loopValueHoldsCollectionSlots(view.typeOf(ref), loop.collectionCount)) {
+            // The collection arrays are kept in the frame's collection slots, one per collected
+            // value, placed by the graph: the plan names their indices and the rows that fill
+            // them write these slots.
+            loop.collectionSlotList.reserve(loop.collectionCount);
+            for (uint32_t c = 0; c < loop.collectionCount; ++c) {
+                loop.collectionSlotList.push_back(collectionBegin[ref] + c);
+            }
+        }
         loop.slotsOffset = static_cast<uint32_t>(plan.loopSlots.size());
         for (size_t j = 0; j < loop.stateCount; ++j) {
             // The values after the space: one of them is the bound of a space of several sequences
@@ -1503,6 +1532,9 @@ void buildLoopTables(
         if (loop.stateComponents) {
             loop.stateSlots = plan.loopSlots.data() + loop.stateSlotsOffset;
         }
+        if (!loop.collectionSlotList.empty()) {
+            loop.collectionSlots = loop.collectionSlotList.data();
+        }
     }
     std::stable_sort(events.begin(), events.end(), [&plan](const Event &a, const Event &b) {
         if (a.position != b.position) {
@@ -1569,6 +1601,9 @@ void planValueUses(
 void planRefRows(
     const GCGraph &graph, ExecPlan &plan, const ValueUses &uses,
     const std::vector<uint32_t> &forkReturnAt, const runtime::CalleeGraphOf &calleeOf);
+void planSlotRows(
+    const GCGraph &graph, ExecPlan &plan, const ValueUses &uses,
+    const runtime::CalleeGraphOf &calleeOf);
 bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept;
 
 /// Whether the value `value` is one this graph **made**, so that handing it to an update can be a
@@ -2596,6 +2631,9 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         plan.storageReuseCount(StorageReuse::Input),
         plan.storageReuseCount(StorageReuse::ByArrayCount),
         plan.storageReuseCount(StorageReuse::Copy));
+    // The new table of the redo (slot-ownership.cn.md), computed beside the old rows and not yet
+    // read by a back end: the table and the static check over it are all there is so far.
+    planSlotRows(graph, plan, valueUses, calleeOf);
     checkLoopBodyRanges(graph, plan);
 }
 
@@ -4196,6 +4234,1560 @@ void planRefRows(
     verifyRefCopyRows(plan, graph, calleeOf);
 }
 
+/// Whether the rows of a plain repetition are written: a `for` whose body gives nothing (its result
+/// is not a counted value), carrying no state, condition, collection, filter, keyed parts, record
+/// or delivery, over a counted space, standing at the top level -- not inside a branch arm or
+/// another repetition, with no branch or repetition in its body. The rest of the repetitions are
+/// refused by name until their rows are written.
+const char *loopPlainRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop) {
+    const size_t count = plan.topo.size();
+    if (loop.hasCond) {
+        return "loop-plain-cond";
+    }
+    if (!loop.iterates) {
+        return "loop-plain-nonfor";
+    }
+    if (loop.stateCount > 1) {
+        return "loop-plain-states";
+    }
+    if (loop.bodyPortCount != 0) {
+        return "loop-plain-bodyports";
+    }
+    if (loop.guard) {
+        return "loop-plain-guard";
+    }
+    if (loop.handsOutARun) {
+        return "loop-plain-run";
+    }
+    if (loop.cursorSlot != UINT32_MAX) {
+        return "loop-plain-cursor";
+    }
+    if (loop.hasSpaceCap) {
+        return "loop-plain-spacecap";
+    }
+    if (loop.position >= count || loop.testAt != loop.begin || loop.begin > loop.testAt ||
+        loop.testAt >= loop.position || plan.topo[loop.position] >= graph.nodeCount()) {
+        return "loop-plain-order";
+    }
+    if (graph.normInputsOf(plan.topo[loop.position]).empty()) {
+        return "loop-plain-order";
+    }
+    if (loop.stateCount == 0 && loop.bodyResultSlot > 0 && loop.bodyResultNode != kInvalidNodeRef &&
+        valueIsCounted(graph.view(), loop.bodyResultNode)) {
+        return "loop-plain-bodyvalue";
+    }
+    if (graph.view().regionParameters(loop.bodyRegion).size() > (loop.stateCount == 1 ? 2u : 1u)) {
+        return "loop-plain-bodyports";
+    }
+    for (const ExecBranch &branch : plan.branches) {
+        if ((branch.head >= loop.begin && branch.head <= loop.position) ||
+            (branch.merge >= loop.begin && branch.merge <= loop.position)) {
+            return "loop-plain-bodybranch";
+        }
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t entry = plan.branchArmEntries[branch.armBegin + arm];
+            const uint32_t tail  = plan.branchArmTails[branch.armBegin + arm];
+            if (entry < branch.merge && entry <= loop.begin && loop.begin <= tail) {
+                return "loop-plain-inarm";
+            }
+        }
+    }
+    for (const ExecLoop &other : plan.loops) {
+        if (&other == &loop) {
+            continue;
+        }
+        if (other.begin <= loop.position && loop.begin <= other.position) {
+            return "loop-plain-nested";
+        }
+    }
+    return nullptr;
+}
+/// ---- The slot rows (docs/design/release/internals/slot-ownership.cn.md)
+/// ---------------------------
+///
+/// Whether a fork group's record of a value is answered by the branch arms that make or take it
+/// instead of by the group's chains: a value an arm makes lives in its slot on that arm's path
+/// only, so its return at the graph's end would ask every chain to hold a slot only one arm fills.
+/// The arm installs it at the merge, and the rows give its reference back there. The table and the
+/// check read this one answer.
+bool forkRecordAnsweredByItsArm(
+    const ExecPlan &plan, const ExecPlan::ForkShared &shared, size_t count) {
+    if (shared.value >= plan.topoIndexByRef.size()) {
+        return false;
+    }
+    const uint32_t madeAt = plan.topoIndexByRef[shared.value];
+    bool inArm            = false;
+    bool atMerge          = false;
+    for (const ExecBranch &branch : plan.branches) {
+        if (shared.returnAt == branch.merge) {
+            atMerge = true;
+        }
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t entry = plan.branchArmEntries[branch.armBegin + arm];
+            const uint32_t tail  = plan.branchArmTails[branch.armBegin + arm];
+            if (madeAt >= entry && madeAt <= tail && madeAt < branch.merge) {
+                inArm = true;
+            }
+        }
+    }
+    if (shared.returnAt == count) {
+        return inArm;
+    }
+    if (!atMerge) {
+        return false;
+    }
+    // A record that returns where a branch meets: when the value is made in an arm, or is a
+    // formal or a capture that arrives full and an arm takes in, the arms decide what the slot
+    // holds at the merge; the check reads the arms as agreeing or disagreeing there, not the
+    // chains as keeping one shared slot.
+    if (inArm) {
+        return true;
+    }
+    const gc_data_idx_t slot =
+        shared.value < plan.dataIndexByRef.size() ? plan.dataIndexByRef[shared.value] : 0;
+    for (const gc_data_idx_t formalSlot : plan.slotFormalSlots) {
+        if (formalSlot == slot) {
+            return true;
+        }
+    }
+    return false;
+}
+/// The name of the construct that keeps a graph out of the new table, or nullptr when the walk
+/// below answers for all of it. The names are the construct's own word, so the all-cases reading
+/// can group the graphs by what stopped them: `loop`, `join`, `packed`, `no-slot`,
+/// `branch-result`, `result-not-slot`.
+const char *slotRowsRefusalOf(
+    const GCGraph &graph, const ExecPlan &plan, const ValueUses &uses,
+    const runtime::CalleeGraphOf &calleeOf) {
+    const size_t count     = plan.topo.size();
+    const size_t nodeCount = graph.nodeCount();
+    if (!plan.joins.empty()) {
+        return "join";
+    }
+    if (!plan.loops.empty()) {
+        // A repetition's rows: the plain one is answered for now -- a `for` whose body gives
+        // nothing, with no state, condition, collection or delivery, standing at the top level. The
+        // name is the shape of the first one the table does not answer, in the order, so the
+        // reading says which shape the graphs wait for: a repetition whose rounds join (`each-*`),
+        // one that keeps a record, a keyed one, a filter, one whose state is kept per component,
+        // one that delivers, one that collects, and a plain one the table cannot write yet.
+        for (const ExecLoop &loop : plan.loops) {
+            if (loop.join != ExecLoop::Join::Loop) {
+                switch (loop.join) {
+                case ExecLoop::Join::Position:
+                    return "each-position";
+                case ExecLoop::Join::Keep:
+                    return "each-keep";
+                case ExecLoop::Join::Arrived:
+                    return "each-arrived";
+                default:
+                    break;
+                }
+                return "each";
+            }
+            if (loop.terminalRecord) {
+                return "loop-terminal";
+            }
+            if (loop.keyed) {
+                return "loop-keyed";
+            }
+            if (loop.hasFilter) {
+                return "loop-filter";
+            }
+            if (loop.stateComponents) {
+                return "loop-components";
+            }
+            if (loop.delivers) {
+                if (loop.hasCond) {
+                    return "loop-deliver-cond";
+                }
+                if (loop.collectionCount != 0) {
+                    return "loop-deliver-collect";
+                }
+                if (loop.stateCount != 0) {
+                    return "loop-deliver-state";
+                }
+                return "loop-deliver";
+            }
+            if (loop.collectionCount != 0) {
+                if (loop.hasCond) {
+                    return "loop-collect-cond";
+                }
+                if (loop.stateCount != 0) {
+                    return "loop-collect-state";
+                }
+                return "loop-collect";
+            }
+            if (const char *why = loopPlainRefusal(graph, plan, loop)) {
+                return why;
+            }
+        }
+    }
+    for (size_t ref = 0; ref < nodeCount; ++ref) {
+        if (!uses.further[ref].empty()) {
+            return "packed";
+        }
+    }
+    for (const ExecBranch &branch : plan.branches) {
+        // The branch's own node and its arms must all be in the order with a slot to install
+        // into and a place to install it; a branch whose value has no slot is not answered here.
+        const gc_node_ref_t pick = branch.value;
+        if (pick >= nodeCount || branch.head >= branch.merge || branch.merge >= count) {
+            return "no-slot";
+        }
+        if (valueIsCounted(graph.view(), pick) &&
+            (pick >= plan.dataIndexByRef.size() || plan.dataIndexByRef[pick] == 0)) {
+            return "no-slot";
+        }
+        if (branch.armCount == 0 ||
+            branch.armBegin + branch.armCount > plan.branchArmEntries.size() ||
+            graph.view().armResultsOf(pick).size() < branch.armCount) {
+            return "no-slot";
+        }
+        const auto armResults = graph.view().armResultsOf(pick);
+        for (size_t a = 0; a < branch.armCount && a < armResults.size(); ++a) {
+            const gc_node_ref_t armResult = armResults[a];
+            if (armResult >= nodeCount) {
+                return "no-slot";
+            }
+            if (!uses.further[armResult].empty()) {
+                return "packed";
+            }
+            size_t counted = 0;
+            if (graph.view().isBranchValue(armResult)) {
+                counted = valueIsCounted(graph.view(), armResult) ? 1 : 0;
+            } else {
+                const std::vector<gc_node_ref_t> *values = nullptr;
+                if (!uses.incomingCarried[armResult].empty()) {
+                    values = &uses.incomingCarried[armResult];
+                } else if (!uses.carried[armResult].empty()) {
+                    values = &uses.carried[armResult];
+                }
+                if (values != nullptr) {
+                    for (const gc_node_ref_t value : *values) {
+                        if (value < nodeCount && valueIsCounted(graph.view(), value)) {
+                            ++counted;
+                        }
+                    }
+                }
+            }
+            if (counted > 1) {
+                return "branch-result";
+            }
+        }
+    }
+    for (size_t idx = 0; idx < count; ++idx) {
+        const gc_node_ref_t at = plan.topo[idx];
+        if (at >= nodeCount) {
+            return "no-slot";
+        }
+        const GCNode *node = graph.node(at);
+        if (node == nullptr) {
+            return "no-slot";
+        }
+        const camel::graph::NodeKind kind = graph.view().kindOf(at);
+        switch (kind) {
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Gate:
+        case camel::graph::NodeKind::Port:
+            break;
+        case camel::graph::NodeKind::Oper:
+            if (nodeOperatorOf(graph, at) == NodeOperator::Fill) {
+                // A construction is answered for: its members are installed into the aggregate at
+                // the member slots, its template is a constant it is cloned from. A construction
+                // whose template is not a constant, or whose slot list is not one constant per
+                // value, is not.
+                const auto payload = runtime::fillPayloadOf(graph, at);
+                if (!payload.has_value()) {
+                    return "fill";
+                }
+                const auto fillNorm = graph.normInputsOf(at);
+                if (fillNorm.empty() ||
+                    graph.view().kindOf(fillNorm.front()) != camel::graph::NodeKind::Data) {
+                    return "fill";
+                }
+                break;
+            }
+            // A part of a packed call's value that stands for a `var` argument is the caller's own
+            // place, not a value the node makes: its value is the place's, and the place's rows
+            // belong after the caller's last read through the part.
+            if (calleeOf && runtime::handedBackPlaceOf(graph, at, calleeOf).has_value()) {
+                return "packed";
+            }
+            break;
+        case camel::graph::NodeKind::Bind:
+            break;
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call:
+            break;
+        case camel::graph::NodeKind::Pick:
+            // The branch's own value: the arms fill its slot at the merge and its uses are the
+            // branch's rows, so the node itself asks for no row of its own.
+            break;
+        case camel::graph::NodeKind::Loop:
+            // The repetition's own node: its rows are written from the loop table, and the node
+            // itself asks for no row of its own.
+            break;
+        case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
+            return "structured";
+        }
+        const bool made     = !uses.carried[at].empty() && uses.carried[at].front() == at;
+        const bool incoming = !uses.incomingCarried[at].empty() &&
+                              uses.incomingCarried[at].front() == at &&
+                              uses.incomingFormal[at] != 0;
+        if ((made || incoming) && valueIsCounted(graph.view(), at)) {
+            const gc_data_idx_t slot =
+                at < plan.dataIndexByRef.size() ? plan.dataIndexByRef[at] : 0;
+            if (slot == 0) {
+                return "no-slot";
+            }
+        }
+    }
+    // The graph's result: a constant is the program's, so the caller takes its own reference as a
+    // copy; a result that is neither made nor a formal has no slot for the caller to take.
+    if (plan.tailValueRef != kInvalidNodeRef && plan.tailValueRef < nodeCount &&
+        valueIsCounted(graph.view(), plan.tailValueRef)) {
+        const gc_node_ref_t tail = plan.tailValueRef;
+        bool kept                = uses.keptByProgram[tail] != 0;
+        for (const gc_node_ref_t value : uses.carried[tail]) {
+            kept = kept || uses.keptByProgram[value] != 0;
+        }
+        for (const gc_node_ref_t value : uses.incomingCarried[tail]) {
+            kept = kept || uses.keptByProgram[value] != 0;
+        }
+        if (!kept && !graph.view().isBranchValue(tail) &&
+            graph.view().kindOf(tail) != camel::graph::NodeKind::Data) {
+            return "result-not-slot";
+        }
+    }
+    return nullptr;
+}
+
+/// The new table of the redo (docs/design/release/internals/slot-ownership.cn.md), computed beside
+/// the old rows and read by nothing but the static check yet.
+///
+/// Straight-line graphs and branches so far: anything with a loop, a join, a fork, a packed call
+/// part, or a construction whose template is not a constant or whose slot list is not one constant
+/// per value is refused by name and keeps an empty table. For the rest the rows are the spec's
+/// rows:
+///   * a value made in this graph fills its own slot (`Make`); a formal port, a capture and a
+///     trailing `with` port arrive full; a branch's value is full at the merge, its arms having
+///     installed their results there;
+///   * every slot the node at a position reads is a `Read` row (the check asks it is full);
+///   * an install -- a call's formal argument, a branch arm's result, a closure's capture (a `Bind`
+///     node's input), a member of a construction, the operand an in-place update takes -- is a
+///     `Move` at the value's last use and a `Copy` before it; a constant argument is the one `Copy`
+///     a constant lays down (only a copy);
+///   * a read at the value's last use, a value nothing reads at its producing position, and an
+///     in-place operand that is read at the same position, are a `Drop` after the node;
+///   * a value a branch holds is either kept full on every path (copies in the arms) or emptied on
+///     every path: moved or dropped at its last use in the arm that uses it, dropped at the head
+///     of an arm that does not;
+///   * the graph's result is a `Move` into the caller at the graph's end (position `topo.size()`);
+///     a counted constant the graph returns is a `Copy` from the constant, which the program owns.
+/// Within one position the rows are laid out reads, copies, moves, makes, drops: what the node
+/// reads happens before what it takes, and what it makes or gives back after.
+void planSlotRows(
+    const GCGraph &graph, ExecPlan &plan, const ValueUses &uses,
+    const runtime::CalleeGraphOf &calleeOf) {
+    const size_t count     = plan.topo.size();
+    const size_t nodeCount = graph.nodeCount();
+    plan.slotRowOffsets.assign(count + 2, 0);
+    plan.slotRows.clear();
+    plan.slotFormalSlots.clear();
+    plan.slotRowRefusal.clear();
+    if (const char *refusal = slotRowsRefusalOf(graph, plan, uses, calleeOf); refusal != nullptr) {
+        plan.slotRowRefusal = refusal;
+        return;
+    }
+    const auto &carried         = uses.carried;
+    const auto &further         = uses.further;
+    const auto &incomingCarried = uses.incomingCarried;
+    const auto &incomingFormal  = uses.incomingFormal;
+    using Row                   = ExecPlan::SlotRow;
+    using Kind                  = ExecPlan::SlotRowKind;
+    using Holder                = ExecPlan::SlotHolderKind;
+    const auto holderRef        = [](Holder kind, uint32_t index) {
+        return ExecPlan::SlotRef{.kind = kind, .index = index};
+    };
+    const auto slotRef = [](gc_data_idx_t slot) {
+        return ExecPlan::SlotRef{.kind = Holder::FrameSlot, .index = static_cast<uint32_t>(slot)};
+    };
+    // The slots a frame begins with full: the formals the caller hands over, the captures copied in
+    // from the function value, and a trailing `with` port. The copy is this frame's own reference,
+    // so each of them is dropped, moved or returned by the rules any other slot follows. Every
+    // other counted slot is empty at entry.
+    for (const gc_node_ref_t port : graph.normPorts()) {
+        if (port < nodeCount && incomingFormal[port] != 0 && valueIsCounted(graph.view(), port) &&
+            plan.dataIndexByRef[port] != 0) {
+            plan.slotFormalSlots.push_back(plan.dataIndexByRef[port]);
+        }
+    }
+    const size_t declaredWith = declaredWithPorts(graph);
+    const auto withPorts      = graph.withPorts();
+    for (size_t at = 0; at < withPorts.size(); ++at) {
+        const gc_node_ref_t port = withPorts[at];
+        if (port < nodeCount && valueIsCounted(graph.view(), port) &&
+            (at < declaredWith || uses.externalValue[port] != 0) &&
+            plan.dataIndexByRef[port] != 0) {
+            plan.slotFormalSlots.push_back(plan.dataIndexByRef[port]);
+        }
+    }
+    for (const gc_node_ref_t port : graph.closureNodes()) {
+        if (port < nodeCount && valueIsCounted(graph.view(), port) &&
+            plan.dataIndexByRef[port] != 0) {
+            plan.slotFormalSlots.push_back(plan.dataIndexByRef[port]);
+        }
+    }
+    std::vector<uint8_t> arrivesFull(nodeCount, 0);
+    for (size_t value = 0; value < nodeCount; ++value) {
+        if (!incomingCarried[value].empty() && incomingCarried[value].front() == value &&
+            (incomingFormal[value] != 0 || uses.externalValue[value] != 0)) {
+            arrivesFull[value] = 1;
+        }
+    }
+
+    // The values an edge hands to the node that reads it: the same precedence the uses walk uses.
+    const auto valuesOnEdge = [&](gc_node_ref_t pred) -> const std::vector<gc_node_ref_t> * {
+        if (!further[pred].empty()) {
+            return &further[pred];
+        }
+        if (!incomingCarried[pred].empty()) {
+            return &incomingCarried[pred];
+        }
+        if (!carried[pred].empty()) {
+            return &carried[pred];
+        }
+        return nullptr;
+    };
+    const auto constantBehind = [&](auto &&self, gc_node_ref_t at) -> gc_node_ref_t {
+        if (at >= nodeCount) {
+            return kInvalidNodeRef;
+        }
+        const GCNode *node = graph.node(at);
+        if (node == nullptr) {
+            return kInvalidNodeRef;
+        }
+        if (node->kind == GCNodeKind::Data) {
+            return at;
+        }
+        if (!forwardsItsValue(graph.view(), at)) {
+            return kInvalidNodeRef;
+        }
+        gc_node_ref_t found = kInvalidNodeRef;
+        for (const gc_node_ref_t predecessor : dataPredecessorsReadAsValues(graph, at)) {
+            if (predecessor >= nodeCount || !further[predecessor].empty() ||
+                !carried[predecessor].empty() || !incomingCarried[predecessor].empty()) {
+                return kInvalidNodeRef;
+            }
+            const gc_node_ref_t constant = self(self, predecessor);
+            if (constant == kInvalidNodeRef) {
+                return kInvalidNodeRef;
+            }
+            if (found != kInvalidNodeRef && found != constant) {
+                return kInvalidNodeRef;
+            }
+            found = constant;
+        }
+        return found;
+    };
+
+    struct Use {
+        uint32_t position = 0;
+        bool install      = false;
+        // A place the reference comes back at, written where a fork group's chains meet: it is a
+        // use that reads nothing and installs nothing, and it is the value's last use when nothing
+        // after the group reads it.
+        bool release = false;
+        ExecPlan::SlotRef target;
+        uint32_t scope = 0;
+    };
+    std::vector<std::vector<Use>> usesOf(nodeCount);
+    std::vector<std::vector<Row>> readsAt(count + 1);
+    std::vector<std::vector<Row>> copiesAt(count + 1);
+    std::vector<std::vector<Row>> movesAt(count + 1);
+    std::vector<std::vector<Row>> makesAt(count + 1);
+    std::vector<std::vector<Row>> dropsAt(count + 1);
+    // A row at a branch's head or merge that belongs to one arm carries that arm's scope: the
+    // check runs it only on the path that takes the arm. The scope number is one plus the arm's
+    // place in the plan's arm table (1 + branch.armBegin + arm); zero is a row every path runs.
+    const auto armScope = [&](size_t branch, size_t arm) {
+        return 1u + plan.branches[branch].armBegin + static_cast<uint32_t>(arm);
+    };
+    const auto noteAt = [&](gc_node_ref_t pred,
+                            bool install,
+                            const ExecPlan::SlotRef &target,
+                            uint32_t position,
+                            uint32_t scope) {
+        if (pred < nodeCount && graph.view().isBranchValue(pred)) {
+            // A branch's own node carries the value its arms installed at the merge: a reader or a
+            // taker of the branch reads or takes that slot, not the values the arms read.
+            if (valueIsCounted(graph.view(), pred)) {
+                usesOf[pred].push_back(
+                    Use{.position = position,
+                        .install  = install,
+                        .target   = target,
+                        .scope    = scope});
+            }
+            return;
+        }
+        const std::vector<gc_node_ref_t> *values = valuesOnEdge(pred);
+        if (values == nullptr) {
+            const gc_node_ref_t constant = constantBehind(constantBehind, pred);
+            if (constant != kInvalidNodeRef && valueIsCounted(graph.view(), constant) && install) {
+                // A constant is the program's: a copy is the only way it reaches a holder.
+                copiesAt[position].push_back(
+                    Row{.kind  = Kind::Copy,
+                        .from  = holderRef(Holder::Constant, static_cast<uint32_t>(constant)),
+                        .to    = target,
+                        .scope = scope});
+            }
+            return;
+        }
+        for (const gc_node_ref_t value : *values) {
+            if (value >= nodeCount || !valueIsCounted(graph.view(), value)) {
+                continue;
+            }
+            usesOf[value].push_back(
+                Use{.position = position, .install = install, .target = target, .scope = scope});
+        }
+    };
+
+    for (size_t position = 0; position < count; ++position) {
+        const gc_node_ref_t at = plan.topo[position];
+        const GCNode *node     = graph.node(at);
+        if (node == nullptr) {
+            continue;
+        }
+        const camel::graph::NodeKind kind = graph.view().kindOf(at);
+        const auto noteEdge =
+            [&](gc_node_ref_t pred, bool install, const ExecPlan::SlotRef &target) {
+                noteAt(pred, install, target, static_cast<uint32_t>(position), 0);
+            };
+        switch (kind) {
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Gate:
+        case camel::graph::NodeKind::Port:
+            break;
+        case camel::graph::NodeKind::Oper: {
+            if (nodeOperatorOf(graph, at) == NodeOperator::Fill) {
+                // A construction installs each member into the aggregate it makes, at the member
+                // slot the construction states. The template is the constant the aggregate is
+                // cloned from and is not a use; the `with` arguments state the member slots and
+                // are constants too. The aggregate itself is made here (the Make row below) and
+                // owns the one reference its members are counted under.
+                const auto payload = runtime::fillPayloadOf(graph, at);
+                if (payload.has_value()) {
+                    const auto norm = graph.normInputsOf(at);
+                    size_t k        = 0;
+                    for (size_t at1 = 1; at1 < norm.size(); ++at1) {
+                        noteEdge(
+                            norm[at1],
+                            true,
+                            holderRef(Holder::Aggregate, payload->slotOf(k++)));
+                    }
+                }
+                break;
+            }
+            // An in-place operand is installed into the operator. The plan can also answer that
+            // the update copies: the held value stays where it is and the update only reads it.
+            const bool transfers =
+                position < plan.refTransfersOperandAt.size() &&
+                plan.refTransfersOperandAt[position] != 0 &&
+                !(position < plan.storageReuseAt.size() &&
+                  plan.storageReuseAt[position] == camel::runtime::StorageReuse::Copy);
+            const auto norm = graph.normInputsOf(at);
+            for (size_t at1 = 0; at1 < norm.size(); ++at1) {
+                if (transfers && at1 == 0) {
+                    noteEdge(
+                        norm[at1],
+                        true,
+                        holderRef(Holder::Operator, static_cast<uint32_t>(at)));
+                } else {
+                    noteEdge(norm[at1], false, {});
+                }
+            }
+            for (const gc_node_ref_t arg : graph.withInputsOf(at)) {
+                noteEdge(arg, false, {});
+            }
+            break;
+        }
+        case camel::graph::NodeKind::Bind: {
+            uint32_t ordinal = 0;
+            for (const gc_node_ref_t pred : graph.normInputsOf(at)) {
+                noteEdge(pred, true, holderRef(Holder::Aggregate, ordinal++));
+            }
+            for (const gc_node_ref_t pred : graph.withInputsOf(at)) {
+                noteEdge(pred, true, holderRef(Holder::Aggregate, ordinal++));
+            }
+            break;
+        }
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call: {
+            // Every argument -- a normal one, a `with` formal, a trailing `with` port -- is an
+            // install into the callee's formal; the callee's captures are copies the callee takes
+            // from the function value at its own entry. The function value of an indirect call is
+            // the one argument that is only read.
+            const auto norm  = graph.normInputsOf(at);
+            const auto with  = graph.withInputsOf(at);
+            uint32_t ordinal = 0;
+            for (const gc_node_ref_t arg : norm) {
+                noteEdge(arg, true, holderRef(Holder::CalleeFormal, ordinal++));
+            }
+            if (kind == camel::graph::NodeKind::Call) {
+                if (!with.empty()) {
+                    noteEdge(with.front(), false, {}); // the function value is read
+                }
+                for (size_t at1 = 1; at1 < with.size(); ++at1) {
+                    noteEdge(with[at1], true, holderRef(Holder::CalleeFormal, ordinal++));
+                }
+            } else {
+                for (const gc_node_ref_t arg : with) {
+                    noteEdge(arg, true, holderRef(Holder::CalleeFormal, ordinal++));
+                }
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+
+    // A branch's edges: the selector is read where the arm is chosen and each arm installs its
+    // result into the branch's slot where the arms meet, on the path that takes it. The branch's
+    // own node is not an operator and makes nothing at either of its positions.
+    for (size_t b = 0; b < plan.branches.size(); ++b) {
+        const ExecBranch &branch = plan.branches[b];
+        const auto norm          = graph.normInputsOf(branch.pick);
+        if (!norm.empty()) {
+            noteAt(norm.front(), false, {}, branch.head, 0);
+        }
+        for (const gc_node_ref_t input : graph.withInputsOf(branch.pick)) {
+            noteAt(input, false, {}, branch.head, 0);
+        }
+        const auto armResults = graph.view().armResultsOf(branch.pick);
+        const gc_data_idx_t resultSlot =
+            branch.value < plan.dataIndexByRef.size() ? plan.dataIndexByRef[branch.value] : 0;
+        if (resultSlot == 0 || !valueIsCounted(graph.view(), branch.value)) {
+            // The branch holds no counted value: its arms' results go back where they are made (or
+            // belong to a constant), and nothing is installed at the merge.
+            continue;
+        }
+        for (size_t a = 0; a < branch.armCount && a < armResults.size(); ++a) {
+            noteAt(armResults[a], true, slotRef(resultSlot), branch.merge, armScope(b, a));
+        }
+    }
+
+    // A fork group's shared values: the chains of the group read them, so none of those uses is
+    // the value's last one. The reference comes back where the group's chains meet: the graph's
+    // end for the top-level group, the branch's merge (on the arm holding the group) for a group
+    // of an arm's chains. Where the program goes on reading the value, or returns it, that place
+    // is not its last use and the row written there is dropped by the placement below.
+    for (const ExecPlan::ForkShared &shared : plan.forkShared) {
+        const gc_node_ref_t value = shared.value;
+        if (value >= nodeCount || !valueIsCounted(graph.view(), value)) {
+            continue;
+        }
+        if (shared.loopIndex != UINT32_MAX || shared.returnAt > count) {
+            continue; // a repetition body's group is not answered here (refused above)
+        }
+        // A value a branch arm makes lives in its slot on that arm's path only: the fork walk reads
+        // its uses through the branch's own value, and a return at the graph's end would ask every
+        // arm to hold a slot only one of them ever fills. The arm installs it at the merge, and the
+        // placement below gives its reference back there.
+        if (forkRecordAnsweredByItsArm(plan, shared, count)) {
+            continue;
+        }
+        uint32_t scope = 0;
+        if (shared.returnAt != count) {
+            // The arm's scope: the head place of the group's first chain says which arm holds it.
+            uint32_t place = UINT32_MAX;
+            if (shared.chainCount > 0) {
+                const uint32_t chain = plan.forkSharedChains[shared.chainBegin];
+                if (chain < plan.regionChainHeadPlaces.size()) {
+                    place = plan.regionChainHeadPlaces[chain];
+                }
+            }
+            bool inArm = false;
+            for (size_t b = 0; b < plan.branches.size() && !inArm; ++b) {
+                const ExecBranch &branch = plan.branches[b];
+                if (branch.merge != shared.returnAt || place == UINT32_MAX) {
+                    continue;
+                }
+                for (uint32_t arm = 0; arm < branch.armCount && !inArm; ++arm) {
+                    const uint32_t entry = plan.branchArmEntries[branch.armBegin + arm];
+                    const uint32_t tail  = plan.branchArmTails[branch.armBegin + arm];
+                    if (place >= entry && place <= tail) {
+                        scope = armScope(b, arm);
+                        inArm = true;
+                    }
+                }
+            }
+            if (!inArm) {
+                continue; // not placed: the rows below refuse nothing, the check shows the gap
+            }
+        }
+        usesOf[value].push_back(Use{.position = shared.returnAt, .release = true, .scope = scope});
+    }
+
+    // The rows of the plain repetitions (loopPlainRefusal answers none): a `for` whose body gives
+    // nothing, at the top level, with no condition, state, collection or delivery. The space's
+    // element is made into the body's element port at the test on the round path; the body's reads
+    // of the element are reads on that path and its last use in the round leaves it (a move when
+    // the use installs it, a drop otherwise); the space is read every round on the round path and
+    // comes back on the path that leaves the repetition. A row on the round path carries the scope
+    // `1 + armCount + 2 * loop`, one on the exit path `+ 1` (ExecPlan::SlotRow::scope). The rows of
+    // the element and of the space are written here, not by the walk above, so those two values
+    // keep no place in `slotOf`.
+    std::vector<uint8_t> loopPortMark(nodeCount, 0);
+    std::vector<gc_node_ref_t> loopOwnedValues;
+    {
+        const uint32_t armCount = static_cast<uint32_t>(plan.branchArmEntries.size());
+        for (size_t li = 0; li < plan.loops.size(); ++li) {
+            const ExecLoop &loop             = plan.loops[li];
+            const uint32_t roundScope        = 1u + armCount + 2u * static_cast<uint32_t>(li);
+            const uint32_t exitScope         = roundScope + 1u;
+            const uint32_t testPos           = loop.testAt;
+            const gc_node_ref_t loopNode     = plan.topo[loop.position];
+            const auto norm                  = graph.normInputsOf(loopNode);
+            const gc_node_ref_t iterableNode = valueBehindGates(graph, norm.front());
+            if (iterableNode < nodeCount && valueIsCounted(graph.view(), iterableNode) &&
+                loop.iterableSlot > 0) {
+                if (!usesOf[iterableNode].empty() || iterableNode == plan.tailValueRef) {
+                    // the space is read outside the repetition too, or is the graph's result: those
+                    // rows are not written yet
+                    plan.slotRowRefusal = "loop-plain-spaceuse";
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                    return;
+                }
+                readsAt[testPos].push_back(
+                    Row{.kind  = Kind::Read,
+                        .from  = slotRef(loop.iterableSlot),
+                        .scope = roundScope});
+                dropsAt[testPos].push_back(
+                    Row{.kind  = Kind::Drop,
+                        .from  = slotRef(loop.iterableSlot),
+                        .scope = exitScope});
+                loopOwnedValues.push_back(iterableNode);
+            }
+            const auto ports = graph.view().regionParameters(loop.bodyRegion);
+            if (ports.empty()) {
+                continue;
+            }
+            // A counted value the body reads that the body does not make there -- a formal, a
+            // capture, a value of the enclosing function or one of the repetition's own inputs:
+            // every round reads it, and the straight walk below would give its slot back inside
+            // the round it reads in. A value the graph returns is the one shape the walk already
+            // reads this way (every use copies, the last one leaves the frame). The rest are
+            // refused by name until rows that keep the value full through the round and give it
+            // back at the exit are written.
+            {
+                const gc_node_ref_t element = ports.front();
+                const gc_node_ref_t statePort =
+                    loop.stateCount == 1 && ports.size() >= 2 ? ports[1] : kInvalidNodeRef;
+                for (gc_node_ref_t v = 0; v < nodeCount; ++v) {
+                    if (v == element || v == statePort || v == loop.bodyResultNode ||
+                        v == plan.tailValueRef || !valueIsCounted(graph.view(), v)) {
+                        continue;
+                    }
+                    const uint32_t madeAt =
+                        v < plan.topoIndexByRef.size() ? plan.topoIndexByRef[v] : UINT32_MAX;
+                    if (madeAt != UINT32_MAX && madeAt > loop.begin && madeAt < loop.position) {
+                        continue; // made inside the body: its rows belong to the round
+                    }
+                    uint32_t lastUse = 0;
+                    bool anyUse      = false;
+                    for (const Use &use : usesOf[v]) {
+                        if (!anyUse || use.position > lastUse) {
+                            lastUse = use.position;
+                            anyUse  = true;
+                        }
+                    }
+                    if (!anyUse || lastUse <= loop.begin || lastUse > loop.position) {
+                        continue;
+                    }
+                    const gc_data_idx_t vSlot =
+                        v < plan.dataIndexByRef.size() ? plan.dataIndexByRef[v] : 0;
+                    if (vSlot == 0) {
+                        continue; // no slot: the walk writes no row for it
+                    }
+                    plan.slotRowRefusal = "loop-plain-bodyouter";
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                    return;
+                }
+            }
+            if (loop.stateCount == 1) {
+                // A one-value repetition. A state the count does not own is a plain value and
+                // needs no row. One the count owns lives in the state slot: the entry puts the
+                // first state there before the test, the round's head moves it to the body's
+                // state port and the round's end moves the body's result back; the state slot is
+                // the repetition's value when it leaves. The entry stands before the test so a
+                // round starts from the state it gives back.
+                if (ports.size() != 2) {
+                    plan.slotRowRefusal = "loop-plain-state-ports";
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                    return;
+                }
+                const gc_node_ref_t statePort = ports[1];
+                if (valueIsCounted(graph.view(), statePort)) {
+                    if (loop.stateSlot <= 0 || loop.bodyResultSlot <= 0 ||
+                        loop.bodyResultNode >= nodeCount) {
+                        plan.slotRowRefusal = "loop-plain-state-slots";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    const gc_data_idx_t statePortSlot =
+                        statePort < plan.dataIndexByRef.size() ? plan.dataIndexByRef[statePort] : 0;
+                    const gc_data_idx_t stateSlot = loop.stateSlot;
+                    const gc_node_ref_t initial =
+                        norm.size() >= 2 ? valueBehindGates(graph, norm[1]) : kInvalidNodeRef;
+                    if (statePortSlot <= 0 || initial >= nodeCount ||
+                        !valueIsCounted(graph.view(), loop.bodyResultNode)) {
+                        plan.slotRowRefusal = "loop-plain-state-values";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    const uint32_t initPos   = initial < plan.topoIndexByRef.size()
+                                                   ? plan.topoIndexByRef[initial]
+                                                   : 0xFFFFFFFFu;
+                    const uint32_t resultPos = loop.bodyResultNode < plan.topoIndexByRef.size()
+                                                   ? plan.topoIndexByRef[loop.bodyResultNode]
+                                                   : 0xFFFFFFFFu;
+                    const bool resultMade =
+                        !carried[loop.bodyResultNode].empty() &&
+                        carried[loop.bodyResultNode].front() == loop.bodyResultNode &&
+                        arrivesFull[loop.bodyResultNode] == 0;
+                    bool resultUsesOk = true;
+                    for (const Use &use : usesOf[loop.bodyResultNode]) {
+                        if (use.position != loop.position) {
+                            resultUsesOk = false;
+                        }
+                    }
+                    if (resultPos <= testPos || resultPos >= loop.position || !resultMade) {
+                        plan.slotRowRefusal = "loop-plain-state-result";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    if (!resultUsesOk) {
+                        plan.slotRowRefusal = "loop-plain-state-resultuse";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    if (graph.view().constantOf(initial).has_value()) {
+                        // The first state is a constant: the entry copies it out of the constant
+                        // holder, which keeps its own reference.
+                        if (testPos == 0) {
+                            plan.slotRowRefusal = "loop-plain-state-entry";
+                            plan.slotRows.clear();
+                            plan.slotRowOffsets.assign(count + 2, 0);
+                            return;
+                        }
+                        const uint32_t entryPos = initPos < testPos ? initPos : testPos - 1;
+                        copiesAt[entryPos].push_back(
+                            Row{.kind = Kind::Copy,
+                                .from = holderRef(Holder::Constant, static_cast<uint32_t>(initial)),
+                                .to   = slotRef(stateSlot)});
+                    } else {
+                        // The first state is a value the count owns: it is made where its node runs
+                        // and moved into the state slot before the test.
+                        const gc_data_idx_t initSlot =
+                            initial < plan.dataIndexByRef.size() ? plan.dataIndexByRef[initial] : 0;
+                        const bool initMade = !carried[initial].empty() &&
+                                              carried[initial].front() == initial &&
+                                              arrivesFull[initial] == 0;
+                        if (initSlot <= 0 || !valueIsCounted(graph.view(), initial) ||
+                            !usesOf[initial].empty() || initial == plan.tailValueRef ||
+                            arrivesFull[initial] != 0 || !initMade) {
+                            plan.slotRowRefusal = "loop-plain-state-init";
+                            plan.slotRows.clear();
+                            plan.slotRowOffsets.assign(count + 2, 0);
+                            return;
+                        }
+                        if (initPos == 0xFFFFFFFFu || initPos >= testPos) {
+                            plan.slotRowRefusal = "loop-plain-state-initpos";
+                            plan.slotRows.clear();
+                            plan.slotRowOffsets.assign(count + 2, 0);
+                            return;
+                        }
+                        makesAt[initPos].push_back(
+                            Row{.kind = Kind::Make, .to = slotRef(initSlot)});
+                        if (initSlot != stateSlot) {
+                            if (initPos + 1 >= testPos) {
+                                plan.slotRowRefusal = "loop-plain-state-initnext";
+                                plan.slotRows.clear();
+                                plan.slotRowOffsets.assign(count + 2, 0);
+                                return;
+                            }
+                            movesAt[initPos + 1].push_back(
+                                Row{.kind = Kind::Move,
+                                    .from = slotRef(initSlot),
+                                    .to   = slotRef(stateSlot)});
+                        }
+                        loopPortMark[initial] = 1;
+                        loopOwnedValues.push_back(initial);
+                    }
+                    if (stateSlot != statePortSlot) {
+                        movesAt[testPos].push_back(
+                            Row{.kind  = Kind::Move,
+                                .from  = slotRef(stateSlot),
+                                .to    = slotRef(statePortSlot),
+                                .scope = roundScope});
+                    }
+                    uint32_t stateLast    = testPos;
+                    bool stateLastRead    = false;
+                    bool stateLastInstall = false;
+                    for (const Use &use : usesOf[statePort]) {
+                        if (use.release || use.position <= testPos ||
+                            use.position >= loop.position) {
+                            plan.slotRowRefusal = "loop-plain-state-use";
+                            plan.slotRows.clear();
+                            plan.slotRowOffsets.assign(count + 2, 0);
+                            return;
+                        }
+                        if (use.position > stateLast) {
+                            stateLast        = use.position;
+                            stateLastRead    = false;
+                            stateLastInstall = false;
+                        }
+                        if (use.position == stateLast) {
+                            if (use.install) {
+                                stateLastInstall = true;
+                            } else {
+                                stateLastRead = true;
+                            }
+                        }
+                    }
+                    const std::vector<Use> &stateUses = usesOf[statePort];
+                    if (stateUses.empty()) {
+                        dropsAt[testPos].push_back(
+                            Row{.kind  = Kind::Drop,
+                                .from  = slotRef(statePortSlot),
+                                .scope = roundScope});
+                    } else {
+                        const bool stateMoveLast   = stateLastInstall && !stateLastRead;
+                        size_t stateInstallsAtLast = 0;
+                        for (const Use &use : stateUses) {
+                            if (use.position == stateLast && use.install) {
+                                ++stateInstallsAtLast;
+                            }
+                        }
+                        size_t stateInstallsSeen = 0;
+                        for (const Use &use : stateUses) {
+                            if (use.install) {
+                                if (stateMoveLast && use.position == stateLast &&
+                                    ++stateInstallsSeen == stateInstallsAtLast) {
+                                    movesAt[stateLast].push_back(
+                                        Row{.kind  = Kind::Move,
+                                            .from  = slotRef(statePortSlot),
+                                            .to    = use.target,
+                                            .scope = roundScope});
+                                } else {
+                                    copiesAt[use.position].push_back(
+                                        Row{.kind  = Kind::Copy,
+                                            .from  = slotRef(statePortSlot),
+                                            .to    = use.target,
+                                            .scope = roundScope});
+                                }
+                            } else {
+                                readsAt[use.position].push_back(
+                                    Row{.kind  = Kind::Read,
+                                        .from  = slotRef(statePortSlot),
+                                        .scope = roundScope});
+                            }
+                        }
+                        if (!stateMoveLast) {
+                            dropsAt[stateLast].push_back(
+                                Row{.kind  = Kind::Drop,
+                                    .from  = slotRef(statePortSlot),
+                                    .scope = roundScope});
+                        }
+                    }
+                    makesAt[resultPos].push_back(
+                        Row{.kind  = Kind::Make,
+                            .to    = slotRef(loop.bodyResultSlot),
+                            .scope = roundScope});
+                    if (loop.bodyResultSlot != stateSlot) {
+                        movesAt[loop.position].push_back(
+                            Row{.kind  = Kind::Move,
+                                .from  = slotRef(loop.bodyResultSlot),
+                                .to    = slotRef(stateSlot),
+                                .scope = roundScope});
+                    }
+                    // The repetition's value is the last state, full in the state slot when it
+                    // leaves: an unused value comes back on the exit path, a used one is placed
+                    // by the walk below from the state slot.
+                    if (usesOf[loopNode].empty()) {
+                        dropsAt[loop.position].push_back(
+                            Row{.kind  = Kind::Drop,
+                                .from  = slotRef(stateSlot),
+                                .scope = exitScope});
+                        loopPortMark[loopNode] = 1;
+                        loopOwnedValues.push_back(loopNode);
+                    } else {
+                        arrivesFull[loopNode] = 1;
+                    }
+                    loopPortMark[statePort] = 1;
+                    loopOwnedValues.push_back(statePort);
+                    loopPortMark[loop.bodyResultNode] = 1;
+                    loopOwnedValues.push_back(loop.bodyResultNode);
+                }
+            }
+            const gc_node_ref_t element = ports.front();
+            const gc_data_idx_t elementSlot =
+                element < plan.dataIndexByRef.size() ? plan.dataIndexByRef[element] : 0;
+            if (elementSlot <= 0 || !valueIsCounted(graph.view(), element)) {
+                continue;
+            }
+            // The element is made into the port at the test and emptied at its last use in the
+            // round; every use of it is in the body, on the round path.
+            uint32_t lastPos       = testPos;
+            bool lastPosHasRead    = false;
+            bool lastPosHasInstall = false;
+            for (const Use &use : usesOf[element]) {
+                if (use.release || use.position < testPos || use.position >= loop.position) {
+                    plan.slotRowRefusal = "loop-plain-bodyuse";
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                    return;
+                }
+                if (use.position > lastPos) {
+                    lastPos           = use.position;
+                    lastPosHasRead    = false;
+                    lastPosHasInstall = false;
+                }
+                if (use.position == lastPos) {
+                    if (use.install) {
+                        lastPosHasInstall = true;
+                    } else {
+                        lastPosHasRead = true;
+                    }
+                }
+            }
+            makesAt[testPos].push_back(
+                Row{.kind = Kind::Make, .to = slotRef(elementSlot), .scope = roundScope});
+            const std::vector<Use> &list = usesOf[element];
+            if (list.empty()) {
+                dropsAt[testPos].push_back(
+                    Row{.kind = Kind::Drop, .from = slotRef(elementSlot), .scope = roundScope});
+            } else {
+                const bool moveLast   = lastPosHasInstall && !lastPosHasRead;
+                size_t installsAtLast = 0;
+                for (const Use &use : list) {
+                    if (use.position == lastPos && use.install) {
+                        ++installsAtLast;
+                    }
+                }
+                size_t installsSeen = 0;
+                for (const Use &use : list) {
+                    if (use.install) {
+                        if (moveLast && use.position == lastPos &&
+                            ++installsSeen == installsAtLast) {
+                            movesAt[lastPos].push_back(
+                                Row{.kind  = Kind::Move,
+                                    .from  = slotRef(elementSlot),
+                                    .to    = use.target,
+                                    .scope = roundScope});
+                        } else {
+                            copiesAt[use.position].push_back(
+                                Row{.kind  = Kind::Copy,
+                                    .from  = slotRef(elementSlot),
+                                    .to    = use.target,
+                                    .scope = roundScope});
+                        }
+                    } else {
+                        readsAt[use.position].push_back(
+                            Row{.kind  = Kind::Read,
+                                .from  = slotRef(elementSlot),
+                                .scope = roundScope});
+                    }
+                }
+                if (!moveLast) {
+                    dropsAt[lastPos].push_back(
+                        Row{.kind = Kind::Drop, .from = slotRef(elementSlot), .scope = roundScope});
+                }
+            }
+            loopPortMark[element] = 1;
+            loopOwnedValues.push_back(element);
+        }
+    }
+
+    // What each counted value's slot is and where it is made. A value the frame begins with full
+    // (a formal, a capture) arrives full at its port; a capture port the order does not hold is
+    // still full at entry.
+    std::vector<gc_data_idx_t> slotOf(nodeCount, 0);
+    std::vector<uint32_t> producePos(nodeCount, UINT32_MAX);
+    for (size_t position = 0; position < count; ++position) {
+        const gc_node_ref_t at = plan.topo[position];
+        if (at >= nodeCount) {
+            continue;
+        }
+        if (loopPortMark[at]) {
+            continue; // the repetition's rows make the element into its port themselves
+        }
+        if (graph.view().isBranchValue(at)) {
+            continue; // the arms fill the branch's slot at the merge (below)
+        }
+        const bool made = !carried[at].empty() && carried[at].front() == at && arrivesFull[at] == 0;
+        const bool incoming = arrivesFull[at] != 0;
+        if ((!made && !incoming) || !valueIsCounted(graph.view(), at)) {
+            continue;
+        }
+        const gc_data_idx_t slot = at < plan.dataIndexByRef.size() ? plan.dataIndexByRef[at] : 0;
+        if (slot == 0) {
+            continue; // refused above
+        }
+        slotOf[at]     = slot;
+        producePos[at] = static_cast<uint32_t>(position);
+        if (made) {
+            makesAt[position].push_back(Row{.kind = Kind::Make, .to = slotRef(slot)});
+        }
+    }
+    // The values the repetition's rows wrote keep no place in `slotOf`: the walk above does not
+    // write their reads, moves, copies or drops again.
+    for (const gc_node_ref_t value : loopOwnedValues) {
+        slotOf[value] = 0;
+    }
+
+    // A slot the frame begins with full and the order does not hold has its place at the entry: a
+    // reference nothing reads comes back there.
+    for (gc_node_ref_t value = 0; value < nodeCount; ++value) {
+        if (arrivesFull[value] != 0 && valueIsCounted(graph.view(), value) &&
+            producePos[value] == UINT32_MAX && value < plan.dataIndexByRef.size() &&
+            plan.dataIndexByRef[value] != 0) {
+            slotOf[value]     = plan.dataIndexByRef[value];
+            producePos[value] = 0;
+        }
+    }
+    // A branch's value is full at the merge: each arm installs its result there on its own path.
+    // It makes nothing at either of its two positions.
+    for (const ExecBranch &branch : plan.branches) {
+        const gc_node_ref_t pick = branch.value;
+        if (pick < nodeCount && valueIsCounted(graph.view(), pick) &&
+            pick < plan.dataIndexByRef.size() && plan.dataIndexByRef[pick] != 0) {
+            slotOf[pick]     = plan.dataIndexByRef[pick];
+            producePos[pick] = branch.merge;
+        }
+    }
+
+    // One decision per counted value, placed on the paths the order takes. A straight range runs
+    // its rows in position order; a branch is walked as its head, its arms and its merge, so a
+    // value a branch holds is either kept full on every path (its installs in the arms are copies)
+    // or emptied on every path: moved or dropped at its last use in the arm that uses it, and
+    // dropped at the head of an arm that does not.
+    const auto returnedValue = [&](gc_node_ref_t value) -> bool {
+        if (value != kInvalidNodeRef && value == plan.tailValueRef) {
+            return true;
+        }
+        for (const gc_node_ref_t call : plan.tailCalls) {
+            if (call != value) {
+                continue;
+            }
+            // A call that is an arm's result hands its reference to the branch's slot at the merge;
+            // when that slot is the graph's value, the branch is what the graph returns, and the
+            // call's reference is not a second answer to the caller.
+            bool armResult = false;
+            for (const ExecBranch &branch : plan.branches) {
+                if (branch.value != plan.tailValueRef) {
+                    continue;
+                }
+                for (const gc_node_ref_t result : graph.view().armResultsOf(branch.pick)) {
+                    if (result == call) {
+                        armResult = true;
+                        break;
+                    }
+                }
+                if (armResult) {
+                    break;
+                }
+            }
+            if (!armResult) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto emitNonLast = [&](gc_data_idx_t slot, const Use &use) {
+        if (use.release) {
+            return; // a place the reference comes back at is not a use to install or to read
+        }
+        if (!use.install) {
+            readsAt[use.position].push_back(
+                Row{.kind = Kind::Read, .from = slotRef(slot), .scope = use.scope});
+            return;
+        }
+        copiesAt[use.position].push_back(
+            Row{.kind = Kind::Copy, .from = slotRef(slot), .to = use.target, .scope = use.scope});
+    };
+    // The last uses at one position: every install copies except the one that hands the reference
+    // over (the last install, when nothing at the position reads); a read leaves the slot to come
+    // back after the node, unless an install already emptied it.
+    const auto lastUsesAt = [&](const std::vector<Use> &list,
+                                gc_data_idx_t slot,
+                                uint32_t position,
+                                uint32_t rowScope) {
+        size_t readsHere    = 0;
+        size_t installsHere = 0;
+        for (const Use &use : list) {
+            if (use.position != position || use.release) {
+                continue;
+            }
+            if (use.install) {
+                ++installsHere;
+            } else {
+                ++readsHere;
+            }
+        }
+        const bool moveHere = installsHere >= 1 && readsHere == 0;
+        size_t installsSeen = 0;
+        for (const Use &use : list) {
+            if (use.position != position || use.release) {
+                continue;
+            }
+            if (!use.install) {
+                readsAt[position].push_back(
+                    Row{.kind = Kind::Read, .from = slotRef(slot), .scope = rowScope});
+                continue;
+            }
+            if (moveHere && ++installsSeen == installsHere) {
+                movesAt[position].push_back(
+                    Row{.kind  = Kind::Move,
+                        .from  = slotRef(slot),
+                        .to    = use.target,
+                        .scope = rowScope});
+            } else {
+                copiesAt[position].push_back(
+                    Row{.kind  = Kind::Copy,
+                        .from  = slotRef(slot),
+                        .to    = use.target,
+                        .scope = rowScope});
+            }
+        }
+        if (!moveHere) {
+            dropsAt[position].push_back(
+                Row{.kind = Kind::Drop, .from = slotRef(slot), .scope = rowScope});
+        }
+    };
+    const auto place = [&](auto &&self,
+                           gc_node_ref_t value,
+                           gc_data_idx_t slot,
+                           uint32_t from,
+                           uint32_t to,
+                           bool keep,
+                           uint32_t scope) -> void {
+        if (from > to) {
+            return;
+        }
+        const std::vector<Use> &list = usesOf[value];
+        struct Item {
+            uint32_t first     = 0;
+            uint32_t last      = 0;
+            bool branch        = false;
+            size_t branchIndex = 0;
+        };
+        std::vector<Item> items;
+        for (uint32_t p = from; p <= to;) {
+            const ExecBranch *block = plan.branchAtStep(p);
+            if (block != nullptr && block->head == p && block->merge <= to) {
+                items.push_back(Item{p, block->merge, true, plan.branchAt[p]});
+                p = block->merge + 1;
+            } else {
+                items.push_back(Item{p, p, false, 0});
+                ++p;
+            }
+        }
+        const auto itemHasUses = [&](const Item &item) {
+            for (const Use &use : list) {
+                if (use.position >= item.first && use.position <= item.last) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (keep) {
+            for (const Item &item : items) {
+                if (!itemHasUses(item)) {
+                    continue;
+                }
+                if (!item.branch) {
+                    for (const Use &use : list) {
+                        if (use.position == item.first) {
+                            emitNonLast(slot, use);
+                        }
+                    }
+                    continue;
+                }
+                const ExecBranch &branch = plan.branches[item.branchIndex];
+                for (const Use &use : list) {
+                    if (use.position == branch.head) {
+                        emitNonLast(slot, use);
+                    }
+                }
+                for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                    const uint32_t armScopeId = 1u + branch.armBegin + arm;
+                    const uint32_t entry      = plan.branchArmEntries[branch.armBegin + arm];
+                    const uint32_t tail       = plan.branchArmTails[branch.armBegin + arm];
+                    if (entry < branch.merge) {
+                        self(
+                            self,
+                            value,
+                            slot,
+                            entry,
+                            std::min(tail, branch.merge - 1),
+                            true,
+                            armScopeId);
+                    }
+                    for (const Use &use : list) {
+                        if (use.position == branch.merge && use.scope == armScopeId) {
+                            emitNonLast(slot, use);
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        int lastItem = -1;
+        for (int item = static_cast<int>(items.size()) - 1; item >= 0; --item) {
+            if (itemHasUses(items[static_cast<size_t>(item)])) {
+                lastItem = item;
+                break;
+            }
+        }
+        if (lastItem < 0) {
+            return;
+        }
+        if (lastItem > 0) {
+            self(
+                self,
+                value,
+                slot,
+                from,
+                items[static_cast<size_t>(lastItem - 1)].last,
+                true,
+                scope);
+        }
+        const Item &last = items[static_cast<size_t>(lastItem)];
+        if (!last.branch) {
+            lastUsesAt(list, slot, last.first, 0);
+            return;
+        }
+        const ExecBranch &branch = plan.branches[last.branchIndex];
+        bool anyArmUses          = false;
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t armScopeId = 1u + branch.armBegin + arm;
+            const uint32_t entry      = plan.branchArmEntries[branch.armBegin + arm];
+            const uint32_t tail       = plan.branchArmTails[branch.armBegin + arm];
+            for (const Use &use : list) {
+                if (use.position > branch.head && use.position < branch.merge &&
+                    use.position >= entry && use.position <= tail) {
+                    anyArmUses = true;
+                }
+                if (use.position == branch.merge && use.scope == armScopeId &&
+                    (use.install || use.release)) {
+                    anyArmUses = true;
+                }
+            }
+        }
+        if (anyArmUses) {
+            for (const Use &use : list) {
+                if (use.position == branch.head) {
+                    emitNonLast(slot, use);
+                }
+            }
+        } else {
+            bool headUsed = false;
+            for (const Use &use : list) {
+                if (use.position == branch.head) {
+                    headUsed = true;
+                    break;
+                }
+            }
+            if (headUsed) {
+                lastUsesAt(list, slot, branch.head, 0);
+            }
+        }
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t armScopeId = 1u + branch.armBegin + arm;
+            const uint32_t entry      = plan.branchArmEntries[branch.armBegin + arm];
+            const uint32_t tail       = plan.branchArmTails[branch.armBegin + arm];
+            const uint32_t armFrom    = entry < branch.merge ? entry : branch.merge;
+            const uint32_t armTo      = tail < branch.merge ? tail : branch.merge - 1;
+            bool hasUses              = false;
+            bool mergeInstall         = false;
+            bool mergeRelease         = false;
+            for (const Use &use : list) {
+                if (use.position > branch.head && use.position < branch.merge &&
+                    use.position >= entry && use.position <= tail) {
+                    hasUses = true;
+                }
+                if (use.position == branch.merge && use.scope == armScopeId && use.install) {
+                    mergeInstall = true;
+                    hasUses      = true;
+                }
+                if (use.position == branch.merge && use.scope == armScopeId && use.release) {
+                    mergeRelease = true;
+                    hasUses      = true;
+                }
+            }
+            if (mergeInstall) {
+                // The arm's uses are not the value's last: it stays full through the arm, and the
+                // arm hands the reference on to the branch's slot where the arms meet.
+                if (armFrom <= armTo) {
+                    self(self, value, slot, armFrom, armTo, true, armScopeId);
+                }
+                size_t installsHere = 0;
+                for (const Use &use : list) {
+                    if (use.position == branch.merge && use.scope == armScopeId && use.install) {
+                        ++installsHere;
+                    }
+                }
+                size_t seen = 0;
+                for (const Use &use : list) {
+                    if (use.position != branch.merge || use.scope != armScopeId || !use.install) {
+                        continue;
+                    }
+                    if (++seen == installsHere) {
+                        movesAt[branch.merge].push_back(
+                            Row{.kind  = Kind::Move,
+                                .from  = slotRef(slot),
+                                .to    = use.target,
+                                .scope = armScopeId});
+                    } else {
+                        copiesAt[branch.merge].push_back(
+                            Row{.kind  = Kind::Copy,
+                                .from  = slotRef(slot),
+                                .to    = use.target,
+                                .scope = armScopeId});
+                    }
+                }
+            } else if (mergeRelease) {
+                // The group's chains hold the value untouched; it comes back where the arm
+                // reaches the merge.
+                if (armFrom <= armTo) {
+                    self(self, value, slot, armFrom, armTo, true, armScopeId);
+                }
+                dropsAt[branch.merge].push_back(
+                    Row{.kind = Kind::Drop, .from = slotRef(slot), .scope = armScopeId});
+            } else if (hasUses) {
+                if (armFrom <= armTo) {
+                    self(self, value, slot, armFrom, armTo, false, armScopeId);
+                }
+            } else {
+                const bool fullAtHead =
+                    arrivesFull[value] != 0 ||
+                    (producePos[value] != UINT32_MAX && producePos[value] < branch.head);
+                if (fullAtHead) {
+                    // The arm neither uses the value nor is it needed after the branch: it comes
+                    // back where the arm head is.
+                    dropsAt[branch.head].push_back(
+                        Row{.kind = Kind::Drop, .from = slotRef(slot), .scope = armScopeId});
+                }
+            }
+        }
+    };
+
+    for (gc_node_ref_t value = 0; value < nodeCount; ++value) {
+        const gc_data_idx_t slot = slotOf[value];
+        if (slot == 0) {
+            continue;
+        }
+        const std::vector<Use> &list = usesOf[value];
+        if (returnedValue(value)) {
+            // The caller takes this reference over: every earlier use copies, and the result
+            // leaves the frame at the graph's end.
+            for (const Use &use : list) {
+                emitNonLast(slot, use);
+            }
+            movesAt[count].push_back(
+                Row{.kind = Kind::Move, .from = slotRef(slot), .to = holderRef(Holder::Return, 0)});
+            continue;
+        }
+        bool releasedAtEnd = false;
+        for (const Use &use : list) {
+            if (use.release && use.position == count) {
+                releasedAtEnd = true;
+                break;
+            }
+        }
+        if (releasedAtEnd) {
+            // The chains' uses copy and the reference comes back when the frame ends.
+            for (const Use &use : list) {
+                emitNonLast(slot, use);
+            }
+            dropsAt[count].push_back(Row{.kind = Kind::Drop, .from = slotRef(slot)});
+            continue;
+        }
+        if (list.empty()) {
+            // Born with a reference nothing reads: it comes back where it was made (for a formal,
+            // where its port is in the order; for a branch's value, where the arms meet). A branch
+            // whose arms do not all install a counted result holds its slot on the installing
+            // arms' paths only, so each of those arms gives the reference back where the arms meet.
+            bool armScopedDrop = false;
+            for (size_t b = 0; b < plan.branches.size(); ++b) {
+                const ExecBranch &branch = plan.branches[b];
+                if (branch.value != value) {
+                    continue;
+                }
+                const auto armResults = graph.view().armResultsOf(branch.pick);
+                for (uint32_t arm = 0; arm < branch.armCount && arm < armResults.size(); ++arm) {
+                    if (!valueIsCounted(graph.view(), armResults[arm])) {
+                        continue;
+                    }
+                    dropsAt[branch.merge].push_back(
+                        Row{.kind = Kind::Drop, .from = slotRef(slot), .scope = armScope(b, arm)});
+                    armScopedDrop = true;
+                }
+                break;
+            }
+            if (!armScopedDrop && producePos[value] != UINT32_MAX) {
+                dropsAt[producePos[value]].push_back(
+                    Row{.kind = Kind::Drop, .from = slotRef(slot)});
+            }
+            continue;
+        }
+        if (count > 0) {
+            place(place, value, slot, 0, static_cast<uint32_t>(count) - 1, false, 0);
+        }
+    }
+    // A counted constant the graph returns: the constant pool keeps its own reference and the
+    // caller takes a reference of its own, which only a copy can give.
+    if (plan.tailValueRef != kInvalidNodeRef && plan.tailValueRef < nodeCount &&
+        graph.view().kindOf(plan.tailValueRef) == camel::graph::NodeKind::Data &&
+        valueIsCounted(graph.view(), plan.tailValueRef)) {
+        copiesAt[count].push_back(
+            Row{.kind = Kind::Copy,
+                .from = holderRef(Holder::Constant, static_cast<uint32_t>(plan.tailValueRef)),
+                .to   = holderRef(Holder::Return, 0)});
+    }
+
+    for (size_t position = 0; position <= count; ++position) {
+        plan.slotRowOffsets[position] = static_cast<uint32_t>(plan.slotRows.size());
+        for (const Row &row : readsAt[position]) {
+            plan.slotRows.push_back(row);
+        }
+        for (const Row &row : copiesAt[position]) {
+            plan.slotRows.push_back(row);
+        }
+        for (const Row &row : movesAt[position]) {
+            plan.slotRows.push_back(row);
+        }
+        for (const Row &row : makesAt[position]) {
+            plan.slotRows.push_back(row);
+        }
+        for (const Row &row : dropsAt[position]) {
+            plan.slotRows.push_back(row);
+        }
+    }
+    plan.slotRowOffsets[count + 1] = static_cast<uint32_t>(plan.slotRows.size());
+}
+
 } // namespace
 
 std::span<const ExecPlan::RefEntry> ExecPlan::refEntriesAt(size_t topoIndex) const {
@@ -5555,6 +7147,354 @@ void noteCountedCreationForNode(const void *graph, gc_node_ref_t node, uint64_t 
 void noteCountedCreationForNodeInPlan(
     const ExecPlan *plan, gc_node_ref_t node, uint64_t boxes) noexcept {
     noteCountedCreationInPlan(plan, node, boxes);
+}
+
+std::span<const ExecPlan::SlotRow> ExecPlan::slotRowsAt(size_t position) const {
+    if (position + 1 >= slotRowOffsets.size()) {
+        return {};
+    }
+    return {
+        slotRows.data() + slotRowOffsets[position],
+        slotRowOffsets[position + 1] - slotRowOffsets[position]};
+}
+
+/// The static check of slot-ownership.cn.md §9, over the table alone: every source full, every
+/// target empty, the frame left with only the result, nothing asked for twice along any path the
+/// order takes. A straight range walks its positions in turn; a branch walks its head, each arm
+/// on its own copy of the state, and its merge, and the arms' states must agree there. A row that
+/// belongs to one arm runs on that arm's path alone. A graph the table refused reports the
+/// refusal and is not checked.
+ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
+    SlotCheck answer;
+    if (!slotRowRefusal.empty()) {
+        answer.checked = false;
+        answer.passed  = false;
+        answer.reason  = slotRowRefusal;
+        return answer;
+    }
+    answer.checked       = true;
+    gc_data_idx_t widest = 0;
+    for (const SlotRow &row : slotRows) {
+        if (row.from.kind == SlotHolderKind::FrameSlot) {
+            widest = std::max(widest, static_cast<gc_data_idx_t>(row.from.index));
+        }
+        if (row.to.kind == SlotHolderKind::FrameSlot) {
+            widest = std::max(widest, static_cast<gc_data_idx_t>(row.to.index));
+        }
+    }
+    for (const gc_data_idx_t slot : slotFormalSlots) {
+        widest = std::max(widest, slot);
+    }
+    std::vector<uint8_t> full(static_cast<size_t>(widest) + 1, 0);
+    for (const gc_data_idx_t slot : slotFormalSlots) {
+        full[slot] = 1;
+    }
+    std::string why;
+    const auto applyRow = [&](const SlotRow &row, std::vector<uint8_t> &state, size_t position) {
+        const auto says = [&](std::string text) {
+            if (why.empty()) {
+                why = std::format("at {}: {}", position, text);
+            }
+            return false;
+        };
+        const auto holds = [&](const SlotRef &r) {
+            return r.index < state.size() && state[r.index] != 0;
+        };
+        switch (row.kind) {
+        case SlotRowKind::Read:
+            if (row.from.kind == SlotHolderKind::FrameSlot && !holds(row.from)) {
+                return says(std::format("read of empty slot {}", row.from.index));
+            }
+            return true;
+        case SlotRowKind::Drop:
+            if (row.from.kind == SlotHolderKind::FrameSlot) {
+                if (!holds(row.from)) {
+                    return says(std::format("drop of empty slot {}", row.from.index));
+                }
+                state[row.from.index] = 0;
+            }
+            return true;
+        case SlotRowKind::Copy:
+            if (row.from.kind == SlotHolderKind::FrameSlot && !holds(row.from)) {
+                return says(std::format("copy from empty slot {}", row.from.index));
+            }
+            if (row.to.kind == SlotHolderKind::FrameSlot) {
+                if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
+                    return says(std::format("copy into full slot {}", row.to.index));
+                }
+                state[row.to.index] = 1;
+            }
+            return true;
+        case SlotRowKind::Move:
+            if (row.from.kind == SlotHolderKind::FrameSlot) {
+                if (!holds(row.from)) {
+                    return says(std::format("move from empty slot {}", row.from.index));
+                }
+                state[row.from.index] = 0;
+            }
+            if (row.to.kind == SlotHolderKind::FrameSlot) {
+                if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
+                    return says(std::format("move into full slot {}", row.to.index));
+                }
+                state[row.to.index] = 1;
+            }
+            return true;
+        case SlotRowKind::Make:
+            if (row.to.kind == SlotHolderKind::FrameSlot) {
+                if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
+                    return says(std::format("make into full slot {}", row.to.index));
+                }
+                state[row.to.index] = 1;
+            }
+            return true;
+        case SlotRowKind::Unpack: {
+            // One whole action: the tuple is full and every port is empty before it, and after it
+            // the tuple is empty and every port full -- or, when the members are copied and the
+            // tuple kept, the tuple stays full. A table with a half-unpacked tuple is refused here.
+            const bool fromSlot = row.from.kind == SlotHolderKind::FrameSlot;
+            if (fromSlot && !holds(row.from)) {
+                return says(std::format("unpack of empty slot {}", row.from.index));
+            }
+            for (uint32_t port = 0; port < row.portCount; ++port) {
+                const SlotRef &target = slotRowUnpackPorts[row.portsOffset + port];
+                if (target.kind == SlotHolderKind::FrameSlot &&
+                    (target.index == 0 || target.index >= state.size() ||
+                     state[target.index] != 0)) {
+                    return says(std::format("unpack into full slot {}", target.index));
+                }
+            }
+            if (fromSlot && !row.unpackCopies) {
+                state[row.from.index] = 0;
+            }
+            for (uint32_t port = 0; port < row.portCount; ++port) {
+                const SlotRef &target = slotRowUnpackPorts[row.portsOffset + port];
+                if (target.kind == SlotHolderKind::FrameSlot) {
+                    state[target.index] = 1;
+                }
+            }
+            return true;
+        }
+        }
+        return true;
+    };
+    const size_t end = slotRowOffsets.empty() ? 0 : slotRowOffsets.size() - 1;
+    std::vector<uint32_t> armPath;
+    const auto rowRuns = [&](const SlotRow &row) {
+        return row.scope == 0 ||
+               std::find(armPath.begin(), armPath.end(), row.scope) != armPath.end();
+    };
+    // mode 0: the rows every path runs; mode 1: the rows this path runs (scope zero or a scope on
+    // the path); mode 2: the path's arm rows alone.
+    const auto runRows = [&](size_t position, std::vector<uint8_t> &state, int mode) {
+        for (const SlotRow &row : slotRowsAt(position)) {
+            if (mode == 0 && row.scope != 0) {
+                continue;
+            }
+            if (mode == 1 && !rowRuns(row)) {
+                continue;
+            }
+            if (mode == 2 && (row.scope == 0 || !rowRuns(row))) {
+                continue;
+            }
+            if (!applyRow(row, state, position)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    const auto walk =
+        [&](auto &&self, size_t from, size_t to, std::vector<uint8_t> &state) -> bool {
+        if (from > to) {
+            return true;
+        }
+        for (size_t position = from; position <= to;) {
+            // A repetition the table answered (rule 4): the round path runs the rows on the round
+            // scope (the test true path, the body and the rows the repetition runs at its position)
+            // from the round entry and must give the same state back; the exit path runs the rows
+            // on the exit scope (the test false path and the exit rows at the repetition's
+            // position) from the round entry, so the path that takes no round leaves the same state
+            // as the path that finishes one. A row carries one scope and the answered repetitions
+            // stand at the top level, with no branch inside their body.
+            const ExecLoop *loopHere = nullptr;
+            for (const ExecLoop &loop : loops) {
+                if (loop.begin == position && loop.testAt == loop.begin) {
+                    loopHere = &loop;
+                    break;
+                }
+            }
+            if (loopHere != nullptr && loopHere->position <= to) {
+                const ExecLoop &loop  = *loopHere;
+                const uint32_t loopAt = static_cast<uint32_t>(loopHere - loops.data());
+                const uint32_t roundScope =
+                    1u + static_cast<uint32_t>(branchArmEntries.size()) + 2u * loopAt;
+                const uint32_t exitScope         = roundScope + 1u;
+                const std::vector<uint8_t> entry = state;
+                std::vector<uint8_t> roundState  = state;
+                bool ok                          = true;
+                armPath.push_back(roundScope);
+                if (ok) {
+                    ok = runRows(position, roundState, 1);
+                }
+                for (size_t at = loop.begin + 1; ok && at < loop.position; ++at) {
+                    ok = runRows(at, roundState, 1);
+                }
+                if (ok) {
+                    ok = runRows(loop.position, roundState, 1);
+                }
+                armPath.pop_back();
+                if (!ok) {
+                    return false;
+                }
+                if (roundState != entry) {
+                    std::string differing;
+                    for (size_t slot = 0; slot < entry.size(); ++slot) {
+                        if (entry[slot] != roundState[slot]) {
+                            if (!differing.empty()) {
+                                differing += ", ";
+                            }
+                            differing += std::to_string(slot);
+                        }
+                    }
+                    if (why.empty()) {
+                        why = std::format(
+                            "at {}: a round of the repetition disagrees with its round entry on "
+                            "slot(s) {}",
+                            loop.begin,
+                            differing);
+                    }
+                    return false;
+                }
+                std::vector<uint8_t> exitState = entry;
+                armPath.push_back(exitScope);
+                if (ok) {
+                    ok = runRows(position, exitState, 1);
+                }
+                for (size_t at = loop.begin + 1; ok && at < loop.testAt; ++at) {
+                    ok = runRows(at, exitState, 1);
+                }
+                if (ok) {
+                    ok = runRows(loop.position, exitState, 1);
+                }
+                armPath.pop_back();
+                if (!ok) {
+                    return false;
+                }
+                state    = exitState;
+                position = loop.position + 1;
+                continue;
+            }
+            const ExecBranch *branch = branchAtStep(position);
+            if (branch != nullptr && branch->head == position) {
+                // The rows every path runs at the head happen before the arms; the rows of one arm
+                // run on the state copy that arm starts from.
+                if (!runRows(position, state, 0)) {
+                    return false;
+                }
+                std::vector<uint8_t> chosen;
+                bool haveChosen = false;
+                for (uint32_t arm = 0; arm < branch->armCount; ++arm) {
+                    std::vector<uint8_t> armState = state;
+                    const uint32_t scope          = 1u + branch->armBegin + arm;
+                    armPath.push_back(scope);
+                    bool ok              = runRows(position, armState, 2);
+                    const uint32_t entry = branchArmEntries[branch->armBegin + arm];
+                    const uint32_t tail  = branchArmTails[branch->armBegin + arm];
+                    if (ok && entry < branch->merge) {
+                        ok = self(self, entry, std::min(tail, branch->merge - 1), armState);
+                    }
+                    if (ok) {
+                        ok = runRows(branch->merge, armState, 1);
+                    }
+                    armPath.pop_back();
+                    if (!ok) {
+                        return false;
+                    }
+                    if (!haveChosen) {
+                        chosen     = armState;
+                        haveChosen = true;
+                    } else if (armState != chosen) {
+                        std::string differing;
+                        for (size_t slot = 0; slot < chosen.size(); ++slot) {
+                            if (chosen[slot] != armState[slot]) {
+                                if (!differing.empty()) {
+                                    differing += ", ";
+                                }
+                                differing += std::to_string(slot);
+                            }
+                        }
+                        if (why.empty()) {
+                            why = std::format(
+                                "at {}: the arms of the branch disagree on slot(s) {}",
+                                branch->merge,
+                                differing);
+                        }
+                        return false;
+                    }
+                }
+                state    = chosen;
+                position = branch->merge + 1;
+                continue;
+            }
+            if (!runRows(position, state, 1)) {
+                return false;
+            }
+            ++position;
+        }
+        return true;
+    };
+    if (end > 0 && !walk(walk, 0, end - 1, full)) {
+        answer.passed = false;
+        answer.reason = why;
+        return answer;
+    }
+    // §9.6: a slot several chains of a fork group read is read untouched by them; the row that
+    // takes or gives back the reference stands where the group's chains meet, never inside one.
+    for (const ExecPlan::ForkShared &shared : forkShared) {
+        if (shared.loopIndex != UINT32_MAX || shared.region >= regions.size() ||
+            shared.value >= dataIndexByRef.size()) {
+            continue;
+        }
+        const gc_data_idx_t slot = dataIndexByRef[shared.value];
+        if (slot == 0) {
+            continue;
+        }
+        // The records the table answered by the arm's install at the merge are not the group's
+        // chains' to hold, and the check asks the same question of them.
+        if (forkRecordAnsweredByItsArm(*this, shared, end - 1)) {
+            continue;
+        }
+        for (uint32_t c = 0; c < shared.chainCount; ++c) {
+            const uint32_t chain = forkSharedChains[shared.chainBegin + c];
+            if (chain >= regionChainHeadPlaces.size()) {
+                continue;
+            }
+            const uint32_t last =
+                std::min<uint32_t>(regionChainAfterPlaces[chain], static_cast<uint32_t>(end));
+            for (uint32_t position = regionChainHeadPlaces[chain]; position < last; ++position) {
+                for (const SlotRow &row : slotRowsAt(position)) {
+                    if ((row.kind == SlotRowKind::Move || row.kind == SlotRowKind::Drop) &&
+                        row.from.kind == SlotHolderKind::FrameSlot && row.from.index == slot) {
+                        answer.passed = false;
+                        answer.reason = std::format(
+                            "at {}: slot {} is shared by a fork group's chains and is taken inside "
+                            "one of them",
+                            position,
+                            slot);
+                        return answer;
+                    }
+                }
+            }
+        }
+    }
+    for (size_t slot = 0; slot < full.size(); ++slot) {
+        if (full[slot] != 0) {
+            answer.passed = false;
+            answer.reason = std::format("slot {} still full at the graph's end", slot);
+            return answer;
+        }
+    }
+    answer.passed = true;
+    return answer;
 }
 
 // `noteCountedCreationAt` -- the same question for a back end that holds a pc rather than a node --

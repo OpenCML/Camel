@@ -1,0 +1,26 @@
+id = "compile.loop_state_tuple_kept"
+tier = "fast"
+tags = ["feat", "compile", "loop", "tuple", "state"]
+desc = "A loop whose tuple state comes from a value the program also holds: the tuple's members are taken from a tuple the program keeps (the initial values, and a call's result in the body), and the held tuple is unchanged when the loop ends."
+
+[[tests]]
+name = "loop_state_tuple_init_kept"
+desc = "The state starts from the members of a tuple the program still uses; the program prints that tuple unchanged after the loop, and the loop's last state is the tuple the rounds made."
+kind = "behavior"
+case = "../../../cases/compile/collections/loop_state_tuple_init_kept.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "start=2,3 end=4,7\n"
+timeout_ms = 10000
+
+[[tests]]
+name = "loop_state_tuple_call_kept"
+desc = "The body calls a function that gives back the tuple the program holds outside the loop; the program prints its own tuple unchanged after the loop, and the loop's last state is that tuple."
+kind = "behavior"
+case = "../../../cases/compile/collections/loop_state_tuple_call_kept.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "held=4,5 end=4,5\n"
+timeout_ms = 10000

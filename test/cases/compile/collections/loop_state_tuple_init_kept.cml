@@ -1,0 +1,8 @@
+// A loop whose state starts from a tuple the program still uses: the loop's state takes the
+// tuple's members, and the program's own tuple is unchanged when the loop ends.
+func main() sync {
+    let start = (2, 3)
+    let end = (loop a = start.0, b = start.1 for round in 0 .. 2 do (a + 1, b + 2))->last
+    let (e0, e1) = end
+    println(`start=${start.0},${start.1} end=${e0},${e1}`)
+}

@@ -125,6 +125,41 @@ closureCallShapeOf(const camel::graph::GraphView &view, gc_node_ref_t ref);
 /// their directions.
 const rt::GCGraph *closureCodeAsParams(const rt::Program *program, GraphId code);
 
+/// A call through a **function member of a lifted answer** whose lift the cut can read where the
+/// call stands: the answer call the member is read from, the lifted value whose exit holds the
+/// member, the lifted code the member is the lift of, and the member's place in the lifted answer.
+/// The call is cut as a call of the lifted code with its captures as parameters, the same shape a
+/// call through a lifted closure has.
+struct LiftedMemberCallSite {
+    gc_node_ref_t answer      = rt::kInvalidNodeRef;
+    const rt::GCGraph *lifted = nullptr;
+    const rt::GCGraph *code   = nullptr;
+    size_t place              = 0;
+};
+
+/// The site `callee` names, when `callee` is a read of a function member of a lifted answer and the
+/// lift, its code and its capture ports are readable where the call stands. False for every other
+/// value.
+bool liftedMemberCallSiteOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t callee,
+    LiftedMemberCallSite &site);
+
+/// The site the call `ref` goes through, when `ref` calls a function member of a lifted answer as
+/// its callee value. False for a call by name and for any other callee.
+bool memberCallSiteOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    LiftedMemberCallSite &site);
+
+/// The values the answer call passes for the captures the member's lifted code closes over, when
+/// the answer call goes through a lifted closure the lift made where the call stands: the closure
+/// ports of the member's lifted code are the captured nodes of the bind the lifted answer's exit
+/// writes for the member, and the answer call's arguments (argument values, captured values,
+/// argument tangents, capture directions) carry them. False when a capture is a value the lifted
+/// body computed, which the call does not carry.
+bool memberCallCaptureValues(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t answer,
+    const LiftedMemberCallSite &site, std::vector<gc_node_ref_t> &values, std::string &why);
+
 /// The `with` arguments of a call that are *arguments*: all of them, except that the callee of a
 /// call through a closure is the closure itself and not a value the callee takes.
 std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t ref);
@@ -556,6 +591,16 @@ struct Half {
         return calleeGraphOf(*source, program, ref);
     }
 
+    /// The site a call through a function member of a lifted answer names: empty unless the member,
+    /// the answer call and the lift it reads are all readable where the call stands.
+    LiftedMemberCallSite memberSiteOf(gc_node_ref_t ref) const {
+        LiftedMemberCallSite site;
+        if (memberCallSiteOf(*source, program, ref, site) && site.answer != rt::kInvalidNodeRef) {
+            return site;
+        }
+        return LiftedMemberCallSite{};
+    }
+
     /// The source inputs this half takes from `ref`: a call to a function that answers a pair takes
     /// the values its caller passes, which are the lifted signature's value ports (read from its
     /// types); on the backward half, the read of such a call's tangent component takes the call's
@@ -848,6 +893,101 @@ struct Half {
             0,
             draft.allocateRuntimeSlot(nested.answer));
         placeCallArguments(made, ref, inputs);
+        draft.addDependency(nested.forwardId);
+        copyOf[ref] = made;
+        return true;
+    }
+
+    /// The value half's copy of a call through a function member of a lifted answer: a call of the
+    /// **forward half** of the cut of the member's lifted code with its captures as parameters,
+    /// at the call's value arguments and then the values the answer call gives the captures. The
+    /// answer is `(result, lin)` like any cut pair; the backward half calls `lin` at the call's
+    /// tangents and the captures' directions.
+    bool copyMemberPairCall(
+        gc_node_ref_t ref, const std::vector<gc_node_ref_t> &inputs,
+        const LiftedMemberCallSite &site, SplitGraph &refusal) {
+        CutMember nested;
+        const rt::GCGraph *params =
+            site.code != nullptr ? closureCodeAsParams(program, site.code->id()) : nullptr;
+        if (params != nullptr && calleeCuts != nullptr) {
+            const auto known = calleeCuts->find(params->id());
+            if (known != calleeCuts->end()) {
+                nested = known->second;
+            }
+        }
+        if (nested.answer == nullptr) {
+            return refuseAt(
+                refusal,
+                source->view(),
+                ref,
+                "a call through a function member of a lifted answer",
+                "the cut of the member's lifted code has not been made here, so the value half "
+                "has no forward half of it to call");
+        }
+        // The call's value arguments, then the values the answer call passes for the captures the
+        // member's code closes over, in the answer's own argument order: the value ports of both
+        // calls' lifted signatures are the same list the cut of the code was built on.
+        std::vector<gc_node_ref_t> placed;
+        std::vector<size_t> ports = valuePortsOf(callValueSignatureOf(source->view(), ref));
+        for (size_t port : ports) {
+            if (port < inputs.size()) {
+                placed.push_back(inputs[port]);
+            }
+        }
+        const std::vector<gc_node_ref_t> answerArgs = dataInputsOf(source->view(), site.answer);
+        ports = valuePortsOf(callValueSignatureOf(source->view(), site.answer));
+        std::vector<gc_node_ref_t> captureArguments;
+        if (!ports.empty()) {
+            for (size_t port : ports) {
+                if (port >= answerArgs.size()) {
+                    break;
+                }
+                captureArguments.push_back(answerArgs[port]);
+            }
+        } else {
+            // The answer call goes through a lifted closure the lift made where the call stands:
+            // the captures the member's code closes over are the closure ports of the member's
+            // lifted code, and the answer call's own arguments carry their values.
+            std::string why;
+            if (!memberCallCaptureValues(
+                    *source,
+                    program,
+                    site.answer,
+                    site,
+                    captureArguments,
+                    why)) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a call through a function member of a lifted answer",
+                    why.empty() ? "the values the answer call passes for the captures of the "
+                                  "member's code are not readable where the call stands"
+                                : why);
+            }
+        }
+        for (gc_node_ref_t argument : captureArguments) {
+            if (argument < copyOf.size() && copyOf[argument] == rt::kInvalidNodeRef &&
+                !copyHalf(argument, refusal)) {
+                return false;
+            }
+            if (argument >= copyOf.size() || copyOf[argument] == rt::kInvalidNodeRef) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a call through a function member of a lifted answer",
+                    "the value the answer call passes for a capture of the member has no copy in "
+                    "the value half");
+            }
+            placed.push_back(copyOf[argument]);
+        }
+        const gc_node_ref_t made = draft.addFuncNode(
+            nested.forwardId,
+            nested.answer,
+            0,
+            draft.allocateRuntimeSlot(nested.answer));
+        draft.setNormInputs(made, placed);
         draft.addDependency(nested.forwardId);
         copyOf[ref] = made;
         return true;
@@ -1298,6 +1438,23 @@ struct Half {
                 // and, for an answer that is neither a lift nor a call through one, the call
                 // itself.
                 const std::span<const gc_node_ref_t> calleeInputs = source->withInputsOf(ref);
+                // The member's lifted code is at hand where the cut runs: the call is the call of
+                // the cut of that code, its forward half at the call's value arguments and the
+                // values the answer call passes for the captures.
+                if (const LiftedMemberCallSite memberSite = memberSiteOf(ref);
+                    memberSite.code != nullptr) {
+                    if (tangent) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a function member of a lifted answer",
+                            "the backward half reads the call itself, and what crosses the cut of "
+                            "it is the member's linear half, taken at the call's tangent arguments "
+                            "and the captures' directions");
+                    }
+                    return copyMemberPairCall(ref, inputs, memberSite, refusal);
+                }
                 if (!calleeInputs.empty() &&
                     std::find(
                         unliftedFunctions.begin(),

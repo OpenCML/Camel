@@ -966,11 +966,12 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     draft->funcType_               = graph->funcType();
     draft->captureNames_.assign(graph->captureNames().begin(), graph->captureNames().end());
     if (const auto *layout = graph->runtimeDataType()) {
-        // The slots at the end of a frame are the branches' (`GCGraph::branchChoiceSlots`): they
-        // are not slots of values, and the encoder makes them again.
-        const auto types      = layout->types();
-        const size_t branches = graph->branchChoiceSlots().size();
-        draft->setRuntimeSlotTypes(types.first(types.size() - std::min(branches, types.size())));
+        // The slots at the end of a frame are the branches' (`GCGraph::branchChoiceSlots`) and the
+        // collection arrays of the collecting loops (`FrameTail`): they are not slots of values,
+        // and the encoder makes them again.
+        const auto types     = layout->types();
+        const FrameTail tail = frameTailOf(*graph);
+        draft->setRuntimeSlotTypes(types.first(std::min(tail.nodeSlots, types.size())));
     }
     draft->closureType_ = const_cast<camel::core::type::TupleType *>(graph->closureType());
     draft->returnKind_  = graph->returnKind();
@@ -3409,12 +3410,15 @@ GCGraph *GraphDraft::encode(
     const auto resolveRef                 = [resolveInProgram](GraphId target) {
         return resolveInProgram != nullptr ? resolveInProgram->graph(target) : nullptr;
     };
+    const std::vector<camel::core::type::Type *> collectionFrameSlots =
+        loopCollectionFrameSlots(*this);
     GCGraph *encoded = GCGraphBuildAccess::create(
         id_,
         GCGraphDerivation{typeSpecializationRoot_, flags_, holdStaticSlotCounts_},
         debugRecord,
         funcType_,
         frameSlotTypes(),
+        collectionFrameSlots,
         staticDataType,
         closureType_,
         outerGraphId_,

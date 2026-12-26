@@ -1000,6 +1000,8 @@ ad93e1eb559b5cb7 ok test/cases/compile/collections/fault_untyped_array.cml
 586aab599eed1ca3 ok test/cases/compile/collections/generics.cml
 d17c241d2d459fce ok test/cases/compile/collections/graph_shape.cml
 b05b706e6716b878 ok test/cases/compile/collections/len_of_map_is_its_items.cml
+ba5ee4f377c5bd60 ok test/cases/compile/collections/loop_state_tuple_call_kept.cml
+bac901861e3f2db9 ok test/cases/compile/collections/loop_state_tuple_init_kept.cml
 32d1bf87f4a7a5db ok test/cases/compile/collections/macro_constant_trees.cml
 970e8f0a87f8919a ok test/cases/compile/collections/macro_constants.cml
 79508ad8fc780630 ok test/cases/compile/collections/map_basic.cml

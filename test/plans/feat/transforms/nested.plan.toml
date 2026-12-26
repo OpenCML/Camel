@@ -24,15 +24,7 @@ case = "../../../cases/trans/nested/nest_square.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["nested_square x=2.0 d1=4.0 d2=2.0"]
-# `grad(grad(square))<2.0>()`: both numbers are the target shape (a `with` parameter is the weight,
-# design principles 9.9). `nested.nest_named` and `nested.nest_lambda` still stop at the lift, one
-# wall earlier, and pin that sentence; this entry and `nested.nest_cube` are past it and mark the
-# numbers instead.
-known_fail = ["nvm"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "the nest builds, both layers lift and both cuts are made; what refuses is the transposition of the outer backward half (`split_of_jvp_of___g_816____first_with_as_param_backward`), at a member read of the call's answer `(value, lin)` from `grad`'s lambda (`let (value, lin_t) = forward<...ws>(w, ...xs)`). The answer's type is `((float, float), (float, float) => ((float,), (float)))`; its second member is the pullback function `lin`, and `memberJoinOf`/`aggregateCotangentTypeOf` answer `no-tangent-space-for-the-parameter` for the whole aggregate (`TRANSPOSE function=split_of_jvp_of___g_816____first_with_as_param_backward skip=component node=10 type=((float, float), (float, float) => ((float,), (float))) why=no-tangent-space-for-the-parameter`). The nest is `x*x` and the source has no branch: the aggregate is the call's answer read member by member, not a branch any transform made. What is missing is the closure rule as skeleton 6.1 and library section 5 items 2 and 4 read it: the capture tangents of the closure member have not crossed the cut yet (闂寘鎴愬憳鐨勬崟鑾峰垏鍚戣繕娌¤法杩囧垏鍙? -- across the cut the answer carries for `lin` the tuple of its captures' tangents rather than a function, so the aggregate holds numbers only and `memberJoinOf` never meets a function member. The mark is on the number, so this wall moving again does not touch the entry"
-known_fail_ends_when = { passes = "nested.nest_square" }
+expect_stdout_exact = "nested_square x=2.0 d1=4.0 d2=2.0\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -82,7 +74,8 @@ expect_exit = 0
 expect_stdout_contains = ["nest_lambda x=2.0 d2=12.0"]
 known_fail = ["nvm"]
 known_fail_owner = "(nested-b)"
-known_fail_reason = "same wall as `nested.nest_named`: the outer `jvp`'s lift refuses a call whose callee's code is not readable (`transforms: jvp has no forward transform for this function`, `modules/transforms/jvp_operator.cpp:188`, no cause and no place)"
+known_fail_reason = "the outer `jvp` refuses the call that hands the weight to the inner `grad`: `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter (a function value takes the value as its `with` parameter #0, and a `with` value takes no direction, so the derivative through it would be lost; make the value an ordinary argument of a function value)`, at `test/cases/trans/nested/nest_lambda.cml` line 14, `READING_REFUSAL {\"transform\":\"jvp\",\"function\":\"__g_812____first_with_as_param\",\"cause\":\"callee\"}`"
+known_fail_msg = "cannot differentiate through a call that hands a value with a tangent to a `with` parameter"
 known_fail_ends_when = { passes = "nested.nest_lambda" }
 timeout_ms = 30000
 

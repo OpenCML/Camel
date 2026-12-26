@@ -723,7 +723,8 @@ class EncodeSession {
                 prepared.refs,
                 prepared.payloadShape,
                 prepared.staticSlots,
-                prepared.source->view().frameSlotTypes());
+                prepared.source->view().frameSlotTypes(),
+                loopCollectionFrameSlots(prepared.source->view()));
             try {
                 prepared.memory =
                     camel::core::mm::graphSpace().alloc(prepared.bytes, alignof(GCGraph));
@@ -1062,6 +1063,7 @@ class EncodeSession {
             debugRecord,
             source->view().funcType(),
             source->view().frameSlotTypes(),
+            loopCollectionFrameSlots(source->view()),
             staticDataType,
             source->view().closureType(),
             runtimeOuterGraph,
