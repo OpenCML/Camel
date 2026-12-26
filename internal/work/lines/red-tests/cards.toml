@@ -49,6 +49,11 @@ do = "慢层基线红 6 条（基上同在、未改条目）：opt.effects_kept 
 done = "归因写明来源（#3 期望过期归 814；#4/#5/#6 并 805；#1/#2 各点名跑一次钉死）；#3 转绿（文档另走 docsgen）；#1/#2 钉死报来源；规则 29/30；树净。"
 
 [[card]]
-id = "C-1216-817"
-do = "慢层基红 21 条（813 的 -Changed -Tier slow 暴露、未改条目）：modules.onnx 9、onnx_loop_collect 3、tiles 1、stdlib.array_basic.macro_opt 1、stdlib_registry 4、graph_facts 2、import_audit 1；归因后排线；不占缺陷名额。"
-done = "21 条各钉来源提交/线或按名有依据拒；修在哪条线定；规则 29/30；树净。"
+id = "C-1216-820"
+do = "817 新红 import.audit：verify 断 import.audit modules=32 a=0 b=2 c=30，实际 33/0/2/31；源 64e308afea6（debug::print 给 registry_all.cml 加 import debug 未同笔改计数）；按规格改 plan 计数。"
+done = "import.audit 转绿（规则 29 旧→新+依据）；点名 pass；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-822"
+do = "817 遗留 2 条未钉：modules.graph_facts rewrite_opt / rewrite_macro_simplify（root valid=0 stale=1，core.controlRegions 只在版本线带到新 root）；用保留构建 51f0ca1b97 点名 -Entry 二分（红→6acfacc2e79；绿续 953714e561 等），不整趟；钉后归线。"
+done = "两条钉到单一提交或写明区间+依据；归属线定；规则 29/30；树净。"
