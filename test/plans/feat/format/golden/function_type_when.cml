@@ -1,0 +1,13 @@
+type Pass = <F>(f: F) => F! when is_function::<F>()
+type Guarded = <T>(x: T) => T when is_integer::<T>()
+type Open = <F>(f: F) => F!
+type Weighted = <w: float, k: int>(a: int) => bool
+type Both = <F><w: int>(x: F) => F when is_function::<F>()
+
+func apply::<F>(p: Pass, f: F) => F when is_function::<F>() {
+    return p(f)
+}
+
+func only_int(x: int) => int when is_integer::<int>() {
+    return x + 1
+}
