@@ -7294,7 +7294,7 @@ struct TypeChecker::Impl {
                 if (withNames != nullptr && i - 1 < withNames->size()) {
                     written = (*withNames)[i - 1];
                 }
-                site.withArgs.push_back(argumentView((*withNode)->at(i), written));
+                appendArgumentViews(site.withArgs, (*withNode)->at(i), written);
             }
         }
         const std::vector<std::optional<std::string>> *names = tree.argumentNamesOf(node);
@@ -7446,7 +7446,7 @@ struct TypeChecker::Impl {
             if (withNames != nullptr && i - 1 < withNames->size()) {
                 written = (*withNames)[i - 1];
             }
-            site.withArgs.push_back(argumentView(node->at(i), written));
+            appendArgumentViews(site.withArgs, node->at(i), written);
         }
         const Resolution resolution = resolveSite(site);
         recordResolution(node, site, resolution);
