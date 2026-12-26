@@ -76,11 +76,6 @@ do = "TSan 退出 UAF：finalizeValuesAtExit→Array::releaseExternal→Block::r
 done = "并入 C-727（D-1225-112）：同修；TSan 60 跑退出类 0、与 C-727 同关；旧树 2 条/最终枝 0/基 0 已记。"
 
 [[card]]
-id = "C-1216-727"
-do = "TSan 计数竞态（最终枝 9 条：retain 8+giveBack 1）并 C-726 退出 UAF：交给别的线程前没标共享。诊断打印定哪个交出处漏标；修在该处（先标共享再交、标到内层数组），不在每个读写点补原子；修后 TSan 60 跑计数类与退出类皆 0，两卡同关。"
-done = "计数类与退出类 TSan 60 跑皆 0；交出点先标共享再交；guards/AST/traces；规则 29/30；与 C-726 同关。"
-
-[[card]]
 id = "C-1216-758"
 do = "计数模式 R1 余族（FreeList 堆损坏，余 16 条；F01 11 条 70b 已修）：F02 insertAndCoalesce→free 11（modules.array_whole::array_whole.nvm）、F11 free ABRT 3、F26 corrupted 1、F30 no size kind 0 1；尖上 --gc kind=count 复现并修。"
 done = "R1 余族代表与全 27 条不再崩；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"

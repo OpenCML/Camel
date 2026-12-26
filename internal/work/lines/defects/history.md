@@ -915,3 +915,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 五天内进来的缓存改动（740/741/742/801）用例都是单一写法；**这枝落地前**把 `test/cases/modules` 与 `opt` 的快层计划在"缓存已热"和 `--no-cache` 下各点名跑一遍，只看两边是否一致，不一致逐条列。
 - **这枝交回后单枝合入，立刻起下一趟**。卡：A 的 9 行 `# blocks` 从 809 改指 829（829 = 占位图，含 D+A）；809 卡面还原为 7 红；TSV 注释改。
 - 776 读数（lane-exec-unify，run 20261227_021643_56848_rmnj，尖 8752fe6f4f，基 c809e4997f）：7653/7522/81/50；NEW 23 = A 12 + B 10 + D 1（全是缓存红，卡 829/827 已占）；HELD 25 = 796 带的；无 776 自身回归。
+## 03:05 101 落 4e13f633610c（818+727）；关 818、727
+- **101 落 4e13f633610c**（base 9c63bc569376；p1 b5af89ab78bb docs；p2 008f0502534b 批树；is-ancestor e3a1255ed6=0、7bfa1620ce16=0）：818（graph-handle 唯一判别）+727（refcount-default 主线，fork 钩子改标 activation frame 持有的 traced 值）。build 2433.1 s：整棵重编（1075 步/975 CXX，ccache 214 hits/761 misses；818/727 动核心头 base.h/fastvm.h/bytecode.h 等），等槽 19 分钟，编链约 12 分钟；load 56。
+- 关 818、727 卡；585 待 lane-loop-delivery 逐条对照后关；818 落 → lane-kernel-tidy 791 交回后转 794；727 落 → lane-loop-delivery 转 589；102=799+791 可起。
+- D-1227-31（槽位）：827 排第一——lane-fmt 的 827 run（tree free-recorded，pid 990685，03:03:42 入队）已用 priority-990685 标记（同 -Reserved 语义，仅本进程）：其他 lane 票均等它，合并位（-Reserved）仍插队（工具现语义，要严格 827 先于合并位需改工具）；824 停（#2 被取消不算读数）；775 11600 那趟 03:03 已自然跑完（不是取消；10 红里 4 条继承伪影、6 条已知，等 b05a7dbe2a 上 -NoBuild 重跑）；822 第 4 点 4047 红 → 区间 (22c264f71e6, 4047b621bd]，差异仅 FACTS graph __root__ valid 1→0/stale 1（core.controlRegions），lane-fact-layer 已解绑 822 → 809。
