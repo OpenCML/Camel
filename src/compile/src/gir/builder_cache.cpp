@@ -2101,12 +2101,16 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         body.segmentCount             = segmentZero == 0 ? 0u : (instances.empty() ? 1u : 2u);
         bool encodedAll               = true;
         for (std::size_t i = 0; i < graphs.size(); ++i) {
-            if (graphs[i]->isMacro() || graphs[i]->isImplBody()) {
-                why = "graph " + std::to_string(i) +
-                      " is a macro or an implementation body, neither of which a hit replays";
+            if (graphs[i]->isMacro()) {
+                why =
+                    "graph " + std::to_string(i) + " is a macro body, which a hit does not replay";
                 encodedAll = false;
                 break;
             }
+            // An `#impl` function's body is a function body like any other here: the block carries
+            // its flags and the kernel URI, and the unit's `#impl` declarations are read before the
+            // cache question is asked, so the hit adopts the same kernel the source build does and
+            // the body it holds is the semantic body the record wrote.
             const camel::runtime::GraphBlockEncoding encoded =
                 camel::runtime::encodeGraphBlock(*graphs[i], context);
             if (!encoded.encoded) {
