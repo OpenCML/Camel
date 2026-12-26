@@ -2354,6 +2354,21 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 240000
 
 [[tests]]
+name = "ort_loop_state_unknown_extent"
+tier = "slow"
+desc = "A linear recursion whose carried state starts as the model input with a dynamic axis (the model knows no length) while every call hands the next one a tensor of length 2 (a second state's sum ends the recursion, so the round count depends on the input): for inputs that take 0 and 2 rounds the result on ONNX Runtime matches NumPy and the native run in shape and value, the model passes the checker's full check, and the exported Loops state no fixed extent for that state on the body's input or output nor on the value they hand out. The old export wrote the body's length 2 onto the initial value and the Loop's state input and output."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/ort_loop_state_unknown_extent.py"
+args = ["${case}", "--camel", "${camel}"]
+skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
+expect_exit = 0
+expect_stdout_contains = ["ort loop state unknown extent: rounds [0, 2]", "PASS"]
+expect_output_not_contains = ["FAIL", "MISMATCH"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 240000
+
+[[tests]]
 name = "export_loop_values_array"
 desc = "A tail recursion whose depth depends on the model input returns, next to its state, an int array built from the counter (`[k, k + 1]`, two elements on every round), so the export succeeds and the model keeps both outputs: whether a Loop can hand a value out is the same requirement as for its state -- the value is carried as a tensor, so its extent is the one the state has, and a value whose length changed would take a sequence, which this exporter does not build yet -- and not what the type prints. The case reads `ks[1]` out of the returned array at run time (7 at k = 6), and the export lowers that read to a Gather; the trip count is a constant here (`k >= 6`), so the recursion is unrolled rather than emitted as a Loop."
 kind = "behavior"

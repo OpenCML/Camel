@@ -1,0 +1,45 @@
+/**
+ * A linear recursion whose one carried state is replaced each call by a tensor of a stated
+ * length: the state `h` starts as the model input (an extent the model leaves open) and every
+ * call hands the next one the two-element `a`, so a loop that carries that state cannot state a
+ * length for it unless the initial value and the body state the same one. They do not: the
+ * initial value's length is open and, at run time, 1 (no round is run) or 3 (two rounds are),
+ * while the body's is 2. The second state `g` scales by a quarter each round and ends the
+ * recursion on its own sum, so how many rounds run depends on the input, not on a constant.
+ * The exported Loops must leave the extent of `h` open, and the model must give the same result
+ * as the native run for an input on which the recursion takes no round (the state is the
+ * initial value, of length 1) and one on which it takes two (the state is the body's, length 2).
+ *
+ * Run by ort_loop_state_unknown_extent.py: x.npy is read from the working directory, the native
+ * result is saved there, and the model is exported when ONNX_OUT is set.
+ */
+import { get_env } from env
+import { model, save } from onnx
+import { exit } from process
+import { load_npy, save_npy, sum } from tensor
+
+func shrink(h: f32[?], g: f32[?]) => f32[?] {
+    // `a` states the length the body hands to the next call; the initial value need not have it.
+    let a: f32[2] = [1.0, 2.0]
+    return if float(sum(g)) > 1.0 then shrink(a, g * f32(0.25)) * f32(0.5) else h
+}
+
+func main() sync {
+    let x = load_npy::<f32>('x.npy') as f32[?]
+    save_npy(shrink(x, x), 'native_0.npy')
+    let exported = if (get_env('ONNX_OUT') ?? '') != '' then sync {
+        match model<dynamic_axes: [0]>(func (x: f32[?]) => f32[?] {
+            shrink(x, x)
+        }, (x))->save<out: get_env('ONNX_OUT') ?? ''> {
+            case error e => sync {
+                println(e)
+                0
+            }
+            case _ => 1
+        }
+    } else 0
+    println(exported)
+    if (get_env('ONNX_OUT') ?? '') != '' && exported != 1 then sync {
+        exit(1)
+    }
+}
