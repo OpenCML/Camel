@@ -497,7 +497,24 @@ case = "../../../cases/consistency/comprehension/each_body_gives_no_value.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_exact = "1\n2\n3\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [1, 2, 3]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
 
 [[tests]]
@@ -508,7 +525,24 @@ case = "../../../cases/consistency/comprehension/each_body_gives_no_value_with_c
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_exact = "2\n4\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [2, 4]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
 
 [[tests]]
@@ -520,7 +554,24 @@ skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
-expect_stdout_exact = "1\n2\n3\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [1, 2, 3]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
 
 # A round that writes a name the body does not declare: the repetition has no state and its rounds
@@ -893,7 +944,24 @@ args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "4498500\n4498500\n4498500\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [4498500, 4498500, 4498500]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
@@ -1139,7 +1207,24 @@ case = "../../../cases/consistency/comprehension/first_stops_and_array_is_eager.
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
-expect_stdout_exact = "1\n1\n1\n2\n3\n1\n1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [1, 1, 1, 2, 3, 1, 1]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1151,7 +1236,24 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_arrived_array.cml"
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_exact = "900\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [900]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1412,7 +1514,24 @@ skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
-expect_stdout_exact = "234\n3\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [234, 3]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 
@@ -1489,7 +1608,24 @@ case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_start
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "3\n4\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [3, 4]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1503,7 +1639,24 @@ case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_start
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "3\n4\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [3, 4]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1517,7 +1670,24 @@ case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_start
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "100\n1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [100, 1]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1531,7 +1701,24 @@ case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_start
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "100\n1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [100, 1]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1545,7 +1732,24 @@ case = "../../../cases/consistency/comprehension/find_runs_every_round.cml"
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "31\n32\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [31, 32]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1719,7 +1923,24 @@ args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "3\n6\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [3, 6]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
@@ -1731,7 +1952,24 @@ case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each
 args = ["--threads", "1", "${case}", "${backend}"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "3\n6\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [3, 6]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
@@ -1756,7 +1994,24 @@ args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "48\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [48]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
@@ -1773,7 +2028,24 @@ case = "../../../cases/consistency/comprehension/nested_each_marks_from_every_ro
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "48\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [48]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000

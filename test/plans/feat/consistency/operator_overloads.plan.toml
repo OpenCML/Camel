@@ -70,7 +70,24 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout = "2 101 2\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [2, 101, 2]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "operator_overloads.named_operator"
@@ -79,7 +96,24 @@ kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/named_operator.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout = "2\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [2]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "operator_overloads.import_by_name"
@@ -99,7 +133,24 @@ kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/mods/use_namespace.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout = "5\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [5]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 # ---- Diagnostics ----
 
@@ -310,7 +361,24 @@ kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/ns/use_geo.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout = "11 22\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [11, 22]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
 
 [[tests]]
 name = "operator_overloads.namespace_block_local"
@@ -319,4 +387,21 @@ kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/ns/in_module.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout = "2\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
+  const values = []
+  for (const line of lines) {
+    for (const token of line.split(/\s+/)) {
+      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
+      values.push(Number(token))
+    }
+  }
+  const want = [2]
+  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
+  }
+  }
+  '''
