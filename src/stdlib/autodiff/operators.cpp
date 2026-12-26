@@ -234,33 +234,13 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     camel::runtime::requireSingleWriting(*function, ctx, withValue ? "with_grad" : "grad");
     // The derivative carries a delivered loop's sequence itself: its run of the states after each
     // round is read by `last`, `collect` and `fold`, not only by the terminal readers. A loop that
-    // delivers a stream is therefore not the fusion wall here; the reverse walk refuses the
-    // consumers it has no rule for (a computed EACH at its call).
+    // delivers a stream is therefore not the fusion wall here.
     if (const auto stream = camel::runtime::firstStreamConstructForDerivative(
             *graph,
             *function,
             &ctx.factsStore(),
             /*loopsAreReadable=*/true);
         stream.found()) {
-        // A call whose callee reads the stream with a computing EACH is refused by name at the call
-        // (stage one). This is the last point the call is still a call: the gradient's inlining
-        // replaces it with the callee's body, and the EACH that would then be met has no name.
-        const camel::runtime::GCNode *wall = graph->node(stream.node);
-        if (wall != nullptr && (wall->kind == camel::runtime::GCNodeKind::Func ||
-                                wall->kind == camel::runtime::GCNodeKind::Call)) {
-            const camel::runtime::Program *program = function->program();
-            const camel::runtime::GCGraph *callee =
-                program == nullptr
-                    ? nullptr
-                    : program->calleeOf(program->tableForGraph(*graph), *graph, stream.node);
-            if (callee != nullptr && camel::runtime::hasComputedEach(callee->view())) {
-                const auto *streamType = camel::core::type::asStreamType(stream.type);
-                refuseStreamCallAt(
-                    graph->nodeOrigin(stream.node),
-                    callee->name(),
-                    streamType == nullptr ? nullptr : streamType->elemType());
-            }
-        }
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
             std::string("autodiff: grad cannot differentiate ") + stream.construct +

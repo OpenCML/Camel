@@ -175,6 +175,7 @@ enum class NodeCase : uint8_t {
     Oper,
     Gate,
     Loop,
+    Each,
     Bind,
     Cast,
     Copy,
@@ -185,7 +186,7 @@ enum class NodeCase : uint8_t {
 
 /// The same question in the form a copy walk's `switch` needs. The kind is the view's
 /// (`camel/graph/node_kind_table.h`) and not the record's byte: the two name the same ten, so this
-/// is a rename; `Each` has no case of its own and answers `Other`.
+/// is a rename.
 inline NodeCase nodeCaseOf(camel::graph::NodeKind kind) noexcept {
     switch (kind) {
     case camel::graph::NodeKind::Data:
@@ -204,6 +205,8 @@ inline NodeCase nodeCaseOf(camel::graph::NodeKind kind) noexcept {
         return NodeCase::Gate;
     case camel::graph::NodeKind::Loop:
         return NodeCase::Loop;
+    case camel::graph::NodeKind::Each:
+        return NodeCase::Each;
     case camel::graph::NodeKind::Bind:
         return NodeCase::Bind;
     default:

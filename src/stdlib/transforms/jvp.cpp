@@ -2486,6 +2486,8 @@ struct JvpLift {
     std::unordered_set<gc_node_ref_t> loopElementPorts;
     std::unordered_set<gc_node_ref_t> liftedElementPorts;
     std::unordered_set<gc_node_ref_t> liftedElementLoops;
+    /// The lifted ports a lifted EACH's body and condition regions take, by region.
+    std::unordered_map<uint32_t, std::vector<gc_node_ref_t>> eachRegionPorts;
     gc_node_ref_t emptyTangent = rt::kInvalidNodeRef;
     auto tangentSlotOf(gc_node_ref_t input, const rt::GCNode *in) {
         if (in != nullptr &&
@@ -2615,6 +2617,9 @@ struct JvpLift {
     std::optional<bool> liftLoop(
         [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
         [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase);
+    std::optional<bool> liftEach(
+        [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
+        [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase);
     std::optional<bool> liftOper(
         [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
         [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase);
@@ -2690,6 +2695,45 @@ std::optional<bool> JvpLift::liftPort(
     // pair port and the body reads its halves through projections.
     const uint32_t portRegion          = function.nodeRegion(ref);
     const rt::GCRegion *portRegionBody = portRegion != 0 ? function.region(portRegion) : nullptr;
+    // A port of an EACH body or condition is the round's element. The lift gives the
+    // repetition the value and the direction together, so an element that carries a
+    // tangent is handed in as the pair `(value, tangent)` and the body reads its halves
+    // through projections, exactly as a loop's state port does.
+    if (portRegionBody != nullptr && (portRegionBody->kind == rt::GCRegionKind::EachBody ||
+                                      portRegionBody->kind == rt::GCRegionKind::EachCond)) {
+        const rt::GCNode *owner = portRegionBody->owner < function.nodeCount()
+                                      ? nodeOf(function, portRegionBody->owner)
+                                      : nullptr;
+        if (owner != nullptr && owner->kind == rt::GCNodeKind::Each) {
+            Type *const elementType      = const_cast<Type *>(node->dataType());
+            TupleType *const elementPair = pairTypeOf(elementType);
+            gc_node_ref_t port           = rt::kInvalidNodeRef;
+            if (elementPair != nullptr) {
+                port = transaction.edit().addPortNode(
+                    elementPair,
+                    transaction.edit().allocateRuntimeSlot(elementPair));
+                const gc_node_ref_t half = transaction.edit().addMemberReadNode(elementType, 0);
+                transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&port, 1));
+                const gc_node_ref_t halfTangent =
+                    transaction.edit().addMemberReadNode(elementPair->typeAt(1), 1);
+                transaction.edit().setNormInputs(
+                    halfTangent,
+                    std::span<const gc_node_ref_t>(&port, 1));
+                valueOf[ref]   = half;
+                tangentOf[ref] = halfTangent;
+            } else {
+                port = transaction.edit().addPortNode(
+                    elementType,
+                    transaction.edit().allocateRuntimeSlot(elementType));
+                valueOf[ref] = port;
+            }
+            copyOf[ref] = port;
+            eachRegionPorts[portRegion].push_back(port);
+            copied[ref] = true;
+            ++copiedKinds;
+            return std::nullopt;
+        }
+    }
     if (loopElementPorts.contains(ref) && liftedElementPorts.contains(ref)) {
         // Made before the walk, with its two halves.
         return std::nullopt;
@@ -4444,6 +4488,317 @@ std::optional<bool> JvpLift::liftLoop(
     return std::nullopt;
 }
 
+std::optional<bool> JvpLift::liftEach(
+    [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
+    [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
+    // The body of an EACH is one round, written in its own region over ports for the
+    // round's elements (or the round number, for a tuple space). The forward lift runs
+    // each round on the pair (element, direction) and hands its reader the value and the
+    // direction as the same pair of arrays. An array the repetition walks is zipped with
+    // its tangent array first; each round's element is the pair at its position. A round
+    // whose body hands the element straight back therefore keeps its value and its zero
+    // tangent (`each for x in xs do x`), and a computing body gets both halves from the
+    // laws, with the captured values moved to zero as every other lift does.
+    const auto refuseEach = [&](const char *construct, const char *why) -> std::optional<bool> {
+        refusal.stop.origin    = function.nodeOrigin(ref);
+        refusal.stop.construct = construct;
+        refusal.stop.why       = why;
+        return std::optional<bool>(fail(refusal));
+    };
+    const rt::GCEachBody each = function.eachBodyOf(ref);
+    uint32_t bodyRegion       = 0;
+    uint32_t condRegion       = 0;
+    bool keyed                = false;
+    for (uint32_t r = 1; r < function.regionCount(); ++r) {
+        const rt::GCRegion *part = function.region(r);
+        if (part == nullptr || part->owner != ref) {
+            continue;
+        }
+        if (part->kind == rt::GCRegionKind::EachBody) {
+            bodyRegion = r;
+        } else if (part->kind == rt::GCRegionKind::EachCond) {
+            condRegion = r;
+        } else if (part->kind == rt::GCRegionKind::EachKey) {
+            keyed = true;
+        }
+    }
+    if (keyed) {
+        return refuseEach(
+            "an `each` whose rounds are keyed",
+            "a keyed `each` groups rounds by a key the transform cannot pair a direction with");
+    }
+    if (each.join == rt::EachJoin::Arrived) {
+        return refuseEach(
+            "an `each arrived` comprehension",
+            "its answers arrive in the order the rounds finish, not by position");
+    }
+    const auto norm = function.normInputsOf(ref);
+    if (bodyRegion == 0 || norm.empty()) {
+        return refuseEach(
+            "an `each` without a body region or an iterated value",
+            "the forward lift reads the rounds from the body region and the space");
+    }
+    const rt::GCNode *spaceNode =
+        norm.front() < function.nodeCount() ? nodeOf(function, norm.front()) : nullptr;
+    if (spaceNode == nullptr || spaceNode->dataType() == nullptr) {
+        return refuseEach("an `each` over a value with no type", "the space is not in the graph");
+    }
+    Type *const spaceType = const_cast<Type *>(spaceNode->dataType());
+    const bool arraySpace = each.spaceForm == 0;
+    if (arraySpace && spaceType->code() == camel::core::type::TypeCode::Stream) {
+        // A stream is delivered round by round, not indexed: its tangent is the array of its
+        // elements' tangents, and there is no array beside the stream to zip it with. The
+        // reverse walk's EACH carries a stream through the tape (its rounds still run in order);
+        // the forward lift pairs an indexed array with its direction and does not pair a
+        // delivered one.
+        return refuseEach(
+            "an `each` over a stream",
+            "the forward lift pairs an indexed array with the array of its tangents; a stream's "
+            "rounds are delivered, not indexed, so no array stands beside it to pair with");
+    }
+    if (each.spaceForm > 1 ||
+        (arraySpace && spaceType->code() != camel::core::type::TypeCode::Array) ||
+        (arraySpace && norm.size() != 1) || (!arraySpace && norm.empty())) {
+        return refuseEach(
+            "an `each` over a tuple space",
+            "the forward lift zips one array with its tangent; a tuple space is not carried yet");
+    }
+    const auto *spaceArray = tt::as_ptr<camel::core::type::ArrayType>(spaceType);
+    Type *const elementType =
+        arraySpace && spaceArray != nullptr ? const_cast<Type *>(spaceArray->elemType()) : nullptr;
+    const auto bodyPortsOld = function.regionPorts(bodyRegion);
+    const rt::GCNode *bodyPortNode =
+        bodyPortsOld.size() == 1 && bodyPortsOld.front() < function.nodeCount()
+            ? nodeOf(function, bodyPortsOld.front())
+            : nullptr;
+    if ((arraySpace && elementType == nullptr) || bodyPortsOld.size() != 1 ||
+        bodyPortNode == nullptr) {
+        return refuseEach(
+            "an `each` whose body does not take one element",
+            "the body region takes exactly one element or round port");
+    }
+    const rt::GCRegion *const bodyPart = function.region(bodyRegion);
+    const rt::GCNode *const bodyResultNode =
+        bodyPart != nullptr && bodyPart->result < function.nodeCount()
+            ? nodeOf(function, bodyPart->result)
+            : nullptr;
+    if (bodyResultNode == nullptr || bodyResultNode->dataType() == nullptr) {
+        return refuseEach("an `each` whose body has no result", "the body region has no value");
+    }
+    Type *const bodyResultType = const_cast<Type *>(bodyResultNode->dataType());
+    if (bodyResultType->code() == camel::core::type::TypeCode::Stream) {
+        return refuseEach(
+            "an `each` whose body answers a stream",
+            "a stream has no tangent shape this lift can pair");
+    }
+    const gc_node_ref_t bodyResultOld  = bodyPart->result;
+    const gc_node_ref_t bodyValueOld   = valueOf[bodyResultOld] != rt::kInvalidNodeRef
+                                             ? valueOf[bodyResultOld]
+                                             : copyOf[bodyResultOld];
+    const gc_node_ref_t bodyTangentOld = tangentOf[bodyResultOld];
+    TupleType *const resultPair        = pairTypeOf(bodyResultType);
+    if (bodyValueOld == rt::kInvalidNodeRef) {
+        return refuseEach("an `each` whose body has no lifted value", "the body was not lifted");
+    }
+    if (resultPair != nullptr && bodyTangentOld == rt::kInvalidNodeRef) {
+        return refuseEach(
+            "an `each` whose body result has no tangent",
+            "the body's value moves but the walk produced no direction for it");
+    }
+    // The round's element, when it moves, is handed in as a pair: the array of values and
+    // the array of their tangents, zipped. The body's element port is the pair port the
+    // port lift made (and the condition's port, when the repetition filters).
+    const bool pairedElement = pairTypeOf(const_cast<Type *>(bodyPortNode->dataType())) != nullptr;
+    if (!arraySpace && pairedElement) {
+        return refuseEach(
+            "an `each` over a range whose round moves",
+            "a range's round is its number, which has no tangent to pair");
+    }
+    std::vector<gc_node_ref_t> liftedNorm;
+    for (gc_node_ref_t space : norm) {
+        const gc_node_ref_t liftedSpace =
+            valueOf[space] != rt::kInvalidNodeRef ? valueOf[space] : copyOf[space];
+        if (liftedSpace == rt::kInvalidNodeRef) {
+            return refuseEach(
+                "an `each` whose space was not lifted",
+                "the iteration space has no copy");
+        }
+        liftedNorm.push_back(liftedSpace);
+    }
+    const gc_node_ref_t spaceValueOld = liftedNorm.front();
+    if (pairedElement) {
+        const gc_node_ref_t spaceTangentOld = tangentOf[norm.front()];
+        if (spaceTangentOld == rt::kInvalidNodeRef) {
+            return refuseEach(
+                "an `each` over an array that has no tangent",
+                "the element's direction is the array element's, and the array carries none");
+        }
+        TupleType *const elementPair = pairTypeOf(elementType);
+        if (elementPair == nullptr) {
+            return refuseEach(
+                "an `each` whose element has no pair",
+                "the element cannot be paired");
+        }
+        Type *const zippedType = camel::core::type::ArrayType::create(elementPair);
+        const gc_node_ref_t zipped =
+            transaction.edit().addOperNode(zippedType, nullptr, camel::core::uri::StructZip);
+        const std::array<gc_node_ref_t, 2> zippedInputs{spaceValueOld, spaceTangentOld};
+        transaction.edit().setNormInputs(zipped, zippedInputs);
+        liftedNorm.front() = zipped;
+    }
+    const gc_node_ref_t parentRegion = transaction.edit().insertRegion();
+    const uint32_t liftedBodyRegion =
+        bodyRegion < liftedRegion.size() ? liftedRegion[bodyRegion] : 0;
+    const uint32_t liftedCondRegion =
+        condRegion != 0 && condRegion < liftedRegion.size() ? liftedRegion[condRegion] : 0;
+    if (liftedBodyRegion == 0) {
+        return refuseEach("an `each` whose body has no lifted region", "the region was not cloned");
+    }
+    const auto liftedBodyPorts = eachRegionPorts.find(bodyRegion);
+    if (liftedBodyPorts == eachRegionPorts.end() || liftedBodyPorts->second.empty()) {
+        return refuseEach(
+            "an `each` whose body ports were not lifted",
+            "the element port is missing");
+    }
+    auto typeOfLiftedNode = [&](gc_node_ref_t made) -> Type * {
+        const auto *madeNode = transaction.edit().node(made);
+        return madeNode != nullptr ? madeNode->header.dataType : nullptr;
+    };
+    const auto paramsOf = [&](const std::vector<gc_node_ref_t> &ports) -> FunctionType * {
+        camel::core::type::param_vec_t params;
+        params.reserve(ports.size());
+        for (gc_node_ref_t port : ports) {
+            Type *portType = typeOfLiftedNode(port);
+            if (portType == nullptr) {
+                return nullptr;
+            }
+            params.push_back({portType, false});
+        }
+        return FunctionType::create(camel::core::type::param_vec_t{}, params, Type::Void());
+    };
+    // The new body result: the pair of the body's value and its tangent, or the value
+    // alone when the body answers something with no tangent space.
+    gc_node_ref_t newBodyResult = bodyValueOld;
+    if (resultPair != nullptr) {
+        const gc_node_ref_t saved = transaction.edit().insertRegion();
+        transaction.edit().setInsertRegion(liftedBodyRegion);
+        const std::array<gc_node_ref_t, 2> halves{bodyValueOld, bodyTangentOld};
+        newBodyResult = fillTupleOf(resultPair, halves);
+        transaction.edit().setInsertRegion(saved);
+    }
+    Type *const liftedResultType =
+        resultPair != nullptr
+            ? static_cast<Type *>(camel::core::type::ArrayType::create(resultPair))
+            : const_cast<Type *>(node->dataType());
+    const gc_node_ref_t lifted = transaction.edit().addEachNode(each, liftedResultType);
+    transaction.edit().setRegionOwner(liftedBodyRegion, lifted, bodyPart->index);
+    transaction.edit().setRegionPorts(liftedBodyRegion, liftedBodyPorts->second);
+    const FunctionType *bodyParams = paramsOf(liftedBodyPorts->second);
+    if (bodyParams == nullptr) {
+        return refuseEach("an `each` whose body port has no type", "a lifted port has no type");
+    }
+    transaction.edit().setRegionParams(liftedBodyRegion, bodyParams);
+    transaction.edit().setRegionResult(liftedBodyRegion, newBodyResult);
+    gc_node_ref_t condResult = rt::kInvalidNodeRef;
+    if (condRegion != 0) {
+        const auto liftedCondPorts         = eachRegionPorts.find(condRegion);
+        const rt::GCRegion *const condPart = function.region(condRegion);
+        if (liftedCondPorts == eachRegionPorts.end() || liftedCondPorts->second.empty() ||
+            condPart == nullptr || condPart->result >= function.nodeCount()) {
+            return refuseEach(
+                "an `each` whose condition was not lifted",
+                "the condition port or result is missing");
+        }
+        condResult = valueOf[condPart->result] != rt::kInvalidNodeRef ? valueOf[condPart->result]
+                                                                      : copyOf[condPart->result];
+        if (condResult == rt::kInvalidNodeRef || liftedCondRegion == 0) {
+            return refuseEach(
+                "an `each` whose condition has no lifted value",
+                "the condition was not lifted");
+        }
+        transaction.edit().setRegionOwner(liftedCondRegion, lifted, condPart->index);
+        transaction.edit().setRegionPorts(liftedCondRegion, liftedCondPorts->second);
+        const FunctionType *condParams = paramsOf(liftedCondPorts->second);
+        if (condParams == nullptr) {
+            return refuseEach(
+                "an `each` whose condition port has no type",
+                "a lifted port has no type");
+        }
+        transaction.edit().setRegionParams(liftedCondRegion, condParams);
+        transaction.edit().setRegionResult(liftedCondRegion, condResult);
+    }
+    transaction.edit().setNormInputs(lifted, liftedNorm);
+    std::vector<gc_node_ref_t> withInputs;
+    withInputs.push_back(newBodyResult);
+    if (condRegion != 0) {
+        withInputs.push_back(condResult);
+    }
+    // The slot the rounds are counted in is a port the EACH owns beside its regions.
+    const gc_node_ref_t countPort = transaction.edit().addPortNode(
+        Type::Int64(),
+        transaction.edit().allocateRuntimeSlot(Type::Int64()));
+    transaction.edit().setNodeRegion(countPort, parentRegion);
+    withInputs.push_back(countPort);
+    transaction.edit().setWithInputs(lifted, withInputs);
+    // The value and the tangent are read back from the pairs the rounds answer. Each
+    // projection is an EACH over the array of pairs, so no reader sees the tape.
+    auto projectComponent = [&](Type *componentType, uint32_t component) -> gc_node_ref_t {
+        gc_node_ref_t made = rt::kInvalidNodeRef;
+        if (resultPair == nullptr) {
+            return made;
+        }
+        const gc_node_ref_t sourceTypeNode = lifted;
+        const uint32_t saved               = transaction.edit().insertRegion();
+        made                               = transaction.edit().addEachNode(
+            rt::GCEachBody{.join = rt::EachJoin::Collect, .spaceForm = 0},
+            camel::core::type::ArrayType::create(componentType));
+        const uint32_t projectionRegion =
+            transaction.edit().addRegion(rt::GCRegionKind::EachBody, parentRegion, made, 0);
+        transaction.edit().setInsertRegion(projectionRegion);
+        const gc_node_ref_t port = transaction.edit().addPortNode(
+            resultPair,
+            transaction.edit().allocateRuntimeSlot(resultPair));
+        transaction.edit().setNodeRegion(port, projectionRegion);
+        const std::array<gc_node_ref_t, 1> projectionPorts{port};
+        transaction.edit().setRegionPorts(projectionRegion, projectionPorts);
+        camel::core::type::param_vec_t projectionParams;
+        projectionParams.push_back({resultPair, false});
+        transaction.edit().setRegionParams(
+            projectionRegion,
+            FunctionType::create(camel::core::type::param_vec_t{}, projectionParams, Type::Void()));
+        const gc_node_ref_t member = transaction.edit().addMemberReadNode(componentType, component);
+        transaction.edit().setNormInputs(member, projectionPorts);
+        transaction.edit().setRegionResult(projectionRegion, member);
+        transaction.edit().setInsertRegion(saved);
+        const std::array<gc_node_ref_t, 1> projectionInputs{sourceTypeNode};
+        transaction.edit().setNormInputs(made, projectionInputs);
+        const gc_node_ref_t countPort = transaction.edit().addPortNode(
+            Type::Int64(),
+            transaction.edit().allocateRuntimeSlot(Type::Int64()));
+        transaction.edit().setNodeRegion(countPort, parentRegion);
+        const std::array<gc_node_ref_t, 2> projectionWith{member, countPort};
+        transaction.edit().setWithInputs(made, projectionWith);
+        return made;
+    };
+    gc_node_ref_t valueResult   = lifted;
+    gc_node_ref_t tangentResult = rt::kInvalidNodeRef;
+    if (resultPair != nullptr) {
+        valueResult   = projectComponent(resultPair->typeAt(0), 0);
+        tangentResult = projectComponent(resultPair->typeAt(1), 1);
+        if (valueResult == rt::kInvalidNodeRef || tangentResult == rt::kInvalidNodeRef) {
+            return refuseEach(
+                "an `each` whose pair was not projected",
+                "the projection was not made");
+        }
+        tangentOf[ref] = tangentResult;
+    }
+    copyOf[ref]  = valueResult;
+    valueOf[ref] = valueResult;
+    copied[ref]  = true;
+    ++copiedKinds;
+    return std::nullopt;
+}
+
 std::optional<bool> JvpLift::liftOper(
     [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
     [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
@@ -5458,6 +5813,11 @@ bool JvpLift::run() {
             break;
         case NodeCase::Loop:
             if (const std::optional<bool> stop = liftLoop(ref, node, region, nodeCase)) {
+                return *stop;
+            }
+            break;
+        case NodeCase::Each:
+            if (const std::optional<bool> stop = liftEach(ref, node, region, nodeCase)) {
                 return *stop;
             }
             break;
