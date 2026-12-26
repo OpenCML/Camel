@@ -172,10 +172,13 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
         FunctionType::create(withs, params, lifted)->withResources(function->resources());
     // The lift is an instance of the `Jvp` type function; the application is part of the type's
     // identity, not of its structure. An open signature has no identity to attach yet. The
-    // application names the original function and, when captures move, how many moved: the label
-    // itself then states the expansion its readers take (`liftSignature(F, m)`), with no difference
-    // of `with` lists to reconstruct the count. An unmoved lift is `Jvp<F>` and keeps the bytes it
-    // had before constant arguments existed.
+    // application names the original function and the moving set: the count of leading `with`
+    // parameters that move in the low bits, and `kCapturesMoveLabel` when the captures move too
+    // (`lift.h`). The label itself then states the expansion its readers take
+    // (`liftSignature(F, the moving set)`), with no difference of `with` lists to reconstruct the
+    // count; a closure whose captures move and whose code has no ordinary parameter is labelled
+    // this way and is the one closure of that shape with a lift. An unmoved lift is `Jvp<F>` and
+    // keeps the bytes it had before constant arguments existed.
     if (function->isOpen()) {
         return liftedType;
     }
@@ -187,7 +190,9 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     for (size_t i = 0; i < function->withTypesCount(); ++i) {
         moved += (movingWith >> i & 1U) != 0 ? 1 : 0;
     }
-    const TypeValue value = TypeValue::ofInt(static_cast<int64_t>(moved));
+    const int64_t labelled = static_cast<int64_t>(moved) |
+                             ((movingWith & kMovingCaptures) != 0 ? kCapturesMoveLabel : 0);
+    const TypeValue value  = TypeValue::ofInt(labelled);
     return liftedType->withNominalApplication(
         "Jvp",
         std::span<Type *const>(&argument, 1),
@@ -316,16 +321,22 @@ std::optional<size_t> liftedValueCountOf(const FunctionType *function, size_t mo
     return values;
 }
 
-/// The count of captures a label's constant argument states; zero when it states none.
+/// The count of leading `with` parameters a label's constant argument states; zero when it states
+/// none. The captures bit (`kCapturesMoveLabel`) is not part of the count: a closure whose
+/// captures move states how many of its `with` parameters move in the low bits and the captures
+/// flag beside it, and the readers that ask for positions (`jvpValueCountOf`,
+/// `liftedCallLayoutOf`) read the positions only. A constant with any other bit is not a label this
+/// law wrote, and nothing is answered for it.
 std::optional<size_t> movingCountOf(const FunctionType *callee) {
     const auto &values = callee->nominalValueArguments();
     if (values.empty()) {
         return size_t(0);
     }
-    if (values.size() != 1 || !values.front().isInt() || values.front().number < 0) {
+    if (values.size() != 1 || !values.front().isInt() || values.front().number < 0 ||
+        (values.front().number & ~(int64_t(0x7FFFFFFF) | kCapturesMoveLabel)) != 0) {
         return std::nullopt;
     }
-    return static_cast<size_t>(values.front().number);
+    return static_cast<size_t>(values.front().number & 0x7FFFFFFF);
 }
 } // namespace
 
@@ -441,10 +452,16 @@ LiftedShape liftedShapeOf(Type *type) {
         shape.pair = true;
         return shape;
     }
-    // No tangent space: a function or a tuple. A function's lift is its lifted signature, and a
-    // tuple's is the tuple of its members' lifts -- the law applied to each member.
+    // No tangent space: a function or a tuple. A function's lift is its lifted signature with the
+    // **captures moving** (`kMovingCaptures`): a function value a lifted computation produces is a
+    // closure its body made, so its captures are values the body computed and their directions
+    // travel in the lifted closure's tuple beside them, and the type label says so. This is what
+    // gives a closure of no ordinary parameter a lifted type at all (its code has no parameter,
+    // so only moving captures make its lift a lift); a zero-parameter closure that is not made by
+    // the lifted computation is carried as it stands (`jvp.cpp`, `liftedValueOf`). A tuple's lift
+    // is the tuple of its members' lifts -- the law applied to each member.
     if (type->code() == camel::core::type::TypeCode::Function) {
-        shape.type = liftSignature(tt::as_ptr<FunctionType>(type));
+        shape.type = liftSignature(tt::as_ptr<FunctionType>(type), kMovingCaptures);
         return shape;
     }
     if (type->code() != camel::core::type::TypeCode::Tuple) {

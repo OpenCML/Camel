@@ -1454,6 +1454,17 @@ struct JvpLift {
         if (shape.type == nullptr) {
             return rt::kInvalidNodeRef;
         }
+        // A closure of no ordinary parameter has no `jvp` application of its own: the operator's
+        // signature is `liftSignature(F, 0)`, refused for a code of no parameter, while the type
+        // the lift law answers for a function is the **captures-moving** lift (`lift.h`), written
+        // where the lifted computation makes the closure (a fill, a call's answer, a member). A
+        // zero-parameter closure that is not already the lifted one (it is a parameter, a constant
+        // or a non-moving fill) is therefore carried as it stands, which is what its callers read:
+        // a call of it with no direction through a `with` is a constant of this lift, and one
+        // whose capture moves is the fill that already carries the lifted closure.
+        if (tt::as_ptr<camel::core::type::FunctionType>(type)->normTypesCount() == 0) {
+            return copyOf[ref];
+        }
         const gc_node_ref_t made =
             transaction.edit().addOperNode(shape.type, nullptr, "transforms:jvp");
         const gc_node_ref_t operand = copyOf[ref];

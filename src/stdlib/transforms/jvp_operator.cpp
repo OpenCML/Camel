@@ -238,12 +238,18 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // move (`Jvp<F, m>`, `liftSignature`): a lifted closure called with that parameter's value and
     // direction as ordinary arguments carries the count here, and the run time lifts its code with
     // those parameters moving. `Jvp<F>` (no value argument) is the reading a function of none of
-    // its `with` parameters moving has, and the one a source `jvp(f)` has.
+    // its `with` parameters moving has, and the one a source `jvp(f)` has. Bit 31 of the constant
+    // (`kCapturesMoveLabel`) names the lift a closure the lifted computation made carries, whose
+    // captures move as well; it is not a `with` position, so the count the runtime lift reads is
+    // the low 31 bits. The flag is not handed to `buildJvpGraph`: the check above has already
+    // answered a closure that is the captures-moving lift itself, and what reaches the lift here
+    // is an operand whose captures are values it carries, so they take no direction.
     uint32_t movingWith = 0;
     if (answered != nullptr && answered->isInstanceOfTypeFunction("Jvp") &&
         !answered->nominalValueArguments().empty() &&
         answered->nominalValueArguments().front().isInt()) {
-        const int64_t moved = answered->nominalValueArguments().front().number;
+        const int64_t labelled = answered->nominalValueArguments().front().number;
+        const size_t moved     = static_cast<size_t>(labelled & 0x7FFFFFFF);
         if (moved > 0 && moved < 32) {
             movingWith = (1U << static_cast<uint32_t>(moved)) - 1U;
         }
@@ -475,14 +481,23 @@ void registerOperatorMetadata() {
                 error = "it takes the count of captures that move";
                 return nullptr;
             }
-            auto *function     = tt::as_ptr<FunctionType>(arguments[0]);
-            const size_t moved = static_cast<size_t>(values[0].number);
+            auto *function = tt::as_ptr<FunctionType>(arguments[0]);
+            // The label's constant is the moving count in the low 31 bits and
+            // `kCapturesMoveLabel` in bit 31 when the captures move too; the expansion is read
+            // from the whole of it, and any other bit is no label this law writes.
+            if ((values[0].number & ~(int64_t(0x7FFFFFFF) | kCapturesMoveLabel)) != 0) {
+                error = "it carries a bit no lift label has";
+                return nullptr;
+            }
+            const size_t moved = static_cast<size_t>(values[0].number & 0x7FFFFFFF);
             if (moved > function->withTypesCount()) {
                 error = "it moves more captures than the function has";
                 return nullptr;
             }
-            const uint32_t mask  = moved >= 32 ? 0xFFFFFFFFu : ((uint32_t(1) << moved) - 1U);
-            FunctionType *answer = liftSignature(function, mask);
+            const uint32_t moving =
+                (moved >= 32 ? 0xFFFFFFFFu : ((uint32_t(1) << moved) - 1U)) |
+                ((values[0].number & kCapturesMoveLabel) != 0 ? kMovingCaptures : 0U);
+            FunctionType *answer = liftSignature(function, moving);
             if (answer == nullptr) {
                 error = function->toString() + " has no lift";
                 return nullptr;

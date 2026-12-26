@@ -82,6 +82,16 @@ liftSignature(camel::core::type::FunctionType *function, uint32_t movingWith = 0
 /// the capture's direction in.
 constexpr uint32_t kMovingCaptures = 1U << 31;
 
+/// The constant a lifted value's type label carries: `Jvp<F, m>`, where `m`'s low 31 bits are the
+/// number of `F`'s leading `with` parameters that move and bit 31 is `kMovingCaptures` -- the
+/// captures move as well. The label and its expansion are one fact read from two sides:
+/// `liftSignature` writes the constant from the moving set, and the `Jvp` type function resolves it
+/// back, so the two cannot disagree. A label with the captures bit set expands
+/// `liftSignature(F, kMovingCaptures | the moved prefix)`; the lift of a closure the lifted
+/// computation made carries it, which is why a closure of no ordinary parameter has a lifted type
+/// of its own only there.
+constexpr int64_t kCapturesMoveLabel = static_cast<int64_t>(kMovingCaptures);
+
 /// The tangent slot `Lift` writes for a **value**: the value's **user** tangent
 /// (`gradientTypeOf`) when it has one -- a number, a boolean and a discrete array or aggregate
 /// included, each being its own type at zero -- and the empty tuple where the user has no gradient
