@@ -133,6 +133,7 @@ void camelRegisterPass_poolCaptureExternalKernel(); // test/passes/test/pool_roo
 void camelRegisterPass_poolCaptureReleaseKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_poolFunctionsInArrayKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_programIdentityKernel(); // test/passes/test/program_identity.cpp
+void camelRegisterPass_reachReadbackKernel(); // test/passes/test/reach_readback.cpp
 void camelRegisterPass_recalleeArityKernel(); // test/passes/test/fault.cpp
 void camelRegisterPass_recalleeTypeKernel(); // test/passes/test/fault.cpp
 void camelRegisterPass_regionEffectsKernel(); // test/passes/test/region_effects.cpp
@@ -174,7 +175,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 150; }
+constexpr std::size_t kernelCount() { return 151; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

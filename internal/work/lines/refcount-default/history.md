@@ -557,3 +557,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-26T21:05+08:00 D-1226-59：C-560 拟改同意（轮末也用一次 Unpack）；D-1226-56 口径已下
 - **D-1226-56**：loop-collect 不批（slot-ownership §5：收集数组是循环自己的槽、每轮一行装给收集数组、行只写数组槽、离开整数组移动、无新持有者、无轮序号；状态元组轮头 Unpack 到分量端口槽、不写元组分量移动行；执行器读法不符改执行器槽安排）；fork §9.6 余 2 与 arms-disagree 按 §4（持有归槽、每臂臂末 Move/Copy 进结果槽，臂造/入参/捕获同写；不要「各臂值不同」记录；核对规则 3 只留核对器）。
 - lane-graph-fuse 答三问：k/s 同元组=**图上本来如此**（gir LOOP value_type="(int[], int[][])"，access(N07,0) 取状态数组；计划 stateCount=1/collectionCount=1；loop_frame.h bindLoopState k=1&&collection!=0 读 stateSlot 8 分量 0；收集数组在分量 1 原地 append）；r2 最小例行表已报。拟改：收集数组搬出值元组→ExecLoop 加 collectionSlots[s]（像 stateSlots、不在图数据槽）；状态槽只装 k 分量；轮末行只写槽 C、执行器对 C append；出口 Make+Aggregate 装回结果元组。**D-1226-59 #1：同意；补：轮末体结果（下一状态, 收集值）也用一次 Unpack 拆到状态槽与收集数组，不写两条成员移动行；出口重装结果元组。** 已按此令做；466 按 §4；sweep 14 在跑。
+## 2026-12-26 21:12 批 85 落点 3b0ccf6f1d（C-1216-786 关）与 C-560 交接
+- C-1216-786 关（随批 85 落 3b0ccf6f1d）：ACCS/CAST 快路与 JIT 元素读补 ReturnedValueFrameScope（retainForFrame 单入口）；TSan 240 轮 0 竞态；-Changed 只余 796 一条。
+- C-1216-560：口径 (B)——收集数组槽 C 取图上既有、类型即收集数组的 access 节点槽（计划按 (B) 填 collectionSlots）；不改 kernel/frame_layout/FramePool。lane-graph-fuse 枝尖 4beca840a1（三笔：collectionSlotList/collectionSlots + plan 填槽）；决策者 D-1226-62 令新车道从枝尖接 → 交 lane-stream-s3-fuse（名额上限 16 开不了新成员）。
+## 2026-12-26T21:09+08:00 关卡 C-1216-786（3b0ccf6f1d）：ACCS/CAST 快路与 JIT 元素读补 ReturnedValueFrameScope（retainForFrame 单入口）；TSan 240 轮 0 竞态；-Changed 仅 796 一条；随批 85 落 3b0ccf6f1d

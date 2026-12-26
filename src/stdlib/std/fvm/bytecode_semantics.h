@@ -51,6 +51,14 @@ inline std::runtime_error noHandler(std::string_view where, const char *what) {
         ".: the dispatch reached a case no handler covers");
 }
 
+/// A fast-path helper (CAST, ACCS) answers a value of its own the way an operator does: the frame
+/// the instruction runs in decides whether that answer holds a traced count (`runNode` wraps the
+/// operator call in this scope; the helpers are called before it, so the scope is opened here).
+inline void retainForFrame(camel::core::context::Frame &frame, slot_t value) {
+    camel::core::rtdata::ReturnedValueFrameScope counts(frame.holdsCounts());
+    camel::core::rtdata::retainReturnedValue(value);
+}
+
 } // namespace detail
 
 /// CAST: the value in the source slot, read as its source type and made into the target type.
@@ -64,14 +72,14 @@ inline slot_t castOf(camel::core::context::Frame &frame, const Bytecode &bc) {
     const slot_t operand    = frame.get<slot_t>(srcIdx);
     const slot_t answer     = targetType->castSlotFrom(operand, srcType);
     if (answer == operand) {
-        camel::core::rtdata::retainReturnedValue(answer);
+        detail::retainForFrame(frame, answer);
         return answer;
     }
     if (srcType->code() == camel::core::type::TypeCode::Array &&
         targetType->code() != camel::core::type::TypeCode::Array) {
         const auto *array = fromSlot<const Array *>(operand);
         if (array != nullptr && array->rank() == 0 && array->getSlot(0) == answer) {
-            camel::core::rtdata::retainReturnedValue(answer);
+            detail::retainForFrame(frame, answer);
         }
     }
     return answer;
@@ -127,7 +135,7 @@ inline slot_t accsOf(camel::core::context::Frame &frame, const Bytecode &bc, con
         }
         GUARD(index < tuple->size(), "Tuple access index out of range.");
         const slot_t member = tuple->get<slot_t>(index);
-        camel::core::rtdata::retainReturnedValue(member);
+        detail::retainForFrame(frame, member);
         return member;
     }
     if (srcCode == TypeCode::Struct) {
@@ -137,7 +145,7 @@ inline slot_t accsOf(camel::core::context::Frame &frame, const Bytecode &bc, con
         }
         GUARD(index < structure->size(), "Struct access index out of range.");
         const slot_t member = structure->get<slot_t>(index);
-        camel::core::rtdata::retainReturnedValue(member);
+        detail::retainForFrame(frame, member);
         return member;
     }
     throw detail::noHandler(where, "ACCS opcode unsupported source type");
