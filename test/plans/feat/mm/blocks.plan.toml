@@ -239,6 +239,50 @@ expect_output_not_contains = ["GC counts leak:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
+# A value read out of a record -- an optional member, and a range's two optional ends read by the
+# prelude -- is held by the reader as long as the read answers, and the plan's rows give back the
+# hold the read made. Each record here lives across a collection between two reads, so a read that
+# adds no hold drains the record's own hold and the count check names the value as premature at
+# every collection taken while the record lives. Every back end here holds counts in its frames.
+[[tests]]
+name = "blocks.counted_member_read.fvm"
+desc = "An optional read out of a record and a range's optional ends read by the prelude, each record living across a collection between two reads, under `--gc-check counts` on fvm: every read takes the hold the rows give back, so the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line)."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_counted_member_read.cml"
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["26\n31\n"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts premature:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "blocks.counted_member_read.jit"
+desc = "The same reads on jit: the record member reads answer through the bytecode helpers and the element read through the compiled element read, each taking the hold the rows give back, so the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line)."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_counted_member_read.cml"
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_contains = ["26\n31\n"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts premature:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "blocks.counted_member_read.nvm"
+desc = "The same reads on nvm, control: each read answers a value of its own through the operator hook, and the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line)."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_counted_member_read.cml"
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["26\n31\n"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts premature:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
 # Count mode with the counts check on. The count collector does not trace values, so the check is
 # the one place that traces them, at every collection and again at the end of the run; a clean
 # comparison prints the summary and how many counted objects it compared. The case calls a void
