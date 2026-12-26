@@ -259,7 +259,11 @@ class ConstantEvaluator {
                 Type *formal     = camel::core::type::substituteTypeVars(type->normTypeAt(i), vars);
                 if (formal != nullptr && !containsTypeVar(formal) && value->type() != nullptr &&
                     value->type()->code() == TypeCode::Array && formal->code() == TypeCode::Array &&
-                    !formal->equals(value->type())) {
+                    !formal->equals(value->type()) && !formal->assignableFrom(value->type())) {
+                    // A value whose own array type already fits the formal one keeps that type:
+                    // an open formal (`T[]`) takes a value with its extents, and a fold over it
+                    // still reads the shape the value has. A conversion is for a value that
+                    // does not fit, not for one the position only widens to an open form.
                     if (data_ptr_t converted = convertDataTo(value, formal)) {
                         value = converted;
                     }
@@ -305,7 +309,7 @@ class ConstantEvaluator {
                     camel::core::type::substituteTypeVars(type->normTypeAt(i), closure->vars);
                 if (formal != nullptr && !containsTypeVar(formal) && value->type() != nullptr &&
                     value->type()->code() == TypeCode::Array && formal->code() == TypeCode::Array &&
-                    !formal->equals(value->type())) {
+                    !formal->equals(value->type()) && !formal->assignableFrom(value->type())) {
                     if (data_ptr_t converted = convertDataTo(value, formal)) {
                         value = converted;
                     }
@@ -816,15 +820,17 @@ class ConstantEvaluator {
 
     data_ptr_t evalTypeMatch(const GCT::node_ptr_t &node) {
         Type *subject = bound(node->at(0)->dataType());
-        if (subject == nullptr || containsTypeVar(subject)) {
-            // Not known yet: the `_` arm is not the answer for a type nobody has bound.
+        if (subject == nullptr) {
             fail(
                 EvalProblem::TypeNotConcrete,
                 {},
-                "it asks a 'match type' about " +
-                    (subject != nullptr ? subject->toString() : std::string("an unknown type")) +
-                    ", which still has a type variable");
+                "it asks a 'match type' about a type that is not known yet");
         }
+        // A type that still holds a type variable can often be read by its outside: `T[]` is an
+        // array whatever `T` becomes, and a case that names `Range` cannot match it. An arm is
+        // taken only when it matches for every type its variables can still become; an arm that
+        // may match some of them and not others stops the fold as Unknown, never as the `_` arm.
+        const bool subjectIsVariable = subject->code() == TypeCode::TypeVar;
         uint16_t shape = 0;
         if (subject->code() == TypeCode::Struct) {
             shape = GCT::typeCaseBit(GCT::TypeCaseKind::Struct);
@@ -847,14 +853,45 @@ class ConstantEvaluator {
         const uint16_t extra    = extraTypeShapes(subject);
         for (size_t i = 1; i < node->size(); ++i) {
             const GCT::node_ptr_t &arm = node->at(i);
-            bool selected = (arm->typeCasePatterns() & (shape | wildcard | extra)) != 0;
-            for (size_t k = 0; !selected && k < arm->typeCaseTypeCount(); ++k) {
-                Type *pattern = bound(arm->typeCaseTypeAt(k));
-                selected =
-                    pattern != nullptr && !containsTypeVar(pattern) && typeEquals(subject, pattern);
+            const uint16_t patterns    = arm->typeCasePatterns();
+            bool definitely            = (patterns & wildcard) != 0;
+            bool maybe                 = false;
+            if (!definitely) {
+                if (subjectIsVariable) {
+                    // A variable may turn into any type a shape pattern names.
+                    maybe = patterns != 0;
+                } else {
+                    definitely = (patterns & (shape | extra)) != 0;
+                }
             }
-            if (selected) {
+            for (size_t k = 0; !definitely && k < arm->typeCaseTypeCount(); ++k) {
+                Type *pattern = bound(arm->typeCaseTypeAt(k));
+                if (pattern == nullptr) {
+                    maybe = true;
+                    continue;
+                }
+                if (typeEquals(subject, pattern)) {
+                    definitely = true;
+                } else if (subjectIsVariable || containsTypeVar(pattern)) {
+                    // The two may still become one type; nothing here says which.
+                    maybe = true;
+                } else if (subject->code() == pattern->code() && containsTypeVar(subject)) {
+                    // Same outside shape, open inside (`T[]` against `int[]`): whether the
+                    // variables make them the same is not decided by the outside.
+                    maybe = true;
+                }
+                // Otherwise the outside shapes differ: this pattern cannot match, whatever the
+                // variables are.
+            }
+            if (definitely) {
                 return eval(arm->size() > 0 ? arm->at(0) : nullptr);
+            }
+            if (maybe) {
+                fail(
+                    EvalProblem::TypeNotConcrete,
+                    {},
+                    "it asks a 'match type' about " + subject->toString() +
+                        ", which still has a type variable and a case that may match it");
             }
         }
         fail(
@@ -1438,6 +1475,7 @@ class ConstantEvaluator {
         const GCT::node_ptr_t body      = node->eachBody();
         const auto saved                = env_;
         const auto savedTypes           = typeEnv_;
+        size_t produced                 = 0;
         try {
             for (const data_ptr_t &element : elements) {
                 env_       = saved;
@@ -1464,6 +1502,7 @@ class ConstantEvaluator {
                     fail(EvalProblem::Construct, {}, "a round of the repetition gives no value");
                 }
                 factory.add(value);
+                ++produced;
             }
         } catch (...) {
             env_     = saved;
@@ -1472,6 +1511,28 @@ class ConstantEvaluator {
         }
         env_     = saved;
         typeEnv_ = savedTypes;
+        // A repetition's value has the rank its position states; an open rank-one position takes
+        // the extent the rounds it kept gave, and an untyped repetition is rank one with that
+        // extent. A fold over a repetition needs the concrete shape its value actually has.
+        const auto *resultArray = written != nullptr ? asArrayType(written) : nullptr;
+        std::vector<int64_t> extents;
+        if (resultArray == nullptr || resultArray->anyRank() || resultArray->rank() == 1) {
+            extents.push_back(static_cast<int64_t>(produced));
+        } else if (!resultArray->extents().empty()) {
+            bool allConstant = true;
+            for (const ExtentForm &extent : resultArray->extents()) {
+                allConstant = allConstant && extent.isConstant();
+            }
+            if (allConstant) {
+                extents.reserve(resultArray->extents().size());
+                for (const ExtentForm &extent : resultArray->extents()) {
+                    extents.push_back(extent.constant());
+                }
+            }
+        }
+        if (!extents.empty()) {
+            factory.setExtents(extents);
+        }
         return factory.build();
     }
 

@@ -626,7 +626,11 @@ void Builder::EffectAnalysis::recordNodeResources(
         walk.usedOpenCallback = true;
     }
     if (read.unknownAll) {
-        if (read.unknownOpen) {
+        if (read.unknownOpen && read.usedOpenCallback) {
+            // Handing an open function argument: the runtime's argument sink (`openCallback`)
+            // replaces the callee's unknown classes with the argument's and marks the reading, and
+            // reading it as the four classes it wrote is answered the same way by the walker
+            // (`openCallbackReach`), so both sides say the same.
             for (const sem::ResourceClass cls :
                  {sem::ResourceClass::Object,
                   sem::ResourceClass::Foreign,
@@ -635,14 +639,24 @@ void Builder::EffectAnalysis::recordNodeResources(
                 walk.openCallbackReach.anyOf.push_back(cls);
             }
             walk.openCallbackReach.external = true;
+        } else if (
+            read.unknownOpen && graph->funcType() != nullptr &&
+            camel::core::type::hasOpenFunctionParameter(graph->funcType())) {
+            // A call through a value that names no clause in a body that has an open function slot
+            // of its own: the runtime reads it as the caller's open callback ("the value is the
+            // caller's open callback, so what it reaches is the caller's count and not this body's
+            // promise"). It joins the open-callback reach, which the body's own part does not
+            // include, and is named the way the walker names what it cannot name: `Unknown`, with
+            // an effect outside the program not ruled out.
+            walk.openCallbackReach.anyOf.push_back(sem::ResourceClass::Unknown);
+            walk.openCallbackReach.external = true;
         } else {
-            for (const sem::ResourceClass cls :
-                 {sem::ResourceClass::Object,
-                  sem::ResourceClass::Foreign,
-                  sem::ResourceClass::Ambient,
-                  sem::ResourceClass::Handle}) {
-                walk.reach.anyOf.push_back(cls);
-            }
+            // The runtime's walk reads what it cannot name as one class, `Unknown`, with an effect
+            // outside the program not ruled out (a call through a value whose type promises
+            // nothing, an open stream's pull): the room for one class the clause language has no
+            // word for, not a sum of four. A signature that wrote the four named classes instead
+            // was refused against the very footprint it was measured from.
+            walk.reach.anyOf.push_back(sem::ResourceClass::Unknown);
             walk.reach.external = true;
         }
     }
@@ -1059,9 +1073,12 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // What a body reaches is the runtime walk's answer (runtime/resources.cpp#FootprintWalk): its
     // fixpoint covers the callees of this unit and of earlier units, recursively, with the cache
     // keyed by the revision of the whole closure. A body that wrote no clause -- or only `uses
-    // only` -- carries that answer as its signature; a set the clause language cannot write
-    // (`anyOf`) leaves the signature as it is, and a body with an open callback does not publish
-    // its caller-dependent reach.
+    // only` -- carries that answer as its signature; a set that names a class the clause language
+    // has no word for (`anyOf`) is written on an ordinary function too, so two values whose sets
+    // differ keep distinct signatures and the instances made from them stay distinct (design
+    // principles 5.2). A resource-generic template keeps its signature open: its resources are the
+    // variables an instance fills, not a fixed set of this body. A body with an open callback does
+    // not publish its caller-dependent reach.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
     settling_                  = true;
@@ -1076,14 +1093,26 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
             continue;
         }
         const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
-        if (!measured.anyOf.empty() || measured.usedOpenCallback ||
-            camel::core::type::hasOpenFunctionParameter(graph->funcType())) {
+        if (measured.usedOpenCallback ||
+            (!measured.anyOf.empty() &&
+             (graph->funcType() == nullptr ||
+              camel::core::type::hasOpenFunctionParameter(graph->funcType()) ||
+              host_->bodyWrittenInPlace(graph.get())))) {
             continue;
         }
         // The capability is not published: it is not one of the resources a caller has to be
         // told about -- a caller reads it from the measurement or from the clause the declaration
         // wrote -- and a signature that showed `spelling` for a body that wrote no clause would be
-        // a type claiming a promise its source never made (design principles 9.5).
+        // a type claiming a promise its source never made (design principles 9.5). A set with a
+        // class the clause language cannot name (`anyOf`) is still written on an ordinary
+        // function: two values whose undetermined classes or other resources differ are different
+        // values, and an instance made from one must not be shared with the other. A
+        // resource-generic template keeps its signature open instead: its resources are the
+        // variables an instance fills, not a fixed set this body reaches. So does a lambda
+        // written in place: its signature is the one the position it stands in expects (design
+        // principles 5.9), which the value and any other build of the same node share, so the
+        // position's signature stays and the lambda's reach joins the enclosing body and the
+        // argument it is handed as.
         camel::core::sem::ResourceSignature published =
             runtime::bodySignature(owner, graph->view());
         published.spelling = false;

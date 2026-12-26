@@ -717,6 +717,13 @@ struct TypeChecker::Impl {
     /// The declaration whose `when` condition is being walked, or null outside one. A condition is
     /// checked in the private overlay and only predicate selections are recorded from it.
     const gct::Node *conditionOwner_ = nullptr;
+    /// The module a condition being read for a call in another module was written in; null when
+    /// the condition belongs to the module this checker is walking. A condition's predicate names
+    /// are looked up where the declaration is written, not where the call that selects it is.
+    const camel::core::module::Module *conditionModule_ = nullptr;
+    /// Whether a condition walk is republishing its predicate and operator answers on the
+    /// condition's tree so the shared evaluator reads the same record a builder would.
+    bool publishConditionRecords_ = false;
     /// The heads of the headed function bodies being walked, innermost last.
     std::vector<std::shared_ptr<camel::core::module::Module>> headStack_;
     /// How many enclosing blocks (or the module) carry a `using namespace` in force: a lookup
@@ -1303,40 +1310,51 @@ struct TypeChecker::Impl {
     /// binding stops the row with no candidates, as `lookupLocal` does.
     RowView rowForName(const std::string &written, std::vector<const gct::Node *> &local) const {
         RowView row;
-        if (localValueBinding(written) != nullptr) {
+        // A condition read for a call from another module resolves its predicate where the
+        // condition is written, so only that module's own table and import rows answer. The
+        // checking module's local scopes and headed bodies are not names of the condition.
+        const camel::core::module::Module *lookupModule =
+            conditionModule_ != nullptr ? conditionModule_ : &module;
+        const bool foreign = lookupModule != &module;
+        if (!foreign && localValueBinding(written) != nullptr) {
             row.held = true;
             return row;
         }
-        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-            if (it->templates.contains(written) || it->functions.contains(written)) {
-                row.held = true;
-                if (const auto found = it->overloads.find(written); found != it->overloads.end()) {
-                    local = found->second;
+        if (!foreign) {
+            for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+                if (it->templates.contains(written) || it->functions.contains(written)) {
+                    row.held = true;
+                    if (const auto found = it->overloads.find(written);
+                        found != it->overloads.end()) {
+                        local = found->second;
+                    }
+                    return row;
                 }
-                return row;
             }
         }
 
         const std::string preludeName = moduleLevelName(written);
         row.own                       = true;
-        if (moduleValues_.contains(preludeName)) {
-            row.held = true;
-            row.own  = false;
-            return row;
+        if (!foreign) {
+            if (moduleValues_.contains(preludeName)) {
+                row.held = true;
+                row.own  = false;
+                return row;
+            }
+            if (const auto shadows = moduleShadowOverloads_.find(preludeName);
+                shadows != moduleShadowOverloads_.end()) {
+                row.held = true;
+                row.own  = false;
+                local    = shadows->second;
+                return row;
+            }
+            if (moduleShadows_.contains(preludeName)) {
+                row.held = true;
+                row.own  = false;
+                return row;
+            }
         }
-        if (const auto shadows = moduleShadowOverloads_.find(preludeName);
-            shadows != moduleShadowOverloads_.end()) {
-            row.held = true;
-            row.own  = false;
-            local    = shadows->second;
-            return row;
-        }
-        if (moduleShadows_.contains(preludeName)) {
-            row.held = true;
-            row.own  = false;
-            return row;
-        }
-        const name::ModuleNames *table = names.find(&module);
+        const name::ModuleNames *table = names.find(lookupModule);
         if (table != nullptr) {
             if (table->values.contains(preludeName) || table->passes.contains(preludeName)) {
                 row.held = true;
@@ -1378,13 +1396,14 @@ struct TypeChecker::Impl {
                 return row;
             }
         }
-        if (const auto own = module.getNativeEntity(Reference(preludeName)); own.has_value()) {
+        if (const auto own = lookupModule->getNativeEntity(Reference(preludeName));
+            own.has_value()) {
             row.held = true;
             return row;
         }
         row.own = false;
 
-        for (auto head = headStack_.rbegin(); head != headStack_.rend(); ++head) {
+        for (auto head = headStack_.rbegin(); !foreign && head != headStack_.rend(); ++head) {
             if (*head == nullptr) {
                 continue;
             }
@@ -1408,7 +1427,7 @@ struct TypeChecker::Impl {
             switch (meaning.row) {
             case NameRow::ImportedByName: {
                 const name::RowResult found =
-                    names.importedRow(module, NameRow::ImportedByName, written, false);
+                    names.importedRow(*lookupModule, NameRow::ImportedByName, written, false);
                 if (found.status == name::RowResult::Status::Held) {
                     row.held         = true;
                     row.builtin      = found.builtin;
@@ -1419,7 +1438,7 @@ struct TypeChecker::Impl {
                 continue;
             }
             case NameRow::UsingNamespace:
-                if (usingDepth_ > 0) {
+                if (!foreign && usingDepth_ > 0) {
                     row.held   = true;
                     row.opened = true;
                     return row;
@@ -1427,7 +1446,7 @@ struct TypeChecker::Impl {
                 continue;
             case NameRow::EveryImport: {
                 const name::RowResult found =
-                    names.importedRow(module, NameRow::EveryImport, written, false);
+                    names.importedRow(*lookupModule, NameRow::EveryImport, written, false);
                 if (found.status == name::RowResult::Status::Absent) {
                     continue;
                 }
@@ -1439,7 +1458,7 @@ struct TypeChecker::Impl {
             }
             case NameRow::AmbientImport: {
                 const name::RowResult found =
-                    names.importedRow(module, NameRow::AmbientImport, written, false);
+                    names.importedRow(*lookupModule, NameRow::AmbientImport, written, false);
                 if (found.status == name::RowResult::Status::Absent) {
                     continue;
                 }
@@ -1451,7 +1470,7 @@ struct TypeChecker::Impl {
             }
             case NameRow::Prelude: {
                 const name::RowResult found =
-                    names.importedRow(module, NameRow::Prelude, preludeName, false);
+                    names.importedRow(*lookupModule, NameRow::Prelude, preludeName, false);
                 if (found.status != name::RowResult::Status::Held) {
                     continue;
                 }
@@ -1485,6 +1504,205 @@ struct TypeChecker::Impl {
         }
     };
 
+    // ---- Type-layer conditions for generic calls -------------------------------------------
+    //
+    // A generic overload's `when` may call a type predicate (`is_int::<T>()`,
+    // `is_array::<T[]>()`, `is_numeric::<T>()`). The literal oracle reads constants and the
+    // built-in logical connectives only and leaves such a call Unknown; a generic call whose
+    // condition is a predicate was therefore recorded Undecided and its choice left to the graph
+    // builder. The predicate is a pure function of its type arguments, so the checker reads it
+    // here: the condition is walked again under the call's type bindings, its predicate calls
+    // resolve to concrete instances with checked bodies, and the shared compile-time evaluator
+    // reads those records. This is asked only for an ordinary call or an explicit type
+    // application, never for an operator site, so operator selection keeps the record it had.
+    // A condition that needs a runtime value or a form the evaluator refuses stays Unknown.
+
+    struct TypeConditionOracle final : ConditionOracle {
+        Impl &self;
+        explicit TypeConditionOracle(Impl &impl) : self(impl) {}
+        OracleAnswer condition(
+            const gct::Node *condition, const Candidate *candidate = nullptr,
+            const ConstantBindings *known = nullptr) override {
+            const OracleAnswer literal =
+                literalCondition(condition, candidate, known, &Impl::operatorIdentityOf, &self);
+            if (literal != OracleAnswer::Unknown) {
+                return literal;
+            }
+            const camel::core::module::Module *scope =
+                candidate != nullptr && candidate->module != nullptr ? candidate->module
+                                                                     : &self.module;
+            const camel::core::type::type_bindings_t bindings =
+                known != nullptr ? known->types : camel::core::type::type_bindings_t{};
+            const gct::node_ptr_t conditionNode = const_cast<gct::Node *>(condition);
+            const gct::Tree *conditionTree      = gct::Tree::of(condition);
+            // The condition was walked once where its declaration is written, with its type
+            // parameters open. Read it again with this call's type bindings so a predicate call
+            // in it resolves at the types the call fixed: the checker then records the predicate
+            // and checks its body as it would for any selected call, and the shared evaluator
+            // reads that record instead of a second predicate table.
+            {
+                std::vector<std::pair<std::string, Type *>> pushed;
+                for (const auto &[name, type] : bindings) {
+                    if (name.empty() || type == nullptr) {
+                        continue;
+                    }
+                    self.typeBindings_.emplace(self.typeBindings_.begin(), name, type);
+                    pushed.emplace_back(name, type);
+                }
+                const gct::Node *outerOwner                             = self.conditionOwner_;
+                const std::vector<std::string> outerNamespace           = self.namespacePath_;
+                const camel::core::module::Module *outerConditionModule = self.conditionModule_;
+                if (candidate != nullptr && candidate->node != nullptr) {
+                    self.conditionOwner_ = candidate->node;
+                    if (candidate->module == &self.module) {
+                        const gct::node_ptr_t owner = const_cast<gct::Node *>(candidate->node);
+                        self.namespacePath_         = self.namespacesOf(owner);
+                    }
+                } else {
+                    self.conditionOwner_ = condition;
+                }
+                self.conditionModule_         = scope != nullptr ? scope : &self.module;
+                self.publishConditionRecords_ = true;
+                ++self.overlayDepth_;
+                // The condition was already typed when its module was checked, so the overlay
+                // refuses to write its records unless a refresh is asked for. This walk is that
+                // refresh: it republishes the answers the shared evaluator reads on the tree.
+                ++self.forceOverlayWrites_;
+                {
+                    ScopeGuard scopeGuard(self);
+                    self.walk(conditionNode, Place{});
+                }
+                --self.forceOverlayWrites_;
+                --self.overlayDepth_;
+                self.publishConditionRecords_ = false;
+                self.conditionModule_         = outerConditionModule;
+                self.namespacePath_           = outerNamespace;
+                self.conditionOwner_          = outerOwner;
+                for (size_t i = 0; i < pushed.size(); ++i) {
+                    for (auto it = self.typeBindings_.begin(); it != self.typeBindings_.end();
+                         ++it) {
+                        if (it->first == pushed[i].first && it->second == pushed[i].second) {
+                            self.typeBindings_.erase(it);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (conditionTree == nullptr) {
+                return OracleAnswer::Unknown;
+            }
+            camel::compile::const_eval::ConstEvalScope evalScope;
+            evalScope.module  = scope;
+            evalScope.tree    = conditionTree;
+            evalScope.records = &conditionTree->typed();
+            auto view         = std::make_shared<CheckerConstView>(&self);
+            view->scope       = &evalScope;
+            evalScope.view    = view;
+            const camel::compile::const_eval::ConstEvalRuntime runtime{
+                scope != nullptr && scope->context() != nullptr ? scope->context().get() : nullptr};
+            // The built-in logical connectives are the condition's own structure, not declarations
+            // the checker resolves: their operands are conditions (predicate calls) the shared
+            // evaluator reads one at a time. A predicate call itself is evaluated from the records
+            // the walk above published.
+            std::function<OracleAnswer(const gct::Node *)> evaluateNode;
+            evaluateNode = [&](const gct::Node *node) -> OracleAnswer {
+                if (node == nullptr) {
+                    return OracleAnswer::Unknown;
+                }
+                const gct::Node *expr = node;
+                while (expr->type() == gct::NodeKind::EXEC && expr->size() == 1) {
+                    expr = expr->at(0);
+                }
+                const OracleAnswer literal =
+                    literalCondition(expr, candidate, known, &Impl::operatorIdentityOf, &self);
+                if (literal != OracleAnswer::Unknown) {
+                    return literal;
+                }
+                const auto sole = [](const gct::Node *value) -> const gct::Node * {
+                    if (value != nullptr && value->type() == gct::NodeKind::EXEC) {
+                        return value->size() == 1 ? value->at(0) : nullptr;
+                    }
+                    return value;
+                };
+                if (expr->type() == gct::NodeKind::PICK) {
+                    const gct::BranchKind kind = expr->branchKind();
+                    if (kind == gct::BranchKind::LogicalAnd || kind == gct::BranchKind::LogicalOr) {
+                        const bool conjunction  = kind == gct::BranchKind::LogicalAnd;
+                        const OracleAnswer left = expr->size() > 0 ? evaluateNode(sole(expr->at(0)))
+                                                                   : OracleAnswer::Unknown;
+                        if (left == OracleAnswer::Unknown) {
+                            return OracleAnswer::Unknown;
+                        }
+                        if (conjunction ? left == OracleAnswer::Fails
+                                        : left == OracleAnswer::Holds) {
+                            return left;
+                        }
+                        const gct::CaseType wanted =
+                            conjunction ? gct::CaseType::True : gct::CaseType::Else;
+                        for (size_t i = 1; i < expr->size(); ++i) {
+                            const gct::node_ptr_t &arm = expr->at(i);
+                            if (arm != nullptr && arm->type() == gct::NodeKind::CASE &&
+                                arm->size() == 1 && arm->caseType() == wanted) {
+                                return evaluateNode(sole(arm->at(0)));
+                            }
+                        }
+                        return OracleAnswer::Unknown;
+                    }
+                }
+                if (expr->type() == gct::NodeKind::LINK && expr->size() > 0) {
+                    const gct::Node *head = expr->at(0);
+                    while (head != nullptr && head->type() == gct::NodeKind::WITH) {
+                        head = head->size() > 0 ? head->at(0) : nullptr;
+                    }
+                    if (head != nullptr && head->type() == gct::NodeKind::TAPP) {
+                        head = head->size() > 0 ? head->at(0) : nullptr;
+                    }
+                    const std::string name =
+                        head != nullptr && head->type() == gct::NodeKind::DREF
+                            ? camel::compile::const_eval::plainName(head->name())
+                            : std::string{};
+                    if (name == "__not__" && expr->size() == 2) {
+                        const OracleAnswer inner = evaluateNode(sole(expr->at(1)));
+                        if (inner == OracleAnswer::Unknown) {
+                            return OracleAnswer::Unknown;
+                        }
+                        return inner == OracleAnswer::Holds ? OracleAnswer::Fails
+                                                            : OracleAnswer::Holds;
+                    }
+                    if ((name == "__and__" || name == "__or__") && expr->size() == 3) {
+                        const bool conjunction  = name == "__and__";
+                        const OracleAnswer left = evaluateNode(sole(expr->at(1)));
+                        if (left == OracleAnswer::Unknown) {
+                            return OracleAnswer::Unknown;
+                        }
+                        if (conjunction ? left == OracleAnswer::Fails
+                                        : left == OracleAnswer::Holds) {
+                            return left;
+                        }
+                        return evaluateNode(sole(expr->at(2)));
+                    }
+                }
+                try {
+                    const gct::node_ptr_t expression = const_cast<gct::Node *>(expr);
+                    const camel::core::data::data_ptr_t value =
+                        camel::compile::const_eval::ConstantEvaluator::runExpression(
+                            expression,
+                            bindings,
+                            evalScope,
+                            0,
+                            &runtime);
+                    bool holds = false;
+                    if (value != nullptr && camel::compile::const_eval::asBool(value, holds)) {
+                        return holds ? OracleAnswer::Holds : OracleAnswer::Fails;
+                    }
+                    return OracleAnswer::Unknown;
+                } catch (const camel::compile::const_eval::EvalFailure &) {
+                    return OracleAnswer::Unknown;
+                }
+            };
+            return evaluateNode(conditionNode);
+        }
+    };
     Type *exitTypeForCandidate(const Candidate &candidate) {
         if (candidate.declaration != nullptr) {
             const gct::Node *func = functionOfDeclaration(*candidate.declaration);
@@ -1650,6 +1868,23 @@ struct TypeChecker::Impl {
             return arg;
         }
         arg.type = recordedTypeOf(child);
+        if (arg.type != nullptr && !isConcrete(arg.type) && !typeBindings_.empty()) {
+            // A use inside an instance reads the type the template walk recorded under the
+            // instance's bindings: the argument is the concrete type the call is made at.
+            if (Type *bound = camel::core::type::substituteTypeVars(arg.type, typeBindings_);
+                bound != nullptr) {
+                arg.type = bound;
+            }
+        }
+        if (arg.type == nullptr) {
+            // A cast to a type written with a type variable keeps no concrete record (the builder
+            // reads the written target to tell a literal converted to `T` from a concrete cast);
+            // where the cast stands as an argument, its target under the instance's bindings is
+            // the type the argument has.
+            if (Type *cast = resolvedCastTypeOf(child); cast != nullptr) {
+                arg.type = cast;
+            }
+        }
         if (arg.type == nullptr && child->type() == gct::NodeKind::EXEC && child->operands()) {
             // An operand block (`[i]` with a computed element) hands on its last child, and the
             // block itself records no type: the value node is where the type the call matches is.
@@ -1730,7 +1965,10 @@ struct TypeChecker::Impl {
 
     Resolution resolveSite(const UseSite &site) {
         TypeOracleAdapter typeOracle(*this);
-        LiteralConditionOracle conditionOracle(&Impl::operatorIdentityOf, this);
+        LiteralConditionOracle literalConditionOracle(&Impl::operatorIdentityOf, this);
+        TypeConditionOracle conditionOracle(*this);
+        const bool typeLayerCondition =
+            site.kind == UseSiteKind::Call || site.kind == UseSiteKind::ExplicitTypeApplication;
         WalkConstOracle constOracle(
             [this](const gct::Node *node) { return forwardedConstantOf(node); });
         ResolveEnv env;
@@ -1738,7 +1976,9 @@ struct TypeChecker::Impl {
         env.tree       = &tree;
         env.names      = &names;
         env.candidates = candidates;
-        env.conditions = &conditionOracle;
+        env.conditions = typeLayerCondition
+                             ? static_cast<ConditionOracle *>(&conditionOracle)
+                             : static_cast<ConditionOracle *>(&literalConditionOracle);
         env.constants  = &constOracle;
         env.types      = &typeOracle;
         env.exitTypeOf = [](void *context, const Candidate &candidate) -> Type * {
@@ -1929,12 +2169,21 @@ struct TypeChecker::Impl {
         // A selected call records the result type this stage can state; a condition's predicate
         // call records its selection only, in the private overlay.
         if (kind != UseSiteKind::Predicate && resolution.resultType != nullptr) {
-            recordType(node, resolution.resultType);
+            Type *stated = resolution.resultType;
+            if (!isConcrete(stated)) {
+                // A result written through a type function (`Vjp<F>`, `ValueAndGradient<F>`) or a
+                // `typeof` resolved here: the type the builder reads is the one that function
+                // gives, not the application still written in the declaration.
+                if (Type *resolved = resolveTypeOf(stated, node); resolved != nullptr) {
+                    stated = resolved;
+                }
+            }
+            recordType(node, stated);
         }
         // The resolution's shape, beside the selected declaration and signature: the graph
         // builder reads the status, ambiguity/unmet wording, stage, literal adaptation and the
         // generic instance's bindings from this record instead of resolving the site again.
-        if (kind != UseSiteKind::Predicate) {
+        if (kind != UseSiteKind::Predicate || publishConditionRecords_) {
             auto facts = std::make_shared<gct::TypedTree::ResolutionRecord>();
             switch (resolution.status) {
             case Resolution::Status::NoMatch:
@@ -1981,7 +2230,28 @@ struct TypeChecker::Impl {
                 }
             }
             if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
-                record->resolution = std::move(facts);
+                record->resolution = facts;
+                // A call inside an instance copy, or inside a static form the normal pass leaves
+                // to the builder, is checked in the private overlay. The graph builder reads the
+                // call's resolution and selected declaration from the tree record, as it does
+                // for every call the normal pass checked; publish that answer there without
+                // publishing the body's types, which stay the builder's own reading. Operator
+                // identities travel separately (`operatorIdentities_`); predicates are not
+                // builder decisions.
+                const bool builderCall =
+                    kind == UseSiteKind::Call || kind == UseSiteKind::ExplicitTypeApplication;
+                const bool conditionAnswer =
+                    publishConditionRecords_ &&
+                    (kind == UseSiteKind::Predicate || kind == UseSiteKind::Operator);
+                gct::Tree *recordTree = gct::Tree::of(node);
+                if (overlayDepth_ > 0 && (captureIdentitiesToTree_ || publishConditionRecords_) &&
+                    (builderCall || conditionAnswer) && recordTree != nullptr &&
+                    (recordTree == &tree || publishConditionRecords_)) {
+                    gct::TypedTree &target = recordTree == &tree ? *typed : recordTree->typed();
+                    gct::TypedTree::TypedNode &published = target.entry(recordTree->idOf(node));
+                    published.resolution                 = facts;
+                    published.selected                   = record->selected;
+                }
             }
         }
         if (kind == UseSiteKind::Operator && resolution.selectedCandidate() != nullptr) {
@@ -2234,6 +2504,61 @@ struct TypeChecker::Impl {
     /// capture walk.
     /// A stream parameter is covered: the instance's concrete argument type states it, and the
     /// capture rule reads that stream type like any other.
+    /// The secondary location a diagnostic raised in an instance body carries: the instance's
+    /// name and arguments, at the call that asked for it. The builder writes this beside errors
+    /// its own instance walk reports; the checker writes it when its selection walk is the one
+    /// that reports a capture error in the body, so the error keeps the same location.
+    std::string instanceDiagnosticLabel(
+        const camel::compile::Template *tmpl, const InstanceKey &key,
+        const type_bindings_t &bindings,
+        const std::map<std::string, camel::core::data::data_ptr_t> &constas) const {
+        const auto joined = [](const std::vector<std::string> &parts) {
+            std::string text;
+            for (const std::string &part : parts) {
+                text += (text.empty() ? "" : ", ") + part;
+            }
+            return text;
+        };
+        std::vector<std::string> types = key.typeArgs;
+        types.insert(types.end(), key.constArgs.begin(), key.constArgs.end());
+        const std::string instanceName = tmpl->name + "<" + joined(types) + ">";
+        std::string bindingsText;
+        for (const auto &[name, bound] : bindings) {
+            if (bound == nullptr ||
+                camel::core::type::findTypeBinding(tmpl->outerBindings, name) != nullptr ||
+                name.rfind("$value:", 0) == 0 || name.rfind("$valuekey:", 0) == 0) {
+                continue;
+            }
+            bindingsText += (bindingsText.empty() ? "" : ", ") + name + " = " + bound->toString();
+        }
+        std::string constasText;
+        if (tmpl->funcType != nullptr) {
+            const size_t withParams = tmpl->funcType->withTypesCount();
+            for (size_t i = 0; i < withParams + tmpl->funcType->normTypesCount(); ++i) {
+                if (i < withParams ? !tmpl->funcType->withIsConstasAt(i)
+                                   : !tmpl->funcType->normIsConstasAt(i - withParams)) {
+                    continue;
+                }
+                const std::string name(tmpl->funcType->argNameAt(i));
+                const auto found = constas.find(name);
+                if (found == constas.end()) {
+                    continue;
+                }
+                constasText += (constasText.empty() ? "" : ", ") + name + " = " +
+                               camel::compile::typecheck::constasTextOf(found->second);
+            }
+        }
+        const std::string instanceArguments = bindingsText.empty() ? constasText
+                                              : constasText.empty()
+                                                  ? bindingsText
+                                                  : bindingsText + ", " + constasText;
+        return std::format(
+            "in the instance '{}' of the generic function '{}' with {}, instantiated by the call",
+            instanceName,
+            tmpl->name,
+            instanceArguments);
+    }
+
     void requestInstanceAtUse(const UseSite &site, const Resolution &resolution) {
         if (site.kind != UseSiteKind::Call && site.kind != UseSiteKind::Value &&
             site.kind != UseSiteKind::ExplicitTypeApplication &&
@@ -2530,6 +2855,7 @@ struct TypeChecker::Impl {
         }
         gct::node_ptr_t checked;
         const size_t keyRefusalsBefore = staticKeyRefusals_;
+        const size_t captureBefore     = captureSink().count();
         try {
             InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
             InstanceWalkScope walkScope(key.text, tmpl);
@@ -2541,6 +2867,16 @@ struct TypeChecker::Impl {
             }
         } catch (...) {
             camel::utils::phase::count("typecheck.instance.trigger.failed", 1);
+        }
+        if (site.node != nullptr && captureSink().count() > captureBefore) {
+            const std::string label = instanceDiagnosticLabel(tmpl, key, fullBindings, constas);
+            captureSink().addRelatedToErrorsFrom(
+                captureBefore,
+                camel::core::error::DiagLabel{
+                    camel::core::error::SourceRange{site.node->origin()},
+                    label,
+                    ""},
+                3);
         }
         if (site.node != nullptr && staticKeyRefusals_ != keyRefusalsBefore) {
             if (gct::TypedTree::TypedNode *record = writableRecord(site.node)) {
@@ -3370,6 +3706,30 @@ struct TypeChecker::Impl {
             .commit(gct::sourceTextOf(context, operand), why);
     }
 
+    /// The concrete target of a cast written with a type variable under the instance's bindings.
+    /// The cast node keeps the written target as its record (the builder reads it to tell a
+    /// literal converted to a type variable from a concrete cast), so an argument read resolves
+    /// the target the way `walkCast` does.
+    Type *resolvedCastTypeOf(const gct::node_ptr_t &node) const {
+        if (node == nullptr || node->type() != gct::NodeKind::CAST) {
+            return nullptr;
+        }
+        Type *written = node->targetType();
+        if (written == nullptr) {
+            return nullptr;
+        }
+        if (isConcrete(written)) {
+            return written;
+        }
+        if (!typeBindings_.empty()) {
+            if (Type *bound = camel::core::type::substituteTypeVars(written, typeBindings_);
+                bound != nullptr && isConcrete(bound)) {
+                return bound;
+            }
+        }
+        return nullptr;
+    }
+
     /// `type` with a `typeof` placeholder resolved from its operand's type and a pure type-level
     /// application evaluated; null when a part cannot be stated.
     Type *resolveTypeOf(Type *type, const gct::Node *writtenAt) {
@@ -3999,6 +4359,28 @@ struct TypeChecker::Impl {
         return pathOfName(named);
     }
 
+    /// The value type of a name the table lists as an operator group: a native function that also
+    /// stands as the module's operator for its own name (`nodes(d: Graph) => Node[]`). Its one
+    /// declaration's signature is the type a value use of the name has; a group of several
+    /// overloads has no one type, and a declaration with an open or rest signature no stated one.
+    Type *typeOfOperatorValue(const name::Declaration &decl) const {
+        if (decl.when != nullptr || decl.pass || decl.module == nullptr) {
+            return nullptr;
+        }
+        const name::ModuleNames *declaring = names.find(decl.module);
+        if (declaring == nullptr || declaring->decoratedNames.contains(decl.name)) {
+            return nullptr;
+        }
+        Type *signature = const_cast<camel::core::type::FunctionType *>(decl.signature);
+        auto *funcType  = camel::core::type::asFunctionType(signature);
+        if (funcType == nullptr || !isConcrete(signature) || !funcType->hasExitType() ||
+            !isConcrete(funcType->exitType()) || funcType->hasRest() || funcType->hasConstas() ||
+            funcType->hasWithRest()) {
+            return nullptr;
+        }
+        return signature;
+    }
+
     /// Whether the module's own declarations answer for `preludeName` (`moduleLevelName`'s
     /// result) before the import rows are read: values, the module's operator group and native
     /// operator group or value, templates, decorated functions, plain functions, passes. Returns
@@ -4018,7 +4400,10 @@ struct TypeChecker::Impl {
             return true;
         }
         if (table->operators.contains(preludeName)) {
-            type = nullptr;
+            const auto &group = table->operators.at(preludeName);
+            type              = group.size() == 1 && group.front() != nullptr
+                                    ? typeOfOperatorValue(*group.front())
+                                    : nullptr;
             return true;
         }
         if (hasNativeValueOrGroup(preludeName) ||
@@ -4139,14 +4524,133 @@ struct TypeChecker::Impl {
         return nullptr;
     }
 
+    /// The innermost block head whose module answers `name` as an entity: the name layer a headed
+    /// block's body reads the name from (the BlockHead row of `rowForName`). Null when the body
+    /// is in no headed block or no head answers the name.
+    const camel::core::module::Module *headModuleAnswering(const std::string &name) const {
+        if (conditionModule_ != nullptr && conditionModule_ != &module) {
+            return nullptr;
+        }
+        for (auto head = headStack_.rbegin(); head != headStack_.rend(); ++head) {
+            if (*head == nullptr) {
+                continue;
+            }
+            if (names.headAnswer(**head, name) == name::ExportAnswer::Entity) {
+                return head->get();
+            }
+        }
+        return nullptr;
+    }
+
+    /// The value type of a name a module layer holds as an entity without a value declaration: a
+    /// native function the importing module lists as an operator group (`map<nodes>`), or such a
+    /// name read in a headed block's body from the head module. Its declaration is in the
+    /// declaring module, so the value declaration row is empty; the candidate source reads the
+    /// entity (and the written declaration) the layer brings. A native function is both a rule of
+    /// the exporting module's group and a written declaration, and the two paths need not state
+    /// the same type: the group's rule is the layer's reading of the name, while the declaration
+    /// is what the name was written as. The declaration states the type a value use has, so when
+    /// the name has a written declaration only the declarations count as candidates. Only one
+    /// written function signature counts; a group of different overloads has no single value type.
+    /// A rule whose declaration states no type leaves the name unrecorded.
+    Type *importedValueType(const std::string &written) {
+        if (candidates == nullptr) {
+            return nullptr;
+        }
+        std::vector<const gct::Node *> local;
+        const RowView row = rowForName(written, local);
+        if (!row.held || row.builtin || row.own || row.ownNative || !row.declarations.empty()) {
+            return nullptr;
+        }
+        // The row is a module layer holding the name as an entity without a value declaration:
+        // the module's import row (`map<nodes>` over an imported native function), or -- for a
+        // body a block head made a reader of the head module's names -- the head module's own
+        // name layer. The candidates are those of the layer that holds the name.
+        std::vector<Candidate> found;
+        if (row.imported) {
+            found = candidates->nameCandidates(module, written, true, false);
+        } else {
+            const camel::core::module::Module *head = headModuleAnswering(written);
+            if (head == nullptr) {
+                return nullptr;
+            }
+            found = candidates->nameCandidates(*head, written, false, false);
+        }
+        bool hasWrittenDeclaration = false;
+        for (const Candidate &candidate : found) {
+            if (candidate.form == Candidate::Form::NativeFunction) {
+                hasWrittenDeclaration = true;
+                break;
+            }
+        }
+        Type *value = nullptr;
+        std::string seen;
+        for (const Candidate &candidate : found) {
+            if (hasWrittenDeclaration && candidate.form != Candidate::Form::NativeFunction) {
+                continue;
+            }
+            if (candidate.signature == nullptr || candidate.isGeneric()) {
+                continue;
+            }
+            Type *signature = const_cast<camel::core::type::FunctionType *>(candidate.signature);
+            if (!typeStageStated(signature)) {
+                continue;
+            }
+            const std::string text = signature->toString();
+            if (!seen.empty() && seen != text) {
+                return nullptr;
+            }
+            seen  = text;
+            value = signature;
+        }
+        return value;
+    }
+
     /// The recorded type a computed element's name stands for: the graph builder's temporary
     /// element name or the program's own value binding.
     Type *referenceValueType(const std::string &name) {
+        // A function value whose result is not written yet (`(x: int) => <null>`) is not a type a
+        // composite literal can state: the position it enters completes its result, as the graph
+        // builder does. Leave it untyped here, like any other open element.
+        const auto concreteValue = [](Type *type) -> Type * {
+            const auto *function =
+                type != nullptr ? camel::core::type::asFunctionType(type) : nullptr;
+            if (function != nullptr &&
+                (!function->hasExitType() || function->exitType() == nullptr)) {
+                return nullptr;
+            }
+            return type;
+        };
         if (const auto found = temporaryRefTypes_.find(name); found != temporaryRefTypes_.end()) {
-            return found->second;
+            return concreteValue(found->second);
         }
         if (const Binding *binding = lookupValueBinding(name); binding != nullptr) {
-            return binding->type;
+            return concreteValue(binding->type);
+        }
+        // A bare function name in a composite literal is a value of its function type. The
+        // value binding table holds parameters and `let`s; a top-level or imported function is a
+        // declaration the name rows hold, so read its signature there. More than one candidate
+        // is an overload choice this stage cannot make without a position; leave it untyped.
+        std::vector<const gct::Node *> local;
+        const RowView row = rowForName(name, local);
+        if (local.size() == 1) {
+            const gct::Node *func = local.front();
+            if (func != nullptr && func->type() == gct::NodeKind::FUNC && func->size() > 0 &&
+                func->at(0) != nullptr) {
+                Type *signature = func->at(0)->dataType();
+                if (isConcrete(signature)) {
+                    return concreteValue(signature);
+                }
+            }
+            return nullptr;
+        }
+        if (local.empty() && row.declarations.size() == 1) {
+            const name::Declaration *declaration = row.declarations.front();
+            if (declaration != nullptr && declaration->signature != nullptr &&
+                isConcrete(const_cast<Type *>(static_cast<const Type *>(declaration->signature)))) {
+                return concreteValue(
+                    const_cast<Type *>(static_cast<const Type *>(declaration->signature)));
+            }
         }
         return nullptr;
     }
@@ -5266,7 +5770,10 @@ struct TypeChecker::Impl {
             recordType(node, valueType);
         } else if (typedCell) {
             Type *cellType = resolveTypeOf(node->at(0)->dataType(), node->at(0));
-            if (isVar && isConcrete(cellType)) {
+            if (isConcrete(cellType)) {
+                // A written cell type is the name's type for a `var` and a `let` alike: the
+                // initializer may be a narrower value (`head` under a nullable annotation) and
+                // the name is read at the type written for it.
                 boundType = cellType;
             }
         } else if (node->size() > 0) {
@@ -5274,6 +5781,15 @@ struct TypeChecker::Impl {
             // (`(f(), 0..1)`, `[i]` with a computed item) hands on the literal's own type, so the
             // name takes the value the block builds rather than having no type at all.
             valueType = recordedValueTypeOf(node->at(0));
+            if (valueType == nullptr) {
+                valueType = resolvedCastTypeOf(node->at(0));
+            }
+            if (valueType == nullptr) {
+                // The initializer's own record can be empty where the call it stands for was
+                // read in an overlay (a computation through a function value, an operator result
+                // on the way to a name): the checker's own read of the expression has it.
+                valueType = typeOfExpression(node->at(0));
+            }
             if (valueType != nullptr && isConcrete(valueType)) {
                 recordType(node, valueType);
                 boundType =
@@ -5522,8 +6038,21 @@ struct TypeChecker::Impl {
         if (Type *type = typeOfExpression(expression); type != nullptr) {
             return type;
         }
-        if (Type *carried = recordedValueTypeOf(expression); isConcrete(carried)) {
-            return carried;
+        if (Type *carried = recordedValueTypeOf(expression); carried != nullptr) {
+            if (isConcrete(carried)) {
+                return carried;
+            }
+            // A template walk records the type its declaration gives (`T[]`); an instance
+            // reads that same node under its bindings.
+            if (!typeBindings_.empty()) {
+                if (Type *resolved = camel::core::type::substituteTypeVars(carried, typeBindings_);
+                    resolved != nullptr && isConcrete(resolved)) {
+                    return resolved;
+                }
+            }
+        }
+        if (Type *cast = resolvedCastTypeOf(expression); cast != nullptr) {
+            return cast;
         }
         return nullptr;
     }
@@ -5601,11 +6130,114 @@ struct TypeChecker::Impl {
     /// to the builder's own completion.
     bool isDeferredLambdaArgument(const gct::node_ptr_t &argument) const {
         if (argument == nullptr || argument->type() != gct::NodeKind::FUNC ||
-            !argument->name().empty() || walkedBodies_.contains(argument)) {
+            !argument->name().empty()) {
+            return false;
+        }
+        // A lambda whose position gave it a concrete function type already has what the call
+        // needs; one whose exit is still open is waiting for the position to state it, whether
+        // its parameter types are written or not.
+        if (const auto *function = camel::core::type::asFunctionType(recordedTypeOf(argument));
+            function != nullptr && function->hasExitType() && isConcrete(function->exitType())) {
             return false;
         }
         const auto *unwritten = tree.unwrittenParamsOf(argument);
-        return unwritten != nullptr && !unwritten->empty();
+        return (unwritten != nullptr && !unwritten->empty()) ||
+               camel::core::type::asFunctionType(recordedTypeOf(argument)) != nullptr;
+    }
+
+    /// A function type with the same parameters and no exit, for a lambda whose position's exit
+    /// is a type variable the lambda's body has to settle: the body is walked against the known
+    /// parameters and its own exit is read, then the call is fitted again with that exit.
+    static FunctionType *functionTypeWithoutExit(const FunctionType *source) {
+        if (source == nullptr || source->hasRest() || source->hasConstas() ||
+            source->hasWithRest()) {
+            return nullptr;
+        }
+        camel::core::type::FunctionTypeFactory factory;
+        factory.setHasCompileInfo(source->hasArgNames());
+        factory.setResources(source->resources());
+        const size_t withCount = source->withTypesCount();
+        for (size_t i = 0; i < withCount; ++i) {
+            const std::string name =
+                i < source->argNamesCount() ? std::string(source->argNameAt(i)) : std::string();
+            factory.addWithArg(
+                name,
+                source->withTypeAt(i),
+                source->withIsVarAt(i),
+                source->withNeedsCompileTimeAt(i));
+        }
+        for (size_t i = 0; i < source->normTypesCount(); ++i) {
+            const size_t index     = withCount + i;
+            const std::string name = index < source->argNamesCount()
+                                         ? std::string(source->argNameAt(index))
+                                         : std::string();
+            factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
+        }
+        FunctionType *built = factory.build();
+        return built != nullptr && isConcrete(built) ? built : nullptr;
+    }
+
+    static FunctionType *functionTypeWithExit(const FunctionType *source, Type *exit) {
+        if (source == nullptr || exit == nullptr || source->hasRest() || source->hasConstas() ||
+            source->hasWithRest()) {
+            return nullptr;
+        }
+        camel::core::type::FunctionTypeFactory factory;
+        factory.setHasCompileInfo(source->hasArgNames());
+        factory.setResources(source->resources());
+        factory.setExitType(exit);
+        const size_t withCount = source->withTypesCount();
+        for (size_t i = 0; i < withCount; ++i) {
+            const std::string name =
+                i < source->argNamesCount() ? std::string(source->argNameAt(i)) : std::string();
+            factory.addWithArg(
+                name,
+                source->withTypeAt(i),
+                source->withIsVarAt(i),
+                source->withNeedsCompileTimeAt(i));
+        }
+        for (size_t i = 0; i < source->normTypesCount(); ++i) {
+            const size_t index     = withCount + i;
+            const std::string name = index < source->argNamesCount()
+                                         ? std::string(source->argNameAt(index))
+                                         : std::string();
+            factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
+        }
+        return factory.build();
+    }
+
+    /// Walk a lambda whose position leaves its exit to the body: the known parameter types are
+    /// completed from the position, the body is walked, and its exit is written back on the
+    /// lambda. The call is then fitted again so the result type the position's type variable
+    /// settles is concrete before the call is recorded.
+    FunctionType *
+    completeDeferredLambdaExit(const gct::node_ptr_t &argument, const FunctionType *position) {
+        FunctionType *walkPosition = functionTypeWithoutExit(position);
+        if (walkPosition == nullptr) {
+            return nullptr;
+        }
+        walkFunction(argument, walkPosition, true);
+        const auto found = functionFacts_.find(argument);
+        Type *exit       = found != functionFacts_.end() && isConcrete(found->second.exitType)
+                               ? found->second.exitType
+                               : nullptr;
+        if (exit == nullptr) {
+            bool inconclusive = false;
+            bool openExit     = false;
+            inferExitType(argument, exit, inconclusive, openExit, false);
+            if (inconclusive || !isConcrete(exit)) {
+                return nullptr;
+            }
+        }
+        const auto *written = camel::core::type::asFunctionType(recordedTypeOf(argument));
+        if (written == nullptr) {
+            return nullptr;
+        }
+        FunctionType *completed = functionTypeWithExit(written, exit);
+        if (completed != nullptr) {
+            recordType(argument, completed);
+        }
+        return completed;
     }
 
     /// Walk the deferred tuple-parameter lambdas of a selected call with the parameter types of
@@ -5613,12 +6245,11 @@ struct TypeChecker::Impl {
     /// `with` lists keep the old path. A generic candidate's signature is instantiated with the
     /// fit the resolver recorded, so `map<func ((a, b)) ...>` has the element type too. This
     /// fills in the p6 position without widening the instance trigger's gate.
-    void completeDeferredLambdaArguments(
-        const gct::node_ptr_t &call, const gct::node_ptr_t *withNode,
+    bool completeDeferredLambdaArguments(
+        const gct::node_ptr_t &call, const gct::node_ptr_t *withNode, UseSite &site,
         const Resolution &resolution) {
-        if (call == nullptr || resolution.status != Resolution::Status::Selected ||
-            resolution.pending) {
-            return;
+        if (call == nullptr || resolution.status != Resolution::Status::Selected) {
+            return false;
         }
         const Candidate *candidate = resolution.selectedCandidate();
         if (candidate == nullptr || candidate->signature == nullptr ||
@@ -5626,24 +6257,47 @@ struct TypeChecker::Impl {
              candidate->form != Candidate::Form::CamelGeneric) ||
             candidate->decorated || candidate->restParams || candidate->constasParams ||
             candidate->withRest) {
-            return;
+            return false;
         }
-        const camel::core::type::FunctionType *signature = candidate->signature;
-        if (candidate->isGeneric()) {
-            camel::core::type::OpenFunctionType *instantiated =
-                camel::core::type::instantiateFunctionType(
-                    const_cast<camel::core::type::FunctionType *>(candidate->signature),
-                    resolution.instanceBindings,
-                    nullptr);
-            if (instantiated == nullptr) {
+        const camel::core::type::FunctionType *signature = resolution.selectedSignature != nullptr
+                                                               ? resolution.selectedSignature
+                                                               : candidate->signature;
+        if (signature == nullptr || signature->hasRest() || signature->hasConstas() ||
+            signature->hasWithRest()) {
+            return false;
+        }
+        bool changed        = false;
+        const auto complete = [&](const gct::node_ptr_t &argument, Type *position) {
+            if (!isDeferredLambdaArgument(argument) || position == nullptr) {
                 return;
             }
-            signature = instantiated;
-        }
-        if (signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
-            !isConcrete(const_cast<camel::core::type::FunctionType *>(signature))) {
-            return;
-        }
+            const auto *function = camel::core::type::asFunctionType(position);
+            if (function == nullptr) {
+                return;
+            }
+            if (isConcrete(position)) {
+                walkFunction(argument, position, true);
+                return;
+            }
+            // The position's exit is still the call's result type variable. Walk the body with
+            // the parameter types the call fixed, then give the call the lambda's exit so the
+            // fit can bind that variable (a map's element type from its function's return).
+            FunctionType *completed = completeDeferredLambdaExit(argument, function);
+            if (completed == nullptr) {
+                return;
+            }
+            for (ArgView &arg : site.withArgs) {
+                if (arg.node == argument) {
+                    arg.type = completed;
+                }
+            }
+            for (ArgView &arg : site.normArgs) {
+                if (arg.node == argument) {
+                    arg.type = completed;
+                }
+            }
+            changed = true;
+        };
         const auto positional = [&](const gct::node_ptr_t &owner,
                                     size_t first,
                                     const std::vector<std::optional<std::string>> *names) {
@@ -5663,10 +6317,7 @@ struct TypeChecker::Impl {
                     if (i - 1 >= signature->withTypesCount()) {
                         break;
                     }
-                    const gct::node_ptr_t &argument = (*withNode)->at(i);
-                    if (isDeferredLambdaArgument(argument)) {
-                        walkFunction(argument, signature->withTypeAt(i - 1));
-                    }
+                    complete((*withNode)->at(i), signature->withTypeAt(i - 1));
                 }
             }
         }
@@ -5676,12 +6327,10 @@ struct TypeChecker::Impl {
                 if (i - 1 >= signature->normTypesCount()) {
                     break;
                 }
-                const gct::node_ptr_t &argument = call->at(i);
-                if (isDeferredLambdaArgument(argument)) {
-                    walkFunction(argument, signature->normTypeAt(i - 1));
-                }
+                complete(call->at(i), signature->normTypeAt(i - 1));
             }
         }
+        return changed;
     }
 
     /// The expression a side function hands on: its body, or the tail value of a block, with the
@@ -5946,6 +6595,57 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The result a call through a function value states: the signature the value is held under,
+    /// when that signature is fixed and takes this many ordinary arguments. A call through a
+    /// computed function value (`vjp(f)(x)`) and through a binding (`let g = vjp(f); g(x)`) are
+    /// the same question; the builder has always answered it, and downstream calls read the type
+    /// this stage records for them.
+    Type *functionValueCallResult(
+        const gct::node_ptr_t &callee, size_t argCount, Type *knownCallee = nullptr,
+        bool withApplied = false) {
+        Type *calleeType = recordedTypeOf(callee);
+        if (calleeType == nullptr) {
+            calleeType = knownCallee;
+        }
+        // A `with` application of a function value (`f<w>(x)`): the `with` values are the
+        // callee's, and the ordinary arguments go to the signature they leave.
+        const bool calleeIsWith =
+            callee != nullptr && callee->type() == gct::NodeKind::WITH && callee->size() > 0;
+        if (calleeIsWith) {
+            calleeType = recordedTypeOf(callee->at(0));
+        }
+        const bool withConsumed = withApplied || calleeIsWith;
+        if (calleeType != nullptr && !isConcrete(calleeType)) {
+            calleeType = resolveTypeOf(calleeType, callee);
+        }
+        const auto *function = asFunctionType(calleeType);
+        if (function == nullptr || (!withConsumed && function->withTypesCount() != 0)) {
+            return nullptr;
+        }
+        Type *result = function->hasExitType() ? function->exitType() : nullptr;
+        if (result == nullptr && callee != nullptr && callee->type() == gct::NodeKind::FUNC) {
+            // A `try` block's function type is written without an exit (`try { ... }`): the exit
+            // is what the body's records answer through the same inference the builder's exit
+            // follows. The call through that function value reads it here, so the names it
+            // binds downstream (`let s = try { ... }`) get a type.
+            Type *inferred    = nullptr;
+            bool inconclusive = false;
+            bool openExit     = false;
+            inferExitType(callee, inferred, inconclusive, openExit, false);
+            if (!inconclusive && isConcrete(inferred)) {
+                result = inferred;
+            }
+        }
+        const size_t ordinary = function->normTypesCount() - function->normConstasCount();
+        if (argCount != ordinary) {
+            return nullptr;
+        }
+        if (result != nullptr && !isConcrete(result)) {
+            result = resolveTypeOf(result, callee);
+        }
+        return result != nullptr && isConcrete(result) ? result : nullptr;
+    }
+
     void walkLink(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -5983,6 +6683,15 @@ struct TypeChecker::Impl {
         }
         const gct::node_ptr_t named = tapp != nullptr ? (*tapp)->at(0) : target;
         if (named == nullptr || named->type() != gct::NodeKind::DREF) {
+            // A call through a computed function value (`vjp(step)(b)`): no declaration is named,
+            // so the signature the callee was typed under is what states the result.
+            if (target != nullptr && node->size() > 0) {
+                Type *result =
+                    functionValueCallResult(target, node->size() - 1, nullptr, withNode != nullptr);
+                if (result != nullptr) {
+                    recordType(node, result);
+                }
+            }
             return;
         }
         const std::string &name = named->name();
@@ -6046,6 +6755,28 @@ struct TypeChecker::Impl {
             appendArgumentViews(site.normArgs, node->at(i), written);
         }
         Resolution resolution = resolveSite(site);
+        if (site.kind == UseSiteKind::Call && resolution.status == Resolution::Status::Selected &&
+            (resolution.pending || resolution.resultType == nullptr)) {
+            // A selected call whose result still names a type variable may be waiting on a
+            // lambda's exit (`map<func (x) ...>`): finish the lambda against the parameter types
+            // the call fixed and let the fit see that exit before the result is recorded.
+            if (completeDeferredLambdaArguments(node, withNode, site, resolution)) {
+                resolution = resolveSite(site);
+            }
+        }
+        if (resolution.resultType == nullptr && site.kind == UseSiteKind::Call) {
+            if (const Binding *value = lookupValueBinding(moduleLevelName(name));
+                value != nullptr) {
+                if (Type *result = functionValueCallResult(
+                        target,
+                        site.normArgs.size(),
+                        value->type,
+                        withNode != nullptr);
+                    result != nullptr) {
+                    resolution.resultType = result;
+                }
+            }
+        }
         // A conversion through a type variable (`T(x)` in a generic body) has no declaration to
         // choose until the instance binds `T`. Leaving it as NoMatch would freeze that reading
         // into the instance, where the call is a concrete conversion the builder can answer; the
@@ -6102,7 +6833,7 @@ struct TypeChecker::Impl {
         }
         recordResolution(node, site, resolution);
         if (site.kind == UseSiteKind::Call) {
-            completeDeferredLambdaArguments(node, withNode, resolution);
+            completeDeferredLambdaArguments(node, withNode, site, resolution);
             reportVarArgWrites(site, resolution);
         }
         if (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator ||
@@ -6413,8 +7144,12 @@ struct TypeChecker::Impl {
             tree.typeArgsOf(node) != nullptr) {
             return;
         }
-        if (Type *type = lookupValueType(written); type != nullptr && isConcrete(type)) {
-            recordType(node, type);
+        Type *valueType = lookupValueType(written);
+        if (valueType == nullptr) {
+            valueType = importedValueType(written);
+        }
+        if (valueType != nullptr && typeStageStated(valueType)) {
+            recordType(node, valueType);
         }
         if (const Binding *binding = lookupValueBinding(written); binding != nullptr) {
             recordBinding(node, binding->record);
@@ -7400,13 +8135,15 @@ struct TypeChecker::Impl {
         } else if (spaceType != nullptr && isConcrete(spaceType)) {
             std::optional<Type *> element = loops::sequenceElement(spaceType);
             if (!element.has_value()) {
-                // A custom `__iter__` may answer a stream: the space is then stream shaped and
-                // its element the stream's, the same answer the builder's `iterableElements`
-                // takes (`__iter__` group).
-                if (Type *iterated = iterationResultType(spaceType);
-                    iterated != nullptr && iterated->code() == TypeCode::Stream) {
-                    element        = loops::sequenceElement(iterated);
-                    iterableStream = true;
+                // A custom `__iter__` answers a sequence (a string's characters, a map's pairs,
+                // a range's stream): the space's element is that answer's element, the same one
+                // the builder's `iterableElements` takes (`__iter__` group).
+                if (Type *iterated = iterationResultType(spaceType); iterated != nullptr) {
+                    if (std::optional<Type *> fromIterated = loops::sequenceElement(iterated);
+                        fromIterated.has_value()) {
+                        element        = *fromIterated;
+                        iterableStream = iterated->code() == TypeCode::Stream;
+                    }
                 }
             }
             if (element.has_value()) {
@@ -7529,6 +8266,12 @@ struct TypeChecker::Impl {
             bodyType = roundRun.element;
         } else if (node->eachBody() != nullptr) {
             bodyType = valueTypeOf(node->eachBody());
+            if (bodyType == nullptr) {
+                // A template body's round can still name the declaration's type variables
+                // (`concat` over `T[]`): keep that type on the repetition so an instance reads it
+                // under its own bindings through the argument view.
+                bodyType = recordedTypeOf(node->eachBody());
+            }
         }
         Type *resultType = nullptr;
         // A bracket comprehension's value is the array of its rounds: it always collects, whatever
@@ -7989,8 +8732,7 @@ struct TypeChecker::Impl {
         if (funcType->hasRest() || funcType->hasWithRest() || funcType->hasConstas() ||
             expected->hasRest() || expected->hasWithRest() || expected->hasConstas() ||
             funcType->withTypesCount() != 0 || expected->withTypesCount() != 0 ||
-            funcType->normTypesCount() != expected->normTypesCount() || !expected->hasExitType() ||
-            !isConcrete(expected->exitType())) {
+            funcType->normTypesCount() != expected->normTypesCount()) {
             return funcType;
         }
         std::vector<bool> holes(funcType->normTypesCount(), false);
@@ -8008,7 +8750,11 @@ struct TypeChecker::Impl {
         }
         camel::core::type::FunctionTypeFactory factory;
         factory.setHasCompileInfo(funcType->hasArgNames());
-        factory.setExitType(funcType->hasExitType() ? funcType->exitType() : expected->exitType());
+        if (funcType->hasExitType() && isConcrete(funcType->exitType())) {
+            factory.setExitType(funcType->exitType());
+        } else if (expected->hasExitType() && isConcrete(expected->exitType())) {
+            factory.setExitType(expected->exitType());
+        }
         for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
             std::string argName =
                 funcType->hasArgNames() ? std::string(funcType->argNameAt(i)) : std::string();
