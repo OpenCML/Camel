@@ -12,6 +12,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/resources.h"
+#include "camel/runtime/slot_table.h"
 #include "camel/runtime/storage_reuse.h"
 
 #include "camel/execute/fork_points.h"
@@ -2632,8 +2633,17 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         plan.storageReuseCount(StorageReuse::ByArrayCount),
         plan.storageReuseCount(StorageReuse::Copy));
     // The new table of the redo (slot-ownership.cn.md), computed beside the old rows and not yet
-    // read by a back end: the table and the static check over it are all there is so far.
+    // read by a back end: the table and the static check over it are all there is so far. Until a
+    // back end runs it, it is computed only where it is read -- a debug build (which checks every
+    // new plan, slot-ownership.cn.md §9), and the sweep (`test::plan_refs`) through
+    // `requestSlotTable` (camel/runtime/slot_table.h). A release program pays nothing for it.
+#ifdef NDEBUG
+    if (slotTableRequested()) {
+        planSlotRows(graph, plan, valueUses, calleeOf);
+    }
+#else
     planSlotRows(graph, plan, valueUses, calleeOf);
+#endif
     checkLoopBodyRanges(graph, plan);
 }
 
@@ -7148,6 +7158,16 @@ void noteCountedCreationForNodeInPlan(
     const ExecPlan *plan, gc_node_ref_t node, uint64_t boxes) noexcept {
     noteCountedCreationInPlan(plan, node, boxes);
 }
+
+namespace {
+std::atomic<bool> g_slotTableRequested{false};
+} // namespace
+
+void requestSlotTable(bool wanted) {
+    g_slotTableRequested.store(wanted, std::memory_order_relaxed);
+}
+
+bool slotTableRequested() { return g_slotTableRequested.load(std::memory_order_relaxed); }
 
 std::span<const ExecPlan::SlotRow> ExecPlan::slotRowsAt(size_t position) const {
     if (position + 1 >= slotRowOffsets.size()) {
