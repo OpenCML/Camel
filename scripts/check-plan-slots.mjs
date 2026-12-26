@@ -183,8 +183,8 @@ async function main() {
             `silent=${silent.length}`)
     const reasons = [...uncoveredByReason.entries()].sort((a, b) => b[1] - a[1])
     for (const [reason, count] of reasons) console.log(`PLAN_SLOTS_COVERED ${reason} graphs=${count}`)
-    for (const line of bad.slice(0, 20)) console.log(`PLAN_SLOTS_BAD ${line}`)
-    for (const file of silent.slice(0, 20)) console.log(`PLAN_SLOTS_SILENT ${file}`)
+    for (const line of bad) console.log(`PLAN_SLOTS_BAD ${line}`)
+    for (const file of silent) console.log(`PLAN_SLOTS_SILENT ${file}`)
     if (bad.length === 0 && silent.length === 0 && read > 0) {
         console.log('every graph of every case that compiles has a checked table')
         process.exit(0)
