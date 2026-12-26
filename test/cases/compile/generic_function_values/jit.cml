@@ -1,0 +1,25 @@
+import opt
+import { is_function } from types
+
+type Pass = <F>(f: F) => F! when is_function::<F>()
+type OpenPass = <F>(f: F) => F!
+
+func to_fixpoint::<F>(p: Pass, f: F) => F! when is_function::<F>() {
+    return p(f)
+}
+
+func step(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let open: OpenPass = opt::inline<growth_budget: 0>
+    match open(step) {
+        case error e => fail('InvalidArgument', e.message)
+        case r => println(r(6))
+    }
+    match to_fixpoint(opt::inline<growth_budget: 0>, step) {
+        case error e => fail('InvalidArgument', e.message)
+        case r => println(r(5))
+    }
+}

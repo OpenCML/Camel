@@ -298,7 +298,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "GenericFunctionAsValue",
                 "The generic function '{0}' cannot be given its types here: {1}.",
-                "A generic function may stand wherever a function is expected, also as an argument of another generic function. It is a template: the compiler builds the instance once the position fixes its type variables (a parameter of function type, a declared type, the other arguments of the call). Here they are not fixed. Signature: {2}",
+                "A generic function is a value where the position gives it its types: a parameter of function type or of a generic function type, a declared function or generic function type, or a direct name binding whose use supplies them (let g = id; g(1)). The type arguments of the call fix them at that use, and 'when' is checked at the application. A bare argument such as println(id) or a value taken by a runtime index leaves them unfixed. Signature: {2}",
             },
         },
         {

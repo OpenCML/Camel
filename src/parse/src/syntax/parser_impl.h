@@ -231,6 +231,12 @@ class ParserImpl {
     /// (design principles 5.5, 5.6): `func first::<T>(xs: T[]): T`, `rule sub_self::<T>(x: T) { ...
     /// }`. A parameter written with `...` is a pack (kPackName).
     void parseTypeParams();
+    /// The type parameters of a generic function type, written `<F, G>` without the `::` a
+    /// declaration's head uses. They are names: a function type's leading `...` is its with pack.
+    void parseFuncTypeParams();
+    /// The names and closing `>` of a type parameter list, after its opening `<`. `allowPacks`
+    /// is false for a generic function type, whose parameters are names only.
+    void parseTypeParamsBody(size_t m, bool allowPacks = true);
     void parseAnnotatedStmt();
     /// The `@` decorators and `#` tag uses before a declaration or a block, in either order.
     /// A decorator reads its arguments as types when the front matter precedes a type

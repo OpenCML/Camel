@@ -901,11 +901,17 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     type_vec_t withInputTypes, normInputTypes;
 
     if (auto bound = boundWithArgs_.find(targetNode); bound != boundWithArgs_.end()) {
-        // Consumed by this call: a callee that is a value (`g<2>(x)` with `g` a variable) is
-        // the same node at its next use, which must not find these arguments again.
-        withInputs = std::move(bound->second);
-        boundWithArgs_.erase(bound);
-        boundWithCallee_.erase(targetNode);
+        if (genericDrefs_.contains(targetNode)) {
+            // The `with` arguments belong to a generic function value (`let p = f<w>`); every
+            // use of that value applies the same template to them, so they stay on the marker.
+            withInputs = bound->second;
+        } else {
+            // Consumed by this call: a callee that is a value (`g<2>(x)` with `g` a variable) is
+            // the same node at its next use, which must not find these arguments again.
+            withInputs = std::move(bound->second);
+            boundWithArgs_.erase(bound);
+            boundWithCallee_.erase(targetNode);
+        }
     }
     // Call results take the callee's current exit type (a recursive callee's
     // exit type is only final after its body is built), unless the node was

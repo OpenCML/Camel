@@ -189,8 +189,8 @@ class FuncTypeLoad : public TypeLoad {
     void setModifiers(const ModifierSet &modifiers) { modifiers_ = modifiers; }
     /// The type parameters a declaration declares at its head (design principles 5.5, 5.6):
     /// `T` and `U` in `func first::<T, U>(xs: T[]): U`, and a pack `..A` in
-    /// `func zip::<..A>(..xs: ..A): (..ElementOf<A>)[]`. Empty for an ordinary function type and
-    /// for a declaration that is not generic.
+    /// `func zip::<..A>(..xs: ..A): (..ElementOf<A>)[]`. A generic function type writes its
+    /// parameters as `<F>` (design principles 5.5); an ordinary function type has none.
     const std::vector<TypeParam> &typeParams() const { return typeParams_; }
     void setTypeParams(std::vector<TypeParam> typeParams) { typeParams_ = std::move(typeParams); }
     /// The same, for a head written without a pack (`rule`, `fact` and a pass declare single
@@ -225,6 +225,12 @@ class FuncTypeLoad : public TypeLoad {
         typeParamsWrittenElsewhere_ = std::move(names);
     }
 
+    /// The applicability condition a generic function type writes (`<F>(f: F) => F! when
+    /// is_function::<F>()`, design principles 5.5), as the source text of the expression. The
+    /// condition is the last child of the node when it is written.
+    const std::string &whenText() const { return whenText_; }
+    void setWhenText(std::string text) { whenText_ = std::move(text); }
+
     const std::string geneCode() const override;
 
   private:
@@ -232,6 +238,7 @@ class FuncTypeLoad : public TypeLoad {
     std::string uri_;
     std::vector<TypeParam> typeParams_;
     std::vector<std::string> typeParamsWrittenElsewhere_;
+    std::string whenText_;
 };
 
 /// The resources a function type publishes (design effects plan 3.1): `pure` says a call

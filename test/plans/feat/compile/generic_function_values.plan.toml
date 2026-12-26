@@ -1,0 +1,140 @@
+id = "compile.generic_function_values"
+order = 330
+tier = "fast"
+tags = ["feat", "compile", "generics", "function-values"]
+desc = "Generic functions as values and arguments: a name bound directly, one value applied at several types, a generic function type (`<F>(f: F) => F!`), explicit type application, bound `with` arguments, and a generic receiver whose parameter is a generic function type. Instances are made where the value is applied, the template's `when` is checked there and not where the value is bound, and the graph holds only the concrete instances; an undetermined template is a compile error (design principles 5.5; docs/design/release/types/generics 5.2-5.5)."
+
+[[tests]]
+name = "generic_function_values.nvm"
+desc = "A generic function bound directly (`let g = id`), called at two types; a generic function type on a binding; explicit `::<int>` on a value (nvm)."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/nvm.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const want = ["1", "a", "2", "3"].join('\n')
+assert(out === want, `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.fvm"
+desc = "Bound `with` arguments on a generic value (`choose<pick: false>`), a defaulted `with` parameter left open (`let bare = choose`), and a generic value as an operator argument (`map<id>`) (fvm)."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/fvm.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const want = ["6", "y", "7", "[1, 2]"].join('\n')
+assert(out === want, `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.jit"
+desc = "A generic function type with `when`, a receiver whose parameter is that type, and the passed template `opt::inline<growth_budget: 0>` materialized at the receiver's application (jit)."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/jit.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const want = ["7", "6"].join('\n')
+assert(out === want, `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.prl"
+desc = "A generic function value bound directly and under a declared generic function type, then passed to an ordinary function of concrete function type (prl)."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/prl.cml"
+args = ["${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const want = ["21", "5"].join('\n')
+assert(out === want, `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.err_generic_value_container"
+desc = "A generic function value put into an array: the value has no concrete function type to store or to select by a runtime index, so it cannot be given its types here; the refusal is a compile error, not a guess or a crash. A container of generic function values is refused where the value enters it; a constant index or `static for` does not make a container of them valid."
+kind = "negative"
+case = "../../../cases/compile/generic_function_values/err_generic_value_container.cml"
+args = ["${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
+expect_output_contains = ["name=SemanticDiag::GenericFunctionAsValue", "cannot be given its types here"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.err_required_with"
+desc = "A generic function whose required `with` parameter has no default and no bound argument: using it without the context is refused at the application, naming the function type with the unbound `<k: int>`; a value needs no `with` parameter or one that is bound or has a default."
+kind = "negative"
+case = "../../../cases/compile/generic_function_values/err_required_with.cml"
+args = ["${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
+expect_output_contains = ["name=SemanticDiag::ArgumentsMismatch", "<k: int> (x: int) => int", "cannot be called"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.when_at_application"
+desc = "A generic function value bound under a generic function type keeps the template's `when`; the condition is checked where the value is applied (`f(1)` holds, `f(\"a\")` is refused), not where the value is bound."
+kind = "negative"
+case = "../../../cases/compile/generic_function_values/when_at_application.cml"
+args = ["${case}", "--diag-format", "short"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
+expect_output_contains = ["name=SemanticDiag::WhenConditionUnmet", "when_at_application.cml:12:", "is_integer::<T>()"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.graph"
+desc = "The graph of `let g = id; g(1); g(\"a\")`, `let h: Id = id; h(\"a\")` and a concrete-typed binding passed to an ordinary function: the instances `id<int>` and `id<string>` exist once each and no template, generic function type or `$template` binding is in the graph."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/graph.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const graphs = [...out.matchAll(/subgraph cluster_\w+ \{\s*label="([^"]*)"/g)].map((m) => m[1])
+const count = (name) => graphs.filter((l) => l === name).length
+assert(count('id<int>') === 1, `expected one id<int> graph, got ${count('id<int>')}: ${graphs.join(', ')}`)
+assert(count('id<string>') === 1, `expected one id<string> graph, got ${count('id<string>')}: ${graphs.join(', ')}`)
+assert(graphs.some((l) => l.startsWith('twice')), `expected the twice graph: ${graphs.join(', ')}`)
+assert(!out.includes('$template'), 'a template binding reached the graph')
+assert(!out.includes('TypeFunc'), 'a generic function type reached the graph')
+assert(!graphs.some((l) => l.includes('<T>') || l.includes('<A>')), `a template graph: ${graphs.join(', ')}`)
+}
+"""
+timeout_ms = 10000

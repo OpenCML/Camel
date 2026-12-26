@@ -145,14 +145,22 @@ class TypeFunctionType : public Type {
     /// `moduleProvided` marks a declaration without a body that a module answers (`Jvp<F, m>`):
     /// applying it calls the module's evaluators with the type and value arguments. It is part of
     /// the intern key, so a declaration with a body and a module-provided one are two objects.
+    /// `functionValue` marks a generic function type (design principles 5.5): its body is a
+    /// function type over its parameters, and it is the type of a value rather than a type
+    /// function a type declaration writes. `whenText` is the applicability condition the type
+    /// writes, as source text; the type variables are the parameters, so two conditions are
+    /// compared after the parameters are renamed by position. Both are part of the intern key.
     static TypeFunctionType *create(
         const std::string &name, std::vector<std::string> params, Type *body,
-        std::vector<bool> valueParams = {}, bool moduleProvided = false);
+        std::vector<bool> valueParams = {}, bool moduleProvided = false, bool functionValue = false,
+        std::string whenText = {});
 
     const std::string &name() const { return name_; }
     const std::vector<std::string> &params() const { return params_; }
     Type *body() const { return body_; }
     bool moduleProvided() const { return moduleProvided_; }
+    bool functionValue() const { return functionValue_; }
+    const std::string &whenText() const { return whenText_; }
 
     /// Whether the parameter at `index` takes a compile-time value rather than a type.
     bool isValueParam(size_t index) const {
@@ -193,11 +201,12 @@ class TypeFunctionType : public Type {
     Type *clone(bool deep = false) const override;
     bool equals(Type *type) const override;
     CastSafety castSafetyFrom(Type *sourceType) const override;
+    bool assignableAsFunctionValue(Type *sourceType) const override;
 
   private:
     TypeFunctionType(
         const std::string &name, std::vector<std::string> params, std::vector<bool> valueParams,
-        Type *body, bool moduleProvided);
+        Type *body, bool moduleProvided, bool functionValue, std::string whenText);
 
     std::string name_;
     std::vector<std::string> params_;
@@ -205,6 +214,8 @@ class TypeFunctionType : public Type {
     std::vector<TypeValueParam> valueParamDefs_;
     Type *body_;
     bool moduleProvided_;
+    bool functionValue_;
+    std::string whenText_;
 };
 
 /// Whether a type variable occurs anywhere in `type`.

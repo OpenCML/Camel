@@ -6,8 +6,9 @@ desc = "A function is a value in every position a value can stand in, alike on t
 
 # The matrix: argument, return value, let, array / tuple / struct element, branch arm, match
 # arm, capture, with argument, var; each with a module-level function, a nested function that
-# captures a local, and a lambda. A generic function as a value stays an error
-# (GenericFunctionAsValue, plan compile.generics): undecided.
+# captures a local, and a lambda. Generic function values and their positions are covered by
+# compile.generic_function_values; a generic name with no type to fix it (`println(id)`) stays
+# an error (GenericFunctionAsValue, plan compile.generics).
 
 [[tests]]
 name = "value_positions"

@@ -12,6 +12,7 @@
 #include "builder_support.h"
 
 #include "src/compile/src/typecheck/instantiation.h"
+#include "typecheck/generic_function_value.h"
 #include "typecheck/report.h"
 
 #include "camel/compile/gir/static_function.h"
@@ -1547,13 +1548,111 @@ RuleConditionAt Builder::ruleConditionVerdict(
     return RuleConditionAt::ValueDependent;
 }
 
-node_handle_t
-Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr_t &origin) {
+namespace {
+/// The signature a generic function value still has once its first `boundWith` `with` arguments
+/// are bound to it: those parameters are not part of the type a position sees. They are bound in
+/// declaration order; the flags and the names of the rest are kept. A signature whose shape this
+/// cannot rebuild is returned unchanged, so the position still says no (`Pass` does not match an
+/// unbound `with`).
+FunctionType *functionTypeAfterBoundWith(const FunctionType *signature, size_t boundWith) {
+    if (signature == nullptr || boundWith == 0) {
+        return const_cast<FunctionType *>(signature);
+    }
+    const size_t withCount = signature->withTypesCount();
+    if (boundWith > withCount || signature->hasWithRest()) {
+        return const_cast<FunctionType *>(signature);
+    }
+    FunctionTypeFactory factory;
+    if (signature->hasExitType()) {
+        factory.setExitType(signature->exitType());
+    }
+    for (size_t i = boundWith; i < withCount; ++i) {
+        const std::string name(signature->argNameAt(i));
+        if (signature->withIsConstasAt(i)) {
+            factory.addWithConstasArg(name, signature->withTypeAt(i));
+        } else {
+            factory.addWithArg(
+                name,
+                signature->withTypeAt(i),
+                signature->withIsVarAt(i),
+                signature->withNeedsCompileTimeAt(i));
+        }
+    }
+    const size_t normCount = signature->normTypesCount();
+    for (size_t i = 0; i < normCount; ++i) {
+        const bool rest = signature->hasRest() && i + 1 == normCount;
+        if (rest) {
+            factory.addRestArg(std::string(signature->argNameAt(withCount + i)));
+        } else {
+            const std::string name(signature->argNameAt(withCount + i));
+            if (signature->normIsConstasAt(i)) {
+                factory.addConstasArg(name, signature->normTypeAt(i));
+            } else {
+                factory.addNormArg(name, signature->normTypeAt(i), signature->normIsVarAt(i));
+            }
+        }
+    }
+    return factory.build();
+}
+
+} // namespace
+
+TypeFunctionType *
+Builder::genericFunctionTypeOf(const generic_template_ptr_t &tmpl, size_t boundWithCount) const {
+    if (tmpl == nullptr || tmpl->funcType == nullptr) {
+        return nullptr;
+    }
+    std::vector<std::string> names = tmpl->headParams;
+    if (names.empty()) {
+        names = typeParameterNames(tmpl);
+    }
+    const GCT::Tree *tree = GCT::Tree::of(tmpl->func);
+    const auto *when      = tree != nullptr ? tree->whenOf(tmpl->func) : nullptr;
+    FunctionType *body    = functionTypeAfterBoundWith(tmpl->funcType, boundWithCount);
+    return TypeFunctionType::create(
+        "",
+        names,
+        body,
+        {},
+        false,
+        true,
+        when != nullptr ? when->text : std::string());
+}
+
+node_handle_t Builder::genericValueFor(
+    node_handle_t node, Type *expected, const GCT::node_ptr_t &origin, bool allowBareBinding) {
     const auto generic = genericDrefs_.find(node);
     GUARD(generic != genericDrefs_.end(), "Not the name of a generic function.");
     // A name with several generic functions stands for the one the type expected here fixes
     // (design principles 5.5), as a name with several ordinary ones does (overloadValueFor).
     const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(node);
+    const bool expectedIsFunctionValue = expected != nullptr &&
+                                         expected->code() == TypeCode::TypeFunc &&
+                                         static_cast<TypeFunctionType *>(expected)->functionValue();
+    const auto acceptFunctionValue     = [&](const generic_template_ptr_t &tmpl,
+                                             Type *valueType) -> node_handle_t {
+        // An unbound `with` parameter stays open in a generic function value only while its
+        // declaration gives it a default: every call then supplies the default at the call.
+        const size_t withCount = tmpl->funcType->withTypesCount();
+        const auto bound       = boundWithArgs_.find(node);
+        const size_t given     = bound != boundWithArgs_.end() ? bound->second.size() : 0;
+        if (given < withCount) {
+            const auto *defaults = defaultsOfCallee(node, true);
+            for (size_t i = given; i < withCount; ++i) {
+                const bool hasDefault =
+                    defaults != nullptr && i < defaults->size() && (*defaults)[i].has_value();
+                if (!hasDefault) {
+                    diags_->of(SemanticDiag::WithArgumentMissing)
+                        .atOrigin(origin != nullptr ? origin->origin() : 0)
+                        .commit(std::string(tmpl->funcType->argNameAt(i)), tmpl->name);
+                    throw BuildAbortException();
+                }
+            }
+        }
+        TypeFunctionType *genericType = genericFunctionTypeOf(tmpl, given);
+        setNodeType(node, valueType != nullptr ? valueType : genericType);
+        return node;
+    };
     if (candidates.size() > 1) {
         // The checks below are the single-template ones, made for the candidates together: the
         // position is what says which function is wanted, so nothing else can be answered.
@@ -1574,13 +1673,47 @@ Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr
                 throw BuildAbortException();
             }
         }
-        if (expected == nullptr || expected->code() != TypeCode::Function) {
+        if (expected == nullptr ||
+            (expected->code() != TypeCode::Function && !expectedIsFunctionValue)) {
             rejectGenericValue(
                 candidates.front(),
                 origin,
                 "nothing here says which of the overloads is wanted; write the type, e.g. "
                 "'let f: (x: int) => int = " +
                     candidates.front()->name + "'");
+        }
+        if (expectedIsFunctionValue) {
+            const auto bound   = boundWithArgs_.find(node);
+            const size_t given = bound != boundWithArgs_.end() ? bound->second.size() : 0;
+            std::vector<generic_template_ptr_t> fits;
+            for (const auto &candidate : candidates) {
+                TypeFunctionType *genericType = genericFunctionTypeOf(candidate, given);
+                if (genericType != nullptr && expected->assignableFrom(genericType)) {
+                    fits.push_back(candidate);
+                }
+            }
+            if (fits.empty()) {
+                rejectGenericValue(
+                    candidates.front(),
+                    origin,
+                    "none of the overloads has the generic function type '" + expected->toString() +
+                        "'; write which overload is wanted, or a "
+                        "function type that fixes its type variables");
+            }
+            if (fits.size() > 1) {
+                std::vector<std::string> also;
+                for (const auto &candidate : fits) {
+                    also.push_back(describeGenericCandidate(candidate));
+                }
+                std::sort(also.begin(), also.end());
+                also.erase(std::unique(also.begin(), also.end()), also.end());
+                rejectGenericValue(
+                    candidates.front(),
+                    origin,
+                    "more than one overload has the generic function type here: " +
+                        strutil::join(also, "; ", [](const std::string &s) { return s; }));
+            }
+            return acceptFunctionValue(fits.front(), expected);
         }
         std::string why;
         // The position fixes the type variables; the candidate is chosen by its signature and by
@@ -1654,7 +1787,25 @@ Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr
                 "call it directly");
         throw BuildAbortException();
     }
+    if (expectedIsFunctionValue) {
+        const auto bound              = boundWithArgs_.find(node);
+        const size_t given            = bound != boundWithArgs_.end() ? bound->second.size() : 0;
+        TypeFunctionType *genericType = genericFunctionTypeOf(tmpl, given);
+        if (genericType == nullptr || !expected->assignableFrom(genericType)) {
+            rejectGenericValue(
+                tmpl,
+                origin,
+                "this name has the generic function type '" +
+                    (genericType != nullptr ? genericType->toString() : std::string("<unknown>")) +
+                    "', which does not match the generic function type '" + expected->toString() +
+                    "' expected here");
+        }
+        return acceptFunctionValue(tmpl, expected);
+    }
     if (expected == nullptr) {
+        if (allowBareBinding) {
+            return acceptFunctionValue(tmpl, nullptr);
+        }
         std::vector<std::string> names = typeParameterNames(tmpl);
         rejectGenericValue(
             tmpl,
@@ -1682,6 +1833,107 @@ Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr
         graph->funcType() != nullptr &&
         camel::core::type::hasOpenResourceParameter(graph->funcType())) {
         genericTemplateValueOrigins_[value] = node;
+    }
+    return value;
+}
+
+node_handle_t Builder::materializeGenericFunctionValue(
+    node_handle_t node, FunctionType *expected, const GCT::node_ptr_t &origin) {
+    if (node == nullptr || !genericDrefs_.contains(node) || expected == nullptr) {
+        return nullptr;
+    }
+    const auto boundIt = boundWithArgs_.find(node);
+    if (boundIt == boundWithArgs_.end() || boundIt->second.empty()) {
+        return genericValueFor(node, expected, origin);
+    }
+    const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(node);
+    if (candidates.size() != 1) {
+        return nullptr;
+    }
+    const generic_template_ptr_t &tmpl = candidates.front();
+    const FunctionType *signature      = tmpl->funcType;
+    if (signature == nullptr || boundIt->second.size() > signature->withTypesCount() ||
+        signature->hasWithRest()) {
+        return nullptr;
+    }
+    // A generic function value may bind a `with` parameter by name (`opt::inline<growth_budget:
+    // 0>`): the name chooses the parameter, and the value it carries is positional from there.
+    // An ordinary (non-generic) partial application still refuses a name; a name that cannot
+    // place its argument is refused here.
+    std::vector<Argument> normalized(boundIt->second.size());
+    std::vector<bool> filled(boundIt->second.size(), false);
+    for (const Argument &argument : boundIt->second) {
+        size_t position = filled.size();
+        if (argument.name) {
+            position = signature->withTypesCount();
+            for (size_t i = 0; i < signature->withTypesCount(); ++i) {
+                if (signature->argNameAt(i) == *argument.name) {
+                    position = i;
+                    break;
+                }
+            }
+        } else {
+            for (size_t i = 0; i < filled.size(); ++i) {
+                if (!filled[i]) {
+                    position = i;
+                    break;
+                }
+            }
+        }
+        if (position >= filled.size() || filled[position]) {
+            return nullptr;
+        }
+        filled[position]     = true;
+        normalized[position] = argument;
+        normalized[position].name.reset();
+    }
+    // The value is the function of the full signature, with the bound arguments still to be
+    // supplied. Its `with` parameters are the bound arguments' types followed by those the
+    // position still asks for; its ordinary parameters and result are the position's.
+    FunctionTypeFactory factory;
+    if (expected->hasExitType()) {
+        factory.setExitType(expected->exitType());
+    }
+    for (size_t i = 0; i < normalized.size(); ++i) {
+        const Argument &bound = normalized[i];
+        Type *type = bound.node != nullptr ? valueTypeOf(nodeTypeOf(bound.node)) : nullptr;
+        if (type == nullptr) {
+            type = signature->withTypeAt(i);
+        }
+        factory.addWithArg(
+            std::string(signature->argNameAt(i)),
+            type,
+            signature->withIsVarAt(i),
+            signature->withNeedsCompileTimeAt(i));
+    }
+    for (size_t i = 0; i < expected->withTypesCount(); ++i) {
+        factory.addWithArg(
+            std::string(expected->argNameAt(i)),
+            expected->withTypeAt(i),
+            expected->withIsVarAt(i),
+            expected->withNeedsCompileTimeAt(i));
+    }
+    const size_t expectedNormCount = expected->normTypesCount();
+    for (size_t i = 0; i < expectedNormCount; ++i) {
+        const bool rest = expected->hasRest() && i + 1 == expectedNormCount;
+        const std::string name(expected->argNameAt(expected->withTypesCount() + i));
+        if (rest) {
+            factory.addRestArg(name);
+        } else {
+            factory.addNormArg(name, expected->normTypeAt(i), expected->normIsVarAt(i));
+        }
+    }
+    FunctionType *fullExpected = factory.build();
+    node_handle_t fullValue    = genericValueFor(node, fullExpected, origin);
+    boundWithArgs_[fullValue]  = std::move(normalized);
+    if (const auto where = boundWithOrigin_.find(node); where != boundWithOrigin_.end()) {
+        boundWithOrigin_[fullValue] = where->second;
+    } else {
+        boundWithOrigin_[fullValue] = origin;
+    }
+    node_handle_t value = partialApplicationOf(fullValue, origin, expected);
+    if (value == nullptr) {
+        return nullptr;
     }
     return value;
 }
@@ -3081,6 +3333,57 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     retryComputedType(false);
     bindLiterals(true);
     retryComputedType(true);
+    // A receiver parameter whose type is itself a generic function type (`p: Pass`): the
+    // receiver's own type arguments give that type a concrete function type (`Pass` at `F` is
+    // `(f: F) => F!`). The parameter becomes that type, the passed generic function becomes a
+    // function value at it (`opt::inline<growth_budget: 0>` is applied to its bound `with`
+    // arguments here), and the function type joins the instance key, so one receiver instance is
+    // not shared by two different function types. The checker adds the same binding from the
+    // same declaration parameters and receiver type arguments.
+    std::vector<std::pair<std::string, Type *>> genericParameterOverrides;
+    for (size_t i = 0; i < withCount + normCount; ++i) {
+        Type *pattern = substituteTypeVars(patternAt(i), bindings);
+        if (pattern == nullptr || pattern->code() != TypeCode::TypeFunc ||
+            !static_cast<TypeFunctionType *>(pattern)->functionValue()) {
+            continue;
+        }
+        Type *concrete = applyGenericFunctionValueType(
+            static_cast<TypeFunctionType *>(pattern),
+            bindings,
+            tmpl->headParams);
+        if (concrete == nullptr || concrete->code() != TypeCode::Function) {
+            continue;
+        }
+        const size_t at = signatureIndexAt(i);
+        const std::string name(signature->argNameAt(at));
+        if (name.empty()) {
+            continue;
+        }
+        const std::string hiddenName = passedTemplateBindingName(name);
+        if (findTypeBinding(bindings, hiddenName) == nullptr) {
+            bindings.emplace_back(hiddenName, concrete);
+        }
+        genericParameterOverrides.emplace_back(name, concrete);
+        signature = at < declaredWithCount
+                        ? signature->withWithTypeAt(at, concrete)
+                        : signature->withNormTypeAt(at - declaredWithCount, concrete);
+        if (waiting[i] != nullptr) {
+            node_handle_t value = materializeGenericFunctionValue(
+                inputAt(i).node,
+                tt::as_ptr<FunctionType>(concrete),
+                call);
+            if (value == nullptr) {
+                reject(
+                    "the generic function '" + waiting[i]->name +
+                    "' cannot be given the function "
+                    "type '" +
+                    concrete->toString() + "' that parameter '" + name + "' has here");
+            }
+            inputAt(i).node = value;
+            typeAt(i)       = concrete;
+            waiting[i]      = nullptr;
+        }
+    }
     // 5. The waiting arguments, as long as one of them can be given its types: the parameter
     // it is passed to, with what is known so far, is the function it has to be; its instance
     // then says what is still open in that parameter (its return type).
@@ -3380,7 +3683,13 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     for (auto &entry : valueBindings) {
         bindings.push_back(std::move(entry));
     }
-    return instantiateGeneric(tmpl, bindings, extents, constas, call);
+    return instantiateGeneric(
+        tmpl,
+        bindings,
+        extents,
+        constas,
+        call,
+        genericParameterOverrides.empty() ? nullptr : &genericParameterOverrides);
 }
 
 void Builder::settleGenericOperatorArguments(
@@ -3944,7 +4253,8 @@ GCT::node_ptr_t Builder::typedInstanceFunction(
 
 compile_graph_ptr_t Builder::instantiateGeneric(
     const generic_template_ptr_t &tmpl, const type_bindings_t &callBindings,
-    const ExtentValues &extents, const ConstasValues &constas, const GCT::node_ptr_t &call) {
+    const ExtentValues &extents, const ConstasValues &constas, const GCT::node_ptr_t &call,
+    const std::vector<std::pair<std::string, Type *>> *parameterOverrides) {
     ExpectedValueScope instanceScope(expectedValueType_, nullptr);
     const bool checkOnly = declarationCheckDepth_ > 0;
     const bool checkRoot =
@@ -3979,8 +4289,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         const bool hiddenClause = binding.first.rfind(kClauseBindingPrefix, 0) == 0;
         const bool hiddenValue  = binding.first.rfind(kValueBindingPrefix, 0) == 0 ||
                                   binding.first.rfind(kValueKeyBindingPrefix, 0) == 0;
+        const bool hiddenPassed = isPassedTemplateBinding(binding.first);
         const bool own =
-            (hiddenClause || hiddenValue ||
+            (hiddenClause || hiddenValue || hiddenPassed ||
              std::find(ownNames.begin(), ownNames.end(), binding.first) != ownNames.end()) &&
             findTypeBinding(tmpl->outerBindings, binding.first) == nullptr;
         const bool seen = findTypeBinding(bindings, binding.first) != nullptr;
@@ -3991,6 +4302,16 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // All routes (inferred calls, function values and::<T>) enforce the same type rules.
     Type *concrete =
         substituteExtentValues(substituteFunctionType(tmpl->funcType, bindings), extents);
+    if (parameterOverrides != nullptr && !parameterOverrides->empty()) {
+        // A receiver whose parameter is a generic function type is built as the ordinary
+        // function type that type takes for this receiver's arguments: its body applies the
+        // passed function at that type, and the value the caller gives it is a function value
+        // of that type. The key already carries the binding the call added for the position,
+        // so the instance is kept apart by the function type it was given.
+        concrete = withGenericFunctionParameterTypes(
+            tt::as_ptr<FunctionType>(concrete),
+            parameterOverrides);
+    }
     if (TupleType *repeated = findRepeatedMark(concrete)) {
         diags_->of(SemanticDiag::TaggedTypeNesting)
             .atOrigin(call->origin())
@@ -4416,6 +4737,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // promise the source never made. The check reports it instead (`checkInferredResources`).
         camel::core::sem::ResourceSignature adopted;
         funcType = adoptCallbackClauses(funcType, bindings, &adopted);
+        funcType = withGenericFunctionParameterTypes(funcType, parameterOverrides);
         if (adopted.mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
             funcType->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
             !funcType->resources().pure()) {
@@ -4611,7 +4933,6 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     }
     return graph;
 }
-
 
 Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
     if (type == nullptr) {

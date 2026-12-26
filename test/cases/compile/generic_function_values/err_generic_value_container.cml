@@ -1,0 +1,10 @@
+type Id = <T>(x: T) => T
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func main() sync {
+    let passes: Id[] = [id, id]
+    println(passes[1](3))
+}
