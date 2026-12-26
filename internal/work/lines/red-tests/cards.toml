@@ -42,8 +42,3 @@ done = "两条钉到单一提交或写明区间+依据；归属线定；规则 2
 id = "C-1216-824"
 do = "814 #1/#2 慢红钉位（只读）：#1 effects_kept/opt_matches_interpreter.mnist.nvm 在 b41e441e705 构建点名跑；#2 pass_written.inventory.nvm 在 e49c1ab7a1 或 707f5f6b09 构建点名跑；钉到单提交或最窄区间。"
 done = "两条各钉到单提交或最窄区间，写清归哪张卡（805 或新卡）与 next step；读数与原文；树净。"
-
-[[card]]
-id = "C-1216-831"
-do = "Windows 上 test/cases/modules/module_resolution/abi_version_refused.mjs 实跑 FAIL：could not build stub.cmo，同 528 的 -fPIC 病（win32 非 MSVC 族被传 -fPIC）；按 528 改法 win32 去掉 -fPIC"
-done = "该用例 Windows 入口过；POSIX argv 不变；guards/traces/树净；Linux argv 与 12-24 绿版相同"

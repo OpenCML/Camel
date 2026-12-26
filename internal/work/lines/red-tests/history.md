@@ -571,3 +571,6 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - 831：lane/C-1216-831-windows-stub-flags @720be6fb96（基 b3bd3e543d，+16/−3 只 abi_version_refused.mjs：win32 去 -fPIC；去 -fPIC 后露出第二层——DLL 只导出显式标记符号，stub 的 camel_module_abi_version 未导出→按 528 fixture 给两个 stub 函数加 _WIN32 __declspec(dllexport)；Windows 修前 FAIL '-fPIC' rc=1→修后两条 ok+PASS rc=0；guards/traces/doc-links 齐）；seat-2 快车道 03:50 起（base ef41762677）。
 - 531 核不过期：run_compiled 是算子 URI，非条目名；4 条在 tiles.plan:21/31/475/494（--devices cpu + test::test_outline_compiled）；根因 RegionOutlineTestPass::apply 用回调地址比较选 URI（Windows 上两个独立加载 .cmo 地址不等→落 tiles:run_compiled，且跳过 invalidation 检查）；修法：注册处显式给 URI+compiled-call 标记、删地址比较（1 文件 +18/−8）；本树 Windows Release compiled_region_invalidation_and_ownership FAIL→PASS。
 - 535 核不过期：Windows Release 现装 568/936 vs plan pin 560/928（Linux 现装 560/928）→ +8/+8 真在；lane-prl-each 按卡定位 8 字节来源。
+## 2026-12-27T03:52+08:00 关卡 C-1216-831（0c0adfb419）：831 快车道落 0c0adfb419（seat-2 03:52；--no-build 判 no compile；p1 508fc6779b + 批树 8be3f3f71455（含 720be6fb96）；is-ancestor rc=0；diff 1 文件 +16/−3 abi_version_refused.mjs；1 拒 1 并；guards/traces/moved 绿）：win32 去 -fPIC + stub 两个函数 __declspec(dllexport)；Windows 修前 FAIL→修后两条 ok+PASS。831 关。
+
+- 831 落 0c0adfb419（03:52，seat-2 快车道；p1 508fc6779b + 批树 8be3f3f71455→720be6fb96；1 拒 1 并；1 文件 +16/−3；no compile）→ 831 关。
