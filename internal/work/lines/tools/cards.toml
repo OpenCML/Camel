@@ -2,8 +2,3 @@
 id = "C-1216-723"
 do = "TSan 构建把主检出 build/test-modules/*.cmo 写成带 TSan 符号，随后 release 跑出 4 条假红（impl_body_effect）：按构建种类分目录，或构建种类变了他就重编，二选一；别靠人记得重置。"
 done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假红）；自测/读数；guards/AST/traces；规则 29/30。"
-
-[[card]]
-id = "C-1216-774"
-do = "读数清仓只保护 integration 追踪文件点名的 run：cap 压力下并发 run 结束时清掉进行中 run 的 .readings（nothing points at it）。晋级 360 量度 run 6552 的 plan-summary.sent 被抢删 → no complete reading、未发布；C-563 -Changed 同。修法由决策者定。"
-done = "cap 压力下进行中/未取回的 run 的读数不再被并发 run 回收；同尖一类量度（含 360 那种 506 计划）能正常取回 summary。"
