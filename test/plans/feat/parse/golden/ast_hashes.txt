@@ -3612,6 +3612,7 @@ cd7a8cb136db2587 ok test/cases/effects/err_atomic_unknown_footprint.cml
 1a74e2b7108a8b24 ok test/cases/effects/err_atomic_unknown_footprint_refused.cml
 6ff5d6348cf5ed22 ok test/cases/effects/err_callee_clause_reaches.cml
 9443abb49edbfc69 ok test/cases/effects/err_capture_escapes.cml
+f3e3ffa262d1395e ok test/cases/effects/err_clause_modifiers_differ.cml
 b3332428e68234f2 ok test/cases/effects/err_closure_capture_pure.cml
 f2f85eaa37a082ad ok test/cases/effects/err_group_cycle.cml
 8e80877a55147919 ok test/cases/effects/err_inferred_invariant_position.cml
@@ -3657,6 +3658,8 @@ d771e5ae6a5cdb2e ok test/cases/effects/hof_callback_effect_footprint.cml
 48d94565e5e9c6e6 ok test/cases/effects/hof_map_effect.cml
 521514f6a4994a3e ok test/cases/effects/hof_map_filter_effect_with.cml
 5f59cec9b5f40326 ok test/cases/effects/hof_map_pure.cml
+85154d137b411426 ok test/cases/effects/inferred_clause_modifiers.cml
+70480759e0329f11 ok test/cases/effects/inferred_observed_is_pure.cml
 ea31d9b21ecc8911 ok test/cases/effects/inferred_recursive_is_empty.cml
 53a711f8d924411e ok test/cases/effects/loop_stream_resources.cml
 e885ea8c309e63ab ok test/cases/effects/native_clause_wrong.cml

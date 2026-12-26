@@ -72,3 +72,43 @@ verify_script = """
   assert(kept.join('\n') === expected, 'the readings are not the recorded ones:\n' + kept.join('\n'))
 }
 """
+
+# ---- The words a resource's declaration writes travel with the clause inference builds ----
+#
+# A clause names a resource; the record of what the resource's declaration wrote (`unordered`,
+# `idempotent`, `overwriting`, ...) belongs to the inferred clause for a caller's order reading to
+# see the resource's words (design principles 3.3). `same::<T>` asks one `T` of two values, so two
+# function types that differ in their resource clause alone are reported
+# (`ResourceInferenceConflict`): a written clause carries the declaration's words, hence the equality
+# holds only when the inferred clause carries them too. `observed` is the exception the semantics
+# writes: its write enters no function's resource set, so the inferred clause is `pure` and a body
+# that only calls `debug::print` agrees with a written `pure` clause
+# (`inferred_observed_is_pure.cml`).
+
+[[tests]]
+name = "inference.clause_carries_modifiers"
+desc = "A function whose body only calls a declaration writing `r` infers a clause naming `r`, and one more call layer keeps it. The functions here write no clause; each is compared by `same::<T>` with the declaration that wrote the clause, whose type carries the declaration's words (`unordered`, `idempotent`, `overwriting`): the two agree only when the inferred clause carries them as well."
+kind = "behavior"
+case = "../../../cases/effects/inferred_clause_modifiers.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "2\n2\n3\n3\n4\n4\n"
+
+[[tests]]
+name = "inference.observed_not_inferred"
+desc = "A body that only calls `debug::print`, which writes the `observed` channel, infers the `pure` clause, and a caller one layer above inherits it: the observed write enters no function's resource set and does not affect `pure` (design principles 3.3). `same::<T>` of each inferred value with a function whose clause says `pure` agrees, and a `pure` position accepts both; a reading where the observed write entered the inferred clause would be reported as a type that differs in its resources."
+kind = "behavior"
+case = "../../../cases/effects/inferred_observed_is_pure.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "1\n1\n2\n3\n"
+
+[[tests]]
+name = "inference.clause_modifiers_differ_is_reported"
+desc = "The control for the positive case: two functions that both wrote their clause, naming different resources (`r_unordered` against `r_idempotent`), are two types that differ in their resources alone, and `same::<T>` reports them. The device the positive case relies on is therefore asked and does report a resource-clause difference."
+kind = "negative"
+case = "../../../cases/effects/err_clause_modifiers_differ.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ResourceInferenceConflict"
+expect_output_contains = ["The values 'first' and 'second' meet where one type is asked for, and the resources they write differ:", "'(x: int) => int uses var r_unordered' against '(x: int) => int uses var r_idempotent'"]
