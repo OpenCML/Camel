@@ -482,3 +482,7 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-26 21:35 C-775 批 5 落 e429e66a03（快车道）；旧红 6 条开 C-1216-800
 - 批 5 落 `e429e66a03`（父 157cfe8e93 + efa14e5f33；`f282748775` 祖先 rc=0；63 文件 +4804/−217；`no compile`、guards none above、moved 9151 不变、builds 0、total 378.3 s；首推被尖动后自动重并）。批 6（text fast 802 条 + 36 已有 verify_script）在 `lane/C-1216-775-stdout-assertions-6`（基 34742fc40d，不重测批 5、不等 796）。watcher 重开 PID 58924（log 状态在 `.git/camel-fast-lane.json`）。
 - C-1216-800（red-tests，D-1226-63 #1）：旧红 6 条（autodiff.loop_branch/.two_loops、transforms 两条、onnx.ort_library_gradient、trans.cpp.narrow_argmax）361/362 表已红、9aef 也红=旧红（不是批 83 复红、不进 796 账、不挡 369）；从晋级表往回找第一次变红那趟再定哪一笔；关缓存对比照做（5 条已做仍红、onnx 待跑）。派 lane-moved-witness（788 交回后接）。
+## 21:24 批 6 第一组、C-800 派工、默认批落点
+- C-775 批 6 第一组交回：lane/C-1216-775-stdout-assertions-6@ffa6170b3e（基 42f3ea0eed，8 plans/232 条 +7433/−260）；run 60164（基 3b0ccf6f1d）：1016 total、997 pass、5 fail（4 在 362 表 + 1 = 796 的 linear.var_reference）、232 条 0 红；换底 42f3 零冲突、8/8 生成器重放字节同 → 不重测，快车道（seat-1 候批 86 落定后合）；批 6 第二组（余 570 里取 200–300 条）在办。
+- C-775 defaults 小批（lane/C-1216-775-defaults-batch@92711d54ac，3 plans +47/−5；-Changed 17/17 NEW=0；点名全后端 fast 28/28+slow 7/7）→ 批 86 快车道（seat-2）。
+- C-1216-800 派 lane-moved-witness（788 交回后接）：已预扫首红——two_loops 169（12-09）、loop_branch/open_shape/ort_gradient/narrow_argmax 200（12-12）、transpose 212（12-12）、narrow_argmax 8 也红过。
