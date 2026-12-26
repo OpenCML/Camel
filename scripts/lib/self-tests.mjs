@@ -10,6 +10,8 @@
  * `scripts/plan-inventory.mjs` counts such a test as started.
  */
 
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from './child-process.mjs'
@@ -48,8 +50,10 @@ export function selfTestsFor(changed, files) {
         .sort()
 }
 
-const AT_ONCE = 4
-const LIMIT_MS = 600_000
+// A quarter of the machine, and never fewer than four: a self-test is mostly git and node processes it waits for.
+const AT_ONCE = Math.min(8, Math.max(4, Math.floor(os.cpus().length / 4)))
+// Only a test that hangs may reach this: on a machine full of other work a test takes ten times what it takes alone.
+const LIMIT_MS = 2400_000
 
 /** Runs one test from the repository root; gives its exit code (null when it was ended) and output. */
 function runOne(test) {
@@ -83,12 +87,15 @@ function runOne(test) {
 // `node scripts/lib/self-tests.mjs <test>...` runs the tests, a few at a time. It prints one line for
 // each, the last lines of each one that failed, and exits 1 when one did.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    const queue = process.argv.slice(2)
+    // The largest first: a long test that starts last is waited for alone.
+    const sizeOf = (test) => fs.statSync(test, { throwIfNoEntry: false })?.size ?? 0
+    const queue = process.argv.slice(2).sort((a, b) => sizeOf(b) - sizeOf(a))
     const failed = []
     const worker = async () => {
         for (let test = queue.shift(); test !== undefined; test = queue.shift()) {
+            const from = Date.now()
             const out = await runOne(test)
-            process.stdout.write(`self-test ${test}: exit ${out.code}\n`)
+            process.stdout.write(`self-test ${test}: exit ${out.code} in ${Math.round((Date.now() - from) / 1000)} s\n`)
             if (out.code !== 0) failed.push(out)
         }
     }

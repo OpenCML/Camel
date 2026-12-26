@@ -412,7 +412,7 @@ const hung = spawnSync(
 const hungOut = `${hung.stdout}${hung.stderr}`;
 check(
     'a build that stops finishing steps for --build-timeout seconds stops the tool with exit 2 and says it gave no verdict',
-    hung.status === 2 && hungOut.includes('did not run to a verdict') && hungOut.includes('no step finishing') && hungOut.includes('timed out after 3'),
+    hung.status === 2 && hungOut.includes('did not run to a verdict') && hungOut.includes('no step finishing') && /timed out after \d/.test(hungOut),
     hungOut,
 );
 check(
@@ -599,7 +599,7 @@ check(
     !busy.out.includes('timed out') && busy.out.includes('build (1 merge(s)) exit'),
     busy.out,
 );
-const stuck = stall('build-stuck', `process.stdout.write('[1/2] working\\n');\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);\n`);
+const stuck = stall('build-stuck', `process.stdout.write('[1/2] working\\n');\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 120000);\n`);
 check(
     'a build that stops finishing steps is ended, and both facts are in the message',
     stuck.status !== 0 &&

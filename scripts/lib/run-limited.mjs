@@ -164,18 +164,27 @@ const timer =
         : null
 let lastCpu = null
 let cpuSampleInFlight = false
+// When the newest sample that showed no growth was started: up to then the tree is known not to work.
+let quietUntil = started
 // Two facts say the build is working: a step finished, or the tree used more CPU than it had. Either one
 // starts the wait again, so a build whose whole width is inside one long compile is not ended for
-// printing nothing.
+// printing nothing. A sample still under way says neither: on a busy machine it takes seconds, and the
+// build is ended only by one that was started after the limit had passed and showed no growth.
 function sampleCpu() {
     if (cpuSampleInFlight) return
     cpuSampleInFlight = true
+    const from = Date.now()
     cpuProbe(child.pid, (cpu) => {
         cpuSampleInFlight = false
-        if (cpu === null || cpu === undefined) return
+        // A platform that cannot say leaves the steps alone to decide.
+        if (cpu === null || cpu === undefined) {
+            quietUntil = from
+            return
+        }
         // The first sample says what the tree has used, not that it is working: only a later sample that
         // is higher than it is evidence.
         if (lastCpu !== null && cpu > lastCpu) lastProgressAt = Date.now()
+        else if (lastCpu !== null) quietUntil = from
         lastCpu = cpu
     })
 }
@@ -183,7 +192,7 @@ const watcher = watching
     ? setInterval(() => {
           sampleCpu()
 
-          if (Date.now() - lastProgressAt < stallMs) return
+          if (quietUntil - lastProgressAt < stallMs) return
           ended = true
           killProcessTree(child)
           finish({ code: null, signal: null, timedOut: true, stalled: true, lastProgress }, 124)
