@@ -198,10 +198,11 @@ class DebugMap {
     /// question "where is main" outlives that.
     void registerEntryOrigin(origin_id_t origin);
     void registerNodeOrigin(const std::string &nodeId, origin_id_t origin);
-    /// The origin of every instruction of `graph`'s bytecode that has one, replacing the rows the
-    /// graph had: a compile produces a graph's table whole, and a version compiled again publishes
-    /// a new table instead of adding rows to the old one, so an instruction the image no longer
-    /// holds cannot be answered.
+    /// The origin of every instruction of `graph`'s bytecode that has one, added to the rows the
+    /// graph has for the images it was compiled into before: one version can be compiled for more
+    /// than one program (a closure of the value, an instance built at run time), and code of an
+    /// earlier image can still run after a later compile of the same graph. A pc answers for the
+    /// image that holds it; a key a reused range writes again names the image that owns it now.
     void
     setPcOrigins(camel::runtime::GraphId graph, std::unordered_map<size_t, origin_id_t> origins);
     origin_id_t graphOrigin(camel::runtime::GraphId graph) const;
@@ -227,9 +228,9 @@ class DebugMap {
     std::unordered_map<std::uint64_t, origin_id_t> unitGraphOrigins_; // (unit index, local id)
     origin_id_t entryOrigin_ = kInvalidOriginId;
     std::unordered_map<std::string, origin_id_t> nodeOrigins_;       // node entity id -> origin
-    // One table per graph, keyed by the graph the pcs belong to. A table is the whole of its
-    // graph's pc numbering: the compile that made the bytecode filled it, and nothing else writes
-    // a row into another graph's table.
+    // One table per graph, keyed by the graph the pcs belong to. A table holds the pc numbering of
+    // every image the graph was compiled into: each compile adds the rows of the image it made,
+    // and nothing else writes a row into another graph's table.
     std::unordered_map<camel::runtime::GraphId, std::unordered_map<size_t, origin_id_t>>
         pcOrigins_; // (graph, bytecode pc) -> origin
 };

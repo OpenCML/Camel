@@ -275,9 +275,19 @@ void DebugMap::setPcOrigins(
     }
     std::erase_if(origins, [](const auto &row) { return row.second == kInvalidOriginId; });
     if (origins.empty()) {
-        pcOrigins_.erase(graph);
-    } else {
-        pcOrigins_[graph] = std::move(origins);
+        return;
+    }
+    // The rows are kept per image: a graph version can be compiled for more than one program (a
+    // closure of the value, a generic instance built at run time), each image numbers the graph's
+    // instructions from its own start, and code of an earlier image can still run (it is compiled
+    // again only when the graph is asked for in the new image's program). Replacing the table here
+    // would leave an instruction of the earlier image with no row, and its fault or inspect would
+    // name the graph where the node is. The pc keys of one image never name an instruction of
+    // another, so the rows of every image answer for their own pc; a key a reused range writes
+    // again is the image that owns the range now.
+    auto &rows = pcOrigins_[graph];
+    for (const auto &[pc, origin] : origins) {
+        rows.insert_or_assign(pc, origin);
     }
 }
 
