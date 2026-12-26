@@ -400,3 +400,17 @@ snapshot_compare = "text_exact"
 golden = "./golden/uses_clauses.cml"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "format.function_type_when_snapshot"
+desc = "A generic function type keeps its type parameters and its applicability condition: `<F>(f: F) => F! when is_function::<F>()` formats with both, so the head parameters are not lost and the condition is not dropped, and the formatted text is a fixed point."
+kind = "snapshot"
+tool = "camel-format"
+case = "../../../cases/format/function_type_when.cml"
+args = ["${case}"]
+expect_exit = 0
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "./golden/function_type_when.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
