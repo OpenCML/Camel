@@ -63,3 +63,8 @@ done = "7 条转绿；-Changed 对当时表 NEW=0（796/809 名单除）；guard
 id = "C-1216-816"
 do = "801/742 观察：命中单位声明规则的单元，__root__ 壳图描述符 cold↔warm 不同（hot/opt/rules 静态区少 40 字节；perf/time 少 1 条图引用），单位图 0 差异；根被 801 自测排除；查是规则索引重建/静态区/占位遗留，修或钉口径。"
 done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-821"
+do = "817 新红 registry.purity_declared：verify 报 operators without a purity declaration: jit:compile；源 100e8d6bcae（12-23 纯度改从声明读，其它 pass 都补了子句）漏 src/stdlib/jit.cml#compile（L57 无 pure/uses）；补声明或按规格改。"
+done = "registry.purity_declared 转绿；点名 pass；-Changed 快层 NEW=0；guards/AST/traces；规则 29/30；树净。"
