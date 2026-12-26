@@ -901,3 +901,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 教训入规则（rules.md 16）：点名绿的读数写明枝底；合入前枝底已变过的条目在新底上再点名一次。
 - 诊断口径（D-1227-26①）：用 369 留的安装（host `/home/zjwei/retained/tree-2724191469/latest`，不重编）点名跑 24 条各两遍（照常与 `--no-cache`，方法见 `internal/reports/2026-12-26-old-reds-source.cn.md`）；关缓存就绿→98（742+801），仍红→选重载或 809 撤回；先报表。
 - 另：560 改由 lane-stream-s3-fuse 专做（枝 lane/C-1216-560-slot-ownership@6f407df349；sweep19f 287/5187 不变；下一笔拿 loop-plain-state 图 -Plan 找拒绝 return）；799 换底 84441b8d79（对尖 merge-tree rc=0）。
+## 02:58 D-1227-27（B 类真因已读码定位，直接修）
+- B（827）根因：通用规则登记在 `registerGenericRule`（builder_generics.cpp:1303，建模块体时做），规则头随后按名字挂 `attachRuleHead`（rule_templates.cpp:405）；命中缓存不建体→表里没这条规则→头挂不上→`RuleInvalid: no head recorded`。**且图里写死 ruleId（1338 行）只是进程内第几条登记**：缓存存下它，下次同号可能是另一条规则，会悄悄用错规则（不一定报错）；740 那批"只重放了索引、没重放登记"。
+- 修法：a（随 827 合入）：单位里登记过通用规则、或体里有 ruleId 常量的，**不写也不读缓存**，按名说明原因；加用例"两模块各有通用规则，第一次甲乙次序导入、第二次乙甲次序，开关缓存输出相同"；可缓存数回落照实报。b（并入 826）：缓存里规则写"模块身份+规则名"，装载先登记再换本次号；`attachRuleHead` 与 `ruleIdOfName` 按模块身份找，不按裸名。
+- C（828）/D（829）仍先关缓存跑一遍，若也因缓存看是否同处。lane-fmt 做（已停 812）。
