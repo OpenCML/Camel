@@ -232,3 +232,8 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ## 2026-12-26T16:28+08:00 D-1226-27 线索：C-1216-781 先打印给进遍与交回来的两个程序
 - 决策者线索：报错说化简遍交回的程序多了 `__root__` 这张图，**像是按图和表查所属程序时拿到了整个模块的程序，而给进遍的只是函数的闭包**；**先打印给进去与交回来的两个程序各是哪一个**（再改）。
+
+## 2026-12-26T16:32+08:00 C-781 复现与读码定位（lane-nvm-residual）
+- 复现（树 `f4c5170f26`，Release，run `20261226_161605_65480_9x9f`）：点名 `pass_call_in_program/runtime.pass_call.run_after_opt` → exit 1，`[SUMMARY] total: 1, pass: 0, fail: 1`，stderr 原文 `[Error]: Pass 'rules::simplify' failed with an internal error: the program the pass hands back holds 1 graph(s) it was not given, and a pass may only hand back the graphs it was given and the ones its own edits made; the first are named '__root__'.`
+- 读码定位（与决策者线索一致）：`f->opt` → pass.cpp `applyRegisteredPass(Function*)` 把值包成闭包程序 C（只有 answer 一张图，envTables 借自入口程序 P0），**C 不发布**；`std::opt` 内 defunctionalize/fold/cse 均 0 改写、program 仍是 C；到 `rules::simplify` 时 CamelPassApplier 在 C 上造值（表=C 借的 P0 表），`rewriteKernel` 的 `ownerOf = programOfRuntimeGraphForFacts(answer, C表)` 带表那遍只扫 `queryable_`（已发布）→ P0 有同图+同表指针 → **返回 P0**；rewrite 以 P0 为 base 提交，产物程序带 `__root__` → 给定是 C 的 {answer}，报 1 张未给的 `__root__`。4a423b8d79 前此处是 `subject->program()`（=C）所以绿。
+- 正在做：临时打印（给进/交回程序、图表指针、查询结果）确认 → 在查询/发布处修（让值所属程序只有一个答案；不退回 function->program()、不改期望）→ 撤 4a423b8d79 归属复跑 → 点名 `pass_call_in_program` 四后端。今天修不出按 D-1226-19 第 4 步先撤 4a423b8d79 恢复发布。

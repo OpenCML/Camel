@@ -414,3 +414,7 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 
 ## 2026-12-26T16:13+08:00 C-1216-780 作废（归 C-1216-563，D-1226-19）；363 新红改归 C-563，施工卡 C-1216-781；364 取消
 - D-1226-19：363 新红 `runtime.pass_call.run_after_opt` 归 C-1216-563；卡表行 item 已改挂 C-1216-563；C-1216-780 按 --drop 作废（未施工）；施工改由 function-value 线 C-1216-781 + lane-nvm-residual（C-568 暂缓）；364 取消；下一趟晋级等这条转绿再起。
+
+## 2026-12-26T16:32+08:00 C-770 进度：20 连绿齐、去 epoch 红证等 slot；C-657 等 C-624
+- **C-770**（lane-reds-448）：20 连绿已齐（20/20 绿、各 1/1、exit 0；run `20261226_152619_18556_qr3j` … `20261226_155808_18556_19h4`）；去 epoch 红证等 host build slot（排 22 分钟，前面 2 个 run；不抢 slot）。中途发现并已修：旧用例在 landed 注册前读 staleA、epoch 比较没走到——把 staleA 读数移到后一份草稿落址并绑定 kBeta 之后（与 plan desc 一致，期望值未改），重跑去 epoch 中。基已换到含 360 表的尖 `8030fc2a2a`（360 表 48 行无本用例）。红证出来即发交回句 + 新 -Changed。
+- **C-657**（lane-p6-audit）：换底 8cd087f19d 单提交 `5cf3ce113f`（22 文件 +716/−76；type_checker.cpp 307 行、builder_static.cpp 注释 11、17 条新用例 + 2 plan 追加 + ast_hashes 17 行）；run `20261226_160136_15108_cd3u` total 241/pass 202/fail 9/skip 30；9 红 = frontend.ast_record_changed（写前 stale、预期）+ 4 条 C-624 依赖 + 4 条既有缺口；新增 `static_key_in_a_guarded_body` 无兜底 PASS、capture_forms 整计划无红。等 C-624 落点后换底、摘临时受限补丁、-Changed 对 358/360 表 NEW=0 再交回。
