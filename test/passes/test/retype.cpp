@@ -125,9 +125,9 @@ bool graphMentions(const GCGraph &graph, TypeId id, bool includeStatics = true) 
     return false;
 }
 
-size_t countNodesTyped(const Program &program, TypeId id) {
+size_t countNodesTyped(const std::vector<GCGraph *> &graphs, TypeId id) {
     size_t count = 0;
-    for (const auto *graph : program.graphs()) {
+    for (const auto *graph : graphs) {
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if ((*it)->typeId == id) {
                 ++count;
@@ -137,12 +137,10 @@ size_t countNodesTyped(const Program &program, TypeId id) {
     return count;
 }
 
-size_t graphCount(const Program &program) { return program.graphs().size(); }
-
-/// The graphs of `program`, by id, with what they looked like.
-std::map<uint64_t, GraphShape> shapesOf(const Program &program) {
+/// `graphs` as one set, by id, with what they looked like.
+std::map<uint64_t, GraphShape> shapesOf(const std::vector<GCGraph *> &graphs) {
     std::map<uint64_t, GraphShape> shapes;
-    for (const auto *graph : program.graphs()) {
+    for (const auto *graph : graphs) {
         shapes.emplace(camel::runtime::toValue(graph->id()), shapeOf(*graph));
     }
     return shapes;
@@ -162,12 +160,19 @@ const Function *RetypeTrivialTestPass::apply(const Program *program, std::ostrea
 
     // Everything this pass says about "before" is read now: after a commit the program it was
     // handed is no longer the one the context holds, and the versions it was holding are the
-    // commit's to release (settle), not this pass's to keep.
-    const auto before            = shapesOf(*program);
-    const size_t graphsBefore    = graphCount(*program);
-    const size_t f64Before       = countNodesTyped(*program, floatId);
-    const auto *sourceRoot       = program->root();
-    const GraphShape sourceShape = shapeOf(*sourceRoot);
+    // commit's to release (settle), not this pass's to keep. "Before" is the graphs the program
+    // keeps (`Program::keptGraphs`): its entry and its declarations and what they reach, which is
+    // what a commit hands on. A program built from source also names its units' declared function
+    // graphs in its table (`unitGraphsToEncode`, src/compile/gir/builder_cache.cpp); nothing in
+    // the entry or a declaration reaches those entries, a commit does not hand them on, and the
+    // rebuild is measured over the graphs the program keeps, not over every table entry its build
+    // named.
+    const std::vector<GCGraph *> kept = program->keptGraphs();
+    const auto before                 = shapesOf(kept);
+    const size_t graphsBefore         = before.size();
+    const size_t f64Before            = countNodesTyped(kept, floatId);
+    const auto *sourceRoot            = program->root();
+    const GraphShape sourceShape      = shapeOf(*sourceRoot);
 
     // (1) A rebuild of nothing is the same graph: an empty substitution changes no type, the
     // commit recognizes the content it encoded as the content it had, and the version the program
@@ -207,10 +212,12 @@ const Function *RetypeTrivialTestPass::apply(const Program *program, std::ostrea
         return passResultFunction(afterIdentity);
     }
 
-    // (3) The assertions the plan locks in: same graphs, same node counts, same edge counts.
-    bool topologySame = graphCount(*next) == graphsBefore;
+    // (3) The assertions the plan locks in: the same graphs, the same node counts, the same edge
+    // counts -- the graphs the program keeps, before the rebuild against what the commit hands on.
+    const std::vector<GCGraph *> keptNow = next->keptGraphs();
+    bool topologySame = keptNow.size() == graphsBefore;
     size_t nodesNow = 0, edgesNow = 0;
-    for (const auto *graph : next->graphs()) {
+    for (const auto *graph : keptNow) {
         nodesNow += graph->nodeCount();
         const auto old = before.find(toValue(graph->id()));
         if (topologySame && old != before.end()) {
@@ -220,10 +227,10 @@ const Function *RetypeTrivialTestPass::apply(const Program *program, std::ostrea
         }
     }
     bool f64After = false;
-    for (const auto *graph : next->graphs()) {
+    for (const auto *graph : keptNow) {
         f64After = f64After || graphMentions(*graph, floatId);
     }
-    const size_t retypedNow = countNodesTyped(*next, intId);
+    const size_t retypedNow = countNodesTyped(keptNow, intId);
 
     // The graph the program was built from is still exactly what it was: the rebuild made a
     // version of it, it did not edit this one. It is read here through the graph space, and it is
@@ -315,7 +322,7 @@ const Function *RetypeEnumTestPass::apply(const Program *program, std::ostream &
 
     const auto *sourceRoot       = program->root();
     const GraphShape sourceShape = shapeOf(*sourceRoot);
-    const size_t pairBefore      = countNodesTyped(*program, pairId);
+    const size_t pairBefore      = countNodesTyped(program->keptGraphs(), pairId);
 
     RuntimeGraphDraftSession session(context_, program);
     ProgramRetypeReport report;
@@ -325,12 +332,12 @@ const Function *RetypeEnumTestPass::apply(const Program *program, std::ostream &
         return passResultFunction(program);
     }
 
-    const size_t pairAfter = countNodesTyped(*next, pairId);
+    const size_t pairAfter = countNodesTyped(next->keptGraphs(), pairId);
     bool pairLeft          = false;
     for (const auto *graph : next->graphs()) {
         pairLeft = pairLeft || graphMentions(*graph, pairId, /*includeStatics=*/false);
     }
-    const size_t enumNodes = countNodesTyped(*next, boxed->typeId());
+    const size_t enumNodes = countNodesTyped(next->keptGraphs(), boxed->typeId());
 
     // The branch: the result of every arm has the type the branch has. This is the disagreement
     // the background names -- two arms and the branch built for two types -- and the reason the swap
