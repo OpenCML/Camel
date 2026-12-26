@@ -3,7 +3,8 @@
 // span together, and the span is printed as `sort_seconds=`, so the reading is the sorting and not the
 // process: the shuffle that makes the input is outside that call. `timed` measures a call as a
 // dependency (design principles 3.4), so the call cannot be computed early, moved or merged the way the
-// difference of two `now()` moments can be; the span is whole nanoseconds, printed in seconds.
+// difference of two `now()` moments can be; the span is the seconds `time::timed` answers, printed as
+// `sort_seconds=`, the same float `now()` counts in.
 //
 // The two data lines are the case's own output, so a leg that sorts wrongly cannot pass by printing a
 // plausible duration; only the third line differs between legs. Why an interval and not a wall clock:
@@ -25,11 +26,11 @@ func mergesort(arr: int[], leaf: int) => int[] {
 
 func main(n: int, leaf: int) sync {
     seed(1)
-    let arr = (0 .. n)->shuffle<next_key()>
+    let arr = to_array(0 .. n)->shuffle<next_key()>
     let call = func (a: int[]) => int[] { mergesort(a, leaf) }
-    let (res, nanoseconds) = timed(call, arr)
+    let (res, seconds) = timed(call, arr)
     res[0..16]->println
     res[len(res) - 4..len(res)]->println
     println("sort_seconds")
-    println(f64(nanoseconds) / 1e9)
+    println(seconds)
 }
