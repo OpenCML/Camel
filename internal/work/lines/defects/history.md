@@ -673,3 +673,6 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **C-742：用 3.2，不再加一**（决策者同意）；证据照交（3.1→3.2、旧 3.1 必重编、无旧 T! 字节可误读 + 版本不符拒的证据）。
 - **C-560 五处口径由车道探针定，同意；判据不放松**（failed=0 且 uncovered=0）。
 - **793 两问收下；选择规则漏 feat/para 归决策者**（随同一笔给资源走图规则加 `feat/para/core` 与 `feat/para/fork_mirror` 两计划），车道不动选择规则。test-tidy 顶替安排（reds-448 批 5；prl-each defaults 3 plan 小批）同意。
+
+## 2026-12-26T20:00+08:00 C-777 确认：C-657 -Changed 的 consistency 条目是已知未修竞态，非 C-657 回归
+- lane-prl-each 确认：`reported: Index -1 … an array of length 0` 只来自 round 0 的 `(loop …)->last` 空序列；round 32 首节点 `state::set(started,1)` 先于 round 0 首查 `compare_and_set` 是允许到达次序（4.2/重复 8；`runEach` 对半切后两线程无先后）；高负载下窗口变大（load 61 复现 1/30；空载 30/30 过）；现卡表只有一行 `each.fault_stops_rounds_above.parallel.prl → C-1216-777`。修在 C-1216-777（`->last_or<0>`，期望未动）；落前别的枝再遇到按既有竞态记、不判枝红。已令 lane-p6-audit 交回按「既有竞态由 C-1216-777 覆盖」写，-Changed 本枝 NEW=0。
