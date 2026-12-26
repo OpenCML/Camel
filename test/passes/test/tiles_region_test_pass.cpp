@@ -471,6 +471,12 @@ void checkContentGuard(core::context::Context &context, const runtime::Program *
 
 class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
     operator_t run_;
+    // The URI the outlined call is written under, and whether this pass is the compiled-call
+    // variant whose invalidation checks run under CAMEL_TILES_TEST_INVALIDATION. Both are named
+    // by the registration of each pass: a callback's address is not a name across the module
+    // boundary, since the tiles and test objects need not resolve one symbol to one address.
+    std::string runUri_;
+    bool compiledCall_;
     std::optional<SegmentDeviceOps> device_;
     bool reasons_;
     bool declarations_;
@@ -482,8 +488,10 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
     RegionOutlineTestPass(
         const core::context::context_ptr_t &context, operator_t run = nullptr,
         std::optional<SegmentDeviceOps> device = {}, bool reasons = false,
-        bool declarations = false, bool outlinesForDevice = false, bool contentGuard = false)
-        : RuntimeGraphRewritePass(context), run_(run), device_(device), reasons_(reasons),
+        bool declarations = false, bool outlinesForDevice = false, bool contentGuard = false,
+        std::string runUri = "tiles:run_compiled", bool compiledCall = false)
+        : RuntimeGraphRewritePass(context), run_(run), runUri_(std::move(runUri)),
+          compiledCall_(compiledCall), device_(device), reasons_(reasons),
           declarations_(declarations), outlinesForDevice_(outlinesForDevice),
           contentGuard_(contentGuard) {}
     const Function *apply(const runtime::Program *program, std::ostream &os) override {
@@ -493,9 +501,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
             program,
             program->root(),
             run_,
-            run_ == &testNativeCall     ? "tiles:test_call"
-            : run_ == &testCompiledCall ? "tiles:test_compiled_call"
-                                        : "tiles:run_compiled",
+            runUri_,
             count,
             device_ ? &*device_ : nullptr,
             /*refuseGpuScopes=*/false,
@@ -504,7 +510,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         runtime::ProgramHold resultHold(*context_, result);
         // Global declaration replacement and detached graph publication happen
         // before scheduler execution, never in a PRL worker or concurrent call.
-        if (run_ == &testCompiledCall && std::getenv("CAMEL_TILES_TEST_INVALIDATION")) {
+        if (compiledCall_ && std::getenv("CAMEL_TILES_TEST_INVALIDATION")) {
             core::mm::NoCollectionScope noCollection;
             checkBindingKinds(*context_);
             checkInvocationTemplate(*context_);
@@ -666,7 +672,8 @@ void registerTilesRegionTestPasses() {
             return std::make_unique<RegionOutlineTestPass>(
                 ctx, compiled, std::optional<SegmentDeviceOps>{}, args.getBool("reasons"),
                 args.getBool("declarations"), /*outlinesForDevice=*/false,
-                args.getBool("content_guard"));
+                args.getBool("content_guard"), "tiles:test_compiled_call",
+                /*compiledCall=*/true);
         };
         registerModulePass("test:test_outline_compiled", std::move(descriptor));
     }
@@ -688,7 +695,10 @@ void registerTilesRegionTestPasses() {
     registerModulePass(
         "test:test_outline_native",
         [native = kernels.nativeCall](const core::context::context_ptr_t &ctx) {
-            return std::make_unique<RegionOutlineTestPass>(ctx, native);
+            return std::make_unique<RegionOutlineTestPass>(
+                ctx, native, std::optional<SegmentDeviceOps>{}, /*reasons=*/false,
+                /*declarations=*/false, /*outlinesForDevice=*/false, /*contentGuard=*/false,
+                "tiles:test_call");
         });
     registerModulePass("test:test_outline", [](const core::context::context_ptr_t &ctx) {
         return std::make_unique<RegionOutlineTestPass>(ctx);

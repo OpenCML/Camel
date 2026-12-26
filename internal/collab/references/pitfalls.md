@@ -403,7 +403,7 @@ const scope = { ...sharedVars, cores: caseThreads }
 
 **同夜两次踩到**：
 1. 一条 `race` 用例在 `-Jobs 1` 下四颗尖全绿，据此判"间歇"——**错的**；宽度 8 下 3/4 红。**换的是程序，不是并发度。**
-2. `json_value.plan.toml` 的 `cores = 2` + `args = ["-t","${cores}"]`，五趟 GC 基线都在 `-Jobs 1` 下取 ⇒ 实际 `-t 1`（读数里 `threads: count=2` 即 main + 1 worker），**与门禁的 `-t 2` 不是同一形状**。
+2. `json_value.plan.toml` 的 `cores = 2` + `args = ["-t","${cores}"]`，五趟 GC 基线都在 `-Jobs 1` 下取 ⇒ 实际 `-t 1`（读数里 `threads: count=1`：只有调用线程，`-t 1` 没有工作池），**与门禁的 `-t 2` 不是同一形状**。
 
 **规矩**：
 - **要复现门禁/晋级里的形状，必须传与那次相同的 `-Jobs`（或干脆不传）**；

@@ -97,9 +97,11 @@ enum class SemanticDiag : uint32_t {
     // Design principles log 2.11: 0xC0 and up.
     LogicalOperandNotBool = 0x0000C0,
     // Modules and namespaces (design principles 10.1, 10.2): 0xD0 and up.
-    ModuleValueCycle          = 0x0000D1,
-    CaptureAfterRecursiveCall = 0x0000D2,
-    AmbiguousName             = 0x0000D3,
+    ModuleValueCycle = 0x0000D1,
+    // 0x0000D2 is retired: a function value holds the captures its graph had when it was made, and a
+    // capture the graph takes later is added to the value at the link step; nothing refuses a capture
+    // a recursive call could not pass. The number is not reused.
+    AmbiguousName = 0x0000D3,
     // 0xE0-0xE2: empty. The numbers are not reused.
     // The condition and the cases of a branch.
     ConditionNotBool      = 0x0000E3,

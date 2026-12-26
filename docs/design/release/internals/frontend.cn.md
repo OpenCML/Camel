@@ -108,7 +108,7 @@
 
 1. **声明**（`declareModule`）：把根下的 `DECL` 建成没有函数体的函数图，登记泛型模板、顶层值与类型，按导出集造导出实体；这一步不看别的模块的任何东西，所以模块可以互相导入。
 2. **建图**（`buildProgram` → `buildUnits`）：函数体与顶层值在第一次被用到时才建，谁先用到谁建（跨模块也一样），所以顶层与书写顺序无关；正在建的值又被用到是 `ModuleValueCycle`（原则 14.1）；导入的模块有错误时导入方不建，只在 `import` 处报 `ImportedModuleHasErrors`；一个单位命中模块缓存时函数体从缓存读回（见 [模块、单位与缓存](modules-units.cn.md)）。
-3. **链接**：按端口次序给直接调用接上还欠的捕获（`linkCaptureSites`，最小不动点），建对 `main` 的调用，各单位的图编号并成一套，再做全程序分析。
+3. **链接**：按端口次序给直接调用接上还欠的捕获、把图后来才取到的捕获补到函数值上（`linkCaptureSites`，最小不动点），建对 `main` 的调用，各单位的图编号并成一套，再做全程序分析。
 
 建图器在模块之间切换时整个保存再恢复"当前在哪里"（`program.cpp#UnitContext`）。用 Camel 写的遍自成一个程序，另开自己的建图器（`SourceModuleFrontEnd::buildProgramOfItsOwn`）。
 

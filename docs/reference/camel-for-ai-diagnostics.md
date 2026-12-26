@@ -62,7 +62,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 276
+**Semantic — errors** (`SemanticDiag`) — 275
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -120,7 +120,6 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ComprehensionSourceRefused` | The source of this list comprehension has type '{0}', which has no elements to take. |
 | `LogicalOperandNotBool` | The {1} side of '{0}' has type '{2}', not 'bool'. |
 | `ModuleValueCycle` | The value '{0}' depends on itself: {1}. |
-| `CaptureAfterRecursiveCall` | The function '{1}' uses '{0}' only after it is called in its own recursion, where the call could not pass it. |
 | `AmbiguousName` | The name '{0}' is ambiguous here: {1}. |
 | `ConditionNotBool` | The condition of this 'if' has type '{0}'; a condition is a 'bool'. |
 | `MatchCaseTypeMismatch` | This case of a 'match' on a value of type '{0}' is a value of type '{1}'. |

@@ -337,6 +337,10 @@ class GcRegion {
 
 class BytecodeHandoff;
 
+namespace camel::execute {
+class WorkPool;
+}
+
 /// Settings of a run of std::prl, the parameters of the pass (`std::prl fanout_all=true`).
 struct PrlOptions {
     /// Hand every independent chain to the pool and ignore whether a worker is free: the comparison
@@ -493,15 +497,17 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
     // thread (camel/profile/counters.h) and summed when the line is printed: a Release build has no
     // counter here at all, and the run's line says so instead of printing a zero.
     camel::profile::counters::ThreadCounts taskGraphBaseline_;
-    // The same records one per thread, and the run's own clock: what `reportThreads` needs to print
-    // each thread's busy time for this run and what is left of the run's wall after it.
-    std::vector<camel::profile::counters::ThreadCounts> threadBaseline_;
+    // The run's own clock: what `reportThreads` prints the run's wall and the per-participant time
+    // columns from, and what `reportJoinWait` divides by; and the calling thread's CPU clock when
+    // that clock started, for the row a run without a pool reads from it.
     int64_t threadReportStartNs_ = 0;
+    std::uint64_t threadCpuStartNs_ = 0;
     // What each thread did with its time and where a run can wait: one line per reading group the
-    // profile build keeps (per-thread busy time against the run's wall, the frame pool's traffic,
-    // the GC gate's waits). A Release build prints the line that says these are not recorded
-    // instead of a zero.
-    void reportThreads();
+    // profile build keeps (per thread, the pool's own/help/stopped times and CPU time against the
+    // run's wall; the frame pool's traffic; the GC gate's waits). `pool` is the run's work pool, or
+    // null when the run has none (one worker, no chain to hand off). A Release build prints the
+    // line that says these are not recorded instead of a zero.
+    void reportThreads(camel::execute::WorkPool *pool);
     // The wait for a handed-off activation, in the shape the workstation's runner reads it:
     // `[prl-join] join_wait_ns=<n> workers=<n> wall_ns=<n>` and the reporting thread's own
     // `[prl-join-main] join_wait_ns=<n> wall_ns=<n>`. Printed by every profile run of this pass,

@@ -85,7 +85,6 @@ SemanticDiag::ByKeyReadsOutsidePattern	test/cases/modules/stream/each_by_errors/
 SemanticDiag::ByOnlyWithEach	test/cases/modules/stream/each_by_errors/by_on_loop.cml
 SemanticDiag::CalledFallibleValue	test/cases/compile/unused_values/called_fallible.cml
 SemanticDiag::CallingIncompleteFunction	test/cases/compile/module_load/order_values.cml
-SemanticDiag::CaptureAfterRecursiveCall	test/cases/compile/module_load/recursive_late_local_var.cml
 SemanticDiag::ClosureAssignsCapturedName	test/cases/compile/var_closure/err_closure_assigns_captured.cml
 SemanticDiag::CmlUnsupportedConstruct	test/cases/trans/cml/nullable_null.cml
 SemanticDiag::CoGroupKeyNotShared	test/cases/modules/stream/each_by_errors/cogroup_key_not_shared.cml
