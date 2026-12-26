@@ -176,34 +176,33 @@ Array *Array::viewAt(
     if (elementOffset > source->numel_ || elements > source->numel_ - elementOffset) {
         throw std::invalid_argument("Array view must stay within its source");
     }
-    // An inline source another arm may read must not be written by this view: only this thread's
-    // own counted value (count > 0) may be promoted and shared with the view as before. A shared
-    // value (count < 0) and one that is not counted at all (a static constant, count 0) are
-    // snapshotted into the view's own block instead of being written in place.
+    // A source that already has a block shares it, whatever its count: its bytes are in the
+    // block, a view only reads them, and the write side keeps a shared or static source from
+    // being written in place (a count that is not this thread's own, a view that never writes in
+    // place, a block whose holders are not only the writer). An inline source that is not this
+    // thread's own counted value -- a shared value (count < 0) or an uncounted static constant
+    // (count 0) -- is snapshotted into the view's own block: promoting it would write its fields,
+    // which another arm may be reading at the same time. Only this thread's own counted inline
+    // value (count > 0) is promoted and shared with the view.
+    const bool snapshot = source->block_ == nullptr && source->count() <= 0;
     size_t sourceOffset = 0;
     Block *block        = nullptr;
-    // A view of a value this thread does not hold by its count -- a static or region object
-    // (count 0) or a shared value (negative) -- is snapshotted: the view gets its own block with
-    // the bytes it reads, so the block it came from is never written through the view. Only this
-    // thread's own counted value (count > 0) keeps the view on the source's block.
-    const bool snapshot = source->count() <= 0;
-    if (snapshot) {
+    if (source->block_ != nullptr) {
+        sourceOffset = source->offset_;
+        block        = source->block_;
+    } else if (snapshot) {
         const size_t byteOffsetToFirst = static_cast<size_t>(elementOffset) * source->elementSize_;
         const size_t bytes =
             elements == 0 ? 0 : static_cast<size_t>(elements) * source->elementSize_;
         block = camel::core::mm::Block::create(bytes);
         if (bytes > 0) {
-            // The const read resolves a view's bytes through its block and caches nothing: the
-            // source may be a view another task holds too, and the mutable read would write its
-            // cached pointer while that task reads the same value.
+            // An inline source's bytes sit in its own object, and the const read leaves the
+            // source untouched: making the view never writes what another arm may be reading.
             std::memcpy(
                 block->data(),
                 static_cast<const Array *>(source)->dataAt() + byteOffsetToFirst,
                 bytes);
         }
-    } else if (source->block_ != nullptr) {
-        sourceOffset = source->offset_;
-        block        = source->block_;
     } else {
         source->ensureBlock();
         sourceOffset = source->offset_;

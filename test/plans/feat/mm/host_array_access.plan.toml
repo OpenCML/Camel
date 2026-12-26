@@ -44,3 +44,13 @@ name = "marked_map"
 backends = ["nvm", "prl"]
 args = ["--arg", "mode=2", "${case}", "${backend}"]
 expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator 'each'", "CUDA device 7"]
+
+[[tests]]
+name = "reshape_shared_and_constant_no_block"
+desc = "A shared array whose block is on CUDA device 7 and a block-backed static constant are each reshaped once; a block-backed source shares its block whatever its count, so neither reshape allocates a block and the shared source's bytes are never read on the host."
+kind = "behavior"
+case = "../../../cases/modules/host_array_access_reshape.cml"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "[2]\n2 2 0 0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
