@@ -1,0 +1,21 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+# A generic call written as another call's argument: `flatten(graphs(d)->map<nodes>)` hands the
+# inner generic call's result, an array of handles whose value type is not written, to the outer
+# generic call, and the inner call is chosen from a function value written by name. The case takes
+# the same count through the written-out lambda form as its control and asserts the pipe form
+# agrees with it, so a front end that selects the inner call without handing its result on is
+# red here rather than in a library plan that happens to build the same shape.
+
+[[tests]]
+name = "nested_generic_call.flat_of_map_over_nodes"
+desc = "A nested generic call in a pipe: `flatten(graphs(d)->map<nodes>)` counts the nodes of a view's graphs, and the count is the same as the one the written-out lambda form gives (`same=1`)."
+kind = "behavior"
+case = "../../../cases/compile/nested_generic_call/flat_of_map_over_nodes.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["same=1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
