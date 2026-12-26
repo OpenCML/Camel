@@ -1096,7 +1096,8 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
         if (measured.usedOpenCallback ||
             (!measured.anyOf.empty() &&
              (graph->funcType() == nullptr ||
-              camel::core::type::hasOpenFunctionParameter(graph->funcType())))) {
+              camel::core::type::hasOpenFunctionParameter(graph->funcType()) ||
+              host_->bodyWrittenInPlace(graph.get())))) {
             continue;
         }
         // The capability is not published: it is not one of the resources a caller has to be
@@ -1107,7 +1108,11 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
         // function: two values whose undetermined classes or other resources differ are different
         // values, and an instance made from one must not be shared with the other. A
         // resource-generic template keeps its signature open instead: its resources are the
-        // variables an instance fills, not a fixed set this body reaches.
+        // variables an instance fills, not a fixed set this body reaches. So does a lambda
+        // written in place: its signature is the one the position it stands in expects (design
+        // principles 5.9), which the value and any other build of the same node share, so the
+        // position's signature stays and the lambda's reach joins the enclosing body and the
+        // argument it is handed as.
         camel::core::sem::ResourceSignature published =
             runtime::bodySignature(owner, graph->view());
         published.spelling = false;

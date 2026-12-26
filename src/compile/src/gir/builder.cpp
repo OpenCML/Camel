@@ -2256,7 +2256,11 @@ void Builder::buildFuncBody(
         // written too on an ordinary function: two such values whose classes or other resources
         // differ are different values, and the instances their callers make must not be shared.
         // A resource-generic template keeps its signature open: its resources are the variables
-        // an instance fills, not this body's fixed reach.
+        // an instance fills, not this body's fixed reach. A lambda written in place is not an
+        // ordinary function either: its signature is the one the position it stands in expects
+        // (design principles 5.9), so a set naming a class of the clause's no word is not written
+        // onto it -- the position's signature stays, and the lambda's reach joins the enclosing
+        // body and the argument it is handed as.
         if (graph->funcType() != nullptr &&
             ((graph->funcType()->resources().mode ==
                   camel::core::sem::ResourceSignature::Mode::Generic &&
@@ -2294,11 +2298,16 @@ void Builder::buildFuncBody(
             }
             if (!effects().measuredThroughOpenCallee() && !measured.usedOpenCallback &&
                 (measured.anyOf.empty() ||
-                 !camel::core::type::hasOpenFunctionParameter(graph->funcType()))) {
+                 (!camel::core::type::hasOpenFunctionParameter(graph->funcType()) &&
+                  !bodyWrittenInPlace(graph.get())))) {
                 // As in the effect analysis's publish: a set that names a class the clause
                 // language has no word for is written onto an ordinary function's signature all
                 // the same: a caller reads the same set the declaration is judged against, and
-                // two instances that reach different classes are different values.
+                // two instances that reach different classes are different values. A lambda
+                // written in place keeps the position's signature: its type is shared with the
+                // value constructed there and with any other build of the same node (design
+                // principles 5.9), so its reach joins the enclosing body and the argument it is
+                // handed as instead.
                 camel::core::sem::ResourceSignature published =
                     runtime::bodySignature(owner, graph->view());
                 published.spelling                            = false;
