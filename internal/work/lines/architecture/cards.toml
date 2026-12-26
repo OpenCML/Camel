@@ -4,11 +4,6 @@ do = "resources.cpp 仍逐对比较并带豁免；冲突有序改成按资源的
 done = "结论与现实现逐图对照一致、差异逐条裁；大图耗时按指令数报；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
 
 [[card]]
-id = "C-1216-839"
-do = "effects.cpp 对 Loop 一律置 mayFault/mayNotTerminate；改成由迭代空间与体的事实推出。判据：有界、体不故障的循环两位都清；while 循环与未知函数值调用保持。挡着 LOOP 改写成 EACH。"
-done = "有界体不故障循环 mayFault/mayNotTerminate 都清；while 与未知函数值调用保持；LOOP→EACH 改写前置满足；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-854"
 do = "循环走流（839 漏的）：For 不是一律有限、必结束——可走无限流、取元素时生产者体执行且可能出故障。来源是流、或并行来源里有一个只有流 → mayFault、mayNotTerminate 都 true（同经函数值调用）；数组/区间照现在；混走只答 mayFault。判断一处、汇总与单节点同读；相关注释改准；EACH 不动。"
 done = "三例绿（无限流、流+数组、会故障的有限流，各钉两事实位）；-Changed NEW 0；净行数报出；树净；交回。"
