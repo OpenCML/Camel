@@ -61,7 +61,7 @@ done = "mm.capacity::capacity.perm_query_types 尖上点名 slow 转绿；-Chang
 
 [[card]]
 id = "C-1216-807"
-do = "慢层 consistency.attempt/attempt.library.jit 红（族内独红）：jit snapshot differs from golden——3 处 DivisionByZero 报 library.cml:15:1，金样 16:15；nvm/fvm/prl 过；首红未知（765 慢层 663 趟发现）。查 jit 诊断位置与期望，定性后修实现或改用例。"
+do = "慢层 consistency.attempt/attempt.library.jit 红（族内独红）：jit snapshot differs from golden——3 处 DivisionByZero 报 library.cml:15:1，金样 16:15；nvm/fvm/prl 过；首红未知（765 慢层 663 趟发现）。D-1226-79：jit 给错位置，修 jit 后端记位置那一处，不改金样。"
 done = "定性并落地（规则 29 单列若改用例）；consistency.attempt 慢层 jit 转绿；-Changed 无新红；guards/AST/traces；树净、新尖 sha。"
 
 [[card]]
