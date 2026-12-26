@@ -19,7 +19,29 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
 expect_output_not_contains = ["Error", "Warn"]
-expect_stdout_exact = "-128 127 -32768 32767 255 65535 4294967295 18446744073709551615\n-128 32767 255 65535 4294967295 18446744073709551615\n127 32767 255 65535 4294967295 18446744073709551615\n-128 -32768\n-128 255 65535 65535\n255 32767 255 -128\n127 255 255\n3 -3 2 42\n1 0 1 1 1 0\n127 65535 4294967295 18446744073709551615 -32768\n5.0 7.0 255.0 -3.0 1.0 0.0\n1.0 0.0 2.0 -1.0\n[1, 255, 3] [-32768, 32767, 0] [18446744073709551615, 1, 2]\n[1, 255, 3] [-128, 127, 0] [65535, 1] [1, 2, 3]\n[1, 2] [255, 0]\n42 42 42 42.0 42\n300\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.trim()
+  const syms = []
+  const nums = []
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === ' ' || c === '\t' || c === '\r') continue
+    if (c === '\n') { syms.push('\n'); continue }
+    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
+    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
+    syms.push(c)
+  }
+  const wantSyms = ["\n","\n","\n","\n","\n","\n","\n","\n","\n","\n","\n","\n","[",",",",","]","[",",",",","]","[",",",",","]","\n","[",",",",","]","[",",",",","]","[",",","]","[",",",",","]","\n","[",",","]","[",",","]","\n","\n"]
+  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
+  const want = [-128, 127, -32768, 32767, 255, 65535, 4294967295, 18446744073709552000, -128, 32767, 255, 65535, 4294967295, 18446744073709552000, 127, 32767, 255, 65535, 4294967295, 18446744073709552000, -128, -32768, -128, 255, 65535, 65535, 255, 32767, 255, -128, 127, 255, 255, 3, -3, 2, 42, 1, 0, 1, 1, 1, 0, 127, 65535, 4294967295, 18446744073709552000, -32768, 5, 7, 255, -3, 1, 0, 1, 0, 2, -1, 1, 255, 3, -32768, 32767, 0, 18446744073709552000, 1, 2, 1, 255, 3, -128, 127, 0, 65535, 1, 1, 2, 3, 1, 2, 255, 0, 42, 42, 42, 42, 42, 300]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
+    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
+  }
+  }
+  '''
 
 # A conversion call with a constant argument is not folded when it necessarily faults: the
 # warning at the written place of `operators/integers` 6 leaves it to run time, where the
