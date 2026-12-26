@@ -135,6 +135,87 @@ struct CollectedExport {
     GraphId graph = camel::runtime::kInvalidGraphId;
 };
 
+int templateOrder(const UnitInterfaceTemplate &a, const UnitInterfaceTemplate &b) {
+    if (a.module != b.module) {
+        return a.module < b.module ? -1 : 1;
+    }
+    if (a.name != b.name) {
+        return a.name < b.name ? -1 : 1;
+    }
+    if (a.overload != b.overload) {
+        return a.overload < b.overload ? -1 : 1;
+    }
+    if (a.signature != b.signature) {
+        return a.signature < b.signature ? -1 : 1;
+    }
+    return 0;
+}
+
+bool checkTemplates(const UnitInterface &iface, std::string &detail) {
+    if (iface.templates.size() > kInterfaceEntryCeiling) {
+        detail = "the interface counts " + std::to_string(iface.templates.size()) + " templates";
+        return false;
+    }
+    for (std::size_t index = 0; index < iface.templates.size(); ++index) {
+        const UnitInterfaceTemplate &tmpl = iface.templates[index];
+        if (tmpl.module.empty()) {
+            detail = "interface template " + std::to_string(index) + " names no module";
+            return false;
+        }
+        if (tmpl.name.empty()) {
+            detail = "interface template " + std::to_string(index) + " names no function";
+            return false;
+        }
+        if (tmpl.overload.empty()) {
+            detail = "interface template " + std::to_string(index) + " has no overload ordinal";
+            return false;
+        }
+        if (tmpl.signature.empty()) {
+            detail = "interface template " + std::to_string(index) + " has no signature";
+            return false;
+        }
+        if (tmpl.digest.empty()) {
+            detail = "interface template " + std::to_string(index) + " has no body digest";
+            return false;
+        }
+        if (tmpl.reached.size() > kInterfaceEntryCeiling) {
+            detail = "interface template " + std::to_string(index) + " counts " +
+                     std::to_string(tmpl.reached.size()) + " reached facts";
+            return false;
+        }
+        for (std::size_t fact = 0; fact < tmpl.reached.size(); ++fact) {
+            if (tmpl.reached[fact].empty()) {
+                detail = "interface template " + std::to_string(index) + " has an empty fact " +
+                         std::to_string(fact);
+                return false;
+            }
+            if (fact > 0 && !(tmpl.reached[fact - 1] < tmpl.reached[fact])) {
+                detail = "interface template " + std::to_string(index) + " holds its fact " +
+                         std::to_string(fact) + " out of order";
+                return false;
+            }
+        }
+        if (index == 0) {
+            continue;
+        }
+        const UnitInterfaceTemplate &previous = iface.templates[index - 1];
+        const int order                       = templateOrder(previous, tmpl);
+        if (order > 0) {
+            detail = "interface template " + std::to_string(index) + " (" + tmpl.module +
+                     "::" + tmpl.name + ") comes before template " + std::to_string(index - 1) +
+                     " (" + previous.module + "::" + previous.name + ")";
+            return false;
+        }
+        if (order == 0) {
+            detail = "interface templates " + std::to_string(index - 1) + " and " +
+                     std::to_string(index) + " both name " + tmpl.module + "::" + tmpl.name +
+                     " overload " + tmpl.overload + " with the signature '" + tmpl.signature + "'";
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 std::string
@@ -162,7 +243,22 @@ UnitInterfaceEncoding encodeUnitInterface(const UnitInterface &iface) {
         [](const UnitInterfaceEntry &a, const UnitInterfaceEntry &b) {
             return entryOrder(a, b) < 0;
         });
+    std::sort(
+        sorted.templates.begin(),
+        sorted.templates.end(),
+        [](const UnitInterfaceTemplate &a, const UnitInterfaceTemplate &b) {
+            return templateOrder(a, b) < 0;
+        });
+    for (UnitInterfaceTemplate &tmpl : sorted.templates) {
+        std::sort(tmpl.reached.begin(), tmpl.reached.end());
+        tmpl.reached.erase(
+            std::unique(tmpl.reached.begin(), tmpl.reached.end()),
+            tmpl.reached.end());
+    }
     if (!checkEntries(sorted, answer.detail)) {
+        return answer;
+    }
+    if (!checkTemplates(sorted, answer.detail)) {
         return answer;
     }
     std::string &bytes = answer.bytes;
@@ -175,6 +271,18 @@ UnitInterfaceEncoding encodeUnitInterface(const UnitInterface &iface) {
         putString(bytes, entry.name);
         putString(bytes, entry.signature);
         putU32(bytes, entry.localId);
+    }
+    putU32(bytes, static_cast<std::uint32_t>(sorted.templates.size()));
+    for (const UnitInterfaceTemplate &tmpl : sorted.templates) {
+        putString(bytes, tmpl.module);
+        putString(bytes, tmpl.name);
+        putString(bytes, tmpl.overload);
+        putString(bytes, tmpl.signature);
+        putString(bytes, tmpl.digest);
+        putU32(bytes, static_cast<std::uint32_t>(tmpl.reached.size()));
+        for (const std::string &fact : tmpl.reached) {
+            putString(bytes, fact);
+        }
     }
     answer.encoded = true;
     return answer;
@@ -220,11 +328,48 @@ bool decodeUnitInterface(std::string_view bytes, UnitInterface &iface, std::stri
             return false;
         }
     }
+    // Bytes written before the template section existed end here: they are an older interface,
+    // not a corrupt one, and the unit is compiled from source.
+    std::uint32_t templates = 0;
+    if (!cursor.u32(templates)) {
+        detail = "the interface ends before its template count";
+        return false;
+    }
+    if (templates > kInterfaceEntryCeiling) {
+        detail = "the interface counts " + std::to_string(templates) + " templates";
+        return false;
+    }
+    iface.templates.resize(templates);
+    for (std::uint32_t index = 0; index < templates; ++index) {
+        UnitInterfaceTemplate &tmpl = iface.templates[index];
+        std::uint32_t facts         = 0;
+        if (!cursor.text(tmpl.module) || !cursor.text(tmpl.name) || !cursor.text(tmpl.overload) ||
+            !cursor.text(tmpl.signature) || !cursor.text(tmpl.digest) || !cursor.u32(facts)) {
+            detail = "the interface ends inside template " + std::to_string(index);
+            return false;
+        }
+        if (facts > kInterfaceEntryCeiling) {
+            detail = "interface template " + std::to_string(index) + " counts " +
+                     std::to_string(facts) + " reached facts";
+            return false;
+        }
+        tmpl.reached.resize(facts);
+        for (std::uint32_t fact = 0; fact < facts; ++fact) {
+            if (!cursor.text(tmpl.reached[fact])) {
+                detail = "the interface ends inside template " + std::to_string(index) + " fact " +
+                         std::to_string(fact);
+                return false;
+            }
+        }
+    }
     if (!cursor.atEnd()) {
         detail = "the interface ends before its bytes do";
         return false;
     }
     if (!checkEntries(iface, detail)) {
+        return false;
+    }
+    if (!checkTemplates(iface, detail)) {
         return false;
     }
     return true;

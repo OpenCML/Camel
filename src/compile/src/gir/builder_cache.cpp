@@ -607,6 +607,7 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
             declared,
             declaredIface,
             declaredDetail)) {
+        declaredIface.templates = templateInterfaceFacts(unit);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(declaredIface);
         if (encoded.encoded) {
@@ -981,6 +982,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             declared,
             iface,
             detail)) {
+        iface.templates = templateInterfaceFacts(unit);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(iface);
         if (encoded.encoded) {

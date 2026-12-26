@@ -33,6 +33,15 @@
  * the library's value itself; the other has it call a library function that reads the value, so
  * the cached caller hands the value to that callee as a With argument.
  *
+ * The template rows are the same rule for a declaration that is not a graph. A generic function of
+ * the library is a template: its body is what an importer builds its instances from, so a change
+ * to the body is a change to the library's interface even when the signature stands still. The
+ * template's body is read as a name-resolved declaration: a comment or spacing in it is not part of
+ * it, an unexported function it names contributes its interface (signature, resources, captures)
+ * and not its body, and an unexported template it names contributes its own digest. Each of those
+ * is a row: the body itself invalidates, the comment does not, the helper's body does not while
+ * its signature and the inner template's body do.
+ *
  * One last check is not an invalidation row: a unit that declares no function graph (a module of a
  * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
  * record says it holds none, and a warm run reads it back and builds the value from its declaration.
@@ -291,6 +300,98 @@ func main() sync {
 }
 `
 
+// A generic function is a declaration, not a graph: its instances are built by the units that call
+// it, so the declaration -- body included -- is part of the library's interface. These rows hold
+// the signature still and move what the template's body is made of: the body itself, a comment in
+// it, the body or the signature of an unexported function it calls, and the body of an unexported
+// template it calls.
+const TPL_LIB = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func pick::<T>(a: T, b: T) => T {
+    return a
+}
+`
+const TPL_LIB_BODY = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func pick::<T>(a: T, b: T) => T {
+    return b
+}
+`
+const TPL_LIB_COMMENTED = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func pick::<T>(a: T, b: T) => T {
+    // a comment inside the declaration, which the declaration's digest does not carry
+    return a
+}
+`
+const TPL_HELPER_LIB = `func helper(n: int) => int {
+    return n * 2
+}
+
+export func libv(x: int) => int {
+    return helper(x) + 1
+}
+
+export func scaled::<T>(x: T, n: int) => int {
+    return helper(n)
+}
+`
+const TPL_HELPER_LIB_BODY = `func helper(n: int) => int {
+    return n * 3
+}
+
+export func libv(x: int) => int {
+    return helper(x) + 1
+}
+
+export func scaled::<T>(x: T, n: int) => int {
+    return helper(n)
+}
+`
+const TPL_HELPER_LIB_SIGNATURE = `func helper(n: int, k: int) => int {
+    return n * k
+}
+
+export func libv(x: int) => int {
+    return helper(x, 2) + 1
+}
+
+export func scaled::<T>(x: T, n: int) => int {
+    return helper(n, 3)
+}
+`
+const TPL_INNER_LIB = `func inner::<T>(a: T) => T {
+    return a
+}
+
+export func libv(x: int) => int {
+    return x + 2
+}
+
+export func outer::<T>(a: T) => T {
+    return inner(a)
+}
+`
+const TPL_INNER_LIB_BODY = `func inner::<T>(a: T) => T {
+    let b = a
+    return b
+}
+
+export func libv(x: int) => int {
+    return x + 2
+}
+
+export func outer::<T>(a: T) => T {
+    return inner(a)
+}
+`
+
 // Each row: the sources a cold run is given, the one source the change replaces, the unit whose
 // cache entry the change is judged by, and whether the change must invalidate that entry. A change
 // that moves only the library's body (or adds a comment) prints the new answer through the cached
@@ -381,6 +482,66 @@ const ROWS = [
         before: '16\n',
         after: '17\n',
         interface: 'unchanged',
+    },
+    {
+        key: 'template_body',
+        name: '改库泛型函数的体（签名不变）：失效',
+        files: { lib: TPL_LIB, mid: MID, main: MAIN },
+        change: { lib: TPL_LIB_BODY },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '12\n',
+        after: '12\n',
+        interface: 'changed',
+    },
+    {
+        key: 'template_comment',
+        name: '在库泛型函数的体里加注释（声明不变）：不失效',
+        files: { lib: TPL_LIB, mid: MID, main: MAIN },
+        change: { lib: TPL_LIB_COMMENTED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: false,
+        before: '12\n',
+        after: '12\n',
+        interface: 'unchanged',
+    },
+    {
+        key: 'template_helper_body',
+        name: '改泛型体够到的未导出函数的体（签名、捕获不变）：不失效，命中体读到新值',
+        files: { lib: TPL_HELPER_LIB, mid: MID, main: MAIN },
+        change: { lib: TPL_HELPER_LIB_BODY },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: false,
+        before: '13\n',
+        after: '14\n',
+        interface: 'unchanged',
+    },
+    {
+        key: 'template_helper_signature',
+        name: '改泛型体够到的未导出函数的签名：失效',
+        files: { lib: TPL_HELPER_LIB, mid: MID, main: MAIN },
+        change: { lib: TPL_HELPER_LIB_SIGNATURE },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '13\n',
+        after: '13\n',
+        interface: 'changed',
+    },
+    {
+        key: 'template_inner_body',
+        name: '改泛型体够到的未导出泛型模板的体（签名不变）：失效',
+        files: { lib: TPL_INNER_LIB, mid: MID, main: MAIN },
+        change: { lib: TPL_INNER_LIB_BODY },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '13\n',
+        after: '13\n',
+        interface: 'changed',
     },
 ]
 
