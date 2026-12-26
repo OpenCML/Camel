@@ -234,3 +234,4 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 
 ## 2026-12-26T20:30+08:00 C-1216-794 卡面加「when 条件里没有检查结果的实例」
 - lane-moved-witness 移交 9 条归 794：4 static 展开/静态键无 checkedBody + 1 static loop 序列 + 4 when 条件泛型谓词实例（types::is_plain::<T>、json::encode、nn::save_tree/load_tree；位置已走、记录已发布，缺实例 checkedBody）。794 一页与段 3 一起盘点（何时丢弃、留到建图完成的内存、同模板多实例各读各）。
+## 2026-12-26T20:19+08:00 关卡 C-1216-624（cd715f1ad6）：批 83 落点 cd715f1ad6（枝 lane/C-1216-624-generic-call-record 经 2451ba3ebf 合入；泛型调用选路读检查器记录，旧选路函数与调用点删净，C-619 序 1 完）
