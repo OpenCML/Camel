@@ -172,3 +172,30 @@ export function cardTableOn(runGit, rev, reports) {
     const { rows, refused } = parseCardTable(text)
     return { status: 'ok', file, rows, refused }
 }
+
+/**
+ * The rows of a card table that name a plan which does not write their entry, while another plan does:
+ * such a row answers for no red, and nothing says so until a whole layer has been read. `found` is what
+ * `git grep` answers for the `id` and `name` lines of the plans of one commit, one
+ * `<rev>:<path>:<line>` each. Entries a plan generates are written in no file, so a row whose entry no
+ * plan writes is left to the reading; only a row another plan contradicts is named, with that plan.
+ */
+export function misplacedCards(rows, found, isBackEnd) {
+    const idOf = new Map()
+    const plansOf = new Map()
+    for (const line of String(found ?? '').split('\n')) {
+        const at = line.match(/([^/:]+)\.plan\.toml:(id|name)\s*=\s*["'](.*)["']/)
+        if (!at) continue
+        const file = line.slice(0, at.index + at[1].length)
+        if (!idOf.has(file)) idOf.set(file, at[1])
+        if (at[2] === 'id') idOf.set(file, at[3])
+        else plansOf.set(at[3], [...(plansOf.get(at[3]) ?? []), file])
+    }
+    const wrong = []
+    for (const { plan, entry, item } of rows) {
+        const bare = caseOf(plan, entry, isBackEnd).slice(plan.length + 1)
+        const plans = [...new Set((plansOf.get(entry) ?? plansOf.get(bare) ?? []).map((file) => idOf.get(file)))]
+        if (plans.length > 0 && !plans.includes(plan)) wrong.push({ plan, entry, item, plans })
+    }
+    return wrong
+}
