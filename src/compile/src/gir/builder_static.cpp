@@ -1070,8 +1070,17 @@ node_handle_t Builder::visitStaticForNode(
     if (shape != nullptr) {
         *shape = subject;
     }
+    // The round's bindings on the open instance, put back when the round ends (also when it
+    // fails): a chain reports only the rounds that led to the expression.
+    struct RoundBindingScope {
+        Builder &builder;
+        size_t mark;
+        explicit RoundBindingScope(Builder &self) : builder(self), mark(self.staticBindingMark()) {}
+        ~RoundBindingScope() { builder.restoreStaticBindings(mark); }
+    };
     for (size_t i = 0; i < roundCount; ++i) {
         TypeOfRoundScope round(*this, gct, static_cast<uint32_t>(i));
+        RoundBindingScope roundBindings(*this);
         const std::string entryName = byIndices && subject->code() == TypeCode::Array
                                           ? std::to_string(i)
                                           : staticMemberName(subject, i);
@@ -1109,6 +1118,11 @@ node_handle_t Builder::visitStaticForNode(
             // `_` is a place that binds nothing (the wildcard of `match`): a use of it must not
             // find a value. Every other name of the head becomes a compile-time value here.
             staticValueScopes_.back().push_back({valueName, entryName, indexNode});
+            // A field's name is text; the round of `indices` and the index a tuple's field is named
+            // by are numbers of their own.
+            const bool textRound =
+                !byIndices && subject != nullptr && subject->code() != TypeCode::Tuple;
+            recordStaticBinding(valueName, textRound ? ("'" + entryName + "'") : entryName);
         }
         if (!byIndices && tagsName != "_") {
             staticValueScopes_.back().push_back({tagsName, std::string{}, tagsNode});
@@ -1445,8 +1459,17 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         }
         count = *members;
     }
+    // As in visitStaticForNode: the round's bindings on the open instance last while the round
+    // does.
+    struct RoundBindingScope {
+        Builder &builder;
+        size_t mark;
+        explicit RoundBindingScope(Builder &self) : builder(self), mark(self.staticBindingMark()) {}
+        ~RoundBindingScope() { builder.restoreStaticBindings(mark); }
+    };
     for (size_t i = 0; i < count; ++i) {
         TypeOfRoundScope round(*this, gct, static_cast<uint32_t>(i));
+        RoundBindingScope roundBindings(*this);
         // The name of the walked entry: for `fields` the field's name and for `indices` the
         // position, both as the text the compile-time value bindings carry; for a sequence of
         // values the element itself, which is what `t.[i]` reads back as the key. A compile-time
@@ -1480,6 +1503,13 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         staticValueScopes_.emplace_back();
         if (valueName != "_" && bindsRoundValue && (indexNode != nullptr || byFields)) {
             staticValueScopes_.back().push_back({valueName, entryName, indexNode});
+            // A field's name or a string element is text; a position, a tuple index or an integer
+            // element is a number of its own.
+            const bool stringRound =
+                (byFields && subject != nullptr && subject->code() != TypeCode::Tuple) ||
+                (bySequence && !written->byElements() && i < written->values.size() &&
+                 std::dynamic_pointer_cast<StringData>(written->values[i]) != nullptr);
+            recordStaticBinding(valueName, stringRound ? ("'" + entryName + "'") : entryName);
         }
         if (bindsRoundType && tagsName != "_") {
             staticValueScopes_.back().push_back({tagsName, std::string{}, tagsNode});
@@ -2012,6 +2042,46 @@ node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
     }
     LEAVE("SACC");
     return accsNode;
+}
+
+void Builder::noteInstantiationChain(camel::core::error::DiagnosticBuilder &builder) const {
+    for (size_t i = instanceFrames_.size(); i-- > 0;) {
+        const InstanceFrame &frame = instanceFrames_[i];
+        std::string line           = "in " + frame.display;
+        for (size_t b = 0; b < frame.bindings.size(); ++b) {
+            line +=
+                (b == 0 ? "  " : ", ") + frame.bindings[b].first + " = " + frame.bindings[b].second;
+        }
+        if (i == 0) {
+            // The outermost instance is the one the program asked for: its call is in the
+            // program, and names where the chain starts.
+            const std::string location = sourceLocationOf(frame.callOrigin);
+            if (!location.empty()) {
+                line += "  " + location;
+            }
+        }
+        builder.note(line);
+    }
+}
+
+node_handle_t Builder::visitStaticErrorNode(const GCT::node_ptr_t &gct) {
+    ENTER("SERR");
+    // The message is the literal the library wrote, printed as it is: it is the library's own
+    // failure, and nothing of the compiler's wording stands in front of it
+    // (types/structure.cn.md 2.6).
+    std::string message;
+    if (gct->size() > 0 && gct->at(0) != nullptr && gct->at(0)->type() == GCT::NodeKind::DATA) {
+        const data_ptr_t &data = gct->at(0)->data();
+        if (const auto text = std::dynamic_pointer_cast<StringData>(data)) {
+            message = text->data();
+        }
+    }
+    camel::core::error::DiagnosticBuilder builder = diags_->of(SemanticDiag::StaticError);
+    builder.atOrigin(gct->origin());
+    noteInstantiationChain(builder);
+    builder.commit(message);
+    LEAVE("SERR");
+    throw BuildAbortException();
 }
 
 } // namespace camel::compile::gir

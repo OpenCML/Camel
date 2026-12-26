@@ -723,6 +723,8 @@ node_ptr_t Tree::makeStaticLoop(
 
 node_ptr_t Tree::makeStaticAccess() { return makeNode(NodeKind::SACC); }
 
+node_ptr_t Tree::makeStaticError() { return makeNode(NodeKind::SERR); }
+
 node_ptr_t Tree::makeEnumVariantValue(const std::string &typeName) {
     Node *node          = makeNode(NodeKind::EVAR);
     node->payload_.name = intern(typeName);
@@ -1238,6 +1240,8 @@ std::string Node::toString() const {
     }
     case NodeKind::SACC:
         return "SACC";
+    case NodeKind::SERR:
+        return "SERR";
     case NodeKind::EVAR:
         return "EVAR: " + enumVariantValueTypeName();
     case NodeKind::SPRD:

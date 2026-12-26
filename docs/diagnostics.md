@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-387 diagnostics: 362 errors, 25 warnings. 15 carry a machine-applicable edit, 372 say why they carry none.
+388 diagnostics: 363 errors, 25 warnings. 15 carry a machine-applicable edit, 373 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -328,6 +328,7 @@ prints one entry.
 | `0x03000251` | [SemanticDiag::FunctionInUsesWritable](#functioninuseswritable) | Error | no |
 | `0x03000252` | [SemanticDiag::RuleSidesResultTypeMismatch](#rulesidesresulttypemismatch) | Error | no |
 | `0x03000253` | [SemanticDiag::RuleActionAnswerNotNode](#ruleactionanswernotnode) | Error | no |
+| `0x03000254` | [SemanticDiag::StaticError](#staticerror) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10738,6 +10739,40 @@ rule retype(x: int) { x + 1 => edit { 5 } }
 
 func main() sync {
     println(true)
+}
+```
+
+### StaticError
+
+`0x03000254` · Error · `SemanticDiag::StaticError`
+
+**Fix**
+
+None: choice: the repair is the library's or its caller's, and the message names it
+
+**Message**
+
+```text
+{0}
+```
+
+**Help**
+
+```text
+This failure is reported by the library with 'static error "…"'. The message is the library's own; the note after the location names the instances and the field bindings that led to it.
+```
+
+**Example** (`test/cases/compile/static_expansion/static_error_message.cml`, run as `camel test/cases/compile/static_expansion/static_error_message.cml`)
+
+```camel
+func leaves::<T>(t: T) => int {
+    return match type T {
+        case _ => static error "checkpoint leaves are numbers and arrays of numbers"
+    }
+}
+
+func main() {
+    leaves(true)
 }
 ```
 

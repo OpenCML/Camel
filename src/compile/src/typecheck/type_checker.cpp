@@ -5476,6 +5476,18 @@ struct TypeChecker::Impl {
     /// evaluator over the checker's own names and records: a literal, a constant name, a pure call
     /// or a nested static fold all take the same path. A key with no constant is refused here,
     /// once, at the key; the graph builder reads the key or the refusal from the record.
+    /// `static error "…"`: the message literal is read for its own record, and the expression
+    /// has the type 'never' -- no value leaves it, so every type the position asks for is met.
+    void walkStaticError(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        if (node->size() > 0 && node->at(0) != nullptr) {
+            walk(node->at(0), Place{});
+        }
+        recordType(node, Type::Never());
+    }
+
     void walkStaticAccess(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -10965,6 +10977,9 @@ struct TypeChecker::Impl {
         // form), so a normal function's ordinary walk keeps its answers.
         case gct::NodeKind::SACC:
             walkStaticAccess(node, place);
+            return;
+        case gct::NodeKind::SERR:
+            walkStaticError(node, place);
             return;
         case gct::NodeKind::SPRD:
         case gct::NodeKind::EVAR:

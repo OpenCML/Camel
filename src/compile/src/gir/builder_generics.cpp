@@ -4713,6 +4713,16 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                   tmpl->name,
                   instanceArguments),
         ""};
+    // The name the instance goes by in a `static error` chain: the function with its type
+    // arguments as a call writes them (`save_at::<i64[]>`); a comprehension's template has no
+    // name, so it is described instead.
+    const std::string chainName =
+        tmpl->name.empty()
+            ? std::format(
+                  "a list comprehension whose elements have type '{}'",
+                  bindings.empty() ? std::string("?") : bindings.front().second->toString())
+        : instanceTypes.empty() ? tmpl->name
+                                : std::format("{}::<{}>", tmpl->name, instanceTypes);
 
     // The instance is built where the function was declared, not where it is called.
     struct BuildState {
@@ -4731,7 +4741,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         std::vector<std::string> namespacePath;
         std::vector<const std::vector<Reference> *> usingFrames;
         GenericTemplate &opened;
-        BuildState(Builder &b, GenericTemplate &t)
+        BuildState(
+            Builder &b, GenericTemplate &t, const std::string &display,
+            camel::source::origin_id_t callOrigin)
             : self(b), graph(b.currGraph_), nodeScope(b.nodeScope_), graphScope(b.graphScope_),
               decoratedScope(b.decoratedScope_), templateScope(b.templateScope_),
               bindings(b.typeBindings_), extents(b.extentBindings_), constas(b.constasBindings_),
@@ -4741,9 +4753,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
               opened(t) {
             ++self.instantiationDepth_;
             ++opened.openInstances;
+            self.instanceFrames_.push_back({display, callOrigin, {}});
         }
         ~BuildState() {
             --opened.openInstances;
+            self.instanceFrames_.pop_back();
             self.module_               = module;
             self.namespacePath_        = std::move(namespacePath);
             self.usingFrames_          = std::move(usingFrames);
@@ -4816,7 +4830,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         diags_->addRelatedToErrorsFrom(diagsBefore, instanceLabel, 3);
     };
     try {
-        BuildState saved(*this, *tmpl);
+        BuildState saved(*this, *tmpl, chainName, call->origin());
         AttrScope attrs(currentAttrs_, tmpl->attrs);
         currGraph_      = tmpl->ownerGraph;
         module_         = tmpl->module;

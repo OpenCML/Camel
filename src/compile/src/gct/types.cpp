@@ -64,6 +64,8 @@ std::string to_string(NodeKind kind) {
         return "SFOR";
     case NodeKind::SACC:
         return "SACC";
+    case NodeKind::SERR:
+        return "SERR";
     case NodeKind::EVAR:
         return "EVAR";
     case NodeKind::SPRD:

@@ -30,6 +30,8 @@ std::string to_string(DataType type) {
         return "StaticLoop";
     case DataType::StaticAccess:
         return "StaticAccess";
+    case DataType::StaticError:
+        return "StaticError";
     case DataType::EnumVariantValue:
         return "EnumVariantValue";
     case DataType::LoopExpr:

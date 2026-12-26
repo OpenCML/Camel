@@ -2124,3 +2124,38 @@ expect_exit = 0
 expect_stdout_exact = "1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "static_error_unselected"
+desc = "A `static error` written in a `match type` case that is not selected is never built: the selected `struct` and `tuple` cases give 1 and 2 and the program runs."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_error_unselected.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_error_message"
+desc = "A `static error` in the case selected for the instantiated type ends the build with the library's own text as the message (SemanticDiag::StaticError), and the chain names the instance."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_error_message.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["checkpoint leaves are numbers and arrays of numbers", "in leaves::<bool>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_error_chain"
+desc = "A `static error` reached through nested instances reports the chain innermost first, with each round value (`n = 'w'`, `n = 0`, `n = 'blocks'`) joined into the path to the leaf and the outermost line naming where the program asked for it."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_error_chain.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["checkpoint leaves are numbers and arrays of numbers", "in save_at::<string>", "in save_at::<Block>  n = 'w'", "in save_at::<(Block, Block)>  n = 0", "in save_at::<Root>  n = 'blocks'", "in save_tree::<Root>  static_error_chain.cml:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
