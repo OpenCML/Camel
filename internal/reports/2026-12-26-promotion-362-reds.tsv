@@ -1,4 +1,4 @@
-# 51 failed in this layer; 4 taken in as known; 48 left in this table, 1 not read here and carried from the baseline
+# 55 failed in this layer; 4 taken in as known; 52 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 consistency.entry	entry.error_json.fvm	assertion	verification exited 1
@@ -9,6 +9,7 @@ defun	defun.effects.kept	exit	expected exit 0, got exit 1
 defun	defun.nested_signature.lowered	exit	expected exit 0, got exit 1
 defun	defun.widened_parameter.wrapped	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+fork_mirror	prl.fork_mirror.second_call_at_first_call_head	assertion	verification exited 1
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.struct_weight.fvm	exit	expected exit 0, got exit 1
@@ -17,7 +18,6 @@ loop_gradient	loop_gradient.two_states.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
-modules.autodiff	loop_grad_iterable_length	assertion	expect_stdout_exact differs: first difference at offset 29 (expected 41 chars, got 40 chars): expected "loop_grad_iterable_length n2=3.0 n4=10.0\\n", got "loop_grad_iterable_length n2=0.0 n4=0.0\\n"
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
@@ -37,6 +37,10 @@ modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, g
 modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
+para.core	concurrent_calls.prl	assertion	expect_stdout_exact differs: first difference at offset 23 (expected 25 chars, got 25 chars): expected "calls that met a peer: 2\\n", got "calls that met a peer: 0\\n"
+para.core	concurrent_recursion.prl	assertion	expect_stdout_exact differs: first difference at offset 24 (expected 31 chars, got 31 chars): expected "leaves that met a peer: 8 of 8\\n", got "leaves that met a peer: 0 of 8\\n"
+para.core	merge_sort_small.prl	assertion	verification exited 1
+para.core	sync_order_with_tasks.prl	assertion	expect_stdout_exact differs: first difference at offset 51 (expected 86 chars, got 86 chars): expected "step 1\\nstep 2\\nstep 3\\n6\\nindependent calls that met: 2\\nstep 1\\nstep 2\\nstep 3\\n6\\n1 4 11\\n11\\n", got "step 1\\nstep 2\\nstep 3\\n6\\nindependent calls that met: 0\\nstep 1\\nstep 2\\nstep 3\\n6\\n1 4 11\\n11\\n"
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
 runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expected exit 0, got exit 1
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
