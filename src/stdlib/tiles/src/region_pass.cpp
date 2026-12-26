@@ -21,6 +21,7 @@
 #include "tiles/internal/regions.h"
 #include "tiles/internal/residency.h"
 #include "tiles/internal/resident_capture.h"
+#include "tiles/internal/terminal_lift.h"
 
 #include <nlohmann/json.hpp>
 
@@ -146,6 +147,11 @@ class RegionPass final : public RuntimeGraphRewritePass {
         program            = foldTypedOperators(context_, program, constantBudgetBytes_);
         program            = specializePlacementCalls(*context_, *program);
         program            = decomposeAdam(*context_, program);
+        // A loop whose condition is a runtime comparison delivers its state rounds as a stream,
+        // and a program that only asks that stream for its last value is asking for the loop's
+        // final state: hand the state out directly so the loop's body is one region instead of a
+        // reader graph the device has no programs for. The loop's own reads are unchanged.
+        program            = liftTerminalLoops(*context_, program);
         size_t count    = 0;
         slot_t refusal  = NullSlot;
         const auto *result = outlineRegions(

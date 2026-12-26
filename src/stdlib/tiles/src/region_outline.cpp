@@ -27,6 +27,7 @@
 #include "tiles/internal/closure_targets.h"
 #include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/graph_values.h"
+#include "tiles/internal/host_side.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
@@ -885,6 +886,10 @@ static const runtime::Program *outlineRegionsAttempt(
     // A pass that outlines for the host keeps the scopes the program writes, and a program that
     // writes none leaves it with nothing to place, as it should.
     const GpuScopes analysisScopes(owner, outlinesForDevice);
+    // Where every value of the program comes from, for the host side of the scope: a plan list, a
+    // shape fact or a branch condition the host computes is the host's answer, not a device
+    // program the scope is missing (`host_side.cpp`).
+    HostValues hostValues(owner, *root);
     std::unordered_map<rt::GCGraph *, SegmentAnalysis> analyses;
     for (auto *graph : graphs) {
         auto analysis = analyzeRegions(
@@ -893,7 +898,8 @@ static const runtime::Program *outlineRegionsAttempt(
             *graph,
             context.factsStore(),
             &analysisScopes,
-            refuseGpuScopes ? RegionSelection::PlacedDevice : RegionSelection::Capabilities);
+            refuseGpuScopes ? RegionSelection::PlacedDevice : RegionSelection::Capabilities,
+            &hostValues);
         if (placement && analysis.runtimeShape) {
             const auto [node, operand] = *analysis.runtimeShape;
             const nlohmann::json decision{
@@ -905,6 +911,38 @@ static const runtime::Program *outlineRegionsAttempt(
             *placement << "TILES_PLACEMENT_FALLBACK " << decision.dump() << '\n';
         }
         analyses.emplace(graph, std::move(analysis));
+    }
+    // The nodes the device runs: a region member, or a loop (with the condition and the body it
+    // owns) the device runs. A value such a node reads cannot be one the host computes for the
+    // scope, so the host values are classified now that every graph's segmentation is known.
+    {
+        std::unordered_map<const rt::GCGraph *, std::vector<uint8_t>> runsOnDevice;
+        for (auto *graph : graphs) {
+            auto &flags = runsOnDevice[graph];
+            flags.assign(graph->nodeCount(), 0);
+            const auto &analysis = analyses.at(graph);
+            if (analysis.runtimeShape)
+                continue;
+            for (rt::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id)
+                if (analysis.exclusions[id].empty())
+                    flags[id] = 1;
+            for (const auto &region : analysis.regions)
+                for (auto member : region.members)
+                    if (graph->node(member)->kind == rt::GCNodeKind::Loop) {
+                        const rt::LoopView view(*graph, member);
+                        for (auto inner : view.regionNodes())
+                            flags[inner] = 1;
+                    }
+        }
+        hostValues.classify(
+            [&](const rt::GCGraph &graph, rt::gc_node_ref_t id) {
+                const auto found = runsOnDevice.find(&graph);
+                return found != runsOnDevice.end() && id < found->second.size() &&
+                       found->second[id] != 0;
+            },
+            [&](const rt::GCGraph &graph, rt::gc_node_ref_t id) {
+                return scopes.covers(graph, id);
+            });
     }
     // Whether `id` is inside a `#on(tiles::gpu(0))` scope: a device answer places it there
     // directly, and a graph the scope reaches places every node it did not explicitly tag for the
@@ -1070,6 +1108,14 @@ static const runtime::Program *outlineRegionsAttempt(
                 // terminal question; the host answers it from that state and the static round
                 // count, exactly as it does outside a device scope.
                 if (terminalReaderOfTerminalLoop(owner, *graph, id, context.factsStore()))
+                    continue;
+                // A node with no device program whose value the host computes for this scope's
+                // plan, shapes or control stays on the host: the device work of the scope is
+                // unchanged, and the host side of it is where that work already was
+                // (`docs/design/release/targets/gpu/placement.cn.md` section 4). Asked here, after
+                // every device answer above: a node the device can run keeps its place in the
+                // segment, and only a node that would be refused is adjudicated.
+                if (hostValues.staysHost(*graph, id))
                     continue;
                 const auto *lowering = operatorLowering(oper);
                 if (!lowering || !lowering->supported() ||

@@ -5453,6 +5453,7 @@ d45ad3ddf48f8a77 ok test/cases/modules/tensor/subscript/slice_view.cml
 2d09ca14a78e82c5 ok test/cases/modules/tiles/adam_tree.cml
 6a0f3f4d5da25a6d ok test/cases/modules/tiles/argmax_axis_scope.cml
 c95de589e8617e20 ok test/cases/modules/tiles/arithmetic_bits.cml
+50449076385b6f63 ok test/cases/modules/tiles/array_computation_print.cml
 5eac4d3284e5c1c6 ok test/cases/modules/tiles/async_execution.cml
 be70eda6f975a680 ok test/cases/modules/tiles/async_execution_fault.cml
 db5978fbb3ef35a4 ok test/cases/modules/tiles/batch_matmul.cml
@@ -5469,6 +5470,7 @@ d967a469aee34ea5 ok test/cases/modules/tiles/boundaries.cml
 7f13134022d0ec0d ok test/cases/modules/tiles/consistency.cml
 6c7852c2554096ca ok test/cases/modules/tiles/core_views.cml
 f516f612a26a0286 ok test/cases/modules/tiles/counted_while_device.cml
+fcdc7fe14cf70dcd ok test/cases/modules/tiles/device_scalar_format.cml
 0742d2ec95cba1f4 ok test/cases/modules/tiles/device_startup.cml
 29e4dbe2c2a1caf1 ok test/cases/modules/tiles/device_tree.cml
 c4b05fd397a89c73 ok test/cases/modules/tiles/device_tree_invalid.cml

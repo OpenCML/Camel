@@ -479,20 +479,6 @@ bool integerListParameter(const tensor::ops::OpDef *definition, size_t index) {
            definition->params[index].kind == tensor::ops::ParamKind::IntArray;
 }
 
-bool planAttribute(core::OperId oper, size_t index) {
-    const auto *recipe = operatorLowering(oper);
-    if (!recipe || !recipe->supported())
-        return false;
-    if (index < 64 && (recipe->staticOperands & (uint64_t{1} << index)) != 0)
-        return true;
-    const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
-    if (!definition || index >= definition->params.size())
-        return false;
-    using Kind      = tensor::ops::ParamKind;
-    const auto kind = definition->params[index].kind;
-    return kind == Kind::Int || kind == Kind::IntArray || kind == Kind::Bool;
-}
-
 /// A node attribute Tiles has no fate for is a choice the compiled kernel would not honour:
 /// refuse it by name instead of running a program that means something else (the fate table,
 /// camel/core/node_attrs.h, is the one place a key is classified for every consumer).
@@ -3042,6 +3028,20 @@ class Compiler {
     }
 };
 } // namespace
+
+bool planAttribute(core::OperId oper, size_t index) {
+    const auto *recipe = operatorLowering(oper);
+    if (!recipe || !recipe->supported())
+        return false;
+    if (index < 64 && (recipe->staticOperands & (uint64_t{1} << index)) != 0)
+        return true;
+    const auto *definition = tensor::ops::OpRegistry::instance().find(oper);
+    if (!definition || index >= definition->params.size())
+        return false;
+    using Kind      = tensor::ops::ParamKind;
+    const auto kind = definition->params[index].kind;
+    return kind == Kind::Int || kind == Kind::IntArray || kind == Kind::Bool;
+}
 
 std::optional<rt::gc_node_ref_t>
 integerListPlanInput(const rt::GCGraph &graph, rt::gc_node_ref_t node) {
