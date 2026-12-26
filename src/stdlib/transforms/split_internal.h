@@ -150,6 +150,16 @@ bool memberCallSiteOf(
     const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
     LiftedMemberCallSite &site);
 
+/// The values the answer call passes for the captures the member's lifted code closes over, when
+/// the answer call goes through a lifted closure the lift made where the call stands: the closure
+/// ports of the member's lifted code are the captured nodes of the bind the lifted answer's exit
+/// writes for the member, and the answer call's arguments (argument values, captured values,
+/// argument tangents, capture directions) carry them. False when a capture is a value the lifted
+/// body computed, which the call does not carry.
+bool memberCallCaptureValues(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t answer,
+    const LiftedMemberCallSite &site, std::vector<gc_node_ref_t> &values, std::string &why);
+
 /// The `with` arguments of a call that are *arguments*: all of them, except that the callee of a
 /// call through a closure is the closure itself and not a value the callee takes.
 std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t ref);
@@ -926,11 +936,37 @@ struct Half {
         }
         const std::vector<gc_node_ref_t> answerArgs = dataInputsOf(source->view(), site.answer);
         ports = valuePortsOf(callValueSignatureOf(source->view(), site.answer));
-        for (size_t port : ports) {
-            if (port >= answerArgs.size()) {
-                break;
+        std::vector<gc_node_ref_t> captureArguments;
+        if (!ports.empty()) {
+            for (size_t port : ports) {
+                if (port >= answerArgs.size()) {
+                    break;
+                }
+                captureArguments.push_back(answerArgs[port]);
             }
-            const gc_node_ref_t argument = answerArgs[port];
+        } else {
+            // The answer call goes through a lifted closure the lift made where the call stands:
+            // the captures the member's code closes over are the closure ports of the member's
+            // lifted code, and the answer call's own arguments carry their values.
+            std::string why;
+            if (!memberCallCaptureValues(
+                    *source,
+                    program,
+                    site.answer,
+                    site,
+                    captureArguments,
+                    why)) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a call through a function member of a lifted answer",
+                    why.empty() ? "the values the answer call passes for the captures of the "
+                                  "member's code are not readable where the call stands"
+                                : why);
+            }
+        }
+        for (gc_node_ref_t argument : captureArguments) {
             if (argument < copyOf.size() && copyOf[argument] == rt::kInvalidNodeRef &&
                 !copyHalf(argument, refusal)) {
                 return false;

@@ -640,7 +640,20 @@ bool liftedMemberCallSiteOf(
                                    ? graph.nodeBodyAs<rt::GCOperBody>(liftedValue)
                                    : nullptr;
             if (oper == nullptr || oper->uri() != "transforms:jvp") {
-                return false;
+                // A call through a lifted closure the lift made where the call stands: its callee
+                // is the `Bind` of a lifted code, and that call's answer is the lifted answer the
+                // member is read from (the exit of the lifted code the bind names).
+                const auto bound = liftedFace != nullptr && liftedFace->kind == rt::GCNodeKind::Bind
+                                       ? rt::bindOf(graph, liftedValue)
+                                       : std::nullopt;
+                const rt::GCGraph *liftedCode = bound ? program->graph(bound->target) : nullptr;
+                if (liftedCode == nullptr || liftedCode->funcType() == nullptr ||
+                    !liftedCode->funcType()->isInstanceOfTypeFunction("Jvp")) {
+                    return false;
+                }
+                site.answer = value;
+                site.lifted = liftedCode;
+                break;
             }
             const std::span<const gc_node_ref_t> operands = graph.normInputsOf(liftedValue);
             if (operands.size() != 1 || graph.node(operands.front()) == nullptr) {
@@ -735,6 +748,87 @@ bool liftedMemberCallSiteOf(
     return calleeFace != nullptr && calleeFace->dataType() != nullptr &&
            site.code->funcType() != nullptr &&
            site.code->funcType()->equals(const_cast<Type *>(calleeFace->dataType()));
+}
+
+bool memberCallCaptureValues(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t answer,
+    const LiftedMemberCallSite &site, std::vector<gc_node_ref_t> &values, std::string &why) {
+    why.clear();
+    if (site.lifted == nullptr || site.code == nullptr || answer == rt::kInvalidNodeRef ||
+        site.lifted->funcType() == nullptr) {
+        why = "a call through a function member of a lifted answer has no lifted code whose "
+              "captures the call carries";
+        return false;
+    }
+    const std::optional<ClosureCallShape> shape = closureCallShapeOf(graph.view(), answer);
+    if (!shape.has_value()) {
+        return false;
+    }
+    const gc_node_ref_t exit = ungated(site.lifted, site.lifted->exitNodeRef());
+    if (exit >= site.lifted->nodeCount()) {
+        why = "the lifted answer the member is read from has no exit";
+        return false;
+    }
+    const ExitHalves halves =
+        exitHalvesOf(*site.lifted, program, nullptr, exit, site.lifted->funcType()->exitType());
+    if (!halves.ok() || site.place >= halves.functionOf.size()) {
+        why = "the lifted answer the member is read from does not state member " +
+              std::to_string(site.place);
+        return false;
+    }
+    const size_t at = halves.functionOf[site.place];
+    if (at == ExitHalves::kNoFunction) {
+        why = "member " + std::to_string(site.place) +
+              " of the lifted answer is no lifted function the cut can read";
+        return false;
+    }
+    const auto bound = rt::bindOf(*site.lifted, halves.functions[at].source);
+    if (!bound || bound->target != site.code->id()) {
+        why = "the lifted answer's member is not the bind of the member's lifted code";
+        return false;
+    }
+    // The answer call's arguments, regrouped by its closure shape: the argument values, the
+    // captured values, the argument tangents, the captures' directions. The lifted graph's own
+    // ports are the same list: its ordinary parameters are the argument values and their
+    // tangents, its closure ports the captured values and their directions.
+    const std::vector<gc_node_ref_t> arguments         = dataInputsOf(graph.view(), answer);
+    const size_t valueArgs                             = shape->values;
+    const size_t captures                              = shape->captures;
+    const std::span<const gc_node_ref_t> liftedNorm    = site.lifted->normPorts();
+    const std::span<const gc_node_ref_t> liftedClosure = site.lifted->closureNodes();
+    // The member's lifted code holds each capture and its direction in its closure; the captures
+    // whose values the clone declares as parameters are the first half (`closureCodeAsParams`).
+    const size_t valueCaptures = site.code->closureNodes().size() / 2;
+    values.clear();
+    for (size_t captureIndex = 0;
+         captureIndex < valueCaptures && captureIndex < bound->captures.size();
+         ++captureIndex) {
+        const gc_node_ref_t capture = bound->captures[captureIndex];
+        size_t port                 = arguments.size();
+        for (size_t i = 0; i < liftedNorm.size(); ++i) {
+            if (liftedNorm[i] != capture) {
+                continue;
+            }
+            port = i < valueArgs ? i : valueArgs + captures + (i - valueArgs);
+            break;
+        }
+        if (port == arguments.size()) {
+            for (size_t i = 0; i < liftedClosure.size(); ++i) {
+                if (liftedClosure[i] != capture) {
+                    continue;
+                }
+                port = i < captures ? valueArgs + i : 2 * valueArgs + captures + (i - captures);
+                break;
+            }
+        }
+        if (port >= arguments.size()) {
+            why = "the value the answer call passes for a capture of the member's code is one the "
+                  "lifted body computed, so the call does not carry it";
+            return false;
+        }
+        values.push_back(arguments[port]);
+    }
+    return true;
 }
 
 bool memberCallSiteOf(
@@ -1000,8 +1094,21 @@ calleeTypeOfCall(const rt::GCGraph &graph, const rt::Program *program, gc_node_r
 /// which the `Jvp<F>` application names. A callee that is not a lifted application answers a
 /// hand-written pair, and that is the pair form.
 bool callAnswerIsPairForm(const camel::core::type::FunctionType *calleeType) {
-    if (calleeType == nullptr || !calleeType->isInstanceOfTypeFunction("Jvp")) {
+    if (calleeType == nullptr) {
         return true;
+    }
+    if (!calleeType->isInstanceOfTypeFunction("Jvp")) {
+        // A lifted signature without the application: a lifted code whose captures are declared as
+        // parameters, which is the graph a call through a captured lifted function is cut as. Its
+        // exit is `Lift<R>` itself, so the form is read there: the pair form has a tangent space
+        // and is read as the pair, and the component-wise form (a result that holds a function, so
+        // the tuple has none) is not. A hand-written signature whose exit is no lift's shape keeps
+        // the pair form it always had.
+        if (calleeType->exitType() == nullptr) {
+            return true;
+        }
+        const LiftedShape shape = liftedShapeOf(const_cast<Type *>(calleeType->exitType()));
+        return shape.pair || shape.type == nullptr;
     }
     const auto layout = liftedCallLayoutOf(calleeType, calleeType->normTypesCount());
     if (!layout.has_value() || layout->valuesFunction == nullptr ||
@@ -1014,16 +1121,10 @@ bool callAnswerIsPairForm(const camel::core::type::FunctionType *calleeType) {
 bool callAnswerLiftsByComponent(
     const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
     const camel::core::type::FunctionType *const calleeType = calleeTypeOfCall(graph, program, ref);
-    if (calleeType == nullptr || !calleeType->isInstanceOfTypeFunction("Jvp")) {
+    if (calleeType == nullptr) {
         return false;
     }
-    const auto layout = liftedCallLayoutOf(calleeType, calleeType->normTypesCount());
-    if (!layout.has_value() || layout->valuesFunction == nullptr ||
-        !layout->valuesFunction->hasExitType()) {
-        return false;
-    }
-    const LiftedShape shape = liftedShapeOf(const_cast<Type *>(layout->valuesFunction->exitType()));
-    return shape.type != nullptr && !shape.pair;
+    return !callAnswerIsPairForm(calleeType);
 }
 
 /// The call whose pair's **tangent** component `ref` reads, when `ref` is that read: an access node
@@ -2877,7 +2978,30 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
                 return halves;
             }
             if (!member.value) {
-                if (sourceTuple == nullptr || sourceTuple->typeAt(index) == nullptr) {
+                // The un-lifted function the forward half answers is the member of the source
+                // result the lift was read from. A graph whose type is a lifted signature without
+                // the `Jvp` application (a lifted code whose captures are declared as parameters --
+                // the graph a call through a captured lifted function is cut as) does not carry
+                // that source result, and the un-lifted function is then the one the lifted
+                // function member's own `Jvp<F>` label names.
+                Type *sourceMember = sourceTuple != nullptr && sourceTuple->typeAt(index) != nullptr
+                                         ? const_cast<Type *>(sourceTuple->typeAt(index))
+                                         : nullptr;
+                const Type *memberType = lifted->typeAt(index);
+                if (sourceMember == nullptr && memberType != nullptr &&
+                    memberType->code() == TypeCode::Function) {
+                    const auto *memberFunction =
+                        tt::as_ptr<FunctionType>(const_cast<Type *>(memberType));
+                    if (memberFunction != nullptr && isLiftedCalleeType(memberFunction)) {
+                        const auto layout =
+                            liftedCallLayoutOf(memberFunction, memberFunction->normTypesCount());
+                        if (layout.has_value() && layout->valuesFunction != nullptr &&
+                            layout->valuesFunction->code() == TypeCode::Function) {
+                            sourceMember = const_cast<FunctionType *>(layout->valuesFunction);
+                        }
+                    }
+                }
+                if (sourceMember == nullptr) {
                     halves.why =
                         "`split` takes a lifted function whose result holds a function "
                         "member, and the source result the lift was read from does not "
@@ -2886,7 +3010,7 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
                         ", so the un-lifted function the forward half answers is not known";
                     return halves;
                 }
-                forwardMembers.push_back(const_cast<Type *>(sourceTuple->typeAt(index)));
+                forwardMembers.push_back(sourceMember);
                 continue;
             }
             forwardMembers.push_back(member.forward);
