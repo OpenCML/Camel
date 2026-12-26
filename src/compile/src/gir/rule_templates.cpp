@@ -43,6 +43,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace camel::compile::gir {
 
@@ -132,9 +133,31 @@ std::string withArgumentsText(
 void publish(
     camel::core::context::Context &context, const compile_graph_ptr_t &lhs,
     const compile_graph_ptr_t &rhs, const compile_graph_ptr_t &when, GenericRuleInstance &instance,
-    const std::string &moduleKey) {
+    const std::string &moduleKey, Builder *owner) {
     camel::runtime::Program *program = context.reserveProgram();
     GUARD(program != nullptr, "The context reserves the program an instance is published in.");
+    // A side that reaches a declaration graph of a unit the cache served reaches a placeholder
+    // the hit left without a body: before anything is encoded those graphs are bound into this
+    // program from the units' bodies, and the encode takes the loaded graph for the placeholder.
+    // A unit body that cannot be loaded leaves the instance unpublished; nothing is encoded from
+    // the placeholder then.
+    std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> preloaded;
+    if (owner != nullptr) {
+        std::vector<compile_graph_ptr_t> roots;
+        if (lhs != nullptr) {
+            roots.push_back(lhs);
+        }
+        if (rhs != nullptr && rhs != lhs) {
+            roots.push_back(rhs);
+        }
+        if (when != nullptr) {
+            roots.push_back(when);
+        }
+        std::string why;
+        if (!owner->loadHitUnitBodiesForProgram(*program, roots, preloaded, why)) {
+            return;
+        }
+    }
     program->setContext(context.handle());
     instance.program = program;
     const camel::runtime::Program *source = context.entryProgramIfLoaded();
@@ -142,7 +165,7 @@ void publish(
         source != nullptr && source->envTables() != nullptr && !moduleKey.empty()
             ? source->envTables()->table(moduleKey)
             : nullptr;
-    encodeToRuntimeProgram(lhs, *program, &context.graphIds(), nullptr, {}, table);
+    encodeToRuntimeProgram(lhs, *program, &context.graphIds(), nullptr, {}, table, &preloaded);
     instance.lhs = program->root();
     // A rule whose right side reads matched values has a matching shell whose right side is its
     // left side as a placeholder: the engine replaces it by the bound instance's right side before
@@ -151,7 +174,7 @@ void publish(
         instance.rhs        = instance.lhs;
         instance.rhsBuilder = rhs;
     } else {
-        encodeToRuntimeProgram(rhs, *program, &context.graphIds(), nullptr, {}, table);
+        encodeToRuntimeProgram(rhs, *program, &context.graphIds(), nullptr, {}, table, &preloaded);
         instance.rhs = program->root();
         // The builder of the graph just encoded, kept on the instance: a function value that names
         // the graph is made from the builder (`StaticFunction::create`,
@@ -161,7 +184,7 @@ void publish(
         instance.rhsBuilder = rhs;
     }
     if (when != nullptr) {
-        encodeToRuntimeProgram(when, *program, &context.graphIds(), nullptr, {}, table);
+        encodeToRuntimeProgram(when, *program, &context.graphIds(), nullptr, {}, table, &preloaded);
         instance.when      = program->root();
         instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
     }
@@ -259,7 +282,8 @@ uint64_t registerMonomorphicRule(
         std::static_pointer_cast<DraftGraphBuilder>(rhs),
         std::static_pointer_cast<DraftGraphBuilder>(when),
         instance,
-        entry->moduleKey);
+        entry->moduleKey,
+        static_cast<Builder *>(owner));
     instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
     if (!instance.made) {
         instance.why = "its graphs could not be published in the program it runs in";
@@ -732,7 +756,7 @@ size_t instanceAt(
         // for these types has its own reason, and that reason is the one the attempt is kept by.
         instance.why = std::format("its condition does not hold at {}", tupleText(types));
     } else {
-        publish(context, lhs, rhs, when, instance, entry.moduleKey);
+        publish(context, lhs, rhs, when, instance, entry.moduleKey, owner);
         instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
         if (!instance.made) {
             instance.why = "its graphs could not be published in the program it runs in";

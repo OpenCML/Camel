@@ -23,6 +23,7 @@
  */
 
 #include "builder.h"
+#include "camel/compile/gir/reachable.h"
 
 #include "camel/compile/cache/unit_body.h"
 #include "camel/compile/cache/unit_body_load.h"
@@ -1486,6 +1487,182 @@ void Builder::parameterizeCachedCallees(const camel::compile::cache::UnitBody &b
             parameterizeCallee(graph);
         }
     }
+}
+
+bool Builder::loadHitUnitBodiesForProgram(
+    camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
+    std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
+    std::string &why) {
+    if (program_ == nullptr) {
+        why = "the program has no compiler state";
+        return false;
+    }
+    // The reachable compile graphs, in the order the roots' closures meet them: the placeholder
+    // declaration graphs among them are the hits whose bodies this program needs.
+    std::vector<compile_graph_ptr_t> reachable;
+    std::unordered_set<const DraftGraphBuilder *> seen;
+    for (const compile_graph_ptr_t &root : roots) {
+        if (root == nullptr) {
+            continue;
+        }
+        camel::compile::gir::forEachReachableGraph(root, [&](const compile_graph_ptr_t &graph) {
+            if (graph != nullptr && seen.insert(graph.get()).second) {
+                reachable.push_back(graph);
+            }
+        });
+    }
+    std::vector<const ModuleUnit *> units;
+    std::unordered_map<const ModuleUnit *, std::vector<const DraftGraphBuilder *>> placeholders;
+    for (const compile_graph_ptr_t &graph : reachable) {
+        if (graph == nullptr || !graph->isCachedPlaceholder()) {
+            continue;
+        }
+        const std::string &unitName = graph->cachedPlaceholderUnit();
+        const ModuleUnit *unit      = nullptr;
+        for (const ModuleUnit *candidate : program_->unitOrder_) {
+            if (candidate != nullptr && candidate->module != nullptr &&
+                candidate->module->name() == unitName) {
+                unit = candidate;
+                break;
+            }
+        }
+        if (unit == nullptr) {
+            why = std::format(
+                "the unit '{}' a rule instance reaches is not in the program",
+                unitName);
+            return false;
+        }
+        auto &held = placeholders[unit];
+        if (held.empty()) {
+            units.push_back(unit);
+        }
+        held.push_back(graph.get());
+    }
+    if (units.empty()) {
+        return true;
+    }
+    for (const ModuleUnit *unit : units) {
+        const auto found = program_->cacheUnits_.find(unit);
+        if (found == program_->cacheUnits_.end() || !found->second.hit) {
+            why = std::format("the unit '{}' has no cached body to load", unit->module->name());
+            return false;
+        }
+        const camel::compile::cache::UnitBody &body         = found->second.body;
+        const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
+        std::size_t declaredCount                           = 0;
+        for (const auto &graph : body.graphs) {
+            if (graph.segment == 0) {
+                ++declaredCount;
+            }
+        }
+        if (declaredCount != declared.size()) {
+            why = std::format(
+                "the body of unit '{}' carries {} declared graphs and the unit declares {}",
+                unit->module->name(),
+                declaredCount,
+                declared.size());
+            return false;
+        }
+        // A body's source origins are materialized into this process the way the unit's own hit
+        // materializes them: the block names an origin by its index in the materialized table.
+        const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
+        if (!sourceContext) {
+            why = "the source origins of the cached body cannot be restored";
+            return false;
+        }
+        std::vector<camel::compile::cache::UnitBodyOriginSource> originSources;
+        std::string originWhy;
+        const auto lookup = [this](
+                                std::string_view identity,
+                                std::string &path,
+                                std::string &content,
+                                std::string &detail) {
+            return cachedOriginSource(identity, path, content, detail);
+        };
+        if (!camel::compile::cache::resolveUnitBodyOriginSources(
+                body,
+                lookup,
+                originSources,
+                originWhy) ||
+            !camel::compile::cache::preflightUnitBodyOrigins(body, originSources, originWhy)) {
+            why = "the cached body's source origins cannot be restored: " + originWhy;
+            return false;
+        }
+        std::vector<camel::source::origin_id_t> originIds64;
+        if (!camel::compile::cache::materializeUnitBodyOrigins(
+                body,
+                originSources,
+                *sourceContext,
+                originIds64,
+                originWhy)) {
+            why = "the cached body's source origins cannot be restored: " + originWhy;
+            return false;
+        }
+        std::vector<std::uint32_t> originIds(originIds64.size(), 0);
+        for (std::size_t i = 0; i < originIds64.size(); ++i) {
+            if (originIds64[i] > std::numeric_limits<std::uint32_t>::max()) {
+                why = "a restored source origin is past the id a graph node can hold";
+                return false;
+            }
+            originIds[i] = static_cast<std::uint32_t>(originIds64[i]);
+        }
+        // The body takes a block of numbers of its own: its declared graphs from `first`, one
+        // after another as the body writes them, and each instance graph from a number of its
+        // own. None of these is held in this program yet.
+        camel::runtime::GraphIdAllocator &ids = context_->graphIds();
+        const camel::runtime::GraphId first   = ids.allocate();
+        for (std::size_t i = 1; i < declaredCount; ++i) {
+            ids.allocate();
+        }
+        std::vector<camel::compile::cache::UnitBodyInstancePlacement> placements;
+        for (const auto &graph : body.graphs) {
+            if (graph.segment != 1) {
+                continue;
+            }
+            camel::compile::cache::UnitBodyInstancePlacement placement;
+            placement.programGraphNumber = graphNumber(ids.allocate());
+            placement.held               = false;
+            placements.push_back(placement);
+        }
+        const camel::core::type::StableTypeContext typeContext = stableTypeContext();
+        const camel::compile::cache::UnitBodyLoadResult loaded =
+            camel::compile::cache::loadUnitBodyIntoProgram(
+                body,
+                first,
+                program,
+                camel::runtime::kInvalidGraphId,
+                {},
+                &typeContext,
+                originIds,
+                true,
+                placements);
+        if (!loaded.loaded) {
+            why = std::format(
+                "the body of unit '{}' cannot be loaded into a rule instance's program: {}",
+                unit->module->name(),
+                loaded.detail);
+            return false;
+        }
+        for (const DraftGraphBuilder *placeholder : placeholders[unit]) {
+            std::size_t local = declared.size();
+            for (std::size_t j = 0; j < declared.size(); ++j) {
+                if (graphNumber(declared[j]) == graphNumber(placeholder->graphId())) {
+                    local = j;
+                    break;
+                }
+            }
+            if (local == declared.size() || local >= loaded.graphs.size() ||
+                loaded.graphs[local] == nullptr) {
+                why = std::format(
+                    "the body of unit '{}' does not load the declaration graph '{}'",
+                    unit->module->name(),
+                    placeholder->name());
+                return false;
+            }
+            preloaded.emplace(placeholder, loaded.graphs[local]);
+        }
+    }
+    return true;
 }
 
 void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
