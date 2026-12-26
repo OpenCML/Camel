@@ -240,6 +240,12 @@ struct GraphAccessReader {
     effectwalk::detail::OperandClause callClauseOf(const Graph &graph, gc_node_ref_t ref) const {
         return effectwalk::detail::callClause(graph, ref);
     }
+    camel::core::LoopKind loopKindOf(const Graph *graph, gc_node_ref_t ref) const {
+        return graph->view().loopFormOf(ref).kind;
+    }
+    std::vector<uint32_t> loopRegionsOf(const Graph *graph, gc_node_ref_t ref) const {
+        return graph->view().regionsOwnedBy(ref);
+    }
 };
 
 /// The resource walk's owner over the store's graph access: calls and function values resolve by

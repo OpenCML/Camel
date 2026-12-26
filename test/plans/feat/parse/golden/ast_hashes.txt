@@ -2358,6 +2358,9 @@ ca90c92c80354ecb ok test/cases/compile/static_expansion/static_call_settled.cml
 7d24ec620b731e6d ok test/cases/compile/static_expansion/static_call_unknown_division.cml
 1b41368fe76d14c4 ok test/cases/compile/static_expansion/static_call_unknown_value.cml
 6ce44641f0f96c2e ok test/cases/compile/static_expansion/static_call_writes_back.cml
+4b5758d910ebd87d ok test/cases/compile/static_expansion/static_error_chain.cml
+46d822e521e9c20b ok test/cases/compile/static_expansion/static_error_message.cml
+0eb1352aa4d8b788 ok test/cases/compile/static_expansion/static_error_unselected.cml
 329f13ec7f55a505 ok test/cases/compile/static_expansion/static_for_enum.cml
 95284376942fb490 ok test/cases/compile/static_expansion/static_for_indices_array_extent.cml
 8170925a18c2b72e ok test/cases/compile/static_expansion/static_for_indices_function_value.cml
@@ -3532,6 +3535,8 @@ c248a7cd681ab773 ok test/cases/consistency/operator_overloads/mods/plus_c.cml
 ff782a32ebb87997 ok test/cases/consistency/operator_overloads/specific/eq_not_bool.cml
 2f731453d9c80cd5 ok test/cases/consistency/operator_overloads/specific/generic_and_exact.cml
 22a63d749756fe94 ok test/cases/consistency/operator_overloads/specific/neq_refused.cml
+293c2182241c76c1 ok test/cases/consistency/operator_overloads/specific/strict_eq.cml
+751028b1abd03829 ok test/cases/consistency/operator_overloads/specific/strict_neq_refused.cml
 554f02726d1cf924 ok test/cases/consistency/operator_overloads/specific/struct_equality.cml
 b1241212a14a2ec8 ok test/cases/consistency/operator_overloads/specific/ns/geo.cml
 568160208ea3cf31 ok test/cases/consistency/operator_overloads/specific/ns/in_module.cml
@@ -4426,6 +4431,7 @@ c9a646161e34e4a9 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs
 fcf4ba309699ef9b ok test/cases/modules/graph_edits/replace_exit_sync_other_readers.cml
 a2e36a9e6da0309b ok test/cases/modules/graph_facts/draft_effects_refused.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
+a695e2385fc3e160 ok test/cases/modules/graph_facts/loop_effects.cml
 8ca6b5e550b9a586 ok test/cases/modules/graph_function/block_helper_order.cml
 94eedd3a56ae1a0e ok test/cases/modules/graph_function/commit_effect.cml
 0678da6e590ded04 ok test/cases/modules/graph_function/commit_effect_function_node.cml

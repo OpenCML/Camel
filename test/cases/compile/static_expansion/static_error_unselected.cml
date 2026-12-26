@@ -1,0 +1,18 @@
+/**
+ * `static error "…"` is built only where the expression stands: in a `match type` case that is
+ * not selected it is never built, so the program compiles and runs, and the selected case gives
+ * the call its value.
+ */
+
+func kind::<T>(t: T) => int {
+    return match type T {
+        case struct => 1
+        case tuple => 2
+        case _ => static error "only structures and tuples have a kind here"
+    }
+}
+
+func main() {
+    println(kind({ a: 1 }))
+    println(kind((2, 3)))
+}

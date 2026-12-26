@@ -221,6 +221,7 @@ staticForExpr      : 'static' staticForHeader 'do' blockExpr
 staticForHeader    : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'
                      ('fields' typeExpr | 'indices' dataExpr)
 staticLoopExpr     : 'static' 'loop' loopState (',' loopState)* staticLoopHeader 'do' blockExpr
+staticErrorExpr    : 'static' 'error' (STRING | MULTI_STR)
 staticCallExpr     : 'static' annoExpr
 staticLoopHeader   : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'
                      ('fields' typeExpr | 'indices' dataExpr | dataExpr)

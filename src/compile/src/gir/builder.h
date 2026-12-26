@@ -1166,7 +1166,9 @@ class Builder {
     // values see nodes of the root.
     void spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order);
     // The in-memory manifest of one unit, filled once its graphs and the root's top nodes are in
-    // their final places. A loaded body fills the same rows; the fields do not change for it.
+    // their final places. Loading a cached body changes none of its value fields -- the declared
+    // graphs' rows already say they come from the cache and the instance rows name the records
+    // the build made -- so the load fills the unit again only for an instance it had not built.
     void fillUnitManifest(ModuleUnit &unit);
     void fillUnitManifests(const std::vector<ModuleUnit *> &order);
     // The per-unit top-segment reading: `top nodes N copied M; root nodes R`.
@@ -2239,6 +2241,35 @@ class Builder {
     // The `constas` values of the instance being built, by parameter name; empty outside one.
     ConstasValues constasBindings_;
     size_t instantiationDepth_ = 0;
+    /// One open generic instance while its body is built, innermost last: the name the instance
+    /// is reported by, the call that asked for it, and the static bindings its body is under (the
+    /// round value of an enclosing `static for` / `static loop`). A `static error` reports this
+    /// chain, innermost first: the bound names read as the path the error was reached by.
+    struct InstanceFrame {
+        std::string display;
+        camel::source::origin_id_t callOrigin{};
+        std::vector<std::pair<std::string, std::string>> bindings;
+    };
+    std::vector<InstanceFrame> instanceFrames_;
+    /// Records a static binding (a round value of a `static for` / `static loop`) on the innermost
+    /// open instance, for the chain a `static error` reports; nothing outside an instance.
+    void recordStaticBinding(const std::string &name, const std::string &value) {
+        if (!instanceFrames_.empty()) {
+            instanceFrames_.back().bindings.emplace_back(name, value);
+        }
+    }
+    /// Where the innermost instance's bindings stood before a round added its own.
+    size_t staticBindingMark() const {
+        return instanceFrames_.empty() ? 0 : instanceFrames_.back().bindings.size();
+    }
+    void restoreStaticBindings(size_t mark) {
+        if (!instanceFrames_.empty() && instanceFrames_.back().bindings.size() > mark) {
+            instanceFrames_.back().bindings.resize(mark);
+        }
+    }
+    /// The chain a `static error` carries: for each open instance, the instance name and the
+    /// round bindings it is under; the outermost names the call it was instantiated by.
+    void noteInstantiationChain(camel::core::error::DiagnosticBuilder &builder) const;
     // A declaration check builds the body of a resource-generic function once, in a graph of its
     // own, to report what its direct accesses reach beyond its clause and to infer an unwritten
     // one. `declarationCheckDepth_` is nonzero while such a graph is being built; the root is the
@@ -4437,6 +4468,9 @@ class Builder {
     std::optional<std::string> keyTextOfData(const data_ptr_t &data);
     /// `t.[key]`: the field or tuple element is chosen at compile time.
     node_handle_t visitStaticAccessNode(const GCT::node_ptr_t &gct);
+    /// `static error "…"`: the library's own failure, reported with the chain of instances and
+    /// static bindings it was reached through.
+    node_handle_t visitStaticErrorNode(const GCT::node_ptr_t &gct);
     /// Whether the case `caseNode` selects `subject`: its shapes, the tags its declaration carries,
     /// and the types it names by identity. Reading a tag's name needs the module's imports, so this
     /// is not a const question even though it changes nothing.
@@ -5985,8 +6019,9 @@ class Builder {
         // ownership and numbering tables above; a unit's own row is in it after the link.
         camel::compile::cache::LoadedUnits loadedUnits_;
         // The runtime program whose loaded bodies are being linked, for the manifest's graph
-        // reference rows while `loadCachedUnitBodies` fills them. It is not a cache-body input:
-        // the rows read its graphs and are thrown away; no manifest row is encoded.
+        // reference rows when `loadCachedUnitBodies` fills a unit again after the link (an
+        // instance the build had not made). It is not a cache-body input: the rows read its
+        // graphs and are thrown away; no manifest row is encoded.
         const camel::runtime::Program *runtimeProgram_ = nullptr;
         // The module cache belongs to the entry program's build: a library build or a program of
         // its own numbers its graphs afresh and is encoded without the entry program's numbers, so

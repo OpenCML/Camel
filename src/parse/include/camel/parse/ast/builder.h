@@ -212,6 +212,7 @@ class Builder {
     Value visitStaticForExpr(syntax::cst::StaticForExpr context);
     Value visitStaticLoopExpr(syntax::cst::StaticLoopExpr context);
     Value visitStaticCallExpr(syntax::cst::StaticCallExpr context);
+    Value visitStaticErrorExpr(syntax::cst::StaticErrorExpr context);
     TypeCaseKind typeCaseKindOf(syntax::cst::TypeCasePattern pattern);
     std::vector<TypeCasePattern>
     typeCasePatternsOf(const std::vector<syntax::cst::TypeCasePattern> &patterns);

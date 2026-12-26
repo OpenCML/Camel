@@ -29,15 +29,19 @@ struct OverloadableForm {
 // The binary operators, the unary ones, indexing (`m[i]`, `m[i, j]`: the indexed value and
 // the indices), and `for` (the value the loop walks: one parameter, and its answer is what the
 // loop reads round by round). `-` is both: one parameter is the negation, two the subtraction.
-constexpr std::array<OverloadableForm, 22> kForms = {{
-    {"+", 2, 2, "__add__"},         {"-", 2, 2, "__sub__"},    {"-", 1, 1, "__neg__"},
-    {"*", 2, 2, "__mul__"},         {"/", 2, 2, "__div__"},    {"%", 2, 2, "__mod__"},
-    {"^", 2, 2, "__pow__"},         {"@", 2, 2, "__mat__"},    {"==", 2, 2, "__eq__"},
-    {"!=", 2, 2, "__neq__"},        {"<", 2, 2, "__lt__"},     {"<=", 2, 2, "__le__"},
-    {">", 2, 2, "__gt__"},          {">=", 2, 2, "__ge__"},    {"&", 2, 2, "__and__"},
-    {"|", 2, 2, "__or__"},          {"!", 1, 1, "__not__"},    {"~", 1, 1, "__inv__"},
-    {"[]", 2, kAny, "__idx__"},     {"for", 1, 1, "__iter__"}, {"edit", 1, 1, "__edit__"},
-    {"commit", 2, 2, "__commit__"},
+// `===` is the elementwise equality, its own group `__strict_eq__` (design principles 4.2): the
+// group holds the scalar comparisons and the tensor module's array entry, and a program adds
+// its own overload to it. `!==` is not a row here: it is built as `!(===)` and has no group of
+// its own to overload (operator_names.h, whyNotOverloadable).
+constexpr std::array<OverloadableForm, 23> kForms = {{
+    {"+", 2, 2, "__add__"},     {"-", 2, 2, "__sub__"},         {"-", 1, 1, "__neg__"},
+    {"*", 2, 2, "__mul__"},     {"/", 2, 2, "__div__"},         {"%", 2, 2, "__mod__"},
+    {"^", 2, 2, "__pow__"},     {"@", 2, 2, "__mat__"},         {"==", 2, 2, "__eq__"},
+    {"!=", 2, 2, "__neq__"},    {"===", 2, 2, "__strict_eq__"}, {"<", 2, 2, "__lt__"},
+    {"<=", 2, 2, "__le__"},     {">", 2, 2, "__gt__"},          {">=", 2, 2, "__ge__"},
+    {"&", 2, 2, "__and__"},     {"|", 2, 2, "__or__"},          {"!", 1, 1, "__not__"},
+    {"~", 1, 1, "__inv__"},     {"[]", 2, kAny, "__idx__"},     {"for", 1, 1, "__iter__"},
+    {"edit", 1, 1, "__edit__"}, {"commit", 2, 2, "__commit__"},
 }};
 
 /// A compound assignment `x op= y`: the group that holds its built-in overloads and the plain
@@ -81,7 +85,7 @@ std::optional<std::string_view> binaryOperatorGroup(std::string_view symbol) {
         return kAssignmentGroup;
     }
     if (symbol.size() >= 2 && symbol.back() == '=' && symbol != "==" && symbol != "!=" &&
-        symbol != "<=" && symbol != ">=") {
+        symbol != "===" && symbol != "<=" && symbol != ">=") {
         const std::string_view plain = symbol.substr(0, symbol.size() - 1);
         for (const CompoundForm &form : kCompound) {
             if (form.plainSymbol == plain) {
@@ -162,6 +166,13 @@ std::optional<std::string_view> whyNotOverloadable(std::string_view symbol) {
         return "it follows an overload of '==': 'a != b' is '!(a == b)' with that overload, so "
                "the two cannot disagree";
     }
+    // `!==` follows `===` the same way (design principles 4.2, 4.3): an overload of `===` gives
+    // it. It has no row in kForms: the construction tree builds `a !== b` as `!(a === b)`
+    // (gct/builder_expr.cpp), so no call names a group of `!==`.
+    if (symbol == "!==") {
+        return "it follows an overload of '===': 'a !== b' is '!(a === b)' with that overload, "
+               "so the two cannot disagree";
+    }
     for (const OverloadableForm &form : kForms) {
         if (form.symbol == symbol) {
             return std::nullopt;
@@ -179,12 +190,6 @@ std::optional<std::string_view> whyNotOverloadable(std::string_view symbol) {
         {"->", "it passes the value on its left to the function on its right"},
         {"..", "it composes two functions"},
         {"=", "assignment binds a variable to a value"},
-        {"===",
-         "it is the elementwise equality of two arrays, and a scalar compares with '==': a "
-         "type of its own does not get a third meaning for the pair"},
-        {"!==",
-         "it is the elementwise inequality of two arrays, and a scalar compares with '!=': a "
-         "type of its own does not get a third meaning for the pair"},
         {".", "it reads a field"},
         {"=>", "it is not an operator"},
     };
@@ -237,7 +242,6 @@ const char *operatorSymbolOf(std::string_view group) {
     static const std::unordered_map<std::string_view, std::string> symbols = [] {
         std::unordered_map<std::string_view, std::string> map = {
             {kAssignmentGroup, "="},
-            {"__strict_eq__", "==="},
             {"__strict_neq__", "!=="},
         };
         for (const OverloadableForm &form : kForms) {

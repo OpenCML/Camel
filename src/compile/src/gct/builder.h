@@ -496,6 +496,8 @@ class Builder {
     /// the number of names it wrote, both for the message.
     void checkStaticHeadNames(const AST::node_ptr_t &ast, const std::string &shape, size_t named);
     node_ptr_t visitStaticAccess(const AST::node_ptr_t &ast);
+    /// `static error "…"`: the message literal is child 0; the graph builder stops at it.
+    node_ptr_t visitStaticError(const AST::node_ptr_t &ast);
     /// `E::[key]`: a variant named by a compile-time key; child 0 is the key.
     node_ptr_t visitEnumVariantValue(const AST::node_ptr_t &ast);
     node_ptr_t visitLiteral(const AST::node_ptr_t &ast);

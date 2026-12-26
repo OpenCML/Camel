@@ -1738,6 +1738,15 @@ any Formatter::visitStaticCallExpr(cst::StaticCallExpr context) {
 }
 
 /*
+staticErrorExpr
+    : 'static' 'error' (STRING | MULTI_STR)
+    ;
+*/
+any Formatter::visitStaticErrorExpr(cst::StaticErrorExpr context) {
+    return string("static error ") + any_cast<string>(visitExpr(context->expr()));
+}
+
+/*
 editExpr   : 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock ;
 viewExpr   : 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock ;
 A block over a draft: the head binds the name the body reads the draft by, and the block after the
@@ -2602,6 +2611,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(StaticForExpr)
         CAMEL_FORMAT(StaticLoopExpr)
         CAMEL_FORMAT(StaticCallExpr)
+        CAMEL_FORMAT(StaticErrorExpr)
         CAMEL_FORMAT(EditExpr)
         CAMEL_FORMAT(ViewExpr)
         CAMEL_FORMAT(EditActionExpr)

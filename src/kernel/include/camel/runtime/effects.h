@@ -26,10 +26,13 @@ struct EffectSummary {
     /// (its resource declaration: OperatorTable::writesProgramState).
     bool writesVariables = false;
     /// An operator node that may fault (`runtime::nodeMayFault`, the fault term `core.arrangeable`
-    /// reads: a conversion's pair of types is read at the node, not only the operator's half), or
-    /// a call through a value.
+    /// reads: a conversion's pair of types is read at the node, not only the operator's half), a
+    /// loop whose condition, filter or body may fault, or a call through a value. A `while` is no
+    /// exception: its fault is what its regions say, as a `for`'s is.
     bool mayFault = false;
-    /// A loop, or a call that may recurse: running it may not end.
+    /// A `while` loop -- its form has no bound to read -- or a loop whose condition, filter or body
+    /// may not end (a call through a value, a nested `while`), or a call that may recurse: running
+    /// it may not end. A `for` over its sequence ends with the sequence.
     bool mayNotTerminate = false;
 
     EffectSummary &operator|=(const EffectSummary &other) {

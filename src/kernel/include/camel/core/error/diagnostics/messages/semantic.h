@@ -185,12 +185,17 @@ enum class SemanticDiag : uint32_t {
     // instantiated (design principles 5.5): 'f::<T>(x: T)' calling 'f([x])' asks for one instance
     // per level, and no level's key ever repeats. The count of open instances is not what bounds
     // this, so the call is refused where the growth first appears.
-    GenericTypeArgumentGrows       = 0x0001EC,
-    StaticForNotComposite          = 0x000175,
-    StaticAccessNotInternal        = 0x000176,
-    StaticAccessUnknownField       = 0x000177,
-    StaticAccessIndexOutOfRange    = 0x000178,
-    StaticAccessNotConstant        = 0x000179,
+    GenericTypeArgumentGrows    = 0x0001EC,
+    StaticForNotComposite       = 0x000175,
+    StaticAccessNotInternal     = 0x000176,
+    StaticAccessUnknownField    = 0x000177,
+    StaticAccessIndexOutOfRange = 0x000178,
+    StaticAccessNotConstant     = 0x000179,
+
+    // `static error "…"` (types/structure.cn.md 2.6): the library's own failure. The message is the
+    // library's text, and the chain the report carries names the instances and the static bindings
+    // that led to the expression.
+    StaticError                    = 0x000254,
     StaticComprehensionVoidElement = 0x00017A,
 
     // `indices`. 0x17B-0x17D are the body-less declaration diagnostics below, so

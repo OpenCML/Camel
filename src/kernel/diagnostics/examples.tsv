@@ -149,6 +149,7 @@ SemanticDiag::FoldCallHasEffects	test/cases/compile/fold_calls/effect.cml
 SemanticDiag::FoldCallNotEvaluable	test/cases/compile/fold_calls/not_evaluable.cml
 SemanticDiag::FoldCallResultNotConstant	test/cases/compile/fold_calls/result_kind.cml
 SemanticDiag::FoldCallTooDeep	test/cases/compile/fold_calls/depth_limit.cml
+SemanticDiag::FunctionInUsesWritable	test/cases/effects/err_uses_var_function.cml
 SemanticDiag::FunctionNameAsValue	test/cases/compile/function_values/literal_operator_name.cml
 SemanticDiag::FunctionTypeArgumentNotInferred	test/cases/compile/native/tensor_show_empty_array.cml
 SemanticDiag::GenericArgumentsMismatch	test/cases/compile/constas/constas_argument_shape.cml
@@ -268,6 +269,7 @@ SemanticDiag::StaticAccessNotConstant	test/cases/compile/static_expansion/static
 SemanticDiag::StaticAccessNotInternal	test/cases/modules/tree_shape_error.cml
 SemanticDiag::StaticAccessUnknownField	test/cases/compile/static_expansion/static_access_unknown_field.cml
 SemanticDiag::StaticComprehensionVoidElement	test/cases/compile/static_expansion/comprehension_void_element.cml
+SemanticDiag::StaticError	test/cases/compile/static_expansion/static_error_message.cml
 SemanticDiag::StaticFieldNameInDimension	test/cases/compile/constas/err_static_for_field_dimension.cml
 SemanticDiag::StaticForNotComposite	test/cases/compile/static_expansion/static_for_not_composite.cml
 SemanticDiag::StaticHeadNameCount	test/cases/compile/static_expansion/indices_two_names.cml
@@ -319,7 +321,6 @@ SemanticDiag::UnknownResource	test/cases/effects/err_unknown_resource.cml
 SemanticDiag::UnorderedOverwritingResource	test/cases/effects/err_resource_unordered_overwriting.cml
 SemanticDiag::UnresolvedReference	test/cases/compile/check/semantic_error.cml
 SemanticDiag::UnresolvedTypeReference	test/cases/compile/array_alias/bare_tensor.cml
-SemanticDiag::FunctionInUsesWritable	test/cases/effects/err_uses_var_function.cml
 SemanticDiag::UnusedAssignedValue	test/cases/compile/var/unused_assigned_value.cml
 SemanticDiag::UnusedFallibleValue	test/cases/compile/unused_values/fallible_sync.cml
 SemanticDiag::UnusedPureResult	test/cases/compile/var_closure/err_discarded_result_of_a_captured_name.cml
