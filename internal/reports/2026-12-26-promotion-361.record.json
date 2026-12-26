@@ -1,14 +1,14 @@
 {
   "kind": "promotion",
-  "promotion": 359,
-  "tip": "fc7d58544f56bcee9b384a93df4cf6091eae7989",
+  "promotion": 361,
+  "tip": "44f3e2c5e1beba31560ea55e6711de16248b915a",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "fvm",
-    "why": "default (fvm)",
-    "note": "1433 entries of the fast layer declare more than one back end (4810 copies); the reading names fvm, so the other copies are not read",
+    "read": "all",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/kernel/execute/pass.cpp (exec), src/stdlib/std/exec/exec_plan.cpp (exec) and 22 more changed)",
+    "note": "1433 entries of the fast layer declare more than one back end (4810 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1433,
     "copies": 4810,
     "names": [
@@ -81,6 +81,7 @@
       "test/plans/feat/compile/fstring.plan.toml",
       "test/plans/feat/compile/function_value_positions.plan.toml",
       "test/plans/feat/compile/function_values.plan.toml",
+      "test/plans/feat/compile/generic_function_values.plan.toml",
       "test/plans/feat/compile/generic_head.plan.toml",
       "test/plans/feat/compile/generic_join.plan.toml",
       "test/plans/feat/compile/generics.plan.toml",
@@ -535,59 +536,54 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 506,
-    "hash": "beadd13364a3860920beff918063859be1d52daf57919af8f1f1a8b1c479e2cb"
+    "count": 507,
+    "hash": "0105f5637fb3124c74c156051da7cceffd20b3805ff78c32ed8085fa47ac104c"
   },
   "jobs": 16,
-  "measured_at": "2026-12-26T07:06:40.731Z",
+  "measured_at": "2026-12-26T08:49:17.877Z",
   "readings": {
-    "total": 6573,
-    "pass": 6479,
-    "fail": 37,
-    "red": 37,
+    "total": 9936,
+    "pass": 9829,
+    "fail": 48,
+    "red": 48,
     "not_run": 0,
     "skip": 55,
-    "known": 2,
+    "known": 4,
     "host": "tangshan88",
     "known_names": [
       "compositions compositions.grad_of_grad_quartic.fvm",
-      "compositions compositions.grad_vmap_f.fvm"
+      "compositions compositions.grad_of_grad_quartic.nvm",
+      "compositions compositions.grad_vmap_f.fvm",
+      "compositions compositions.grad_vmap_f.nvm"
     ]
   },
   "comparison": {
-    "against": "2026-12-26-promotion-358-reds.tsv",
+    "against": "2026-12-26-promotion-360-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 7,
-    "unread_reds": 11,
-    "unread_red_names": [
-      "consistency.entry entry.error_json.jit",
-      "consistency.entry entry.error_json.nvm",
-      "consistency.entry entry.error_json.prl",
-      "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
-      "loop_gradient loop_gradient.for_while.nvm",
-      "loop_gradient loop_gradient.struct_weight.nvm",
-      "loop_gradient loop_gradient.two_states.nvm",
-      "loop_gradient loop_gradient.two_tangent_states.nvm",
-      "modules.autodiff_library_reverse autodiff.loop_branch.nvm",
-      "modules.autodiff_library_reverse autodiff.two_loops.nvm",
-      "transforms open_shape_loop_round_counts.nvm"
+    "unattributed_reds": [
+      "pass_call_in_program runtime.pass_call.run_after_opt"
     ],
-    "unread_note": "baseline read all, this reading read fvm; 11 red copies of the baseline were not read here and are not in the comparison",
+    "vanished_reds": 0,
+    "unread_reds": 1,
+    "unread_red_names": [
+      "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case"
+    ],
+    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-26-promotion-359-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-26-promotion-361-reds.tsv"
   },
   "gpu": {
     "read": true,
     "reds": [
+      "c2_training_cpu_cuda",
       "softmax_operators"
     ],
     "not_run": [
@@ -598,13 +594,11 @@
     ],
     "total": 203,
     "skipped": 51,
-    "against": 358,
-    "new_reds": [],
-    "no_longer_red": [
-      "multi_state_loop_device",
-      "nested_loop_state",
-      "static_loop_device"
-    ]
+    "against": 360,
+    "new_reds": [
+      "c2_training_cpu_cuda"
+    ],
+    "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -615,24 +609,56 @@
     "green": [],
     "still_red_not_timeout": []
   },
+  "missing_cases": [
+    "consistency.generic_values/generic_values.err_no_context.nvm"
+  ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 277
+    "seconds": 1751
   },
-  "red_table": "internal/reports/2026-12-26-promotion-359-reds.tsv",
-  "red_table_rows": 37,
-  "durations_file": "internal/reports/2026-12-26-promotion-359-durations.tsv",
-  "durations_on": "record/promotion-359-fc7d58544f56",
-  "next_promotion_compares_against": "internal/reports/2026-12-26-promotion-359-reds.tsv",
-  "cards_read_at": "fc7d58544f56bcee9b384a93df4cf6091eae7989",
+  "red_table": "internal/reports/2026-12-26-promotion-361-reds.tsv",
+  "red_table_rows": 48,
+  "durations_file": "internal/reports/2026-12-26-promotion-361-durations.tsv",
+  "durations_on": "record/promotion-361-44f3e2c5e1be",
+  "next_promotion_compares_against": "internal/reports/2026-12-26-promotion-361-reds.tsv",
+  "new_red_names": [
+    "pass_call_in_program runtime.pass_call.run_after_opt"
+  ],
+  "merges_in_range": [
+    "44f3e2c5e1 work lines: the claim row moves to the open fix card",
+    "bc9d9dcb09 work lines: the final slot-ownership specification and its two segments",
+    "f4c5170f26 work lines: the pass-call red's ownership and fix card",
+    "da53605e7d work lines: the exception table card closed",
+    "77ea01bf84 Merge the batch built at d2173d4917ea: fsh-dev",
+    "c10ba20042 work lines: promotion 361 new red and batch 78 landing records",
+    "b70bf54740 work lines: the pass-call red card and claim row, the closed cache-key card",
+    "2dbf09e385 Merge the batch built at af867cba1937: lane/C-1216-734-nested-captures, lane/C-1216-771-cache-key",
+    "8030fc2a2a work lines: a card and a claim for the whole-chain pass-call red from promotion 361",
+    "8cd087f19d work lines: batch landing records and the thread-sanitizer pass note",
+    "6d7cba0d7e work lines: the counting plan exceptions table and the cost probe conclusion",
+    "79411771ec Merge the batch built at 253ed67b1fd8: lane/C-1216-747-generic-function-values, lane/C-1216-749-local-type-outer-param, lane/C-1216-734-targets-members",
+    "3617d65726 work lines: new cards for the counting-plan exception table and the unstarted tool self-tests, with records",
+    "cf48763206 Merge the batch built at 7d9d3ad1c6d5: fsh-dev",
+    "1bebc0249c work lines: card wording for the old collector and the parallel each race, with their records",
+    "22133bc0f9 work lines: promotion publication record, next pass start, count-mode notes and C-757 reading order",
+    "26e959bd30 Merge record/promotion-360-ee738559f0d5 into integration",
+    "e3b381d680 work lines: batch 76 card closes and fast-lane close, three handbacks, classification result, promotion record note, new cards",
+    "d1b40dbaf2 Merge the batch built at ea6baa00e6b6: lane/C-1216-768-ending-terminal, lane/C-1216-563-closure-base"
+  ],
+  "cards_read_at": "f0a89059a5d47bc811399e4d6ec02e480bbfe46c",
   "cards_at_publish": {
-    "read_at": "fc7d58544f56bcee9b384a93df4cf6091eae7989",
-    "known_by_card": [],
+    "read_at": "f0a89059a5d47bc811399e4d6ec02e480bbfe46c",
+    "known_by_card": [
+      {
+        "case": "pass_call_in_program runtime.pass_call.run_after_opt",
+        "card": "C-1216-781"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "711c760b41acd0188e79e672be9fd74a97acd788",
-  "pushed_develop_sha": "fc7d58544f56bcee9b384a93df4cf6091eae7989",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "ee738559f0d51a6fa464a76b5db61d06a0c4b0f4",
+  "pushed_develop_sha": "44f3e2c5e1beba31560ea55e6711de16248b915a",
+  "published_by": "promote.mjs publish, after the measurement"
 }
