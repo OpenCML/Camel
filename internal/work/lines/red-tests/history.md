@@ -469,3 +469,13 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 - **问题**：卡的 done 要「-Changed 对 362 表 NEW=0」；它读数基 157 早于批 83（624/593：compile 13 文件、cases 2、plans 3），362 表不在其树上；157 期间 `origin/integration` 已到 ebff236e70 → 令其 rebase 到现尖（`5026bf4a9e`）重取 5 点红+inferred_resources+-Changed（对 362 表）后交回新 sha（约 20–40 min）；seat-2 已核旧 sha merge-tree rc=0、新 sha 重核；**批 84 = 777+657+793 等新 sha 即起**。之后回 test-tidy 换底 `lane/C-1216-775-stdout-assertions-5@9e58a7844e` 跑批 5。
 - 两问答案（收）：① 572-3 -Changed 漏报=选择面缺口（feat/para/core + fork_mirror 两计划不在 plan-selection；DM 补）；② C-593 无身份丢失（`any handle` 是回调自身形参故意无名、item/g 都在）。
 - **C-624、C-593 关卡**（批 83 落点 `cd715f1ad6`；624 经 2451ba3ebf、593 经 fb4e29e86c 合入）。
+
+## 2026-12-26T20:55+08:00 批 84 已起（777+657+793@cb96dadb08）；793 新基点名 81/79/0 收
+- lane-reds-448：C-793 枝尖换底 5026bf4a9e → `cb96dadb08`（单笔同旧 9a395b1401；新基重录 AST 6365 lines/0 added/0 removed）；新基点名趟 run `20261226_202509_64480_450w`：5 条 prl 红全 PASS + inference 6 条（3 新 3 旧）全 PASS，`[SUMMARY] total: 81, pass: 79, fail: 0, skip: 2, skipped by build: 2`，exit 0，TREE_STATE=clean → **算数，不重测**。批 84：20:29 seat-2 起，base d7ab40f7d4：777@7ddef889d9 + 657@a944a9ad5d + **793@cb96dadb08**（三枝 merge-tree rc=0；全量编译）。落点后关 C-1216-793 → lane-reds-448 回 test-tidy 换底 `lane/C-1216-775-stdout-assertions-5@de8107cfdc` 跑批 5。
+## 2026-12-26T20:45+08:00 关卡 C-1216-793（afa1470075）：批 84 落 afa147007590（777+657+793 同批，build 128.3 s）；793 换底 5026bf4a9e 后点名 5 条并行用例+inferred_resources 全绿；C-626 资源修饰词进足迹
+
+
+## 2026-12-26T21:40+08:00 批 84 落 afa147007590（777+657+793）；关 C-1216-793；lane-reds-448 转 test-tidy 批 5
+- **批 84 落点 `afa1470075900218753613448fc124a1d0fbb29b`**（20:42:47 推成；seat-2，EXIT=0，日志 batch-1226-84.log）：parents = `1c547490c7c9`（推时尖）+ `73958d841e7b`（批树）；批树链 73958d841e（793，p1 a9002604bb + p2 cb96dadb08）→ a9002604bb（657，p1 be9ca507ac + p2 a944a9ad5d）→ be9ca507ac（777，p1 d7ab40f7d4 + p2 7ddef889d9）。is-ancestor：777 rc=0、657 rc=0、793（cb96dadb08）rc=0。diff p1..tip 31 文件 +1031/−89；merged 3 / skipped 0；build 128.3 s、总 985.9 s；1 拒 1 并（d7ab40f7d4→1c547490c7 docs，无构建输入；重并后 check-doc-links+traces-commits）；guards none above；traces 0；moved-entries 9126→9147（21 added/0 removed/0 moved）。
+- **关 C-1216-793**（afa147007590）。lane-reds-448 → test-tidy 换底 `lane/C-1216-775-stdout-assertions-5@de8107cfdc` 跑批 5（63 plans/209 条，对当时红表 NEW=0、规则 29/30、guards/AST/traces）。
+- 批 85 = 795（`1b059db390`）+ 789（换底后新尖）；不等 796（D-1226-54 #3）。C-742 压住待查 4 新 SIGABRT（D-1226-55）。
