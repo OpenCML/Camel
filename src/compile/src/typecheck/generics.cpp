@@ -251,6 +251,33 @@ const gct::TypedTree::TypedNode *instanceTyped(
                     std::string("typecheck.record.read.miss.") + port + ".at_other_round",
                     1);
             }
+            const std::string prefix = std::string("typecheck.record.read.miss.") + port;
+            if (const gct::Node *missed = tree != nullptr ? tree->nodeOf(id) : nullptr;
+                missed != nullptr) {
+                camel::utils::phase::count(
+                    prefix + ".kind." + std::to_string(static_cast<int>(missed->type())),
+                    1);
+            } else {
+                camel::utils::phase::count(prefix + ".kind.none", 1);
+            }
+            for (const char *name :
+                 {"is_numeric", "is_ordered", "is_real", "is_complex", "family"}) {
+                if (record.key.text.find(name) != std::string::npos) {
+                    camel::utils::phase::count(prefix + ".key." + name, 1);
+                    break;
+                }
+            }
+            camel::utils::phase::count(
+                prefix + ".state." + std::to_string(static_cast<int>(record.state)),
+                1);
+            camel::utils::phase::count(
+                prefix + ".span." + std::to_string(record.bodyEnd - record.bodyBegin),
+                1);
+            camel::utils::phase::count(
+                prefix + ".before." +
+                    std::string(
+                        id < record.bodyBegin ? "less" : (id < record.bodyEnd ? "inside" : "more")),
+                1);
         }
     } else {
         camel::utils::phase::count("typecheck.record.read.tree", 1);
