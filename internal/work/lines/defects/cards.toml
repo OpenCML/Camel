@@ -51,8 +51,8 @@ done = "上述 8 单位冷热都命中（或按名拒绝并写明）；开关缓
 
 [[card]]
 id = "C-1216-809"
-do = "批 88 回归：compile 7 红——fold_calls.not_evaluable、static_expansion 4 条、typing_any.placeholders、when.plain_nested；build-time call 报 no checked body（const_eval_call.cpp:308）；补检查器记录，不恢复 callFallback。"
-done = "7 条转绿；-Changed 对当时表 NEW=0（796/809 名单除）；guards/AST/traces；规则 29/30；树净；规则 30 的旧路（callFallback）不再回来。"
+do = "批 88 回归 compile 7 红（fold_calls.not_evaluable、static_expansion 4、typing_any.placeholders、when.plain_nested）与 369 新红 A 12 条（FUNC 0 实参 2 with 接 rules::optimizer_rules）：补检查器记录做真修，不恢复 callFallback，不补丁。"
+done = "7 条与 369 新红 A 12 条转绿；-Changed 对当时表 NEW=0（809 名单除）；guards/AST/traces；规则 29/30；树净；callFallback 旧路不再回来。"
 
 [[card]]
 id = "C-1216-816"
@@ -73,3 +73,18 @@ done = "nested.nest_lambda 转绿摘 known_fail；with 实参方向（值+方向
 id = "C-1216-826"
 do = "缓存命中不再解析和检查：readUnitFromTheCache 在解析/声明/类型检查之后才问（program.cpp:2515）；① 量 52 单位冷热各阶段 ms 与五程序，写 internal/reports 缓存读数页；② 报导入方要什么一页；③ 先核键、命中从接口块建模块、源码只在实例化或报诊断时解析；④ 开关输出逐字同。"
 done = "热跑 parsed/typechecked 不含命中单位；五程序热编译 ms 明显低于关缓存；开关输出逐字同；读数页与导入方页；规则 29/30；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-827"
+do = "369 新红 B：modules.rules_quant 五条 nvm/fvm 报 RuleInvalid: Rule 'matmul_int8' has no head recorded；疑命中缓存的 rulesets.int8 未把规则头登记进变换问的表；先报第一处判断错的代码行再改。"
+done = "10 条转绿；-Changed（基=修成时尖）对 369 表 NEW=0（827 名单除）；guards/AST/traces；规则 29/30；树净；新尖 sha。"
+
+[[card]]
+id = "C-1216-828"
+do = "369 新红 C：f32_threshold_embedded_comparison（modules.tiles_comparison_literal）verify 报 Error: each static threshold must be an immediate；先报第一处判断错的代码行再改。"
+done = "该条转绿；-Changed（基=修成时尖）对 369 表 NEW=0（828 名单除）；guards/AST/traces；规则 29/30；树净；新尖 sha。"
+
+[[card]]
+id = "C-1216-829"
+do = "369 新红 D（编译期崩溃）：gradients_expanded（modules.definitions）SIGABRT rc=134，verify 报 Error: softmax: ；先取栈报第一处判断错的代码行再改。"
+done = "该条转绿；-Changed（基=修成时尖）对 369 表 NEW=0（829 名单除）；guards/AST/traces；规则 29/30；树净；新尖 sha。"

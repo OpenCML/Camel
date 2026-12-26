@@ -15,3 +15,21 @@ fork_mirror	prl.fork_mirror.second_call_at_first_call_head	C-1216-793
 
 # Reds that stand on integration and stop the next promotion, one `# blocks` row each (`scripts/lib/promotion-cards.mjs`):
 # a branch reading names them as already there, a promotion still refuses them. The row goes in with the card and out with the fix.
+
+# 369 fast layer (pin 9c63bc569376) new reds: A 12 (opt.camel_optimize, opt.analysis) join the callFallback real fix; B 10 rules_quant to 827; C 1 to 828; D 1 (compile-time crash, signal) to 829.
+# blocks	opt.camel_optimize	camel_optimize.program_form	C-1216-809
+# blocks	opt.camel_optimize	camel_optimize.rules_omitted	C-1216-809
+# blocks	opt.camel_optimize	camel_optimize.rules_empty	C-1216-809
+# blocks	opt.camel_optimize	camel_optimize.rules_extra_rule_is_added	C-1216-809
+# blocks	opt.camel_optimize	camel_optimize.rules_pair_identical	C-1216-809
+# blocks	opt.camel_optimize	camel_optimize.rules_in_one_program	C-1216-809
+# blocks	opt.analysis	analysis.hot_functions	C-1216-809
+# blocks	opt.analysis	analysis.hot_only_example	C-1216-809
+# blocks	opt.analysis	analysis.hot_only_example_unoptimised	C-1216-809
+# blocks	modules.rules_quant	rules.quant_int8_weight_round_trip	C-1216-827
+# blocks	modules.rules_quant	rules.quant_int8_tolerance_is_compared	C-1216-827
+# blocks	modules.rules_quant	rules.quant_int8_needs_the_precision_permission	C-1216-827
+# blocks	modules.rules_quant	rules.quant_int8_weight_by_name	C-1216-827
+# blocks	modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared	C-1216-827
+# blocks	modules.tiles_comparison_literal	f32_threshold_embedded_comparison	C-1216-828
+# blocks	modules.definitions	gradients_expanded	C-1216-829
