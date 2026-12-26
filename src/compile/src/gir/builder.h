@@ -1540,11 +1540,6 @@ class Builder {
     /// the captures its callee made after the call was built, until nothing changes.
     void linkCaptureSites();
     // The decorated form of each function declared with decorators, by its own graph.
-    // The bodies whose reach is being measured right now, outermost first. A body that reaches
-    // itself -- a recursion, direct or through a value another body calls -- would otherwise be
-    // measured again from inside its own measurement, for as long as the stack lasts. What such a
-    // call contributes is what the body's own statements already contribute, which is the answer a
-    // fixpoint starts from (`footprintOf` answers empty for a graph on this list).
     // The functions that stand for library operators named as values (operatorValueGraphOf),
     // by operator URI and signature.
     // With-arguments bound to a callee by `f<a, b>`, consumed when the callee is invoked. Kept
@@ -3807,9 +3802,10 @@ class Builder {
         std::vector<Unknown> unknown;
         draft_node_ref_t current = 0;
     };
-    // The program's effect analysis walks the body; these keep the call sites that still ask a
-    // builder. The analysis answers them with the unit builder whose build is asking.
-    std::optional<camel::core::sem::ResourceSignature> footprintOf(
+    // The program's effect analysis reads one node's resources through the runtime walk; these
+    // keep the call sites that still ask a builder. The analysis answers them with the unit
+    // builder whose build is asking.
+    std::optional<camel::core::sem::ResourceSignature> nodeReachOf(
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
         std::vector<std::string> *valueKeys                   = nullptr,
         std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
@@ -5417,28 +5413,15 @@ class Builder {
         // has entered: a recursive build reads its cycle's current value, and two builders of two
         // units do not lend each other that reading. A settle clears only its own builder's map.
         std::unordered_map<const Builder *, InProgressMap> inProgressReachByHost_;
-        std::vector<DraftGraphBuilder *> measuringReach_;
         std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
         std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
         std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
         std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
-        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
-            inferredResources_;
-        // The part of a body's settled reach that is its own: without the classes and the
-        // external flag an open callback slot contributed. A declaration with such a slot is
-        // judged against this part, and its origin search reads the same part; every other reader
-        // keeps the whole measurement.
-        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
-            inferredOwnResources_;
         std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
-        // A body whose measurement replaced an open callback's unknown classes with the actual
-        // argument's resources. Its reach depends on the value handed at a call, so it is counted
-        // at each caller and is not published as one closed signature of the body itself.
-        std::unordered_set<DraftGraphBuilder *> callbackDependentBodies_;
         bool measuredThroughOpenCallee_ = false;
-        // A footprint a compile walk read, kept by the graph's identity and the revision of the
+        // A footprint the runtime walk read, kept by the graph's identity and the revision of the
         // whole closure it read: the owner's cache (runtime/resources.h). `settling_` says the
-        // inferred reaches are being solved, so no cached reading is taken or kept then.
+        // inferred signatures are being published, so no cached reading is taken or kept then.
         struct CachedResourceFootprint {
             std::uint64_t closure = 0;
             runtime::GraphFootprint footprint;
@@ -5448,13 +5431,8 @@ class Builder {
         bool settling_                    = false;
         std::vector<ResourceConflict> resourceConflicts_;
         std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
-        // The bodies the settle walks, the call graph the two facts settle on, and the nodes each
-        // graph's exit depends on. The call graph is built once, from every node that can read
-        // another body's footprint; both the measurements and the effectful set read it.
+        // The bodies the effect settle asks and the nodes each graph's exit depends on.
         std::vector<DraftGraphBuilder *> bodies_;
-        std::unordered_map<DraftGraphBuilder *, size_t> bodyIndex_;
-        std::vector<std::vector<size_t>> callees_;
-        std::vector<std::vector<size_t>> callers_;
         std::unordered_map<DraftGraphBuilder *, std::unordered_set<draft_node_ref_t>> neededNodes_;
 
         EffectAnalysis &withHost(const Builder &host) {
@@ -5467,19 +5445,8 @@ class Builder {
         InProgressMap &inProgressReach() { return inProgressReachFor(*host_); }
         bool &measuredThroughOpenCallee() { return measuredThroughOpenCallee_; }
         std::unordered_map<runtime::gc_node_ref_t, bool> &regionWrites() { return regionWrites_; }
-        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature> &
-        inferredResources() {
-            return inferredResources_;
-        }
-        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature> &
-        inferredOwnResources() {
-            return inferredOwnResources_;
-        }
         std::unordered_set<DraftGraphBuilder *> &inferredSignatures() {
             return inferredSignatures_;
-        }
-        bool bodyUsesOpenCallback(DraftGraphBuilder *graph) const {
-            return callbackDependentBodies_.contains(graph);
         }
         std::vector<ResourceConflict> &resourceConflicts() { return resourceConflicts_; }
         std::unordered_map<runtime::gc_node_ref_t, uint32_t> &blockTailEffects() {
@@ -5563,20 +5530,17 @@ class Builder {
         std::optional<camel::core::sem::ResultAlias> resultAliasOf(
             DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
             draft_node_ref_t id);
-        // The resources a body touches, from what its nodes already publish: an operator's own
-        // signature, a callee's, and the signature of the function value a call goes through. Empty
-        // when the body touches nothing. A call through a value that writes no clause promises
-        // nothing, so the call is read conservatively (any class, any ambient resource) rather than
-        // as touching nothing: a body is never measured as pure because the measurement gave up.
-        // `nullopt` when something in the body cannot be placed at all -- a resource the walk
-        // cannot name, which the measurement records as reaching anything rather than as reaching
-        // nothing. With `only`, one node's own reach, which is what tells apart a use the clause
-        // names from one it does not. With `regionOwner`, the nodes of every region that owner owns
-        // (through nested regions) are walked too: the operations a repetition runs belong to the
-        // repetition's reach while its own node says only what pulling its iterable reaches. With
-        // `withoutOpenCallback`, the classes and external flag an open callback contributed are
-        // left out of the answer: the declaration comparison and its origin search read that part.
-        std::optional<camel::core::sem::ResourceSignature> footprintOf(
+        // One node's reach (or the nodes of the regions `regionOwner` owns, through nested
+        // regions), assembled from the runtime's per-node reading (`runtime::resourcesOf`): an
+        // operator's own signature, a callee's, and the signature of the function value a call
+        // goes through. `nullopt` when a node cannot be placed at all. With `only`, one node's own
+        // reach, which is what tells apart a use the clause names from one it does not. With
+        // `regionOwner`, the operations a repetition runs belong to the repetition's reach while
+        // its own node says only what pulling its iterable reaches. With `withoutOpenCallback`, the
+        // classes and external flag an open callback contributed are left out of the answer: the
+        // declaration comparison and its origin search read that part. A whole body is read by
+        // `runtime::footprintOf`.
+        std::optional<camel::core::sem::ResourceSignature> nodeReachOf(
             DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
             std::vector<std::string> *valueKeys                   = nullptr,
             std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
@@ -5624,10 +5588,6 @@ class Builder {
         // `freelyArrangedGraphs_`, `freelyArrangedActive_` and `effectfulGraphs_` facts. This entry
         // stays for the `freelyArranged` cache (`builder_cache.cpp`), which asks the same walk.
         bool calleeIsFreelyArranged(DraftGraphBuilder *callee);
-        // Builds the call graph of the bodies the settle walks: a direct call, a call through a
-        // value and a higher-order operator's function operand each read the callee's footprint.
-        // The graph is indexed in the order the bodies were built and kept for both settles.
-        void buildCallGraph();
         // The nodes a graph's exit depends on through data, control and sync edges, computed once
         // and kept as a fact: the dropped-effect report reads it instead of walking the graph.
         const std::unordered_set<draft_node_ref_t> &neededNodesOf(DraftGraphBuilder *graph);
@@ -5642,16 +5602,14 @@ class Builder {
         /// Settles one atomic block of the unit being reported: the walk, its diagnostics and the
         /// lock set written into the block's region.
         void settleAtomicBlock(AtomicBlock &block);
-        // Once a unit's bodies are built: measures each one and settles the measurements against
-        // each other within that unit (a callee may be written after its caller, and a body may
-        // call itself). A callee in a unit built earlier keeps the measurement recorded there; the
-        // program no longer re-settles every unit after linking. The measurements start empty and
-        // grow, so a recursive function settles at the least set its body satisfies rather than
-        // never settling. The settled measurement is also published on the signature of a function
-        // that wrote no clause, so that the signature stays the one place a function's resources
-        // are read from. This reports nothing: it runs before the module-by-module reporting
-        // begins.
-        void settleInferredResources(ModuleUnit &unit);
+        // Once a unit's bodies are built: reads each body's reach through the runtime's one walk
+        // (`runtime::footprintOf`, over the bodies of this unit and the callees built before it)
+        // and publishes it on the signature of a function that wrote no clause, so that the
+        // signature stays the one place a function's resources are read from. A body that wrote a
+        // clause keeps it; a reach the clause language cannot write (`anyOf`), or one that depends
+        // on an open callback parameter, leaves the signature as it is. This reports nothing: it
+        // runs before the module-by-module reporting begins.
+        void publishInferredResources(ModuleUnit &unit);
     };
 
     /// The state a program's build keeps, apart from the state of the unit being built: the modules

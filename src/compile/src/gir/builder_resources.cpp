@@ -15,7 +15,6 @@
 #include "builder.h"
 #include "builder_helpers.h"
 
-#include "camel/compile/gir/resource_transition.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
@@ -420,7 +419,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                 return true;
             }
             std::vector<std::string> keys;
-            const auto reach = footprintOf(graph, id, &keys);
+            const auto reach = nodeReachOf(graph, id, &keys);
             if (!reach.has_value()) {
                 return false;
             }
@@ -443,7 +442,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         }
         std::vector<std::string> valueKeys;
         std::vector<sem::AccessMode> valueModes;
-        const auto reach = footprintOf(graph, id, &valueKeys, &valueModes);
+        const auto reach = nodeReachOf(graph, id, &valueKeys, &valueModes);
         ResourceKeys named;
         if (reach.has_value()) {
             named = resourceKeysOf(*reach);
@@ -532,7 +531,7 @@ std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
         // The origin search reads the node's own reach, the same source-separated reading the
         // declaration comparison uses: an open callback's placeholder classes and external flag
         // belong to the caller, and a direct access of the body is still found.
-        const auto reach = footprintOf(
+        const auto reach = nodeReachOf(
             graph.get(),
             id,
             nullptr,
@@ -743,14 +742,12 @@ void Builder::checkInferredResources() {
         if (graph == nullptr) {
             return;
         }
-        const auto measured = effects().inferredResources().find(graph.get());
-        if (measured == effects().inferredResources().end()) {
-            return;
-        }
         FunctionType *type = graph->funcType();
         if (type == nullptr) {
             return;
         }
+        const runtime::ResourceOwner owner     = resourceOwner();
+        const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
         const ResourceSignature &promised = type->resources();
         // The spelling is checked whatever the clause says, and before the clause's mode is
         // read: a declaration that writes no clause promises nothing about resources, but it
@@ -760,10 +757,10 @@ void Builder::checkInferredResources() {
         //
         // What is read is the clause, and only the clause: the published signature of a body
         // that wrote none deliberately carries no `spelling` (see
-        // effect_analysis.cpp#settleInferredResources), so this asks the declaration the writer
+        // effect_analysis.cpp#publishInferredResources), so this asks the declaration the writer
         // made and not the body's own reach.
         const bool writtenHere = writtenInPlace.contains(graph.get());
-        if (measured->second.spelling && !writtenHere && !promised.spelling) {
+        if (measured.spelling && !writtenHere && !promised.spelling) {
             reportSpellingNotDeclared(graph);
             return;
         }
@@ -772,11 +769,11 @@ void Builder::checkInferredResources() {
         }
         // A call through an open function parameter reaches whatever its instantiation writes,
         // and the declaration does not count that: the caller counts the actual argument. The
-        // walk keeps those placeholder classes and external flag apart from the body's own
-        // accesses (`inferredOwnResources`); for the declaration's own check the callback's part
-        // is dropped, so a `pure` or `uses only [...]` declaration with a callback parameter is
-        // not refused for the callback's own resources, while a direct use the clause leaves out
-        // is still measured and still refused.
+        // footprint keeps those placeholder classes and external flag apart from the body's own
+        // accesses (`GraphFootprint::ownAnyOf`, `ownExternal`); for the declaration's own check
+        // `bodyOwnSignature` drops the callback's part, so a `pure` or `uses only [...]`
+        // declaration with a callback parameter is not refused for the callback's own resources,
+        // while a direct use the clause leaves out is still measured and still refused.
         //
         // An instance of a template whose declaration has an open function parameter is not the
         // declaration: the callback is bound to the concrete argument and the body is measured
@@ -789,19 +786,14 @@ void Builder::checkInferredResources() {
         // with that concrete callback. Those classes are not the declaration's own, and the
         // declaration-check graph reports the direct uses; this instance keeps the measure
         // without them rather than counting the host's callback as a direct write.
-        ResourceSignature accessed = measured->second;
+        ResourceSignature accessed = runtime::bodySignature(owner, graph->view());
         const bool templateOpenCallback =
             tmpl != nullptr && tmpl->funcType != nullptr &&
             camel::core::type::hasOpenResourceParameter(tmpl->funcType);
         const bool hasOpenCallback =
             camel::core::type::hasOpenResourceParameter(type) || templateOpenCallback;
         if (hasOpenCallback) {
-            const auto own = effects().inferredOwnResources().find(graph.get());
-            // The own reach is filled with the measured map, before the callback part joins it;
-            // a missing entry keeps the whole measurement rather than dropping that part.
-            if (own != effects().inferredOwnResources().end()) {
-                accessed = own->second;
-            }
+            accessed = runtime::bodyOwnSignature(owner, graph->view());
         } else if (hostGlobalInstanceGraphs_.contains(graph.get())) {
             accessed.anyOf.clear();
             accessed.external = false;
@@ -913,31 +905,5 @@ void Builder::checkInferredResources() {
     }
     checkPendingAnnotationResources();
 }
-
-// ---- The transition bridge (TEST-ONLY; see resource_transition.h) -------------------------------
-
-namespace {
-
-// The reach of every body of the compile in hand, by the GraphId the frozen graph keeps. One table
-// for the process: a compile replaces its entries (the effect analysis's settle clears them first),
-// and the test that reads them does so in the process that wrote them.
-std::unordered_map<runtime::GraphId, ResourceSignature> &measuredReaches() {
-    static std::unordered_map<runtime::GraphId, ResourceSignature> table;
-    return table;
-}
-
-} // namespace
-
-void publishMeasuredReach(runtime::GraphId graph, const ResourceSignature &reach) {
-    measuredReaches().insert_or_assign(graph, reach);
-}
-
-const ResourceSignature *measuredReachOf(runtime::GraphId graph) {
-    const auto &table = measuredReaches();
-    const auto found  = table.find(graph);
-    return found == table.end() ? nullptr : &found->second;
-}
-
-void clearMeasuredReaches() { measuredReaches().clear(); }
 
 } // namespace camel::compile::gir

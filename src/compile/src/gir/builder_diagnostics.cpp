@@ -618,7 +618,7 @@ void Builder::reportSpellingNotDeclared(const compile_graph_ptr_t &graph) {
             continue;
         }
         const node_handle_t node = graph->view().ref(id);
-        const auto reach         = footprintOf(graph.get(), id);
+        const auto reach         = nodeReachOf(graph.get(), id);
         if (!reach.has_value() || !reach->spelling) {
             continue;
         }
@@ -973,7 +973,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph) {
                 return false;
             }
             const auto measured =
-                footprintOf(graph.get(), nodeIdOf(node), nullptr, nullptr, nodeIdOf(node));
+                nodeReachOf(graph.get(), nodeIdOf(node), nullptr, nullptr, nodeIdOf(node));
             return measured.has_value() && sem::writesForTheRegion(*measured);
         };
         const auto iteratesASpace = [&](node_handle_t node) {

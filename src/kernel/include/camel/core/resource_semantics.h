@@ -323,9 +323,9 @@ struct ResourceSpec {
     /// that prints it writes `console` -- so the declaration names the operands and not a
     /// resource. The function is the first `with` operand for the array shapes and the first
     /// ordinary operand for `:mark/isolate` (operator_semantics.h, `ElementCalls`). A reader that
-    /// has the value (`Builder::reachOfOper`, `EffectWalk::ofNodes`) reads that value's function
-    /// type, which is the rule a call through a function value already follows
-    /// (`Builder::reachOfCall`).
+    /// has the value (`Builder::nodeReachOf`, `EffectWalk::ofNodes`, `Resolver::oper`) reads that
+    /// value's function type, which is the rule a call through a function value already follows
+    /// (`Resolver::call`).
     ///
     /// `accesses` may be stated beside it, and a node's effect is then the union of the two (design
     /// principles 3.3): the driver an operator touches itself, and the accesses of the function it
@@ -516,24 +516,17 @@ bool declaresOutside(const ResourceSpec &spec);
 /// a handle, whose reader may stand in a graph this one cannot see (3.3). A read is not one: a read
 /// is a dependency like a read of a variable and runs only when something needs its value.
 ///
-/// **The one answer to "is this a write the region owes".** It is asked of the measurement
-/// (`Builder::footprintOf`) writing the classes it reached into a signature, rather than of an
+/// **The one answer to "is this a write the region owes".** It is asked of the runtime measurement
+/// (`runtime::footprintOf`) writing the classes it reached into a signature, rather than of an
 /// operator's name, so a call, a branch and a loop are answered by what they reach exactly as an
 /// operator is; `OperatorSemantics::writesForTheRegion` states a declared spec as the same
 /// signature (`signatureOf`) and calls this, so a declaration and a measured body cannot disagree
 /// about what a write is.
 ///
-/// What a node touches is stated once, by `conservativeResources` below. Reaching it is a walk, and
-/// there are two of them: a frozen graph is walked by `runtime::footprintOf`, a body still under
-/// construction by `Builder::footprintOf`. The walks differ in the representation they read, not in
-/// the rule they apply, and both accumulate only through this file's readings.
-///
-/// The second walk is not a leftover to be merged away: half of what it asks is not a question
-/// about a graph at all. A body under construction knows what each node is being built as
-/// (the builder's `funcTarget` and `operTarget`) before a frozen graph holds an operator or a
-/// callee there; it writes its answer back onto the body rather than reading one; and it names the
-/// body it is building by a `GraphId` rather than by a reference to it. None of those three is
-/// graph content, so none of them belongs on the view a reader holds.
+/// What a node touches is stated once, by `conservativeResources` below. Reaching it is one walk,
+/// `runtime::footprintOf`, over a frozen graph or a draft view; a builder's per-node queries read
+/// that same walk through `runtime::resourcesOf`. Both accumulate only through this file's
+/// readings.
 bool writesForTheRegion(const ResourceSignature &signature);
 
 /// The ambient resources the language gives every program (design principles 3.3): `console` --
