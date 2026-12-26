@@ -5,11 +5,6 @@ done = "按 D-1227-16 六点：一表到底、已有正式记录不覆盖、buil
 after = ["C-1216-791"]
 
 [[card]]
-id = "C-1216-830"
-do = "799 枝两红：modules.rules with_parameters_bound / with_parameters_the_condition_reads（-Changed 对 362 表 NEW；369 表无此红，疑第 3 笔把 rule binding use 读成声明所作的 rule）。读失败原文定因（799 笔或基），修绑定 use 到声明 rule 的指向。"
-done = "两用例转绿；-Changed 对 369/370 表 NEW=0（830 名单除）；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
-
-[[card]]
 id = "C-1216-836"
 do = "type_checker.cpp 的 completeLambdaSignature 把 (...xs) => body 按位置类型补成逐个参数、起名 <pack>_0、<pack>_1，建图器照同样形状又补一遍（两份各自判可补情形，改一处就分歧）。做法：检查器补好的签名与包绑定写进记录，建图器只读；删建图器那份。排 C-1216-791 之后。"
 done = "建图器里不再有按位置类型补 lambda 参数的代码（只读记录）；-Changed 无新红；guards/AST/traces；规则 29/30；树净；枝尖 sha。"

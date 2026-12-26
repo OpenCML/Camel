@@ -305,3 +305,4 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - 102（seat-2，03:15 推成；p1 4a65c1f816a4 + p2 d468a95bd7ec 批树；is-ancestor 84441b8d79=0、dbc2e00694=0；diff p1..tip 4 文件 +298/−16；build 158.4 s；1 拒 1 并；guards none above；traces 0；moved 9168→9168）。
 - 关 799（读数 14 NEW 分因见 830）、791（读数未出，旧底排队 run 取消，370 覆盖）。
 - 830：2 条 modules.rules 红归 799 第 3 笔；TSV 2 行 # blocks → 830；lane-graph-fuse 改绑 830。
+## 2026-12-27T05:10+08:00 关卡 C-1216-830（1504c7cf9b）：830 随批落 1504c7cf9b（05:09:44；is-ancestor 352c8278cf rc=0；p2=830 本笔）。830 交回绿（4486/19/12，两 modules.rules 转绿，NEW 0，guards/AST/traces 齐，merge-tree 对 103 尖 clean）。830 关。
