@@ -100,6 +100,23 @@ struct WalkState {
         callees.emplace(key, member);
         return {member, true};
     }
+    /// The lifts of a code graph reached through a captured function value. The lift of the same
+    /// code reads the function values the code's own captures hold, so two members with one code
+    /// graph and different captured function members are two different lifts: the key is the code
+    /// and the identity of the function members it carries, not the code's id alone. A member's
+    /// own entries are in `callees` and are not shared with these.
+    std::unordered_map<std::string, camel::runtime::GraphId> closureCallees;
+    LiftedCallee closureCalleeOnce(
+        const std::string &key, std::string_view host, std::string_view callee,
+        bool nameComesFromSource) {
+        if (const auto known = closureCallees.find(key); known != closureCallees.end()) {
+            return {known->second, false};
+        }
+        const std::string name               = std::string(host) + "_of_" + std::string(callee);
+        const camel::runtime::GraphId member = group.reserve(name, name, nameComesFromSource);
+        closureCallees.emplace(key, member);
+        return {member, true};
+    }
 };
 
 /// Where a walk keeps what it has lifted, node by node: the chain (the copy of the node, or its

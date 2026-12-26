@@ -162,18 +162,14 @@ timeout_ms = 30000
 [[tests]]
 name = "compositions.nested_grad_min"
 tier = "slow"
-desc = "The nest of `grad` in `grad` at its smallest, through the library's transform: f(x)=x*x, f'(x)=2x, f''(x)=2, so the second derivative at 2 is 2.0. The call form is the restored one: `grad(f)` keeps the weight in the `with` list (`Gradient<F>`), so the outer `grad` finds the first `with` parameter the inner one differentiated and the nest is the same composition twice (design principles 9.9). The mark is on that number and not on the refusal the nest stops at today: 2.0, not 4.0 (the first derivative read twice) and not 0.0 (a cut that lost the first pass)."
-known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "same wall as `nested.nest_square`: the nest of the library's `grad` over a one-argument float function builds and both layers lift; transposing the outer backward half meets the member read of the call's answer `(value, lin)` of type `((float, float), (float, float) => ((float,), (float)))`, whose second member is the pullback function `lin`, and `memberJoinOf`/`aggregateCotangentTypeOf` answer `no-tangent-space-for-the-parameter` for the whole aggregate (`TRANSPOSE function=split_of_jvp_of___g_816____first_with_as_param_backward skip=component node=10 type=((float, float), (float, float) => ((float,), (float))) why=no-tangent-space-for-the-parameter`). The aggregate is the call's answer read by its members, not a branch, and what is missing is the closure rule (skeleton 6.1; library section 5 items 2 and 4): the capture tangents of the closure member have not crossed the cut yet (闂寘鎴愬憳鐨勬崟鑾峰垏鍚戣繕娌¤法杩囧垏鍙? -- the answer that crosses carries for `lin` the tuple of its captures' tangents, not a function. The mark is on the number"
-known_fail_ends_when = { passes = "compositions.nested_grad_min" }
+desc = "The nest of `grad` in `grad` at its smallest, through the library's transform: f(x)=x*x, f'(x)=2x, f''(x)=2, so the second derivative at 2 is 2.0. The call form is the restored one: `grad(f)` keeps the weight in the `with` list (`Gradient<F>`), so the outer `grad` finds the first `with` parameter the inner one differentiated and the nest is the same composition twice (design principles 9.9). The number pinned here is 2.0, not 4.0 (the first derivative read twice) and not 0.0 (a cut that lost the first pass)."
 kind = "behavior"
 case = "../../../cases/trans/compositions/nested_grad_min.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["nested_grad_min second=2.0"]
+expect_stdout_exact = "nested_grad_min second=2.0\n"
 timeout_ms = 30000
 
 [[tests]]
