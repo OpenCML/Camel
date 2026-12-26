@@ -6425,7 +6425,7 @@ R=`$HOME/camel-work/$name
 # concurrent run exit 1 with a plan half-run). The key is a checksum of the path, so a name with
 # spaces or a longer path cannot produce an invalid lock file name.
 tree_key=`$(printf '%s' "`$R" | cksum | cut -d' ' -f1)
-# The same notion of "this tree" names the install a build keeps for it (`internal/tools/host-slots.sh`:
+# The same notion of "this tree" names the install a build keeps for it (``internal/tools/host-slots.sh``:
 # ``retain``): the checkout's name and the checksum of its path, taken here, before a build moves ``R`` into
 # a slot's tree.
 retain_key="`$(basename "`$R")-`$tree_key"
@@ -6472,7 +6472,7 @@ tree_holder() {
 # every child inherits it under that number; nothing here opens a descriptor above 5.
 tree_lock_holders() {
     local ino pid list="" out="" mine d l
-    # The kernel's own table is asked first: `/proc/locks` names a FLOCK entry by the pid that holds it
+    # The kernel's own table is asked first: ``/proc/locks`` names a FLOCK entry by the pid that holds it
     # and by the inode it is taken on, so it answers "who keeps this lock held" rather than "which run
     # wrote the record". It also cannot name this shell: a reader that has the file open without the
     # lock is not in that table at all.
@@ -6594,7 +6594,7 @@ while IFS= read -r -d '' old; do
 done < <(find /tmp -mindepth 1 -maxdepth 1 -name 'camel-remote-*' -type d -mmin +1440 -print0 2>/dev/null)
 freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
 # The reading this line prints is the free space, because that is what decides whether a build may
-# start, and `df` answers it without walking the tree. The footprint of the checkouts is not measured
+# start, and ``df`` answers it without walking the tree. The footprint of the checkouts is not measured
 # here: it walked every file under ~/camel-work (~50 s on a loaded host, once per run) for a number
 # that nothing gates on, and on a full disk those walks were what kept the run from starting.
 # ``[ "" -lt <the bound> ]`` is an error, not a small number: bash takes the else branch and the disk
@@ -6623,7 +6623,7 @@ case "`$freekb" in
             freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
             echo "[camel-remote] host: `$((freekb/1048576)) GB free after letting go of kept installs"
         fi
-        # Under the reclaim threshold (`-ReclaimBelowGb`, never lower than `-MinFreeGb`) the reclaim runs
+        # Under the reclaim threshold (``-ReclaimBelowGb``, never lower than ``-MinFreeGb``) the reclaim runs
         # before the verdict: what is idle on this host is often
         # enough, and a guard whose only advice is "go and run -Clean" turns one lane's disk problem into
         # every lane's afternoon. The reading is taken again afterwards, because what decides whether the
@@ -6939,9 +6939,9 @@ finish_probe() {
     # The slot reporter is a background loop; it must not outlive the run that started it.
     [ -n "`${slots_reporter:-}" ] && kill "`$slots_reporter" 2>/dev/null
     # The slot's priority mark comes off on every way out that reaches this trap -- a normal
-    # exit, a `set -e` stop, Ctrl-C. A hard kill (SIGKILL, a reboot) never reaches a trap, and
+    # exit, a ``set -e`` stop, Ctrl-C. A hard kill (SIGKILL, a reboot) never reaches a trap, and
     # the mark it leaves is reaped by the liveness scan the waiting readings do before each
-    # attempt (`slot_priority_waiting`), not by a timeout here.
+    # attempt (``slot_priority_waiting``), not by a timeout here.
     slot_priority_clear
     echo "HOST_LOAD_END=`$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo unknown)"
     echo "HOST_OVERLAP_END=`$(others_now)"
@@ -6965,16 +6965,16 @@ if [ -n "`$host_name" ]; then echo "HOST_NAME=`$host_name"; fi
 echo "HOST_LOAD_START=`$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo unknown)"
 echo "HOST_OVERLAP_START=`$(others_now)"
 # --- the process budget of a run -------------------------------------------
-# How many runs are on the host at once is a slot (`internal/tools/host-slots.sh`), one per kind, taken
-# by `camel-remote` and released by the kernel when the holder dies. Within a run the numbers are
-# fixed and independent of the host's load: a plan runs `-Jobs` cases at once, never more than eight
+# How many runs are on the host at once is a slot (``internal/tools/host-slots.sh``), one per kind, taken
+# by ``camel-remote`` and released by the kernel when the holder dies. Within a run the numbers are
+# fixed and independent of the host's load: a plan runs ``-Jobs`` cases at once, never more than eight
 # (a merge seat in the reserved slot is under the same limit); a promotion is the exception at
 # sixteen, because one runs at a time and everyone waits for it; a
 # build runs at ten. Neither grows, neither shrinks, and neither asks a pool: the pool that used to
 # hand out a token per worker process is gone.
 PLAN_JOBS=$planWidthLimit
 requested_jobs=$Jobs
-# The build's own width: zero means ten (the default), and `-BuildJobs` names another width, never one
+# The build's own width: zero means ten (the default), and ``-BuildJobs`` names another width, never one
 # below four (the caller's check refuses that before anything is transferred). It is not derived from
 # ``requested_jobs``: the plan's width is how many cases run at once.
 requested_build_jobs=$BuildJobs
@@ -7073,12 +7073,12 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
     slot_kind=`$1
     slot_fd=`$2
     first=`$(slot_first)
-    # Four build slots, three test slots; `host-slots.sh status` reads the same numbers.
+    # Four build slots, three test slots; ``host-slots.sh status`` reads the same numbers.
     last=2
     [ "`$slot_kind" = build ] && last=3
     # The mark is placed BEFORE the first poll, so a reading that arrives after this line sees
     # a merger waiting; one that was already waiting sees it on its next round. It says "I am
-    # waiting for one of these", and comes off the moment this run has one (`slot_priority_clear`
+    # waiting for one of these", and comes off the moment this run has one (``slot_priority_clear``
     # below): a merger that holds the slot is not in a reading's way.
     slot_priority_mark "`$slot_kind"
     while :; do
@@ -7109,7 +7109,7 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
         else
             slot_say_priority
         fi
-        # Said when the wait begins and once a minute after (`wait_notice_begin`).
+        # Said when the wait begins and once a minute after (``wait_notice_begin``).
         [ -n "`${wait_notice_pid:-}" ] || wait_notice_begin "a free `$slot_kind slot" "`$slot_dir/`$slot_kind-<n>.lock, every slot this run may take is held"
         sleep 5
     done
@@ -7158,7 +7158,7 @@ echo '__CAMEL_REMOTE_SYNCED__'
 # registry stood still for 35 minutes while its process kept starting cases). So this reporter speaks
 # every 10 s whether or not the work does.
 #
-# What it says is the run's own slots: `host-slots.sh status` prints, for each slot of each kind, the
+# What it says is the run's own slots: ``host-slots.sh status`` prints, for each slot of each kind, the
 # pid that holds it and that process's command line, and the slot this run holds is the one whose
 # record names this run. There is no pool to read any more, and "no number" is printed as no number
 # rather than as zero.
@@ -7179,11 +7179,11 @@ echo '__CAMEL_REMOTE_SYNCED__'
 ) 6>&- &
 slots_reporter=`$!
 # The core's product names depend on the shape the install was built in: the old component shape
-# and shape (c) name one library per table component (`libcamel_<component>` for old installs,
-# `camel-<component>` now); shape (b) is the one `libcamel`. The install's own `build-info.json`
-# records the shape under `buildOptions` (`cmake.CAMEL_COMPONENT_SHARED` or the environment's
+# and shape (c) name one library per table component (``libcamel_<component>`` for old installs,
+# ``camel-<component>`` now); shape (b) is the one ``libcamel``. The install's own ``build-info.json``
+# records the shape under ``buildOptions`` (``cmake.CAMEL_COMPONENT_SHARED`` or the environment's
 # answer); an old install without that option is the old shape. Read the table and
-# `scripts/common.js` as data, so a component added to the table is a product here without an
+# ``scripts/common.js`` as data, so a component added to the table is a product here without an
 # edit and the platform suffix has one statement.
 core_lib_names() {
     node -e 'const { pathToFileURL } = require("url");
@@ -7209,9 +7209,9 @@ core_lib_names() {
     })' "`$R" "`$1"
 }
 # --- the install a run reads is locked for the run ---------------------------------------------
-# A `-NoBuild` run reads an install it did not build, and the build slot it sits in is not held: the next
+# A ``-NoBuild`` run reads an install it did not build, and the build slot it sits in is not held: the next
 # lane to take that slot builds over it, and the reading then carries two binaries. So the install has a
-# lock of its own (`internal/tools/host-slots.sh`: `install-lock`), one file per install directory in
+# lock of its own (``internal/tools/host-slots.sh``: ``install-lock``), one file per install directory in
 # the slot directory. A reader takes it shared on descriptor 5 and keeps it until the process ends; a
 # build takes it exclusive before it writes the install and waits for the readers to finish. The lock
 # is the shell's own descriptor, so the kernel gives it back when this run dies. It is taken before an
@@ -7266,9 +7266,9 @@ if [ '$NoBuild' = 'True' ]; then
     install_found=''
     install_searched=''
     own_real=`$(cd "out/$verifyTag" 2>/dev/null && pwd -P)
-    # A `-NoBuild` run reads an install some build wrote. A build now writes it into its slot's tree
-    # (`~/<workroot>/.slots/build-<slot>/out/<tag>`), so that is a place to look beside this tree's own
-    # `out/<tag>` and the checkouts' -- and the search has to cover it, or a lane asking for the
+    # A ``-NoBuild`` run reads an install some build wrote. A build now writes it into its slot's tree
+    # (``~/<workroot>/.slots/build-<slot>/out/<tag>``), so that is a place to look beside this tree's own
+    # ``out/<tag>`` and the checkouts' -- and the search has to cover it, or a lane asking for the
     # install the last build in its slot wrote would be told there is none. It comes last, after the
     # copies kept for other trees and for promotions: a slot's install is the next build in that
     # slot's to write over, while a kept copy is not.
@@ -7363,7 +7363,7 @@ if [ '$NoBuild' = 'True' ]; then
     fi
     # A build leaves products in its build tree that entries read beside the install (the compile
     # database, the test-only modules, the static-link map and module-link list). The install found for this tree may carry
-    # the ones its build kept (`<install>.buildtree`, written where the install was retained): each one
+    # the ones its build kept (``<install>.buildtree``, written where the install was retained): each one
     # this tree's build/ lacks is put back, so a -NoBuild reading reads the same build's products. One
     # the tree already has is left; one the build did not keep stays missing, and its entry fails.
     if [ -d "`$install_found.buildtree" ]; then
@@ -7473,9 +7473,9 @@ if [ '$NoBuild' = 'True' ]; then
         while read -r rec_name rec_mtime rec_sha; do
             case "`$rec_name" in
                 camel) art="`$art_bin" ;;
-                # The record names the libraries of the shape that built this install: `libcamel`
-                # in shape (b), the three `camel-<component>` libraries now, and
-                # `libcamel_<component>` in an old component-shape install.
+                # The record names the libraries of the shape that built this install: ``libcamel``
+                # in shape (b), the three ``camel-<component>`` libraries now, and
+                # ``libcamel_<component>`` in an old component-shape install.
                 libcamel.so|libcamel.dll|libcamel_*.so|libcamel_*.dll|camel-*.so|camel-*.dll) art="`$verify_dir/libs/`$rec_name" ;;
                 *) continue ;;
             esac
@@ -7669,7 +7669,7 @@ if [ -n "`$build_here" ]; then
     # own statistics log (concurrent runs share the cache, so the cache's global counters cannot say
     # what one run did), and the generator's log gains one line per step this build ran.
     # The log is written beside the **checkout**, not in the slot's tree: this line runs before the slot
-    # tree is filled (see "the slot's tree" below), so `$R` still names the checkout here, and the tool
+    # tree is filled (see "the slot's tree" below), so `$R still names the checkout here, and the tool
     # that reads the log looks for it under the checkout it transferred to. A slot's tree is copied over
     # by the next lane in that slot, so a log left there would be read by nobody.
     export CCACHE_STATSLOG="`$R/.camel-build-ccache.log"
@@ -7680,9 +7680,9 @@ if [ -n "`$build_here" ]; then
     # we accept; a build that re-derived its width from the load was the slower answer we stopped
     # accepting -- a whole-tree build at width one took an hour and a half.
     build_width=10
-    # `-BuildJobs` names a smaller width for a lane with low-priority work, and the tool refuses a
+    # ``-BuildJobs`` names a smaller width for a lane with low-priority work, and the tool refuses a
     # width below four before anything is transferred; 0, the default, leaves the build at ten. The
-    # run's `-Jobs` is not the build's width: it is one *case* at a time, and reading it as the
+    # run's ``-Jobs`` is not the build's width: it is one *case* at a time, and reading it as the
     # build's width compiled the whole tree one file at a time.
     if [ "`$requested_build_jobs" -gt 0 ] 2>/dev/null; then
         echo "[camel-remote] the build runs at the width -BuildJobs names: `$requested_build_jobs"
@@ -7699,7 +7699,7 @@ if [ -n "`$build_here" ]; then
     echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_TEST_INDEX:-none}"
     # The guard, called from inside the slot it was just given: this is the reading that says a stage
     # started through the pump is allowed, and the same call from a bare shell on the host is refused
-    # (`scripts/host-slots-guard.sh`).
+    # (``scripts/host-slots-guard.sh``).
     if ! bash "`$R/scripts/host-slots-guard.sh" build; then
         echo "[camel-remote] the build was refused by the guard: it is not running in a slot" >&2
         exit 3
@@ -7769,9 +7769,9 @@ if [ -n "`$build_here" ]; then
     }
     # <<< slot_tree_sync --------------------------------------------------------------------
     # --- the slot's tree ------------------------------------------------------
-    # A build directory belongs to the slot, not to the lane's checkout: `cmake` records the absolute
+    # A build directory belongs to the slot, not to the lane's checkout: ``cmake`` records the absolute
     # path of the source directory in its cache, so a build directory can only be reused by sources at
-    # that same path. So a slot keeps the tree it builds, at `~/<workroot>/.slots/build-<slot>/`: the
+    # that same path. So a slot keeps the tree it builds, at ``~/<workroot>/.slots/build-<slot>/``: the
     # lane's checkout is copied there -- everything but the two directories that are the slot's own,
     # build/ and out/ -- and the rest of this run continues in the copy. What survives from the
     # previous lane in this slot is build/ and out/; ccache turns its compiles into hits.
@@ -7895,7 +7895,7 @@ if [ -n "`$build_here" ]; then
     # the cached value instead of asking again, and nothing consults the wrapper until a unit is linked
     # -- so the build compiles and then ends at 127. A path the cache names and this tree does not have
     # is not this tree's cache: the directory is moved aside (the old configuration kept as evidence,
-    # the way `host-build-env.sh rebuild` keeps it) and the next configure writes a fresh one.
+    # the way ``host-build-env.sh rebuild`` keeps it) and the next configure writes a fresh one.
     cache="`$R/build/CMakeCache.txt"
     if [ -f "`$cache" ]; then
         stale=''
@@ -7939,9 +7939,9 @@ build_started_s=`$(date +%s)
     build_group_cpu() {
         ps -o cputimes= -g "`$build_pid" 2>/dev/null | awk '{s += `$1} END {printf "%.2f\n", s + 0}'
     }
-# The install this build writes is guarded against the `-NoBuild` runs that read it (see "the
+# The install this build writes is guarded against the ``-NoBuild`` runs that read it (see "the
     # install a run reads is locked for the run"). The lock file is opened here, on descriptor 5, which
-    # the build below inherits: compiling runs freely, and when `collect-out` is about to write the
+    # the build below inherits: compiling runs freely, and when ``collect-out`` is about to write the
     # install it takes the lock exclusive on that descriptor and waits for the readers to finish
     # (scripts/collect-out.js). The lock then stays with this shell, which turns it into the shared lock
     # of its own reading once the install is whole, so the install is never unlocked between the
@@ -8117,7 +8117,7 @@ build_started_s=`$(date +%s)
             echo "[camel-remote] WARNING: the install `$build_install_dir could not be locked shared after the build; a build in its slot could write over it while it is read"
     fi
     # The slot is given back when this run ends and the next lane to take it builds over this install,
-    # so a `-NoBuild` run that follows later would find it gone. A copy of the install is kept for this
+    # so a ``-NoBuild`` run that follows later would find it gone. A copy of the install is kept for this
     # tree, where no slot writes, and that run looks there first.
     kept_now=''
     if kept_install=`$(bash "`$install_lock_tool" retain "`$retain_key" "$verifyTag" "`$build_install_dir"); then
@@ -8167,7 +8167,7 @@ build_started_s=`$(date +%s)
     fi
     # The plan reads the kept install: this run goes back to its checkout, which holds the same sources
     # the slot's tree was copied from, names the kept copy as its out/<tag> as a -NoBuild run does, and
-    # gives the build slot to the next build. A checker that is not `sourcesOnly` and the generated-file
+    # gives the build slot to the next build. A checker that is not ``sourcesOnly`` and the generated-file
     # step read the build tree itself (compile paths, products that are not kept), so a run with either stays in
     # the slot, and so does one whose copy could not be kept or locked.
     slot_stays=''
@@ -8187,7 +8187,7 @@ fi
 # record this stage writes.
 $astStage
 $vscodeDeps
-# The plan runs `-Jobs` cases at once and nothing else decides how many: the runner's permits are the
+# The plan runs ``-Jobs`` cases at once and nothing else decides how many: the runner's permits are the
 # width it was given, and the test slot this run already holds is what says the host is not being asked
 # for more runs than it has seats. A case never waits for a ticket, so no case can be "waiting" rather
 # than running. The shell that starts the runner sets the soft core limit to 0 and asks the runner
@@ -8292,7 +8292,7 @@ stage_end plan-with-test-slot-wait
 # --- the checkers -----------------------------------------------------------
 # One stage, one report: each checker prints its own block -- a header naming it and its command, the
 # command's own output, a line with the tail it read back, and a footer naming its exit code. The
-# stage's own exit stays the plan's (or the build's): `checkfail` is not added to ``code`` here,
+# stage's own exit stays the plan's (or the build's): ``checkfail`` is not added to ``code`` here,
 # because the reading travels in the run's ``checks`` entries and the caller is what turns a deciding
 # red into the run's exit code. A red plan keeps its own exit code, and so does a red check when the
 # run was already red.
@@ -8305,7 +8305,7 @@ if [ -n '$checkList' ]; then
     echo "[camel-remote] checks: reading tree `$(git rev-parse --short HEAD) with out/$verifyTag/bin/camel sha256 `$(sha256sum out/$verifyTag/bin/camel 2>/dev/null | cut -c1-12)"
 $checkBlocks
     if [ `$checkfail -ne 0 ]; then
-        # `checkfail` says a deciding check came back red; the caller reads the run's ``checks``
+        # ``checkfail`` says a deciding check came back red; the caller reads the run's ``checks``
         # entries and gives the run its exit code (11 when nothing else was red). The stage's own
         # ``code`` is left alone here: a reading that came back is a reading, red or not.
         echo '__CAMEL_REMOTE_CHECKS_FAILED__'
@@ -8371,7 +8371,7 @@ cd /tmp && rm -rf '$remoteScratch' '$remoteScratch-phases'
 # the session and never waits for an EOF that one leaked writer can withhold forever.
 # Nothing this run started outlives it. A child the run left behind keeps the checkout's lock and the
 # run's slot after the exit code has been decided: one sweep ran for 26 minutes after the plan had
-# already finished, so the run looked over and the next run on that checkout read `checkout busy`,
+# already finished, so the run looked over and the next run on that checkout read ``checkout busy``,
 # and the run's own exit code was decided while a case it never asked for was still running. The
 # children are named, ended by their own pids and waited for -- a leftover that will not die is
 # printed rather than hidden, because a silent kill would conceal the very thing this line ends.
@@ -8379,16 +8379,16 @@ run_leftovers=`$(jobs -p)
 if [ -n "`$run_leftovers" ]; then
     echo "[camel-remote] ending what this run started and did not collect: `$(printf '%s ' `$run_leftovers)"
     for run_leftover_pid in `$run_leftovers; do kill -TERM "`$run_leftover_pid" 2>/dev/null || true; done
-    # The wait names the leftovers. A bare `wait` also waits for the process substitutions, and the
+    # The wait names the leftovers. A bare ``wait`` also waits for the process substitutions, and the
     # two tees that copy this run's streams are process substitutions: each one ends only when this
-    # shell closes its end, which it does two lines below, so a bare `wait` here never returns.
+    # shell closes its end, which it does two lines below, so a bare ``wait`` here never returns.
     wait `$run_leftovers 2>/dev/null
 fi
 # A run that stayed in its slot's tree has read it and the readings are packed: the slot can go to the
 # next run now. ``release_slot`` reads the
 # holder record this run wrote at ``take_slot`` and clears it before closing the lock; the record is
 # kept beside the tree as the last holder's so the next run's restore can name whose changes it is
-# discarding. A `-NoBuild` run never took the slot, so nothing is closed for it.
+# discarding. A ``-NoBuild`` run never took the slot, so nothing is closed for it.
 if [ -n "`${CAMEL_SLOT_BUILD_INDEX:-}" ] && [ -n "`${slot_holder_file:-}" ]; then
     release_slot 7
     echo "[camel-remote] build slot returned"

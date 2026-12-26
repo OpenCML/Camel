@@ -43,6 +43,8 @@ function generatedScript() {
         .replace(/\r\n/g, '\n')
         .replace(/`\$/g, '$')
         .replace(/`"/g, '"')
+        // The one setting the section takes from the tool's configuration, as the tool would write it.
+        .replaceAll('$($cfg.hostWorkRoot)', 'camel-work')
 }
 
 /** The build's own section: the clock, the watcher, the report. Runs to the line that echoes BUILD_EXIT. */
@@ -80,6 +82,7 @@ function runUnderStrictShell(section, name) {
         // The locks and the kept copies are the slot tool's own subject; here it answers yes.
         'install_lock_tool=/dev/null',
         'retain_key=clock-test',
+        'stage_end() { :; }',
     ].join('\n')
     // On stdin: a Windows path handed to bash arrives as `D:Temp...`, and the section has no file
     // to be read from anyway -- on the host it is a script bash is given whole.

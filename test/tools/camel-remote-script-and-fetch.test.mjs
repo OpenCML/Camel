@@ -116,7 +116,8 @@ if (!ps) {
             ]),
         ]
         const probeFile = path.join(work, 'probe.ps1')
-        fs.writeFileSync(probeFile, probe.join('\n') + '\n')
+        // Windows PowerShell reads a file without a mark in the machine's own code page.
+        fs.writeFileSync(probeFile, `\uFEFF${probe.join('\n')}\n`)
         const done = spawnSync(ps.exe, ['-NoProfile', '-File', probeFile], { encoding: 'utf8' })
         assert.equal(done.status, 0, `the comment expansion probe failed:\n${done.stderr}`)
         const parts = fs.readFileSync(out, 'utf8').split(`${cut}\n`)

@@ -251,11 +251,12 @@ Check 'there is one run script and one scp of the scratch directory: the invocat
 Check 'the words file and the script travel in the scratch directory, beside plan.sh and run.sh' `
     ($toolText.Contains("(Join-Path `$scratch 'run-argv.txt')") -and $toolText.Contains("(Join-Path `$scratch 'run-camel.sh')") -and
         $toolText.IndexOf("'run-argv.txt'") -lt $toolText.IndexOf("`$scriptFile = Join-Path `$scratch 'run.sh'"))
-# Seven names: the parameter, its word in the switch line, the two refusals of its limit and of a
-# bare -Env, the request it resolves, and the branch that decides it. None of them is the sync, the
+# Eight names: the parameter, its word in the switch line (twice), the two refusals of its limit and of
+# a bare -Env, the request it resolves, the branch that decides it, and the refusal to run in the fast
+# lane's checkout. None of them is the sync, the
 # build or the -NoBuild guard.
 Check 'the sync, the build and the -NoBuild guard are not asked about -RunCamel: no branch of them names it' `
-    (@([regex]::Matches($toolText, '\$RunCamel\b')).Count -le 7 -and -not ($toolText -match 'if \(\$NoBuild[^\n]*RunCamel'))
+    (@([regex]::Matches($toolText, '\$RunCamel\b')).Count -le 8 -and -not ($toolText -match 'if \(\$NoBuild[^\n]*RunCamel'))
 Check 'the reading is not a test record: nothing that writes a run record or a read record names -RunCamel' `
     (-not ($toolText -match '(Write-CamelReadRecord|Add-CamelRegistry|Write-RunRegistry)[^\n]*(RunCamel|runRequest)'))
 Check 'the tool refuses -RunCamel beside the other ways to name work, and -Clean/-Cancel beside it' `
@@ -285,9 +286,13 @@ $noHostConfig = Join-Path $cfgDir 'gate.json'
             scpExe   = 'scp'
             stateDir = $cfgDir
         } | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+# The PowerShell this machine has: Windows alone comes with `powershell`, other systems with `pwsh`.
+$psExe = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell.exe' }
 function Invoke-CamelRemoteWords {
     param([string[]]$Words)
-    $buf = @(& pwsh -NoProfile -File $toolPath -Path $toolRoot -LocalConfig $noHostConfig @Words 2>&1)
+    # What a program writes to its error stream is output to read here, not a failure of this script.
+    $ErrorActionPreference = 'Continue'
+    $buf = @(& $psExe -NoProfile -File $toolPath -Path $toolRoot -LocalConfig $noHostConfig @Words 2>&1)
     $code = $LASTEXITCODE
     [pscustomobject]@{ Code = $code; Out = (($buf | ForEach-Object { "$_" }) -join "`n") }
 }
