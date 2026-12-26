@@ -10,7 +10,8 @@
  * `docs/design/release/reference/repetition.cn.md:174`;
  * `docs/design/release/reference/evaluation.cn.md:309`). `try` catches the low fault, so the
  * resource is read after the rounds have joined; signals, not a duration, order the two rounds,
- * and the split is not pinned.
+ * and the split is not pinned. A wait round 32's signal has already ended runs no round; `last_or`
+ * gives the wait's default.
  */
 
 import state
@@ -21,7 +22,7 @@ func fib(n: int) => int {
 
 func low(started: int&) => int sync {
     let w = (loop s = 0 while state::compare_and_set(started, 0, 0) do
-        state::fetch_add(started, 0))->last
+        state::fetch_add(started, 0))->last_or<0>
     return fail('LowRoundFault', 'round 0 faults')
 }
 
