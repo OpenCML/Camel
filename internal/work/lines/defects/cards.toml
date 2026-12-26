@@ -68,3 +68,8 @@ done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/�
 id = "C-1216-821"
 do = "817 新红 registry.purity_declared：verify 报 operators without a purity declaration: jit:compile；源 100e8d6bcae（12-23 纯度改从声明读，其它 pass 都补了子句）漏 src/stdlib/jit.cml#compile（L57 无 pure/uses）；补声明或按规格改。"
 done = "registry.purity_declared 转绿；点名 pass；-Changed 快层 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-823"
+do = "796 点名 48 条里仍红的（815 已关无法重开，新号承接；条目写成 # blocks 行挂本卡，绿一条去一行）由同一车道另起一枝续修，同一处选重载一次修完；不另开卡。"
+done = "48 条仍红项全转绿或按名有依据拒；modules 名单点名转绿；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
