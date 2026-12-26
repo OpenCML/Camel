@@ -5042,6 +5042,13 @@
           "plan": "test/plans/feat/para/core.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "stream_param_call_refused",
+          "new": "stream_param_call_grad",
+          "plan": "test/plans/feat/modules/autodiff.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

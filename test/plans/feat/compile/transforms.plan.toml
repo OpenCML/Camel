@@ -3227,14 +3227,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "grad_last_of_a_map_result"
-desc = "A function whose body reads the last element of an array built by `map`. The map's body computes (`double`), so the EACH that builds the array is refused by name before the last-element transpose runs: `autodiff: cannot differentiate through node kind 9`. The case records that wall as a refusal; the positional law itself, with its length taken from the forward array rather than a loop's round count, is pinned numerically by `grad_last_of_a_parameter`. When a computed EACH body is differentiable, this entry turns red and its expected line becomes the number: at w = (3, 2, 5) the mapped array is (6, 4, 10), its last position is 10.0, and the gradient is [0, 0, 2]."
-kind = "negative"
+desc = "A function whose body reads the last element of an array built by `map`. The map's body computes (`double`), so the EACH that builds the array is taped and its last-element transpose sends the cotangent back to the last position it read, with the length taken from the forward array rather than a loop's round count. At w = (3, 2, 5) the mapped array is (6, 4, 10), its last position is 10.0, and the gradient is [0.0, 0.0, 2.0]."
+kind = "behavior"
 case = "../../../cases/compile/transforms/grad_last_of_a_map_result.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 1
-expect_stderr_contains = ["autodiff: cannot differentiate through node kind 9"]
+expect_exit = 0
+expect_stdout_contains = ["d/dw = [0.0, 0.0, 2.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

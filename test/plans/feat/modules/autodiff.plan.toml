@@ -1518,17 +1518,29 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "stream_param_call_refused"
-desc = "A call passed a stream of `float` whose elements can carry a gradient, where the stream is built from the differentiated parameter and the callee (`map`) reads it with an `each` whose body computes, is refused at the call: that EACH has no derivative rule yet, so taking the call for a constant would drop the stream's contribution without a sign. The diagnostic is located at the call and names the callee, the stream's element type, the computing EACH, and why the call cannot be differentiated; readers whose body hands out the element (`->last`, `collect`, `fold`) are differentiated instead (loop_stream_readers)."
-kind = "negative"
-case = "../../../cases/modules/autodiff/stream_param_call_refused.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::RuntimeError"
-expect_diagnostic_line = 20
-expect_output_contains = ["cannot differentiate through this call of '", "prelude::map", "stream of 'float'", "reads it with an 'each' whose body computes", "no derivative rule", "dropped without a diagnostic"]
-expect_stdout_not_contains = ["loss "]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+name = "stream_param_call_grad"
+desc = "A call passed a stream whose elements carry a gradient is differentiated through the callee's computing `each`: `doubledLast` reads its stream with an `each` whose body multiplies each element by two and keeps the last, and the loop builds the stream from the differentiated `w`. At w = 2 and a = 0 the loop's rounds leave states 4, 8 and 16, the callee's last value is 32 and the gradient with respect to w is 16. A call taken for a constant answers 0, and a reverse pass reading the rounds in the wrong order answers a different number. Every back end runs the same derivative."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/stream_param_call_grad.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "loss 32.0 grad 16.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_computed_grad"
+desc = "A computing `each` is differentiated in five shapes: an array's own element gradient (`doubled`, sum 12 with gradient [2, 2, 2]); a captured weight summed over rounds while the iterated array is an active argument (`scaled`, sum 15 with gradient 6); a filter keeping two of three rounds (`kept`, 6 and gradient 3); a tuple-returning EACH mapped through (`pairSum`, gradient [6, 10, 14]); and an empty filtered EACH whose captured weight sums no round (`empty`, 0 and gradient 0). The per-round residuals and the reverse EACH are exercised by every back end."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/each_computed_grad.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "doubled 12.0 grad [2.0, 2.0, 2.0]\nscaled 15.0 grad 6.0\nkept 6.0 grad 3.0\npairSum grad [6.0, 10.0, 14.0]\nempty 0.0 grad 0.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
