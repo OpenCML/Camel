@@ -495,3 +495,11 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 6. 两个泄漏最小例（见下，读数原文另附）
 
+
+
+## 2026-12-26T16:10+08:00 C-1216-779 ② 泄漏两例读数：此基不泄漏；**count 模式下 --gc-check counts 不打印（空转）**；C-779 关
+- **读数（lane-graph-fuse）**：基 `3617d65726`（retained/promotion/26e959bd303a 的构建，binary sha256 `d360e3e9f299`，15:33:19）；例在宿主 `/tmp/c779-leak1.cml`、`/tmp/c779-leak2.cml`（本地 `D:\Temp\d1226\leak1.cml`、`leak2.cml`），**未入库**。例 1（`loop x = a, y = a` 两分量初值同一个数组；体里 `let saved = x`、`let shown = previous`、`previous = saved`，下一轮才用 `shown`；`y` 在环后经 `(r->last).1`）：nvm 输出 `0 2 3 0 2 3 0 2 3` 与 `4 2 2 5`，rc=0，fvm 同；无 `[camel] GC counts …` 行。例 2（同初值同数组；`keepX = held`、`keepY = y`，下一轮 `usedX = keepX`、`usedY = keepY` 才用完）：`0 0 / 2 2 / 3 2 / 4 2 / 0 0 / 2 2 / 3 2 / 4 2` 与 `5 2 2 6`，rc=0，fvm 同；无 counts 行。
+- **关键事实**：`--gc-check counts` 在 `--gc kind=count` 下**不打印是构型决定的**——`reportCountMismatchesUnlocked()` 只在 `majorGCUnlocked` 的 MarkSweep 分支调（gen.cpp），Count 分支 `markPhase(false)` 后直接 return；count 模式下它空转。**所以「无行」不能当泄漏读数**。决策者 D-1226-17 第一步里「用 --gc kind=count --gc-check counts 读」照实报为此。
+- **可量读数**：count 模式 RSS（单环 20000 轮、无函数调用，`/usr/bin/time -f maxrss_kb`）：同数组两趟 58112 / 58624 KB；对照 `y = [9]` 两趟 58368 / 58112 KB——无差别。20000 次调用版（带体里别名跨轮）：同数组 44032 / 43776 KB，对照 44288 / 44288 KB——无差别（此形状受 C-772 每调用增长影响，作旁证）。`--gc-check foreign` 两例 `FOREIGN_RESOURCES created=0 counted=0 released=0`（无 Ref 盒，本来不计）。
+- **结论：在这个基上这两个小例不泄漏**（count 模式 counts 无行、RSS 无别名相关增长）；要成「泄漏回归例」需按新形状施工时再钉读数口径（或换可观测：RSS 或 MarkSweep 下读——但 MarkSweep 下帧不持计数、可比性不成立）。**C-779 关**（表 + 两例读数 + 结论齐；不改代码、不落补丁）。
+- 下一步：lane-graph-fuse 取批 77/78 后的现尖（含 79411771ec、2dbf09e385）做 **C-317 消毒读数**（先换底再 `-Sanitize address -Env ASAN_OPTIONS=detect_leaks=0` 跑 tuple_state、box_of_a_round；脚本另带 loop_grad_tuple_state、autodiff.tuple_state_while_write、benchmarks.rq3.tuple_state_while_loop、compile.stream/stream.unfold、stream.unfold_sequence、each.fault_stops_rounds_above.parallel）。
