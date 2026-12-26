@@ -13,7 +13,7 @@
 // six sentences fixes the leaves and not the mechanism -- the next plan written as debt has the
 // same fate, because nothing reads the words back.
 //
-// So this checks them. A `desc`, a `known_fail*` text or a `#` comment under `test/plans/` that
+// So this checks them. A `desc`, a `failure_note`, a `known_fail*` text or a `#` comment under `test/plans/` that
 // claims its case is red today must (a) be attributable to exactly one plan entry and (b) find that
 // entry actually running red in a recorded run of *this* revision.
 //
@@ -183,7 +183,7 @@ function scanPlan(relPath, text) {
  * program prints, and a diagnostic that says what is `not yet` supported claims nothing of the case.
  */
 function speaksOfItsCase(key) {
-    return key === 'desc' || key === 'comment' || key.startsWith('known_fail')
+    return key === 'desc' || key === 'comment' || key === 'failure_note' || key.startsWith('known_fail')
 }
 
 /** The working phrases that are prose in one kind of field. */
@@ -454,6 +454,7 @@ function fixture(root) {
         'name = "probe.unmeasured"',
         'desc = "not yet: this one has no reading here."',
         'case = "unmeasured.cml"',
+        'failure_note = "On one tier this is still red."',
         '',
     ].join('\n')
     fs.mkdirSync(plans, { recursive: true })
@@ -490,6 +491,7 @@ function selfTest() {
         ['test/plans/probe.plan.toml', 12, 'probe.red', 'still fail', 'red'],
         ['test/plans/probe.plan.toml', 18, 'probe.marked', 'still fail', 'green'],
         ['test/plans/probe.plan.toml', 23, 'probe.unmeasured', 'not yet', 'unmeasured'],
+        ['test/plans/probe.plan.toml', 25, 'probe.unmeasured', 'still red', 'unmeasured'],
     ]
     const result = judge({ root, head: 'selftest', resultsRoot: path.join(root, 'test', 'results') })
     let bad = 0
