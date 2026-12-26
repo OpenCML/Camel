@@ -1,0 +1,247 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * A capturing function graph has one shape in a cache body: its captures are With parameters.
+ * The shape a program writes must not follow whether that program called the function directly.
+ *
+ * Two programs share one module whose function captures a top-level value of the module. In the
+ * first case the first program only imports the module, so the function is never called there;
+ * the second program calls it directly through another module's generic instance. In the reverse
+ * case the first program makes a function value of it, and the second calls it directly. Each
+ * pair shares one cache root (`--cache-root-only --cache-dir`): the answer of the cache off, the
+ * cold run and the warm run are compared byte for byte, the hit is asserted where the container
+ * is read, and a unit that is not written says so by the name of the graph that keeps it out.
+ *
+ * Run with `node test/tools/module-cache-capture-shape.test.mjs`. It needs an install (this
+ * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
+ */
+
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
+const camel =
+    process.env.CAMEL_BIN ??
+    path.join(repoRoot, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
+
+if (!fs.existsSync(camel)) {
+    process.stdout.write(
+        `module-cache-capture-shape: no camel binary at ${camel}, so nothing was measured and nothing is judged\n`
+    )
+    process.exit(3)
+}
+const home = path.dirname(path.dirname(camel))
+
+const checks = []
+function check(name, holds, detail) {
+    checks.push({ name, holds: Boolean(holds), detail: detail ?? '' })
+}
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'module-cache-capture-shape-'))
+
+function writeFiles(dir, files) {
+    fs.mkdirSync(dir, { recursive: true })
+    for (const [stem, text] of Object.entries(files)) {
+        fs.writeFileSync(path.join(dir, `${stem}.cml`), text)
+    }
+}
+
+/** One run with the cache rooted under `cache` and nothing read beside the sources. */
+function run(dir, cache, extraArgs, entry) {
+    return spawnSync(
+        camel,
+        ['--cache-root-only', '--cache-dir', cache, ...extraArgs, path.join(dir, entry), 'std::nvm'],
+        {
+            cwd: dir,
+            encoding: 'utf-8',
+            env: { ...process.env, CAMEL_HOME: home },
+            timeout: 180000,
+        }
+    )
+}
+
+/** One run with the cache off. */
+function runOff(dir, entry) {
+    return spawnSync(camel, ['--no-cache', path.join(dir, entry), 'std::nvm'], {
+        cwd: dir,
+        encoding: 'utf-8',
+        env: { ...process.env, CAMEL_HOME: home },
+        timeout: 180000,
+    })
+}
+
+function phaseRows(stderr) {
+    const rows = []
+    const pattern = /"name":"((?:[^"\\]|\\.)*)","detail":"((?:[^"\\]|\\.)*)"/g
+    let found
+    while ((found = pattern.exec(stderr)) !== null) {
+        rows.push({ name: found[1], detail: found[2] })
+    }
+    return rows
+}
+
+/** The rows a run recorded for one unit: its own phases and its own cache fate. */
+function rowsOf(stderr, unit) {
+    return phaseRows(stderr).filter((row) => row.detail === unit || row.detail.startsWith(`${unit} `))
+}
+
+function namesOf(rows) {
+    return rows.map((row) => row.name)
+}
+
+function describe(rows) {
+    return rows.length === 0
+        ? 'no row for the unit'
+        : rows.map((row) => `${row.name}(${row.detail})`).join(', ')
+}
+
+// A module whose function captures a top-level value of its own module.
+const LIB = `export let k: int = 41
+export func f(x: int) => int { return x + k }
+`
+
+// A module whose generic instance calls the function of the captured module directly, at a
+// number only the instance's type fixes. The function it is handed is never called: the call of
+// the capturing function is the direct one the first case needs.
+const OTHER = `import lib
+export func inner::<F>(f: F) => int { return lib::f(1) }
+export func outer::<F>(f: F) => int { return inner::<F>(f) }
+`
+
+const IDENT = `func ident(x: int) => int { return x }
+`
+
+// The program that calls the capturing function directly, through the other module's instance.
+const DIRECT = `import other
+${IDENT}
+func main() sync {
+    println(other::outer(ident))
+}
+`
+
+// The program that only imports the module: the capturing function is never called here.
+const IMPORT_ONLY = `import lib
+func main() sync {
+    println(0)
+}
+`
+
+// The program that makes a function value of the capturing function.
+const VALUE_USE = `import lib
+func main() sync {
+    let g = lib::f
+    println(g(1))
+}
+`
+
+const ANSWER = '42\n'
+
+// 甲: the import-only program writes the module first; the direct-call program then reads the
+// container. The body has the With shape, so the direct call's With argument finds its port.
+{
+    const dir = path.join(work, 'import-only')
+    writeFiles(dir, { lib: LIB, other: OTHER, direct: DIRECT, import_only: IMPORT_ONLY })
+    const cache = path.join(dir, 'cmc')
+    const off = runOff(dir, 'direct.cml')
+    const wrote = run(dir, cache, ['--time-phases'], 'import_only.cml')
+    const warm = run(dir, cache, ['--time-phases'], 'direct.cml')
+    check(
+        'import-only: the cache-off direct call prints the answer',
+        off.status === 0 && off.stdout === ANSWER,
+        `exit ${off.status} stdout ${JSON.stringify(off.stdout)} stderr ${off.stderr}`
+    )
+    check(
+        'import-only: the program that never calls the function compiles its unit from source',
+        wrote.status === 0 && wrote.stdout === '0\n' && namesOf(rowsOf(wrote.stderr, 'lib')).includes('gir'),
+        `exit ${wrote.status} stdout ${JSON.stringify(wrote.stdout)}, lib rows ${describe(
+            rowsOf(wrote.stderr, 'lib')
+        )}`
+    )
+    check(
+        'import-only: the direct call reads the unit from the cache and prints the answer',
+        warm.status === 0 &&
+            warm.stdout === ANSWER &&
+            !/internal error/.test(warm.stderr) &&
+            namesOf(rowsOf(warm.stderr, 'lib')).includes('cache.hit') &&
+            !namesOf(rowsOf(warm.stderr, 'lib')).includes('gir') &&
+            !/cache\.miss/.test(namesOf(rowsOf(warm.stderr, 'lib')).join(' ')),
+        `exit ${warm.status} stdout ${JSON.stringify(warm.stdout)}, lib rows ${describe(
+            rowsOf(warm.stderr, 'lib')
+        )} stderr ${warm.stderr}`
+    )
+}
+
+// 反向: the value-using program writes nothing for the unit (the function value holds the closure
+// shape); the later direct-call program compiles the unit from source and prints the same answer.
+{
+    const dir = path.join(work, 'value-use')
+    writeFiles(dir, { lib: LIB, other: OTHER, direct: DIRECT, value_use: VALUE_USE })
+    const cache = path.join(dir, 'cmc')
+    const off = runOff(dir, 'direct.cml')
+    const valueOff = runOff(dir, 'value_use.cml')
+    const first = run(dir, cache, ['--time-phases'], 'value_use.cml')
+    const second = run(dir, cache, ['--time-phases'], 'value_use.cml')
+    const later = run(dir, cache, ['--time-phases'], 'direct.cml')
+    const firstLib = rowsOf(first.stderr, 'lib')
+    const refused = firstLib.find(
+        (row) => row.name === 'cache.miss' && row.detail.includes('used as a function value')
+    )
+    check(
+        'value-use: the cache-off value use and the cache-off direct call print the answer',
+        off.status === 0 && off.stdout === ANSWER && valueOff.status === 0 && valueOff.stdout === ANSWER,
+        `off exit ${off.status} stdout ${JSON.stringify(off.stdout)}, value exit ${
+            valueOff.status
+        } stdout ${JSON.stringify(valueOff.stdout)}`
+    )
+    check(
+        'value-use: the value-using program prints the answer, names the graph it does not cache, and writes nothing',
+        first.status === 0 &&
+            first.stdout === ANSWER &&
+            !/internal error/.test(first.stderr) &&
+            namesOf(firstLib).includes('gir') &&
+            !namesOf(firstLib).includes('cache.hit') &&
+            refused !== undefined &&
+            (refused ? refused.detail.includes('lib::f') : false),
+        `exit ${first.status} stdout ${JSON.stringify(first.stdout)}, lib rows ${describe(firstLib)}`
+    )
+    check(
+        'value-use: the second value-using program compiles the unit from source again, not from the cache',
+        second.status === 0 &&
+            second.stdout === ANSWER &&
+            namesOf(rowsOf(second.stderr, 'lib')).includes('gir') &&
+            !namesOf(rowsOf(second.stderr, 'lib')).includes('cache.hit'),
+        `exit ${second.status} stdout ${JSON.stringify(second.stdout)}, lib rows ${describe(
+            rowsOf(second.stderr, 'lib')
+        )}`
+    )
+    check(
+        'value-use: the later direct call compiles the unit from source and prints the answer',
+        later.status === 0 &&
+            later.stdout === ANSWER &&
+            !/internal error/.test(later.stderr) &&
+            namesOf(rowsOf(later.stderr, 'lib')).includes('gir') &&
+            !namesOf(rowsOf(later.stderr, 'lib')).includes('cache.hit'),
+        `exit ${later.status} stdout ${JSON.stringify(later.stdout)}, lib rows ${describe(
+            rowsOf(later.stderr, 'lib')
+        )} stderr ${later.stderr}`
+    )
+}
+
+let failed = 0
+for (const { name, holds, detail } of checks) {
+    if (holds) {
+        process.stdout.write(`ok    ${name}\n`)
+    } else {
+        failed += 1
+        process.stdout.write(`FAIL  ${name}\n`)
+        if (detail) {
+            process.stdout.write(`      ${detail}\n`)
+        }
+    }
+}
+process.stdout.write(`module-cache-capture-shape: ${checks.length} checks, ${failed} failed\n`)
+process.exit(failed === 0 ? 0 : 1)
