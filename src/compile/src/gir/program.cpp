@@ -46,7 +46,6 @@
 #include "camel/utils/phase_timer.h"
 
 #include "camel/compile/gir/reachable.h"
-#include "camel/compile/gir/resource_transition.h"
 #include "camel/compile/gir/rule_templates.h"
 
 #include <algorithm>
@@ -1774,10 +1773,7 @@ bool Builder::buildProgram() {
         return false;
     }
     // The entry unit's own builder builds its program, its link and its entry call; the tables
-    // the program shares are the same tables this builder reaches. The transition bridge's table
-    // belongs to this compile: each unit publishes its own measurements as it settles, so the
-    // table is cleared once here, before the first unit, and not again between units.
-    clearMeasuredReaches();
+    // the program shares are the same tables this builder reaches.
     const bool built = builderFor(*entryIt->second).buildUnits(*entryIt->second, true);
     // The reading of what the guards of a `match type` cost: how many predicates ran, how many
     // were answered from the cache by (function, type arguments), and how many pairs that is.
@@ -1974,9 +1970,7 @@ bool Builder::buildLibrary(const module_ptr_t &module) {
     if (it == program_->units_.end()) {
         return false;
     }
-    // A library build is its own compile: the transition bridge's table is cleared here for the
-    // same reason as in buildProgram, and each unit adds its measurements as it settles.
-    clearMeasuredReaches();
+    // A library build is its own compile.
     const bool built = builderFor(*it->second).buildUnits(*it->second, false);
     logPredicateCounts();
     return built;
@@ -2544,7 +2538,7 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         // the same signature in the record that its callers' manifest rows and their cached calls
         // name it by. The units this one imports were settled and recorded before it, so the
         // interfaces its key reads are the settled ones. Link does not re-settle the program.
-        effects().withHost(*this).settleInferredResources(unit);
+        effects().withHost(*this).publishInferredResources(unit);
         finishUnitCache(unit);
     }
     return !inError(&unit);
@@ -2697,7 +2691,8 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         // whose *inferred effect* writes (a call, a loop, a branch and an operator alike), and the
         // effect of a call is the measured signature of its callee, so the measurements have to
         // exist before the edges are laid. The measurement reads no edge of this kind --
-        // `footprintOf` walks bodies and callee signatures -- so the two may stand in this order.
+        // `runtime::footprintOf` walks bodies and callee signatures -- so the two may stand in this
+        // order.
         // The edges themselves, once: what a write owes its region is not derived by each
         // walk that asks what runs (the warning's, the liveness of a graph, the encode, the
         // execution order) -- they follow these edges.

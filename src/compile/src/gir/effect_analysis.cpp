@@ -11,7 +11,6 @@
 #include "builder_support.h"
 
 #include "camel/compile/gir/draft_graph_builder.h"
-#include "camel/compile/gir/resource_transition.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/numeric_convert.h"
@@ -68,32 +67,6 @@ namespace {
 using sem::AccessMode;
 using sem::ResourceClass;
 using sem::ResourceSignature;
-
-// The bottom of a measurement: a body recorded as reaching nothing. Every body starts here, and no
-// body is ever below it. The walk says which resources a body reaches; where its result comes
-// from and what it allocates are facts the graph summary carries, not the type.
-ResourceSignature emptyReach() {
-    ResourceSignature reach;
-    reach.mode = ResourceSignature::Mode::Concrete;
-    return reach;
-}
-
-// What a body reaches when the walk cannot place one of its nodes. Reaching *something* unknown is
-// the honest reading (a class the clause has no name for, an ambient resource that could be any),
-// and recording it is what lets the clause a declaration wrote still be judged: skipping the body
-// would leave the promise unchecked and unsaid (design principles 3.3).
-ResourceSignature unplaceableReach() {
-    ResourceSignature reach = emptyReach();
-    for (ResourceClass cls :
-         {ResourceClass::Object,
-          ResourceClass::Foreign,
-          ResourceClass::Ambient,
-          ResourceClass::Handle}) {
-        reach.anyOf.push_back(cls);
-    }
-    reach.external = true;
-    return reach;
-}
 
 // What two readings of one body amount to: a resource either of them reaches is reached. The mode
 // widens the same way, and the parameter and ambient uses keep the wider access.
@@ -229,7 +202,7 @@ void Builder::EffectAnalysis::numberBodyPorts(
     }
     // A `with` port the type does not count is a value the function captured from the one around
     // it; so is a closure node. A use through one is not a use of a parameter of this function: it
-    // is that function's resource, or a cell of this body's own frame (placeCapturedUse). The
+    // is that function's resource, or a cell of this body's own frame. The
     // position is how this body's own signature names it, so that a caller holding its value can
     // read the capture back.
     for (; withAt < withPorts.size(); ++withAt) {
@@ -386,9 +359,8 @@ void Builder::EffectAnalysis::addDraftUseThroughHandles(
     // A handle taken from a draft is an access to the draft (`draftKeyOf`), and a body that
     // edits through a handle it computed from one of its parameters (`nodes(g)[i]` of a `g` it was
     // handed) edits the draft that parameter came from. The use is written on the parameters that
-    // can hold a handle, by type, as a call that takes a handle is ordered by type
-    // (`reachOfFunc`): without it the body measures as pure and a call of it whose result nothing
-    // reads is dropped with its edits.
+    // can hold a handle, by type, as a call that takes a handle is ordered by type: without it the
+    // body measures as pure and a call of it whose result nothing reads is dropped with its edits.
     const auto &draft = transaction.graph();
     for (const auto &[port, index] : walk.ports) {
         if (!draft.alive(port)) {
@@ -695,33 +667,13 @@ void Builder::EffectAnalysis::recordNodeResources(
     walk.current = previous;
 }
 
-std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::footprintOf(
+std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::nodeReachOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
     std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback) {
-    // A body whose reach is being measured already: the call that asked for it again stands inside
-    // the very measurement it would start, so measuring it would measure the same statements until
-    // the stack ends -- a recursion, direct (`func f() { f() }`) or through a function value
-    // another body calls (`via(step, n)` reaching `step` again through its parameter). What
-    // re-entering contributes is what the body's own statements already contribute, so the re-entry
-    // answers "nothing" and the outer measurement stands as the whole of it: the least fixpoint,
-    // which is the same reading the fixpoint over a body's effects takes (`settleEffects`).
-    if (std::ranges::find(measuringReach_, graph) != measuringReach_.end()) {
-        if (valueKeys != nullptr) {
-            valueKeys->clear();
-        }
-        if (valueModes != nullptr) {
-            valueModes->clear();
-        }
-        camel::core::sem::ResourceSignature nothing;
-        nothing.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
-        return nothing;
-    }
-    measuringReach_.push_back(graph);
-    const struct PopMeasured {
-        std::vector<DraftGraphBuilder *> &stack;
-        ~PopMeasured() { stack.pop_back(); }
-    } popMeasured{measuringReach_};
+    // A single node, or the nodes of the regions `regionOwner` owns: the runtime's per-node
+    // reading (runtime::resourcesOf) is the one walk; this assembles that reading for a violation
+    // report or an ordering question. A whole body is read by runtime::footprintOf.
     FunctionType *type = graph->funcType();
     if (type == nullptr) {
         return std::nullopt; // the body did not build (an error was reported)
@@ -732,8 +684,6 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
     walk.reach.mode = ResourceSignature::Mode::Concrete;
     numberBodyPorts(walk, graph, transaction, *type);
     const runtime::ResourceOwner owner = host_->resourceOwner();
-    // One node's own reach, asked for by the report of a violation or by the ordering of the
-    // effects on one resource, is one node's walk: nothing else of the body is looked at.
     const auto walkNode = [&](draft_node_ref_t id) {
         const runtime::NodeResources read = runtime::resourcesOf(owner, draft, id);
         recordNodeResources(walk, graph, transaction, id, read);
@@ -750,7 +700,7 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
                 continue;
             }
             // A region's nodes are the operations it runs; its owner node is the operation that
-            // starts it and is walked above (or by the whole-body loop below), not a member.
+            // starts it and is not a member.
             for (uint32_t region = draft.nodeRegion(id); region != 0;
                  region          = draft.region(region).parent) {
                 if (draft.region(region).owner == *regionOwner) {
@@ -763,11 +713,7 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
         }
     }
     if (!only.has_value() && !regionOwner.has_value()) {
-        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
-            if (draft.alive(id) && !walkNode(id)) {
-                return std::nullopt;
-            }
-        }
+        return std::nullopt; // a whole body is read by runtime::footprintOf
     }
     if (walk.unplaceable) {
         return std::nullopt; // see addParamUse: nothing here is measured, rather than too little
@@ -802,12 +748,6 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
     walk.reach.captures.erase(
         std::unique(walk.reach.captures.begin(), walk.reach.captures.end()),
         walk.reach.captures.end());
-    const bool fullBody = !only.has_value() && !regionOwner.has_value();
-    if (fullBody) {
-        // The own part is taken before the callback's placeholder classes join it; the
-        // declaration check reads it for a body with an open callback slot.
-        inferredOwnResources_[graph] = walk.reach;
-    }
     if (!withoutOpenCallback &&
         (!walk.openCallbackReach.anyOf.empty() || walk.openCallbackReach.external)) {
         for (sem::ResourceClass cls : walk.openCallbackReach.anyOf) {
@@ -818,9 +758,6 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
         walk.reach.anyOf.erase(
             std::unique(walk.reach.anyOf.begin(), walk.reach.anyOf.end()),
             walk.reach.anyOf.end());
-    }
-    if (walk.usedOpenCallback && fullBody) {
-        callbackDependentBodies_.insert(graph);
     }
     return walk.reach;
 }
@@ -906,7 +843,7 @@ bool Builder::EffectAnalysis::settleRepetitionStreamNode(
     if (kind == runtime::GCNodeKind::Join) {
         // A JOIN runs both segments. Measuring it after the producers inside its segments settled
         // reads the receiver's pull and the function's answer together.
-        const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
+        const auto measured = nodeReachOf(graph.get(), std::nullopt, nullptr, nullptr, id);
         if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
             !measured->params.empty() || !measured->captures.empty()) {
             return false;
@@ -937,7 +874,7 @@ bool Builder::EffectAnalysis::settleRepetitionStreamNode(
                 hasStreamSpace = true;
             }
         }
-        const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
+        const auto measured = nodeReachOf(graph.get(), std::nullopt, nullptr, nullptr, id);
         if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
             !measured->params.empty() || !measured->captures.empty()) {
             return false;
@@ -1013,7 +950,7 @@ void Builder::EffectAnalysis::resolveOpenReturnStream(const compile_graph_ptr_t 
             const bool outer           = measuredThroughOpenCallee_;
             measuredThroughOpenCallee_ = false;
             const auto measured =
-                footprintOf(graph.get(), nodeIdOf(node), nullptr, nullptr, nodeIdOf(node));
+                nodeReachOf(graph.get(), nodeIdOf(node), nullptr, nullptr, nodeIdOf(node));
             const bool throughOpenCallee = measuredThroughOpenCallee_;
             measuredThroughOpenCallee_   = outer;
             if (throughOpenCallee || !measured.has_value() || !measured->params.empty() ||
@@ -1118,16 +1055,13 @@ bool Builder::EffectAnalysis::recordResourceConflict(
     return true;
 }
 
-void Builder::EffectAnalysis::settleInferredResources(ModuleUnit &unit) {
-    // What a body touches depends on its callees, which may be written after their caller, so
-    // the measurements settle against each other first -- and a body may call itself, so they
-    // settle from the bottom. The bodies of this compilation unit and the edges between them are
-    // one call graph; each strongly connected component is solved from the bottom, with a worklist
-    // that reopens the callers of a body whose reach grew. A recursive function reads its
-    // component's current reach, and the answer it settles at is the least one its body satisfies.
-    // A callee in a unit built earlier keeps the measurement that unit recorded; link does not
-    // re-settle the program. The transition bridge's table is cleared by the program build before
-    // its first unit, not here: an earlier unit's published measurements are still this compile's.
+void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
+    // What a body reaches is the runtime walk's answer (runtime/resources.cpp#FootprintWalk): its
+    // fixpoint covers the callees of this unit and of earlier units, recursively, with the cache
+    // keyed by the revision of the whole closure. A body that wrote no clause -- or only `uses
+    // only` -- carries that answer as its signature; a set the clause language cannot write
+    // (`anyOf`) leaves the signature as it is, and a body with an open callback does not publish
+    // its caller-dependent reach.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
     settling_                  = true;
@@ -1135,230 +1069,55 @@ void Builder::EffectAnalysis::settleInferredResources(ModuleUnit &unit) {
     bodies_.clear();
     for (const compile_graph_ptr_t &graph : unit.builtBodies) {
         bodies_.push_back(graph.get());
-        inferredResources_[graph.get()] = emptyReach();
-        inferredOwnResources_[graph.get()] = emptyReach();
     }
-    buildCallGraph();
-    const size_t count = bodies_.size();
-    // Tarjan over `callees_` (caller -> callee): a component is finished after every component it
-    // calls, so the list is already in the order the settle needs. A component is sorted by the
-    // order the bodies were built, which only keeps the initial queue deterministic.
-    std::vector<int> index(count, -1), low(count, 0);
-    std::vector<uint8_t> onStack(count, 0);
-    std::vector<size_t> stack;
-    std::vector<std::vector<size_t>> components;
-    int nextIndex      = 0;
-    const auto connect = [&](auto &&self, size_t at) -> void {
-        index[at] = low[at] = nextIndex++;
-        stack.push_back(at);
-        onStack[at] = 1;
-        for (size_t callee : callees_[at]) {
-            if (index[callee] == -1) {
-                self(self, callee);
-                low[at] = std::min(low[at], low[callee]);
-            } else if (onStack[callee]) {
-                low[at] = std::min(low[at], index[callee]);
-            }
-        }
-        if (low[at] != index[at]) {
-            return;
-        }
-        std::vector<size_t> component;
-        for (;;) {
-            const size_t member = stack.back();
-            stack.pop_back();
-            onStack[member] = 0;
-            component.push_back(member);
-            if (member == at) {
-                break;
-            }
-        }
-        std::sort(component.begin(), component.end());
-        components.push_back(std::move(component));
-    };
-    for (size_t at = 0; at < count; ++at) {
-        if (index[at] == -1) {
-            connect(connect, at);
-        }
-    }
-    const auto walk = [&](DraftGraphBuilder *body) {
-        const auto previousOwn = inferredOwnResources_[body];
-        const auto measured = footprintOf(body);
-        // A body the walk cannot place reaches something unknown rather than nothing, so a clause
-        // it wrote is still judged against it instead of passing unchecked.
-        const auto settled = measured.has_value() ? uniteReach(inferredResources_[body], *measured)
-                                                  : unplaceableReach();
-        const bool grew    = !(settled == inferredResources_[body]);
-        inferredResources_[body] = settled;
-        if (!measured.has_value()) {
-            inferredOwnResources_[body] = unplaceableReach();
-        } else {
-            // The own part is a reach of the same fixed point; a round that measured only its
-            // share must not drop what an earlier round contributed.
-            inferredOwnResources_[body] = uniteReach(previousOwn, inferredOwnResources_[body]);
-        }
-        return grew;
-    };
-    std::vector<uint8_t> queued(count, 0);
-    std::vector<size_t> componentOf(count, count);
-    for (size_t component = 0; component < components.size(); ++component) {
-        std::vector<size_t> work;
-        for (size_t at : components[component]) {
-            componentOf[at] = component;
-            queued[at]      = 1;
-            work.push_back(at);
-        }
-        for (size_t head = 0; head < work.size(); ++head) {
-            const size_t at = work[head];
-            queued[at]      = 0;
-            if (!walk(bodies_[at])) {
-                continue;
-            }
-            for (size_t caller : callers_[at]) {
-                if (componentOf[caller] != component || queued[caller]) {
-                    continue;
-                }
-                queued[caller] = 1;
-                work.push_back(caller);
-            }
-        }
-    }
-    // The settled measurement is published on the signature of the bodies that carry an inferred
-    // set rather than a clause, which keeps the signature the one place a function's resources are
-    // read from: a caller that calls it directly reads the same thing a caller taking one of its
-    // values reads (design principles 3.3, effects plan 5). A function that wrote a clause keeps
-    // the clause: that is its contract with its callers. A set that cannot be written as a clause
-    // (`anyOf`: a class the clause has no name for) leaves the signature as it is rather than
-    // promising too little; a call through it is read conservatively.
-    for (DraftGraphBuilder *graph : bodies_) {
-        const auto &settled = inferredResources_[graph];
-        // TEST-ONLY, the R3 transition: the settled reach of every body, including a set the clause
-        // language cannot carry and a body whose type keeps the clause it wrote. A type is the
-        // place a caller reads a function's resources from; it is not the whole of what this walk
-        // measured, and the case that asks both copies of the masking rule the same question reads
-        // the measurement here (resource_transition.h).
-        publishMeasuredReach(graph->graphId(), settled);
-        if (!inferredSignatures_.contains(graph)) {
+    const runtime::ResourceOwner owner = host_->resourceOwner();
+    for (const compile_graph_ptr_t &graph : unit.builtBodies) {
+        if (graph == nullptr || !inferredSignatures_.contains(graph.get())) {
             continue;
         }
-        if (settled.anyOf.empty() && !bodyUsesOpenCallback(graph) &&
-            !camel::core::type::hasOpenFunctionParameter(graph->funcType())) {
-            // The capability is not published: it is not one of the resources a caller has to be
-            // told about -- a caller reads it from this measurement or from the clause the
-            // declaration wrote -- and a signature that showed `spelling`
-            // for a body that wrote no clause would be a type claiming a promise its source never
-            // made (design principles 9.5). It stays in `inferredResources_`, which is what a
-            // caller and the check read.
-            ResourceSignature published = settled;
-            published.spelling          = false;
-            if (graph->funcType() != nullptr && graph->funcType()->resources().onlySet) {
-                published.onlySet       = true;
-                published.onlySelectors = graph->funcType()->resources().onlySelectors;
-            }
-            graph->setResources(published);
+        const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
+        if (!measured.anyOf.empty() || measured.usedOpenCallback ||
+            camel::core::type::hasOpenFunctionParameter(graph->funcType())) {
+            continue;
         }
+        // The capability is not published: it is not one of the resources a caller has to be
+        // told about -- a caller reads it from the measurement or from the clause the declaration
+        // wrote -- and a signature that showed `spelling` for a body that wrote no clause would be
+        // a type claiming a promise its source never made (design principles 9.5).
+        camel::core::sem::ResourceSignature published =
+            runtime::bodySignature(owner, graph->view());
+        published.spelling = false;
+        if (graph->funcType() != nullptr && graph->funcType()->resources().onlySet) {
+            published.onlySet       = true;
+            published.onlySelectors = graph->funcType()->resources().onlySelectors;
+        }
+        graph->setResources(published);
     }
     settling_ = false;
     ++resourceGeneration_;
-}
-
-void Builder::EffectAnalysis::buildCallGraph() {
-    // Every node whose walk reads another body's footprint is an edge: a direct call, a call
-    // through a value, and a higher-order operator's function operand. The body's own callees are
-    // reached through those bodies, so the graph is closed without a separate pass for captures or
-    // streams. A stream's pull reads the resources baked into its type; a repetition's delivered
-    // stream and an open return are resolved when their body is built
-    // (`resolveRepetitionStreamResources`, `resolveOpenReturnStream`), so neither adds a settle
-    // edge; a branch arm or a loop body is a region of the same body, not another node. Bodies that
-    // are not built here are not nodes; the walk reads nothing they settle.
-    bodyIndex_.clear();
-    callees_.assign(bodies_.size(), {});
-    callers_.assign(bodies_.size(), {});
-    for (size_t at = 0; at < bodies_.size(); ++at) {
-        bodyIndex_.emplace(bodies_[at], at);
-    }
-    const auto &table = camel::core::OperatorTable::instance();
-    const runtime::ResourceOwner owner = host_->resourceOwner();
-    const auto builderOfBody           = [this](const graph::Graph *body) -> DraftGraphBuilder           *{
-        const auto *draft = dynamic_cast<const runtime::GraphDraft *>(body);
-        return draft != nullptr ? host_->draftOwners().find(draft) : nullptr;
-    };
-    for (size_t at = 0; at < bodies_.size(); ++at) {
-        DraftGraphBuilder *graph                     = bodies_[at];
-        const runtime::GraphTransaction &transaction = graph->transaction();
-        const auto &draft                            = transaction.graph();
-        std::vector<DraftGraphBuilder *> targets;
+    // A read of an `observed` resource is refused where it is read (design principles 3.3): the
+    // call site that promises it, or the operator that makes it. The runtime walk keeps an
+    // observed read out of the footprint -- it enters no set, orders nothing -- so the refusal is
+    // asked of the per-node reading, the way every other node-level diagnostic is placed. The
+    // footprint stays the walk's single answer; this only locates the read in a body.
+    for (const compile_graph_ptr_t &graph : unit.builtBodies) {
+        if (graph == nullptr || graph->funcType() == nullptr) {
+            continue;
+        }
+        const auto &draft = graph->transaction().graph();
         for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
             if (!draft.alive(id)) {
                 continue;
             }
-            const node_handle_t node = draft.ref(id);
-            // Which kinds reach another body is the kind's own effect contribution: a named
-            // function is a callee, a call through a value is a call, and an operator with a
-            // function operand is an operator's record. The listing is the kind table's, not a
-            // copy of it kept here.
-            switch (runtime::kindFactsOf(nodeKindOf(node)).effect) {
-            case runtime::EffectContribution::Callee: {
-                if (const compile_graph_ptr_t callee = graph->funcTarget(node); callee != nullptr) {
-                    targets.push_back(callee.get());
+            const runtime::NodeResources read = runtime::resourcesOf(owner, draft, id);
+            for (const runtime::NodeAccess &observed : read.observedReads) {
+                if (observed.resource.cls == sem::ResourceClass::Ambient &&
+                    observed.mode != sem::AccessMode::Write) {
+                    host_->diags_->of(SemanticDiag::ObservedResourceRead)
+                        .atOrigin(draft.nodeOrigin(id))
+                        .commit(sem::resourceDisplayName(observed.resource.name));
                 }
-                break;
             }
-            case runtime::EffectContribution::Call: {
-                const auto value = runtime::functionValueAt(
-                    owner,
-                    draft,
-                    id,
-                    camel::core::sem::ResourceBinding{
-                        .kind = camel::core::sem::ResourceBinding::Kind::With});
-                if (value.has_value() && value->body != nullptr) {
-                    if (DraftGraphBuilder *target = builderOfBody(value->body); target != nullptr) {
-                        targets.push_back(target);
-                    }
-                }
-                break;
-            }
-            case runtime::EffectContribution::Operator: {
-                const oper_idx_ptr_t *op = graph->operTarget(node);
-                if (op == nullptr) {
-                    break;
-                }
-                const auto opId = table.lookup((*op)->uri());
-                if (!opId.has_value()) {
-                    break;
-                }
-                const auto *facts = table.semantics(*opId);
-                if (facts == nullptr || !facts->resources ||
-                    facts->resources->functionSlots.empty()) {
-                    break;
-                }
-                for (const sem::ResourceBinding &slot : facts->resources->functionSlots) {
-                    const auto value = runtime::functionValueAt(owner, draft, id, slot);
-                    if (value.has_value() && value->body != nullptr) {
-                        if (DraftGraphBuilder *target = builderOfBody(value->body);
-                            target != nullptr) {
-                            targets.push_back(target);
-                        }
-                    }
-                }
-                break;
-            }
-            case runtime::EffectContribution::None:
-            case runtime::EffectContribution::Loop:
-                break;
-            }
-        }
-        std::unordered_set<DraftGraphBuilder *> seen;
-        for (DraftGraphBuilder *target : targets) {
-            if (!seen.insert(target).second) {
-                continue;
-            }
-            const auto found = bodyIndex_.find(target);
-            if (found == bodyIndex_.end()) {
-                continue;
-            }
-            callees_[at].push_back(found->second);
-            callers_[found->second].push_back(at);
         }
     }
 }
@@ -1416,10 +1175,9 @@ bool Builder::EffectAnalysis::graphIsEffectful(DraftGraphBuilder *graph) {
 void Builder::EffectAnalysis::settleEffects() {
     // Whether a call is an effect depends on its callee's body, which may be written later,
     // in another module, or be the caller itself: the set of effectful graphs is the least
-    // fixpoint over the bodies of the whole program (a part of the link step), and only then
-    // are the warnings issued, per module, in the order its bodies were built. The needed nodes
-    // are the fact the report reads; the effectful set is closed over the call graph, reopening
-    // the callers of a graph when that graph becomes effectful.
+    // fixpoint over the bodies, and only then are the warnings issued, per module, in the order
+    // its bodies were built. A body's needed nodes and its effect nodes are asked again until no
+    // body joins the set; a callee that becomes effectful is seen at the next round.
     neededNodes_.clear();
     effectfulGraphs_.clear();
     for (DraftGraphBuilder *graph : bodies_) {
@@ -1428,35 +1186,18 @@ void Builder::EffectAnalysis::settleEffects() {
     if (host_->program_ != nullptr && host_->program_->rootGraph_ != nullptr) {
         neededNodesOf(host_->program_->rootGraph_.get());
     }
-    const size_t count = bodies_.size();
-    std::vector<size_t> work;
-    std::vector<uint8_t> queued(count, 0);
-    const auto enqueueCallers = [&](size_t at) {
-        for (size_t caller : callers_[at]) {
-            if (queued[caller]) {
+    for (;;) {
+        bool grew = false;
+        for (DraftGraphBuilder *graph : bodies_) {
+            if (effectfulGraphs_.contains(graph) || !graphIsEffectful(graph)) {
                 continue;
             }
-            queued[caller] = 1;
-            work.push_back(caller);
+            effectfulGraphs_.insert(graph);
+            grew = true;
         }
-    };
-    for (size_t at = 0; at < count; ++at) {
-        if (!graphIsEffectful(bodies_[at])) {
-            continue;
+        if (!grew) {
+            break;
         }
-        if (!effectfulGraphs_.insert(bodies_[at]).second) {
-            continue;
-        }
-        enqueueCallers(at);
-    }
-    for (size_t head = 0; head < work.size(); ++head) {
-        const size_t at = work[head];
-        queued[at]      = 0;
-        if (effectfulGraphs_.contains(bodies_[at]) || !graphIsEffectful(bodies_[at])) {
-            continue;
-        }
-        effectfulGraphs_.insert(bodies_[at]);
-        enqueueCallers(at);
     }
 }
 
@@ -1854,7 +1595,7 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
         // access list itemizes, and the conservative reading for one that declares an effect and
         // itemizes nothing (`OperatorSemantics::writesForTheRegion`, and the same call the
         // withdrawn region roots made -- reading it from the *body's promise* instead would answer
-        // the wrong question: `footprintOf(graph, id)` places an access only when the written value
+        // the wrong question: `nodeReachOf(graph, id)` places an access only when the written value
         // is one of the body's own ports, so a write to a box the body computed would be missed,
         // and `set` on an array element is exactly that).
         const oper_idx_ptr_t *op = graph->operTarget(node);
@@ -1866,9 +1607,8 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
     case runtime::EffectContribution::Callee:
     case runtime::EffectContribution::Call: {
         // A call is answered by the **signature of the function it calls** -- the clause it wrote,
-        // or, when it wrote none, the set its body was measured to reach (design principles 3.3;
-        // the same reading `reachOfFunc` takes).
-        // The *body's footprint* would answer a different question: `footprintOf`
+        // or, when it wrote none, the set its body was measured to reach (design principles 3.3).
+        // The *body's footprint* would answer a different question: `runtime::footprintOf`
         // places an access only when the written value is one of this body's own ports, so a call
         // that writes a box this body computed reads as writing nothing -- `state::set(c, 7)` on a
         // `let c = state::ref(0)` is exactly that (`test/cases/compile/ref/refwrite_shapes.cml`).
@@ -1885,7 +1625,7 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
             }
             // A signature that is not concrete -- no clause at all, or one a type parameter leaves
             // open -- is read conservatively, and *only* from the declaration: the set the callee's
-            // body was measured to reach (`inferredResources_`) is the link step's answer and is
+            // body reaches is the link step's answer and is
             // not there yet for a module that has not been built, so reading it here made the same
             // program lay different graphs depending on the order the modules loaded
             // (`perf_fib_smoke`: the summary line `...->format<...>->println` printed or did not,
@@ -1893,7 +1633,7 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
             // Design principles 3.3 puts the conservative reading first, and it is deterministic.
             return answer(true);
         }
-        const auto reach = footprintOf(graph, id);
+        const auto reach = nodeReachOf(graph, id);
         // A call whose callee this builder never registered is a node a **rewrite** made; the
         // footprint of the body it stands in cannot place its accesses (they are the callee's), so
         // the conservative reading is taken rather than "writes nothing" (design principles 3.3:
@@ -2136,12 +1876,12 @@ bool Builder::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) co
     return program_->effects_.withHost(*this).writesForRegionOf(graph, node);
 }
 
-std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
+std::optional<camel::core::sem::ResourceSignature> Builder::nodeReachOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
     std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback) const {
     return program_->effects_.withHost(*this)
-        .footprintOf(graph, only, valueKeys, valueModes, regionOwner, withoutOpenCallback);
+        .nodeReachOf(graph, only, valueKeys, valueModes, regionOwner, withoutOpenCallback);
 }
 
 void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {

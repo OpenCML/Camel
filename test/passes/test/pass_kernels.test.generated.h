@@ -138,7 +138,7 @@ void camelRegisterPass_regionEffectsKernel(); // test/passes/test/region_effects
 void camelRegisterPass_regionsKernel(); // test/passes/test/regions.cpp
 void camelRegisterPass_resolverOwnerKernel(); // test/passes/test/resolver_owner.cpp
 void camelRegisterPass_resourceClosureRevisionKernel(); // test/passes/test/resource_closure_revision.cpp
-void camelRegisterPass_resourceTransitionKernel(); // test/passes/test/resource_transition.cpp
+void camelRegisterPass_resourceViewsKernel(); // test/passes/test/resource_views.cpp
 void camelRegisterPass_resourcesKernel(); // test/passes/test/resources.cpp
 void camelRegisterPass_retypeEnumKernel(); // test/passes/test/retype.cpp
 void camelRegisterPass_retypeTrivialKernel(); // test/passes/test/retype.cpp

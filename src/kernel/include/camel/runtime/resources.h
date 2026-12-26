@@ -213,6 +213,11 @@ struct GraphFootprint {
     /// with `unknownOpen`), and the part of `external` that stands for one.
     std::vector<sem::ResourceClass> openAnyOf;
     bool openExternal = false;
+    /// The part of `anyOf` and `external` that is the graph's own: what its body reaches itself,
+    /// not what a value supplied by its caller brings (the declaration check reads this part for a
+    /// body with an open callback parameter).
+    std::vector<sem::ResourceClass> ownAnyOf;
+    bool ownExternal = false;
 
     bool operator==(const GraphFootprint &) const = default;
 };
@@ -595,8 +600,15 @@ std::optional<EffectContainment> effectContainmentViolation(
 /// The clause a graph's body writes: `footprintOf` measured, said in the graph's own numbering --
 /// the same conversion `effectContainmentViolation` compares a call site against, read the other
 /// way. A pass that rewrote a body reads it to bring the type over that body up to date, instead of
-/// leaving a caller to find out at the next boundary.
-sem::ResourceSignature bodySignature(const ResourceOwner &owner, const GCGraph &graph);
+/// leaving a caller to find out at the next boundary. The graph is read through the graph face, so
+/// a frozen graph and a draft answer through the same call.
+sem::ResourceSignature bodySignature(const ResourceOwner &owner, const camel::graph::Graph &graph);
+
+/// The part of `bodySignature` that is the graph's own: the classes and external flag an open
+/// callback parameter contributes are dropped. A declaration with such a parameter is judged
+/// against this part; the callback's resources belong to the argument and are checked at the call.
+sem::ResourceSignature
+bodyOwnSignature(const ResourceOwner &owner, const camel::graph::Graph &graph);
 
 /// `declared` widened to name everything `body` names and never narrower: what a type has to carry
 /// once the body under it reaches more than the clause did. A clause the `body` cannot be written

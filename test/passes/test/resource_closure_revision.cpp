@@ -11,7 +11,7 @@
 
 #include "camel/passes/test/resource_closure_revision.h"
 
-#include "camel/compile/gir/resource_transition.h"
+#include "camel/compile/gir/resource_closure_revision.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"

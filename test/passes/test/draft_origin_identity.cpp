@@ -11,10 +11,12 @@
  * `distinct=1` becomes `distinct=0`, so a reader who gives the record a holder both drafts share
  * sees this case turn red instead of a comment nobody triggers.
  *
- * The address case comes next. A draft is destroyed, a later one lands on the same address with the
- * same node number and a different origin, and the handle left over the destroyed draft must name no
- * draft: the epoch in the handle is what refuses it (`include/camel/runtime/node_ref.h`), so there is
- * no record left to ask.
+ * The address case comes next. A draft is destroyed, a later one is built at the same address in
+ * storage the test itself holds -- with the same node number and a different origin -- and the
+ * handle left over the destroyed draft must name no draft: the epoch in the handle is what refuses
+ * it (`include/camel/runtime/node_ref.h`), so there is no record left to ask. The test owns that
+ * storage, so the second draft stands where the first one did by construction and not because an
+ * allocator happened to hand the block back.
  *
  * Last is the number the drafts do not share. Four drafts each write a binding and die, and the
  * draft that comes after them reads nothing for its own node 0 and holds nothing of its own -- while
@@ -33,10 +35,11 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/graph_txn.h"
 
+#include <cstddef>
 #include <format>
 #include <memory>
+#include <new>
 #include <ostream>
-#include <vector>
 
 using namespace camel::compile::gir;
 
@@ -65,6 +68,28 @@ compile_graph_ptr_t makeDraft(DraftOwners &owners) {
         testSources(), owners);
 }
 
+/// The storage one draft is built in, for the case whose subject is the draft's address. The test
+/// owns the bytes, so a later draft built here stands exactly where the first one did.
+struct DraftStorage {
+    alignas(camel::runtime::GraphDraft) std::byte bytes[sizeof(camel::runtime::GraphDraft)];
+
+    camel::runtime::GraphDraft *draft() {
+        return std::launder(reinterpret_cast<camel::runtime::GraphDraft *>(bytes));
+    }
+};
+
+/// The draft `GraphTransaction::open` would build, placed in storage the test holds: the same three
+/// settings `open` gives a new draft, with a transaction that borrows the draft rather than owning
+/// it. The caller destroys the draft once the builder (and the transaction with it) is gone.
+compile_graph_ptr_t makeDraftAt(DraftOwners &owners, DraftStorage &storage) {
+    camel::runtime::GraphDraft *draft = new (storage.bytes) camel::runtime::GraphDraft();
+    draft->setFuncType(camel::core::type::FunctionType::create());
+    draft->setId(static_cast<camel::runtime::GraphId>(1));
+    draft->holdStaticSlotCounts(true);
+    return std::make_shared<DraftGraphBuilder>(
+        camel::runtime::GraphTransaction::borrow(*draft), testSources(), owners);
+}
+
 /// The origin a node reads back, or 0 when the draft that holds it bound none. One number either
 /// way, which is what lets the lines below be compared with the value that was bound.
 unsigned long long originOf(node_handle_t node) {
@@ -88,7 +113,8 @@ const Function *DraftOriginIdentityTestPass::apply(const camel::runtime::Program
     DraftOwnersScope activeOwners(owners);
     // Two drafts, alive at once, each with its own node 0: the number is the same and the node is
     // not, which is the whole question.
-    compile_graph_ptr_t draftA = makeDraft(owners);
+    DraftStorage draftAStorage;
+    compile_graph_ptr_t draftA = makeDraftAt(owners, draftAStorage);
     compile_graph_ptr_t draftB = makeDraft(owners);
     const node_handle_t nodeA = draftA->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
     const node_handle_t nodeB = draftB->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
@@ -110,38 +136,30 @@ const Function *DraftOriginIdentityTestPass::apply(const camel::runtime::Program
             (readA == kAlpha && readB == kBeta) ? 1 : 0));
     const bool twoDraftsKeptApart = readA == kAlpha && readB == kBeta;
 
-    // The address: a draft goes, a later one lands where it was, and the handle left over the first
-    // must still name nothing.
+    // The address: a draft goes, a later one is built where it stood (the test holds that storage)
+    // and binds a different origin to the same node number; the handle left over the first must
+    // still name nothing even after the later one has taken its address and its number.
     const void *const addressA = addressOf(nodeA);
     const node_handle_t staleA = nodeA;
     draftA.reset();
-    const unsigned long long staleOrigin = originOf(staleA);
+    draftAStorage.draft()->~GraphDraft();
 
-    std::vector<compile_graph_ptr_t> kept;
-    compile_graph_ptr_t landed;
-    std::size_t attempt = 0;
-    for (; attempt < 64; ++attempt) {
-        compile_graph_ptr_t candidate = makeDraft(owners);
-        if (addressOf(candidate->view().ref(0)) == addressA ||
-            static_cast<const void *>(&candidate->view()) == addressA) {
-            landed = std::move(candidate);
-            break;
-        }
-        kept.push_back(std::move(candidate));
-    }
-    if (!landed) {
-        say(os, "MISSING: no later draft landed on the address the first one had.");
-        return passResultFunction(program);
-    }
+    compile_graph_ptr_t landed = makeDraftAt(owners, draftAStorage);
     const node_handle_t nodeLanded =
         landed->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
+    if (addressOf(nodeLanded) != addressA) {
+        say(os, "MISSING: the later draft is not where the first one stood.");
+        return passResultFunction(program);
+    }
     bindOrigin(nodeLanded, kBeta);
+    // Read after the later draft has taken the address: the handle is refused by its epoch, not by
+    // the address standing empty.
+    const unsigned long long staleOrigin = originOf(staleA);
     const unsigned long long landedOrigin = originOf(nodeLanded);
     say(
         os,
         std::format(
-            "address_reused=1 attempt={} same_id={} stale_origin={} landed_origin={} distinct={}",
-            attempt,
+            "address_reused=1 same_id={} stale_origin={} landed_origin={} distinct={}",
             nodeLanded.id == staleA.id ? 1 : 0,
             staleOrigin,
             landedOrigin,
@@ -152,7 +170,7 @@ const Function *DraftOriginIdentityTestPass::apply(const camel::runtime::Program
     // alive, and the draft that comes after four written-and-gone ones reads nothing for its own
     // node 0 and holds nothing of its own.
     landed.reset();
-    kept.clear();
+    draftAStorage.draft()->~GraphDraft();
     draftB.reset();
 
     compile_graph_ptr_t writer = makeDraft(owners);

@@ -430,6 +430,13 @@ void addAny(GraphFootprint &fp, ResourceClass cls) {
     }
 }
 
+void addOwnAny(GraphFootprint &fp, ResourceClass cls) {
+    addAny(fp, cls);
+    if (std::find(fp.ownAnyOf.begin(), fp.ownAnyOf.end(), cls) == fp.ownAnyOf.end()) {
+        fp.ownAnyOf.push_back(cls);
+    }
+}
+
 void addOpenAny(GraphFootprint &fp, ResourceClass cls) {
     addAny(fp, cls);
     if (std::find(fp.openAnyOf.begin(), fp.openAnyOf.end(), cls) == fp.openAnyOf.end()) {
@@ -450,6 +457,9 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
             addAny(into, cls);
         }
     }
+    for (ResourceClass cls : from.ownAnyOf) {
+        addOwnAny(into, cls);
+    }
     into.openAnyOf.insert(into.openAnyOf.end(), from.openAnyOf.begin(), from.openAnyOf.end());
     std::sort(into.openAnyOf.begin(), into.openAnyOf.end());
     into.openAnyOf.erase(
@@ -461,6 +471,7 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
     into.unknownAll |= from.unknownAll;
     into.unknownOpen |= from.unknownOpen;
     into.openExternal |= from.openExternal;
+    into.ownExternal |= from.ownExternal;
     into.result = from.result;
     if (!into.allocates && from.allocates) {
         into.allocates = from.allocates;
@@ -626,6 +637,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
         fp.unknownAll |= r.unknownAll;
         fp.unknownOpen |= r.unknownOpen;
         fp.openExternal |= r.openExternal || (r.external && r.unknownOpen);
+        fp.ownExternal |= r.external && !r.openExternal && !r.unknownOpen;
         fp.declared &= r.declared;
         if (!fp.allocates && r.allocates) {
             fp.allocates = r.allocates;
@@ -635,7 +647,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 if (access.open || (r.unknownAll && r.unknownOpen)) {
                     addOpenAny(fp, access.resource.cls);
                 } else {
-                    addAny(fp, access.resource.cls);
+                    addOwnAny(fp, access.resource.cls);
                 }
                 continue;
             }
@@ -652,7 +664,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 // literal, a result) is the graph's own, and only a `var` parameter is the
                 // caller's.
                 if (access.resource.cls != ResourceClass::Variable) {
-                    addAny(fp, access.resource.cls);
+                    addOwnAny(fp, access.resource.cls);
                 }
                 continue;
             }
@@ -667,7 +679,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 // is an access of no nameable resource, not a capture whose number might match one
                 // a clause wrote, so it is read as unknown of its class -- the reading a declared
                 // clause can only cover through `any`.
-                addAny(fp, access.resource.cls);
+                addOwnAny(fp, access.resource.cls);
                 continue;
             }
             sem::ResourceBinding binding;
@@ -2263,6 +2275,13 @@ sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, siz
             same->mode = sem::uniteAccess(same->mode, use.mode);
         }
     }
+    // The ambient list is in name order: the order of a signature's ambient entries is part of the
+    // type's identity (`resource_semantics.cpp`, `both` and `widened` keep the same one), and the
+    // walk meets the accesses in node order, so the list is sorted here too. A signature taken
+    // from the walk is then the same signature the clauses it is compared with are written in.
+    std::sort(signature.ambient.begin(), signature.ambient.end(), [](const auto &a, const auto &b) {
+        return a.name < b.name;
+    });
     std::sort(signature.params.begin(), signature.params.end(), [](const auto &a, const auto &b) {
         if (a.index != b.index) {
             return a.index < b.index;
@@ -2591,13 +2610,23 @@ std::optional<EffectContainment> effectContainmentViolation(
 
 // ---- The declaration over a body a pass rewrote ------------------------------------------------
 
-sem::ResourceSignature bodySignature(const ResourceOwner &owner, const GCGraph &graph) {
+sem::ResourceSignature bodySignature(const ResourceOwner &owner, const camel::graph::Graph &graph) {
     // The graph's own numbering is its type's: a parameter use is the parameter, with the `with`
     // ones first. A graph without a type has none to number against, and a footprint measured that
     // way is a clause no caller could read; the caller compares it against something else anyway.
-    const size_t withCount =
-        graph.funcType() != nullptr ? graph.funcType()->withTypesCount() : size_t(0);
+    const core::type::FunctionType *type = graph.view().funcType();
+    const size_t withCount               = type != nullptr ? type->withTypesCount() : size_t(0);
     return signatureOfFootprint(footprintOf(owner, graph), withCount);
+}
+
+sem::ResourceSignature
+bodyOwnSignature(const ResourceOwner &owner, const camel::graph::Graph &graph) {
+    const core::type::FunctionType *type = graph.view().funcType();
+    const size_t withCount               = type != nullptr ? type->withTypesCount() : size_t(0);
+    GraphFootprint footprint             = footprintOf(owner, graph);
+    footprint.anyOf                      = footprint.ownAnyOf;
+    footprint.external                   = footprint.ownExternal;
+    return signatureOfFootprint(footprint, withCount);
 }
 
 sem::ResourceSignature
