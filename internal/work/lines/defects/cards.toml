@@ -20,11 +20,6 @@ do = "带规则单位 7 个（opt/rules/rulesets.int8/jvp/probe_missing/transpos
 done = "规则索引不再拦住单位，命中时重建，冷热 rulesets 读数一致，rules 命中；其余 6 单位归 742/784/810（52 单位分摊见 810）。"
 
 [[card]]
-id = "C-1216-741"
-do = "13 单位写不进：11 个 owned 图与声明函数图不一（analysis/fs/hot/math/perf/random/statistics/str/test_support/time，+ prelude：54 owned=8 声明图+46 asked-by-prelude 泛型实例），2 导入接口未知（optim/re）；修在产出事实处（检查器与建图器冻结签名那刻），不在写缓存处补推。"
-done = "13 单位冷热都命中；prelude 含 C-748 的删门；开关缓存输出逐字同；热命中编译 CPU ms 前→后；失效表补行；另挡 opt/rulesets.int8/rulesets.jvp（52 单位探针，见 810）；规则 29/30。"
-
-[[card]]
 id = "C-1216-742"
 do = "6 单位写不进（graph/io/json/tensor_definitions/tiles/tree）：静态区对象常量不在块格式里；补编码；判据：该类冷热都命中、开关缓存 stdout/诊断逐字相同、热命中编译 CPU ms 前→后、失效表补行。"
 done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后；失效表补行；另挡 opt/rulesets.int8/rulesets.jvp（52 单位探针，见 810）；规则 29/30。"
@@ -68,3 +63,8 @@ done = "probe_missing/random/hot（+optim）冷/热/--no-cache 逐字同、命�
 id = "C-1216-810"
 do = "740 换底复测后：原门（帧槽类型 id 不在表；math/tensor not declared function graphs）已被 741② 关掉——math/tensor 命中，transpose/vmap 改报 refers to graph N（741③ 族）；本卡余 prelude、str（region's form port）2 单位待核。"
 done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净、新尖 sha。"
+
+[[card]]
+id = "C-1216-812"
+do = "741 第三段：单位里嵌套图引用不在声明函数图内（refers to graph N, which is not one of the unit's graphs）；挡 analysis/fs/optim/perf/re/statistics 6 单位与 rulesets.transpose/vmap（52 单位探针，见 810）；把嵌套图收进单位体或按名拒绝。"
+done = "上述 8 单位冷热都命中（或按名拒绝并写明）；开关缓存逐字同；热命中编译 CPU ms 前→后；失效表补行；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
