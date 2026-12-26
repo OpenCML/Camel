@@ -4261,38 +4261,6 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// The statement that binds a rule's name when the declaration is a rule with `with`
-    /// parameters: the name table's record is the declaration (`DECL`) node, which keeps the
-    /// declaration's signature and defaults, while the rule's binding function is the top-level
-    /// `FUNC` statement marked as the rule's binding. A name that is not a rule binding answers
-    /// its declaration node.
-    const gct::Node *
-    ruleBindingFunctionOf(const name::ModuleNames &declaring, const name::Declaration &decl) const {
-        if (decl.node != nullptr && decl.node->ruleBinding()) {
-            return decl.node;
-        }
-        if (declaring.tree == nullptr || declaring.tree->root() == nullptr) {
-            return nullptr;
-        }
-        const gct::node_ptr_t root = declaring.tree->root();
-        for (size_t i = 0; i < root->size(); ++i) {
-            const gct::node_ptr_t &child = root->at(i);
-            if (child == nullptr || child->type() != gct::NodeKind::FUNC || !child->ruleBinding() ||
-                child->name() != decl.name) {
-                continue;
-            }
-            Type *childSignature =
-                child->size() > 0 && child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
-            const Type *declaredSignature = decl.signature;
-            if (declaredSignature == nullptr || childSignature == declaredSignature ||
-                (childSignature != nullptr &&
-                 childSignature->equals(const_cast<Type *>(declaredSignature)))) {
-                return child;
-            }
-        }
-        return nullptr;
-    }
-
     /// The type of a name the module's own declarations answer for, when the table names it and
     /// the row's value is a single declaration this stage can type: a value its walk typed, or a
     /// plain function whose written signature and result type are concrete. A generic, a decorated
@@ -4317,15 +4285,15 @@ struct TypeChecker::Impl {
             }
             Type *signature = const_cast<camel::core::type::FunctionType *>(decl.signature);
             auto *funcType  = camel::core::type::asFunctionType(signature);
-            const gct::Node *bindingFunction = ruleBindingFunctionOf(*declaring, decl);
+            const gct::Node *bindingFunction = ruleBindingFunctionOf(decl.node);
             if (funcType == nullptr || !isConcrete(signature) || !funcType->hasExitType() ||
                 !isConcrete(funcType->exitType()) || funcType->hasRest() ||
                 funcType->hasConstas() || funcType->hasWithRest()) {
                 return nullptr;
             }
-            // A rule binding read as a value is the rule with its defaulted `with` parameters
-            // completed: the value type is the function type those parameters leave.
-            if (Type *ruleValue = ruleBindingValueType(bindingFunction, signature);
+            // A rule binding read as a value is what `ruleBindingValueType` states: the rule
+            // its defaulted `with` parameters leave, the same type the resolver records.
+            if (Type *ruleValue = ruleBindingValueType(bindingFunction, funcType);
                 ruleValue != nullptr) {
                 return ruleValue;
             }
@@ -4371,36 +4339,6 @@ struct TypeChecker::Impl {
             }
         }
         return nullptr;
-    }
-
-    /// The value type of a rule binding read as a value: a rule whose `with` parameters all have
-    /// defaults is a `Rule` value by its name alone (design principles 5.5), and the value the
-    /// graph builder builds for it (`Builder::ruleBindingValueOf`) applies those defaults and
-    /// answers the rule's function type without them. A `with` parameter with no default leaves
-    /// the name a function of it, with no value type of its own. Null for a node that is not a
-    /// rule binding or a signature that has no `with` parameter.
-    Type *ruleBindingValueType(const gct::Node *node, Type *signature) const {
-        if (node == nullptr || !node->ruleBinding()) {
-            return nullptr;
-        }
-        const auto *funcType = camel::core::type::asFunctionType(signature);
-        if (funcType == nullptr || funcType->withTypesCount() == 0) {
-            return nullptr;
-        }
-        const gct::Tree *owner = gct::Tree::of(node);
-        const gct::Tree::ParameterDefaults *defaults =
-            owner != nullptr ? owner->parameterDefaultsOf(node) : nullptr;
-        if (defaults == nullptr || defaults->with.size() < funcType->withTypesCount()) {
-            return nullptr;
-        }
-        // Rule ② of the checker's selection step: the `with` parameter the declaration gives a
-        // default is completed by it, so the position is not one the value leaves open.
-        for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
-            if (defaults->with[i].expr == nullptr) {
-                return nullptr;
-            }
-        }
-        return functionTypeWithoutWith(funcType);
     }
 
     /// The node a top-level value statement binds `name` at (`collectTopLevelBoundNames`'s
@@ -4785,7 +4723,9 @@ struct TypeChecker::Impl {
                 func->at(0) != nullptr) {
                 Type *signature = func->at(0)->dataType();
                 if (isConcrete(signature)) {
-                    if (Type *ruleValue = ruleBindingValueType(func, signature);
+                    if (Type *ruleValue = ruleBindingValueType(
+                            func,
+                            camel::core::type::asFunctionType(signature));
                         ruleValue != nullptr) {
                         return concreteValue(ruleValue);
                     }
@@ -6408,34 +6348,6 @@ struct TypeChecker::Impl {
             factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
         }
         return factory.build();
-    }
-
-    /// A function type with the same ordinary parameters, result and resource clause and no `with`
-    /// parameter: the type a rule binding's value has once its defaulted `with` parameters are
-    /// completed (`Builder::ruleBindingValueOf`), and the reading of a rule whose name alone is a
-    /// value. Null when the remaining type is not concrete or the signature has a pack or a
-    /// `constas` parameter, which a rule value does not carry.
-    static FunctionType *functionTypeWithoutWith(const FunctionType *source) {
-        if (source == nullptr || source->hasRest() || source->hasConstas() ||
-            source->hasWithRest()) {
-            return nullptr;
-        }
-        camel::core::type::FunctionTypeFactory factory;
-        factory.setHasCompileInfo(source->hasArgNames());
-        factory.setResources(source->resources());
-        if (source->hasExitType()) {
-            factory.setExitType(source->exitType());
-        }
-        const size_t withCount = source->withTypesCount();
-        for (size_t i = 0; i < source->normTypesCount(); ++i) {
-            const size_t index     = withCount + i;
-            const std::string name = index < source->argNamesCount()
-                                         ? std::string(source->argNameAt(index))
-                                         : std::string();
-            factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
-        }
-        FunctionType *built = factory.build();
-        return built != nullptr && isConcrete(built) ? built : nullptr;
     }
 
     /// A function type with the given resource clause and everything else of `source`: the clause
