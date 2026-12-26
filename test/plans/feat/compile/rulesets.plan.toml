@@ -43,7 +43,50 @@ args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.probe_rule_heads std:op/add_bf/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_bytes/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_c/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_d/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_f6/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_f/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_i16/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_i8/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_i/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_l/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_s/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_u16/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_u32/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_u64/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_u8/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/add_z/2 -> add_rule\nRULESET rulesets.probe_rule_heads std:op/mul_bf/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_c/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_d/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_f6/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_f/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_i16/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_i8/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_i/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_l/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_u16/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_u32/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_u64/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_u8/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/mul_z/2 -> mul_rule\nRULESET rulesets.probe_rule_heads std:op/neg_bf/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_c/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_d/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_f6/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_f/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_i16/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_i8/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_i/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_l/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_u16/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_u32/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_u64/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_u8/1 -> neg_rule\nRULESET rulesets.probe_rule_heads std:op/neg_z/1 -> neg_rule\n1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_bf","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_bytes","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_c","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_d","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_f6","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_f","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_i16","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_i8","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_i","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_l","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_s","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_u16","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_u32","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_u64","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_u8","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","add_z","/","\u0001","-",">","add_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_bf","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_c","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_d","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_f6","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_f","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_i16","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_i8","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_i","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_l","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_u16","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_u32","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_u64","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_u8","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","mul_z","/","\u0001","-",">","mul_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_bf","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_c","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_d","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_f6","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_f","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_i16","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_i8","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_i","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_l","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_u16","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_u32","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_u64","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_u8","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_rule_heads","std",":","op","/","neg_z","/","\u0001","-",">","neg_rule","\n","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -108,7 +151,50 @@ args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.two_types_one_spelling std:op/add_bf/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_bf/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_bytes/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_bytes/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_c/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_c/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_d/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_d/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_f6/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_f6/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_f/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_f/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_i16/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_i16/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_i8/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_i8/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_i/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_i/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_l/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_l/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_s/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_s/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_u16/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_u16/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_u32/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_u32/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_u64/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_u64/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_u8/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_u8/2 -> plus_float\nRULESET rulesets.two_types_one_spelling std:op/add_z/2 -> plus_any\nRULESET rulesets.two_types_one_spelling std:op/add_z/2 -> plus_float\n1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_bf","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_bf","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_bytes","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_bytes","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_c","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_c","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_d","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_d","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_f6","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_f6","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_f","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_f","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_i16","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_i16","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_i8","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_i8","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_i","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_i","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_l","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_l","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_s","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_s","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_u16","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_u16","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_u32","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_u32","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_u64","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_u64","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_u8","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_u8","/","\u0001","-",">","plus_float","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_z","/","\u0001","-",">","plus_any","\n","RULESET","rulesets",".","two_types_one_spelling","std",":","op","/","add_z","/","\u0001","-",">","plus_float","\n","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","2","1"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -132,7 +218,50 @@ args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.probe_arity std:op/neg_bf/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_c/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_d/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_f6/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_f/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_i16/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_i8/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_i/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_l/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_u16/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_u32/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_u64/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_u8/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/neg_z/1 -> neg_rule\nRULESET rulesets.probe_arity std:op/sub_bf/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_c/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_d/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_f6/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_f/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_i16/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_i8/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_i/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_l/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_u16/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_u32/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_u64/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_u8/2 -> sub_rule\nRULESET rulesets.probe_arity std:op/sub_z/2 -> sub_rule\n1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["RULESET","rulesets",".","probe_arity","std",":","op","/","neg_bf","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_c","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_d","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_f6","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_f","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_i16","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_i8","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_i","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_l","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_u16","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_u32","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_u64","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_u8","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","neg_z","/","\u0001","-",">","neg_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_bf","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_c","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_d","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_f6","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_f","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_i16","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_i8","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_i","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_l","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_u16","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_u32","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_u64","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_u8","/","\u0001","-",">","sub_rule","\n","RULESET","rulesets",".","probe_arity","std",":","op","/","sub_z","/","\u0001","-",">","sub_rule","\n","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["1","1","1","1","1","1","1","1","1","1","1","1","1","1","2","2","2","2","2","2","2","2","2","2","2","2","2","2","1"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -145,7 +274,50 @@ args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "RULESET rulesets.probe_call_arity one/1 -> one_rule (rhs one)\nRULESET rulesets.probe_call_arity three/3 -> three_rule (rhs three)\nRULESET rulesets.probe_call_arity two/2 -> two_rule (rhs two)\n1\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["RULESET","rulesets",".","probe_call_arity","one","/","\u0001","-",">","one_rule","(","rhs","one",")","\n","RULESET","rulesets",".","probe_call_arity","three","/","\u0001","-",">","three_rule","(","rhs","three",")","\n","RULESET","rulesets",".","probe_call_arity","two","/","\u0001","-",">","two_rule","(","rhs","two",")","\n","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["1","3","2","1"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -632,7 +804,50 @@ tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
-expect_stdout_exact = "keys=178 looked=178 hit=25 six_eights=8 first=argmax/1 last=where/3\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["keys","=","\u0001","looked","=","\u0001","hit","=","\u0001","six_eights","=","\u0001","first","=","argmax","/","\u0001","last","=","where","/","\u0001"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = ["178","178","25","8","1","3"]
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
@@ -904,6 +1119,49 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "double tangent ok\n"
+verify_script = '''
+  ({ input, assert }) => {
+  const text = input.normalized.stdout.replace(/\r/g, '').trim()
+  const toks = []
+  const nums = []
+  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === ' ' || c === '\t') { i++; continue }
+    if (c === '\n') { toks.push('\n'); i++; continue }
+    let j = i
+    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
+    if (isWord(text[j])) {
+      while (j < text.length) {
+        const d = text[j]
+        if (isWord(d)) { j++; continue }
+        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
+        break
+      }
+      const atom = text.slice(i, j)
+      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
+      i = j
+      continue
+    }
+    toks.push(c); i++
+  }
+  const wantToks = ["double","tangent","ok"]
+  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
+  const want = []
+  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
+  for (let i = 0; i < want.length; i++) {
+    const got = nums[i]
+    const exp = want[i]
+    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
+      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
+      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
+    } else {
+      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
+    }
+  }
+  }
+  '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
