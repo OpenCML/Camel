@@ -23,6 +23,7 @@
  */
 
 #include "builder.h"
+#include "camel/compile/gir/encode.h"
 #include "camel/compile/gir/reachable.h"
 
 #include "camel/compile/cache/unit_body.h"
@@ -400,13 +401,38 @@ bool Builder::trialLoadCachedBody(
     }
     // What each loaded graph captures, by name: the callers of the unit hand those values to it
     // as With inputs. The block stores the names as text, and the load has interned them into
-    // this process's symbol table, so the names read here are the ones the writer wrote.
+    // this process's symbol table, so the names read here are the ones the writer wrote. A body
+    // takes one capture shape -- a capturing function graph takes its captures as With
+    // parameters -- so a loaded graph that keeps them as closure ports, or takes fewer With
+    // parameters than it records captures, is a body this compiler does not take: the unit
+    // compiles from source and its writer replaces the entry.
     captures.resize(body.graphs.size());
     for (std::size_t i = 0; i < body.graphs.size() && i < loaded.graphs.size(); ++i) {
         if (loaded.graphs[i] == nullptr) {
             continue;
         }
-        for (const camel::core::SymId name : loaded.graphs[i]->captureNames()) {
+        const auto names = loaded.graphs[i]->captureNames();
+        if (names.empty()) {
+            continue;
+        }
+        const bool closureShape = !loaded.graphs[i]->closureNodes().empty();
+        const bool withShort    = loaded.graphs[i]->withPorts().size() < names.size();
+        if (closureShape || withShort) {
+            why = closureShape
+                      ? std::format(
+                            "its function graph '{}' keeps its captures as closure nodes; a "
+                            "cached function graph must take its captures as with parameters",
+                            loaded.graphs[i]->name())
+                      : std::format(
+                            "its function graph '{}' records {} capture(s) and takes {} with "
+                            "parameter(s)",
+                            loaded.graphs[i]->name(),
+                            names.size(),
+                            loaded.graphs[i]->withPorts().size());
+            captures.clear();
+            return false;
+        }
+        for (const camel::core::SymId name : names) {
             captures[i].emplace_back(camel::core::symbolText(name));
         }
     }
@@ -654,6 +680,83 @@ std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &un
     return graphs;
 }
 
+bool Builder::unitDeclaresRules(const ModuleUnit &unit) const {
+    if (unit.module == nullptr) {
+        return false;
+    }
+    return unit.declaresRuleSet || !camel::core::ruleHeads(unit.module->name()).empty();
+}
+
+bool Builder::unitRegistersRules(const ModuleUnit &unit) const {
+    return unit.holdsRuleId || !unit.ruleNames.empty() || unitDeclaresRules(unit);
+}
+
+std::string Builder::ruleCacheReason(const ModuleUnit &unit) const {
+    // A rule identifier a body carries names an entry of the rule table of the program that
+    // registered the rule; another program numbers its rules otherwise, and a cached body would
+    // name the wrong rule (or none). A unit that declares or registers a rule is not cached.
+    const std::string clause =
+        "a rule identifier names an entry of the rule table of the program that registered the "
+        "rule, and another program numbers its rules otherwise";
+    if (unit.module != nullptr) {
+        if (const std::vector<camel::core::RuleObject> heads =
+                camel::core::ruleHeads(unit.module->name());
+            !heads.empty()) {
+            return std::format("its module declares the rule '{}': {}", heads.front().name, clause);
+        }
+    }
+    if (!unit.ruleNames.empty()) {
+        return std::format("its body registers the rule '{}': {}", unit.ruleNames.front(), clause);
+    }
+    if (unit.declaresRuleSet) {
+        return std::format("its module declares a rule set: {}", clause);
+    }
+    if (unit.holdsRuleId) {
+        return std::format("its body registers a rule: {}", clause);
+    }
+    return {};
+}
+
+bool Builder::valueHoldsClosureShape(const DraftGraphBuilder *graph) const {
+    return graph != nullptr && valueUsedGraphs_.contains(const_cast<DraftGraphBuilder *>(graph)) &&
+           !graph->view().closureNodes().empty();
+}
+
+void Builder::canonicalizeCacheableGraphs() {
+    if (program_ == nullptr || !cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
+        return;
+    }
+    for (const ModuleUnit *unit : program_->unitOrder_) {
+        if (unit == nullptr || unit->module == nullptr || unit->failed) {
+            continue;
+        }
+        const auto found = program_->cacheUnits_.find(unit);
+        if (found == program_->cacheUnits_.end() || found->second.hit || found->second.written ||
+            !found->second.arrangementReady) {
+            continue;
+        }
+        if (context_->mainModule() == unit->module || unitRegistersRules(*unit)) {
+            continue;
+        }
+        // The graphs the unit's body carries that capture values get the one shape a cache body
+        // takes: the captures are With parameters, the shape a direct call gives a function graph.
+        // Whether the program that writes the unit called a function or not does not show in the
+        // body then. A graph a function value was made of keeps the closure shape the value needs
+        // (`valueHoldsClosureShape`); the writer refuses that unit (writeUnitsToCache), so no body
+        // carries the other shape.
+        for (const DraftGraphBuilder *graph : ownedGraphs(*unit)) {
+            DraftGraphBuilder *const g = const_cast<DraftGraphBuilder *>(graph);
+            if (g == nullptr || g->parameterized() || g->view().closureNodes().empty()) {
+                continue;
+            }
+            if (valueHoldsClosureShape(g)) {
+                continue;
+            }
+            parameterizeCallee(g);
+        }
+    }
+}
+
 void Builder::freezeStoredTypes() {
     if (program_ == nullptr) {
         return;
@@ -847,6 +950,15 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (unit.failed) {
         reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
         reading.detail  = "the unit is in error";
+        record();
+        return false;
+    }
+    // A unit that declares rules is not read from the cache: its body's rule identifiers name
+    // entries of the rule table of the program that registered them, and another program numbers
+    // its rules otherwise. The unit compiles from source, and the writer does not write it.
+    if (unitDeclaresRules(unit)) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = ruleCacheReason(unit);
         record();
         return false;
     }
@@ -1144,6 +1256,12 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                     continue;
                 }
                 DraftGraphBuilder *const graph = const_cast<DraftGraphBuilder *>(declaredDrafts[i]);
+                // A cached function graph takes its captures as With parameters (the one shape a
+                // body carries, checked by the trial load): the placeholder the hit left stands
+                // for such a graph, so it is marked parameterized as a direct call would mark the
+                // graph itself. A value made from it is then a forwarding graph that passes the
+                // captures, and a direct call passes them as With inputs after the declared ones.
+                graph->setParameterized(true);
                 if (capturedValues_[graph].empty()) {
                     program_->cachedCaptureNames_[graph] = bodyCaptures[i];
                 }
@@ -1492,10 +1610,16 @@ void Builder::parameterizeCachedCallees(const camel::compile::cache::UnitBody &b
 bool Builder::loadHitUnitBodiesForProgram(
     camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
     std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
-    std::string &why) {
-    if (program_ == nullptr) {
-        why = "the program has no compiler state";
+    std::string &why, std::string *failedUnit) {
+    const auto failUnit = [&](std::string unitName, std::string whyText) -> bool {
+        why = std::move(whyText);
+        if (failedUnit != nullptr) {
+            *failedUnit = std::move(unitName);
+        }
         return false;
+    };
+    if (program_ == nullptr) {
+        return failUnit({}, "the program has no compiler state");
     }
     // The reachable compile graphs, in the order the roots' closures meet them: the placeholder
     // declaration graphs among them are the hits whose bodies this program needs.
@@ -1539,8 +1663,9 @@ bool Builder::loadHitUnitBodiesForProgram(
         }
         const auto found = program_->cacheUnits_.find(unit);
         if (found == program_->cacheUnits_.end() || !found->second.hit) {
-            why = std::format("the unit '{}' has no cached body to load", unit->module->name());
-            return false;
+            return failUnit(
+                unit->module->name(),
+                std::format("the unit '{}' has no cached body to load", unit->module->name()));
         }
         units.push_back(unit);
         bodies[unit] = &found->second.body;
@@ -1553,10 +1678,11 @@ bool Builder::loadHitUnitBodiesForProgram(
         }
         const ModuleUnit *unit = unitFor(graph->cachedPlaceholderUnit());
         if (unit == nullptr) {
-            why = std::format(
-                "the unit '{}' a rule instance reaches is not in the program",
-                graph->cachedPlaceholderUnit());
-            return false;
+            return failUnit(
+                graph->cachedPlaceholderUnit(),
+                std::format(
+                    "the unit '{}' a program of its own reaches is not in the program",
+                    graph->cachedPlaceholderUnit()));
         }
         if (!addUnit(unit)) {
             return false;
@@ -1590,10 +1716,11 @@ bool Builder::loadHitUnitBodiesForProgram(
                 }
                 const ModuleUnit *calleeUnit = unitFor(callee.moduleKey);
                 if (calleeUnit == nullptr) {
-                    why = std::format(
-                        "the unit '{}' a cached body calls is not in the program",
-                        callee.moduleKey);
-                    return false;
+                    return failUnit(
+                        callee.moduleKey,
+                        std::format(
+                            "the unit '{}' a cached body calls is not in the program",
+                            callee.moduleKey));
                 }
                 if (!addUnit(calleeUnit)) {
                     return false;
@@ -1622,12 +1749,13 @@ bool Builder::loadHitUnitBodiesForProgram(
             }
         }
         if (declaredCount != declaredIds[u].size()) {
-            why = std::format(
-                "the body of unit '{}' carries {} declared graphs and the unit declares {}",
+            return failUnit(
                 units[u]->module->name(),
-                declaredCount,
-                declaredIds[u].size());
-            return false;
+                std::format(
+                    "the body of unit '{}' carries {} declared graphs and the unit declares {}",
+                    units[u]->module->name(),
+                    declaredCount,
+                    declaredIds[u].size()));
         }
         // A loaded body stands at the numbers the unit's declaration graphs hold in the entry
         // program -- the numbers its environment tables name. The pinned program's tables are the
@@ -1636,16 +1764,18 @@ bool Builder::loadHitUnitBodiesForProgram(
         // hold the loaded graph at the same number: a fresh block here would make the resolved
         // callee a graph this program does not hold.
         if (declaredIds[u].empty()) {
-            why = std::format("the unit '{}' declares no graph to load", units[u]->module->name());
-            return false;
+            return failUnit(
+                units[u]->module->name(),
+                std::format("the unit '{}' declares no graph to load", units[u]->module->name()));
         }
         bases[u] = declaredIds[u].front();
         for (std::size_t i = 0; i < declaredCount; ++i) {
             if (graphNumber(declaredIds[u][i]) != graphNumber(bases[u]) + i) {
-                why = std::format(
-                    "the unit '{}' declares its graphs at numbers that are not one block",
-                    units[u]->module->name());
-                return false;
+                return failUnit(
+                    units[u]->module->name(),
+                    std::format(
+                        "the unit '{}' declares its graphs at numbers that are not one block",
+                        units[u]->module->name()));
             }
         }
     }
@@ -1668,8 +1798,7 @@ bool Builder::loadHitUnitBodiesForProgram(
     // materializes them: the block names an origin by its index in the materialized table.
     const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     if (!sourceContext) {
-        why = "the source origins of the cached body cannot be restored";
-        return false;
+        return failUnit({}, "the source origins of the cached body cannot be restored");
     }
     for (std::size_t u = 0; u < count; ++u) {
         const ModuleUnit *unit                      = units[u];
@@ -1690,8 +1819,9 @@ bool Builder::loadHitUnitBodiesForProgram(
                 originSources,
                 originWhy) ||
             !camel::compile::cache::preflightUnitBodyOrigins(body, originSources, originWhy)) {
-            why = "the cached body's source origins cannot be restored: " + originWhy;
-            return false;
+            return failUnit(
+                unitKey,
+                "the cached body's source origins cannot be restored: " + originWhy);
         }
         std::vector<camel::source::origin_id_t> originIds64;
         if (!camel::compile::cache::materializeUnitBodyOrigins(
@@ -1700,14 +1830,16 @@ bool Builder::loadHitUnitBodiesForProgram(
                 *sourceContext,
                 originIds64,
                 originWhy)) {
-            why = "the cached body's source origins cannot be restored: " + originWhy;
-            return false;
+            return failUnit(
+                unitKey,
+                "the cached body's source origins cannot be restored: " + originWhy);
         }
         std::vector<std::uint32_t> originIds(originIds64.size(), 0);
         for (std::size_t i = 0; i < originIds64.size(); ++i) {
             if (originIds64[i] > std::numeric_limits<std::uint32_t>::max()) {
-                why = "a restored source origin is past the id a graph node can hold";
-                return false;
+                return failUnit(
+                    unitKey,
+                    "a restored source origin is past the id a graph node can hold");
             }
             originIds[i] = static_cast<std::uint32_t>(originIds64[i]);
         }
@@ -1755,11 +1887,12 @@ bool Builder::loadHitUnitBodiesForProgram(
                 true,
                 placements[u]);
         if (!loaded.loaded) {
-            why = std::format(
-                "the body of unit '{}' cannot be loaded into a rule instance's program: {}",
+            return failUnit(
                 unitKey,
-                loaded.detail);
-            return false;
+                std::format(
+                    "the body of unit '{}' cannot be loaded into a program of its own: {}",
+                    unitKey,
+                    loaded.detail));
         }
         const auto held = placeholders.find(unit);
         if (held == placeholders.end()) {
@@ -1778,16 +1911,78 @@ bool Builder::loadHitUnitBodiesForProgram(
             }
             if (local == declaredIds[u].size() || local >= loaded.graphs.size() ||
                 loaded.graphs[local] == nullptr) {
-                why = std::format(
-                    "the body of unit '{}' does not load the declaration graph '{}'",
+                return failUnit(
                     unitKey,
-                    placeholder->name());
-                return false;
+                    std::format(
+                        "the body of unit '{}' does not load the declaration graph '{}'",
+                        unitKey,
+                        placeholder->name()));
             }
             preloaded.emplace(placeholder, loaded.graphs[local]);
         }
     }
     return true;
+}
+
+bool Builder::encodeOwnProgramRoots(
+    camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
+    const camel::runtime::EnvTable *table, std::vector<camel::runtime::GCGraph *> &encoded,
+    std::string &why, std::string *failedUnit) {
+    encoded.clear();
+    // The one place a program of its own is encoded from graphs that may reach a cache hit's
+    // declaration placeholder: the bodies of the hit units the roots reach are loaded into the
+    // program first, at the numbers their declarations hold, and the encode takes each loaded
+    // graph for its placeholder (`preloaded`). A rule instance's sides and a definition's or
+    // pass library's root both come through here; nothing encodes a placeholder as if it were a
+    // body.
+    std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> preloaded;
+    if (!loadHitUnitBodiesForProgram(program, roots, preloaded, why, failedUnit)) {
+        return false;
+    }
+    camel::runtime::GraphIdAllocator &ids = context_->graphIds();
+    for (const compile_graph_ptr_t &root : roots) {
+        if (root == nullptr) {
+            continue;
+        }
+        encodeToRuntimeProgram(root, program, &ids, nullptr, {}, table, &preloaded);
+        encoded.push_back(program.root());
+    }
+    return true;
+}
+
+bool Builder::ownsGraph(const DraftGraphBuilder *graph) const {
+    if (graph == nullptr || program_ == nullptr) {
+        return false;
+    }
+    return program_->rootGraph_.get() == graph ||
+           program_->rootSubGraphOwners_.contains(const_cast<DraftGraphBuilder *>(graph));
+}
+
+Builder *Builder::owningBuilderOf(
+    const camel::core::context::context_ptr_t &context, const DraftGraphBuilder *graph) {
+    if (context == nullptr || graph == nullptr) {
+        return nullptr;
+    }
+    // A program of its own has its builder apart from the context's graph build session (the
+    // entry program's); a definition library's graph is in the session's program, a pass's own
+    // root in its own builder. The graph names the builder that holds the hit units its encode
+    // must load bodies from.
+    for (const std::shared_ptr<void> &session : context->programBuildSessions()) {
+        if (!session) {
+            continue;
+        }
+        auto builder = std::static_pointer_cast<Builder>(session);
+        if (builder != nullptr && builder->ownsGraph(graph)) {
+            return builder.get();
+        }
+    }
+    if (std::shared_ptr<void> &session = context->graphBuildSession(); session) {
+        auto builder = std::static_pointer_cast<Builder>(session);
+        if (builder != nullptr && builder->ownsGraph(graph)) {
+            return builder.get();
+        }
+    }
+    return nullptr;
 }
 
 void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
@@ -2151,6 +2346,19 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         if (isEntry) {
             continue;
         }
+        // A unit that declares or registers rules is not written: its body's rule identifiers
+        // name entries of the rule table of the program that registered them, and the next
+        // program numbers its rules otherwise. The reason names the rule.
+        if (unitRegistersRules(*unit)) {
+            const std::string reason = ruleCacheReason(*unit);
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: {}.",
+                unit->module->name(),
+                reason);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+            continue;
+        }
         // A type's nominal key is its module's name. Two units of one program sharing a name leave
         // a description of that module's type with no one declaration to name, so no unit of such
         // a program is written: the next run compiles from source instead of guessing which unit a
@@ -2218,6 +2426,32 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
         const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(*unit);
+        // A function value holds the captures its graph had when the value was made: a function
+        // graph of a capturing function that has a value keeps closure ports, the other shape a
+        // body can give a graph. The writer writes only the With shape, so the unit is not
+        // written; the next run compiles it from source instead. A function value of a graph that
+        // captures nothing is no reason to refuse the unit (`valueHoldsClosureShape`).
+        std::string valueUsedGraph;
+        for (const DraftGraphBuilder *graph : owned) {
+            DraftGraphBuilder *const g = const_cast<DraftGraphBuilder *>(graph);
+            if (valueHoldsClosureShape(g)) {
+                valueUsedGraph = g->name();
+                break;
+            }
+        }
+        if (!valueUsedGraph.empty()) {
+            const std::string reason = std::format(
+                "its function graph '{}' is used as a function value in this program and captures "
+                "values, so its cache body would not take the one capture shape a body carries",
+                valueUsedGraph);
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: {}.",
+                unit->module->name(),
+                reason);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+            continue;
+        }
         const std::uint32_t first = declared.empty() ? 0 : graphNumber(declared.front());
         bool contiguous           = true;
         for (std::size_t i = 0; i < declared.size(); ++i) {

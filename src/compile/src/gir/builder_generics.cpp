@@ -1293,6 +1293,7 @@ void Builder::settleGenericRuleMaker(
     if (name.empty()) {
         return;
     }
+    const std::string ruleName = name;
     // The module the rule is declared in: the home table of the values its instances make.
     std::string moduleKey;
     if (module_ != nullptr) {
@@ -1326,6 +1327,10 @@ void Builder::settleGenericRuleMaker(
                                                true,
                                                false,
                                                moduleKey);
+    if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
+        unit->holdsRuleId = true;
+        unit->ruleNames.push_back(ruleName);
+    }
     if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
         // Where the rule is written: a report about its condition points here from wherever the
         // instance that revealed the effect is made.
@@ -1401,6 +1406,7 @@ void Builder::settleRuleMaker(
     if (name.empty()) {
         return;
     }
+    const std::string ruleName = name;
     std::string moduleKey;
     if (module_ != nullptr) {
         moduleKey = context_->moduleIdentity(*module_);
@@ -1415,6 +1421,10 @@ void Builder::settleRuleMaker(
         sides[1],
         sides.size() == 3 ? sides[2] : nullptr,
         moduleKey);
+    if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
+        unit->holdsRuleId = true;
+        unit->ruleNames.push_back(ruleName);
+    }
     if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
         entry->where   = call->origin();
         entry->ruleSet = currentUnit()->declaresRuleSet;

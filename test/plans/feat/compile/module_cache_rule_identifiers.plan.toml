@@ -1,0 +1,20 @@
+id = "compile.module_cache_rule_identifiers"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A module that declares a generic rule is neither written to nor read from the cache: its body's rule identifiers name entries of the rule table of the program that registered them, and another program numbers its rules otherwise. Two modules each declare a generic rule that rewrites the same expression differently; one program imports them A then B, another B then A, sharing one cache root. Every run compiles both units from source, the refusal names the rule, and the cache-off, first and second runs print the same bytes in both import orders."
+
+build = ["release"]
+
+# The cases are `test/tools/module-cache-rule-identifiers.test.mjs`. Each run uses
+# `--cache-root-only` with a cache directory of its own.
+[[tests]]
+name = "rule_identifiers.readback"
+desc = "two rule-declaring units are never cached: both import orders compile them from source, each refusal names its rule, and the cache off and both runs print the same bytes"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-rule-identifiers.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "two-rules (A then B)", "two-rules (B then A)"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 240000

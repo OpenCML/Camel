@@ -1092,13 +1092,12 @@ for (const row of ROWS) {
     )
 }
 
-// ---- The units that declare rules: a cold run writes them and the next run takes them ----
+// ---- The units that declare rules: a cold run refuses them and so does the next one ----
 //
-// A module's rules and their heads are read with its declarations (`rule_index.h`), and the index a
-// transform asks by a head is filed once the unit's body is built. A body taken from the cache skips
-// that build, so the hit files the same rules again, and the unit `rules` is written by a cold run
-// and taken from the cache by the next one. The other units that declare rules are not kept out for
-// declaring rules: a reason of their own keeps them out. `rulesets.probe_batch` is the fixture that
+// A rule identifier a body carries names an entry of the rule table of the program that registered
+// the rule, and another program numbers its rules otherwise, so a unit that declares or registers a
+// rule is not cached: a cold run and the run after it both record `cache.miss` for the unit `rules`
+// and the other units declaring rules, naming the rule. `rulesets.probe_batch` is the fixture that
 // writes a wrong rule on purpose: its unit is in error, is never cached, and is not a defect.
 
 const RULES_MAIN = `import opt
@@ -1168,24 +1167,37 @@ const warmRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry,
     env: { ...process.env, CAMEL_HOME: home },
     timeout: 180000,
 })
+const rulesRefusal = rowOfUnit(warmRules.stderr, 'rules')
 check(
-    'no unit declaring rules is kept out of the cache for declaring rules',
-    warmRules.status === 0 &&
+    'every unit declaring rules is refused by both runs and the refusal names a rule',
+    coldRules.status === 0 &&
+        warmRules.status === 0 &&
         RULE_UNITS.every((unit) => {
-            const row = rowOfUnit(warmRules.stderr, unit)
-            return row !== undefined && (row.name === 'cache.hit' || !row.detail.includes('declares rules'))
+            const cold = rowOfUnit(coldRules.stderr, unit)
+            const warm = rowOfUnit(warmRules.stderr, unit)
+            return (
+                cold !== undefined &&
+                warm !== undefined &&
+                cold.name === 'cache.miss' &&
+                warm.name === 'cache.miss' &&
+                cold.detail.includes('declares the rule') &&
+                warm.detail.includes('declares the rule')
+            )
         }),
-    `exit ${warmRules.status}, ${fateLine(warmRules.stderr)}`
+    `cold ${fateLine(coldRules.stderr)}, warm ${fateLine(warmRules.stderr)}`
 )
 check(
-    'the unit rules is written by a cold run and taken from the cache by the next one',
-    fateOfUnit(coldRules.stderr, 'rules') !== 'cache.hit' &&
-        fateOfUnit(warmRules.stderr, 'rules') === 'cache.hit',
+    'the unit rules is refused by both runs and the refusal names the rule mul_one',
+    fateOfUnit(coldRules.stderr, 'rules') === 'cache.miss' &&
+        rulesRefusal !== undefined &&
+        rulesRefusal.name === 'cache.miss' &&
+        rulesRefusal.detail.includes("declares the rule 'mul_one'"),
     `cold ${fateLine(coldRules.stderr)}, warm ${fateLine(warmRules.stderr)}`
 )
 
-// What the index holds is asked through the pass a reader lists it with: a run that builds the
-// units and a run that takes them from the cache answer the same listing, item for item.
+// What the index holds is asked through the pass a reader lists it with: a cold run and the run
+// after it answer the same listing, item for item -- the rule-declaring units are built both times
+// and the other units come from the cache.
 function listingRun() {
     return spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::rulesets', 'std::nvm'], {
         cwd: rulesDir,
@@ -1204,16 +1216,20 @@ function firstDifference(left, right) {
     return `differ at ${at}: ${JSON.stringify(left.slice(at, at + 80))} vs ${JSON.stringify(right.slice(at, at + 80))}`
 }
 check(
-    'a cold run and a hit answer the rulesets listing with the same text',
+    'a cold run and a warm run answer the rulesets listing with the same text',
     listingCold.status === 0 &&
         listingWarm.status === 0 &&
         listingCold.stdout.length > 0 &&
         listingCold.stdout === listingWarm.stdout,
     `exit ${listingCold.status}/${listingWarm.status}, stdout lengths ${listingCold.stdout.length}/${listingWarm.stdout.length}, ${firstDifference(listingCold.stdout, listingWarm.stdout)}, rows ${fateLine(listingWarm.stderr)}`
 )
+const listingRules = rowOfUnit(listingWarm.stderr, 'rules')
 check(
-    'the hit that answers the rulesets listing took the unit rules from the cache',
-    fateOfUnit(listingWarm.stderr, 'rules') === 'cache.hit',
+    'the warm run that answers the rulesets listing compiles the unit rules and takes no hit for it',
+    listingWarm.status === 0 &&
+        listingRules !== undefined &&
+        listingRules.name !== 'cache.hit' &&
+        listingRules.detail.includes('declares the rule'),
     fateLine(listingWarm.stderr)
 )
 

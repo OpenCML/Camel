@@ -1,0 +1,20 @@
+id = "compile.module_cache_definition_expansion"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A program of its own -- a definition's function, encoded at fresh graph numbers by the definition-expansion pass -- reaches a declaration graph a cache hit left as an empty placeholder: the encoding loads the hit units' bodies into the program first and takes the loaded graph for the placeholder. The softmax-derivation case runs through `test::expand_definitions` and then `std::macro` with the cache off, cold (units compile from source and write containers under one cache root) and warm (units are read from that cache); all three print the same bytes and the warm run takes cached units."
+
+build = ["release"]
+
+# The case is `test/tools/module-cache-definition-expansion.test.mjs`. It needs the test-side
+# modules in `build/test-modules` (the plan runner's `CAMEL_PACKAGES`).
+[[tests]]
+name = "definition_expansion.readback"
+desc = "the expanded softmax definition runs from a cache hit: the warm run takes tensor_definitions and the other cached units, prints the gradients and the expansion marker, and matches the cache off byte for byte"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-definition-expansion.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "definition-expansion:"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
