@@ -2200,6 +2200,9 @@ class Builder {
     // Set while the callee of a call is visited: the one place the name of a generic function
     // may stand. The DREF nodes that name one, and the template each names.
     bool genericCalleeAllowed_ = false;
+    // Set while the base of a subscript is visited for a container of generic function values:
+    // the name is read for the list it holds, not for a value (which the list has none of).
+    bool readingGenericFunctionContainer_ = false;
     // Set while the callee of a call is visited, when that callee is a `WITH`: the arguments
     // bound there are arguments of this call, so one whose parameter type is only known after
     // the ordinary arguments are typed can be built at the call instead (design principles 5.9:
@@ -2227,6 +2230,13 @@ class Builder {
     std::unordered_set<node_handle_t> blockCommitTargets_;
     std::unordered_set<node_handle_t> referenceWriteTargets_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
+    // The containers of generic function values: an array literal whose elements are all generic
+    // function values, by the node the literal stands for. The container is a compile-time list
+    // of templates, not a value with elements at run time: an element is taken out where the
+    // index fixes the template (a constant, or a `static for`/`static loop` round), and the
+    // element is then the template's DREF, applied like any generic value (design principles
+    // 5.5; generics 5.4).
+    std::unordered_map<node_handle_t, std::vector<node_handle_t>> genericFunctionLists_;
     // A function value made from the empty instance of a resource-generic template, by the node
     // of the template it was made from. A call through the value is specialized again when the
     // call's own arguments fix resources the position that made the value left open (a name
@@ -2579,6 +2589,23 @@ class Builder {
         std::vector<std::string> boundWithNames;
         camel::core::type::Type *parameterType = nullptr;
     };
+    /// Whether `node` is the container of generic function values an array literal made. Its node
+    /// is a constant the program never reads as a value: a template is taken out of it where the
+    /// index fixes which one (a constant, or a `static for`/`static loop` round).
+    bool isGenericFunctionList(node_handle_t node) const {
+        return genericFunctionLists_.contains(node);
+    }
+    /// `container[index]` where the container is a list of templates: the template at the index
+    /// the program fixes, as the DREF its element was (with its bound `with` arguments), or null
+    /// when this call is not such a read. A read the index does not fix is reported here: a
+    /// container of generic function values has no runtime element to select (design principles
+    /// 5.5; generics 5.4).
+    node_handle_t genericFunctionFromContainer(const GCT::node_ptr_t &call);
+    /// The type a container of generic function values has as a compile-time list: the array of
+    /// the templates' value types, with the constant extent the list's length gives it. It is
+    /// what `indices` walks and what a static expansion counts; the list has no value at run time
+    /// (design principles 5.5; generics 5.4).
+    Type *genericFunctionListTypeOf(node_handle_t node);
     /// The generic function type of a template: its own type parameters, the function type they
     /// shape, and the declaration's `when` condition (design principles 5.5).
     camel::core::type::TypeFunctionType *
@@ -3559,8 +3586,12 @@ class Builder {
     // no single value and is returned as it is.
     node_handle_t functionValueOf(node_handle_t node, const GCT::node_ptr_t &origin);
     // The value of the element `name` of the composite literal `literal`: a bound value, or
-    // the value of the function of that name.
-    node_handle_t elementNodeOf(const std::string &name, const GCT::node_ptr_t &literal);
+    // the value of the function of that name. With `keepGenericValue`, a generic function value
+    // stays the template it is, with its type parameters open: an array literal whose elements
+    // are generic function values is a container of templates, not an array of values (design
+    // principles 5.5; generics 5.4).
+    node_handle_t elementNodeOf(
+        const std::string &name, const GCT::node_ptr_t &literal, bool keepGenericValue = false);
     /// The tags written on field `index` of the struct type `subject`, as a compile-time struct:
     /// the third thing the element of `fields T` gives, bound to the third name of `(n, F, tags)`.
     /// One field per tag, named by the tag (`width`), whose value is the record of that tag's
@@ -3590,9 +3621,11 @@ class Builder {
         const camel::core::tag::Decl *decl, camel::core::tag::TagId tagId,
         const std::string &qualified, size_t index, camel::core::attr::AttrValueId id,
         const GCT::node_ptr_t &head);
-    // functionValueOf, and FunctionNameAsValue when `name` has no single function value.
-    node_handle_t
-    namedValueOf(node_handle_t node, const std::string &name, const GCT::node_ptr_t &origin);
+    // functionValueOf, and FunctionNameAsValue when `name` has no single function value. A
+    // generic function value is kept open with `keepGenericValue` (see elementNodeOf).
+    node_handle_t namedValueOf(
+        node_handle_t node, const std::string &name, const GCT::node_ptr_t &origin,
+        bool keepGenericValue = false);
     // The node that stands where a value was dropped -- the tail of a block in a position whose
     // value nothing takes: a `: void` body's or arm's tail (`acceptsAsResult`), a statement whose
     // value the block drops (`{ len };` in a `sync` block, or in any block). A name there is not

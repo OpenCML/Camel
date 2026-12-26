@@ -1,0 +1,18 @@
+// Taking a template out of a container of generic function values at an index the program
+// computes: which template the element is cannot be told where the value is applied, so the
+// selection is refused; the choice is written as branches, one per template (generics 5.4).
+
+type Id = <T>(x: T) => T
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func pick(index: int) => int {
+    let passes: Id[] = [id, id]
+    return passes[index](3)
+}
+
+func main() sync {
+    println(pick(1))
+}

@@ -5049,6 +5049,13 @@
           "plan": "test/plans/feat/modules/autodiff.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "compile.generic_function_values/generic_function_values.err_generic_value_container",
+          "new": "compile.generic_function_values/generic_function_values.err_runtime_index",
+          "plan": "test/plans/feat/compile/generic_function_values.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

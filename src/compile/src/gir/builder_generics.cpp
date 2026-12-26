@@ -1890,6 +1890,111 @@ Builder::genericFunctionTypeOf(const generic_template_ptr_t &tmpl, size_t boundW
         when != nullptr ? when->text : std::string());
 }
 
+node_handle_t Builder::genericFunctionFromContainer(const GCT::node_ptr_t &call) {
+    if (call->size() != 3 || call->at(0)->type() != GCT::NodeKind::DREF ||
+        call->at(0)->name() != camel::core::subscriptOperatorGroup()) {
+        return nullptr;
+    }
+    const GCT::node_ptr_t &baseExpr = call->at(1);
+    // Only a name bound to a list, or an array literal that makes one, can be a container:
+    // anything else is an ordinary subscript and is left to it (the base is not visited here, so
+    // its value is made once).
+    if (baseExpr->type() == GCT::NodeKind::DREF) {
+        const auto bound = nodeAt(moduleLevelName(baseExpr->name()));
+        if (!bound.has_value() || *bound == nullptr || !isGenericFunctionList(*bound)) {
+            return nullptr;
+        }
+    } else if (baseExpr->type() != GCT::NodeKind::DATA) {
+        return nullptr;
+    }
+    // The base is the list itself, not a value: a read of the name as a value is refused
+    // (`resolveDRefNode`), and this is the read the language gives a meaning to.
+    node_handle_t base = nullptr;
+    {
+        const bool outer                 = readingGenericFunctionContainer_;
+        readingGenericFunctionContainer_ = true;
+        try {
+            base = valueNodeOf(visit(baseExpr));
+        } catch (...) {
+            readingGenericFunctionContainer_ = outer;
+            throw;
+        }
+        readingGenericFunctionContainer_ = outer;
+    }
+    if (base == nullptr || !isGenericFunctionList(base)) {
+        return nullptr;
+    }
+    const std::vector<node_handle_t> &elements = genericFunctionLists_.at(base);
+    // Which element: the index must be a value the program fixed when it was compiled -- a
+    // constant, a name of one, or the round of a static expansion. Any other index chooses the
+    // template while the program runs, and the site that applies the value could not say which
+    // template it applies (design principles 5.5; generics 5.4).
+    const GCT::node_ptr_t &indexExpr = call->at(2);
+    node_handle_t indexNode          = valueNodeOf(visit(indexExpr));
+    std::optional<int64_t> index;
+    if (indexNode != nullptr) {
+        if (const data_ptr_t data = constantOfNode(indexNode); data != nullptr) {
+            if (const auto longValue = std::dynamic_pointer_cast<LongData>(data)) {
+                index = longValue->data();
+            } else if (const auto intValue = std::dynamic_pointer_cast<IntData>(data)) {
+                index = static_cast<int64_t>(intValue->data());
+            }
+        }
+    }
+    const auto containerName = [&]() {
+        return baseExpr->type() == GCT::NodeKind::DREF
+                   ? moduleLevelName(baseExpr->name())
+                   : std::string("a container of generic function values");
+    };
+    if (!index.has_value()) {
+        diags_->of(SemanticDiag::GenericFunctionContainerAccess)
+            .atOrigin(call->origin())
+            .commit(
+                containerName(),
+                "the index is known only when the program runs, so which template the value is "
+                "cannot be told here; write the choice as branches, one per template, or take "
+                "the element at a constant index");
+        throw BuildAbortException();
+    }
+    if (*index < 0 || static_cast<size_t>(*index) >= elements.size()) {
+        diags_->of(SemanticDiag::GenericFunctionContainerAccess)
+            .atOrigin(call->origin())
+            .commit(
+                containerName(),
+                "the index " + std::to_string(*index) +
+                    " is not an element of the container (it "
+                    "holds " +
+                    std::to_string(elements.size()) + " template" +
+                    (elements.size() == 1 ? "" : "s") + ")");
+        throw BuildAbortException();
+    }
+    return elements[static_cast<size_t>(*index)];
+}
+
+Type *Builder::genericFunctionListTypeOf(node_handle_t node) {
+    const auto it = genericFunctionLists_.find(node);
+    if (it == genericFunctionLists_.end()) {
+        return nullptr;
+    }
+    Type *elementType = nullptr;
+    for (node_handle_t element : it->second) {
+        Type *have = valueTypeOf(nodeTypeOf(element));
+        if (have == nullptr) {
+            continue;
+        }
+        if (elementType == nullptr) {
+            elementType = have;
+        } else if (Type *joined = joinTypes(elementType, have); joined != nullptr) {
+            elementType = joined;
+        }
+    }
+    if (elementType == nullptr) {
+        return nullptr;
+    }
+    const std::int64_t extent = static_cast<std::int64_t>(it->second.size());
+    return ArrayType::create(elementType, std::span<const std::int64_t>(&extent, 1));
+}
+
 node_handle_t Builder::genericValueFor(
     node_handle_t node, Type *expected, const GCT::node_ptr_t &origin, bool allowBareBinding) {
     const auto generic = genericDrefs_.find(node);

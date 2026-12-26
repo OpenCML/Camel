@@ -204,12 +204,14 @@ whose parameter has a generic function type all apply the value the same way.
 | argument of a function with one signature, of a function value | the parameter's function type | `settle` in `visitLinkNode` -> `genericValueFor` |
 | argument of a generic function | the solver above | `resolveGenericCall` |
 | direct name binding (`let g = id`, `let p = f<w>`) | nothing yet: the value stays generic | `visitNRefNode` -> `genericValueFor(..., allowBareBinding)` |
+| element of an array literal of generic function values (`[id, keep]`) | nothing yet, as for a direct name binding: the element stays the template it is | `elementNodeOf` -> `namedValueOf(..., keepGenericValue)`; the literal records the list of templates in `genericFunctionLists_` |
 | declared generic function type (`let h: Id = id`) and `id as Id` | the written generic function type | `genericValueFor` with `expectedIsFunctionValue` |
 | parameter of a generic receiver (`p: Pass` in `to_fixpoint::<F>`) | the passed template's identity (module, qualified name, bound `with` parameters); the parameter becomes the tuple of the template's bound `with` argument types and the body applies the template | `passedTemplateArgumentOf` and step 4 of `instantiateForCallBinding`; the checker's `requestInstanceAtUse`; key carries `$template:<parameter>` |
 | `let f: (x: int) => int = id`, `id as (x: int) => int` | the written type | GCT emits a `CAST` for a declared function type; `visitCastNode` resolves it and adds no node |
 | `return id` | the declared return type | `visitExitNode` |
 | argument of a built-in operator (`map`, `filter`, `fold`, ...) | trial, see below | `settleGenericOperatorArguments` |
-| `println(id)`, an array element used through a runtime index | nothing: `GenericFunctionAsValue`, naming the variables | `rejectNameWithoutValue`, `visitNRefNode` |
+| `println(id)` | nothing: `GenericFunctionAsValue`, naming the variables | `rejectNameWithoutValue`, `visitNRefNode` |
+| element of a container of generic function values at an index the program computes, or the container read as a value | nothing: `GenericFunctionContainerAccess`, naming the container | `genericFunctionFromContainer`, `resolveDRefNode` |
 
 A receiver parameter whose declared type is a generic function type (`p: Pass` in
 `to_fixpoint::<F>`) takes the template the caller passed, not a function type. Its type in the
@@ -228,10 +230,24 @@ and the template's `when` is checked at that application. The graph holds only t
 instances. When the call does not say which template it passes — a local or a name already
 bound under a generic function type — the checker leaves the instance to the graph builder,
 which builds it on demand under the same key.
-A generic function value put into an array or another container has no concrete function type
-to store and is refused with `GenericFunctionAsValue` where it enters the container; a
-run-time index cannot choose a template either. Constant-index extraction (`passes[1](main)`)
-and `static for` over such a container are refused the same way.
+A literal array whose elements are all generic function values is a container of templates, not
+a value with elements at run time (`docs/design/release/types/generics.cn.md` 5.4; design
+principles 5.5). The literal's node records the template of each element and is never stored or
+read as a value; it has no instance kind of its own. An element is taken out where the index
+fixes which template it is — a constant index (`passes[1]`), or the round of a `static for` /
+`static loop` over `indices passes` — and what is taken out is the template's own value, with its
+bound `with` arguments, so applying it takes the ordinary generic call path: the instance is the
+template's ordinary instance, named by the template and its type arguments. The container is not a
+runtime array: an index the program
+computes fixes no template (which one the value is only becomes known while the program runs), a
+constant out of range names no element, the container read as a value (`len(passes)`) has no
+value of its own, a container held in another container has no element type to store it, and a
+container bound with `var` could hold another template after a write; each is
+`GenericFunctionContainerAccess`, naming the container. `static for i in indices passes` walks the
+templates by position and is the one expansion over such a container: the round's `passes[i]` is
+the constant-index read above, so every round applies the template at that position. A lambda or
+a function cannot capture the container either; the template is taken out where the container is
+written.
 
 `instantiateGenericAs(tmpl, expected)` binds the template's variables from the parameter
 types of the expected function type (`unifyTypeVars`), requires the instance to have exactly

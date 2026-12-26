@@ -77,15 +77,65 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 10000
 
 [[tests]]
-name = "generic_function_values.err_generic_value_container"
-desc = "A generic function value put into an array: the value has no concrete function type to store or to select by a runtime index, so it cannot be given its types here; the refusal is a compile error, not a guess or a crash. A container of generic function values is refused where the value enters it; a constant index or `static for` does not make a container of them valid."
+name = "generic_function_values.container"
+desc = "A container of generic function values (`[id, keep]`, also under a declared `Id[]`): a constant index takes the template itself (`passes[0]` is `id`, `passes[1]` is `keep`, `ops[0]` and `ops[1]` are two other templates), so a name bound to it applies the template at the type of each argument later, and the same element is applied through the rounds `static for` and `static loop` walk over `indices`. Read once on nvm and once on fvm."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/container.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_exact = "7\na\n9\na\n5\n0\n1\n1\n11\n9\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 15000
+
+[[tests]]
+name = "generic_function_values.container_receiver"
+desc = "A container of generic function values given to a receiver in another unit: the literal `[opt::inline<growth_budget: 0>, opt::fold, opt::cse]` is a list of templates, a constant index takes one out as the template itself with its bound `with` argument, and the receiver's unit instantiates it, so `passes[0]` is `inline` with `growth_budget: 0` and `passes[2]` is `cse`."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/container_receiver.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "7\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "generic_function_values.container_graph"
+desc = "The graph of `container.cml`: each template the constant indices and the static rounds take out is instantiated at the argument types (`id<int>`, `keep<int>`, `keep<string>`, `plus<int>`, `minus<int>`), each once; the list itself, a template graph or a generic function type is not in the graph."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/container.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const graphs = [...out.matchAll(/subgraph cluster_\w+ \{\s*label="([^"]*)"/g)].map((m) => m[1])
+const count = (name) => graphs.filter((l) => l === name).length
+for (const name of ['id<int>', 'keep<int>', 'keep<string>', 'plus<int>', 'minus<int>']) {
+  assert(count(name) === 1, `expected one ${name} graph, got ${count(name)}: ${graphs.join(', ')}`)
+}
+assert(count('id<string>') === 0, `id<string> is not applied anywhere: ${graphs.join(', ')}`)
+assert(graphs.some((l) => l === 'main'), `expected the main graph: ${graphs.join(', ')}`)
+assert(!out.includes('$template'), 'a template binding reached the graph')
+assert(!out.includes('TypeFunc'), 'a generic function type reached the graph')
+assert(!graphs.some((l) => l.includes('<T>') || l.includes('<A>')), `a template graph: ${graphs.join(', ')}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.err_runtime_index"
+desc = "A container of generic function values selected at an index the program computes: which template the element is only becomes known while the program runs, so the place that applies it cannot be given its types; the refusal is a compile error naming the container, not a guess or a crash. The element at a constant index, or through `static for`/`static loop`, is a template and is applied (generics 5.4; design principles 5.5)."
 kind = "negative"
-case = "../../../cases/compile/generic_function_values/err_generic_value_container.cml"
+case = "../../../cases/compile/generic_function_values/err_runtime_index.cml"
 args = ["${case}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
-expect_output_contains = ["name=SemanticDiag::GenericFunctionAsValue", "cannot be given its types here"]
+expect_output_contains = ["name=SemanticDiag::GenericFunctionContainerAccess", "cannot be given its types here", "the index is known only when the program runs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
