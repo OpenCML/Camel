@@ -288,3 +288,11 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 
 ## 01:58 空槽补普通线卡（D-1227-18③）：584→lane-kernel-tidy、586→lane-frontend-typing
 - **C-1216-584** 派 lane-kernel-tidy（读数活；818 落即转 794）；**C-1216-586** 派 lane-frontend-typing（574 已交回）。两枝从 fetch 后当尖起，绑 dev 卡号；575 派 lane-exec-unify。
+## 2026-12-27T03:09+08:00 关卡 C-1216-585（4e13f63361）：727 落 4e13f633610c 后逐条对照（尖 3d7f39ec0d）：两笔退货全退（base.h 对 96910887592^ 只差 109e9fe4c8 Bool 窄化 5 行；retainCount/dropCount 正数支普通加减、markSharedCount load+写）；727 内容在尖（is-ancestor 7bfa1620ce16/cc96a30179 rc=0；17 档 diff 空）；daf93a10873 留；TSan stress 10/60 races 0、para 169/153/0/16、stream 53/53；补标处六项；check-program-holders 尖 59/26/33 exit 0=基线、三函数体无 compare_exchange、fetch_add/sub≤1 各一；gate-static reportOnly 不在 guards 清单（D-1227-24 维持）。
+
+## 03:20 关 585（随 727 落 4e13f633610c；尖 3d7f39ec0d 逐条对照）
+- 两笔退货全退：base.h 对 96910887592^ 只差 109e9fe4c8 的 Bool 窄化 5 行；retainCount/dropCount 正数支回归普通加减、负数支原子；markSharedCount 回归 load+普通写；两段注释复原。
+- 727 内容在尖：is-ancestor 7bfa1620ce16 与 cc96a30179 rc=0；尖对 727 的 17 档 diff 空；daf93a10873 留（祖先 rc=0）。
+- TSan stress 10/60 races 0；para 169/153/0/16；stream 53/53；grain.four_threads ×2 1/1/0。补标处六项（sharePublishedStatics、hand-off group 子树、Array::viewAt、block 常量带 shared block、staticHandoff ref 行 Retain、kForkShares 捷径删→fork 钩子标 activation frame 持有的每个 traced 值）。
+- check-program-holders 尖 59/26/33 exit 0=基线；三函数体无 compare_exchange、fetch_add/sub ≤1 各一；gate-static reportOnly 不在 guards 清单（D-1227-24 维持）。
+- 589 已起枝 lane/C-1216-589-loop-rounds 自 3d7f39ec0d。
