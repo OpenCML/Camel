@@ -1,0 +1,12 @@
+/**
+ * A static access whose key is a static-loop state that holds a run-time value is refused:
+ * the state is not a compile-time key, so the static expansion fails with the same diagnostic.
+ */
+
+func pick(n: int, t: (int, int, int)) => int {
+    return static loop acc = n for _ in 0 .. 3 do acc + t.[acc]
+}
+
+func main() sync {
+    println(pick(0, (10, 20, 30)))
+}

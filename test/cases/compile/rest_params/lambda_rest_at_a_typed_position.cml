@@ -1,0 +1,12 @@
+// A lambda's rest parameter written where the position's function type is known:
+// `let f: (a: float, b: float) => float = func (...xs) { xs.[1] - xs.[0] }`. The lambda stands in
+// a written position rather than as a call argument, so the position's parameters are what `xs`
+// is the tuple of, one member per parameter, and `xs.[1]`/`xs.[0]` read those members. The answer
+// is the arguments' difference, so it has to come from the arguments and not from the shape of
+// the program.
+func main() sync {
+    let difference: (a: float, b: float) => float = func (...xs) {
+        xs.[1] - xs.[0]
+    }
+    println(difference(2.0, 5.0))
+}

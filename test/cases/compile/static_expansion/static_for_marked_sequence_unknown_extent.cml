@@ -1,0 +1,22 @@
+/**
+ * The same `static for i in indices static seq(3)` with a result type whose extent is not
+ * stated (`int[]`): the three rounds can only come from the array value the call folds to.
+ */
+
+func seq(n: int) => int[] {
+    return [n, n + 1, n + 2]
+}
+
+func sum(t: (int, int, int)) => int {
+    var total = 0
+    sync {
+        static for i in indices static seq(3) do {
+            total = total + t.[i]
+        }
+    }
+    return total
+}
+
+func main() sync {
+    println(sum((10, 20, 30)))
+}

@@ -1,0 +1,13 @@
+/**
+ * The round names of `indices` over a rest pack: the pack's positions fix the rounds once
+ * the call is instantiated, the round's index keys `ts.[i]`, and the arguments are constants.
+ * The answer is 1 + 2 + 3 = 6.
+ */
+
+func sum(...ts) => int {
+    return static loop acc = 0 for i in indices ts do acc + ts.[i]
+}
+
+func main() sync {
+    println(sum(1, 2, 3))
+}

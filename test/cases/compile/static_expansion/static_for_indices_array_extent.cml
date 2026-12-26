@@ -1,0 +1,19 @@
+/**
+ * `indices` of an array gives its positions even when the extent is stated by the type:
+ * `static for i in indices xs` expands three rounds and keys `t.[i]`. The round count is the
+ * array type's first extent, not a tuple's arity.
+ */
+
+func sum(t: (int, int, int), xs: int[3]) => int {
+    var total = 0
+    sync {
+        static for i in indices xs do {
+            total = total + t.[i]
+        }
+    }
+    return total
+}
+
+func main() sync {
+    println(sum((10, 20, 30), [1, 2, 3]))
+}

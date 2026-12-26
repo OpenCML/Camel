@@ -1,0 +1,16 @@
+/**
+ * `t.[static idx(i)]`: the key is a `static` call of a pure declared function over the round
+ * name `i` of an enclosing static loop. The call's value is known when the graph is built.
+ */
+
+func idx(i: int) => int {
+    return i
+}
+
+func sum(t: (int, int, int)) => int {
+    return static loop acc = 0 for i in 0 .. 3 do acc + t.[static idx(i)]
+}
+
+func main() sync {
+    println(sum((10, 20, 30)))
+}

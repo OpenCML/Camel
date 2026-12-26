@@ -1,0 +1,16 @@
+/**
+ * A static-loop state used as a static access key is refused: the state's name is a loop
+ * state, not a compile-time key, even when the previous round's body gave it a constant round
+ * name. The state is a value of the loop, so the access cannot settle its key and reports
+ * `StaticAccessNotConstant`.
+ */
+
+func sum(t: (int, int, int)) => int {
+    let (_, total) = static loop idx = 0, total = 0 for i in 0 .. 3 do
+        (i, total + t.[idx])
+    return total
+}
+
+func main() sync {
+    println(sum((10, 20, 30)))
+}
