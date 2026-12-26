@@ -786,3 +786,10 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **560**：压缩后按 notes 落 17e4444c6c（loop-plain 状态 1 扩展），换底到 4d35c1ed72 后尖  0ae85040b；sweep19b 重起（pid 59380，c560-slots19b.log/.exit；19 的 launcher 实则早死无 log）。
 - **668**：第二笔 6f1c7ce153（捕获移动位 31 标签 + liftedShapeOf/liftedValueOf/jvp_operator 按位；host build OK；confusion 仍同墙；-Changed -NoBuild 在跑；step2 清单 D:\Temp\c668-step2-notes.md）。
 - **784**：卡面改记「原门已被 741② 关掉；probe_missing 归 808 函数值常量门；本卡无余活（待裁关）」。
+## 2026-12-26T23:43+08:00 关卡 C-1216-784（d1465495b7）：741② 关掉原门（batch 89 合并 d1465495b7）；rulesets.probe_missing 现挡在静态区对象常量门 → 单位归 808（函数值常量）；本卡无余活。
+
+## 23:55 784 关（单位归 808）；809 撤回枝与真修分四笔（D-1226-87）
+- **C-1216-784 关闭**（commit d1465495b7，remote origin）：741② 关掉原门（开函数类型无稳定描述）；rulesets.probe_missing 现挡在静态区对象常量门 → 单位归 808 函数值常量。卡面与历史同步。
+- **D-1226-87**：809 先落撤回枝 lane/C-1216-809-revert-callfallback（从当尖起，只 evert 6cbdc42f9c 与随它改的用例；读数只跑 compile.fold_calls/static_expansion/typing_any/when 四个计划加 796 名单里的计划，不跑整树；可先于 796 落；落时同笔删本表 TSV 中 809 的 7 行 # blocks〔现表 49 行、32 条 blocks〕）；369 在撤回枝与 796 都落后即起（不等真修）；真修分四笔、每笔一条用例点名（条件里运算符站点与 len::<A> 合为一笔）；long 读数一律 camel-remote 后台起并当场核宿主。
+- 742+801（lane-fmt）：尖 3d871e54d2（loadHitUnitBodiesForProgram 把命中单元 body 改绑声明号；warm 时 outer→inner 按名解析到声明号在 pinned 表内；-Plan module_cache_rule_instances 在跑，绿则取最终 -Changed）。
+- 807（lane-reds-448）：根因定为 DebugMap::setPcOrigins 整表替换、旧镜像 pc 行被抹；改为按镜像累加行（只动 manager.{cpp,h}，金样未动）；慢层 consistency.attempt 105/105（四后端）；换底 8a427421e5 后尖 ab04372aff 重取读数。
