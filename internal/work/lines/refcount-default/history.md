@@ -396,3 +396,102 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **要的形状**：持有属于槽、不属于对象。每位置每计数槽三态（持有/借用写明借自哪个活得更久的槽/空）；三动作（复制一份、交还并清空、槽间移动）；复制在用到之前当场取、不预取（故无 unreturnedCopies）；合流各臂状态一致、没走那臂该还的写进走了那臂收尾；循环状态槽进每轮持有、体末先还旧的再把新的移进来、没变的分量不动；故障退出按位置把持有的槽各还一份、不查对象；执行时不比较对象地址、不看值，JIT 与解释器同一张表。
 - **第一步（只读，今天）**：lane-graph-fuse 出表 → 开 **C-1216-779**（八例外逐条：哪笔加的、为哪个用例、缺哪条计划静态信息、新形状对应哪条；对不上写最小例；表进本 history）；两个泄漏小例（状态两分量初值同一数组；体里状态分量另存名字、两个都在下一轮之后才用完）--gc kind=count --gc-check counts 读数。**第二步**：决策者据表写正式规格；C-1216-560 改成按它施工；**C-1216-757、760、761 接在 C-560 后面，规格出来之前不再开新补丁**（C-757 旧枝 6ae89c274a 接着不动）；C-1216-759（函数与程序对象）、C-1216-727（竞态与发布标共享）照常；**C-1216-772 若查出累积的就是这些行，并进 C-560**（停下把结论并进表）。
 - **两处顺手**（改到该文件的人做）：gotovm.cpp 四处同样的取捕获引用抽成一个函数；ewrite/module.cpp 的 sourceOf 里 call->program = owner（传的是左边模式的程序、注释说条件所属、条件有函数值时没人读）删赋值与那段注释。
+
+## 2026-12-26T15:56+08:00 C-1216-779 表（lane-graph-fuse，只读）：applyRefActionsImpl 八例外 → 新形状；C-772 探针结论=不是这些行累积
+- 基线 `3617d65726`；同文 `D:\Temp\d1226\C-1216-779-table.md`。总判：八条例外都能说清为什么现在靠运行期；loopStateSlot、stateComponentSlot、stateComponentHeld 的槽归属计划里已有槽号可静态判（行没带这个事实）；transferred 的 `refTransfersOperandAt`、unreturnedCopies 的每臂取还计划已有、缺行级/臂级写法；borrowed、loopOwned、handedOver 要在计划里新写「槽从哪借、谁在持有、新状态是不是旧状态」。两处对不上：① 状态不变/原样交回时的「不动」要静态认出（现用地址比较，最小例 loop i = 0, v = v while i < 2 do (i + 1, v)；loops.tuple_state 的 if 两臂各原样交回一个分量）；② 算子答案与实参同对象的归属（state::get/set、__stos__）现在算子各自补引用，计划/算子表里没有「哪个算子答案借自哪个实参」（最小例 state::get(b)/state::set(b,x)、__stos__(x)）。**C-772**：探针不是这 8 条行累积（callN ≈N²、RSS 1 KB/调用、callB 无 loop 不超线性；行表静态、Frame 内表随帧清）→ 不并进表，C-772 仍按序单独做、待定位（需在尖上重构建重取；批 77 构建的 latest 在 callN-2000 有 free_list Corrupted free block，与 3 条批 77 崩同族）。**§5**：12 条 ref.* 旧绿因旧树 d4f5a92fae（C-518 枝）自己把 ref.plan.toml 改成 counting 期望（8abfb4fc6c，非主线祖先）→ 计划文本漂移、非回归。表全文：
+
+# C-1216-779 applyRefActionsImpl 八例外 → 新形状
+
+基线：`3617d65726`（integration 尖，我的枝基）。行号指 `src/stdlib/std/exec/exec_plan.cpp#applyRefActionsImpl`（L3973–4316）。
+读法：`holdsCounts` = 帧持计数（计数构型）；`frame->…` = Frame 运行期状态；"新形状" = D-1226-17 的「持有属于槽（三态：持有一份 / 借用（写明借自哪个活得更久的槽）/ 空）＋ 三动作（复制、交还并清空、槽间移动）＋ 合流各臂一致（没走那臂该还的写在走了那臂收尾）＋ 循环状态槽进轮持有（体末先还旧的再把新的移进来，未变分量不动）＋ 故障按位置还 ＋ 不比较对象地址、JIT 与解释器同一张表」。
+
+**总判**：八条全部能说清"为什么现在靠运行期"；其中 3 条（loopStateSlot、stateComponentSlot、stateComponentHeld 的槽归属）计划里已有槽号可静态判，只是行没带这个事实；2 条的计划事实其实已存在（transferred 的 `refTransfersOperandAt`、unreturnedCopies 的每臂取还），缺的是行级/臂级写法；3 条（borrowed、loopOwned、handedOver）要在计划里新写"槽从哪借、谁在持有、新状态是不是旧状态"。对不上的两条见 §2：① 状态不变/原样交回时的"不动"必须静态认出；② 算子答案与实参同对象的归属（state::get/set、__stos__）现在靠算子各自补引用，计划里没有。
+
+---
+
+**1. borrowed** — L4070 `holdsCounts && frameSlot && frame->slotIsBorrowed(action.slot)`
+- 哪笔：`5842950f862e` "Hold loop state per round only in frames whose graph needs it"（C-317 per-round-held，合 `9b6206df1b`）。同笔也加了 loopOwned、loopStateSlot。
+- 用例：C-317 卡点名的 `loops.tuple_state`（linear.loops）、`box_of_a_round_gives_each_box_back`（para.core）。借用位来源：delivering 单值 loop 的初态（`loop_frame.h` 的 `registerLoopInitialState` 里 `markSlotBorrowed`；第一次交还后 `settleLoopStateAfterHandover` 清掉）、recipe 帧的捕获值（`stream_recipe.cpp#…` 建帧时 4 处 `markSlotBorrowed`）、prl handoff 继承父帧状态槽的借（`handoff.cpp` 2 处）。commit 原文触发："a delivering loop with no per-round owned state ran its loop-position rows before the run was consumed, clearing the round value the consumer reads"。
+- 缺的静态信息：这一槽手里的一套引用是**借**的、**借自哪个活得更久的槽**（recipe 的捕获槽 / delivering loop 的初态槽 / prl 父帧的 state 槽）。行的静态面只有 slot/count/returnsBase；"borrowed" 是 loop 起手或 recipe 建帧时写进 Frame 的 per-slot 位，行执行时读（帧末 `releaseHeldCounts` 也读同一个位）。
+- 新形状：槽三态之「借用（写明借自哪个活得更久的槽）」——借来的槽不还基、不交清别人的份；行按槽态算。
+- 对不上：借是**跨帧**的（捕获槽在闭包/静态区；初态槽在 loop 自己槽里；handoff 是父帧的 state 槽）→ "活得更久的槽"要能命名别的帧/别的对象里的槽。最小例：`each` 的 recipe 帧读被捕获的 `var` 数组（`each for x in xs if c do e` 体内改外部 `var v`）。
+
+**2. loopOwned** — L4071 `holdsCounts && frame->loopOwnsBase(object)`
+- 哪笔：`5842950f862e`（同 1）。
+- 用例：C-317 两例；多值 state 的 loop（`registerLoopInitialState`：stateCount>1 时 `startLoopState` 造的 tuple 归 loop，`addLoopOwnedBase`）；delivering 单值 loop（初态借，第一次交还后归 loop）。
+- 缺的静态信息：这个值是某个 loop 的**当前状态基**（到交还或帧末才归 loop）。运行期按**对象地址**查 Frame 的 loop-owned 表（`loopOwnsBase(object)`、`loopOwnedBasesBase()`；容量 `layout->loopOwnedSlots`）。
+- 新形状：「循环状态槽进轮持有」＋「不比较对象地址」：状态在它的槽里，行的槽号与 loop 的 state 槽静态对得上；别的槽命名同一对象写成借（借自 state 槽）。
+- 对不上：表按对象地址，一份基可被多个槽同时命名（stateSlot、roundValueSlot、分量槽、臂候选槽；两 loop 共享同一对象时只认一份基）。新形状先挑定唯一持有槽，其余写"借自它"；单槽 loop 的两种形态（tuple 状态 vs stateComponents）也要在计划里可分辨。最小例见 §3 后附泄漏例（两分量初值同一个数组）。
+
+**3. loopStateSlot** — L4086 `loopOwned && valueLoop != nullptr && action.slot == (roundValueSlot ?: stateSlot)`
+- 哪笔：`5842950f862e`。
+- 用例：delivering loop 的 roundValueSlot / 写 loop 的 stateSlot：行 `returnsBase=false, releasesSlot=true` 只还副本，槽是 loop 的；清槽会让下一轮读到 null（L4082–4085 注释）。C-317 的 delivering 轮（`box_of_a_round` 的 round 槽、`each`/stream delivering 轮）。
+- 缺的静态信息：**这条静态可判**——`action.slot == loop.roundValueSlot/stateSlot` 由计划给（`ExecLoop`）；现在走运行期 `valueLoop` 参数 + `loopOwnsBase(object)`，是因为行没带"这个槽是哪个 loop 的状态槽"。真正缺的是**行 → loop/槽**的归属。
+- 新形状：「循环状态槽进轮持有」：槽态归 loop，`returnsBase=false` 的行还副本不清槽；清槽只在交还/移动时。行只读槽号即可，不需要对象比较。
+- 对不上：对上，且是最接近可静态化的一条。
+
+**4. handedOver** — L4076 `holdsCounts && object == handedOverBase`
+- 哪笔：`3153d91a9b30` "固定结果归属：计划按 produced 归还，算子自持答案"（C-544；合 `6556c96ae8` 批）。commit 原文第三句："循环状态在移交时持有自己的引用，结果归还后下一轮仍可读。"
+- 用例：C-544 的原地更新/结果归属（它改了 `test/plans/feat/compile/ref.plan.toml` 的 `ref.array_element(.count/.default)` 系列）；循环交还：`loopStateOnHandover` / `settleLoopStateAfterHandover`（loop_frame.h）把 `oldState` 传进 `applyRefEntriesForLoopRound`（同文件末尾调用处），交还后旧状态的行基已经还过，只清槽、还副本。
+- 缺的静态信息：这一行处理的是**本轮刚交还掉的旧状态**（它的基已在交还步骤还过）。计划行不知自己在交还之后；运行期按对象地址 `handedOverBase` 对，且 L4130–4137 里 `handedOver && kind != GiveBack` 的整段跳过也走这个地址比较。
+- 新形状：「体末先还旧的再把新的移进来」——还旧基、清旧槽是一个体末动作，之后旧槽=空（其余槽的副本照还）；行按"旧状态已空"的槽态走，不需要知道哪个对象是 handedOverBase。
+- 对不上：**新状态就是旧状态**（体把状态原样交回，或只换别的分量）时，静态顺序"先还再移"会还掉自己的基——现码用 `state == oldState` 的地址比较跳过（loop_frame.h `settleLoopStateAfterHandover`）。新形状要静态写"不动"：同一槽/同一值交回 → 不还不移（"未变分量不动"覆盖分量；单槽整体不变也要有）。最小例：`loop i = 0, v = v while i < 2 do (i + 1, v)`（`v` 是 `var int[]`，状态原样交回）；`loops.tuple_state` 的 `if … then (lo, mid) else (mid, hi)`（每臂都原样交回一个分量）。
+
+**5. transferred** — L4080–4081 `holdsCounts && object == transferredProduced && action.value != useNode`
+- 哪笔：`3153d91a9b30`（C-544）。commit 原文第二句："原地更新接收操作数的引用并把答案交给帧的计数"。
+- 用例：C-544 的原地更新族（`ref.array_element` 系列及它改的全部原地算子）。计划里已有位置级静态位 `refTransfersOperandAt[position]`（`operator_call.h` 的 `runNode` 读它、把 produced 当 `transferredProduced` 传入）。
+- 缺的静态信息：缺的是**行级**"这一行是操作数那行、它的基被移到了结果"——现由 `action.value != useNode` + 对象地址 == produced 对出来；"是不是原地更新位置"本身已静态。
+- 新形状：三动作之「槽间移动」：操作数槽 → 结果槽（produced 的槽）；操作数行写借（借自结果槽）/空，结果行的基归结果槽。
+- 对不上：算子把**实参本身**当答案（不是原地更新、又不取引用）的情形不归 transferred：`state::get`/`state::set`（C-768 `f794b561d2` 让算子为答案取引用）、`__stos__` 等（C-544 在 cast.cpp 加 `retainReturnedValue`）。新形状要统一：要么算子自己取引用（结果自有、实参借来），要么计划写"结果槽借自某实参槽"——**哪个算子答案借自哪个实参**现在不在计划/算子表里。最小例：`state::get(b)` / `state::set(b, x)`（答案与 box 内容同对象）；`__stos__(x)`（答案与 x 同对象）。这是一条要新写进计划的东西。
+
+**6. stateComponentHeld** — L4095–4123（`holdsCounts && plan && object && frameSlot && GiveBack`；扫 `plan->loops` 的 `stateComponents` 槽的当前对象 == object）
+- 哪笔：`7533e1f7baff` "Keep a component-state loop's base in its state slot"（L4095–4123 整段）；`c8f619e400b5` "Keep a loop state component's base through its copy rows"（L4098 的 GiveBack 条件、L4180–4193 的副本上限）。两笔都在 C-768 车道。
+- 用例：C-768 车道的组件状态环：`loop i = 0, v = v … (i + 1, v)` 型（C-757 探针 `c757-tvar2a` / `c757-tvar2_2c` 就是这形）；`c757-tvar1`（`loop v = v`）、`c757-varstate4` / `c757-varstate9`（`var` 数组 + `loop i, total`）在 C-768 尖 `1c319e01de` 上 nvm/fvm × 无/`--gc-check free` 12/12 绿（探针在宿主 `/tmp/c757-*.cml`，12-26 13:53 读数）。**注意**：C-768 的 15 条计数红里 `transforms.stated_shape_loop_gradient.{fvm,nvm}`、`autodiff.scalar_weight_in_tensor_loop.{fvm,nvm}` 等 12-26 14:40 在尖上复测仍红（9 崩 + 2 超时），不能算这几笔修好的；tvar2a/tvar2_2c 12-26 未在尖上复测。
+- 缺的静态信息：这个值是哪个 loop 的哪个**状态分量槽**当前持有的对象。build 侧已有 `stateComponentPort`（exec_plan.cpp L2703–2736）与 `ExecLoop::stateComponents/stateSlots`，但 RefAction 行不带"值→分量/持有槽"；运行期扫所有 loop 的所有分量槽当前值、比对象地址（L4099–4122），且只对计数类型分量（L4106）。
+- 新形状：「未变分量不动」＋ 每槽三态：分量槽持有基；臂候选槽、体末次用的别名槽里的同一对象是借（借自分量槽）；行按槽号，不扫对象。
+- 对不上：一个对象可同时被两个分量槽命名（§3 泄漏例：两个分量初值同一个数组）或两 loop 共享 → "借自哪一槽"要先定唯一持有者（现在靠 loop-owned 表"一份基"的约定）。最小例见泄漏例 1/2。
+
+**7. stateComponentSlot** — L4117–4119（`stateComponentHeld && action.slot == stateSlot`）；连带 L4124–4129（`&& returnsBase`：Handoff 取引用，其余 `continue` 不还不清）、L4180–4184（`giveCount = 0`）、L4243–4246（`!stateComponentSlot` 才清槽）
+- 哪笔：`7533e1f7baff`（L4117–4119、L4125–4129、L4180–4183）；`c8f619e400b5` 加 L4124 的 `returnsBase` 条件与副本上限（L4185–4193 另见 8）。
+- 用例：同 6：`(i + 1, v)` 把状态分量原样交回（`v` 的槽就是分量槽）；`c757-tvar2a` / `tvar2_2c`。
+- 缺的静态信息：这一行的槽就是某个 loop 的**分量槽**——`ExecLoop::stateSlots` 有槽号，`row.slot ∈ stateSlots` 静态可判（且只 stateComponents 的 loop）；现运行期 `object == 槽当前值 && action.slot == stateSlot`。
+- 新形状：「未变分量不动」：分量槽的 `returnsBase` 行（GiveBack/Handoff）不动槽、不还基，清槽不碰此槽；槽的基只在交还/移动时定。
+- 对不上：对上（和 3 一样槽号可静态判）。
+
+**8. unreturnedCopies** — L4185–4193（`(loopOwned || stateComponentHeld) && GiveBack && !returnsBase && !releasesSlot`：`giveCount = min(giveCount, frame->unreturnedCopiesAt(action.slot))`，0 则 `continue`）；L4212 `retainUnreturnedCopies`；L4214 `consumeUnreturnedCopies`；L4253–4265 `takeUnreturnedCopies` → 清槽时把槽里剩的副本还掉
+- 哪笔：尾表本身 `f53f9942a2c5` "Hand out a repetition frame's values and keep them until its chains finish"（C-345，合 `283656d8c2`）；本例外（GiveBack 只还帧真持有的副本）`7a1e93d7ae` "Hold the loop state's base when an untaken branch arm leaves no prefetched copy"（C-768）；清槽还剩余副本 `eafafa0cffb5`（C-467/521，合 `b90649ff35`）；"无基值的 handoff 不把副本当额外归还"在 `eafafa0cffb5`/`3153d91a9b30`（L4254–4262）。
+- 用例：`7a1e93d7ae`：过滤 `each`（`each for x in xs if c do e`）的 merge 每轮还 arm 结果的预取副本；没走那臂的那轮没取副本，该行把 loop state 的唯一引用还掉，下一轮 `append` 读已释放数组（commit 原文）；`c757-varstate4` 在 C-768 尖 12/12 绿。C-345 的用例改动是 `test/plans/feat/para/handoff.plan.toml`（`frame_bytes`）与 `test/passes/test/frame_bytes.cpp`。
+- 缺的静态信息：**这一轮到底取没取副本**（走了哪一臂、cond 成不成立）。计划是每轮同一张行表，取/还由臂决定 → 运行期 per-slot "unreturned copies" 尾表（Frame 里 `retainUnreturnedCopies`/`consumeUnreturnedCopies`/`unreturnedCopiesAt`/`takeUnreturnedCopies`）记着。
+- 新形状：「合流各臂一致、没走那臂该还的写在走了那臂收尾」：每条臂的收尾把它取的副本还掉、合流后各臂结果一致；计划静态写出每臂取/还，副本欠账不进运行期表。
+- 对不上：条件臂（过滤 `each` 的 cond 失败臂什么都没做，但 merge 仍还票）要写成"失败臂收尾=空"；臂值多来源时的合流一致性要在计划规范化。最小例：过滤 `each` + 数组 state append；另见泄漏例 1/2。
+
+---
+
+## 2. 同函数里其余非静态判据（不属于这 8 条，但换新形状要一并处理）
+
+- `valueOwnsBase(*plan, action.value)`（L4155、L4260）：静态，计划已给。
+- fork 共享：`ParallelChains && object->countIsShared()`（L4138）+ `valueIsForkShared(*plan, action.value)`（L4142）；仅 prl 并行链走到，地址/头计数与计划位并用。
+- `slotFitsType(produced, slotType)`（L4208）：类型判断。
+- `action.fromStatic`（L4063 一带）：静态行（常量无槽无副本尾）。
+- `holdsCounts`：整个分支的开关（计数构型 vs 老行）。
+- 帧末 `Frame::releaseHeldCounts`（`exec_plan_store.cpp`）同样读 `slotIsBorrowed`/`loopOwnsBase(object)`（base 判 1 还是 0，transferOwnedBase 还会 `removeLoopOwnedBase`），所以换形状时帧末也要改成读槽态。
+- 行外还有 `returnedValueFrameHoldsCounts`（`foreign.cpp`）：算子答案引用是否走 traced count；属算子侧。
+
+## 3. C-768 车道另 4 笔不在 8 条里
+
+`1c319e01de`（ending drain 的终值引用：`retainReturnedValue`/`releaseReturnedValue`，foreign/stream recipe 侧）、`4739dc68a1`（stream 持有的 sequence/child 计数）、`e0f1c2aee4`（直接尾调用捕获的引用）、`f794b561d2`（`state::get/set` 答案引用）。这四笔改的都不是 `applyRefActionsImpl` 的例外；`1c319e01de` 不是本表某一行的来源。
+
+## 4. C-772 探针结论（是否"累积的就是这些行"）
+
+在 C-768 尖后的安装（13:39 构建，`retained/refcount-rebase-test-3760964759/latest`）读数（`/tmp/c768-*.cml`）：
+- `c768-loopscale`（1 次调用、`i<20000` 带 loop-state）：count 3.49 s / default 0.315 s ≈ 11×；`c768-callN`（外层 `i<N` 调 `h(var v)`，h 里有 `loop i<2` 状态环）：N=1000/2000/4000 = 0.80/4.56/24.54 s（user 0.67/4.07/21.04，≈N²），RSS 42.2/43.5/45.6 MB；N=8660 110 s 超时（user 74 s）。
+- `c768-callB`（同外层 N=8660、h 里**没有** loop）：count 0.68 s —— 超线性只在"每个调用里的 loop-state 环"上。
+- **结论：不是这 8 条的行在累积。** 这 8 条的运行期表全是 Frame 内的（loop-owned 表、borrowed 位、unreturned copies 尾、槽值），随帧结束清；计划行表 `plan.refActionsAt` 是静态的、每轮同一张；RSS 只随调用 O(N) 涨（≈1 KB/调用），CPU 近 N²，形状更像"每次调用的 loop-state 收尾开销随已做调用数增长"（某个按调用累积的每调用结构 + 每次收尾扫它），不是 rows 越攒越多。**不并进表，C-772 仍按 D-1226-17 的顺序在 C-317 消毒读数之后单独做；待定位。**
+- 旁注：当前 `retained/latest` 已是 `c19568288f`（批 77 的构建，`145_12459_gc19568288f`），在它上面 `callN-2000` count 直接 `free_list.h(113) Corrupted free block`（`Tuple::clone`←`constructOf`←`callBorrowed`，SIGABRT），与 D-1226-15 的 3 条批 77 崩溃同族；C-772 的读数要重新在尖上构建后取。批 77 未进 integration。
+
+## 5. 12 条 `compile.ref :: ref.*`（lead 要记进表/后报决策者）
+
+旧 run 的树 `d4f5a92fae` 是 C-518 S1 枝（含自己的 3 笔：`c3b21878ec`、`8abfb4fc6c`、`d4f5a92fae`），**不是主线祖先**；`8abfb4fc6c` 把 `test/plans/feat/compile/ref.plan.toml` 27 行期望改成 `created=1 counted=1 released=1 live=0 disposed=0 finalized=1`。所以那 12 条不是回归，是旧树枝上的计划文本漂移；不修、不改期望、不开卡（D-1226-15）。
+
+## 6. 两个泄漏最小例（见下，读数原文另附）
+
