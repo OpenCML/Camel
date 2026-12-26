@@ -527,3 +527,6 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 - **#1/#2/#4/#5/#6 实现红 → C-1216-819（defects，排队）**；**#3 → 814**。
 - **817/818 卡已进 integration（docs 6f1a2f0401）**；817 归因只用 813 那趟已有读数（run 42212），不另起整趟；慢层口径：只按点名 (-Plan/-Entry)，不要 -Changed -Tier slow。
 - 813 慢层 run 42212 的选择/跳过构成与 --approved-by=null 记在上一节（D-1227-14 答）。
+## 01:33 813 慢层命令原文与 817 归因进展
+- **命令原文**（lane-fact-layer）：internal\tools\camel-remote.ps1 -Path D:\Projects\Camel-wt\free-recorded -Build release -Changed -Tier slow；host runner 实为 CAMEL_TEST_RUN_NAME='20261227_005743_42212_3a7q' CAMEL_TEST_BASE='a3c2438952…' node scripts/test.js --changed --changed-files '/tmp/camel-remote-free-recorded-42212-20261227005747/changed.txt' --jobs  --tier 'slow' --build 'release'（plan.sh:184；无 --approved-by）；CAMEL_TEST_BASE 由 camel-remote 按 merge-base 写入（camel-remote.ps1:4640）；日志 switches 的 -Plan 是显示口径（-Changed 在 switchWords 之后才解析，1159/1176），第 6 行 -Changed: 3 changed file(s) against a3c2438952 为实行为。证据：run.sh:1749 xport CAMEL_PLAN_TARGET='-Changed'。
+- **817 归因进展**：jit:compile 钉 100e8d6bcae（12-23 pass 纯度从声明读；jit.cml 的 compile 未写 pure/uses → undeclared，12-22 慢层还绿）；graph_facts 两条 rewrite_* 查窗口（__root__ valid=1→stale=1，12-22 绿、12-25 03:36 期望改 valid=1）；其余按"已在册"归档并逐条写现象原文。
