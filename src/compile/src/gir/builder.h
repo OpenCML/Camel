@@ -341,19 +341,54 @@ class Builder {
     /// published. A slot whose signature is still undecided, or whose type is a composite over an
     /// open signature, is left as it stands; a slot already closed is left untouched.
     void freezeStoredTypes();
-    /// Binds into `program` (a rule instance's own program, reserved by the context) the bodies
-    /// of the cache hits whose declaration graphs `roots` reach: each such placeholder compile
-    /// graph then stands for the runtime graph the body holds for it, bound at a number this
-    /// program has free. The whole body of the unit is loaded (its declared graphs from a free
+    /// Binds into `program` (a program of its own, reserved by the context) the bodies of the
+    /// cache hits whose declaration graphs `roots` reach: each such placeholder compile graph
+    /// then stands for the runtime graph the body holds for it, bound at a number this program
+    /// has free. The whole body of the unit is loaded (its declared graphs from a free
     /// `firstGraphId`, its instances from the numbers placed for them) with the unit's source
     /// origins materialized as its hit was, and with no unit root (this program has none).
     /// `preloaded` receives each placeholder compile graph and the runtime graph bound for it,
     /// the set `encodeToRuntimeProgram` takes. False, with `why`, when a reached unit's body
-    /// cannot be loaded; a caller that then drops the program drops the graphs this call bound.
+    /// cannot be loaded; `failedUnit`, when given, receives the name of the unit whose body was
+    /// refused; a caller that then drops the program drops the graphs this call bound.
     bool loadHitUnitBodiesForProgram(
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
         std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
-        std::string &why);
+        std::string &why, std::string *failedUnit = nullptr);
+
+    /// Encodes `roots` into `program`, a program of its own: one the context reserved for a rule
+    /// instance (`publish`) or for a definition or pass library (`encodeProgram` with fresh
+    /// numbers). The bodies of the hit units the roots reach are loaded into `program` before
+    /// anything is encoded, so a declaration graph a cache hit left a placeholder is never
+    /// encoded from its empty draft; `table` is the environment table the encode names direct
+    /// callees by (a rule instance's sides pass the entry program's table, a program of its own
+    /// passes none); `encoded` receives the runtime graph of each root in `roots` order. False,
+    /// with `why` (and the unit whose body was refused, when one is named), when a reached unit's
+    /// body cannot be loaded; nothing is encoded then. A placeholder the encode reaches outside
+    /// the preloaded bodies is the compiler's own error.
+    bool encodeOwnProgramRoots(
+        camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
+        const camel::runtime::EnvTable *table, std::vector<camel::runtime::GCGraph *> &encoded,
+        std::string &why, std::string *failedUnit = nullptr);
+
+    /// True when `graph` is one of this builder's program's graphs: the root or a root subgraph
+    /// of the module units it declared. The builder that declares a graph is the one whose cache
+    /// hits are in, so it is the one that can load that graph's body.
+    bool ownsGraph(const DraftGraphBuilder *graph) const;
+    /// The builder of `context` that owns `graph`: one of the context's program-of-its-own
+    /// builders (`programBuildSessions`) or the context's own graph build session, in that
+    /// order. Null when no builder of the context declares the graph.
+    static Builder *owningBuilderOf(
+        const camel::core::context::context_ptr_t &context, const DraftGraphBuilder *graph);
+
+    /// Gives the function graphs a cacheable unit will write the one shape a cache body carries:
+    /// a function graph that captures values and has no function value made of it takes its
+    /// captures as With parameters (`parameterizeCallee`), the shape a direct call gives it, so
+    /// whether the program that wrote the unit called the function does not show in the body. A
+    /// graph a value was made of keeps the shape the value needs, and the unit is not written (see
+    /// `writeUnitsToCache`). Called before the entry program's encode, because the body the writer
+    /// records is the runtime graph the encode makes.
+    void canonicalizeCacheableGraphs();
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.
@@ -524,6 +559,12 @@ class Builder {
     std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
     /// The graphs the unit owns under the root, sorted by id.
     std::vector<const DraftGraphBuilder *> ownedGraphs(const ModuleUnit &unit) const;
+    /// True when the unit's module declares rules: a rule set (`declaresRuleSet`), a rule head
+    /// the declarations collected, or a rule identifier its body holds (see the rule makers in
+    /// `builder_generics.cpp`). A unit's rule identifiers name entries of the rule table of the
+    /// program that registered them, so a cache body that carried them would be read against
+    /// another program's table; a rule-declaring unit is neither written nor read from the cache.
+    bool unitDeclaresRules(const ModuleUnit &unit) const;
     /// The canonical fingerprint of the units this one imports, directly or through the imports
     /// of those units, or false when one of their interfaces is not known yet.
     bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
@@ -772,6 +813,11 @@ class Builder {
         // (`ruleset_tag.h`, `program.cpp`); the rules registered while the body is built read it
         // from the unit.
         bool declaresRuleSet = false;
+        // Whether the unit's body registered a rule (a rule template the rule table of this
+        // program holds by an identifier the body carries, or a rule value its maker was handed
+        // one for). A rule identifier names an entry of the table of the program that registered
+        // it, so a cache body that carried one would be read against another program's table.
+        bool holdsRuleId = false;
         // Whether the module is the entry of the program.
         bool entry = false;
         // Its top-level declarations to build, in the order they are written, and the value

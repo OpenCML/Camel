@@ -288,10 +288,12 @@ class EncodeSession {
         camel::runtime::GraphIdAllocator *freshIds,
         const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
         const std::vector<graph_ptr_t> *extraRoots, const camel::runtime::EnvTable *functionTable,
-        const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded)
+        const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
+        bool placeholderBodiesLoadLater)
         : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds),
           directCalleeKeys_(directCalleeKeys), extraRoots_(extraRoots),
-          functionTable_(functionTable), preloaded_(preloaded) {}
+          functionTable_(functionTable), preloaded_(preloaded),
+          placeholderBodiesLoadLater_(placeholderBodiesLoadLater) {}
 
     void run() {
         GUARD(rootGraph_ != nullptr, "Cannot encode a null compile graph.");
@@ -313,13 +315,14 @@ class EncodeSession {
                 addReachable(extra);
             }
         }
-        // A graph a cache hit left a declaration placeholder has no body to encode: its body is
-        // loaded into the program after the program's own encode, at the declaration's number.
-        // Only the program's encode (`freshIds_` absent, so a graph keeps that number) may meet
-        // one; a program of its own -- a rule instance's -- is encoded with the bodies already
-        // loaded and never receives a body later, so a placeholder reaching this encode is the
-        // compiler's own error, not a cache miss.
-        if (freshIds_ != nullptr) {
+        // A graph a cache hit left a declaration placeholder has no body to encode: only the
+        // entry program's own encode may meet one, because its bodies are loaded into the program
+        // after the encode at the declarations' numbers (`placeholderBodiesLoadLater`). A program
+        // of its own -- a rule instance's, a definition's, a pass's -- is encoded with the bodies
+        // already loaded and takes them from `preloaded`; it never receives a body later, so a
+        // placeholder reaching this encode outside `preloaded` is the compiler's own error, not a
+        // cache miss.
+        if (!placeholderBodiesLoadLater_) {
             for (const graph_ptr_t &graph : reachable) {
                 if (preloaded_ != nullptr && preloaded_->contains(graph.get())) {
                     continue; // the caller bound its body into this program before the encode
@@ -1105,6 +1108,9 @@ class EncodeSession {
     /// The graphs the caller bound from unit bodies before this encode, by their compile graph:
     /// the encode of such a graph is that bound graph at the number it was bound at.
     const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded_;
+    /// The entry program's own encode: a placeholder declaration graph it reaches is encoded
+    /// empty and its body is loaded into the program after the encode (`loadCachedUnitBodies`).
+    bool placeholderBodiesLoadLater_;
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
     std::unordered_map<runtime::GraphId, PreparedGraph *> preparedById_;
@@ -1122,7 +1128,8 @@ void encodeToRuntimeProgram(
     camel::runtime::GraphIdAllocator *freshIds,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
     const std::vector<graph_ptr_t> &extraRoots, const camel::runtime::EnvTable *functionTable,
-    const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded) {
+    const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
+    bool placeholderBodiesLoadLater) {
     EncodeSession(
         rootGraph,
         program,
@@ -1130,7 +1137,8 @@ void encodeToRuntimeProgram(
         directCalleeKeys,
         &extraRoots,
         functionTable,
-        preloaded)
+        preloaded,
+        placeholderBodiesLoadLater)
         .run();
     CAMEL_LOG_INFO_S(
         "GIREncode",

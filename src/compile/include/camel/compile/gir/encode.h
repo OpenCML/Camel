@@ -39,12 +39,19 @@ const void *compileGraphOpaque(const graph_ptr_t &graph);
 /// fresh one as above, and none of them becomes the program's root.
 ///
 /// `preloaded` names graphs the caller has already bound into `program` from the bodies of units
-/// the cache served (a rule instance's program gets the graphs its sides reach from the containers
-/// before the encode, see `loadCachedUnitBodies`): the encode of such a graph is that bound graph,
-/// at the number the caller gave it, and nothing is built for it from its compile graph (the
-/// declaration graph is a placeholder the hit left without a body). Every graph the encode
-/// reaches through such a graph's compile-graph closure or through a call target is either
-/// preloaded too or encoded as usual.
+/// the cache served (a program of its own -- a rule instance's, a definition's, a pass's -- gets
+/// the graphs its roots reach from the containers before the encode, see
+/// `Builder::encodeOwnProgramRoots` and `loadCachedUnitBodies`): the encode of such a graph is
+/// that bound graph, at the number the caller gave it, and nothing is built for it from its
+/// compile graph (the declaration graph is a placeholder the hit left without a body). Every
+/// graph the encode reaches through such a graph's compile-graph closure or through a call target
+/// is either preloaded too or encoded as usual.
+///
+/// A declaration graph a cache hit left a placeholder may be encoded only by the entry program's
+/// own encode, whose bodies are loaded into the program afterwards at the declarations' numbers
+/// (`placeholderBodiesLoadLater`). Every other encode is a program of its own: its bodies are
+/// loaded before the encode and the encode takes them from `preloaded`, so a placeholder reached
+/// outside `preloaded` is the compiler's own error and is reported as one.
 void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     camel::runtime::GraphIdAllocator *freshIds                                       = nullptr,
@@ -52,6 +59,7 @@ void encodeToRuntimeProgram(
     const std::vector<graph_ptr_t> &extraRoots                                       = {},
     const camel::runtime::EnvTable *functionTable                                    = nullptr,
     const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded =
-        nullptr);
+        nullptr,
+    bool placeholderBodiesLoadLater = false);
 
 } // namespace camel::compile::gir

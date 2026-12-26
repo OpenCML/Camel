@@ -651,38 +651,73 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         std::unordered_map<camel::runtime::GraphId, std::string> directCalleeKeys;
         std::vector<camel::compile::gir::graph_ptr_t> unitGraphs;
-        if (!freshIds) {
-            auto &builder    = camel::compile::gir::Builder::of(module.context());
-            directCalleeKeys = builder.environmentKeysByGraph();
-            // The units compiled from source are encoded whole: a function nothing calls is
-            // still part of its unit's output and a name its table holds, and a cache body read
-            // back names its callees by that name whether or not a source body reaches them.
-            unitGraphs = builder.unitGraphsToEncode();
+        if (freshIds) {
+            // A program of its own: a definition's function or a pass library's entry. The
+            // bodies of the hit units `root` reaches are loaded into this program before the
+            // encode -- the one call a program of its own takes (`encodeOwnProgramRoots`), the
+            // same one a rule instance's sides go through -- so a declaration graph the cache
+            // hit left without a body is never encoded from its empty draft. The builder that
+            // declared the graph is the one whose units the cache hits are in.
+            camel::compile::gir::Builder *const owner =
+                camel::compile::gir::Builder::owningBuilderOf(module.context(), root.get());
+            if (owner == nullptr) {
+                camel::compile::gir::encodeToRuntimeProgram(
+                    root,
+                    program,
+                    &module.context()->graphIds());
+                return;
+            }
+            std::vector<camel::runtime::GCGraph *> encoded;
+            std::string why;
+            std::string failedUnit;
+            if (!owner
+                     ->encodeOwnProgramRoots(program, {root}, nullptr, encoded, why, &failedUnit)) {
+                // The hit's body passed every check made before this program existed; loading it
+                // into a program of its own failed on what only that program knows. The report
+                // names the unit and the link's reason, and nothing is encoded from a placeholder.
+                camel::compile::gir::reportCacheBodyLoadFailure(
+                    camel::compile::gir::CacheBodyLoadFailure(failedUnit, why),
+                    *module.diagnostics());
+            }
+            return;
         }
+        auto &builder = camel::compile::gir::Builder::of(module.context());
+        // A capturing function graph of a cacheable unit is given the one shape a cache body
+        // carries (its captures as With parameters) before the encode below makes the runtime
+        // graphs the writer records.
+        builder.canonicalizeCacheableGraphs();
+        directCalleeKeys = builder.environmentKeysByGraph();
+        // The units compiled from source are encoded whole: a function nothing calls is still
+        // part of its unit's output and a name its table holds, and a cache body read back names
+        // its callees by that name whether or not a source body reaches them.
+        unitGraphs = builder.unitGraphsToEncode();
+        // The entry program's own encode: the declaration graphs its cache hits left without a
+        // body are encoded empty here and their bodies are loaded into the program afterwards, at
+        // the declarations' numbers (`loadCachedUnitBodies`).
         camel::compile::gir::encodeToRuntimeProgram(
             root,
             program,
-            freshIds ? &module.context()->graphIds() : nullptr,
-            freshIds ? nullptr : &directCalleeKeys,
-            unitGraphs);
-        if (!freshIds) {
-            // The program's graphs now exist: a unit whose body was taken from the cache is loaded
-            // at the graph numbers its declarations already have, and the units built from source
-            // are offered to the writer. A program of its own (fresh numbers) is neither.
-            auto &builder = camel::compile::gir::Builder::of(module.context());
-            try {
-                builder.loadCachedUnitBodies(program);
-            } catch (const camel::compile::gir::CacheBodyLoadFailure &failure) {
-                // The body passed every check made before the program existed; binding it can
-                // still fail on what only the bound program knows. The unit's diagnostic names
-                // the link's reason, and the program is not handed to the run.
-                camel::compile::gir::reportCacheBodyLoadFailure(failure, *module.diagnostics());
-            }
-            // The tables name the graphs the program holds, including the bodies just loaded from
-            // the cache; build them after that load and before the writer offers the units.
-            builder.buildEnvTables(program);
-            builder.writeUnitsToCache(program);
+            nullptr,
+            &directCalleeKeys,
+            unitGraphs,
+            nullptr,
+            nullptr,
+            true);
+        // The program's graphs now exist: a unit whose body was taken from the cache is loaded at
+        // the graph numbers its declarations already have, and the units built from source are
+        // offered to the writer. A program of its own (fresh numbers) is neither.
+        try {
+            builder.loadCachedUnitBodies(program);
+        } catch (const camel::compile::gir::CacheBodyLoadFailure &failure) {
+            // The body passed every check made before the program existed; binding it can still
+            // fail on what only the bound program knows. The unit's diagnostic names the link's
+            // reason, and the program is not handed to the run.
+            camel::compile::gir::reportCacheBodyLoadFailure(failure, *module.diagnostics());
         }
+        // The tables name the graphs the program holds, including the bodies just loaded from the
+        // cache; build them after that load and before the writer offers the units.
+        builder.buildEnvTables(program);
+        builder.writeUnitsToCache(program);
     }
 
     std::shared_ptr<void> definitionGraph(

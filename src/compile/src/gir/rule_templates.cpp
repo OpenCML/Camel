@@ -136,60 +136,86 @@ void publish(
     const std::string &moduleKey, Builder *owner) {
     camel::runtime::Program *program = context.reserveProgram();
     GUARD(program != nullptr, "The context reserves the program an instance is published in.");
-    // A side that reaches a declaration graph of a unit the cache served reaches a placeholder
-    // the hit left without a body: before anything is encoded those graphs are bound into this
-    // program from the units' bodies, and the encode takes the loaded graph for the placeholder.
-    // A unit body that cannot be loaded leaves the instance unpublished; nothing is encoded from
-    // the placeholder then.
-    std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> preloaded;
-    if (owner != nullptr) {
-        std::vector<compile_graph_ptr_t> roots;
-        if (lhs != nullptr) {
-            roots.push_back(lhs);
-        }
-        if (rhs != nullptr && rhs != lhs) {
-            roots.push_back(rhs);
-        }
-        if (when != nullptr) {
-            roots.push_back(when);
-        }
-        std::string why;
-        if (!owner->loadHitUnitBodiesForProgram(*program, roots, preloaded, why)) {
-            return;
-        }
-    }
     program->setContext(context.handle());
-    instance.program = program;
     const camel::runtime::Program *source = context.entryProgramIfLoaded();
     const camel::runtime::EnvTable *table =
         source != nullptr && source->envTables() != nullptr && !moduleKey.empty()
             ? source->envTables()->table(moduleKey)
             : nullptr;
-    encodeToRuntimeProgram(lhs, *program, &context.graphIds(), nullptr, {}, table, &preloaded);
+    if (owner != nullptr) {
+        // A side that reaches a declaration graph of a unit the cache served reaches a
+        // placeholder the hit left without a body: the load of the hit units' bodies and the
+        // encode are the one call a program of its own takes (`encodeOwnProgramRoots`), so
+        // nothing is encoded from a placeholder. A unit body that cannot be loaded leaves the
+        // instance unpublished and `why` names the unit and the reason.
+        std::vector<compile_graph_ptr_t> roots;
+        if (lhs != nullptr) {
+            roots.push_back(lhs);
+        }
+        const bool rhsIsLhs = rhs != nullptr && rhs == lhs;
+        if (rhs != nullptr && !rhsIsLhs) {
+            roots.push_back(rhs);
+        }
+        if (when != nullptr) {
+            roots.push_back(when);
+        }
+        std::vector<camel::runtime::GCGraph *> encoded;
+        std::string why;
+        if (!owner->encodeOwnProgramRoots(*program, roots, table, encoded, why)) {
+            instance.why = why;
+            return;
+        }
+        instance.program = program;
+        std::size_t at   = 0;
+        if (lhs != nullptr) {
+            instance.lhs = encoded[at++];
+        }
+        // A rule whose right side reads matched values has a matching shell whose right side is
+        // its left side as a placeholder: the engine replaces it by the bound instance's right
+        // side before it applies anything, so the placeholder is never applied and is not encoded
+        // a second time.
+        if (rhs != nullptr) {
+            if (rhsIsLhs) {
+                instance.rhs        = instance.lhs;
+                instance.rhsBuilder = rhs;
+            } else {
+                instance.rhs = encoded[at++];
+                // The builder of the graph just encoded, kept on the instance: a function value
+                // that names the graph is made from the builder (`StaticFunction::create`,
+                // static_function.h#StaticFunction::create), and a transform that runs after this
+                // point has only the instance. Nothing new is kept alive -- the graph is already
+                // in the pinned program above -- only the handle is handed on.
+                instance.rhsBuilder = rhs;
+            }
+        }
+        if (when != nullptr) {
+            instance.when      = encoded[at++];
+            instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
+        }
+        // The graphs an instance is made of are the context's from here on, like the definition
+        // graphs of an operator: nothing of the pass that asked for them is left in them.
+        context.pinRuntimeProgram(program);
+        camel::runtime::attachModuleTable(context, instance.program, moduleKey);
+        return;
+    }
+    // Without the builder that declared the rule there is no hit body to load here: the encode
+    // is the rule instance's own, and a placeholder reaching it is the compiler's own error.
+    instance.program = program;
+    encodeToRuntimeProgram(lhs, *program, &context.graphIds(), nullptr, {}, table, nullptr);
     instance.lhs = program->root();
-    // A rule whose right side reads matched values has a matching shell whose right side is its
-    // left side as a placeholder: the engine replaces it by the bound instance's right side before
-    // it applies anything, so the placeholder is never applied and is not encoded a second time.
     if (rhs != nullptr && rhs == lhs) {
         instance.rhs        = instance.lhs;
         instance.rhsBuilder = rhs;
-    } else {
-        encodeToRuntimeProgram(rhs, *program, &context.graphIds(), nullptr, {}, table, &preloaded);
-        instance.rhs = program->root();
-        // The builder of the graph just encoded, kept on the instance: a function value that names
-        // the graph is made from the builder (`StaticFunction::create`,
-        // static_function.h#StaticFunction::create), and a transform that runs after this point has
-        // only the instance. Nothing new is kept alive -- the graph is already in the pinned
-        // program above -- only the handle is handed on.
+    } else if (rhs != nullptr) {
+        encodeToRuntimeProgram(rhs, *program, &context.graphIds(), nullptr, {}, table, nullptr);
+        instance.rhs        = program->root();
         instance.rhsBuilder = rhs;
     }
     if (when != nullptr) {
-        encodeToRuntimeProgram(when, *program, &context.graphIds(), nullptr, {}, table, &preloaded);
+        encodeToRuntimeProgram(when, *program, &context.graphIds(), nullptr, {}, table, nullptr);
         instance.when      = program->root();
         instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
     }
-    // The graphs an instance is made of are the context's from here on, like the definition
-    // graphs of an operator: nothing of the pass that asked for them is left in them.
     context.pinRuntimeProgram(program);
     camel::runtime::attachModuleTable(context, instance.program, moduleKey);
 }
@@ -285,9 +311,9 @@ uint64_t registerMonomorphicRule(
         entry->moduleKey,
         static_cast<Builder *>(owner));
     instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
-    if (!instance.made) {
+    if (!instance.made && instance.why.empty()) {
         instance.why = "its graphs could not be published in the program it runs in";
-            }
+    }
     entry->instances.push_back(std::move(instance));
     table.push_back(std::move(entry));
     return table.size();
@@ -758,7 +784,7 @@ size_t instanceAt(
     } else {
         publish(context, lhs, rhs, when, instance, entry.moduleKey, owner);
         instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
-        if (!instance.made) {
+        if (!instance.made && instance.why.empty()) {
             instance.why = "its graphs could not be published in the program it runs in";
         }
     }

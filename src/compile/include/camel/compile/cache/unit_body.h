@@ -78,8 +78,13 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// unit built, each with the instance key its manifest row carries and the identity that row
 /// prints. A graph's `localId` is its ordinal inside its own segment, and a callee names the
 /// segment and the ordinal of the graph it calls. The instance identity of a declared graph is
-/// empty, and a body whose segment 1 is empty is a one-segment body.
-inline constexpr std::uint32_t kBodyVersion = 10;
+/// empty, and a body whose segment 1 is empty is a one-segment body. Version 11 gives the body one
+/// capture shape: every function graph it carries that captures values takes them as With
+/// parameters (the shape a direct call gives a function graph), never as closure ports; a body
+/// with a capturing graph in the other shape is refused by the reader, and a unit that has a
+/// function value of a capturing graph is not written, because that graph keeps the shape the
+/// value needs.
+inline constexpr std::uint32_t kBodyVersion = 11;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///

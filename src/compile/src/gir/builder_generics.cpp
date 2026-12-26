@@ -1326,6 +1326,9 @@ void Builder::settleGenericRuleMaker(
                                                true,
                                                false,
                                                moduleKey);
+    if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
+        unit->holdsRuleId = true;
+    }
     if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
         // Where the rule is written: a report about its condition points here from wherever the
         // instance that revealed the effect is made.
@@ -1415,6 +1418,9 @@ void Builder::settleRuleMaker(
         sides[1],
         sides.size() == 3 ? sides[2] : nullptr,
         moduleKey);
+    if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
+        unit->holdsRuleId = true;
+    }
     if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
         entry->where   = call->origin();
         entry->ruleSet = currentUnit()->declaresRuleSet;
