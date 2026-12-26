@@ -604,7 +604,7 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - 交回外一句：`e47e64cdeb` 命名空间叶名（限定名保旧）无现有用例覆盖 → 裁定：补一行（命名空间内限定名类型够到）锁定，作为批 77 落点后下一枝的单独一笔（或随 C-741 第二笔单列），不重开 C-771。下一步：C-741 第二笔（`lane/C-1216-741-graph-segments`@`0fe763ed02` WIP），批 77 落点后自那时尖换底。
 
 ## 2026-12-26T15:40+08:00 C-1216-777 卡面改「修实现」并排 C-771 之后（D-1226-16 ③）
-- **C-1216-777**（prl 并行 EACH 故障报出竞态）：决策者裁——同一二进制 12 次红 1 次且早于这几批，是既有竞态；**并行下故障没有稳定报出，不是测试抖动，规则要求结果总是确定的 → 卡要修实现，不许靠重跑或放宽期望关掉**。done 改为「修实现让故障报出稳定（不靠重跑或放宽期望关掉）：30 次连跑无竞态、同句失败不再出现；-Changed 对当时红表 NEW=0；guards/AST/traces；树净。」加 fter=["C-1216-771"]（排在 defects 里 C-771 之后）。
+- **C-1216-777**（prl 并行 EACH 故障报出竞态）：决策者裁——同一二进制 12 次红 1 次且早于这几批，是既有竞态；**并行下故障没有稳定报出，不是测试抖动，规则要求结果总是确定的 → 卡要修实现，不许靠重跑或放宽期望关掉**。done 改为「修实现让故障报出稳定（不靠重跑或放宽期望关掉）：30 次连跑无竞态、同句失败不再出现；-Changed 对当时红表 NEW=0；guards/AST/traces；树净。」加 after=["C-1216-771"]（排在 defects 里 C-771 之后）。
 ## 2026-12-26T16:06+08:00 关卡 C-1216-771（2dbf09e385）：批 78 落 2dbf09e385；771 枝 e47e64cdeb ancestor rc=0；-Changed 对 360 NEW=0（7 红=6 旧+1 争卡 C-777）；table.readback_invalidation PASS 14.08s；规则 29/30 已列
 
 
@@ -750,12 +750,12 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - 网络：本机 ssh 到 GitHub（20.205.243.160:443）超时（22:00 起）；批 88（788+783 第一步）已编完、merge-batch push 重试中；本机 fetch rc=128；HTTPS 只读通（integration 7227b77734、develop 46b9269a14）；构建机 88zjwei 可达 GitHub、host 镜像同尖；seat-1 轮询 SSH 可达性后起快车道（g2+800）。已报决策者（若改走 host 推送路径归其定）。docs 批先本地提交、网通后推。
 ## 22:19 624 的慢层回归立卡 C-1216-805（capacity.perm_query_types，首红 2de80972b6）；740 编译错定位
 - 803 归因：mm.capacity::capacity.perm_query_types 首红 2de80972b6（lane 624 generic-call-record）→ 立卡 C-1216-805（lane-kernel-tidy，791 段 1 交回后接）；快层 -Changed 没覆盖这条慢层条目是 624 的漏，记在 805。
-- 740（lane-rule-engine-b 续）：run 62460 编到 program.cpp:2467:23: error: use of undeclared identifier 'inError'（抽 ileRuleHeads 时带入 buildFrom 局部）→ 修该错后重编+7 点名 plan+读数；同枝 lane/C-1216-740-rule-index-replay。
+- 740（lane-rule-engine-b 续）：run 62460 编到 program.cpp:2467:23: error: use of undeclared identifier 'inError'（抽 fileRuleHeads 时带入 buildFrom 局部）→ 修该错后重编+7 点名 plan+读数；同枝 lane/C-1216-740-rule-index-replay。
 ## 22:25 C-1216-787 交回（lane-p6-audit）；805 改归 796 车道；806 立卡；87 换底重测后排 89
 - 787：lane/C-1216-787-editing-template-value@57180557ca（基 7227b77734，1 笔 5 文件 +105/−10）。修：builder_variables.cpp#Builder::internalOperatorGroup——URI 冒号前是声明模块加载时名字，改在 context_->importedModules() 找同名模块（declare 后再问），无已加载同名才照旧 importModule；修前探针 7 条 2 过 5 败（3 条 SIGABRT 不变量 builtin != nullptr / Reading graph:graph_of），修后 gfv 8/8 + 5 条过，cross_fold/fixpoint_fold 诊断修前修后逐字同；新条目 generic_function_values.fuse_pass_as_a_value / fold_pass_called_directly（+2 条 plan、+2 AST 行）；-Changed run 215701：4611/4567/32/12，NEW=25 恰为 796 名单（另 7 红 362 已列）；同读数在 42f3ea0eed 基一致；旧基对照 run 213807 NEW=0；guards 0 above、AST +2/−0、traces 0、plan-fields ok、moved 2 added、doc-links 0；规则 29 无（只加新条目）；规则 30 齐；树净。88 已动 src → 787 先换底到 9c84ca2ccd 重跑 -Changed 再进批 89；其后 lane-p6-audit 起 lane/C-1216-783-step2-cut。
 - D-1226-77：C-1216-805 改归 lane-nvm-residual（796 交回后当场接，不并进 796；defects 线 801 之后第一件）；新开 C-1216-806（red-tests，lane-reds-448 下一张）：mm.retype float_to_int 绿 ffc673bea5、红 9cac3fa7d7、窗口 1661 笔、图内容同而 counts_same 5→6；先读 counts_same 口径（转换节点=行为变；口径=改用例），能定先定不二分。
 ## 22:38 快车道落 g2+800（f14d028fc4f）；批 89（741②）起；560 停手；808 立卡
-- g2+800 落 14d028fc4f586b58d9f082f8581cb9f2c6a0598（父 f7121a766f16 = 775-stdout-assertions-6 合入 b7dc8d6a0d + 0510d53b86 = 800 枝尖；is-ancestor 763d3cb427/0510d53b86 rc=0）；20 文件 +9279/−275（18 plan +9208/−274；2 reports +71/−1）；no-compile、builds 0、guards none above、traces 0、moved 0（9158→9158）；日志 D:\Temp\merge-seat-1\c775-6-g2-c800.log。**卡 C-1216-800 已关**（0510d53b86、remote origin）。
+- g2+800 落 f14d028fc4f586b58d9f082f8581cb9f2c6a0598（父 f7121a766f16 = 775-stdout-assertions-6 合入 b7dc8d6a0d + 0510d53b86 = 800 枝尖；is-ancestor 763d3cb427/0510d53b86 rc=0）；20 文件 +9279/−275（18 plan +9208/−274；2 reports +71/−1）；no-compile、builds 0、guards none above、traces 0、moved 0（9158→9158）；日志 D:\Temp\merge-seat-1\c775-6-g2-c800.log。**卡 C-1216-800 已关**（0510d53b86、remote origin）。
 - 批 89 起（seat-2 22:37）：741② 枝 lane/C-1216-741-graph-segments@ddfd53b2f5，base f14d028fc4f（对尖 merge-tree rc=0、tree 4883312abb22），真编译，日志 D:\Temp\merge-seat-2\batch-1226-89.log。
 - 560 停手（lane-stream-s3-fuse 上下文到界）：枝尖 4fcc690116（基 cc38c5ab78，9 笔）；本轮修 471f9805f8（loopValueHoldsCollectionSlots 统一，修 11 个 SIGABRT）、c057ec6fe9（删 CAMEL_PLAN_SLOTS_DEBUG 开关，修 registry.no_env_switches）、4fcc690116（补 2 个新 cml ast 金行，修 frontend.ast_record_changed）；-Changed 复核 pid 56448 在跑（日志 D:\Temp\d1226\c560-changed.log，预期剩基底 25=796 子集）；sweep17/18 failed=320 不变；notes D:\Temp\d1226\C-560-notes.md 含「续接设计笔记」（SlotRowKind::Unpack、loop-collect 2171/each-*、出口 Make+Aggregate、运行时 loop_frame.h/startLoopState；packed 85=handedBackPlaceOf；join 14=plan.joins/NodeKind::Join）。换 lane-graph-fuse 接（refcount-default 常驻线）。
 - C-1216-808 立卡（defects，lane-fact-layer 方案）：静态区函数值常量真命中——742 3.2 延伸 + 741 第三段（嵌套图入单位体）；tag 7 Function、supportedStaticConstantType/appendStaticConstant/loadGraphBlock；图在体外按名拒绝；probe_missing/random/hot/optim 同族；784 收时顺手改 740 的 rule-unit-cache.test.mjs 注释（规则 29 单列）。
@@ -777,13 +777,13 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - 796 中间：probe7 12 红（少 4、多 1 同根）；五组已定位（ruleBinding 标记按所属树找 FUNC、lambda 退出型补全、nan 探针、var_function_to_operator 位置文案、tree_map 探针）；probe8 在编；探针交回前统一移除。
 - 807 起枝：lane-reds-448 新枝 lane/C-1216-807-jit-library-position（f6330fb87d 起，refcount-base 树），已定位 jit raiseJitFault / makePcExecutionSite 只落图 origin；修 jit 记位置一处、不改金样（D-1226-79）。
 ## 23:40 740 换底复测交回（d2f28b2577）；批 91（802）、fsh-dev、775-7 落点；784/810 门变化
-- **落点**：批 91  842b5e530（802；is-ancestor 3325e21dc5 rc=0；5 文件 +65/−2；build 106.1 s；moved +1）；fsh-dev 4d35c1ed72（is-ancestor 3eff17d08f rc=0；watcher 重试，775-7 手工批已于 23:24 结束不再争树）；775 第 7 批 7776b538b3（is-ancestor ff3a12839c rc=0；142 plan、no-compile）；docs 941ab05bfd（740 收窄、六单位分摊、810 总数、796 25 行 blocks、788 close、809 卡补入）。
+- **落点**：批 91 0842b5e530（802；is-ancestor 3325e21dc5 rc=0；5 文件 +65/−2；build 106.1 s；moved +1）；fsh-dev 4d35c1ed72（is-ancestor 3eff17d08f rc=0；watcher 重试，775-7 手工批已于 23:24 结束不再争树）；775 第 7 批 7776b538b3（is-ancestor ff3a12839c rc=0；142 plan、no-compile）；docs 941ab05bfd（740 收窄、六单位分摊、810 总数、796 25 行 blocks、788 close、809 卡补入）。
 - **740 交回**（lane-rule-engine-b，换底到 6c3aa061ae）：尖 d2f28b2577（4 笔；builder.h +9、builder_cache.cpp 23、program.cpp 150、失效表 +160）；-Changed run 231514_51932_xbzf（基 6c3aa061ae，binary 23:27:14）：4482/4431/39/12，[NEW] 32 = 796 25 + 809 7；checks 3 run 0 failed（1 report-only 旧）；guards none above；traces 0；moved 0；失效表 181 checks 0 failed（7 新 ok）；五程序命中表新增 rules（p_opt、p_rules），CPU ms 无结论（load 70–75）。规则 29：新增 7 条判据单列、未改旧期望。
 - **740 换底后探针读数改门**：math、tensor、rules 命中（前两者 741② 关掉）；opt/rulesets.int8/jvp：object constant 门（742）；**probe_missing：同 object constant 门 → 归 742/808（808 done 已列 probe_missing）**；transpose：graph 4 refers to graph 794；vmap：graph 0 refers to graph 903 → **refers-to-graph 门 = 741③ 族**；graph、tiles 同 object constant。→ **C-1216-810 改面**：原门（帧槽类型 id 不在表 / math tensor not declared function graphs）已被 741② 关掉；810 余 prelude、str（region's form port）待核；**C-1216-784 的原门已关**，probe_missing 归 808，784 余活 0（待裁关）。
 - 批 92（765，base 941ab05bfd）已起；批 93 = 740 已令起；742+801 排 94（lane-fmt 新 plan run 红 1：compile.module_cache_rule_instances :: rule_instances.readback，在修）。
 ## 23:45 批 92 落 e3693ef04c（765）；560 压缩后落代码；668 第二笔；784 判据记账
-- 批 92 落 3693ef04c（765；父 4d35c1ed72 + d8309a8478；is-ancestor f8c0015037 rc=0）；批 93 = 740 已令起（base 45f03dfc14，merge-tree rc=0）。
-- **560**：压缩后按 notes 落 17e4444c6c（loop-plain 状态 1 扩展），换底到 4d35c1ed72 后尖  0ae85040b；sweep19b 重起（pid 59380，c560-slots19b.log/.exit；19 的 launcher 实则早死无 log）。
+- 批 92 落 e3693ef04c（765；父 4d35c1ed72 + d8309a8478；is-ancestor f8c0015037 rc=0）；批 93 = 740 已令起（base 45f03dfc14，merge-tree rc=0）。
+- **560**：压缩后按 notes 落 17e4444c6c（loop-plain 状态 1 扩展），换底到 4d35c1ed72 后尖 00ae85040b；sweep19b 重起（pid 59380，c560-slots19b.log/.exit；19 的 launcher 实则早死无 log）。
 - **668**：第二笔 6f1c7ce153（捕获移动位 31 标签 + liftedShapeOf/liftedValueOf/jvp_operator 按位；host build OK；confusion 仍同墙；-Changed -NoBuild 在跑；step2 清单 D:\Temp\c668-step2-notes.md）。
 - **784**：卡面改记「原门已被 741② 关掉；probe_missing 归 808 函数值常量门；本卡无余活（待裁关）」。
 ## 2026-12-26T23:43+08:00 关卡 C-1216-784（d1465495b7）：741② 关掉原门（batch 89 合并 d1465495b7）；rulesets.probe_missing 现挡在静态区对象常量门 → 单位归 808（函数值常量）；本卡无余活。
@@ -799,7 +799,7 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **C-1216-741 关闭**（commit d1465495b7，remote origin）：两段已并（batch 89）；第三段（refers-to-graph 门：analysis/fs/optim/perf/re/statistics 6 单位与 rulesets.transpose/vmap）另开 **C-1216-812**（do 182 字/done 101 字，进 defects 线）。
 - **568**（lane-moved-witness）：amend 402a41bfb1d（62 文件 + 规则 29 段）；因改了 test/tools 被 stale 拒（尖上工具已动）→ 批准换底到当尖（45c5f79d97）后重跑 -Changed（对 promotion 362；旧 114 NEW 里 25 条基红注明）；-AllowStaleTool 不许用来绕。
 ## 00:00 批 93 落 fc66c71b93（740）；812 排队、797① 改派（D-1226-88）
-- 批 93 落 c66c71b93（740；父 3a569de833 + d43ad08583；is-ancestor d2f28b2577 rc=0）。
+- 批 93 落 fc66c71b93（740；父 3a569de833 + d43ad08583；is-ancestor d2f28b2577 rc=0）。
 - **D-1226-88**：缺陷线 2 名额不放宽、不绕绑定；**812 停卡排队**（已写改动提交枝上放着；796 或 742+801 落一张即补绑）；名额次序 812 → 805 → 809 真修；809 撤回枝算 796 席。**lane-rule-engine-b 改接 language 线 C-1216-797 第①条**（opt::fold(main)/opt::inline<growth_budget: 0>(main) 报 CaptureAfterRecursiveCall 而 cse(main) 正常，先查差在哪一步；② 等 776）。文档批改为只在合并位空闲或刚落一批之后推（批 93 与文档批撞了两次）。
 ## 00:10 809 卡补入 cards.toml；809 撤回枝 9e61560222 在跑读数
 - **C-1216-809 卡此前只在 history 与 TSV 7 行里，cards.toml 没有**（lane-fact-layer 核出：941ab05bfd 与 baf581ea16 的 cards.toml 均无；我 23:26 的 add 没落了盘）。现补入 defects cards.toml（do 192 字、done 97 字）；binding 重试待车道自绑。
@@ -821,7 +821,7 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 2026-12-27T00:19+08:00 关卡 C-1216-807（2b6fddb193）：批 95 落 2b6fddb193；DebugMap::setPcOrigins 按镜像累加行（manager.cpp/h +21/−10）；-Changed NEW=0；慢层 attempt 105/105 四后端
 
 ## 00:17 批 96 落 acf51f7fed（804）；787、807 关
-- 批 96 落 cf51f7fed（804；父 4005893e8a + 4c7f70c108；is-ancestor 4c7f70c108 rc=0；1 文件 test/tools/parsecheck/check.py +159/−5；build 84.9 s；0 拒 0 重并；moved 0；traces 0）。**C-1216-804 关**。
+- 批 96 落 acf51f7fed（804；父 4005893e8a + 4c7f70c108；is-ancestor 4c7f70c108 rc=0；1 文件 test/tools/parsecheck/check.py +159/−5；build 84.9 s；0 拒 0 重并；moved 0；traces 0）。**C-1216-804 关**。
 - **C-1216-807 关**（批 95 落 2b6fddb193）。
 - **C-1216-787 关**（批 90 落 8c3e967fab）。
 - 797① 改判为修后的落点与笔数（lane-rule-engine-b）：3 笔（① captures/linkCaptureSites 不动点同轮补 With+BIND 输入、无捕获 BIND→静态函数常量、builder.h 删 valueUsedGraphs_/lateCaptures_ 加 ValueSite/valuedGraphs_、builder_calls.cpp 值站点与 valuedGraphs_；② 诊断退役 registry/examples + catalog/camel-for-ai 重生成 + TEXT_COVERAGE_RECORDED 136→135 + 05_modules.md:263/en + technical/04 + builder.h 注释；③ 用例 recursive_late_local_var 改可运行 walk(3)=0、fold(main)/inline<growth_budget:0>(main)/互递归/两层嵌套 四后端、plan 改条加条、规则 29 单列旧→新→依据）；已同意，按笔落。
@@ -841,7 +841,7 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **C-1216-812**（defects，挡 8 单位：741 第三段嵌套图引用）派 **lane-fmt**（自绑 dev/C-1216-812，当尖起枝）；**796** 未落前缺陷名额 796+812=2/2，**C-1216-808** 排着（名额不够不派）；815 等 796。**D-1227-12**：742+801 交回即释放名额给 812。
 - **C-1216-816** 开卡：801/742 观察——命中单位声明规则的单元 __root__ 壳图 cold↔warm 描述符不同（hot/opt/rules 静态区少 40 字节；perf/time 少 1 图引用），单位图 0 差异；被 801 自测排除；查规则索引重建/静态区/占位，修或钉口径。
 - **791 段 1 交回收**（lane-kernel-tidy：2df1258c0f，基 941ab05bfd，1 笔；-Changed 4482/4431/39、本 lane 新红 0；快照 5247/5247 同；trace B 29 处→0、C-pick 11→10、E 余 210/95 归基；规则 29 无 test 改动；规则 30 四文件；merge-tree 对 a5650ef1cd rc=0）→ 排批 796(97)→742+801(98)→791(99)。lane-kernel-tidy 转 794 段 3。
-- **560 sweep19d 又失败**（run 47600-20261227003500，build 1183 s，WRAPPER_EXIT=1）：第 17 笔 d224f50917 本身编不过——	est/passes/test/plan_refs.cpp:234:25 error: enumeration value 'Unpack' not handled in switch [-Werror,-Wswitch]；plan_refs.cpp:243:117 error: use of undeclared identifier 'unpacks'；已唤醒 lane-graph-fuse 修并起 sweep19e。
+- **560 sweep19d 又失败**（run 47600-20261227003500，build 1183 s，WRAPPER_EXIT=1）：第 17 笔 d224f50917 本身编不过——test/passes/test/plan_refs.cpp:234:25 error: enumeration value 'Unpack' not handled in switch [-Werror,-Wswitch]；plan_refs.cpp:243:117 error: use of undeclared identifier 'unpacks'；已唤醒 lane-graph-fuse 修并起 sweep19e。
 ## 01:26 819 开卡（814 归因的实现红）；812 起手（按名拒绝）
 - **C-1216-819** 开卡（defects，排队，不占 796/812 名额）：opt.effects_kept 2（mnist.nvm 闭包缺 __g；inventory.nvm PassEffectOrder）、linear.loops onnx_exported/_prl（丢 onnx::model 候选）；#1/#2 先一跑钉死（疑 5cf9e02c873 / eb2f2299e5）；onnx 两条同 805 的 2de80972b6。814 只留 #3（red-tests 期望 []）。
 - **812 起手（lane-fmt，自绑 dev/C-1216-812，枝 lane/C-1216-812-741-graph-references ff 到 a5650ef1cd）**：8 单位都因声明函数图里写了 lambda/闭包（嵌套图 __g_N__ 被外层 refs 按值指着，单位体只带 segment 0 声明图 + segment 1 实例图，writer ownedGraphs 只含顶层图 → 拒写）；实测 8 处（analysis→__g_359__、fs→__g_84__、optim→__g_336__、perf→__g_354__、re→__g_61__、statistics→__g_342__、rulesets.transpose::batch_norm_train_t__rhs→__g_402__、rulesets.vmap::vmap_f32→__g_75__）。**走卡面第二支"按名拒绝并写明"**（入体要新体段+局部捕获入体=格式级功能，不属本卡）：拒文点名单位图+嵌套图名+它在哪个函数（lambda/闭包）+体不带嵌套图；8 单位仍 miss 但原因点名、冷热同、off 同文；失效表补行 + 探针读数。
@@ -849,3 +849,8 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - run 20261227_005716_35336_2v06：构建过（slot 等 986 s，增量 build 48 s，camel sha256 4ec335bee665，尖 5df03ce884，树净）；plan 未跑：[PLAN ERROR] --entry matched no entry 于 7 个 .nvm 点名（array_kernels.axis.nvm、array_reduction_kernels.nvm、array_sort_kernels.nvm、array_whole.nvm、optim.trajectory_matches_native.nvm、stdlib.array_basic.nvm、stream_library.values.nvm，本 run 未选 nvm 后端）→ RUN_EXIT=2 非红；已重起 -Build release -Backends nvm,fvm -Plan <13 plan> -Entry <29 条> -Check clang-syntax。
 - 语法门（D-1227-13 尾）：提交前先对改过 .cpp 跑 
 ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-remote -Check clang-syntax 在主机跑）。
+## 2026-12-27T01:23+08:00 关卡 C-1216-819（75b776839d）：并入 C-1216-805（同出 2de80972b6）：onnx_exported/_prl 两条与 capacity 首红同卡同提交做，不另车道；#1/#2 钉死读数留 814。
+
+## 01:40 D-1227-15：819 并 805；560 sweep19e 出果（failed=287/uncovered=5187，换底后新基读数）
+- **C-1216-819 关并入 C-1216-805**（DM D-1227-15②）：同出 2de80972b6；805 卡面改写为两处同提交（capacity.perm_query_types 首红 + linear.loops onnx_exported/_prl 丢 onnx::model 候选），排队（defects 额满：796/812）。
+- **560 sweep19e**（run 60356-20261227010658，`WRAPPER_EXIT=11`）：`PLAN_SLOTS_SWEEP cases=5663 read=4026 graphs=171581 checked=166394 passed=166107 failed=287 uncovered=5187 skipped=1637 silent=0`；COVERED：loop-collect-state 2107、each-position 1468、loop-deliver-cond 1062、each-keep 167、packed 85、loop-filter 71、loop-plain-state 59、loop-deliver-state 38、each-arrived 30、loop-collect 23、loop-collect-cond 16、join 15、loop-deliver 15、loop-components 10、loop-plain-cursor 9、branch-result 9、loop-plain-bodybranch 2、loop-deliver-collect 1。换底后基准变了（cases 5663 vs 旧 5632/5654、graphs 171581 vs 172130/172292）：failed 287≠320、uncovered 5187≠5283；lane 按"≠320 停报"停手，树净 @44d8423c14。判：**用新基读数 287/5187 作当前基线**（旧 320/5283 属旧基），继续按 notes 下一步；loop-plain 状态块现把多数状态循环拒成 loop-plain-state。
