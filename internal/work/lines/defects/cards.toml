@@ -15,11 +15,6 @@ done = "六条 nested 转绿摘 known_fail；split 后一半只调被调函数�
 after = ["C-1216-783"]
 
 [[card]]
-id = "C-1216-740"
-do = "带规则单位 7 个（opt/rules/rulesets.int8/jvp/probe_missing/transpose/vmap）不命中：规则索引不重放；命中时重建规则索引（随单位存缓存或装载时由图重建二选一），冷编与热命中查到的规则逐项一致；probe_batch 故意带错不缓存、不立卡。"
-done = "规则索引不再拦住单位，命中时重建，冷热 rulesets 读数一致，rules 命中；其余 6 单位归 742/784/810（52 单位分摊见 810）。"
-
-[[card]]
 id = "C-1216-742"
 do = "6 单位写不进（graph/io/json/tensor_definitions/tiles/tree）：静态区对象常量不在块格式里；补编码；判据：该类冷热都命中、开关缓存 stdout/诊断逐字相同、热命中编译 CPU ms 前→后、失效表补行。"
 done = "6 单位冷热都命中；输出逐字同；热命中 CPU ms 前→后；失效表补行；另挡 opt/rulesets.int8/rulesets.jvp（52 单位探针，见 810）；规则 29/30。"
@@ -64,3 +59,7 @@ id = "C-1216-809"
 do = "批 88 回归：compile 7 红——fold_calls.not_evaluable、static_expansion 4 条、typing_any.placeholders、when.plain_nested；build-time call 报 no checked body（const_eval_call.cpp:308）；补检查器记录，不恢复 callFallback。"
 done = "7 条转绿；-Changed 对当时表 NEW=0（796/809 名单除）；guards/AST/traces；规则 29/30；树净；规则 30 的旧路（callFallback）不再回来。"
 
+[[card]]
+id = "C-1216-815"
+do = "建图期选路红 9 条（基上同在，不在 362 表/卡表）：opt.camel_optimize 6 条（含 program_form 等）、opt.analysis 3 条（hot_functions、hot_only_example、hot_only_example_unoptimised）；疑 796 同族，796 落后重读；全名见 history。"
+done = "9 条绿或按名有依据拒；归因（796 落重读）；规则 29/30；树净。"

@@ -165,3 +165,4 @@
 - **797①**（lane-rule-engine-b）：三笔计划已同意（captures/linkCaptureSites 不动点补 With+BIND 输入、无捕获 BIND→静态函数常量、builder.h 删 valueUsedGraphs_/lateCaptures_ 加 ValueSite/valuedGraphs_、builder_calls.cpp valuedGraphs_；诊断退役 registry/examples + 重生成 + TEXT_COVERAGE_RECORDED 136→135；recursive_late_local_var 改可运行 + 四条四后端用例 + 规则 29 单列）。报错入口文件名 vs opt.cml 行列错位先对照现有跨文件诊断，不为此改代码。
 
 ## 00:30 668 步 2 第一笔 292c8047cb（不行为变）；liftFuncValue 试改遇内部错（BIND fill 型 vs lifted exit；提升 callee 闭包形参端口型），已回退、修法入 D:\Temp\c668-step2-notes.md 末节 NEXT SESSION（选法 (a) 闭包形参按提升型定型 + 四处小改）；已按 D-1226-86 发压缩消息，本轮若仍零代码换车道。
+## 2026-12-27T00:40+08:00 关卡 C-1216-765（e3693ef04c）：批 92 落 e3693ef04c；泛型 export func 宿主现场实例化（键同编译时、已有即用）；libraryFunction 对泛型仍拒；读数/guards/AST/traces；三处注释与 docs/technical/28:162 已改准
