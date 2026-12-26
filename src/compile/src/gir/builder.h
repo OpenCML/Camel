@@ -1166,7 +1166,9 @@ class Builder {
     // values see nodes of the root.
     void spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order);
     // The in-memory manifest of one unit, filled once its graphs and the root's top nodes are in
-    // their final places. A loaded body fills the same rows; the fields do not change for it.
+    // their final places. Loading a cached body changes none of its value fields -- the declared
+    // graphs' rows already say they come from the cache and the instance rows name the records
+    // the build made -- so the load fills the unit again only for an instance it had not built.
     void fillUnitManifest(ModuleUnit &unit);
     void fillUnitManifests(const std::vector<ModuleUnit *> &order);
     // The per-unit top-segment reading: `top nodes N copied M; root nodes R`.
@@ -5985,8 +5987,9 @@ class Builder {
         // ownership and numbering tables above; a unit's own row is in it after the link.
         camel::compile::cache::LoadedUnits loadedUnits_;
         // The runtime program whose loaded bodies are being linked, for the manifest's graph
-        // reference rows while `loadCachedUnitBodies` fills them. It is not a cache-body input:
-        // the rows read its graphs and are thrown away; no manifest row is encoded.
+        // reference rows when `loadCachedUnitBodies` fills a unit again after the link (an
+        // instance the build had not made). It is not a cache-body input: the rows read its
+        // graphs and are thrown away; no manifest row is encoded.
         const camel::runtime::Program *runtimeProgram_ = nullptr;
         // The module cache belongs to the entry program's build: a library build or a program of
         // its own numbers its graphs afresh and is encoded without the entry program's numbers, so
