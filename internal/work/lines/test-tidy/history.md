@@ -149,3 +149,9 @@
 ## 2026-12-26T14:57+08:00 关卡 C-1216-754（412cb54cd2）：批 1/2/3 已落（inline 31 条、inline 7 条 c19568288f、consistency 3 plan 4 DOT 412cb54cd2）；余量转 C-1216-775（stdout 2181、verify_script 102、JGIR 2）；snapshot 文字 golden 163/20 不算此面（协调者裁）
 
 ## 2026-12-26T15:17+08:00 关卡 C-1216-769（c22afa69c5）：快车道落 c22afa69c5（14:58:5x）；8 条 plan-debt stale prose 只改描述不动期望，-Changed 对 358 NEW=0
+
+
+## 2026-12-26T15:42+08:00 D-1226-18：开 C-1216-778（五份没人启动的工具自测）；C-770 读数已出
+- **D-1226-18（taken）**：五份没人启动的工具自测现红 —— 	est/tools/owner-rules.test.mjs（23 项 2 红：一批只调一次构建、不跑计划／没跑读数的批仍以 0 退出，约 78 s）、elaxed-switch.test.mjs（4 项 1 红，夹具缺 scripts/check-process-traces-commits.mjs 与 check-moved-entries.mjs）、count-library-lines.test.mjs（13 项 2 红）、peer-timing.test.mjs（8 项 4 红，>200 s 没跑完）、library-preflight.test.mjs（没安装就直接失败，应改成说明原因的跳过）。每份先判守的事是否还成立、别处是否已覆盖：已覆盖或工具不再用 → 整份删；还需要 → 修好并在 	est/plans/repo/tools/selfchecks.plan.toml 各加一条；能改名的优先改成被测工具开头的名字（改工具时合并步骤自动跑）。判据 
+ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快车道。→ 开 **C-1216-778**（test-tidy），排 lane-reds-448 的 C-770 之后、C-775 之前（按各线次序排，不停在做的活）。
+- **C-770 交回（lane-reds-448，lane/C-1216-770-draft-origin-storage@1713d7b607，基 d1b40dbaf2，2 文件 + plan）**：用例改自持对齐存储／placement-new GraphDraft + GraphTransaction::borrow，去 64 轮与 attempt；-Changed run 20261226_151744_46880_hv8y（-Tier fast -Jobs 8）：6201/6151/30/20、[NEW] 0 new red(s) against promotion 359、[PASS] runtime.draft_origin_identity.two_drafts_one_number、plan-debt exit 0、ast-hashes 0、traces 1890/0、doc-links 0、guards 0、树净；20 连绿与去 epoch 红证在跑。

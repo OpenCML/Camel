@@ -1,0 +1,19 @@
+type Id = <T>(x: T) => T
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func twice(f: (x: int) => int, x: int) => int {
+    return f(f(x))
+}
+
+func main() sync {
+    let g = id
+    println(g(1))
+    println(g("a"))
+    let h: Id = id
+    println(h("a"))
+    let r: (x: int) => int = id
+    println(twice(r, 5))
+}

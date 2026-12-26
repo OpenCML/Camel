@@ -215,14 +215,18 @@ Type *Builder::visitType(const AST::node_ptr_t &ast) {
     if (res != nullptr && res->code() == TypeCode::TypeFunc && !asTypeFunctionBase &&
         !asTypeFunctionArgument) {
         const auto *typeFunc = static_cast<TypeFunctionType *>(res);
-        diags_->of(SemanticDiag::TypeFunctionArguments)
-            .at(ast->load()->tokenRange())
-            .commit(
-                typeFunc->toString(),
-                std::format(
-                    "it takes {} type argument(s) and is used without any",
-                    typeFunc->params().size()));
-        throw BuildAbortException();
+        // A generic function type is a value-level type (design principles 5.5): it stands where a
+        // value's type stands, not where a type function application is expected.
+        if (!typeFunc->functionValue()) {
+            diags_->of(SemanticDiag::TypeFunctionArguments)
+                .at(ast->load()->tokenRange())
+                .commit(
+                    typeFunc->toString(),
+                    std::format(
+                        "it takes {} type argument(s) and is used without any",
+                        typeFunc->params().size()));
+            throw BuildAbortException();
+        }
     }
 
     if (!resolvingTagParamType_) {
@@ -578,6 +582,34 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         }
     }
     dimBindAllowed_ = false;
+    // A generic function type declares its type variables at its own head (`<F>(f: F) => F!`,
+    // design principles 5.5). They are in scope for its parameter and return types, and they go
+    // out of scope with the type: unlike a declaration's head they are not the names of a body
+    // that follows.
+    const bool genericFunctionType = !signature && !open && !typeLoad->typeParams().empty();
+    struct GenericTypeScope {
+        Builder &self;
+        scope_ptr_t<Reference, Type *> outer;
+        explicit GenericTypeScope(Builder &builder) : self(builder), outer(builder.typeScope_) {}
+        ~GenericTypeScope() { self.typeScope_ = outer; }
+    };
+    std::unique_ptr<GenericTypeScope> genericTypeScope;
+    if (genericFunctionType) {
+        genericTypeScope = std::make_unique<GenericTypeScope>(*this);
+        pushScope();
+        std::set<std::string> localNames;
+        for (const AST::TypeParam &param : typeLoad->typeParams()) {
+            const std::string &name = param.name();
+            if (!localNames.insert(name).second) {
+                diags_->of(SemanticDiag::TypeVariableRedeclared)
+                    .at(ast->load()->tokenRange())
+                    .commit(name);
+                throw BuildAbortException();
+            }
+            Type *occurrence = TypeVarType::create(name, false);
+            typeScope_->insert(Reference(name), occurrence);
+        }
+    }
     if (signature) {
         // The head names are in scope from here on: a parameter type, a return type, a function
         // type nested in either, and the body all resolve them before any type of the module. A
@@ -1005,6 +1037,24 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     }
     if (defaultsOut != nullptr) {
         *defaultsOut = std::move(defaults);
+    }
+    if (genericFunctionType) {
+        // The type expression is the function type over its type variables, wrapped as the
+        // generic function type it is (design principles 5.5). The wrapper is structural: two
+        // writings of the same function type, up to renaming the variables, are one type.
+        std::vector<std::string> names;
+        names.reserve(typeLoad->typeParams().size());
+        for (const AST::TypeParam &param : typeLoad->typeParams()) {
+            names.push_back(param.name());
+        }
+        return TypeFunctionType::create(
+            std::string(),
+            std::move(names),
+            built,
+            {},
+            false,
+            true,
+            typeLoad->whenText());
     }
     return built;
 }

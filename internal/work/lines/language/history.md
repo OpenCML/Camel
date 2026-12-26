@@ -115,3 +115,11 @@
 - **规则 29（单列于交回）**：`compile.generics:generic_as_value`/`generic_exported_as_value` 负例→行为、`consistency.generic_values:err_no_context`→`direct_binding`、`function_value_positions.plan.toml` 说明、诊断 `GenericFunctionAsValue` Help/Fix/Example、`ast_hashes.txt` 一行改+8 新行；依据 principles 467-468、types/generics 135-156；旧拒绝由「作值」取代，负例覆盖未减。规则 30 三项已答（`generic_function_value.h` 三函数一处；`rejectUnappliedBinding` 旧路删；图/诊断逐例）。
 - **§5.4 余项**：容器取法（常量下标/static for）本批未做（进容器即报 GenericFunctionAsValue）→ 开 **C-1216-776**（language）。C-747 排批 77；**C-765**（after C-747）派 lane-exec-unify。
 - **C-749 交回**（lane-prl-each，`lane/C-1216-749-local-type-outer-param`@`126ba822b5`，基 `035533b5dd`，2 笔，7 文件）：`-Changed -Tier fast -Backends all` run `20261226_144641_10696_zfpi`：total 4687, pass 4663, fail 8, skip 16、`[NEW] 0`；8 红全 358 表；`generic_tree.nvm/fvm` PASS（enum 支懒算重入 call_once 死锁已解）；guards 0、traces 0、AST 2 行；规则 29 无既有改动；规则 30 成员替换仅 typevar.cpp#substituteTypeVars 一处。抖动单列：`each.fault_stops_rounds_above.parallel.prl` 一趟 NEW=1、单跑 PASS（既有 8 线程抖动）。排批 77。
+## 2026-12-26T15:57+08:00 关卡 C-1216-747（79411771ec）：批 77 落 79411771ec；747 枝 820a3f09a3 ancestor rc=0；-Changed 对 358 NEW=0；新计划 8 条 PASS；规则 29/30 已列
+
+## 2026-12-26T15:57+08:00 关卡 C-1216-749（79411771ec）：批 77 落 79411771ec；749 枝 126ba822b5 ancestor rc=0；-Changed 对 358 NEW=0；generic_tree.nvm/fvm PASS；抖动单列
+
+
+## 2026-12-26T15:57+08:00 批 77 落 79411771ec：C-747、C-749 关；C-734 targets-members 片落（卡留着余片）；C-765 起枝
+- **批 77 落** 79411771ec0371dc4f572949f48b631966b43a56（seat-2，15:55 推成；p1 3617d65726 + p2 253ed67b1fd8；批树 bdbff4e5ccd；git diff p1..tip 49 文件 +1938/−103 = 747 43 文件 +1264/−91、749 7 文件 +167/−1、734-targets 4 文件 +507/−11，5 文件重叠）；规则 15：820a3f09a3、126ba822b5、5a0d548038 三枝尖 ancestor rc=0；首推被拒（尖 d1b40dbaf2→3617d65726，17 个新提交不碰构建输入）后自动重并推成；builds 1 / 1402.5 s（机器慢）；moved-entries 9098→9109（12 added, 1 removed；747/734 新用例条目）。
+- **C-1216-747 关**（79411771ec）、**C-1216-749 关**（79411771ec）；**C-734** 的 targets-members 片已落（卡留余片：捕获切向、转置侧、收口；下一片等批 78 的 a0dfa3954e 落点）。C-765 的 fter=["C-1216-747"] 已满足 → lane-exec-unify 自现尖起 lane/C-1216-765-…。**C-776** 仍待派（团队成员上限 16，等有车道交回）。

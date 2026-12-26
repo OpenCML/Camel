@@ -153,7 +153,7 @@ SemanticDiag::FoldCallTooDeep	test/cases/compile/fold_calls/depth_limit.cml
 SemanticDiag::FunctionNameAsValue	test/cases/compile/function_values/literal_operator_name.cml
 SemanticDiag::FunctionTypeArgumentNotInferred	test/cases/compile/native/tensor_show_empty_array.cml
 SemanticDiag::GenericArgumentsMismatch	test/cases/compile/constas/constas_argument_shape.cml
-SemanticDiag::GenericFunctionAsValue	test/cases/compile/generics/err_as_value.cml
+SemanticDiag::GenericFunctionAsValue	test/cases/consistency/generic_values/err_operator_no_hint.cml
 SemanticDiag::GenericFunctionUnsupported	test/cases/compile/generics/err_decorated.cml
 SemanticDiag::GenericInstantiationCycle	test/cases/compile/generics/err_recursive_untyped.cml
 SemanticDiag::GenericInstantiationTooDeep	test/cases/compile/generics/err_deep_types.cml

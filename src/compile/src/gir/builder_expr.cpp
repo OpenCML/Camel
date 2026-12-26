@@ -704,10 +704,13 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         // A native value has nothing written to the right of the name, and neither has a cell
         // that is made with only its type.
         if (gct->size() > 0 && !typedCell) {
-            rejectUnappliedBinding(node, gct->at(0));
             if (genericDrefs_.contains(node)) {
-                // `let g = id`: no context to take the types from.
-                (void)genericValueFor(node, nullptr, gct->at(0));
+                // `let g = id`, `let p = choose<pick: false>`: the name is a generic function
+                // value, with its type parameters still open; a use of it applies them (design
+                // principles 5.5). Its `with` arguments, if any, stay on the value.
+                (void)genericValueFor(node, nullptr, gct->at(0), true);
+            } else {
+                rejectUnappliedBinding(node, gct->at(0));
             }
         }
     } catch (const BuildAbortException &) {
@@ -1596,6 +1599,31 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         targetType = boundType(targetType);
     } else {
         targetType = resolveTypeNode(boundType(written), gct);
+    }
+    if (targetType != nullptr && targetType->code() == TypeCode::TypeFunc &&
+        static_cast<TypeFunctionType *>(targetType)->functionValue()) {
+        // A generic function type (`type Pass = <F>(f: F) => F!`) is the type a generic
+        // function name has as a value: the name keeps its type parameters, and the position
+        // gives only the type they must produce (design principles 5.5).
+        node_handle_t node = valueNodeOf(visit(gct->at(0)));
+        if (genericDrefs_.contains(node)) {
+            node = genericValueFor(node, targetType, gct->at(0));
+        } else {
+            node = functionValueOf(node, gct->at(0));
+            rejectNameWithoutValue(node, "the name", gct->at(0));
+        }
+        Type *actual = valueTypeOf(nodeTypeOf(node));
+        if (actual == nullptr || (!sameTypeWithUnwrittenResources(targetType, actual) &&
+                                  !targetType->assignableFrom(actual))) {
+            diags_->of(SemanticDiag::DynamicCastForbidden)
+                .atOrigin(gct->origin())
+                .commit(
+                    actual != nullptr ? actual->toString() : std::string("no value"),
+                    targetType->toString());
+            throw BuildAbortException();
+        }
+        LEAVE("CAST");
+        return node;
     }
     if (targetType != nullptr && targetType->code() == TypeCode::Function) {
         // A function type written for a function: it says which function a name stands for

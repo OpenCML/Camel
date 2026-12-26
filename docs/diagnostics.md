@@ -2521,7 +2521,7 @@ func main() sync {
 
 **Fix**
 
-None: choice: a generic function has to be instantiated before it is a value, and the arguments are the intent
+None: choice: give the position a function or generic function type, bind the value directly and apply it where its type is fixed (let g = id; g(1)), or pass it to a generic receiver whose parameter has a generic function type; println(id) and apply(id, id) leave the types to no position
 
 **Message**
 
@@ -2532,19 +2532,17 @@ The generic function '{0}' cannot be given its types here: {1}.
 **Help**
 
 ```text
-A generic function may stand wherever a function is expected, also as an argument of another generic function. It is a template: the compiler builds the instance once the position fixes its type variables (a parameter of function type, a declared type, the other arguments of the call). Here they are not fixed. Signature: {2}
+A generic function is a value where the position gives it its types: a parameter of function type or of a generic function type, a declared function or generic function type, or a direct name binding whose use supplies them (let g = id; g(1)). The type arguments of the call fix them at that use, and 'when' is checked at the application. A bare argument such as println(id) or a value taken by a runtime index leaves them unfixed. Signature: {2}
 ```
 
-**Example** (`test/cases/compile/generics/err_as_value.cml`, run as `camel test/cases/compile/generics/err_as_value.cml`)
+**Example** (`test/cases/consistency/generic_values/err_operator_no_hint.cml`, run as `camel --diag-format short test/cases/consistency/generic_values/err_operator_no_hint.cml`)
 
 ```camel
-func id::<T>(x: T) => T {
+func id::<A>(x: A) => A {
     return x
 }
-
 func main() sync {
-    let f = id
-    println([1, 2]->map<id>)
+    println(id)
 }
 ```
 

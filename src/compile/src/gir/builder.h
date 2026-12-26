@@ -2303,6 +2303,16 @@ class Builder {
                 false)) {
             return true;
         }
+        // A named declaration written under a generic template stays a template when the
+        // enclosing instance binds every written type variable: its signature still comes from
+        // the template, and its instance is built (with the enclosing bindings) when it is
+        // called. A lambda is a value, not a declaration: the same written type in an unnamed
+        // function node is concrete in the instance and is built as an ordinary function.
+        if (node != nullptr && !node->name().empty() && !node->nativeDeclaration() &&
+            camel::core::type::containsTypeVar(type) &&
+            !camel::core::type::containsTypeVar(boundType(type))) {
+            return true;
+        }
         return isGenericHere(type);
     }
     // The type parameters of a template in declaration order: the head names first, then the
@@ -2491,9 +2501,26 @@ class Builder {
     };
     /// The function value of the generic function `node` names, instantiated for the type
     /// the position expects; an error (GenericFunctionAsValue) that says which variables
-    /// cannot be determined when `expected` is not a function type that fixes them.
+    /// cannot be determined when `expected` is not a function type that fixes them. A generic
+    /// function type expected here keeps the name as a value (design principles 5.5): its type
+    /// parameters are applied where the value is used, not here. `allowBareBinding` is the
+    /// direct `let g = f` slot, where no expected type fixes the template's own parameters either.
     node_handle_t genericValueFor(
-        node_handle_t node, camel::core::type::Type *expected, const GCT::node_ptr_t &origin);
+        node_handle_t node, camel::core::type::Type *expected, const GCT::node_ptr_t &origin,
+        bool allowBareBinding = false);
+    /// The function value of a generic function at a position that expects a concrete function
+    /// type, with the `with` arguments already bound to the value (`opt::inline<growth_budget:
+    /// 0>`). A value without bound `with` arguments is the ordinary instantiation of
+    /// `genericValueFor`; one with them is the instantiation of the full signature followed by the
+    /// partial application that carries those arguments, so the position gets a function value of
+    /// the remaining signature.
+    node_handle_t materializeGenericFunctionValue(
+        node_handle_t node, camel::core::type::FunctionType *expected,
+        const GCT::node_ptr_t &origin);
+    /// The generic function type of a template: its own type parameters, the function type they
+    /// shape, and the declaration's `when` condition (design principles 5.5).
+    camel::core::type::TypeFunctionType *
+    genericFunctionTypeOf(const generic_template_ptr_t &tmpl, size_t boundWithCount = 0) const;
     [[noreturn]] void rejectGenericValue(
         const generic_template_ptr_t &tmpl, const GCT::node_ptr_t &origin, const std::string &why);
     /// The generic functions the name of a generic DREF stands for: the single template, or the
@@ -2672,7 +2699,9 @@ class Builder {
     compile_graph_ptr_t instantiateGeneric(
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const camel::core::type::ExtentValues &extents, const ConstasValues &constas,
-        const GCT::node_ptr_t &call);
+        const GCT::node_ptr_t &call,
+        const std::vector<std::pair<std::string, camel::core::type::Type *>> *parameterOverrides =
+            nullptr);
     /// The type and `constas` argument texts of one instance, in the program manifest's order.
     /// The instance key and the manifest row's argument lists are built from this one helper.
     struct InstanceArguments {

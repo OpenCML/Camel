@@ -462,10 +462,25 @@ void ParserImpl::parseStructType() {
     close(m, NK::StructType);
 }
 
-/// funcType : angledParams? parentParams '=>' typeExpr resourceClause?
+/// funcType : funcTypeParams? angledParams? parentParams '=>' typeExpr resourceClause? whenClause?
 void ParserImpl::parseFuncType() {
     const size_t m = mark();
+    bool hasTypeParams = false;
     if (cur_ == TK::Lt || cur_ == TK::LAngle) {
+        // `<F>` is the type parameter list of a generic function type; `<x: T>` is the existing
+        // with-parameter list of a function type. A with parameter always writes its name and
+        // `:`, so the token after the first name tells the two apart. A leading `...` stays the
+        // with pack a function type already writes (`<...WithOf<F>>(...)`), not a type parameter:
+        // a generic function type's parameters are names.
+        const bool typeParams = peek(1) == TK::Identifier && peek(2) != TK::Colon;
+        if (typeParams) {
+            parseFuncTypeParams();
+            hasTypeParams = true;
+        } else {
+            parseAngledParams(true);
+        }
+    }
+    if (hasTypeParams && (cur_ == TK::Lt || cur_ == TK::LAngle)) {
         parseAngledParams(true);
     }
     if (cur_ != TK::LParen) {
@@ -478,6 +493,9 @@ void ParserImpl::parseFuncType() {
     }
     if (atWord(0, "uses") || atWord(0, "pure") || atWord(0, "panic") || atWord(0, "spelling")) {
         parseResourceClause();
+    }
+    if (hasTypeParams && atWord(0, "when")) {
+        parseWhenClause();
     }
     close(m, NK::FuncType);
 }

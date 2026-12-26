@@ -46,4 +46,5 @@ done = "三行用例改前尖红、改后绿且读到新值；写键无损（浮
 [[card]]
 id = "C-1216-777"
 do = "prl 并行 EACH 故障报出竞态：each.fault_stops_rounds_above.parallel.prl 偶发报 Index -1 is out of range for an array of length 0.、the node after the call did not run，应 reported: round 0 faults；早于 C-751。"
-done = "该用例 30 次连跑无竞态（竞态根因修）；同句失败不再出现；-Changed 对当时红表 NEW=0；guards/AST/traces；树净。"
+done = "修实现让故障报出稳定（不靠重跑或放宽期望关掉）：30 次连跑无竞态、同句失败不再出现；-Changed 对当时红表 NEW=0；guards/AST/traces；树净。"
+after = ["C-1216-771"]

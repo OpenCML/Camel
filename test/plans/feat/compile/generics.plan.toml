@@ -898,15 +898,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_as_value"
-desc = "A generic function bound to a name without a type: nothing fixes its type variables (design principles 5.5; where a position does, see consistency/generic_values.plan.toml)."
-kind = "negative"
+desc = "A generic function bound to a name without a type, then used where a function is expected: `let f = id` keeps the generic function value and `map<id>` fixes its type argument. A name with no position to fix its type is still refused (`println(id)`, consistency/generic_values.plan.toml)."
+kind = "behavior"
 case = "../../../cases/compile/generics/err_as_value.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::GenericFunctionAsValue"
-expect_diagnostic_line = 6
-expect_diagnostic_column = 13
-expect_output_contains = ["The generic function 'id' cannot be given its types here", "its type variable(s) T cannot be determined"]
+expect_exit = 0
+expect_output_contains = ["[1, 2]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -1018,14 +1015,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_exported_as_value"
-desc = "An imported generic function bound to a name without a type: as for a local one, nothing fixes its type variables."
-kind = "negative"
+desc = "An imported generic function bound to a name without a type: like a local one, `let f = rev` keeps the generic function value and the call `f([1, 2])` fixes T to int. A bare generic value with no expected type returned from a block is still refused."
+kind = "behavior"
 case = "../../../cases/compile/generics/err_export_value.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::GenericFunctionAsValue"
-expect_diagnostic_line = 4
-expect_diagnostic_column = 13
+expect_exit = 0
+expect_output_contains = ["[2, 1]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -1218,5 +1213,27 @@ case = "../../../cases/compile/generics/typevar_in_enum_payload.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 expect_stdout_exact = "1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generics.typevar_in_named_struct_field_call"
+desc = "A local named struct captures the outer function's type variable; the nested template that takes the local type is instantiated with the outer instance's bindings, both through a value declared with the local type and through an anonymous literal converted at the call."
+kind = "behavior"
+case = "../../../cases/compile/generics/typevar_in_named_struct_field_call.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generics.typevar_in_enum_payload_call"
+desc = "A local enum captures the outer function's type variable in a variant payload; the nested template that takes the local enum is instantiated with the outer instance's bindings, both through a value declared with the local enum and through a constructor written at the call."
+kind = "behavior"
+case = "../../../cases/compile/generics/typevar_in_enum_payload_call.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000

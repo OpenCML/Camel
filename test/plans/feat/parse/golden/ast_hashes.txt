@@ -1334,6 +1334,14 @@ feadd2b8446e99bc ok test/cases/compile/function_values/operator_name_has_a_graph
 714c450612326394 ok test/cases/compile/function_values/return_operator_name.cml
 3e7ca0b0646f816d ok test/cases/compile/function_values/two_arguments_to_a_one_port_member.cml
 d11a248ec5295415 ok test/cases/compile/function_values/value_positions.cml
+353c0fb3438dc8fc ok test/cases/compile/generic_function_values/err_generic_value_container.cml
+1a242bf2c5d24b75 ok test/cases/compile/generic_function_values/err_required_with.cml
+36a6b2cbf9042de0 ok test/cases/compile/generic_function_values/fvm.cml
+b62951e7a2f8989d ok test/cases/compile/generic_function_values/graph.cml
+2f6228b64be7cb68 ok test/cases/compile/generic_function_values/jit.cml
+bef15983b609267c ok test/cases/compile/generic_function_values/nvm.cml
+e62b1ddb80645984 ok test/cases/compile/generic_function_values/prl.cml
+815f4a0721bcda52 ok test/cases/compile/generic_function_values/when_at_application.cml
 8fc8df75b4f37d08 ok test/cases/compile/generic_head/chain.cml
 c3a4987a9e604fac ok test/cases/compile/generic_head/err_duplicate_head_param.cml
 3dc5f8d90e417a52 ok test/cases/compile/generic_head/err_head_return_only.cml
@@ -1354,7 +1362,7 @@ f3c2116852d6c138 ok test/cases/compile/generics/err_deep.cml
 dbaf386878238320 ok test/cases/compile/generics/err_deep_types.cml
 ceacf8595504d754 ok test/cases/compile/generics/err_export_body.cml
 cd6eb69cfe749aea ok test/cases/compile/generics/err_export_capture.cml
-4b87c8de23dcc7c5 ok test/cases/compile/generics/err_export_value.cml
+f76a627691a922e5 ok test/cases/compile/generics/err_export_value.cml
 913bf1ef466d8706 ok test/cases/compile/generics/err_generic_arg.cml
 d4ff8b2745ad013e ok test/cases/compile/generics/err_generic_value_body.cml
 c3a4987a9e604fac ok test/cases/compile/generics/err_head_param_twice.cml
@@ -1391,7 +1399,9 @@ a8ce8c3826947c77 ok test/cases/compile/generics/type_func.cml
 dc1fc26d6ef8ce9b ok test/cases/compile/generics/type_param_collision.cml
 d1ba61a6b62431a4 ok test/cases/compile/generics/type_variable_unused.cml
 0689a3fcdd0ae7a2 ok test/cases/compile/generics/typevar_in_enum_payload.cml
+2e83daf88493467c ok test/cases/compile/generics/typevar_in_enum_payload_call.cml
 56d76742b15e8c2c ok test/cases/compile/generics/typevar_in_named_struct_field.cml
+a8b286f43a2f2308 ok test/cases/compile/generics/typevar_in_named_struct_field_call.cml
 c76bb59b5e1645e9 ok test/cases/compile/generics/unused_body.cml
 8b0199d36f0d79e9 ok test/cases/compile/gir/pow_rows.cml
 f3c66e1f7063f375 ok test/cases/compile/gir/sync_ctrl_dedup.cml
@@ -6037,6 +6047,7 @@ b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 0c6ac8f57a2a34de ok test/cases/tools/facts/conversions.cml
 9bda471694c34295 ok test/cases/tools/facts/escaping_function_value.cml
 530bb40d67c2a9e3 ok test/cases/tools/facts/functions_and_values.cml
+d9903ee95555c28a ok test/cases/tools/facts/member_functions.cml
 a1e82749954f7ee2 ok test/cases/tools/facts/range_elements.cml
 39bc3859c654d449 ok test/cases/tools/facts/range_integer_ops.cml
 2447f33524d27830 ok test/cases/tools/facts/range_narrowing.cml

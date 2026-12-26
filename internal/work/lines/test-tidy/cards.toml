@@ -2,3 +2,8 @@
 id = "C-1216-775"
 do = "test-tidy 余量（C-754 续）：整段 stdout 断言 2181 条（exact 2049 + legacy 132）、verify_script 整段输出 102 条、JGIR 整文档 golden 2 条，改验语义或行为（具名关系、两次输出），保留原语义事实；分批交、一批一合、纯测试快车道；不改期望事实、规则 29 单列。snapshot 文字 golden 163 条不算。"
 done = "每批：改前/改后语义事实逐条对（TSV）、点名 plan 读数齐、-Changed 对当时红表 NEW=0、规则 29/30、guards/AST/traces、树净；快车道合并。"
+
+[[card]]
+id = "C-1216-778"
+do = "五份没人启动的工具自测现全红：owner-rules.test.mjs（2/23 红）、relaxed-switch.test.mjs（1/4 红，夹具缺两工具）、count-library-lines.test.mjs（2/13 红）、peer-timing.test.mjs（4/8 红，>200 s）、library-preflight.test.mjs（无安装即失败）。"
+done = "每份先判还成立否、别处已覆盖否：成立则修好并在 test/plans/repo/tools/selfchecks.plan.toml 各加一条（能改名的改成被测工具前缀）；不用的整份删；node scripts/plan-inventory.mjs 退出 0；纯工具不构建走快车道；guards/AST/traces；树净。"

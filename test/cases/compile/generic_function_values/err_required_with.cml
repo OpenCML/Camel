@@ -1,0 +1,9 @@
+with <k: int>
+func add_k(x: int) => int {
+    return x + k
+}
+
+func main() sync {
+    let g = add_k
+    println(g(1))
+}
