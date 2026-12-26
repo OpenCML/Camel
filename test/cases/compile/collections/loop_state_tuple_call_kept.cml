@@ -1,0 +1,13 @@
+// A loop whose body calls a function that gives back the tuple the program holds outside: the
+// loop's next state takes the tuple's members, and the call's result is the value the caller
+// already holds.
+func same(t: (int, int)) => (int, int) {
+    return t
+}
+
+func main() sync {
+    let held = (4, 5)
+    let end = (loop a = 0, b = 0 for round in 0 .. 2 do same(held))->last
+    let (e0, e1) = end
+    println(`held=${held.0},${held.1} end=${e0},${e1}`)
+}

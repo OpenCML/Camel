@@ -874,16 +874,6 @@ void encodeSlotsAndStatic(
     const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTable &types,
     std::string &slotSection, std::string &staticSection, std::uint32_t &frameSlotCount,
     std::uint32_t &staticSlotCount) {
-    const std::uint32_t branchCount = [&graph] {
-        std::uint32_t count = 0;
-        for (const GCNode *node : graph.nodes()) {
-            if (node != nullptr && node->kind == GCNodeKind::Pick) {
-                ++count;
-            }
-        }
-        return count;
-    }();
-
     frameSlotCount = 0;
     slotSection.clear();
     const bool hasFrame = graph.hasFrameLayout();
@@ -892,10 +882,11 @@ void encodeSlotsAndStatic(
         if (frame == nullptr) {
             fail("the graph has a frame layout and no frame type");
         }
-        if (branchCount > frame->size()) {
-            fail("the graph's frame has fewer slots than its branches");
+        const FrameTail tail = frameTailOf(graph);
+        if (tail.branchBegin > frame->size() || tail.collectionBegin > frame->size()) {
+            fail("the graph's frame has fewer slots than its branches and collection arrays");
         }
-        frameSlotCount = static_cast<std::uint32_t>(frame->size() - branchCount);
+        frameSlotCount = static_cast<std::uint32_t>(tail.nodeSlots);
         appendU32(slotSection, frameSlotCount);
         for (std::uint32_t i = 0; i < frameSlotCount; ++i) {
             const Type *slot = frame->typeAt(i);
@@ -906,12 +897,22 @@ void encodeSlotsAndStatic(
             validateTypeIdForEncode(types, id, "a frame slot");
             appendU32(slotSection, localTypeForEncode(context, id, "a frame slot"));
         }
-        // The frame has one branch-choice slot per live branch after the value slots; a layout
-        // whose tail is not those slots is not one this block can rebuild.
-        for (std::uint32_t i = frameSlotCount; i < frame->size(); ++i) {
+        // The frame keeps one branch-choice slot per branch after the value slots and the
+        // collection arrays of the loops that collect after those; a layout whose tail is not
+        // those slots is not one this block can rebuild.
+        for (std::uint32_t i = static_cast<std::uint32_t>(tail.branchBegin);
+             i < static_cast<std::uint32_t>(tail.collectionBegin);
+             ++i) {
             const Type *slot = frame->typeAt(i);
             if (slot == nullptr || slot->code() != TypeCode::Int64) {
-                fail("the graph's frame has a tail that is not branch-choice slots");
+                fail("the graph's frame has a branch tail that is not branch-choice slots");
+            }
+        }
+        for (std::uint32_t i = static_cast<std::uint32_t>(tail.collectionBegin); i < frame->size();
+             ++i) {
+            const Type *slot = frame->typeAt(i);
+            if (slot == nullptr || slot->code() != TypeCode::Array) {
+                fail("the graph's frame has a collection tail that is not collection-array slots");
             }
         }
     } else {
@@ -2194,6 +2195,32 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     for (Type *type : decoded.frameTypes) {
         frameTypes.push_back(type);
     }
+    // The block keeps the value slots and the branches, not the collection-array slots: those
+    // follow the branch slots, and each collecting loop's form says how many it has and its value
+    // type says which arrays they are (`FrameTail`).
+    std::vector<Type *> collectionFrameSlots;
+    if ((decoded.flags & kBlockHasFrame) != 0) {
+        for (gc_node_ref_t ref = 0; ref < nodeCount; ++ref) {
+            const GCNode &node = nodes[ref];
+            if (node.kind != GCNodeKind::Loop) {
+                continue;
+            }
+            GCLoopRef loop{};
+            std::memcpy(&loop, &decoded.payloadWords[node.payload], sizeof(GCLoopRef));
+            if (loop.collectionCount == 0) {
+                continue;
+            }
+            const Type *value = types.get(node.typeId);
+            if (!loopValueHoldsCollectionSlots(value, loop.collectionCount)) {
+                continue; // a loop whose value is not the tuple that holds its collection arrays
+            }
+            const auto *components  = static_cast<const TupleType *>(value);
+            const size_t stateCount = components->size() - loop.collectionCount;
+            for (size_t c = 0; c < loop.collectionCount; ++c) {
+                collectionFrameSlots.push_back(components->typeAt(stateCount + c));
+            }
+        }
+    }
     FrameSlotTypes frameSlots;
     if ((decoded.flags & kBlockHasFrame) != 0) {
         frameSlots.emplace(std::span<Type *const>(frameTypes.data(), frameTypes.size()));
@@ -2263,6 +2290,7 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         debug,
         const_cast<FunctionType *>(func),
         frameSlots,
+        collectionFrameSlots,
         const_cast<TupleType *>(decoded.staticType),
         const_cast<TupleType *>(closure),
         outerGraph,

@@ -57,7 +57,9 @@
 
 #include "camel/passes/test/plan_refs.h"
 
+#include <cstdlib>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include "camel/core/operator_table.h"
@@ -221,6 +223,175 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
         }
         os << "PLAN_REF_MARKED " << name << " marked " << marked << " with-give " << withGive
            << "\n";
+        // The new table of the redo (slot-ownership.cn.md): the rows are printed as counts
+        // and the check's answer, one line per graph. A graph the table was not computed for says
+        // why (`reason`), so the all-cases reading can group the graphs by the construct that
+        // stopped it; a table that fails the check prints its rows under PLAN_SLOTS_ROW.
+        {
+            const ExecPlan::SlotCheck check = plan.checkSlotOwnership();
+            size_t copies = 0, moves = 0, drops = 0, makes = 0, reads = 0, unpacks = 0;
+            for (const ExecPlan::SlotRow &row : plan.slotRows) {
+                switch (row.kind) {
+                case ExecPlan::SlotRowKind::Copy: ++copies; break;
+                case ExecPlan::SlotRowKind::Move: ++moves; break;
+                case ExecPlan::SlotRowKind::Drop: ++drops; break;
+                case ExecPlan::SlotRowKind::Make: ++makes; break;
+                case ExecPlan::SlotRowKind::Read: ++reads; break;
+                case ExecPlan::SlotRowKind::Unpack: ++unpacks; break;
+                }
+            }
+            os << "PLAN_SLOTS " << name << " rows " << plan.slotRows.size() << " copy " << copies
+               << " move " << moves << " drop " << drops << " make " << makes << " read " << reads << " unpack " << unpacks
+               << " checked " << (check.checked ? "yes" : "no") << " passed "
+               << (check.passed ? "yes" : "no") << " reason "
+               << (check.reason.empty() ? std::string_view("none")
+                                         : std::string_view(check.reason))
+               << "\n";
+            const auto holderName = [](ExecPlan::SlotHolderKind kind) {
+                switch (kind) {
+                case ExecPlan::SlotHolderKind::FrameSlot: return std::string_view("slot");
+                case ExecPlan::SlotHolderKind::Constant: return std::string_view("const");
+                case ExecPlan::SlotHolderKind::CalleeFormal: return std::string_view("formal");
+                case ExecPlan::SlotHolderKind::Operator: return std::string_view("operator");
+                case ExecPlan::SlotHolderKind::Return: return std::string_view("return");
+                case ExecPlan::SlotHolderKind::Capture: return std::string_view("capture");
+                case ExecPlan::SlotHolderKind::Aggregate: return std::string_view("aggregate");
+                }
+                return std::string_view("?");
+            };
+            const bool debug = name == "main";
+            if (debug) {
+                // The diagnostics the reading of the repetitions was designed from: a graph's
+                // repetition records and the slot of every node of the order it runs in. Only a
+                // program's own graph says these; the graphs it imports would flood the reading.
+                for (const ExecBranch &branch : plan.branches) {
+                    os << "PLAN_SLOTS_ARM " << name << " pick " << branch.pick << " head "
+                       << branch.head << " merge " << branch.merge;
+                    const auto armResults = graph->view().armResultsOf(branch.pick);
+                    for (size_t arm = 0; arm < armResults.size(); ++arm) {
+                        const gc_node_ref_t result = armResults[arm];
+                        os << " arm" << arm << " result " << result;
+                        if (result < plan.dataIndexByRef.size()) {
+                            os << " slot " << plan.dataIndexByRef[result] << " kind "
+                               << static_cast<int>(graph->view().kindOf(result));
+                        }
+                    }
+                    os << "\n";
+                }
+                for (uint32_t r = 0; r < plan.regions.size(); ++r) {
+                    const ExecPlan::ExecRegion &region = plan.regions[r];
+                    if (region.chainCount < 2) {
+                        continue;
+                    }
+                    os << "PLAN_SLOTS_CHAINS " << name << " region " << r << " chains "
+                       << region.chainCount;
+                    for (uint32_t c = 0; c < region.chainCount; ++c) {
+                        os << " c" << c << ":";
+                        const uint32_t begin = plan.regionChainStarts[region.chainBegin + c];
+                        const uint32_t end   = plan.regionChainStarts[region.chainBegin + c + 1];
+                        for (uint32_t k = begin; k < end; ++k) {
+                            const uint32_t itemIndex =
+                                plan.regionItems[region.itemBegin + plan.regionChains[k]];
+                            const gc_node_ref_t node = plan.items[itemIndex].node;
+                            const uint32_t position  = node < plan.topoIndexByRef.size()
+                                                           ? plan.topoIndexByRef[node]
+                                                           : ExecPlan::kNotInPlan;
+                            os << " " << position;
+                        }
+                    }
+                    os << "\n";
+                }
+                for (const ExecPlan::ForkShared &shared : plan.forkShared) {
+                    os << "PLAN_SLOTS_FORK " << name << " value " << shared.value << " slot "
+                       << (shared.value < plan.dataIndexByRef.size()
+                               ? plan.dataIndexByRef[shared.value]
+                               : 0)
+                       << " region " << shared.region << " loop " << shared.loopIndex
+                       << " returnAt " << shared.returnAt << " chains";
+                    for (uint32_t c = 0; c < shared.chainCount; ++c) {
+                        os << " " << plan.forkSharedChains[shared.chainBegin + c];
+                    }
+                    os << "\n";
+                }
+                for (size_t li = 0; li < plan.loops.size(); ++li) {
+                    const ExecLoop &loop = plan.loops[li];
+                    os << "PLAN_SLOTS_LOOP " << name << " at " << loop.position << " begin "
+                       << loop.begin << " condEnd " << loop.condEnd << " test " << loop.testAt
+                       << " state " << loop.stateCount << " stateSlot " << loop.stateSlot
+                       << " components " << (loop.stateComponents ? 1 : 0) << " iterates "
+                       << (loop.iterates ? 1 : 0) << " collection " << loop.collectionCount
+                       << " hasCond " << (loop.hasCond ? 1 : 0) << " hasFilter "
+                       << (loop.hasFilter ? 1 : 0) << " delivers " << (loop.delivers ? 1 : 0)
+                       << " terminal " << (loop.terminalRecord ? 1 : 0) << " keyed "
+                       << (loop.keyed ? 1 : 0) << " join " << static_cast<int>(loop.join)
+                       << " roundReturn " << static_cast<int>(loop.roundReturn) << " bodyPortsAt "
+                       << loop.bodyPortsOffset << " bodyPortCount " << loop.bodyPortCount
+                       << " filterPortsAt " << loop.filterPortsOffset << " filterPortCount "
+                       << loop.filterPortCount << " condPortCount " << loop.condPortCount
+                       << " iterable " << loop.iterableSlot << " round " << loop.roundSlot
+                       << " roundValue " << loop.roundValueSlot << " indexPort "
+                       << loop.indexPortSlot << " bodyResult " << loop.bodyResultSlot
+                       << " condResult " << loop.condResultSlot << " filterResult "
+                       << loop.filterResultSlot << " stateSlots";
+                    for (uint32_t j = 0; j < loop.stateCount && loop.stateComponents; ++j) {
+                        os << " " << loop.stateSlots[j];
+                    }
+                    os << " slots";
+                    const size_t from = loop.slotsOffset;
+                    const size_t to = li + 1 < plan.loops.size()
+                                          ? plan.loops[li + 1].slotsOffset
+                                          : plan.loopSlots.size();
+                    for (size_t k = from; k < to && k < plan.loopSlots.size(); ++k) {
+                        os << " " << plan.loopSlots[k];
+                    }
+                    os << "\n";
+                }
+                for (size_t position = 0; position < plan.topo.size(); ++position) {
+                    const gc_node_ref_t at = plan.topo[position];
+                    os << "PLAN_SLOTS_TOPO " << name << " at " << position << " node " << at
+                       << " kind " << static_cast<int>(graph->view().kindOf(at));
+                    if (at < plan.dataIndexByRef.size()) {
+                        os << " slot " << plan.dataIndexByRef[at];
+                    }
+                    if (at < plan.regionOf.size()) {
+                        os << " region " << plan.regionOf[at];
+                    }
+                    os << "\n";
+                }
+            }
+            if (check.checked && !check.passed) {
+                for (const ExecBranch &branch : plan.branches) {
+                    os << "PLAN_SLOTS_BRANCH " << name << " pick " << branch.pick
+                       << " value " << branch.value << " head " << branch.head << " merge "
+                       << branch.merge << " arms " << branch.armCount << " entries";
+                    for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                        os << " " << plan.branchArmEntries[branch.armBegin + arm];
+                    }
+                    os << " tails";
+                    for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                        os << " " << plan.branchArmTails[branch.armBegin + arm];
+                    }
+                    os << "\n";
+                }
+                for (size_t position = 0; position <= plan.topo.size(); ++position) {
+                    for (const ExecPlan::SlotRow &row : plan.slotRowsAt(position)) {
+                        const char *kind = row.kind == ExecPlan::SlotRowKind::Copy ? "copy"
+                                         : row.kind == ExecPlan::SlotRowKind::Move ? "move"
+                                         : row.kind == ExecPlan::SlotRowKind::Drop ? "drop"
+                                         : row.kind == ExecPlan::SlotRowKind::Make ? "make"
+                                                                                   : row.kind == ExecPlan::SlotRowKind::Unpack ? "unpack"
+                                                                                   : "read";
+                        os << "PLAN_SLOTS_ROW " << name << " at " << position << " " << kind
+                           << " from " << holderName(row.from.kind) << " " << row.from.index
+                           << " to " << holderName(row.to.kind) << " " << row.to.index;
+                        if (row.scope != 0) {
+                            os << " scope " << row.scope;
+                        }
+                        os << "\n";
+                    }
+                }
+            }
+        }
     }
     return passResultFunction(program);
 }

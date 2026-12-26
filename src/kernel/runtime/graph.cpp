@@ -372,19 +372,27 @@ struct GraphArenaLayout {
 };
 
 /// The frame of a graph: the slots of its values, then one slot per branch in which a run keeps the
-/// arm the branch took between its head and its merge. Which arm ran is state of a run, not part
-/// of what the program means, so the slots are not named by any node of the graph; they are found
-/// from the branches' order (`GCGraph::branchChoiceSlots`).
-std::vector<camel::core::type::Type *>
-frameWithBranchSlots(std::span<camel::core::type::Type *const> slots, gc_cnt_t branchCount) {
+/// arm the branch took between its head and its merge, then the collection arrays of the loops
+/// that collect. Which arm ran is state of a run, not part of what the program means, so the slots
+/// are not named by any node of the graph; they are found from the branches' order
+/// (`GCGraph::branchChoiceSlots`) and from the loops (`FrameTail`).
+std::vector<camel::core::type::Type *> frameWithTailSlots(
+    std::span<camel::core::type::Type *const> slots, gc_cnt_t branchCount,
+    std::span<camel::core::type::Type *const> collectionSlots) {
+    const FrameTail tail = frameTailOf(
+        slots.size() + branchCount + collectionSlots.size(),
+        branchCount,
+        collectionSlots.size());
     std::vector<camel::core::type::Type *> frame(slots.begin(), slots.end());
-    frame.insert(frame.end(), branchCount, camel::core::type::Type::Int64());
+    frame.resize(tail.collectionBegin, camel::core::type::Type::Int64());
+    frame.insert(frame.end(), collectionSlots.begin(), collectionSlots.end());
     return frame;
 }
 
 GraphArenaLayout planGraphArenaLayout(
     std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payload,
-    std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots) {
+    std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots,
+    std::span<camel::core::type::Type *const> collectionFrameSlots) {
     const size_t refCount = refs.size();
     GraphArenaLayout layout{
         .graphBytes = camel::core::mm::alignUp(sizeof(GCGraph), alignof(GCGraph)),
@@ -427,7 +435,7 @@ GraphArenaLayout planGraphArenaLayout(
     // padding up to the layout's alignment is part of its share.
     if (frameSlots) {
         const std::vector<camel::core::type::Type *> frame =
-            frameWithBranchSlots(*frameSlots, payload.branchCount);
+            frameWithTailSlots(*frameSlots, payload.branchCount, collectionFrameSlots);
         layout.frameLayoutBytes = camel::core::mm::alignUp(beforeFrameLayout, alignof(TupleType)) -
                                   beforeFrameLayout + TupleType::frameLayoutBytes(frame);
     }
@@ -436,6 +444,19 @@ GraphArenaLayout planGraphArenaLayout(
 }
 
 } // namespace
+
+FrameTail frameTailOf(size_t frameSize, size_t branchCount, size_t collectionCount) {
+    ASSERT(
+        branchCount + collectionCount <= frameSize,
+        "A frame's tail is longer than the frame: the frame type's size does not hold the branches "
+        "and the collection arrays the graph says it has.");
+    FrameTail tail;
+    tail.nodeSlots       = frameSize - branchCount - collectionCount;
+    tail.branchBegin     = tail.nodeSlots;
+    tail.collectionBegin = tail.nodeSlots + branchCount;
+    tail.collectionCount = collectionCount;
+    return tail;
+}
 
 std::vector<GCGraphRef> mergeGraphRefs(
     std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
@@ -2878,11 +2899,13 @@ void syncPayloadArenaView(GCGraphNativePayload &payload, const GCGraphPayloadAre
 GCGraph *GCGraphBuildAccess::create(
     GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
     camel::core::type::FunctionType *funcType, const FrameSlotTypes &frameSlots,
+    std::span<camel::core::type::Type *const> collectionFrameSlots,
     camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
     GraphId outerGraph, std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payloadShape,
     const std::function<void(GCGraphPayloadArena &)> &emitPayload,
     std::span<const slot_t> staticSlots, std::function<GCGraph *(GraphId)> resolveRef) {
-    const size_t bytes = requiredBytes(refs, payloadShape, staticSlots, frameSlots);
+    const size_t bytes =
+        requiredBytes(refs, payloadShape, staticSlots, frameSlots, collectionFrameSlots);
     // Throws mm::MemoryExhausted when the graph space is at its limit.
     void *mem = mm::graphSpace().alloc(bytes, alignof(GCGraph));
     return constructInPlace(
@@ -2893,6 +2916,7 @@ GCGraph *GCGraphBuildAccess::create(
         debugRecord,
         funcType,
         frameSlots,
+        collectionFrameSlots,
         staticDataType,
         closureType,
         outerGraph,
@@ -2905,16 +2929,19 @@ GCGraph *GCGraphBuildAccess::create(
 
 size_t GCGraphBuildAccess::requiredBytes(
     std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payload,
-    std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots) {
-    return planGraphArenaLayout(refs, payload, staticSlots, frameSlots).totalBytes;
+    std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots,
+    std::span<camel::core::type::Type *const> collectionFrameSlots) {
+    return planGraphArenaLayout(refs, payload, staticSlots, frameSlots, collectionFrameSlots)
+        .totalBytes;
 }
 
 GCGraph *GCGraphBuildAccess::constructInPlace(
     void *memory, size_t bytes, GraphId id, const GCGraphDerivation &derivation,
     GCGraphDebugRecord *debugRecord, camel::core::type::FunctionType *funcType,
-    const FrameSlotTypes &frameSlots, camel::core::type::TupleType *staticDataType,
-    camel::core::type::TupleType *closureType, GraphId outerGraph, std::span<const GCGraphRef> refs,
-    const GCGraphPayloadShape &payloadShape,
+    const FrameSlotTypes &frameSlots,
+    std::span<camel::core::type::Type *const> collectionFrameSlots,
+    camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
+    GraphId outerGraph, std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payloadShape,
     const std::function<void(GCGraphPayloadArena &)> &emitPayload,
     std::span<const slot_t> staticSlots, std::function<GCGraph *(GraphId)> resolveRef) {
     EXEC_WHEN_DEBUG(
@@ -2995,7 +3022,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     TupleType *runtimeDataType = nullptr;
     if (frameSlots) {
         const std::vector<camel::core::type::Type *> frame =
-            frameWithBranchSlots(*frameSlots, payloadShape.branchCount);
+            frameWithTailSlots(*frameSlots, payloadShape.branchCount, collectionFrameSlots);
         const size_t layoutBytes = TupleType::frameLayoutBytes(frame);
         void *layoutMem          = arena.alloc(layoutBytes, alignof(TupleType));
         runtimeDataType          = TupleType::constructFrameLayout(layoutMem, frame);
@@ -3812,6 +3839,85 @@ GCStaticFunctionAnswer GCGraph::staticFunctionGraphOf(gc_node_ref_t ref) const {
     return {.reason = "not-a-static-reference"};
 }
 
+FrameTail frameTailOf(const GCGraph &graph) {
+    const camel::core::type::TupleType *frame = graph.runtimeDataType();
+    if (frame == nullptr) {
+        return FrameTail{};
+    }
+    size_t branches    = 0;
+    size_t collections = 0;
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        const GCNode *record = graph.node(ref);
+        if (record == nullptr) {
+            continue;
+        }
+        if (record->kind == GCNodeKind::Pick) {
+            ++branches;
+        } else if (record->kind == GCNodeKind::Loop) {
+            const size_t held = graph.view().loopFormOf(ref).collectionCount;
+            if (loopValueHoldsCollectionSlots(graph.view().typeOf(ref), held)) {
+                collections += held;
+            }
+        }
+    }
+    return frameTailOf(frame->size(), branches, collections);
+}
+
+std::vector<camel::core::type::Type *> loopCollectionFrameSlots(const GCGraph &graph) {
+    std::vector<camel::core::type::Type *> slots;
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        const GCNode *record = graph.node(ref);
+        if (record == nullptr || record->kind != GCNodeKind::Loop) {
+            continue;
+        }
+        const size_t held                    = graph.view().loopFormOf(ref).collectionCount;
+        const camel::core::type::Type *value = graph.view().typeOf(ref);
+        if (!loopValueHoldsCollectionSlots(value, held)) {
+            continue;
+        }
+        const auto *tuple       = static_cast<const camel::core::type::TupleType *>(value);
+        const size_t stateCount = tuple->size() - held;
+        for (size_t c = 0; c < held; ++c) {
+            slots.push_back(tuple->typeAt(stateCount + c));
+        }
+    }
+    return slots;
+}
+
+std::vector<camel::core::type::Type *> loopCollectionFrameSlots(const GraphDraft &draft) {
+    std::vector<camel::core::type::Type *> slots;
+    for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        if (!draft.alive(id) || draft.header(id) == nullptr ||
+            draft.view().kindOf(id) != camel::graph::NodeKind::Loop) {
+            continue;
+        }
+        // A loop still without its body region is not read as one: the encode refuses the graph
+        // on its own path, with the words it gives such a graph.
+        const camel::graph::GraphView &view = draft.view();
+        bool hasBody                        = false;
+        for (const camel::graph::RegionId region : view.regionsOwnedBy(id)) {
+            if (view.region(region).kind == camel::graph::RegionKind::LoopBody) {
+                hasBody = true;
+                break;
+            }
+        }
+        if (!hasBody) {
+            continue;
+        }
+        const size_t held                    = view.loopFormOf(id).collectionCount;
+        const camel::core::type::Type *value = view.typeOf(id);
+        if (!loopValueHoldsCollectionSlots(value, held)) {
+            continue;
+        }
+        const auto *tuple       = static_cast<const camel::core::type::TupleType *>(value);
+        const size_t stateCount = tuple->size() - held;
+        for (size_t c = 0; c < held; ++c) {
+            slots.push_back(tuple->typeAt(stateCount + c));
+        }
+    }
+    return slots;
+}
+
 std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> GCGraph::branchChoiceSlots() const {
     std::vector<gc_node_ref_t> branches;
     for (gc_node_ref_t ref = 0; ref < nodeCount(); ++ref) {
@@ -3825,10 +3931,13 @@ std::vector<std::pair<gc_node_ref_t, gc_slot_idx_t>> GCGraph::branchChoiceSlots(
     if (frame == nullptr) {
         return slots;
     }
-    // The branches' slots are the last of the frame, in the order of the branches.
-    const size_t first = frame->size() - branches.size();
+    // The branches' slots sit after the value slots, in the order of the branches (`FrameTail`).
+    const FrameTail tail = frameTailOf(*this);
+    ASSERT(
+        tail.branchBegin + branches.size() == tail.collectionBegin,
+        "The frame's branch slots and the branches the graph names disagree.");
     for (size_t k = 0; k < branches.size(); ++k) {
-        slots.emplace_back(branches[k], static_cast<gc_slot_idx_t>(first + k));
+        slots.emplace_back(branches[k], static_cast<gc_slot_idx_t>(tail.branchBegin + k));
     }
     return slots;
 }

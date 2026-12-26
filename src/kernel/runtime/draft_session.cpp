@@ -885,6 +885,7 @@ GCGraph *encodeDraftGraph(
             }(),
             draft.funcType(),
             draft.frameSlotTypes(),
+            loopCollectionFrameSlots(draft),
             staticDataType,
             draft.closureType(),
             draft.outerGraphId(),
@@ -992,7 +993,8 @@ size_t draftGraphBytesWithPending(
         refs,
         describeDraftNativePayload(draft),
         staticSlots,
-        draft.frameSlotTypes());
+        draft.frameSlotTypes(),
+        loopCollectionFrameSlots(draft));
 }
 
 } // namespace
