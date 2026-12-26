@@ -49,3 +49,8 @@ done = "六条 nested（nest_square、nest_cube、nest_quartic、nested_grad_min
 id = "C-1216-784"
 do = "模块缓存第三道门：规则单位 rulesets.probe_missing 的静态区对象常量类型（开函数类型 (void, (dx: float, dw: float) => float pure)）无稳定描述，冷热 miss；既非 741 图不连续、也非 742 对象常量。"
 done = "该单位冷/热命中（或按名拒绝并写明为何不缓存）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-787"
+do = "泛型模板（体含 view/edit，走 graph:graph_of）作值传给跨单位接收者、实例首次在建图阶段被检查器懒检查时，Builder::internalOperatorGroup 内部不变量 SIGABRT（builder_variables.cpp:100 builtin != nullptr）：to_fixpoint(opt::fold, step) 崩，直接调正常。"
+done = "懒检查路径在建图阶段握有/答复 graph:graph_of 所需记录（非补断言）；to_fixpoint(opt::fold, step) 正常；既有用例不回归；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"

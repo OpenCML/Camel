@@ -127,3 +127,8 @@ done = "budget_bound 两例计数模式在计划时限内完成且结果同默�
 id = "C-1216-782"
 do = "计数模式下 --gc-check counts 空转（reportCountMismatchesUnlocked 只在 majorGC 的 MarkSweep 分支调；Count 分支 markPhase 后直接 return）：改为每次回收与程序退出时都核对计数；不平就让这趟失败并点名对象类型；核对正常时打印核对了多少个对象；输出不带卡号；在 C-1216-560 第二段之前合入。"
 done = "计数模式下每次回收与程序退出时都核对计数；不平即这趟失败并点名对象类型；正常时打印核对了多少个对象；输出不带卡号；最小例：漏还一份失败点名类型、不漏时打印对象数；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-786"
+do = "TSan 计数族：fault_after_caught.width_16.prl 偶发 exit 66；main 的 applyRefActions 与 T6 的 Frame::releaseHeldCounts 都经 giveBackTracedCount 对同一 range 对象写 kFlagCountZero（flag 写写竞争）；探针 240 趟 1 次、60 趟 2 次。"
+done = "根因定位（还多一份还是负计数丢更新）并修；该例 TSan 60+ 趟 0 红；guards/AST/traces；规则 29/30；树净。"
