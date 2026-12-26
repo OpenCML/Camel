@@ -46,11 +46,24 @@ export func energy_f16(xs: f16[]) => float {
     return xs->fold<func (total, v) { total + float(v) * float(v) }, 0.0>
 }
 
-/// A resource-generic export: the function takes an open callback and the host has no Python
-/// function to pass for it. The export is still a real function at the boundary (the loader does
-/// not refuse it as a generic template); the argument conversion is what refuses the Python value.
+/// A resource-generic export: the callback parameter's type names no resource of its own, so the
+/// boundary fills it with the global instance and a Python callable is the value the parameter
+/// takes. The export is still a real function at the boundary (the loader does not refuse it as a
+/// generic template); what the conversion refuses is a Python value that is not callable.
 export func callback_sum(f: (x: int) => int, x: int) => int {
     return f(x) + f(x)
+}
+
+/// The callable's answer is the function's own: the call is in tail position, where the plan
+/// marks a call as a tail call. A host callable is still an ordinary call there.
+export func callback_tail(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+/// A string crosses both ways through a callable: the parameter gives the callable the Python
+/// str the Camel string stands for, and the str it answers becomes the function's result.
+export func callback_text(f: (s: string) => string, s: string) => string {
+    return f(s)
 }
 
 /// An error value: a negative factor gives a Python exception whose file, line and column are
