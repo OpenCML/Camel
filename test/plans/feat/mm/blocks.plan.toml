@@ -254,10 +254,7 @@ case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
 args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["seen 2 live 0"]
-expect_stderr_contains = [
-    "[camel] GC counts: premature=0 leak=0",
-    "[camel] GC counts checked: 2 object(s)",
-]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0", "[camel] GC counts checked: 2 object(s)"]
 expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -270,10 +267,7 @@ case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
 args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
 expect_exit = 0
 expect_stdout_contains = ["seen 2 live 0"]
-expect_stderr_contains = [
-    "[camel] GC counts: premature=0 leak=0",
-    "[camel] GC counts checked: 2 object(s)",
-]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0", "[camel] GC counts checked: 2 object(s)"]
 expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -291,12 +285,7 @@ case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "test::leak_count", "std::nvm"]
 expect_signal = "SIGABRT"
 expect_stdout_contains = ["5\n5\n"]
-expect_stderr_contains = [
-    "[camel] GC counts leak: ",
-    "type=Tuple object=",
-    "[camel] GC counts: premature=0 leak=1",
-    "camel: fatal: the counts check at exit found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1",
-]
+expect_stderr_contains = ["[camel] GC counts leak: ", "type=Tuple object=", "[camel] GC counts: premature=0 leak=1", "camel: fatal: the counts check at exit found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -309,12 +298,6 @@ kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "test::leak_count", "std::nvm"]
 expect_signal = "SIGABRT"
-expect_stderr_contains = [
-    "[camel] GC counts: premature=0 leak=0",
-    "[camel] GC counts leak: ",
-    "type=Tuple object=",
-    "[camel] GC counts: premature=0 leak=1",
-    "the major collection started for 'after pass test::leak_count' threw (the counts check found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1); the heap cannot be used again",
-]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0", "[camel] GC counts leak: ", "type=Tuple object=", "[camel] GC counts: premature=0 leak=1", "the major collection started for 'after pass test::leak_count' threw (the counts check found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1); the heap cannot be used again"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
