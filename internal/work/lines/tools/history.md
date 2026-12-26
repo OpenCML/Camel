@@ -281,3 +281,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **C-751 清理已提交** 9902855b3b「Name the program a hosted pc belongs to in one place」（hosted.h 私有 PcProgram + programAtPc，compileEntryAtPc/loopPcsOfAtPc 共用；graphs_ 改按 offset 排序 std::upper_bound 二分再回退跳过 length=0；program 由 start 反查）。
 - **TSan 第一趟**（run 20261226_151938_36920_6h43，host tangshan88，tip 9902855b3b，binary sanitize-thread sha256 cc9d1cdcc24c，-Build release -Sanitize thread -Plan test/plans/feat/para -Jobs 8）：total 210 / pass 106 / fail 0 / skip 104（skipped by build 16，**back end not selected 88（jit,nvm,prl）**）、re-run 2 passed 2、[TREE] clean；TSan data race 原文 0 次、reds.txt 0 行。**漏给 -Backends all** → 88 条没跑，不算 para 面全绿；lane-prl-each 按 -Build release -Sanitize thread -Backends all -Plan test/plans/feat/para -Tier fast -Jobs 8 重跑。
 - **批 77 落** 79411771ec（C-747/C-749/C-734-targets-members；3617d65726 为其 p1）；C-751 重跑换底到它。
+## 2026-12-26T16:20+08:00 关卡 C-1216-728（27b0fd488c）：装配锁枝已合入（27b0fd488c2，批 da6fdbeb548a 里的 lane/C-1216-728-build-install-lock）；归决策者做，卡随 D-1226-26 收尾关闭
+
+
+## 2026-12-26T16:24+08:00 C-1216-728 关（枝已合入 27b0fd488c2，D-1226-26 收尾）
+- C-1216-728（装配锁，归决策者做）随 D-1226-26 收尾关闭：枝 `lane/C-1216-728-build-install-lock` 已合入（批 `da6fdbeb548a` 的合并提交 `27b0fd488c2`）。
