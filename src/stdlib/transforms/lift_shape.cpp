@@ -52,6 +52,19 @@ camel::core::type::Type *liftTangentOf(camel::core::type::Type *value) {
     return tangent != nullptr ? tangent : emptyTupleType();
 }
 
+/// The type a value has in a lifted function's **value** place: a function is carried as its
+/// lifted self (`liftedShapeOf`, the same law a lifted closure has), because a call of a lifted
+/// function hands its lifted closure where the source handed the function. A value of any other
+/// type is its own value -- its tangent, when it has one, travels in the tangent place beside it.
+/// A function the law answers nothing for keeps its own type.
+camel::core::type::Type *liftedValueTypeOf(camel::core::type::Type *type) {
+    if (type != nullptr && type->code() == TypeCode::Function) {
+        Type *const lifted = liftedShapeOf(type).type;
+        return lifted != nullptr ? lifted : type;
+    }
+    return type;
+}
+
 /// The lifted signature of `function`: the ordinary parameters and their tangents, and `F`'s own
 /// `with` list.
 ///
@@ -115,24 +128,18 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     // that move.
     std::vector<Type *> values;
     values.reserve(function->normTypesCount());
-    // A value of function type is typed in lifted code by its own lifted self (`liftedShapeOf`): a
-    // closure parameter of a lifted function holds the lifted closure the caller passes (a `Call`
-    // to a lifted value, a capture that moves, a member read of an answer), so the port names the
-    // type that value has, not the type the source's closure parameter had. A function the law
-    // answers nothing for keeps its own type; a parameter of any other type is its own value.
-    const auto liftedValueType = [](Type *type) -> Type * {
-        if (type != nullptr && type->code() == camel::core::type::TypeCode::Function) {
-            Type *const lifted = liftedShapeOf(type).type;
-            return lifted != nullptr ? lifted : type;
-        }
-        return type;
-    };
+    // A value of function type is typed in lifted code by its own lifted self
+    // (`liftedValueTypeOf`): a closure parameter of a lifted function holds the lifted closure the
+    // caller passes (a `Call` to a lifted value, a capture that moves, a member read of an answer),
+    // so the port names the type that value has, not the type the source's closure parameter had. A
+    // function the law answers nothing for keeps its own type; a parameter of any other type is its
+    // own value.
     for (size_t i = 0; i < function->normTypesCount(); ++i) {
-        values.push_back(liftedValueType(function->normTypeAt(i)));
+        values.push_back(liftedValueTypeOf(function->normTypeAt(i)));
     }
     for (size_t i = 0; i < function->withTypesCount(); ++i) {
         if ((movingWith >> i & 1U) != 0) {
-            values.push_back(liftedValueType(function->withTypeAt(i)));
+            values.push_back(liftedValueTypeOf(function->withTypeAt(i)));
         }
     }
     // Every value becomes two parameters, the value and its tangent, in the two halves described

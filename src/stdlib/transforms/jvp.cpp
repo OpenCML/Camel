@@ -5945,13 +5945,16 @@ bool JvpLift::run() {
     valuePorts.reserve(valueTypes.size());
     tangentPorts.reserve(valueTypes.size());
     for (camel::core::type::Type *valueType : valueTypes) {
-        // The port's type is the value's own. The tangent port's is that value's tangent space
+        // The port's type is the value's own: a function-typed value is the lifted closure the
+        // signature declares (`liftedValueTypeOf`, the same reading `liftSignature` wrote the
+        // signature's value places with). The tangent port's is that value's tangent space
         // -- `tangentSpaceOf`'s answer, not `float`: a `float[]` parameter's tangent is an
         // array of the same shape, and a rule that consumes it (`index_into`) takes it whole.
         // The element's tangent only appears one layer down, at `xs[i]`.
-        const gc_node_ref_t value = transaction.edit().addPortNode(
-            valueType,
-            transaction.edit().allocateRuntimeSlot(valueType));
+        camel::core::type::Type *const portType = liftedValueTypeOf(valueType);
+        const gc_node_ref_t value               = transaction.edit().addPortNode(
+            portType,
+            transaction.edit().allocateRuntimeSlot(portType));
         transaction.edit().appendNormPort(value);
         valuePorts.push_back(value);
     }

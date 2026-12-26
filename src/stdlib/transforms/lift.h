@@ -92,6 +92,13 @@ constexpr uint32_t kMovingCaptures = 1U << 31;
 /// of its own only there.
 constexpr int64_t kCapturesMoveLabel = static_cast<int64_t>(kMovingCaptures);
 
+/// The type a value has in a **value** place of a lifted signature: a function is typed by its
+/// lifted self (`liftedShapeOf`), because lifted code holds the lifted closure where the source
+/// held the function, and every other value is its own type. This is the one definition of a
+/// lifted function's value places: `liftSignature` writes it into its signature and a lifted
+/// graph's port nodes are made at the same type, so the signature and the ports cannot disagree.
+camel::core::type::Type *liftedValueTypeOf(camel::core::type::Type *type);
+
 /// The tangent slot `Lift` writes for a **value**: the value's **user** tangent
 /// (`gradientTypeOf`) when it has one -- a number, a boolean and a discrete array or aggregate
 /// included, each being its own type at zero -- and the empty tuple where the user has no gradient
