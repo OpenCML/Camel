@@ -423,3 +423,10 @@
 - 批 81（C-781 单枝，9 文件进编译，core 头 → 整树重编 1073 步）在 seat-2 编到 [349/1073]@18:12:42，母尖 4b3a6884，预计 ~15 min；批 80 已落 fd65add225（703/773 已关）；批 82 候选 = C-782（已交回）+ C-593（换底 b557dd3bfc，待交回）；C-775 批 2 假成功未落（f3ead73a 悬空 reflog；merge-batch 假阳性报决策者），待 81 落点后 seat-2 补跑；C-775 批 3 已交回（da6437389a，纯测试）。
 - **D-1226-38**：两空槽（12/14 时）已在 D-1226-36 用掉（nvm-residual→C-785；frontend-typing→C-738/765，738 按 D-1226-39 归测试整理入 775 下一批）→ 现在 13/14 满；C-668 排 lane-rule-engine-b（C-783 交回后；同 defects 线换卡不占名额）；C-788（P10）排 lane-moved-witness（C-593 交回后）；要立刻派需超 14 槽或打断，按排队默认。C-741（lane-fact-layer）：按决策者令要它能单独成立的那部分今天先交回，已令其现在就交并报第二段剩余；合不了报卡在哪一步。晋级：已起（seat-1 job `20261226-100828-7b2af036`，钉 7b2af036533，18:08:28，--publish --jobs 16）→ 按令不动、不等批 81。
 - **merge-batch 假阳性**（报决策者）：merge-batch.mjs 2349–2374 的 pushed 判定按 `HEAD==远端`，18:08:20 seat-1 的 HEAD 被外部 checkout 到 7b2af036（晋级钉尖）→ 批 `lane/C-1216-775-stdout-assertions-2` 的合并 f3ead73a 未推（"Everything up-to-date" exit 0、summary pushed 7b2af036），远端无 26558a80fe。
+
+## 2026-12-26T18:55+08:00 775 批 2、批 3 快车道落（abf5664a67、44eb258db1）；C-738 交回；C-741 第一段交回进批 82
+- **C-775 批 2 落 `abf5664a67adf89a1a0c3ee15b8296acc5b66421`**（18:17:3x 重跑成，seat-1；parents 4b3a688434 + 26558a80fe；15 plan +756/−42 纯测试；builds 0、总 232.4 s；plan-fields 0、guards none；moved-entries 9118 不变）。**C-775 批 3 落 `44eb258db1`**（= merge(abf5664a67, da6437389a)，seat-1 fast lane，18:2x）。
+- **C-738 交回**（`lane/C-1216-738-unused-effect-chain-dce@c68e8c293c`，1 文件计划改）：与 C-775 批 4 同批快车道合、C-738 以该落点关。
+- **C-741 第一段交回**（`lane/C-1216-741-graph-segments@dc4bc2e493`，含 D-1226-28 一笔）：批 82 候选 = C-741@dc4bc2e493 + C-782@28eb40981d + C-593（待交回）。
+- **C-765 枝不是空枝**：是 lane-exec-unify 的 WIP（`lane/C-1216-765-generic-export-host@5b964604fa`，8 文件 +822/−93）；已令其不再动、交 lane-frontend-typing 接手（先做不撞 776 的片：python/module.cpp、module.h/entity_internal.h 注释、docs/28:162、generics.plan 注释+新条、用例；builder.h/builder_generics.cpp 等 C-776 落点后换底再叠）。C-776 第一段 `dc59589f9f` 进批 82。
+- 席位：14 个 dev 车道全占（13 绑 + frontend-typing 已绑 C-775 做 738/765）；C-668 排 lane-rule-engine-b（C-783 交回后），C-788 排 lane-moved-witness（C-593 交回后）；function-value 常驻线因 nvm-residual 转 C-785 暂空（报决策者，785 完 781 第二笔/789）。
