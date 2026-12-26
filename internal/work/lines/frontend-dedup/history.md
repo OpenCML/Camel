@@ -209,3 +209,16 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 - ① A-lowered 34,021（rec=none，编译器 lowering 造、checker 按构造处理从不写调用记录）：`__is_null__` 10,159、`__null_value__` 8,995、`__enum_make__` 4,182、`to_range` 3,081、`__is_error__` 2,177、`__error_value__` 2,051、`__error_info__` 1,146、`__enum_field__` 1,125、fail 396、`__throw__` 292、`__enum_tag__` 179、`__set_index__` 160、`__set_field__` 35、`__rule_generic` 37、`__assn__` 6；最小例：`x ?? 7` → __is_null__/__null_value__；`1..4` → to_range；enum 构造/match → __enum_make__/__enum_tag__；`xs[1]=5` → __set_index__；`error(k)`/`!` → __throw__/__is_error__/__error_value__/__error_info__/fail。机制二选一：记录挂在 lowering 的构造成员 typed node 上、lowering 带到新调用节点；或 lowering 按算子身份直接取唯一规则、不再扫候选。
 - 卡外第⑥类 A-written 26,658（8.9%）：源码里写出来的算子/调用，checker normal pass 没走过其 body、记录只进 private overlay 永不落树（type_checker.cpp 注释）：float 10,586、`__not__` 3,747、max_kernel 2,389、min_kernel 2,167、f32 1,270、f16 1,099、bf16 1,095、`__eq__` 1,027、`__idx__` 881、`__add__` 613、`__lt__` 480、`__mul__` 297…；所在：generic 模板 body（random.cml:81 uniform_at::<T>、array.cml:107 find_index::<T>）、规则 when 条件辅助（rules.cml:178/200 combine_*::<T>）、规则 body（opt.cml:399/452、vmap.cml）、with 形参函数、match type body；最小例：`let x=5; x+0` 加 std::opt 46 次命中（__rule_generic×35 等）。
 - 车道建议切段 1→4a→2→3→4b；**裁**：段 1（B+C-pick+E 三类候选行：③ 声明模块名字层进算子 site 的 collectCandidates、④ import/prelude 规则行、⑤ 规则候选优先于 Function 声明）现在做；段 4a（单候选 Undecided 规则制造调用让检查器记 Selected、不动记录形状）排段 1 之后、已报决策者（默认在 791 内）；段 2/3/4b 先不动产品代码、已报决策者定机制/归属（4b 要扩 ResolutionRecord 本就要他先批；段 3 卡外类是否并进 791 由他定）。探针 tmp 枝/桩交回前删净，原 uniq 日志留 D:\Temp\c791-trace.uniq。
+
+## 2026-12-26T19:30+08:00 D-1226-47 定案：791 分三段（1→2 含 4a）+ 段 3 另开 C-1216-794
+- 段 1（B+C-pick+E 候选行）现在做；**D-none 1,447 随段 1 删**（fallback 未答、`nullComparison` 分支仍在，删了语义不变）。
+- **段 4a 并进段 2**：编译器造的调用不走「写记录再带过去」，也不让检查器替它记 Selected——造它那一步就知道算子：**造节点时直接写算子身份，建图器见身份就用、不按名字再选**（没有选择就不该有选择的记录）；`__rule`/`__rule_generic` 若能同样由造它的一步写身份就并进段 2。先拿 `__is_null__`、`to_range`、`__rule_generic` 三个试通再推其余（A-lowered 其余：`__null_value__` 8,995、`__enum_make__` 4,182、`__is_error__` 2,177、`__error_value__` 2,051、`__error_info__` 1,146、`__enum_field__` 1,125、fail 396、`__throw__` 292、`__enum_tag__` 179、`__set_index__` 160、`__set_field__` 35、`__assn__` 6）。段 2 也归 791。
+- **段 3 另开卡 C-1216-794**（after C-1216-791，排 791 后）：写在源码里、检查器只在私有层走过的体；检查一个实例得到的记录属于那个实例、建该实例的图时就读它、键同实例键；不写回共享树、不让建图器重选。**先报一页**：私有层现在何时丢弃、保留到建图完成要多少内存、同一模板多实例怎样各读各；报完决策者定再写。
+- 段 4b 先不动、不扩 ResolutionRecord；段 3 落后重数（len 5 候选、比较算子无候选，多半是实参类型那一遍未知，与段 3 同因）。顺序：段 1 → 段 2（含 4a）→ 交回 → 段 3 那页。
+
+## 2026-12-26T19:40+08:00 D-1226-48：C-624 抽查两点并入 791/794
+- 抽查批 83（C-1216-624）方向对（检查器选、建图器读）。① `const_eval_call.cpp#callTypeBindings` 注释：static loop 体里同一调用每轮检查一次，记录只剩最后一轮绑定，故从写出的类型实参补回——与段 3 同毛病（记录按节点存、没按实例/轮次存）；**写进 C-1216-794 判据：做完后 callTypeBindings 删掉**（已在 794 done 写）。② `overload_resolver.cpp#containsHandleType` 自己递归类型，建图侧 `mentionsGraphHandle` 问同一件事 → **合成一份放类型层，随 C-1216-791 做**；两边对具名结构体、流结尾类型、递归类型的回答若不同，列出并说明以哪个为准（已令 lane-kernel-tidy）。
+- test-tidy 常驻位：lane-reds-448 交完 793 回 C-775 第 5 批（决策者）；lane-prl-each 交完 C-777 绑 C-775 做 defaults 3 plan 小批顶名额（批 5 与慢批归 reds-448）。
+
+## 2026-12-26T19:52+08:00 D-1226-49：static 展开体里没有检查结果的实例并入 C-1216-794
+- 794 卡 do 加「及 static 展开体里没有检查结果的实例」：来自 C-788 1.8 实测（41 条其它里的 static 展开体泛型实例无 checkedBody 等）；lane-moved-witness 交回时把清单/数量移交，794 那页盘点纳入。

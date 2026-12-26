@@ -265,3 +265,15 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 - 规则 29：`generic_function_values.jit` 的 desc 旧 "materialized at the receiver's application (jit)" → 新 "applied by the receiver's body, at the receiver's own type (jit)"；依据 generics.cn.md 5.4/5.5。规则 30：generic_function_value.h 的 passedTemplate* 组检查器/建图器同用（type_checker.cpp 2470-2486、builder.cpp 2088-2106、builder_generics.cpp 3375 起）；旧路 applyGenericFunctionValueType 绿树 grep 0（docs 表格一格除外）；builder_generics.cpp:2849 passedTemplateArgumentOf 是新函数（只归一已绑 with 实参，不选模板）。三改名例新输出 (1, x)/x/(1, x)；receiver_graph run 实例 2 个、id<int>/id<string> 各 1、无 $template/TypeFunc；receiver_cross r(6)=7、cse r(5)=6。
 - 既有崩溃另卡 C-1216-787；链式接收者、p::<(x:int)=>int>(g)、"no explicit type-arg API" 留后续；二段（容器）照计划。
 - **开 C-1216-789（function-value）**：pullback.cpp `reach_` 用节点数判旧读数（`reachNodes_`，1449-1450、3128-3153）→ 改 draft `revision()`；加只改连线的回读用例。
+
+## 2026-12-26T19:30+08:00 C-1216-781 第二笔派工（lane-nvm-residual，after 785；卡 after 已写 C-1216-785）
+- 785 交回后接 781 第二笔：base 8c6bd8c323（cea272155 已在）；枝 `lane/C-1216-781-pass-call-opt-run`；2 文件：`src/kernel/runtime/program.cpp` `programForFacts`（975–1023）删两遍 `envTables()->all()` 扫描改读 `valueTable->owner()` + `visible(owner) && owner->holds(graph)` 再落回 graph-only 循环；`src/kernel/include/camel/runtime/graph.h` 声明注释同改（1625–1634）；graph-only 调用 `src/stdlib/rewrite/fact.cpp:842` 不动。不需新测试文件；交回带 `pass_call_in_program` 四后端点名全绿、facts/transform 计划读数、-Changed 对 **362** 表 NEW=0、guards/AST/traces、规则 29/30。
+## 2026-12-26T19:36+08:00 关卡 C-1216-781（ceba272155）：第一笔已落批 82 ceba272155（741 第一段同批）；第二笔（programForFacts 去两遍扫描读 owner）另开 C-1216-795。
+
+
+## 2026-12-26T19:40+08:00 D-1226-48：781 第一笔已合→关卡（ceba272155），第二笔另开 C-1216-795
+- C-1216-781 以批 82 落点 ceba272155 关（result 已写）；第二笔另开 C-1216-795（function-value）：programForFacts 删两遍 envTables()->all() 扫描、改读 valueTable->owner()（visible 且 holds 才答，否则落 graph-only 循环）；graph.h 注释同改；fact.cpp:842 graph-only 调用不动。lane-nvm-residual 换绑 795、枝改 `lane/C-1216-795-pass-call-opt-run`。after 字段随 781 关闭失效。
+
+## 2026-12-26T19:46+08:00 C-795 枝条改名换底；C-789 改 -Jobs 8
+- C-1216-795：枝改名 `lane/C-1216-795-pass-call-opt-run`（原 781 枝未发布/无引用），换底到现尖 `1b059db390`（base 7dd061e554；2 文件 +14/−35；program.cpp programForFacts 读 valueTable->owner()+visible+holds、graph.h 注释同改，树净）；卡已在 integration 355f3bdda3a（绑定时 fetch 旧尖 7dd 被拒，已告知 fetch 后换绑 795）。读数在跑：pass_call_in_program 5 条四后端 + 6 份 facts 计划 54 条 + 对 362 表 -Changed。
+- C-1216-789（lane-rule-engine-b）：`lane/C-1216-789-pullback-revision@db81ead416`（base 428faad5a2，3 笔 5122994573/cd61af7124/db81ead416）；首读数 `runtime.reach_readback.edge_only_rewire_is_read_again` PASS 1/1；-Check 决定成败三项全旧红（conformance dce/fold/inline effect ×4 后端、model-generators python、gate-static doc links/citations/snippets/stdlib 声明+conformance）；guards 0 above baseline、ast-hashes 0、clang-syntax 0、plan-fields 0、process-traces 逐提交 0。`-Changed -ChangedBase 428faad5a2 -NoBuild` 选整棵快层 8598 条，-Jobs 3 慢 → 改 `-Jobs 8` 重起。之后 783 第一笔→第二笔→668。
