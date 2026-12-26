@@ -41,6 +41,11 @@ bool isOpenResource(const Type *type);
 /// exit does not acquire an instance per returned value.
 bool hasOpenResourceParameter(const FunctionType *function);
 
+/// Whether a function type has a function value with an open clause at any position in one of its
+/// parameters (a `with` or ordinary parameter). An open stream parameter is not such a position:
+/// its clause belongs to the stream's own resources, not to a callback the callee calls.
+bool hasOpenFunctionParameter(const FunctionType *function);
+
 /// `pattern` with the open clauses a position of `actual` fixes filled in. A function or
 /// stream position that writes no clause takes the actual value's clause; a position that
 /// writes `uses S` takes the union of S and the actual clause; a `pure` position keeps its

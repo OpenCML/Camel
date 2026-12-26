@@ -12,10 +12,20 @@
  * not move. The module is written with every entry because a name alone is not a unit's identity:
  * two modules may export the same qualified name and signature, and their graphs are different.
  *
- * The producer reads the program's existing export surface. Generic functions are templates, not
- * graphs, and are left out here; values, tags and operators are not function graphs either. An
- * overload of a name has one entry per signature, so a signature is part of the key rather than a
- * replacement for the others.
+ * The producer reads the program's existing export surface. An overload of a name has one entry per
+ * signature, so a signature is part of the key rather than a replacement for the others; values,
+ * tags and operators are not function graphs either.
+ *
+ * After the function graphs comes the unit's generic templates: a generic function is not a graph
+ * of the unit (its instances are built by the units that call it), yet the declaration, body
+ * included, is what an importer compiles its instances against. Each exported template carries the
+ * digest of its declaration as a name-resolved declaration -- its GCT without positions, with the
+ * interface facts of the declarations its names reach (an unexported function, value or type the
+ * template reaches is in the interface too, under the name it cannot be written by) -- and a group
+ * of templates that reach each other is one digest. A template body that changed while the
+ * signature stood still is a different template, and every importer's key moves. The reached facts
+ * are carried beside the digest so that a reader can see what the digest was taken over; the
+ * digest is the one field the fingerprint reads.
  *
  * The interface is part of a unit's own bytes, not a cache key. Its fingerprint is not computed
  * here and no cache key reads these bytes.
@@ -58,11 +68,36 @@ struct UnitInterfaceEntry {
     std::uint32_t localId = 0;
 };
 
+/// One exported generic template of the unit: the declaration an importer builds its instances
+/// from.
+struct UnitInterfaceTemplate {
+    /// The module the template belongs to: the unit's module key.
+    std::string module;
+    /// The template's qualified name inside `module`, with any namespace it was declared in.
+    std::string name;
+    /// The template's ordinal among the same name and declared signature of its module: the
+    /// overload identity its instances are keyed by.
+    std::string overload;
+    /// The template's declared signature: parameters, result and the resources it names.
+    std::string signature;
+    /// The digest of the declaration as a name-resolved declaration: the template's GCT without
+    /// positions (so comments and spacing are not in it) and the facts of the declarations its
+    /// names reach. A group of templates that reach each other shares one digest.
+    std::string digest;
+    /// The interface facts of the declarations this template's body reaches that the module does
+    /// not export, each one line; a template that reaches another carries that template's digest
+    /// here as well. `encodeUnitInterface` puts them in order and keeps one of a repeated line.
+    std::vector<std::string> reached;
+};
+
 /// The interface of one unit.
 struct UnitInterface {
     /// The exported function graphs, in canonical order: by module, then qualified name, then
     /// signature. `encodeUnitInterface` puts them in that order; a duplicate key is refused.
     std::vector<UnitInterfaceEntry> entries;
+    /// The exported generic templates, in canonical order: by module, qualified name, overload and
+    /// signature. A duplicate key is refused.
+    std::vector<UnitInterfaceTemplate> templates;
 };
 
 /// An interface as bytes, or the reason it has none.
@@ -75,7 +110,10 @@ struct UnitInterfaceEncoding {
 };
 
 /// The interface as bytes, in canonical form: entries sorted by module, qualified name and
-/// signature; every integer four bytes little-endian; every string a count and its bytes.
+/// signature, then the templates sorted by module, qualified name, overload and signature, each
+/// with its reached facts sorted; every integer four bytes little-endian; every string a count and
+/// its bytes. A template section that is empty is written as a count of zero, so bytes without one
+/// are an older format and are refused by `decodeUnitInterface` rather than guessed at.
 UnitInterfaceEncoding encodeUnitInterface(const UnitInterface &iface);
 
 /// The inverse of `encodeUnitInterface`. False when `bytes` is not an interface this format
@@ -87,7 +125,9 @@ bool decodeUnitInterface(std::string_view bytes, UnitInterface &iface, std::stri
 std::string
 unitExportKey(std::string_view module, std::string_view name, std::string_view signature);
 
-/// Builds a unit's interface from the program's export surface.
+/// Builds a unit's interface entries from the program's export surface. The templates are not a
+/// function graph and are not read here: the builder that holds the unit's declaration tree fills
+/// `templates` after this call.
 ///
 /// `bodyGraphs` lists the graph ids the body carries, in the body's local id order. Every exported
 /// function graph the compiler built for `module` is looked up in that list; an exported function
