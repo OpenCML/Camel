@@ -227,6 +227,30 @@ const gct::TypedTree::TypedNode *instanceTyped(
         camel::utils::phase::count("typecheck.record.read.miss", 1);
         if (port != nullptr) {
             camel::utils::phase::count(std::string("typecheck.record.read.miss.") + port, 1);
+            const std::string kind = record.records.empty() ? "empty"
+                                     : record.tmpl == nullptr && record.key.text.empty()
+                                         ? "unit"
+                                         : "instance";
+            camel::utils::phase::count(
+                std::string("typecheck.record.read.miss.") + port + ".in." + kind,
+                1);
+            camel::utils::phase::count(
+                std::string("typecheck.record.read.miss.") + port + ".path" +
+                    std::to_string(currentRoundPath().size()),
+                1);
+            const gct::TypedTree::TypedNode *atOtherRound = nullptr;
+            for (const auto &[path, byId] : record.records) {
+                (void)path;
+                if (byId.find(id) != byId.end()) {
+                    atOtherRound = &byId.find(id)->second;
+                    break;
+                }
+            }
+            if (atOtherRound != nullptr) {
+                camel::utils::phase::count(
+                    std::string("typecheck.record.read.miss.") + port + ".at_other_round",
+                    1);
+            }
         }
     } else {
         camel::utils::phase::count("typecheck.record.read.tree", 1);
