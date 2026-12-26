@@ -10,7 +10,10 @@
 #include "camel/core/data/primary.h"
 #include "camel/core/type/members.h"
 
+#include <bit>
 #include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -19,6 +22,7 @@
 namespace camel::compile::typecheck {
 
 using namespace camel::core::data;
+using camel::core::type::TypeCode;
 
 namespace {
 
@@ -41,19 +45,72 @@ thread_local OpenInstances openInstances;
 } // namespace
 
 std::string constasTextOf(const data_ptr_t &data) {
+    if (data == nullptr || data->type() == nullptr) {
+        return "?";
+    }
     if (std::dynamic_pointer_cast<StringData>(data)) {
         return data->toString();
     }
-    if (auto flag = std::dynamic_pointer_cast<PrimaryData<bool>>(data)) {
-        return flag->data() ? "true" : "false";
+    // A constant's text is its value and never a printed form that cuts it down: a float is its
+    // bits in hex, so `1e-8` and `1e-9`, or two floats a decimal print rounds to the same three
+    // digits, are two texts. The same text is the instance's argument text in its key.
+    const auto hexBits = [](std::uint64_t bits, int digits) {
+        char text[24];
+        std::snprintf(
+            text,
+            sizeof(text),
+            "0x%0*llx",
+            digits,
+            static_cast<unsigned long long>(bits));
+        return std::string(text);
+    };
+    const TypeCode code = data->type()->code();
+    switch (code) {
+    case TypeCode::Bool:
+        if (auto flag = std::dynamic_pointer_cast<PrimaryData<bool>>(data)) {
+            return flag->data() ? "true" : "false";
+        }
+        break;
+    case TypeCode::Int8:
+        return std::to_string(
+            static_cast<int>(std::dynamic_pointer_cast<PrimaryData<int8_t>>(data)->data()));
+    case TypeCode::Int16:
+        return std::to_string(
+            static_cast<int>(std::dynamic_pointer_cast<PrimaryData<int16_t>>(data)->data()));
+    case TypeCode::Int32:
+        return std::to_string(std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)->data());
+    case TypeCode::Int64:
+        return std::to_string(std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)->data());
+    case TypeCode::UInt8:
+        return std::to_string(
+            static_cast<unsigned>(std::dynamic_pointer_cast<PrimaryData<uint8_t>>(data)->data()));
+    case TypeCode::UInt16:
+        return std::to_string(
+            static_cast<unsigned>(std::dynamic_pointer_cast<PrimaryData<uint16_t>>(data)->data()));
+    case TypeCode::UInt32:
+        return std::to_string(std::dynamic_pointer_cast<PrimaryData<uint32_t>>(data)->data());
+    case TypeCode::UInt64:
+        return std::to_string(std::dynamic_pointer_cast<PrimaryData<uint64_t>>(data)->data());
+    case TypeCode::Float32:
+        return hexBits(
+            std::bit_cast<std::uint32_t>(
+                std::dynamic_pointer_cast<PrimaryData<float>>(data)->data()),
+            8);
+    case TypeCode::Float64:
+        return hexBits(
+            std::bit_cast<std::uint64_t>(
+                std::dynamic_pointer_cast<PrimaryData<double>>(data)->data()),
+            16);
+    case TypeCode::BFloat16:
+    case TypeCode::Float16:
+        if (auto half = std::dynamic_pointer_cast<HalfData>(data)) {
+            return hexBits(half->bits(), 4);
+        }
+        break;
+    default:
+        break;
     }
-    if (auto integer = std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)) {
-        return std::to_string(integer->data());
-    }
-    if (auto integer = std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)) {
-        return std::to_string(integer->data());
-    }
-    return data != nullptr ? data->toString() : std::string("?");
+    return data->toString();
 }
 
 void instanceArgumentsOf(
