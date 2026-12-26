@@ -299,3 +299,7 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 03:45 620 交回（lane-nvm-residual）
 - 枝 lane/C-1216-620 @6ce6c416e9（基 c809e4997f，1 commit，树净）；-Changed run 20261227_030257_36516_smjd：1709 total / 1675 pass / 10 fail / 24 skip / 22 skipped by build；NEW 0（对 362），HELD 1=var_function_to_operator（796）；TREE clean；checks 3/0（428s）；前探针 12 plan 67/67；guards 0；traces 1 commit 0 traces。
 - 规则 29 无期望改动。规则 30 五处一处账：jitCompileMutex_（fastvm.h:545，两调用点）、engineStateFillMutex（frame_layout.h:99）、gotovm.cpp:620-626 派发选表一次定、JitWithoutCodeGenerator 只在 pass 一处、代码页/页表归各 pass 无进程共用。已交 seat-1 排 104。
+## 03:56 584 余项中途发现（lane-nvm-residual，只读）
+- test/cases/para/core/merge_sort.cml 的 `Mergesort completed in X seconds` 在 4446fb9f5f 上恒 0.00：time::timed 自 3f273c763a0（12-09）由 (R,int) 纳秒改 (R,float) 秒，该行仍 f64(nanoseconds)/1e9；实测 n=2e6 打印 0.00，同程序 now 差分 0.05 正常。→ 开 832。
+- benchmarks/parallel/cases/merge_sort_blocks_timed.cml 在 4446fb9f5f 编不过：timed(call, arr) 报 takes 1 and 2 given（range 形 arr 不转 int[]，需 to_array）；sort_seconds 同样仍是纳秒/1e9。→ 开 832。
+- handback-1 的"shuffle ~19s"实为 to_array(0..n) 的推导式 [i for i in to_range(...)]（prelude.cml:1386-1393），非 shuffle：fvm n=8e6 gen 38.3s / shuffle 0.62s / sort 0.68s；n=1e6 gen 3.73 / shuffle 0.049 / sort 0.074（load≈28，非静窗）。静窗后补正式读数。
