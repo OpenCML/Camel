@@ -13,7 +13,8 @@
  * prints the bytes the cold one prints. A unit whose function body builds a generic instance is
  * written with the instance in a second segment of its body, under the instance's key: the warm
  * run binds the instance graph at a number of the program's own and the table names it, so a second
- * unit that asks for the same instance calls it by that name. A unit whose graph names a native type
+ * unit that asks for the same instance calls it by that name. A unit
+ * whose graph names a native type
  * a module registered is written and taken the same way, under a cache root of the run's own so the
  * containers such a
  * program writes for the standard library's generic-only units stay out of the shared install: the

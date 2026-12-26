@@ -222,8 +222,12 @@ struct WhenResult {
 /// The value of a `constas` constant as the key it stands for when it names a field or a
 /// position (`t.[n]`): the text of a string, the digits of an integer, `true` / `false`.
 std::string constasKeyOf(const camel::core::data::data_ptr_t &data);
-/// The value as an instance name shows it, strings quoted: `f(3)` is `f<3>`, `f("w")` is
-/// `f<"w">`.
+/// The value as an instance key carries it: strings quoted, floats in hex bits, a value built
+/// from values the text of its members by the same rule.
 std::string constasTextOf(const camel::core::data::data_ptr_t &data);
+/// The value as an instance name and a report show it: strings quoted, floats as the shortest
+/// decimal that reads back as the same value, a value built from values the text of its members
+/// by the same rule.
+std::string constasDisplayTextOf(const camel::core::data::data_ptr_t &data);
 
 } // namespace camel::compile::gir

@@ -451,6 +451,27 @@ export func scaled::<T>(x: T) => f32 {
     return k * 1000000.0
 }
 `
+// A composite constant inside a generic body: the tuple prints the same to six decimals for both
+// values, and what it is made of is part of the declaration the interface's digest carries. The
+// answer the template multiplies the constant by is read back too.
+const TPL_COMPOSITE_LIB = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func scaled::<T>(x: T) => f64 {
+    let k: (f64, f64) = (0.00000001, 0.0)
+    return k.0 * 1000000000000.0
+}
+`
+const TPL_COMPOSITE_LIB_CHANGED = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func scaled::<T>(x: T) => f64 {
+    let k: (f64, f64) = (0.00000002, 0.0)
+    return k.0 * 1000000000000.0
+}
+`
 const TPL_CONSTANT_MAIN = `import { scaled } from lib
 import { midv } from mid
 
@@ -688,6 +709,18 @@ const ROWS = [
         invalidates: true,
         before: '10000.0\n12\n',
         after: '1000.0000000000001\n12\n',
+        interface: 'changed',
+    },
+    {
+        key: 'template_composite_constant',
+        name: '改泛型体里的 tuple 常量（打印 6 位小数看不出差别，值不同）：失效',
+        files: { lib: TPL_COMPOSITE_LIB, mid: MID, main: TPL_CONSTANT_MAIN },
+        change: { lib: TPL_COMPOSITE_LIB_CHANGED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '10000.0\n12\n',
+        after: '20000.0\n12\n',
         interface: 'changed',
     },
     {
