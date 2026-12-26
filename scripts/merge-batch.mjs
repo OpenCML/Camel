@@ -354,7 +354,7 @@ function stagingParts(where) {
 function stagingGit(parts, args) {
     if (parts.kind === 'ssh') {
         const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`
-        return spawnSync(process.env.CAMEL_SSH || 'ssh', ['-o', 'ConnectTimeout=20', parts.host, `git -C ${quote(parts.path)} ${args.join(' ')}`], {
+        return spawnSync(process.env.CAMEL_SSH || 'ssh', ['-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', parts.host, `git -C ${quote(parts.path)} ${args.join(' ')}`], {
             encoding: 'utf8',
         })
     }
