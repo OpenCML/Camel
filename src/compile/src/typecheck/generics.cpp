@@ -68,8 +68,23 @@ InstanceTable::request(const InstanceKey &key, const camel::compile::Template *t
         found->second.key   = key;
         found->second.tmpl  = tmpl;
         found->second.state = InstanceRecord::State::Pending;
-    } else if (found->second.tmpl == nullptr && tmpl != nullptr) {
-        found->second.tmpl = tmpl;
+    } else {
+        if (found->second.tmpl == nullptr && tmpl != nullptr) {
+            found->second.tmpl = tmpl;
+        }
+        // A body may be requested by its key text before anything named its type arguments (a
+        // predicate's constant run asks for the checked body by key). The text is the canonical
+        // key, so fill in the arguments the first full request spells; a later request compares
+        // them and must not read the record as a different instance.
+        if ((found->second.key.typeArgs.empty() || found->second.key.constArgs.empty()) &&
+            found->second.key.text == key.text) {
+            if (found->second.key.typeArgs.empty()) {
+                found->second.key.typeArgs = key.typeArgs;
+            }
+            if (found->second.key.constArgs.empty()) {
+                found->second.key.constArgs = key.constArgs;
+            }
+        }
     }
     return found->second;
 }

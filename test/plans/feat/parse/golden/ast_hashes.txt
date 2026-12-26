@@ -1961,6 +1961,7 @@ cad03b35de205913 ok test/cases/compile/native_types/identity_by_module.cml
 03fea7e67e5129c6 ok test/cases/compile/native_types/not_provided.cml
 bb1ffdb6259e1f63 no test/cases/compile/native_types/string_form.cml
 a39aebe6e2bd5e08 ok test/cases/compile/native_types/type_function_no_body.cml
+b9461115d525d3cd ok test/cases/compile/nested_generic_call/flat_of_map_over_nodes.cml
 0f72f1f63efb645d ok test/cases/compile/not_supported/list_comprehension.cml
 34c3970a36111a5d ok test/cases/compile/not_supported/pattern_identifier.cml
 16c23e5e8daad385 ok test/cases/compile/numeric/bf16_permission_gate.cml
