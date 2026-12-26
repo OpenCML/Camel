@@ -34,3 +34,15 @@ expect_exit = 0
 expect_stdout_contains = ["PASS"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "camel_cpp.module_exports"
+desc = "`std::cpp::module_file` writes a module whose outward wrappers `program::host::...` take and give the standard C++ types a host has; a host `main` compiled with the generated source passes the host's own callback to a resource-generic export and receives a failed `T!` and a fault as `program::host::FaultError` with the kind name, message and location. The host prints exactly `PASS module exports`."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/tools/camel_cpp/module_exports.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_exact = "PASS module exports\n"
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 300000
