@@ -281,3 +281,23 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "open_resource_members.host_fill_tuple"
+desc = "A host call of a resource-generic export whose parameter is a tuple of callbacks (test::open_resource_host): the host has no declaration for the callbacks it passes, so the export's host instance fills the tuple's two positions with the global signature (release evaluation 6.6). Read through the host path, neither the predicate nor the position walk finds an open clause in the parameter; the same holds for a parameter that is a callback whose exit is a callback."
+kind = "behavior"
+case = "../../../cases/effects/open_resource_members/host_pair.cml"
+args = ["${case}", "test::open_resource_host"]
+expect_exit = 0
+expect_stdout_contains = ["OPEN_RESOURCE_HOST apply_both is_open=0 open_clauses=0", "OPEN_RESOURCE_HOST nested_exit is_open=0 open_clauses=0"]
+timeout_ms = 60000
+
+[[tests]]
+name = "open_resource_members.fill_positions_table"
+desc = "The positions of a type that resource clauses fill are one set, read three ways (test::open_resource_fill_table): isOpenResource on the type, the fill from an actual value, and the fill with the host's global signature. Every row agrees. A reference's content and a cell's content are not positions: none of the three readers enters them (the cell can be rewritten after the first write, so its content is not trusted), and the actual the table hands the fills carries concrete clauses inside the boxes a reader entering would report."
+kind = "behavior"
+case = "../../../cases/effects/open_resource_members/host_pair.cml"
+args = ["${case}", "test::open_resource_fill_table"]
+expect_exit = 0
+expect_stdout_contains = ["OPEN_RESOURCE_FILL row=callback_open open=$ actual=$ global=$ is_open=1 same=1", "OPEN_RESOURCE_FILL row=callback_pure open=- actual=- global=- is_open=0 same=1", "OPEN_RESOURCE_FILL row=callback_uses open=- actual=- global=- is_open=0 same=1", "OPEN_RESOURCE_FILL row=tuple_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=tuple_all_open open=0,1 actual=0,1 global=0,1 is_open=1 same=1", "OPEN_RESOURCE_FILL row=array_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=optional_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=fallible_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=callback_nested_open open=$,0,1 actual=$,0,1 global=$,0,1 is_open=1 same=1", "OPEN_RESOURCE_FILL row=callback_with_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=callback_exit_ref_open open=- actual=- global=- is_open=0 same=1", "OPEN_RESOURCE_FILL row=struct_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=struct_named_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=struct_ref_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=enum_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=map_open open=1 actual=1 global=1 is_open=1 same=1", "OPEN_RESOURCE_FILL row=set_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=generic_struct_open open=0,1 actual=0,1 global=0,1 is_open=1 same=1", "OPEN_RESOURCE_FILL row=stream_open open=$,0 actual=$,0 global=$,0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=stream_pure_elem_open open=0 actual=0 global=0 is_open=1 same=1", "OPEN_RESOURCE_FILL row=ref_open open=- actual=- global=- is_open=0 same=1", "OPEN_RESOURCE_FILL row=cell_open open=- actual=- global=- is_open=0 same=1", "OPEN_RESOURCE_FILL row=array_ref_open open=- actual=- global=- is_open=0 same=1", "OPEN_RESOURCE_FILL row=tuple_ref_open open=1 actual=1 global=1 is_open=1 same=1", "OPEN_RESOURCE_FILL rows=24 agree=1"]
+timeout_ms = 60000
