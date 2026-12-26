@@ -1,0 +1,12 @@
+// `opt::fold` applied to `main` from inside `main`: the rule set the pass runs over is opt's
+// `fold_unary`, `fold_binary`, `fold_ternary` and `fold_quaternary` values, which the instance's
+// graph captures. `main`'s value, made for the argument while main's body is being built, is a
+// BIND node that is given those captures at the link step, so the pass is handed its function.
+import opt
+
+func main() sync {
+    match opt::fold(main) {
+        case error e => fail('InvalidArgument', e.message)
+        case _ => println(1)
+    }
+}

@@ -1,0 +1,25 @@
+/**
+ * Two functions that call each other, each making a value of the other and calling through it
+ * before it uses the top-level value `weight`: the values are BIND nodes while the bodies are
+ * being built, and the capture of `weight`, taken after the values were made, is added to them at
+ * the link step. even(4) is 1210 and odd(3) is 1200.
+ */
+
+let weight = 10
+
+func even(n: int) => int {
+    let next = odd
+    let r = if n == 0 then 1 else next(n - 1)
+    return r + weight
+}
+
+func odd(n: int) => int {
+    let next = even
+    let r = if n == 0 then 0 else next(n - 1)
+    return r * weight
+}
+
+func main() sync {
+    println(even(4))
+    println(odd(3))
+}
