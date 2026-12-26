@@ -1515,6 +1515,10 @@ bool Builder::loadHitUnitBodiesForProgram(
     for (const ModuleUnit *candidate : program_->unitOrder_) {
         if (candidate != nullptr && candidate->module != nullptr) {
             byName.emplace(candidate->module->name(), candidate);
+            // An environment-table key and an external callee both name a unit by its module
+            // identity, which an environment table carries as its key; the unit's short name is
+            // what the placement of a hit unit's declaration graph records.
+            byName.emplace(context_->moduleIdentity(*candidate->module), candidate);
         }
     }
     const auto unitFor = [&](const std::string &name) -> const ModuleUnit * {

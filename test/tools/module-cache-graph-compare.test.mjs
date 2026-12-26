@@ -8,15 +8,16 @@
  * same bytes, references, static slots, nodes, payload words and edges, and the same emitted
  * entry / exit / output / return node.
  *
- * The comparison is of descriptors, not of build order or counts. A hit builds the unit from its
- * container once to judge it and once more to install it, and it builds empty placeholder graphs
- * at the unit's declaration numbers before the install, so a warm run constructs some graphs
- * twice and some that are empty; an empty graph (the canonical bytes=496, no reference, no
- * static slot, one node, no payload word, no edge) carries no body that could be lost and is left
- * out of both sides. Every other graph a warm run constructs has to be one the cold run built
- * with that descriptor. A generated graph's name carries the run's counter (`__g_371__`), which
- * counts graphs built before it and so differs between the two runs; such names are compared as
- * the shape `__g_#__`, and the descriptor beside the name is what the comparison reads.
+ * The comparison is of descriptors, not of build order or counts. A hit constructs placeholder
+ * graphs at the unit's declaration numbers before it installs the body, and it builds the unit
+ * from its container once to judge it and once more to install it, so a warm run constructs some
+ * graphs twice and some that have no body at all. A graph with no emitted exit node -- a
+ * placeholder or a declaration shell -- carries no body a read-back could lose, and the entry
+ * program's `__root__` graph is the shell the main program builds, not a unit's graph; both are
+ * left out of both sides. Every other graph a warm run constructs has to be one the cold run
+ * built with that descriptor. A generated graph's name carries the run's counter (`__g_371__`),
+ * which counts graphs built before it and so differs between the two runs; such names are
+ * compared as the shape `__g_#__`, and the descriptor beside the name is what the comparison reads.
  *
  * A run the harness killed (`rc=null`, a signal ended it before it answered) is not a reading:
  * the unit is skipped, not judged, and the reason is printed. Run with
@@ -88,6 +89,7 @@ function graphsOf(stderr) {
                 nodes: Number(b[5]),
                 words: Number(b[6]),
                 edges: Number(b[7]),
+                exit: null,
                 emitted: null,
             })
             if (!pending.has(name)) pending.set(name, [])
@@ -102,6 +104,7 @@ function graphsOf(stderr) {
             if (queue.length === 0) pending.delete(name)
             if (index !== undefined) {
                 list[index].emitted = `${e[2]}/${e[3]}/${e[4]}/${e[5]}`
+                list[index].exit = Number(e[3])
             }
             continue
         }
@@ -109,16 +112,9 @@ function graphsOf(stderr) {
     return list
 }
 
-/** The canonical empty graph: no body a read-back could lose. */
-function isEmptyGraph(graph) {
-    return (
-        graph.bytes === 496 &&
-        graph.refs === 0 &&
-        graph.slots === 0 &&
-        graph.nodes === 1 &&
-        graph.words === 0 &&
-        graph.edges === 0
-    )
+/** A graph with no emitted exit node carries no body a read-back could lose. */
+function hasNoBody(graph) {
+    return graph.exit === null || graph.exit === 4294967295
 }
 
 function descriptorOf(graph) {
@@ -128,11 +124,13 @@ function descriptorOf(graph) {
     )
 }
 
-/** Per name, the set of non-empty descriptors the run built for it. */
+/** Per name, the set of descriptors of the graphs with a body that the run built. */
 function descriptorsByName(graphs) {
     const map = new Map()
     for (const graph of graphs) {
-        if (isEmptyGraph(graph)) {
+        // The entry program's root graph is the small shell the main program builds around the
+        // unit, not a graph the unit wrote back.
+        if (graph.name === '__root__' || hasNoBody(graph)) {
             continue
         }
         // A generated graph's name counts the run's graphs before it; the descriptor is the graph.
@@ -157,6 +155,9 @@ function runUnit(unit, dir) {
             encoding: 'utf-8',
             env: { ...process.env, CAMEL_HOME: home },
             timeout: RUN_TIMEOUT_MS,
+            // `-vv` prints every graph the run builds; a unit with hundreds of graphs writes more
+            // than the default buffer holds, and an over-full buffer ends the child as a signal.
+            maxBuffer: 256 * 1024 * 1024,
         }
     )
 }
