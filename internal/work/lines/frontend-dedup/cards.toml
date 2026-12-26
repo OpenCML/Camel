@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-624"
-do = "下一张删旧卡（C-619 序 1）：泛型调用选路读检查器记录——builder_call.cpp:2417 不再调 chooseGenericOverload/genericCandidateBinds，删旧模板循环；不碰 operator 选路与记录形状；取体按 C-554。"
-done = "旧选路函数与调用点删净；view_node_count_builds 与 C-482 已绿探针不回归；图与诊断逐例比快照、不同逐条归因；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-657"
 do = "C-554 过渡遗留（D-164 二）：建图器自求 key 的访问由检查器补记录——匿名函数体、带守卫的泛型体、static for 轮次（清单以 C-554 交回为准）；求键与检查器合为一个函数；挂在 C-624 后；过渡可留但不得长期两处求键。"
 done = "三种情形检查器记录齐；求键一处；建图器里写记录的调用为 0；C-554 过渡关闭；-Changed new=0；guards/AST/traces。"
@@ -16,6 +11,6 @@ done = "五类入口由检查器记录/候选行覆盖，resolveUnrecordedGroupe
 
 [[card]]
 id = "C-1216-794"
-do = "C-619 序 2 第三段：写在源码里、检查器只在私有层走过的体（generic 模板、规则 when/body、with 形参、match type，及 static 展开体里没有检查结果的实例）。检查一个实例得到的记录属于那个实例、建该实例的图时就读它，键同实例键；不写回共享树、不让建图器重选。先报一页：私有层何时丢弃、留到建图完成要多少内存、同一模板多实例各读各。"
+do = "C-619 序 2 第三段：写在源码里、检查器只在私有层走过的体（generic 模板、规则 when/body、with 形参、match type，及 static 展开体、when 条件里没有检查结果的实例）。检查一个实例得到的记录属于那个实例、建该实例的图时就读它，键同实例键；不写回共享树、不让建图器重选。先报一页：私有层何时丢弃、留到建图完成要多少内存、同一模板多实例各读各。"
 done = "先报一页（丢弃时机/内存/多实例各读各），决策者定后再写；同毛病 callTypeBindings（const_eval_call.cpp：static loop 体记录只剩最后一轮绑定、从写出类型实参补回）做完后删掉；normal pass 这些体的 fallback 命中清零；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
 after = ["C-1216-791"]
