@@ -227,10 +227,10 @@ const gct::TypedTree::TypedNode *instanceTyped(
         camel::utils::phase::count("typecheck.record.read.miss", 1);
         if (port != nullptr) {
             camel::utils::phase::count(std::string("typecheck.record.read.miss.") + port, 1);
-            const std::string kind = record.records.empty() ? "empty"
-                                     : record.tmpl == nullptr && record.key.text.empty()
-                                         ? "unit"
-                                         : "instance";
+            const std::string kind =
+                std::string(
+                    record.tmpl == nullptr && record.key.text.empty() ? "unit" : "instance") +
+                (record.records.empty() ? ".empty" : "");
             camel::utils::phase::count(
                 std::string("typecheck.record.read.miss.") + port + ".in." + kind,
                 1);
