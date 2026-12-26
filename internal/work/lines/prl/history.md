@@ -306,3 +306,6 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 2026-12-27T04:04+08:00 关卡 C-1216-589（f9adcda7c3）：589 快车道落 f9adcda7c3（seat-2 04:03；no compile；p1 9dfe8c65f6 + 批树 c8aa15b1ee88→e6633f2904；is-ancestor rc=0；diff 3 文件 +79 全测试档；1 拒 1 并；guards/traces/moved +2 绿）：无状态 LOOP 2048 轮用例 + handoff 两条（fast/slow profile）+ AST 行；-Changed 150/149/0/1 NEW 0；grain.loop_collect_by_index PASS；profile slow grain.loop_collect_taken PASS。589 关。
 
 - 589 落 f9adcda7c3（04:03，seat-2 快车道；p1 9dfe8c65f6 + 批树 c8aa15b1ee88→e6633f2904；1 拒 1 并；3 文件 +79；no compile；moved +2）→ 589 关。
+
+## 04:22 535 交回（lane-prl-each）
+- 枝 lane/C-1216-535-rules-from-functions-win @ 82061b37c2（基 3f84aaab68，1 笔，2 文件：test/plans/feat/mm/writings.plan.toml +18/−2、新 test/tools/not-on-windows.mjs 29 行）。MSVC ABI sizeof(TupleType)=72 vs Itanium 64（cell_/tag_ +0x18 vs +0x14）→ 每图一份 frameLayoutBytes 记录恰 +8；Win 568/936、Linux 560/928；GCGraph 328/GCRegion 56/Tuple 32/GCGraphNativePayload 144 等不变。改：原 pin 加 not-on-windows；新增 rules.from_functions.windows pin 568/936（on-windows）；Debug 576/944 加 not-on-windows、Windows 上 skip 写明"584/952 是推导、无 Windows Debug 现装实测，不 pin"；desc 三条增平台依据；规则 29 表 5 行已交。Windows 现装：rules.from_functions.windows PASS 125 ms，整份 writings.plan 20/15/0/5（skip=2 rules+3 nvm 后端）。plan-fields/normalizers/guards/traces/doc-links 绿；tree 净；merge-tree 对当尖 fd1dc95a3a71。交 seat-2 快车道。
