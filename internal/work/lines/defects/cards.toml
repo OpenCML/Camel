@@ -36,7 +36,7 @@ done = "六条 nested（nest_square、nest_cube、nest_quartic、nested_grad_min
 
 [[card]]
 id = "C-1216-784"
-do = "模块缓存第三道门：规则单位 rulesets.probe_missing 的静态区对象常量类型（开函数类型 (void, (dx: float, dw: float) => float pure)）无稳定描述，冷热 miss；既非 741 图不连续、也非 742 对象常量；52 单位探针：挡 rulesets.probe_missing。"
+do = "原门（开函数类型无稳定描述）已由 741② 关掉；rulesets.probe_missing 现挡在静态区对象常量门（object constant … not part of this block format）→ 归 808 函数值常量；本卡无余活（待裁关）。"
 done = "该单位冷/热命中（或按名拒绝并写明为何不缓存）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
