@@ -48,7 +48,7 @@ const expected = [
   // `kinds` hands `kind` to `map`, and `kind` uses its parameter. That callback
   // parameter's resource is open when it is handed over, so `kinds` keeps an
   // open class in its inferred set; an open set is not written on the signature
-  // (`effect_analysis.cpp#settleInferredResources`), the call through it is read
+  // (`effect_analysis.cpp#publishInferredResources`), the call through it is read
   // conservatively, and this map instance is named by its type arguments and the
   // callback's resource clause (`pure`); the callback's parameter and result types
   // are fixed by the template and its type arguments, so the clause alone carries

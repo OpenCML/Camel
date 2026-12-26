@@ -2281,18 +2281,19 @@ void Builder::buildFuncBody(
             }
             effects().inProgressReachFor(*this)[graph.get()] = bottom;
             effects().measuredThroughOpenCallee()            = false;
-            const auto measured                              = footprintOf(graph.get());
+            const runtime::ResourceOwner owner               = resourceOwner();
+            const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
             if (!effects().measuredThroughOpenCallee()) {
                 // The measurement read no body of its own component, so it is settled: the entry
                 // has nothing left to say and a caller reads the signature.
                 effects().inProgressReachFor(*this).erase(graph.get());
             }
-            if (measured.has_value() && measured->anyOf.empty() &&
-                !effects().measuredThroughOpenCallee() &&
-                !effects().bodyUsesOpenCallback(graph.get()) &&
+            if (measured.anyOf.empty() && !effects().measuredThroughOpenCallee() &&
+                !measured.usedOpenCallback &&
                 !camel::core::type::hasOpenFunctionParameter(graph->funcType())) {
                 // As in the effect analysis's settle: the capability is not published on the type.
-                camel::core::sem::ResourceSignature published = *measured;
+                camel::core::sem::ResourceSignature published =
+                    runtime::bodySignature(owner, graph->view());
                 published.spelling                            = false;
                 if (graph->funcType()->resources().onlySet) {
                     // `uses only` is a check, not a count: what the body reaches is what a caller

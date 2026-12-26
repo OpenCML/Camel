@@ -5,7 +5,7 @@
 
 #include "builder_support.h"
 #include "camel/compile/gir/draft_graph_builder.h"
-#include "camel/compile/gir/resource_transition.h"
+#include "camel/compile/gir/resource_closure_revision.h"
 #include "camel/runtime/resources.h"
 
 #include <algorithm>
@@ -147,12 +147,6 @@ runtime::ResourceOwner Builder::resourceOwner() {
             bottom.mode       = camel::core::sem::ResourceSignature::Mode::Concrete;
             const auto seeded = inProgress.try_emplace(builder, bottom);
             return seeded.first->second;
-        }
-        if (effects.inferredSignatures_.contains(builder)) {
-            const auto inferred = effects.inferredResources_.find(builder);
-            if (inferred != effects.inferredResources_.end()) {
-                return inferred->second;
-            }
         }
         return std::nullopt;
     };
