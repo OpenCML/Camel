@@ -456,3 +456,5 @@
 
 - **368 取消原文**（19:19）：`node scripts/promote.mjs cancel 20261226-111230-da7590b9` → `job ... cancelled; its processes (63920, 57900, 18800) were ended and the lock released` exit 0；status：`tip da7590b9d4ea phase cancelled elapsed 5m42s / cancelled by the caller`，停在 `[plan] feat.modules.autodiff_inspection`，未发布；worker cleanup 两次 exit 0，lock 释放，host 无残留 tree 进程；残留证据目录 `/tmp/camel-remote-tree-57900-20261226191251`（+`-phases`）不删。seat-1 释放（HEAD=da7590b9d4e detached、树净），待命 369。
 - **362 归属证据原文**：`2026-12-26-promotion-362-reds.tsv` 只有 plan/test/class/evidence 四列无归属列；归属在 `record.json`：`known_by_card` 5 项 = fork_mirror→C-1216-792、para.core×4→C-1216-790；`turned_red_with_card` 同 5 项同卡；`cards_read_at: 46b9269a143c`；`cards_at_publish.known_by_card` 同、`unowned: []`（367 无 new red，publish 没重读尖卡表）。已推记录不改写；真卡 C-1216-793。
+
+- **D-1226-46**（同意按默认：批 83 落点后 seat-2 亲手跑 fsh-dev、批 84 排后）：根因归决策者修两处——自测并行跑；只改工具的枝遇编译批落地重并到新尖继续推、不作废。watcher 19:05 失败日志原文取不到（内存 spawnSync、overtaken why 空）已报，替代证据已列；建议 tee 输出到文件、exit3 不叫 overtaken。
