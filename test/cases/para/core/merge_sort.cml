@@ -34,10 +34,10 @@ func main() sync {
     
     'Start sorting {} numbers...'->format<n>->println
     let call = func (a: int[]) => int[] { mergesort(a) }
-    let (sorted, nanoseconds) = timed(call, arr)
+    let (sorted, seconds) = timed(call, arr)
     
     'Sorted (first {} shown):'->format<m>->println
     sorted[0..m]->println
     
-    'Mergesort completed in {:.2f} seconds'->format<f64(nanoseconds) / 1e9>->println
+    'Mergesort completed in {:.2f} seconds'->format<seconds>->println
 }
