@@ -112,8 +112,8 @@ around a computation is not a reading of that computation: the design principles
 (`docs/design-principles.cn.md`, 3.4) because a pure computation may be folded, merged or run
 asynchronously, so the interval measures something other than the work. The operator that frames one
 call is `time::timed(f, x)`: it runs `f(x)` once, keeps the call from being computed ahead, moved or
-merged, waits for a device to finish, and gives back the result with the elapsed time in whole
-nanoseconds (`src/stdlib/time.cml`); repeated measurement with statistics is `bench::timeit`, built on
+merged, waits for a device to finish, and gives back the result with the elapsed time in
+seconds (`src/stdlib/time.cml`); repeated measurement with statistics is `bench::timeit`, built on
 it (`src/stdlib/perf.cml`).
 
 Every in-program interval behind this directory's readings is therefore a `time::timed` span

@@ -61,19 +61,19 @@ func train_fold(fold: int, n: int, epochs: int) => float sync {
 
 // Each fold is timed on its own inside the run, so the serial span is a part of the work the total
 // span measures: one run, one region, and the serial number cannot exceed the total.
-func run(n: int, epochs: int) => (int, int) sync {
+func run(n: int, epochs: int) => (int, float) sync {
     let folds = [ timed(func (u: int) => float { train_fold(f, n, epochs) }, 0) for f in 0 .. 8 ]
-    let total = loop acc = 0.0 for p in folds do acc + p.0
+    let total = (loop acc = 0.0 for p in folds do acc + p.0)->last_or<0.0>
     let check = int(total / 8.0 * 1000000.0)
     // the serial segment: one fold, in the same micro-unit the loss is printed in
-    let serial_ns = folds[0].1
-    return (check, serial_ns)
+    let serial_s = folds[0].1
+    return (check, serial_s)
 }
 
 func main(n: int, epochs: int) sync {
-    let (whole, total_ns) = timed(func (u: int) => (int, int) { run(n, epochs) }, 0)
+    let (whole, total_s) = timed(func (u: int) => (int, float) { run(n, epochs) }, 0)
     println(whole.0)
-    'BOUNDS program=kfold total_ns={} serial_ns={} segments=1 check={}'
-        ->format<total_ns, whole.1, whole.0>
+    'BOUNDS program=kfold total_s={} serial_s={} segments=1 check={}'
+        ->format<total_s, whole.1, whole.0>
         ->println
 }

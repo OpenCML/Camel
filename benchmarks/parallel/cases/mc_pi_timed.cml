@@ -1,5 +1,5 @@
 // `mc_pi.cml` with the sampling timed inside the program: the sampling and the fold that sums it
-// are one `time::timed` call, answered in whole nanoseconds (design principles 3.4), so the reading
+// are one `time::timed` call, answered in seconds (design principles 3.4), so the reading
 // is the sampling and not the process, and no clock is read by hand around a stretch of the graph.
 // The parameters are constants, so there is nothing else to keep outside the call; the print is
 // outside it too.
@@ -25,7 +25,7 @@ func main(repeat: int) sync {
             acc + cur
         }, 0>
     }
-    let (total_hits, nanoseconds) = timed(sample, 0)
+    let (total_hits, seconds) = timed(sample, 0)
     println(format<total_hits>('Total hits = {}'))
-    println(format<nanoseconds>('mpi_ns={}'))
+    println(format<seconds>('mpi_s={}'))
 }

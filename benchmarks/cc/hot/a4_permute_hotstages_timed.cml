@@ -1,5 +1,5 @@
 // Permute (C): the chain runs on `permute` inside `main` and is one `time::timed`
-// span; the permutation count that follows is another (whole nanoseconds, design principles 3.4).
+// span; the permutation count that follows is another (seconds, design principles 3.4).
 //   camel a4_permute_hotstages_timed.cml std::fvm --arg n=7
 //
 // The array is made inside `load` for the reason `a4_permute_timed.cml` records: a `var` parameter
@@ -41,10 +41,10 @@ func main(n: int) sync {
     let stages = func (f: (var v: int[], k: int) => int) => (var v: int[], k: int) => int {
         return f->opt::fold->opt::cse->opt::inline->opt::dce !! f
     }
-    let (hot, chainNanoseconds) = timed(stages, permute)
+    let (hot, chainSeconds) = timed(stages, permute)
     let call = func (u: int) => int { load(n, hot) }
-    let (r, loadNanoseconds) = timed(call, 0)
+    let (r, loadSeconds) = timed(call, 0)
     println(r)
-    'BENCH chain_ns={}'->format<chainNanoseconds>->println
-    'BENCH load_ns={}'->format<loadNanoseconds>->println
+    'BENCH chain_s={}'->format<chainSeconds>->println
+    'BENCH load_s={}'->format<loadSeconds>->println
 }

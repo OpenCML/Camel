@@ -12,7 +12,8 @@
  * word cannot ask for it -- the program asks for it.
  *
  * Every printed value is the base program's own key with the base program's own name, taken with
- * `time::timed` in whole nanoseconds, so a row of this file's output is comparable with a row of
+ * `time::timed` in seconds (each span key is named `_s`; `train_ms` is the same span in
+ * milliseconds), so a row of this file's output is comparable with a row of
  * the base program's output:
  *
  *   inference  the warm `run` of the session; the build and the first run print keys of their own
@@ -90,13 +91,13 @@ func section_read(dir: string) => int sync {
             net_from(dir, 'w1.npy', 'b1.npy', 'w2.npy', 'b2.npy')
         )
     }
-    let (vals, ns) = timed(work, 0)
+    let (vals, seconds) = timed(work, 0)
     let x = vals.0
     let y = vals.1
     let m = vals.2
     'CAMEL_RQ2 read samples={} features={} labels={} w1={} w2={}'->format<numel(y), numel(x) / numel(y), numel(y), numel(m.w1), numel(m.w2)>->println
     'CAMEL_RQ2 read x_sum={} y_sum={}'->format<sum(x), sum(y)>->println
-    'CAMEL_RQ2 read read_ns={}'->format<ns>->println
+    'CAMEL_RQ2 read read_s={}'->format<seconds>->println
     return 0
 }
 
@@ -115,14 +116,14 @@ func section_scalar(dir: string, out: string) => int sync {
         let xs = centred / sd
         return (mu, sd, xs)
     }
-    let (vals, ns) = timed(work, 0)
+    let (vals, seconds) = timed(work, 0)
     let mu = vals.0
     let sd = vals.1
     let xs = vals.2
     save_npy(xs, out + '/x_std.npy')
     'CAMEL_RQ2 scalar features={} mean_of_means={} mean_of_stds={}'->format<numel(mu), mean(mu), mean(sd)>->println
     'CAMEL_RQ2 scalar sum_of_means={} sum_of_stds={}'->format<sum(mu), sum(sd)>->println
-    'CAMEL_RQ2 scalar scalar_ns={}'->format<ns>->println
+    'CAMEL_RQ2 scalar scalar_s={}'->format<seconds>->println
     return 0
 }
 
@@ -163,13 +164,13 @@ func section_train(dir: string, out: string) => int sync {
         let trained = train_loop(m, xs, y, lr, 0, total)
         return (first, trained, cross_entropy<trained>(xs, y))
     }
-    let (vals, loop_ns) = timed(interval, 0)
+    let (vals, loop_s) = timed(interval, 0)
     let first = vals.0
     let trained = vals.1
     let last = vals.2
     save_params(trained, out + '/params')
     'CAMEL_RQ2 train steps={} lr={} loss_first={} loss_last={}'->format<total, lr, first, last>->println
-    'CAMEL_RQ2 train train_ns={} train_ms={} (time::timed interval of the two losses and the loop)'->format<loop_ns, float(loop_ns) / 1000000.0>->println
+    'CAMEL_RQ2 train train_s={} train_ms={} (time::timed interval of the two losses and the loop)'->format<loop_s, float(loop_s) * 1000.0>->println
     return 0
 }
 
@@ -191,7 +192,7 @@ func section_eval(dir: string, out: string, export_path: string) => int sync {
     let build = func (v: f32[...]) {
         return model(forward, v)
     }
-    let (built, build_ns) = timed(build, xs)
+    let (built, build_s) = timed(build, xs)
     return match built {
         case error e => sync {
             println(e)
@@ -201,14 +202,14 @@ func section_eval(dir: string, out: string, export_path: string) => int sync {
             let runner = func (v: f32[...]) => f32[...]! {
                 return v->run<model: mdl>
             }
-            let (first, first_ns) = timed(runner, xs)
+            let (first, first_s) = timed(runner, xs)
             return match first {
                 case error e2 => sync {
                     println(e2)
                     return 1
                 }
                 case _ => sync {
-                    let (warm, warm_ns) = timed(runner, xs)
+                    let (warm, warm_s) = timed(runner, xs)
                     return match warm {
                         case error e3 => sync {
                             println(e3)
@@ -218,8 +219,8 @@ func section_eval(dir: string, out: string, export_path: string) => int sync {
                             save_npy(z, out + '/logits.npy')
                             'CAMEL_RQ2 eval samples={} classes={} loss={}'->format<numel(y), numel(z) / numel(y), cross_entropy<m>(xs, y)>->println
                             'CAMEL_RQ2 eval logits_sum={} logits_mean={}'->format<sum(z), mean(z)>->println
-                            'CAMEL_RQ2 eval inference_ns={}'->format<warm_ns>->println
-                            'CAMEL_RQ2 eval onnx_build_ns={} onnx_first_ns={} onnx_warm_ns={}'->format<build_ns, first_ns, warm_ns>->println
+                            'CAMEL_RQ2 eval inference_s={}'->format<warm_s>->println
+                            'CAMEL_RQ2 eval onnx_build_s={} onnx_first_s={} onnx_warm_s={}'->format<build_s, first_s, warm_s>->println
                             return 0
                         }
                     }
@@ -260,8 +261,8 @@ func timed_all(dir: string, out: string, i: int) => int sync {
     let body = func (u: int) => int {
         return all(dir, out)
     }
-    let (code, ns) = timed(body, 0)
-    'CAMEL_RQ2 all call={} total_ns={}'->format<i, ns>->println
+    let (code, seconds) = timed(body, 0)
+    'CAMEL_RQ2 all call={} total_s={}'->format<i, seconds>->println
     return code
 }
 

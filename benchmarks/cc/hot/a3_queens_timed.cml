@@ -1,4 +1,4 @@
-// Queens (A)/(B): the search is one `time::timed` call (whole nanoseconds, design
+// Queens (A)/(B): the search is one `time::timed` call (seconds, design
 // principles 3.4); start-up, parse and -- in the `whole` run -- the `std::opt` pass are outside it.
 //   camel a3_queens_timed.cml std::fvm --arg n=8              // (A)
 //   camel a3_queens_timed.cml std::opt std::fvm --arg n=8     // (B)
@@ -12,7 +12,7 @@ import { timed } from time
 
 func place(c: int, n: int, var rows: int[], var up: int[], var down: int[]) => int sync {
     return if c == n then 1 else {
-        let r = loop r = 0, total = 0 while r < n do {
+        let r = loop total = 0 for r in 0 .. n do {
             let free = rows[r] == 0 && up[c + r] == 0 && down[c - r + n - 1] == 0
             if free then {
                 rows[r] = 1
@@ -22,10 +22,10 @@ func place(c: int, n: int, var rows: int[], var up: int[], var down: int[]) => i
                 rows[r] = 0
                 up[c + r] = 0
                 down[c - r + n - 1] = 0
-                (r + 1, total + below)
-            } else (r + 1, total)
+                total + below
+            } else total
         }
-        r.1
+        r->last_or<0>
     }
 }
 
@@ -37,7 +37,7 @@ func load(n: int) => int sync {
 }
 
 func main(n: int) sync {
-    let (r, nanoseconds) = timed(load, n)
+    let (r, seconds) = timed(load, n)
     println(r)
-    'BENCH load_ns={}'->format<nanoseconds>->println
+    'BENCH load_s={}'->format<seconds>->println
 }

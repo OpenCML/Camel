@@ -1,5 +1,5 @@
 // Permute (A)/(B): `var` parameters written back inside the recursion; the whole
-// permutation count is one `time::timed` span (whole nanoseconds, design principles 3.4).
+// permutation count is one `time::timed` span (seconds, design principles 3.4).
 //   camel a4_permute_timed.cml std::fvm --arg n=7              // (A)
 //   camel a4_permute_timed.cml std::opt std::fvm --arg n=7     // (B)
 //
@@ -21,13 +21,13 @@ func permute(var v: int[], k: int) => int sync {
     return if k == 0 then 1 else {
         let k1 = k - 1
         let first = permute(v, k1)
-        let r = loop i = k1, total = first while i >= 0 do {
+        let r = loop total = first for i in 0 .. k do {
             swap(v, k1, i)
             let sub = permute(v, k1)
             swap(v, k1, i)
-            (i - 1, total + sub)
+            total + sub
         }
-        1 + r.1
+        1 + r->last_or<first>
     }
 }
 
@@ -37,7 +37,7 @@ func load(n: int) => int sync {
 }
 
 func main(n: int) sync {
-    let (r, nanoseconds) = timed(load, n)
+    let (r, seconds) = timed(load, n)
     println(r)
-    'BENCH load_ns={}'->format<nanoseconds>->println
+    'BENCH load_s={}'->format<seconds>->println
 }

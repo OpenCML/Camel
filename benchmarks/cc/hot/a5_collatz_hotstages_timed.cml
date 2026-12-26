@@ -1,7 +1,7 @@
 // (C): the program applies the stage chain to its own hot function, and the two
-// spans are separate -- `chain_ns` is the chain (`opt::fold` -> `opt::cse` -> `opt::inline` ->
-// `opt::dce` on the function value `steps`), `load_ns` is the hot load that follows it. Both are
-// `time::timed` spans (whole nanoseconds, design principles 3.4): a span is the duration of one call
+// spans are separate -- `chain_s` is the chain (`opt::fold` -> `opt::cse` -> `opt::inline` ->
+// `opt::dce` on the function value `steps`), `load_s` is the hot load that follows it. Both are
+// `time::timed` spans (seconds, design principles 3.4): a span is the duration of one call
 // and not the difference of two clock readings. Both calls are inside `main`, after the program was
 // compiled; the loading and compiling of the `opt` library happens before the program starts and is
 // in neither span -- `--time-phases` reads it in its `compile` entry, beside these numbers.
@@ -18,14 +18,14 @@ func steps(n: int) => int {
     let r = loop x = n, c = 0 while x != 1 do {
         (next(x), c + 1)
     }
-    return r.1
+    return (r->last_or<(n, 0)>).1
 }
 
 func total(f: (n: int) => int, lim: int) => int {
-    let r = loop i = 1, s = 0 while i <= lim do {
-        (i + 1, s + f(i))
+    let r = loop s = 0 for i in 1 .. lim + 1 do {
+        s + f(i)
     }
-    return r.1
+    return r->last_or<0>
 }
 
 func main(lim: int) sync {
@@ -34,10 +34,10 @@ func main(lim: int) sync {
     let stages = func (f: (n: int) => int) => (n: int) => int {
         return f->opt::fold->opt::cse->opt::inline->opt::dce !! f
     }
-    let (hot, chainNanoseconds) = timed(stages, steps)
+    let (hot, chainSeconds) = timed(stages, steps)
     let call = func (u: int) => int { total(hot, lim) }
-    let (r, loadNanoseconds) = timed(call, 0)
+    let (r, loadSeconds) = timed(call, 0)
     println(r)
-    'BENCH chain_ns={}'->format<chainNanoseconds>->println
-    'BENCH load_ns={}'->format<loadNanoseconds>->println
+    'BENCH chain_s={}'->format<chainSeconds>->println
+    'BENCH load_s={}'->format<loadSeconds>->println
 }
