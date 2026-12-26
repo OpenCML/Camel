@@ -22,11 +22,6 @@ done = "fvm 目录不再有进程级可写静态量；若后端代码页确为�
 after = ["C-1216-585"]
 
 [[card]]
-id = "C-1216-751"
-do = "prl.nested_depth_three（para/prl_handoff_functional）SIGABRT 已两次（C-610 读数 run 与 C-566 读数 run，同一处 FastVMSchedPass::callBorrowedEachRange；12-24 起偶现）；真缺陷、不靠重跑放过；C-585 之后做。"
-done = "该例普通与 TSan 构建下不再 SIGABRT（根因修）或按规格改期望（规则 29 单列）；-Changed 对当时晋级表 NEW=0；guards/AST/traces；树净。"
-
-[[card]]
 id = "C-1216-585"
 do = "重开（D-198）：退回 96910887592、26be529785b（base.h 计数加减/共享标记全改 CAS，违 values-memory.cn.md:22-23），留 daf93a10873；base.h 复原普通加减与注释；TSan 0 报告须在退回后重取；每条重现报告在交出处补共享标。"
 done = "两份退货回到普通加减；退回后 TSan para/stream/grain 0 报告（原文）；每条复现报告答出交处并补标；base.h 正计数分支不得原子读改写（进现有源码检查）；与 C-727 同件交回。"

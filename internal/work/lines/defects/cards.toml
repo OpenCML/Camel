@@ -44,3 +44,8 @@ after = ["C-1216-771"]
 id = "C-1216-783"
 do = "C-734 余片（D-187 (b)）：split 后一半不再重算 Lift(forward)，只调被调函数后一半（dw+残差）；前一半答复函数成员=未提升函数；后一半函数成员一格=捕获切向元组（类型取自 BIND 捕获端口、只存拆分内部端口，Lift/Tangent 不动）；调用处整格原样传、被调后一半按端口拆；转置整格余交回；未支持形状点名拒绝。"
 done = "六条 nested（nest_square、nest_cube、nest_quartic、nested_grad_min、nested_grad_through_a_binding、hessian_of_a_quadratic）转绿摘 known_fail；只调后一半、不重算前向；不靠放宽期望；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-784"
+do = "模块缓存第三道门：规则单位 rulesets.probe_missing 的静态区对象常量类型（开函数类型 (void, (dx: float, dw: float) => float pure)）无稳定描述，冷热 miss；既非 741 图不连续、也非 742 对象常量。"
+done = "该单位冷/热命中（或按名拒绝并写明为何不缓存）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
