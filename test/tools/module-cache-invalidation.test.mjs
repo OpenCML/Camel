@@ -40,7 +40,12 @@
  * it, an unexported function it names contributes its interface (signature, resources, captures)
  * and not its body, and an unexported template it names contributes its own digest. Each of those
  * is a row: the body itself invalidates, the comment does not, the helper's body does not while
- * its signature and the inner template's body do.
+ * its signature and the inner template's body do. A constant the body holds reaches the declaration
+ * by its value and not its printed text: a double or a float whose digits a printed form would cut
+ * short is two declarations. An unexported type the declaration names, in its body or only in its
+ * signature, reaches by its declaration and so do the types that declaration names in turn. The
+ * program of those rows prints what the template computes, and the unit in between only calls a
+ * function of the library: a warm run before the change reads the unit in between back.
  *
  * One last check is not an invalidation row: a unit that declares no function graph (a module of a
  * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
@@ -392,6 +397,80 @@ export func outer::<T>(a: T) => T {
 }
 `
 
+// Two constants whose printed forms are the same: a double's six fixed decimals make `1e-8` and
+// `1e-9` both `0.000000`, and a float's three make `0.12345` and `0.12346` both `0.123`. The
+// program prints what the template multiplies the constant by, so the new answer is read back too.
+const TPL_DOUBLE_LIB = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func scaled::<T>(x: T) => f64 {
+    let k: f64 = 1e-8
+    return k * 1000000000000.0
+}
+`
+const TPL_DOUBLE_LIB_CHANGED = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func scaled::<T>(x: T) => f64 {
+    let k: f64 = 1e-9
+    return k * 1000000000000.0
+}
+`
+const TPL_FLOAT_LIB = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func scaled::<T>(x: T) => f32 {
+    let k: f32 = 0.12345
+    return k * 1000000.0
+}
+`
+const TPL_FLOAT_LIB_CHANGED = `export func libv(x: int) => int {
+    return x + 1
+}
+
+export func scaled::<T>(x: T) => f32 {
+    let k: f32 = 0.12346
+    return k * 1000000.0
+}
+`
+const TPL_CONSTANT_MAIN = `import { scaled } from lib
+import { midv } from mid
+
+func main() sync {
+    println(scaled(1))
+    println(midv(1))
+}
+`
+
+// An unexported type of the library, reachable only through the declaration of a second
+// unexported type that the template names: `wrap` names `Outer` (the signature alone does) and
+// only `Outer`'s own declaration names `Inner`. The template's body does not move; the type does.
+const TPL_TYPE_LIB = `type Inner = { a: int }
+type Outer = { inner: Inner, b: int }
+
+export func libv(x: int) => int {
+    return x + 1
+}
+
+export func wrap::<T>(x: T, o: Outer) => Outer {
+    return o
+}
+`
+const TPL_TYPE_LIB_CHANGED = `type Inner = { a: int, c: int }
+type Outer = { inner: Inner, b: int }
+
+export func libv(x: int) => int {
+    return x + 2
+}
+
+export func wrap::<T>(x: T, o: Outer) => Outer {
+    return o
+}
+`
+
 // Each row: the sources a cold run is given, the one source the change replaces, the unit whose
 // cache entry the change is judged by, and whether the change must invalidate that entry. A change
 // that moves only the library's body (or adds a comment) prints the new answer through the cached
@@ -540,6 +619,42 @@ const ROWS = [
         units: ['lib', 'mid'],
         invalidates: true,
         before: '13\n',
+        after: '13\n',
+        interface: 'changed',
+    },
+    {
+        key: 'template_double_constant',
+        name: '改泛型体里的 double 常量（打印文本相同，值不同）：失效',
+        files: { lib: TPL_DOUBLE_LIB, mid: MID, main: TPL_CONSTANT_MAIN },
+        change: { lib: TPL_DOUBLE_LIB_CHANGED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '10000.0\n12\n',
+        after: '1000.0000000000001\n12\n',
+        interface: 'changed',
+    },
+    {
+        key: 'template_float_constant',
+        name: '改泛型体里的 float 常量（只差第 5 位小数）：失效',
+        files: { lib: TPL_FLOAT_LIB, mid: MID, main: TPL_CONSTANT_MAIN },
+        change: { lib: TPL_FLOAT_LIB_CHANGED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '123450.0\n12\n',
+        after: '123460.0\n12\n',
+        interface: 'changed',
+    },
+    {
+        key: 'template_reached_type_field',
+        name: '改泛型签名够到的未导出类型经另一个类型够到的类型字段：失效',
+        files: { lib: TPL_TYPE_LIB, mid: MID, main: MAIN },
+        change: { lib: TPL_TYPE_LIB_CHANGED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: true,
+        before: '12\n',
         after: '13\n',
         interface: 'changed',
     },

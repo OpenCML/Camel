@@ -27,8 +27,10 @@ using camel::core::data::data_ptr_t;
 using camel::core::type::FunctionType;
 using camel::core::type::type_bindings_t;
 
-/// The value of a `constas` constant as an instance name shows it: strings quoted, so that
-/// `f("w")` is `f<"w">`.
+/// The value of a `constas` constant as an instance name and an instance key show it: strings
+/// quoted, so that `f("w")` is `f<"w">`; a float is its bits in hex, so two floats whose printed
+/// decimals agree are still two values. The same text is written for a constant wherever a key
+/// carries one (`camel/compile/gir#Builder::templateInterfaceFacts`).
 std::string constasTextOf(const data_ptr_t &data);
 
 /// The instance's own type bindings (not the outer bindings of an enclosing instance, and not a
