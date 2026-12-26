@@ -55,7 +55,7 @@ $script:skipped = 0
 # first `Check` after the harness's output asserts), plus its exit code and that assertion itself.
 # A run without a bash counts all of them as skipped, so the total is the same number either way and
 # a skipped part B cannot pass for a smaller green one.
-$script:partBChecks = 95
+$script:partBChecks = 110
 $script:partBTotal = $script:partBChecks + 2
 
 function Check {
@@ -586,6 +586,51 @@ if (-not $guard) {
 '[ -f "$T/.records/bf-x" ] && pass "the backfill writes a record for a checkout that had none" || bad "the backfill writes a record for a checkout that had none" "$out"',
 '[ "$(cut -f1 "$T/.records/bf-y")" = "test-run" ] && pass "the backfill leaves an existing record alone" || bad "the backfill leaves an existing record alone" "$out"',
 'grep -q "kind=record-backfill" "$T/.records/cleanup.log" && pass "the backfill logs what it wrote" || bad "the backfill logs what it wrote" "$out"'
+        '',
+        '# --- the checkout test/results count against the same cap -----------------------',
+        '# A checkout keeps a run directory of its own and the archive keeps the copy saved from it:',
+        '# the copy goes first (no reading is lost), then a run the archive has no copy of goes only',
+        '# when nothing cites it, oldest last write first and outside the young bound, and a checkout',
+        '# a run holds is not looked at.',
+        'mkdir -p "$T/.readings-cx/20261220_010101_555555_cc1" "$T/.readings-cx/arch-old" "$T/co-a/test/results/log/20261220_010101_555555_cc1" "$T/co-a/test/results/log/20261218_010101_555555_uu1" "$T/co-a/test/results/log/20261217_010101_555555_rr1" "$T/co-a/test/results/log/20261219_010101_555555_yy1" "$T/co-b/test/results/log/20261216_010101_555555_ll1"',
+        'head -c 2000000 /dev/zero > "$T/.readings-cx/20261220_010101_555555_cc1/blob"; head -c 2000000 /dev/zero > "$T/.readings-cx/arch-old/blob"',
+        'for r in 20261220_010101_555555_cc1 20261218_010101_555555_uu1 20261217_010101_555555_rr1; do head -c 2000000 /dev/zero > "$T/co-a/test/results/log/$r/blob"; done',
+        'head -c 2000000 /dev/zero > "$T/co-a/test/results/log/20261219_010101_555555_yy1/blob"; head -c 2000000 /dev/zero > "$T/co-b/test/results/log/20261216_010101_555555_ll1/blob"',
+        'touch -d "10 days ago" "$T/.readings-cx/20261220_010101_555555_cc1" "$T/.readings-cx/20261220_010101_555555_cc1/blob" "$T/.readings-cx/arch-old" "$T/.readings-cx/arch-old/blob"',
+        'for r in 20261218_010101_555555_uu1 20261217_010101_555555_rr1; do touch -d "6 days ago" "$T/co-a/test/results/log/$r" "$T/co-a/test/results/log/$r/blob"; done',
+        'touch -d "10 days ago" "$T/co-a/test/results/log/20261220_010101_555555_cc1" "$T/co-a/test/results/log/20261220_010101_555555_cc1/blob"',
+        'touch -d "20 minutes ago" "$T/co-a/test/results/log/20261219_010101_555555_yy1/blob"',
+        'touch -d "6 days ago" "$T/co-b/test/results/log/20261216_010101_555555_ll1" "$T/co-b/test/results/log/20261216_010101_555555_ll1/blob"',
+        'lockb="/tmp/camel-tree-$(printf "%s" "$T/co-b" | cksum | cut -d" " -f1).lock"',
+        'exec 11>>"$lockb"; flock 11',
+        'out=$(readings_cap "$T/.readings-cx" "20261220_010101_555555_cc1 20261217_010101_555555_rr1" 1 False "$T/.records" 5 "" 2>&1)',
+        'exec 11>&-; rm -f "$lockb"',
+        '[ ! -d "$T/co-a/test/results/log/20261220_010101_555555_cc1" ] && [ -d "$T/.readings-cx/20261220_010101_555555_cc1" ] && pass "a checkout copy the archive holds goes first and the archive copy stays" || bad "a checkout copy the archive holds goes first and the archive copy stays" "$out"',
+        '[ ! -d "$T/co-a/test/results/log/20261218_010101_555555_uu1" ] && pass "a checkout run the archive has no copy of and nothing cites goes at the cap" || bad "a checkout run the archive has no copy of and nothing cites goes at the cap" "$out"',
+        '[ -d "$T/co-a/test/results/log/20261217_010101_555555_rr1" ] && pass "a cited checkout run with no archive copy stays" || bad "a cited checkout run with no archive copy stays" "$out"',
+        '[ -d "$T/co-a/test/results/log/20261219_010101_555555_yy1" ] && pass "a checkout run written within the young bound stays" || bad "a checkout run written within the young bound stays" "$out"',
+        '[ -d "$T/co-b/test/results/log/20261216_010101_555555_ll1" ] && pass "a checkout a run holds is not looked at" || bad "a checkout a run holds is not looked at" "$out"',
+        '[ ! -d "$T/.readings-cx/arch-old" ] && pass "the archive side still gives up its own old unreferenced directory" || bad "the archive side still gives up its own old unreferenced directory" "$out"',
+        'grep -q "kind=checkout-results-copy" "$T/.records/readings-removals.tsv" && grep -q "kind=checkout-results-unique" "$T/.records/readings-removals.tsv" && pass "both checkout removals are written down before they happen" || bad "both checkout removals are written down before they happen" "$out"',
+        'case "$out" in *"checkout test results: 2 run"*) pass "the cap says how many checkout runs it took";; *) bad "the cap says how many checkout runs it took" "$out";; esac',
+        '',
+        '# --- old scratch directories: only this account own, run gone, a day old ---------',
+        'mkdir -p "$T/tmp-scratch/camel-remote-gone-1111-20260101000000" "$T/tmp-scratch/camel-remote-gone-1111-20260101000000-phases" "$T/tmp-scratch/camel-remote-live-2222-20260101000000" "$T/tmp-scratch/camel-remote-young-3333-20260101000000"',
+        'echo x > "$T/tmp-scratch/camel-remote-gone-1111-20260101000000/f"; echo x > "$T/tmp-scratch/camel-remote-gone-1111-20260101000000-phases/f"; echo x > "$T/tmp-scratch/camel-remote-live-2222-20260101000000/f"; echo x > "$T/tmp-scratch/camel-remote-young-3333-20260101000000/f"',
+        'touch -d "2 days ago" "$T/tmp-scratch/camel-remote-gone-1111-20260101000000" "$T/tmp-scratch/camel-remote-gone-1111-20260101000000/f" "$T/tmp-scratch/camel-remote-gone-1111-20260101000000-phases" "$T/tmp-scratch/camel-remote-gone-1111-20260101000000-phases/f" "$T/tmp-scratch/camel-remote-live-2222-20260101000000" "$T/tmp-scratch/camel-remote-live-2222-20260101000000/f"',
+        'exec 12>>/tmp/camel-tree-wtclean-scratch-test.lock; flock 12',
+        'printf "host=x pid=1 since=2026-01-01T00:00:00Z run=2222-20260101000000 cmd=test\n" > /tmp/camel-tree-wtclean-scratch-test.lock',
+        'out=$(cleanup_remote_scratch 1440 False "$T/tmp-scratch" 2>&1)',
+        '[ ! -d "$T/tmp-scratch/camel-remote-gone-1111-20260101000000" ] && [ ! -d "$T/tmp-scratch/camel-remote-gone-1111-20260101000000-phases" ] && pass "an old scratch of a run that is gone goes, with its phases sibling" || bad "an old scratch of a run that is gone goes, with its phases sibling" "$out"',
+        '[ -d "$T/tmp-scratch/camel-remote-live-2222-20260101000000" ] && pass "a scratch whose run still holds a checkout stays" || bad "a scratch whose run still holds a checkout stays" "$out"',
+        '[ -d "$T/tmp-scratch/camel-remote-young-3333-20260101000000" ] && pass "a scratch written within the day stays" || bad "a scratch written within the day stays" "$out"',
+        'case "$out" in *"removed 2 old scratch"*) pass "the scratch sweep counts what it removed";; *) bad "the scratch sweep counts what it removed" "$out";; esac',
+        'case "$out" in *"leaving old scratch"*camel-remote-live-2222-20260101000000*) pass "the scratch sweep names the one it left";; *) bad "the scratch sweep names the one it left" "$out";; esac',
+        'mkdir -p "$T/tmp-scratch/camel-remote-dry-4444-20260101000000"; echo x > "$T/tmp-scratch/camel-remote-dry-4444-20260101000000/f"; touch -d "2 days ago" "$T/tmp-scratch/camel-remote-dry-4444-20260101000000" "$T/tmp-scratch/camel-remote-dry-4444-20260101000000/f"',
+        'out=$(cleanup_remote_scratch 1440 True "$T/tmp-scratch" 2>&1)',
+        '[ -d "$T/tmp-scratch/camel-remote-dry-4444-20260101000000" ] && pass "a dry scratch sweep removes nothing" || bad "a dry scratch sweep removes nothing" "$out"',
+        'case "$out" in *"would remove 1 old scratch"*) pass "a dry scratch sweep says what it would remove";; *) bad "a dry scratch sweep says what it would remove" "$out";; esac',
+        'exec 12>&-; rm -f /tmp/camel-tree-wtclean-scratch-test.lock'
         '',
         'cleanup_staging_refs "$T/nope" "live-one" "1" "360" > "$O/refs4.txt" 2>&1',
         'out=$(cat "$O/refs4.txt")',
