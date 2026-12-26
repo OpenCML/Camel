@@ -30,8 +30,8 @@ after = ["C-1216-727", "C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "
 
 [[card]]
 id = "C-1216-560"
-do = "C-1216-542 第二步（循环与流）：调用处若是旧值的最后一次使用（`v = f(v)` 就是），引用交给被调者、调用者的槽在调用时清空、不再留一份；返回值写回时重新成为持有者；prl 同读值等各链结束交还；非 var 形参计数如实后放开"
-done = "默认模式无新增红、计数模式红数只减不增；递归追加（程序 32 轮 + 入口共 33 次 append）`in-place 33、copied 0`，四后端、默认与计数两种模式都读；循环状态表/槽覆盖/帧结束的释放点随改写消失；changed 对当时红表 new=0；guards/AST/traces；规则 29 表"
+do = "按 docs/design/release/internals/slot-ownership.cn.md 重做帧槽的持有。第一段：计划算出新的行表与静态核对器，先不启用，对全部用例编译出的图核对。第二段：四个执行器一起换到新表，删掉旧的例外与帧上的附表"
+done = "第一段：全部用例的图核对通过，默认模式无新增红。第二段：applyRefActionsImpl 不再比较对象地址；循环持有表、借用位、未还副本表、捕获归属标志、returnsBase 与 releasesSlot 在 src 里为 0；递归追加 32 轮 in-place 33、copied 0，四后端两种模式都读；默认模式无新增红，计数模式红与崩溃只减不增"
 after = ["C-1216-542"]
 
 [[card]]
@@ -89,11 +89,13 @@ done = "R1 余族代表与全 27 条不再崩；对 357 NEW=0；guards/AST/trace
 id = "C-1216-760"
 do = "计数模式 R3（13 条）：loop/stream 轮状态与 each_by 表——F05 table::retainSlot 6（each_by.arrived.fvm）、F13 3、F17 2、F22 2；尖上 --gc kind=count 复现并修。"
 done = "R3 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
+after = ["C-1216-560"]
 
 [[card]]
 id = "C-1216-761"
 do = "计数模式 R5（11 条）：Tuple/Struct 字段——F08 Tuple::failField 4（compile.tagged::pipeline.nvm）、F33/F34 Struct::slotAt 2、F36/F37 fvm accsOf 2、F40/F24/F42 等；尖上 --gc kind=count 复现并修。"
 done = "R5 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
+after = ["C-1216-560"]
 
 [[card]]
 id = "C-1216-762"
@@ -114,7 +116,7 @@ done = "非崩族代表在尖上 --gc kind=count 转绿；对 357 NEW=0；guards
 id = "C-1216-757"
 do = "计数模式 R2（44 条）：Array/stream 形状与下标——F03 createSlotsRank 9（stream.take_extra.nvm）、F04 Array::get 空数组 9（comprehension.shadowed.nvm）、F06 readElement→loopRoundValue 5、F10 append 4、F12 sync_fork 3。"
 done = "R2 各代表与 44 条在尖上 --gc kind=count 转绿；-Changed -ChangedBase 5062b13209 NEW=0；guards/AST/traces；规则 29/30；树净。"
-after = ["C-1216-768"]
+after = ["C-1216-768", "C-1216-560"]
 
 [[card]]
 id = "C-1216-772"

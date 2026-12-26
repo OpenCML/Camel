@@ -13,6 +13,7 @@
 | [fvm-jit.cn.md](fvm-jit.cn.md) | 字节码与机器码从哪来、解释循环与 JIT 各必须守什么 |
 | [prl.cn.md](prl.cn.md) | 并行调度只管什么、分叉与汇合的协议、并行下结果与故障为何与单线程一致 |
 | [values-memory.cn.md](values-memory.cn.md) | 值怎样表示、内存怎样来、怎样持有与释放、图空间与类型空间的回收、原生模块的二进制接口 |
+| [slot-ownership.cn.md](slot-ownership.cn.md) | 帧槽持有引用的唯一规则：计划在哪里复制、移动、交还，分支、循环、调用、故障与并行怎样服从它，怎样静态核对 |
 | [frontend.cn.md](frontend.cn.md) | 前端分哪几个阶段、各阶段的边界与不变式；位置映射与诊断 |
 | [modules-units.cn.md](modules-units.cn.md) | 模块与编译单位是什么、导入怎样解析、单位怎样装载、缓存的容器与键 |
 | [passes-rewrite.cn.md](passes-rewrite.cn.md) | 遍怎样登记与施加、写法与规则怎样改写图、优化器的边界 |
