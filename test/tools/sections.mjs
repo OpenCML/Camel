@@ -29,6 +29,7 @@ export async function sectionsOf(name, url) {
     const last = new RegExp(`^${name}: (\\d+) checks, (\\d+) failed$`, 'm')
     let count = 0
     let failed = 0
+    const names = []
     const next = async () => {
         for (let section = left.shift(); section; section = left.shift()) {
             const out = await new Promise((resolve) => {
@@ -39,12 +40,16 @@ export async function sectionsOf(name, url) {
             })
             process.stdout.write(`== ${section}\n${out.text}`)
             const said = last.exec(out.text)
+            const red = [...out.text.matchAll(/^FAIL\s+(.*)$/gm)].map((found) => found[1].trim())
+            names.push(...(red.length > 0 || out.code === 0 ? red : [`section ${section} ended with ${out.code}`]))
             count += Number(said?.[1] ?? 0)
             // A section that ended without its last line, or red without a red check, is a failure too.
             failed += said ? Number(said[2]) || Number(out.code !== 0) : 1
         }
     }
     await Promise.all([next(), next(), next()])
+    // Beside the sum, so that a caller which keeps only the last lines still says what failed.
+    if (names.length > 0) console.log(`failed: ${names.join(' | ')}`)
     console.log(`${name}: ${count} checks, ${failed} failed in all sections`)
     process.exit(failed === 0 ? 0 : 1)
 }
