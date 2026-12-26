@@ -950,6 +950,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::StaticError,
+            {
+                "StaticError",
+                "{0}",
+                "This failure is reported by the library with 'static error \"…\"'. The message is the library's own; the note after the location names the instances and the field bindings that led to it.",
+            },
+        },
+        {
             SemanticDiag::StaticComprehensionVoidElement,
             {
                 "StaticComprehensionVoidElement",

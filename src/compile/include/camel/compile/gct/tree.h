@@ -287,6 +287,8 @@ class Tree {
         bool bySequence = false);
     /// `t.[key]` (children: the target, the key expression).
     node_ptr_t makeStaticAccess();
+    /// `static error "…"` (child: the message literal, a DATA holding a string).
+    node_ptr_t makeStaticError();
     /// `E::[key]` (child: the key expression; payload: the enum path).
     node_ptr_t makeEnumVariantValue(const std::string &typeName);
     /// `..e` (child: the operand): the elements of the compile-time tuple are the arguments.

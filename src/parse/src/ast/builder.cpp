@@ -1120,6 +1120,8 @@ Value Builder::visitExpr(syn::Node context) {
         return visitStaticLoopExpr(cst::StaticLoopExpr(context));
     case NK::StaticCallExpr:
         return visitStaticCallExpr(cst::StaticCallExpr(context));
+    case NK::StaticErrorExpr:
+        return visitStaticErrorExpr(cst::StaticErrorExpr(context));
     case NK::AssignExpr:
         return visitAssignExpr(cst::AssignExpr(context));
     case NK::LogicalOrExpr:

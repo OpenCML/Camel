@@ -792,6 +792,9 @@ node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     case AST::DataType::StaticAccess:
         dataNode = visitStaticAccess(ast);
         break;
+    case AST::DataType::StaticError:
+        dataNode = visitStaticError(ast);
+        break;
     case AST::DataType::EnumVariantValue:
         dataNode = visitEnumVariantValue(ast);
         break;
@@ -2622,6 +2625,21 @@ node_ptr_t Builder::visitStaticAccess(const AST::node_ptr_t &ast) {
     *accessNode << targetNode << keyNode;
     LEAVE("StaticAccess");
     return accessNode;
+}
+
+node_ptr_t Builder::visitStaticError(const AST::node_ptr_t &ast) {
+    ENTER("StaticError");
+    GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for StaticError");
+    node_ptr_t errorNode = tree_->makeStaticError();
+    setOriginFromAst(
+        context_,
+        errorNode,
+        ast,
+        camel::source::OriginKind::GctNode,
+        "gct.static.error");
+    *errorNode << visitLiteral(ast->at(0));
+    LEAVE("StaticError");
+    return errorNode;
 }
 
 node_ptr_t Builder::visitEnumVariantValue(const AST::node_ptr_t &ast) {

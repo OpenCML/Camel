@@ -389,6 +389,22 @@ Value Builder::visitStaticLoopExpr(cst::StaticLoopExpr context) {
 }
 
 /*
+staticErrorExpr
+    : 'static' 'error' (STRING | MULTI_STR)
+    ;
+The text is the literal: child [0] is the string literal, kept as written so the diagnostic
+carries the library's own message and the formatter prints the expression back.
+*/
+Value Builder::visitStaticErrorExpr(cst::StaticErrorExpr context) {
+    ENTER("StaticErrorExpr");
+    node_ptr_t res = createNodeAs<StaticErrorLoad>();
+    setNodeTokenRangeByContext(res, context);
+    *res << any2node(visitExpr(context->expr()));
+    LEAVE("StaticErrorExpr");
+    return res;
+}
+
+/*
 staticCallExpr
     : STATIC annoExpr
     ;

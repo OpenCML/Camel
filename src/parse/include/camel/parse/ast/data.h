@@ -21,6 +21,9 @@ enum class DataType {
     StaticFor,
     StaticLoop,
     StaticAccess,
+    // `static error "…"`: the build stops where the expression is built and reports the text
+    // (types/structure.cn.md 2.6); see StaticErrorLoad.
+    StaticError,
     // `E::[key]`: a variant of an enum named by a compile-time key; the graph builder resolves
     // the variant, and where it is built, against the enum the path names.
     EnumVariantValue,
@@ -369,6 +372,16 @@ class StaticAccessLoad : public DataLoad {
 
     const std::string toString() const override { return "StaticAccess"; }
     const std::string geneCode() const override { return ".[]"; }
+};
+
+/// `static error "…"`: the library's own static failure (types/structure.cn.md 2.6). Child [0]
+/// is the message literal; the text is the literal's value, never a computed string.
+class StaticErrorLoad : public DataLoad {
+  public:
+    StaticErrorLoad() : DataLoad(DataType::StaticError) {}
+
+    const std::string toString() const override { return "StaticError"; }
+    const std::string geneCode() const override { return "static error"; }
 };
 
 /// `E::[key]`: a variant of an enum named by a compile-time key. Child [0] is the key
