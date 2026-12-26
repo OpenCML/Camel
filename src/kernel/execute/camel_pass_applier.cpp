@@ -191,8 +191,13 @@ class CamelPassApplier final : public GraphIRPass {
             if (function == nullptr || function->graph() == nullptr) {
                 return;
             }
+            // A direct call that names a graph of the value's program (a rule instance, a
+            // rewritten graph) resolves only with that program at hand; the value's table names
+            // it, and a value made in a closure program names the closure program.
+            const camel::runtime::Program *owner =
+                context_->programOfRuntimeGraphForFacts(*function->graph(), function->envTable());
             for (camel::runtime::GCGraph *graph :
-                 camel::runtime::collectReachableGraphs(*function)) {
+                 camel::runtime::collectReachableGraphs(*function, owner)) {
                 if (graph != nullptr) {
                     givenGraphIds_.push_back(camel::runtime::toValue(graph->id()));
                 }
