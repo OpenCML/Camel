@@ -52,7 +52,7 @@ const hostEnd = text.indexOf('\n"@', hostStart)
 check('the host script is a here-string in camel-remote.ps1', hostStart >= 0 && hostEnd > hostStart, `${hostStart}, ${hostEnd}`)
 const hostScript = hostStart >= 0 && hostEnd > hostStart ? text.slice(hostStart, hostEnd) : ''
 
-const guardStart = hostScript.indexOf('if ! fetch_out=')
+const guardStart = hostScript.indexOf("fetch_failed=''")
 const guardEnd = guardStart < 0 ? -1 : hostScript.indexOf('\n    fi', guardStart)
 const fetchGuard = guardStart >= 0 && guardEnd > guardStart ? hostScript.slice(guardStart, guardEnd + '\n    fi'.length) : ''
 check(
@@ -107,9 +107,9 @@ check(
 // The production fragment, with `$R` the checkout it updates (the host script `cd`s there first).
 // The here-string escapes a bash `$` as a PowerShell backtick-dollar; what the host receives is the
 // unescaped text, so the test translates exactly that one escape.
-const bashGuard = fetchGuard.replace(/`\$/g, '$')
+const bashGuard = fetchGuard.replace(/`\$/g, '$').replaceAll('${scratchRef}', 'refs/heads/main')
 const script = path.join(root, 'guard.sh')
-fs.writeFileSync(script, `R='${seat.replace(/\\/g, '/')}'\ncd "$R" || exit 99\n${bashGuard}\n`)
+fs.writeFileSync(script, `R='${seat.replace(/\\/g, '/')}'\ncd "$R" || exit 99\nwait_notice_end() { :; }\n${bashGuard}\n`)
 const ran = spawnSync(sh, [script], { encoding: 'utf8', env: shellEnv })
 const lines = `${ran.stdout ?? ''}`.split('\n').filter(Boolean)
 check('the guard exits 8, its own class -- not the 2 of "the worktree, the push or the transfer"', ran.status === 8, `${ran.status}: ${ran.stdout}${ran.stderr}`)
