@@ -905,3 +905,4 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - B（827）根因：通用规则登记在 `registerGenericRule`（builder_generics.cpp:1303，建模块体时做），规则头随后按名字挂 `attachRuleHead`（rule_templates.cpp:405）；命中缓存不建体→表里没这条规则→头挂不上→`RuleInvalid: no head recorded`。**且图里写死 ruleId（1338 行）只是进程内第几条登记**：缓存存下它，下次同号可能是另一条规则，会悄悄用错规则（不一定报错）；740 那批"只重放了索引、没重放登记"。
 - 修法：a（随 827 合入）：单位里登记过通用规则、或体里有 ruleId 常量的，**不写也不读缓存**，按名说明原因；加用例"两模块各有通用规则，第一次甲乙次序导入、第二次乙甲次序，开关缓存输出相同"；可缓存数回落照实报。b（并入 826）：缓存里规则写"模块身份+规则名"，装载先登记再换本次号；`attachRuleHead` 与 `ruleIdOfName` 按模块身份找，不按裸名。
 - C（828）/D（829）仍先关缓存跑一遍，若也因缓存看是否同处。lane-fmt 做（已停 812）。
+## 2026-12-27T02:56+08:00 关卡 C-1216-742（c809e4997f）：98 落 c809e4997f（742+801 同批；is-ancestor 542... 已核；build 31.1 s；moved 9164→9167；traces 0）：六单位（graph/io/json/tensor_definitions/tiles/tree）静态区对象常量补进块编码；冷热都命中、开关缓存输出逐字同、热命中编译 CPU ms 前→后、失效表补行（挡 opt/rulesets.int8/rulesets.jvp 另记 810）。
