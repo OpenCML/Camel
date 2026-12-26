@@ -166,3 +166,8 @@
 
 ## 00:30 668 步 2 第一笔 292c8047cb（不行为变）；liftFuncValue 试改遇内部错（BIND fill 型 vs lifted exit；提升 callee 闭包形参端口型），已回退、修法入 D:\Temp\c668-step2-notes.md 末节 NEXT SESSION（选法 (a) 闭包形参按提升型定型 + 四处小改）；已按 D-1226-86 发压缩消息，本轮若仍零代码换车道。
 ## 2026-12-27T00:40+08:00 关卡 C-1216-765（e3693ef04c）：批 92 落 e3693ef04c；泛型 export func 宿主现场实例化（键同编译时、已有即用）；libraryFunction 对泛型仍拒；读数/guards/AST/traces；三处注释与 docs/technical/28:162 已改准
+
+## 01:58 574 交回、776 12 NEW 裁归 796、575 派 lane-exec-unify（D-1227-18）
+- **574 交回收下**（lane-frontend-typing，枝 `lane/C-1216-574-python-callback` @ `9c2a72122b`，基 a5650ef1cd，2 笔 7 文件 +608/−14，树净）：-Changed fast 6445/6370/43/32、NEW=0（43=22 在 362+21 HELD）、点名 4/4 PASS（limits 312.68 ms、python_binding.session 26.11 s、.boundary 1.01 s、python_generic.session 681.05 ms）、语法门 exit 0、ast-hashes 6394/0、guards/AST/traces 0；规则 29 七条无放宽（TSV D:\Temp\c1216_574_rule29.tsv）；规则 30 不碰 src/compile、NVM 原生目标 CALL 只有 nodevm.cpp#onNativeCall 一处；范围 NVM only。初读 2 NEW（limit.raised.option.nvm SIGSEGV）已归本枝并修（留基读数 233.12 ms PASS）。**排合并**（796 之后；与 799/791 同批若 merge-tree 干净）。
+- **776 终读数有 12 NEW**（exec-unify，run 41312：7650/7530/70/50）：= 815 的 12 条（opt.analysis 3×nvm/fvm + opt.camel_optimize 6），775 批 11 也同见；815 已关并入 796（D-1227-17），根在集成分段 765/788 一带（`Runtime graph opt::optimize_round<…> has FUNC node 5 passing 0 arguments and 2 'with' arguments to 'rules::optimizer_rules', which takes 0 and 0`）；**不归 776**、不在 776 枝查修，交回按"归 796"列名。776 加第三笔 moved-entries 后重跑 -Changed。
+- **575 派 lane-exec-unify**（776 交回后）：卡面旧注"没人，不排本轮"改为"D-1227-18 排入本轮"；枝 lane/C-1216-575-cpp-module-export，绑 dev/C-1216-575。

@@ -11,7 +11,7 @@ done = "Python 宿主可把 callable 传作函数形参（按形参资源签名�
 
 [[card]]
 id = "C-1216-575"
-do = "C++ 模块导出包装（D-1224-86；没人，不排本轮）：`std/cpp/program_emitter.cpp#ProgramEmitter::emit` 的 Module 只取 roots/具名图，无 `export func` 包装与 `std::function` 对外签名，`test/` 无 `module_file` 用例。加包装并加用例。"
+do = "C++ 模块导出包装（D-1224-86；D-1227-18 排入本轮）：`std/cpp/program_emitter.cpp#ProgramEmitter::emit` 的 Module 只取 roots/具名图，无 `export func` 包装与 `std::function` 对外签名，`test/` 无 `module_file` 用例。加包装并加用例。"
 done = "C++ module 导出生成可调用的对外包装；宿主传回调调用成功；有 `module_file` 用例（原为 0）；changed 对当时红表 new=0；guards/AST/traces。"
 
 [[card]]
