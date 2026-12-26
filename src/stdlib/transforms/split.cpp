@@ -579,6 +579,181 @@ ExitHalves exitHalvesOf(
     return halves;
 }
 
+/// The graph of a lifted function value in the program that holds it: the graph whose signature is
+/// `liftedType` and whose lineage is the code the lift was made from, where that code's signature
+/// is `sourceType`. Null when the program holds no such graph.
+const rt::GCGraph *
+liftedGraphOfValue(const rt::Program *program, const Type *liftedType, const Type *sourceType) {
+    if (program == nullptr || liftedType == nullptr || liftedType->code() != TypeCode::Function) {
+        return nullptr;
+    }
+    for (const rt::GCGraph *candidate : program->graphs()) {
+        if (candidate == nullptr || candidate->funcType() == nullptr ||
+            !candidate->funcType()->isInstanceOfTypeFunction("Jvp") ||
+            !candidate->funcType()->equals(const_cast<Type *>(liftedType))) {
+            continue;
+        }
+        const GraphId primal = candidate->lineage();
+        if (!rt::isValid(primal)) {
+            continue;
+        }
+        const rt::GCGraph *code = program->graph(primal);
+        if (code == nullptr || code->funcType() == nullptr) {
+            continue;
+        }
+        if (sourceType != nullptr && !code->funcType()->equals(const_cast<Type *>(sourceType))) {
+            continue;
+        }
+        return candidate;
+    }
+    return nullptr;
+}
+
+bool liftedMemberCallSiteOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t callee,
+    LiftedMemberCallSite &site) {
+    if (program == nullptr) {
+        return false;
+    }
+    const std::optional<MemberRead> read = memberReadOf(graph, callee);
+    if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex) {
+        return false;
+    }
+    site                = LiftedMemberCallSite{};
+    site.place          = read->place;
+    gc_node_ref_t value = read->value;
+    // Follow the answer back to the lift whose answer holds the member: a member of a member read
+    // names the answer behind it; a tuple construction holds its members at their places; a call's
+    // answer is the exit of the lifted function value the call goes through.
+    for (int step = 0; step < 8; ++step) {
+        const rt::GCNode *face = graph.node(value);
+        if (face == nullptr) {
+            return false;
+        }
+        if (face->kind == rt::GCNodeKind::Call) {
+            const std::span<const gc_node_ref_t> calleeInputs = graph.withInputsOf(value);
+            if (calleeInputs.empty()) {
+                return false;
+            }
+            const gc_node_ref_t liftedValue = calleeInputs.front();
+            const rt::GCNode *liftedFace    = graph.node(liftedValue);
+            const auto *oper = liftedFace != nullptr && liftedFace->kind == rt::GCNodeKind::Oper
+                                   ? graph.nodeBodyAs<rt::GCOperBody>(liftedValue)
+                                   : nullptr;
+            if (oper == nullptr || oper->uri() != "transforms:jvp") {
+                return false;
+            }
+            const std::span<const gc_node_ref_t> operands = graph.normInputsOf(liftedValue);
+            if (operands.size() != 1 || graph.node(operands.front()) == nullptr) {
+                return false;
+            }
+            const rt::GCNode *operand = graph.node(operands.front());
+            site.answer               = value;
+            if (operand->kind == rt::GCNodeKind::Bind) {
+                const auto bound = rt::bindOf(graph, operands.front());
+                site.code        = bound ? program->graph(bound->target) : nullptr;
+            } else {
+                site.lifted =
+                    liftedGraphOfValue(program, liftedFace->dataType(), operand->dataType());
+            }
+            break;
+        }
+        if (face->kind == rt::GCNodeKind::Oper) {
+            const auto *oper = graph.nodeBodyAs<rt::GCOperBody>(value);
+            if (oper == nullptr || oper->uri() != "transforms:jvp") {
+                return false;
+            }
+            const std::span<const gc_node_ref_t> operands = graph.normInputsOf(value);
+            if (operands.size() != 1 || graph.node(operands.front()) == nullptr ||
+                graph.node(operands.front())->kind != rt::GCNodeKind::Bind) {
+                return false;
+            }
+            const auto bound = rt::bindOf(graph, operands.front());
+            site.code        = bound ? program->graph(bound->target) : nullptr;
+            break;
+        }
+        if (const auto fill = fillPayloadOf(graph, value);
+            fill.has_value() && fill->fillKind == rt::GCFillKind::Tuple) {
+            gc_node_ref_t member = rt::kInvalidNodeRef;
+            for (size_t i = 0; i < fill->values.size(); ++i) {
+                if (static_cast<size_t>(fill->slotOf(i)) == site.place) {
+                    member = fill->values[i];
+                    break;
+                }
+            }
+            if (member == rt::kInvalidNodeRef) {
+                return false;
+            }
+            value = member;
+            continue;
+        }
+        const std::optional<MemberRead> inner = memberReadOf(graph, value);
+        if (inner.has_value() && inner->kind == rt::MemberKind::TupleIndex) {
+            value = inner->value;
+            continue;
+        }
+        return false;
+    }
+    if (site.lifted == nullptr && site.code == nullptr) {
+        return false;
+    }
+    if (site.lifted != nullptr) {
+        if (site.lifted->funcType() == nullptr) {
+            return false;
+        }
+        const gc_node_ref_t exit = ungated(site.lifted, site.lifted->exitNodeRef());
+        if (exit >= site.lifted->nodeCount()) {
+            return false;
+        }
+        ExitHalves halves =
+            exitHalvesOf(*site.lifted, program, nullptr, exit, site.lifted->funcType()->exitType());
+        if (!halves.ok() || site.place >= halves.functionOf.size()) {
+            return false;
+        }
+        const size_t at = halves.functionOf[site.place];
+        if (at == ExitHalves::kNoFunction) {
+            return false;
+        }
+        const rt::GCNode *sourceFace = site.lifted->node(halves.functions[at].source);
+        if (sourceFace == nullptr || sourceFace->kind != rt::GCNodeKind::Bind) {
+            return false;
+        }
+        const auto bound = rt::bindOf(*site.lifted, halves.functions[at].source);
+        site.code        = bound ? program->graph(bound->target) : nullptr;
+    }
+    if (site.code == nullptr) {
+        return false;
+    }
+    // The lifted code's captures are its closure ports: values first, then their directions, so
+    // the code is cut with its captures as parameters only when both halves are of one length.
+    const size_t captures = site.code->closureNodes().size();
+    if (captures == 0 || captures % 2 != 0) {
+        return false;
+    }
+    // The lifted code is the function value the call goes through: its signature is the member's
+    // own type, which is what says the code and the member are the same function.
+    const rt::GCNode *calleeFace = graph.node(callee);
+    return calleeFace != nullptr && calleeFace->dataType() != nullptr &&
+           site.code->funcType() != nullptr &&
+           site.code->funcType()->equals(const_cast<Type *>(calleeFace->dataType()));
+}
+
+bool memberCallSiteOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    LiftedMemberCallSite &site) {
+    if (program == nullptr || closureCallShapeOf(graph.view(), ref).has_value()) {
+        return false;
+    }
+    if (graph.calleeNameOf(ref) != camel::core::kEmptySym || rt::isValid(graph.calleeIdOf(ref))) {
+        return false;
+    }
+    const std::span<const gc_node_ref_t> carried = graph.withInputsOf(ref);
+    if (carried.empty()) {
+        return false;
+    }
+    return liftedMemberCallSiteOf(graph, program, carried.front(), site);
+}
+
 /// The graph a call node names, or null when it names none (or the program does not have it).
 const rt::GCGraph *
 calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
@@ -603,7 +778,10 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
         const rt::GCGraph *code = resolve(shape->bind);
         return code != nullptr ? closureCodeAsParams(program, code->id()) : nullptr;
     }
-    return resolve(ref);
+    if (const rt::GCGraph *named = resolve(ref); named != nullptr) {
+        return named;
+    }
+    return nullptr;
 }
 
 LiftedMemberCall
