@@ -1411,6 +1411,88 @@ int checkBody() {
         !camel::compile::cache::encodeUnitInterface(duplicateKeys).encoded,
         "encoding an interface that names one function signature twice is refused");
 
+    // The template section: an exported generic function's declaration travels with the interface,
+    // so what an importer builds its instances from is part of the bytes and of the fingerprint the
+    // bytes are hashed into.
+    camel::compile::cache::UnitInterface withTemplate;
+    withTemplate.entries = {{"unit_check", "f", "(x: int) => int", 0}};
+    camel::compile::cache::UnitInterfaceTemplate declared;
+    declared.module    = "unit_check";
+    declared.name      = "pick";
+    declared.overload  = "1";
+    declared.signature = "(a: T, b: T) => T";
+    declared.digest    = "sha256:aa";
+    declared.reached   = {"function unit_check::helper sig=(n: int) => int captures="};
+    withTemplate.templates = {declared};
+    const camel::compile::cache::UnitInterfaceEncoding withTemplateEncoded =
+        camel::compile::cache::encodeUnitInterface(withTemplate);
+    check(withTemplateEncoded.encoded, "an interface carrying a template encodes");
+    if (withTemplateEncoded.encoded) {
+        camel::compile::cache::UnitInterface templateRead;
+        std::string templateWhy;
+        check(
+            camel::compile::cache::decodeUnitInterface(
+                withTemplateEncoded.bytes, templateRead, templateWhy) &&
+                templateRead.templates.size() == 1 && templateRead.entries.size() == 1 &&
+                templateRead.templates[0].module == "unit_check" &&
+                templateRead.templates[0].name == "pick" &&
+                templateRead.templates[0].overload == "1" &&
+                templateRead.templates[0].signature == "(a: T, b: T) => T" &&
+                templateRead.templates[0].digest == "sha256:aa" &&
+                templateRead.templates[0].reached == declared.reached,
+            "the template comes back with its name, overload, signature, digest and reached facts");
+        const camel::compile::cache::UnitInterfaceEncoding templateTwice =
+            camel::compile::cache::encodeUnitInterface(templateRead);
+        check(
+            templateTwice.encoded && templateTwice.bytes == withTemplateEncoded.bytes,
+            "the interface carrying a template read back is the interface written, byte for byte");
+
+        camel::compile::cache::UnitInterface movedDigest = withTemplate;
+        movedDigest.templates[0].digest                  = "sha256:bb";
+        const camel::compile::cache::UnitInterfaceEncoding movedEncoded =
+            camel::compile::cache::encodeUnitInterface(movedDigest);
+        check(
+            movedEncoded.encoded && movedEncoded.bytes != withTemplateEncoded.bytes,
+            "a moved template digest moves the interface bytes");
+
+        camel::compile::cache::UnitInterface unsortedReached = withTemplate;
+        unsortedReached.templates[0].reached                 = {"function b", "function a", "function b"};
+        const camel::compile::cache::UnitInterfaceEncoding sortedEncoded =
+            camel::compile::cache::encodeUnitInterface(unsortedReached);
+        camel::compile::cache::UnitInterface sortedRead;
+        std::string sortedWhy;
+        check(
+            sortedEncoded.encoded &&
+                camel::compile::cache::decodeUnitInterface(sortedEncoded.bytes, sortedRead, sortedWhy) &&
+                sortedRead.templates.size() == 1 &&
+                sortedRead.templates[0].reached ==
+                    std::vector<std::string>{"function a", "function b"},
+            "reached facts out of order encode in canonical order and a repeat is kept once");
+
+        camel::compile::cache::UnitInterface repeatedTemplate = withTemplate;
+        repeatedTemplate.templates.push_back(declared);
+        check(
+            !camel::compile::cache::encodeUnitInterface(repeatedTemplate).encoded,
+            "one template named twice is refused when encoding");
+
+        // The template section is what makes an interface this format's: bytes that stop inside
+        // the count are an older format, not a template-less interface.
+        camel::compile::cache::UnitInterface shortRead;
+        std::string shortWhy;
+        check(
+            !camel::compile::cache::decodeUnitInterface(
+                std::string_view(withTemplateEncoded.bytes)
+                    .substr(0, withTemplateEncoded.bytes.size() - 4),
+                shortRead, shortWhy),
+            "an interface that ends before its template count is refused");
+        camel::compile::cache::UnitInterface trailingRead;
+        std::string trailingWhy;
+        check(
+            !camel::compile::cache::decodeUnitInterface(
+                withTemplateEncoded.bytes + std::string(1, '\0'), trailingRead, trailingWhy),
+            "an interface with bytes after its template section is refused");
+    }
+
     camel::compile::cache::UnitBody bodyWithBadInterface = body;
     bodyWithBadInterface.interfaceBytes                  = "not an interface";
     check(

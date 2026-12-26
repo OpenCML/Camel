@@ -2,8 +2,8 @@
  * Two calls through a name whose function type takes the callback's resources. `run` calls its
  * callback and writes nothing itself; the name writes `uses f`, and the callback writes the handle
  * it is passed. Each handle is read before and after its call; both calls must make their read
- * before see `1` and their read after see `2`, and the earlier call must run before the later one.
- * The name's function type writes its callback resources in the type, not in a direct parameter
+ * before see `1` and their read after see `2`. The name's function type writes its callback
+ * resources in the type, not in a direct parameter
  * slot; the call resolves to the `run` instance for the callback it is given, and the call through
  * `f` in that instance reaches the handle argument precisely. The handle access is a precise write
  * and the reads around each call are ordered by the callback's own resources.

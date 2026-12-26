@@ -16,6 +16,7 @@
 #include "src/compile/src/typecheck/generics.h"
 
 #include "camel/compile/cache/unit_cache.h"
+#include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
@@ -471,6 +472,13 @@ class Builder {
     /// The canonical fingerprint of the units this one imports, directly or through the imports
     /// of those units, or false when one of their interfaces is not known yet.
     bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
+    /// The unit's exported generic templates, each with the digest of its declaration as a
+    /// name-resolved declaration and the interface facts of the unexported declarations its body
+    /// reaches. The digest reads the graphs' signatures as they stand when it is taken: the
+    /// declared ones before the bodies are built, the settled ones after, and
+    /// `readUnitFromTheCache` and `finishUnitCache` each take it at their point.
+    std::vector<camel::compile::cache::UnitInterfaceTemplate>
+    templateInterfaceFacts(const ModuleUnit &unit) const;
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
     bool cacheAppliesToThisBuilder() const;
@@ -3819,11 +3827,15 @@ class Builder {
     // Then holds each declaration of the current module to the clause it wrote: the clause names
     // what the body's own statements reach, and a body that reaches past it is
     // UsesPromiseViolated at the declaration (design principles 3.3: a read is a dependency, not an
-    // effect). What a call through a function-typed parameter reaches is the instantiation's, and
-    // the instance's type carries it beside the clause (`instantiateGeneric`), so the clause this
-    // check reads there already names it; a `pure` clause names nothing and takes nothing beside
-    // it. Reported with the other per-module diagnostics, while the bodies are still in hand.
+    // effect). What a call through a function-typed parameter reaches is the argument's, checked
+    // where the call is made (`checkFunctionArgumentPromises`); the declaration check reads the
+    // body's own reach, also for an instance whose callback is concrete. Reported with the other
+    // per-module diagnostics, while the bodies are still in hand.
     void checkInferredResources();
+    // A function value handed to a call that wrote a promise has its own resources checked against
+    // that promise at the argument. The declaration's body only calls the parameter; the argument
+    // is what the caller supplies, so the refusal belongs at the call, not at the declaration.
+    void checkFunctionArgumentPromises();
     // A written `pure` or `uses` annotation whose value's resources were still open when the
     // annotation was built (a later-built callee, a recursive body). Its comparison is completed
     // once every body has settled, never from the open reading at the annotation.
@@ -5473,112 +5485,16 @@ class Builder {
         void addAmbientUse(
             BodyReach &walk, const std::string &name, camel::core::sem::AccessMode mode,
             const camel::core::sem::ResourceModifiers &modifiers = {});
-        // A function value handed to a call brings the resources its type names, even when the
-        // callee does not call it: what the value reaches is part of the caller's count. Its
-        // ambient resources are precise. An access the value's signature writes to one of its own
-        // parameters names a value the callee supplies at a call this site cannot see, so the
-        // resource is left unknown by class, with the access the signature wrote: it is not a
-        // resource the caller can name, and dropping it would lose the order to the actual handle
-        // once the callee's open-callback unknown is replaced.
-        void addFunctionArgumentReach(
-            BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
-            draft_node_ref_t operand, draft_node_ref_t at);
-        // The reach of a call whose callee has an open callback parameter: the callee's unknown
-        // classes are replaced by the resources of the actual function arguments, once for every
-        // function-typed argument, called or not. A direct call and a call through a value read it
-        // here, so the arguments' resources -- including the classes of their own parameter
-        // accesses -- are added at one place.
-        camel::core::sem::ResourceSignature openCallbackReach(
-            BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
-            draft_node_ref_t id, const FunctionType *calleeType,
-            const camel::core::sem::ResourceSignature &signature, size_t withArgBase);
-        // A use of a value this body captured, read onto the body itself (design principles 3.3,
-        // effect masking): the resource may be a variable of a module's top level, a capture of an
-        // enclosing function, or a cell this body made, which no caller can reach. False when the
-        // walk cannot place it at all -- the body is then measured as reaching anything, never as
-        // reaching nothing.
-        bool placeCapturedUse(
-            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-            draft_node_ref_t captured, camel::core::sem::AccessMode mode);
-        // One capture of a callee, read onto the body being measured: the value the caller hands
-        // over for that capture, then the same question placeCapturedUse answers for a direct use.
-        bool placeCalleeCapture(
-            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-            const compile_graph_ptr_t &callee, size_t position, draft_node_ref_t value);
-        // One signature read onto one node's operands: `sig` is the clause, `calleeWithCount` how
-        // many `with` parameters it numbers, `isCall` whether the callee travels in a `with` input
-        // of this node (a call through a value) or is the node itself (a direct call), and
-        // `withArgBase` where the callee's `with` parameters land among this node's `with` inputs
-        // -- the shared `core::functionValueWithBase`, not carried apart here.
-        bool readCalleeSignature(
-            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-            const camel::core::sem::ResourceSignature &sig, size_t calleeWithCount, bool isCall,
-            size_t withArgBase, draft_node_ref_t id, const compile_graph_ptr_t &calleeGraph);
-        /// The function value standing at one of a node's operands, and what its type says: the
-        /// builder's one operand lookup (`functionValueAt`).
-        struct FunctionValueAt {
-            camel::core::FunctionValueClause site;
-            const FunctionType *function = nullptr;
-            compile_graph_ptr_t body;
-        };
-        /// The function value at the operand the binding names, found where the graph stores it:
-        /// the `Norm`/`With` input at that index (a call's callee is its `With` 0), and the type it
-        /// carries. `nullopt` when the operand holds no value, or one that is not a function.
-        /// `site` is `core::functionValueClauseAt`'s answer about that type -- the clause (absent:
-        /// the type writes none, keep the conservative reading), the base its `with` parameters
-        /// land at, how many there are -- and `body` is the graph behind the value when the program
-        /// names one statically. The builder's half of `runtime::clauseOfOperand`/`clauseOfCall`,
-        /// so the ordering, the effect summary and the footprint answer alike about one type.
-        std::optional<FunctionValueAt> functionValueAt(
-            const runtime::GraphTransaction &transaction, draft_node_ref_t node,
-            const camel::core::sem::ResourceBinding &where);
-        /// How the function operand of a higher-order operator was read
-        /// (`readFunctionOperandReach`).
-        enum class OperandReach : uint8_t {
-            Placed,      // the clause was read onto the operands it names
-            Unreadable,  // nothing to read, or a type that writes no clause: read conservatively
-            CannotPlace, // the operand names no value this walk can place the uses on
-        };
-        OperandReach readFunctionOperandReach(
-            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-            draft_node_ref_t id, const camel::core::sem::ResourceBinding &where);
-        void readUnknownValue(BodyReach &walk, bool fromOpenCallback = false);
-        // Merges the measured reach of a closure the program writes where an operator takes it into
-        // a body's own reach: what the operator runs is what that body reaches, so the ambient,
-        // class, allocation, external and spelling parts of the measurement are the caller's too.
-        // When `own` is given, the classes and external flag absent from the closure's own reach
-        // are the placeholder contribution of an open callback it captured and stay apart for the
-        // declaration comparison. Nothing is placed: a reach is merged where it was measured, not
-        // moved onto an operand,
-        // which is why the closure's parameters and captures are not read here
-        // (`readFunctionOperandReach` reads a closure with no parameters only; that is this round's
-        // scope, not the rule's shape -- a closure that takes parameters says its footprint at each
-        // call site, and that instantiation is not measured yet). The measurement is the one
-        // `footprintOf` takes from the closure's own statements -- a signature is what a body was
-        // measured to reach, never the other way round.
-        void mergeKnownClosureReach(
-            BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
-            const std::vector<std::string> &handleKeys,
-            const camel::core::sem::ResourceSignature *own = nullptr);
         // Records one access of a node to a resource named by a value (`BodyReach::touches`).
         void noteValueTouch(
             BodyReach &walk, camel::core::sem::ResourceClass cls, const std::string &name,
             camel::core::sem::AccessMode mode, draft_node_ref_t value);
-        bool reachOfOper(
-            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
-            draft_node_ref_t id);
-        bool reachOfFunc(
-            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
-            draft_node_ref_t id);
-        bool reachOfCall(
-            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
-            draft_node_ref_t id);
-        /// A LOOP with an iterable form or an EACH consumes the stream its space is made of: the
-        /// stream type's resources are the consumer node's footprint, and pulling the stream is the
-        /// access (the producer runs in the consumer's round, not among the consumer's nodes).
-        bool reachOfIterable(
-            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
-            draft_node_ref_t id);
+        /// Reads one node's resolved resources from the runtime walker into this body's reach:
+        /// places each access on a parameter, a capture or a value key, and keeps the result-side
+        /// facts the declaration check, atomic-block check and ordering read.
+        void recordNodeResources(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            draft_node_ref_t id, const runtime::NodeResources &read);
         // The key of the resource a handle value names (design effects plan 3.2): the value itself,
         // read through the nodes that only name the same value again (a GATE, a COPY, and a result
         // the operator says is the operand it was handed). Two uses with one key reach one

@@ -135,6 +135,7 @@ std::size_t installAll() {
     camelRegisterPass_regionEffectsKernel();
     camelRegisterPass_regionsKernel();
     camelRegisterPass_resolverOwnerKernel();
+    camelRegisterPass_resourceClosureRevisionKernel();
     camelRegisterPass_resourceTransitionKernel();
     camelRegisterPass_resourcesKernel();
     camelRegisterPass_retypeEnumKernel();

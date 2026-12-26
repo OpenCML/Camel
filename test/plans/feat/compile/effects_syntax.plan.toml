@@ -320,6 +320,17 @@ expect_diagnostic_code = "0x030001A2"
 expect_output_contains = ["err_group_cycle.cml:", "contains itself", "a", "b"]
 
 [[tests]]
+name = "err.pure_direct_call_writes"
+desc = "A direct call reads the function it names: `fill` writes the console, so `caller`'s body reaches it and `pure` is refused at `caller`'s own clause, not at a value passed around."
+kind = "negative"
+case = "../../../cases/effects/err_pure_direct_call_writes.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["err_pure_direct_call_writes.cml:12:", "pure", "console"]
+
+[[tests]]
 name = "err.callee_clause_reaches"
 desc = "A call reads the signature of the function it calls: `stamp` promises `db` and its body calls `fill`, which promises `cache`, so the caller has reached `cache` and is refused even though `fill`'s body touches nothing -- the clause is the contract, which is what lets `fill` change its body within it later without touching its callers."
 kind = "negative"

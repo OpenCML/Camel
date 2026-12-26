@@ -3596,6 +3596,7 @@ c3e45caab17f3300 ok test/cases/effects/err_pure_and_uses.cml
 ee5e9da09babefeb ok test/cases/effects/err_pure_body.cml
 71e6a4b0a946e657 ok test/cases/effects/err_pure_body2.cml
 577c41f2160b3947 ok test/cases/effects/err_pure_callback_writes_console.cml
+99bb19e0197ab5bb ok test/cases/effects/err_pure_direct_call_writes.cml
 4c87c0e3ae9fce6f ok test/cases/effects/err_pure_open_callback_direct_external.cml
 e3bdd0faaabb42da ok test/cases/effects/err_pure_parameter_write.cml
 66e3b843522d385e ok test/cases/effects/err_pure_recursive.cml
@@ -3675,7 +3676,7 @@ f48d3799af823ada ok test/cases/effects/virtual_clock_past_and_negative_sleep.cml
 cbc1ad22fd9fc8dc ok test/cases/effects/callback_handle_order/read_handle_direct.cml
 9ee0fdae9364c842 ok test/cases/effects/callback_handle_order/two_handles_one_written.cml
 639c17be5f93db9c ok test/cases/effects/callback_handle_order/write_handle_direct.cml
-2dcd6819a75fdb95 ok test/cases/effects/callback_handle_order/write_handle_via_slot.cml
+a1a75b56a54b9f9a ok test/cases/effects/callback_handle_order/write_handle_via_slot.cml
 dcd3250a914d6061 ok test/cases/effects/function_value_clause/callback_resources_order.cml
 c3fabd104dc89a0b ok test/cases/effects/function_value_clause/err_slot_type_carries_clause.cml
 4c7366b798612c8d ok test/cases/effects/function_value_clause/err_slot_type_uses_f.cml

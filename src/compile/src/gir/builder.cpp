@@ -2289,7 +2289,8 @@ void Builder::buildFuncBody(
             }
             if (measured.has_value() && measured->anyOf.empty() &&
                 !effects().measuredThroughOpenCallee() &&
-                !effects().bodyUsesOpenCallback(graph.get())) {
+                !effects().bodyUsesOpenCallback(graph.get()) &&
+                !camel::core::type::hasOpenFunctionParameter(graph->funcType())) {
                 // As in the effect analysis's settle: the capability is not published on the type.
                 camel::core::sem::ResourceSignature published = *measured;
                 published.spelling                            = false;
