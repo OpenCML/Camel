@@ -258,9 +258,9 @@ void BytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain)
     if (offeredChain >= plan.forkSharedMarks.size()) {
         return;
     }
-    // The plan already answered which values this chain receives from an earlier chain and which
-    // traced slot holds each: mark exactly those before the chain is offered. The region lookup,
-    // the producer comparison and the slot/type lookup are plan-time facts (exec_plan.cpp).
+    // The plan's table names every value the offered chain reads but did not produce: a value
+    // another chain made, a formal or capture, or a value the continuation outside the group
+    // holds. Mark exactly those before the chain can run; marking is a no-op for a shared value.
     for (const camel::runtime::ExecPlan::ForkSharedMark &mark :
          plan.forkSharedMarks[offeredChain]) {
         camel::prl::handed_over::markSlotHandedOver(frame.get<slot_t>(mark.slot), mark.type);
@@ -375,12 +375,11 @@ void BytecodeHandoff::ChainScope::onFork(
     void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
     std::optional<uint32_t> offeredChain, uint8_t flags) {
     auto &scope = *static_cast<ChainScope *>(host);
-    // Mark the values this chain shares with the group before its token is pushed: without the
-    // mark both chains read the value's count as private and write it in place, or both drop the
-    // same reference at once. The compiler sets kForkShares only when the plan's table has an entry
-    // for this chain; an empty table is the common case and needs neither the plan lookup nor the
-    // walk.
-    if (offeredChain.has_value() && (flags & BytecodeHeader::kForkShares) != 0) {
+    // Mark the values the offered chain reads that it did not produce before its token is pushed:
+    // without the mark both chains read the value's count as private and write it in place, or both
+    // drop the same reference at once. The plan's table names those values, including a formal,
+    // capture or value the continuation outside the group holds.
+    if (offeredChain.has_value()) {
         scope.owner_.markSharedValues(*frame, *offeredChain);
     }
     ChainTask *task  = scope.acquireTask();

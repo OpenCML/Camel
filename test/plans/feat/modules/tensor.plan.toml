@@ -1623,10 +1623,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "two_arms_shared_array_reshape"
-desc = "Two parallel arms reshape the same inline array, one graph-static and one counted, in both axes; a view of the inline source is a snapshot and leaves the shared source in place for the other arm. `two_arms_shared_array_reshape all_ok=true` is the reading."
+desc = "Two parallel arms reshape the same inline constant, block-backed constant and counted array in both axes; a view of an inline constant is a snapshot, a block-backed constant carries a shared block, and both leave the source in place for the other arm. `two_arms_shared_array_reshape all_ok=true` is the reading; the four schedulers agree."
 kind = "behavior"
 case = "../../../cases/modules/tensor/two_arms_shared_array_reshape.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["two_arms_shared_array_reshape all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

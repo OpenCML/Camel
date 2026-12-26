@@ -8,6 +8,8 @@
 #include "camel/core/slot.h"
 #include "camel/core/type/base.h"
 
+#include <vector>
+
 // A value another task may read while this one holds it: the parallel scheduler hands slots to
 // EACH blocks, to callee activations and to forked chains without retaining them. The counts stay
 // at one while two tasks hold the same value, so both tasks answer "alone" and both write in
@@ -21,13 +23,56 @@ namespace camel::prl::handed_over {
 /// already shared and at one that is not counted at all (a static value, an object of the graph or
 /// of a type), so a value handed over twice is marked once and data that points at itself cannot
 /// run the walk away.
+inline void markHandedOverTree(
+    camel::core::rtdata::Object *object, const camel::core::type::Type *type,
+    std::vector<camel::core::rtdata::Object *> &seen) {
+    if (object == nullptr) {
+        return;
+    }
+    if (object->countIsZero()) {
+        // A static value is not counted, but a static container can hold a counted value the other
+        // task writes: the container is not shared, so its counted children must be reached and
+        // marked individually. `seen` stops a static value that points at itself.
+        for (camel::core::rtdata::Object *visited : seen) {
+            if (visited == object) {
+                return;
+            }
+        }
+        seen.push_back(object);
+        object->visitRefs(
+            [&seen](
+                camel::core::rtdata::Object *child,
+                const camel::core::type::Type *childType,
+                const camel::core::rtdata::RefTraceInfo &) {
+                markHandedOverTree(child, childType, seen);
+            },
+            type);
+        return;
+    }
+    if (object->countIsShared()) {
+        return;
+    }
+    camel::core::rtdata::markSharedTree(object, type);
+    // `markSharedTree` stops at a static child and does not look inside it; walk once more so a
+    // counted value under a static container is marked as well.
+    object->visitRefs(
+        [&seen](
+            camel::core::rtdata::Object *child,
+            const camel::core::type::Type *childType,
+            const camel::core::rtdata::RefTraceInfo &) {
+            markHandedOverTree(child, childType, seen);
+        },
+        type);
+}
+
 inline camel::core::rtdata::Object *markHandedOver(
     camel::core::rtdata::Object *object, const camel::core::type::Type *type,
     const camel::core::rtdata::RefTraceInfo & /*info*/) {
-    if (object == nullptr || object->countIsZero() || object->countIsShared()) {
+    if (object == nullptr) {
         return object;
     }
-    camel::core::rtdata::markSharedTree(object, type);
+    std::vector<camel::core::rtdata::Object *> seen;
+    markHandedOverTree(object, type, seen);
     return object;
 }
 

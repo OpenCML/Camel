@@ -1,11 +1,12 @@
 /**
- * Two arms of a parallel region reshape one inline array apiece.
+ * Two arms of a parallel region reshape a constant and a counted array apiece.
  *
- * `held` is the graph's static array (the shape `batch_norm_train_both_legs` puts in a static
- * slot); `made` is a counted array built at run time. Both start compact with inline bytes, and
- * both arms reshape the same value at once, so the first view of each must not convert the source
- * in place: `Array::viewAt` takes a snapshot block for an inline source and leaves the source
- * untouched. Reading the two results back confirms both arms saw the array and the output shapes.
+ * `held` is the graph's inline static constant, `block_held` a block-backed static constant (more
+ * than an inline block), and `made` a counted array built at run time. Both arms reshape each
+ * value at once, so the first view of a constant must not write the shared source or its block in
+ * place: `Array::viewAt` snapshots an inline source, and a block-backed constant carries a block
+ * marked shared from the moment it is attached. Reading the results back confirms both arms saw
+ * the arrays and the output shapes.
  */
 import { num_threads, reshape, shape, sum } from tensor
 
@@ -25,6 +26,21 @@ func other_held_array() => f32[...] {
     return [2.0, 3.0, 4.0, 5.0, 6.0, 7.0] as f32[]
 }
 
+func block_held_array() => f32[...] {
+    return [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0,
+            17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0,
+            33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0,
+            49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 62.0, 63.0, 64.0] as f32[]
+}
+
+func block_rows(v: f32[...]) => f32[...] {
+    return reshape<[8, 8]>(v)
+}
+
+func block_cols(v: f32[...]) => f32[...] {
+    return reshape<[4, 16]>(v)
+}
+
 func made_array(seed: int) => f32[...] {
     let x = f32(seed)
     return [x, x, x, x, x, x] as f32[]
@@ -34,13 +50,16 @@ func main() sync {
     let n = num_threads()
     let held = if n > 0 then held_array() else other_held_array()
     let made = made_array(n)
+    let block_held = block_held_array()
     let static_arms = each for i in 0 .. 2 do sum(if i == 0 then rows(held) else cols(held))
     let counted_arms = each for i in 0 .. 2 do sum(if i == 0 then rows(made) else cols(made))
+    let block_arms = each for i in 0 .. 2 do sum(if i == 0 then block_rows(block_held) else block_cols(block_held))
     let static_ok = shape(rows(held))[0] == 2 && shape(cols(held))[0] == 3
     let counted_ok = shape(rows(made))[0] == 2 && shape(cols(made))[0] == 3
-    `two_arms_shared_array_reshape static_ok={} counted_ok={} static_sum={} counted_sum={}`->format<
-        static_ok, counted_ok, sum(static_arms), sum(counted_arms)>->println
-    if static_ok && counted_ok then {
+    let block_ok = shape(block_rows(block_held))[0] == 8 && shape(block_cols(block_held))[0] == 4
+    `two_arms_shared_array_reshape static_ok={} counted_ok={} block_ok={} static_sum={} counted_sum={} block_sum={}`->format<
+        static_ok, counted_ok, block_ok, sum(static_arms), sum(counted_arms), sum(block_arms)>->println
+    if static_ok && counted_ok && block_ok then {
         `two_arms_shared_array_reshape all_ok=true`->println
     }
 }

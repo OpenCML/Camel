@@ -793,16 +793,15 @@ class ExecPlan {
     std::vector<ForkShared> forkShared;
     std::vector<uint32_t> forkSharedChains;
     std::vector<gc_node_ref_t> forkSharedUpdates;
-    /// The values a chain of a fork group hands over kept, as the entries the hand-off marks before
-    /// it offers the chain: one short table per chain (indexed by the chain's global index, the
-    /// index whose start is `regionChainStarts[index]`), each entry its slot and traced type. Which
-    /// values a chain receives from an earlier chain, and which slot and type each has, are facts
-    /// of the plan alone (the producer is decided by the topo order and the region tree); the
-    /// hand-off therefore reads this table and marks its entries instead of finding the region,
-    /// comparing producers and looking the slot and type up for every fork.
+    /// The values a chain of a fork group reads but did not produce, with the slot and traced type
+    /// the hand-off marks before offering the chain: one short table per chain (indexed by the
+    /// chain's global index, the one whose start is `regionChainStarts[index]`). The producer
+    /// question is the plan's own answer (the topo order and the region tree); the hand-off reads
+    /// this table instead of re-deriving it.
     struct ForkSharedMark {
-        gc_data_idx_t slot                  = 0;
-        const camel::core::type::Type *type = nullptr;
+        gc_data_idx_t slot                            = 0;
+        const camel::core::type::Type *type           = nullptr;
+        bool operator==(const ForkSharedMark &) const = default;
     };
     std::vector<std::vector<ForkSharedMark>> forkSharedMarks;
     // What the plan says about a fork group is the graph's fact: which values one group's chains

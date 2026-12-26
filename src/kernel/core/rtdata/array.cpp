@@ -12,6 +12,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/rtdata/struct.h"
@@ -175,17 +176,34 @@ Array *Array::viewAt(
     if (elementOffset > source->numel_ || elements > source->numel_ - elementOffset) {
         throw std::invalid_argument("Array view must stay within its source");
     }
-    // An inline source another arm may read must not be written by this view: a shared source is
-    // snapshotted into the view's own block. A private inline source is promoted and shared with
-    // the view as before; a block-backed source keeps sharing its block.
+    // An inline source another arm may read must not be written by this view: only this thread's
+    // own counted value (count > 0) may be promoted and shared with the view as before. A shared
+    // value (count < 0) and one that is not counted at all (a static constant, count 0) are
+    // snapshotted into the view's own block instead of being written in place.
     size_t sourceOffset = 0;
     Block *block        = nullptr;
-    const bool snapshot = source->block_ == nullptr && source->countIsShared();
-    if (source->block_ != nullptr) {
+    // A view of a value this thread does not hold by its count -- a static or region object
+    // (count 0) or a shared value (negative) -- is snapshotted: the view gets its own block with
+    // the bytes it reads, so the block it came from is never written through the view. Only this
+    // thread's own counted value (count > 0) keeps the view on the source's block.
+    const bool snapshot = source->count() <= 0;
+    if (snapshot) {
+        const size_t byteOffsetToFirst = static_cast<size_t>(elementOffset) * source->elementSize_;
+        const size_t bytes =
+            elements == 0 ? 0 : static_cast<size_t>(elements) * source->elementSize_;
+        block = camel::core::mm::Block::create(bytes);
+        if (bytes > 0) {
+            // The const read resolves a view's bytes through its block and caches nothing: the
+            // source may be a view another task holds too, and the mutable read would write its
+            // cached pointer while that task reads the same value.
+            std::memcpy(
+                block->data(),
+                static_cast<const Array *>(source)->dataAt() + byteOffsetToFirst,
+                bytes);
+        }
+    } else if (source->block_ != nullptr) {
         sourceOffset = source->offset_;
         block        = source->block_;
-    } else if (snapshot) {
-        block = source->blockForRead();
     } else {
         source->ensureBlock();
         sourceOffset = source->offset_;
@@ -197,11 +215,11 @@ Array *Array::viewAt(
     try {
         view = createCompact(
             site,
-            *source->allocator_,
+            snapshot ? camel::rt::detail::valueAllocator() : *source->allocator_,
             source->elemType_,
             extents,
             block,
-            byteOffset,
+            snapshot ? 0 : byteOffset,
             false,
             true);
     } catch (...) {
@@ -1222,11 +1240,20 @@ void Array::growCompact(uint64_t newCapacity) {
         old == nullptr || !old->sharedAcrossTasks(),
         std::format(
             "an Array whose block travelled to another task was rewritten in place: block {}, "
-            "new bytes {}, holders {}, views {}",
+            "new bytes {}, holders {}, views {}, array {}, count {}, site {}, thread {}, "
+            "view {}, numel {}, capacity {}, item {}",
             static_cast<const void *>(old),
             newBytes,
             old == nullptr ? 0 : old->refCount(),
-            old == nullptr ? 0 : old->viewCount()));
+            old == nullptr ? 0 : old->viewCount(),
+            static_cast<const void *>(this),
+            count(),
+            allocationSite(),
+            owningThread(),
+            isView(),
+            numel(),
+            capacity_,
+            elementSize_));
     block_     = block;
     dataPtr_    = block->data();
     offset_     = 0;
@@ -1433,7 +1460,13 @@ void Array::finalize() noexcept {
 Array::Block *Array::heldBlock() const noexcept { return block_; }
 
 void Array::noteBlockHeld(Block *block) {
-    if (block != nullptr && allocator_ != nullptr) {
+    if (block == nullptr) {
+        return;
+    }
+    // A static constant's block is marked as shared when the constant is actually handed to
+    // another task (`markHandedOver`), not while the constant is being built: a static array is
+    // filled by appends, and marking its block before the build is done would stop its own growth.
+    if (allocator_ != nullptr) {
         allocator_->noteBlockHeld(this, block);
     }
 }
