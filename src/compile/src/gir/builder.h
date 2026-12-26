@@ -559,12 +559,20 @@ class Builder {
     std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
     /// The graphs the unit owns under the root, sorted by id.
     std::vector<const DraftGraphBuilder *> ownedGraphs(const ModuleUnit &unit) const;
-    /// True when the unit's module declares rules: a rule set (`declaresRuleSet`), a rule head
-    /// the declarations collected, or a rule identifier its body holds (see the rule makers in
-    /// `builder_generics.cpp`). A unit's rule identifiers name entries of the rule table of the
-    /// program that registered them, so a cache body that carried them would be read against
-    /// another program's table; a rule-declaring unit is neither written nor read from the cache.
+    /// True when the unit's module declares rules at its name phase: a rule set (`declaresRuleSet`)
+    /// or a rule head the declarations collected. A unit's rule identifiers name entries of the
+    /// rule table of the program that registered them, so a cache body that carried them would be
+    /// read against another program's table; a unit that declares rules is neither written nor
+    /// read from the cache.
     bool unitDeclaresRules(const ModuleUnit &unit) const;
+    /// True when the unit's module declares rules or its body registered one (`holdsRuleId`).
+    /// The write side asks this one: the body is built by then, and a rule the body registered
+    /// leaves an identifier in it.
+    bool unitRegistersRules(const ModuleUnit &unit) const;
+    /// Why a unit that declares or registers rules is not cached, naming the rule; empty when the
+    /// unit does neither. The one sentence the read side, the write side and the writer's
+    /// canonicalization all give.
+    std::string ruleCacheReason(const ModuleUnit &unit) const;
     /// The canonical fingerprint of the units this one imports, directly or through the imports
     /// of those units, or false when one of their interfaces is not known yet.
     bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
@@ -818,6 +826,9 @@ class Builder {
         // one for). A rule identifier names an entry of the table of the program that registered
         // it, so a cache body that carried one would be read against another program's table.
         bool holdsRuleId = false;
+        // The names of the rules the unit's body registered, as their declarations wrote them:
+        // what a cache refusal names when it says why the unit is not cached.
+        std::vector<std::string> ruleNames;
         // Whether the module is the entry of the program.
         bool entry = false;
         // Its top-level declarations to build, in the order they are written, and the value

@@ -684,8 +684,37 @@ bool Builder::unitDeclaresRules(const ModuleUnit &unit) const {
     if (unit.module == nullptr) {
         return false;
     }
-    return unit.holdsRuleId || unit.declaresRuleSet ||
-           !camel::core::ruleHeads(unit.module->name()).empty();
+    return unit.declaresRuleSet || !camel::core::ruleHeads(unit.module->name()).empty();
+}
+
+bool Builder::unitRegistersRules(const ModuleUnit &unit) const {
+    return unit.holdsRuleId || !unit.ruleNames.empty() || unitDeclaresRules(unit);
+}
+
+std::string Builder::ruleCacheReason(const ModuleUnit &unit) const {
+    // A rule identifier a body carries names an entry of the rule table of the program that
+    // registered the rule; another program numbers its rules otherwise, and a cached body would
+    // name the wrong rule (or none). A unit that declares or registers a rule is not cached.
+    const std::string clause =
+        "a rule identifier names an entry of the rule table of the program that registered the "
+        "rule, and another program numbers its rules otherwise";
+    if (unit.module != nullptr) {
+        if (const std::vector<camel::core::RuleObject> heads =
+                camel::core::ruleHeads(unit.module->name());
+            !heads.empty()) {
+            return std::format("its module declares the rule '{}': {}", heads.front().name, clause);
+        }
+    }
+    if (!unit.ruleNames.empty()) {
+        return std::format("its body registers the rule '{}': {}", unit.ruleNames.front(), clause);
+    }
+    if (unit.declaresRuleSet) {
+        return std::format("its module declares a rule set: {}", clause);
+    }
+    if (unit.holdsRuleId) {
+        return std::format("its body registers a rule: {}", clause);
+    }
+    return {};
 }
 
 void Builder::canonicalizeCacheableGraphs() {
@@ -701,7 +730,7 @@ void Builder::canonicalizeCacheableGraphs() {
             !found->second.arrangementReady) {
             continue;
         }
-        if (context_->mainModule() == unit->module || unitDeclaresRules(*unit)) {
+        if (context_->mainModule() == unit->module || unitRegistersRules(*unit)) {
             continue;
         }
         // The graphs the unit's body carries that capture values get the one shape a cache body
@@ -915,6 +944,15 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (unit.failed) {
         reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
         reading.detail  = "the unit is in error";
+        record();
+        return false;
+    }
+    // A unit that declares rules is not read from the cache: its body's rule identifiers name
+    // entries of the rule table of the program that registered them, and another program numbers
+    // its rules otherwise. The unit compiles from source, and the writer does not write it.
+    if (unitDeclaresRules(unit)) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = ruleCacheReason(unit);
         record();
         return false;
     }
@@ -2300,6 +2338,19 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         const bool isEntry = context_->mainModule() == unit->module;
         if (isEntry) {
+            continue;
+        }
+        // A unit that declares or registers rules is not written: its body's rule identifiers
+        // name entries of the rule table of the program that registered them, and the next
+        // program numbers its rules otherwise. The reason names the rule.
+        if (unitRegistersRules(*unit)) {
+            const std::string reason = ruleCacheReason(*unit);
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: {}.",
+                unit->module->name(),
+                reason);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
             continue;
         }
         // A type's nominal key is its module's name. Two units of one program sharing a name leave
