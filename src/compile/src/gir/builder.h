@@ -2336,10 +2336,10 @@ class Builder {
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
         camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
         Type *expectedResult = nullptr);
-    /// A generic call the name's own declaration does not take: the call, the name, the arguments
-    /// as a report writes them, why the declaration refused them, and the signature it refused
-    /// them by. `instantiateForCall` retries with the name's other bodies before it reports this,
-    /// and reports it only when none of them accepts the call.
+    /// A generic call the chosen declaration does not take: the call, the name, the arguments as
+    /// a report writes them, why the declaration refused them, and the signature it refused them
+    /// by. The chosen declaration is the checker's record or the one declaration a name carries;
+    /// the builder does not ask another body before it reports this.
     struct GenericCallRejected {
         GCT::node_ptr_t call;
         std::string name;
@@ -2350,13 +2350,6 @@ class Builder {
     /// The binding itself: the one declaration of the name against the arguments of the call,
     /// throwing `GenericCallRejected` where it does not hold.
     compile_graph_ptr_t instantiateForCallBinding(
-        const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
-        std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
-        camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
-        Type *expectedResult = nullptr);
-    /// The instance of one chosen template; `resolveGenericCall` is this for the single template
-    /// a name holds, and the call site is this for each candidate of a name with several.
-    compile_graph_ptr_t instantiateForCall(
         const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
         camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
@@ -2526,24 +2519,9 @@ class Builder {
     /// The generic functions the name of a generic DREF stands for: the single template, or the
     /// group of several overloads of one name.
     std::vector<generic_template_ptr_t> genericOverloadsOf(node_handle_t node) const;
-    /// The one of them that a call with these arguments takes, or nullptr when none or several
-    /// do. `normInputs` and `normTypes` are read only; the arguments are not changed.
-    generic_template_ptr_t chooseGenericOverload(
-        const std::vector<generic_template_ptr_t> &candidates,
-        const std::vector<Argument> &withInputs, const std::vector<Argument> &normInputs,
-        const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call);
     /// The overloads of a name: the rules of its operator group and the declarations of it with a
     /// body (defined below, beside the resolution that gathers them).
     struct OperatorOverloads;
-    /// The generic call's retry reached a call whose record selected no body. The collected
-    /// bodies are asked only whether any of them fits, never to choose one: a fit here means the
-    /// checker and the builder disagree, and is reported as a compiler defect. A NoMatch with no
-    /// fitting body returns without a diagnostic; the caller's generic mismatch is the report.
-    void reportCollectedBodies(
-        OperatorOverloads &set, std::vector<Argument> &withInputs,
-        std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
-        camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call);
     /// An argument of a built-in operator that names a generic function. An operator's type
     /// rule is C++ code that needs the argument types, so it cannot say which function it
     /// expects; the instances the types of the other arguments suggest are tried (their
@@ -4948,9 +4926,10 @@ class Builder {
         const camel::core::type::type_vec_t &normTypes);
     /// Whether the generic overload `tmpl` takes this call: its `with` parameters are supplied
     /// (or defaulted), its type variables bind to the arguments' types, every argument then fits
-    /// its parameter, and its own `when` holds for the types those arguments bind
-    /// (`chooseGenericOverload`'s rule, without the diagnostics). An argument that is a composite
-    /// literal enters its parameter's type, as it does in a call (design principles 5.1).
+    /// its parameter, and its own `when` holds for the types those arguments bind. An argument
+    /// that is a composite literal enters its parameter's type, as it does in a call (design
+    /// principles 5.1). The operator path's fallback still reads this for a name it cannot settle
+    /// from the record; the ordinary generic call path reads the checker's record instead.
     ///
     /// A false `when` makes this candidate inapplicable, not the call erroneous: the caller drops
     /// it and goes on to the others (design principles 4.4). The conditions it could not meet are
