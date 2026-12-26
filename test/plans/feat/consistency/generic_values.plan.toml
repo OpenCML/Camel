@@ -106,15 +106,14 @@ verify_script = '''
 '''
 
 [[tests]]
-name = "generic_values.err_no_context"
-desc = "`let g = id`: nothing fixes the type variable; the diagnostic names it and says to write the type."
-kind = "negative"
+name = "generic_values.direct_binding"
+desc = "`let g = id`: a direct name binding makes a generic function value, and the call `g(1)` fixes A to int."
+kind = "behavior"
 case = "../../../cases/consistency/generic_values/err_no_context.cml"
-args = ["--diag-format", "short", "${case}"]
+args = ["${case}", "nvm"]
 backends = ["nvm"]
-expect_exit = 1
-expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
-expect_output_contains = ["name=SemanticDiag::GenericFunctionAsValue", "err_no_context.cml:5:", "its type variable(s) A cannot be determined", "let f: (x: int) => int = id"]
+expect_exit = 0
+expect_output_contains = ["1"]
 
 [[tests]]
 name = "generic_values.err_each_waits"

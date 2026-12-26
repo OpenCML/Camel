@@ -13,6 +13,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/members.h"
 #include "camel/core/type/other.h"
@@ -23,6 +24,8 @@
 #include "camel/utils/assert.h"
 
 #include <algorithm>
+#include <cctype>
+#include <string_view>
 #include <unordered_set>
 
 namespace camel::core::type {
@@ -122,25 +125,148 @@ Type *findTypeBinding(const type_bindings_t &bindings, const std::string &name) 
 
 // ---- TypeFunctionType ----
 
+namespace {
+
+bool typeNameChar(char c) {
+    const unsigned char byte = static_cast<unsigned char>(c);
+    return std::isalnum(byte) != 0 || c == '_' || byte >= 0x80;
+}
+
+// The source text of a condition with each type parameter replaced by its position (`#0`, `#1`,
+// ...) and the white space of the code removed. Two generic function types whose type parameters
+// are named differently write one condition in two spellings; this is the comparison's canonical
+// form (design principles 5.5).
+std::string normalizedWhenText(const std::string &text, const std::vector<std::string> &params) {
+    std::string out;
+    out.reserve(text.size());
+    enum class Mode { Code, Single, Double, LineComment, BlockComment };
+    Mode mode = Mode::Code;
+    size_t i  = 0;
+    while (i < text.size()) {
+        const char c = text[i];
+        if (mode == Mode::Code) {
+            if (c == '\'' || c == '"') {
+                mode = c == '\'' ? Mode::Single : Mode::Double;
+                out.push_back(c);
+                ++i;
+                continue;
+            }
+            if (c == '/' && i + 1 < text.size() && text[i + 1] == '/') {
+                mode = Mode::LineComment;
+                out += "//";
+                i += 2;
+                continue;
+            }
+            if (c == '/' && i + 1 < text.size() && text[i + 1] == '*') {
+                mode = Mode::BlockComment;
+                out += "/*";
+                i += 2;
+                continue;
+            }
+            if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+                ++i;
+                continue;
+            }
+            if (typeNameChar(c)) {
+                size_t end = i + 1;
+                while (end < text.size() && typeNameChar(text[end])) {
+                    ++end;
+                }
+                const std::string_view word(text.data() + i, end - i);
+                size_t parameter = params.size();
+                for (size_t p = 0; p < params.size(); ++p) {
+                    if (word == params[p]) {
+                        parameter = p;
+                        break;
+                    }
+                }
+                if (parameter != params.size()) {
+                    out += '#';
+                    out += std::to_string(parameter);
+                } else {
+                    out.append(word);
+                }
+                i = end;
+                continue;
+            }
+            out.push_back(c);
+            ++i;
+            continue;
+        }
+        if (mode == Mode::Single || mode == Mode::Double) {
+            out.push_back(c);
+            ++i;
+            if (c == '\\' && i < text.size()) {
+                out.push_back(text[i]);
+                ++i;
+                continue;
+            }
+            if ((mode == Mode::Single && c == '\'') || (mode == Mode::Double && c == '"')) {
+                mode = Mode::Code;
+            }
+            continue;
+        }
+        if (mode == Mode::LineComment) {
+            out.push_back(c);
+            ++i;
+            if (c == '\n') {
+                mode = Mode::Code;
+            }
+            continue;
+        }
+        out.push_back(c);
+        ++i;
+        if (c == '*' && i < text.size() && text[i] == '/') {
+            out.push_back('/');
+            ++i;
+            mode = Mode::Code;
+        }
+    }
+    return out;
+}
+
+Type *renamedBody(const TypeFunctionType &from, const std::vector<std::string> &to) {
+    Type *body = from.body();
+    if (body == nullptr || from.params().size() != to.size()) {
+        return body;
+    }
+    type_bindings_t bindings;
+    bindings.reserve(from.params().size());
+    for (size_t i = 0; i < from.params().size(); ++i) {
+        if (from.params()[i] != to[i]) {
+            bindings.emplace_back(from.params()[i], TypeVarType::create(to[i], false));
+        }
+    }
+    if (bindings.empty()) {
+        return body;
+    }
+    return substituteTypeVars(body, bindings);
+}
+
+} // namespace
+
 TypeFunctionType::TypeFunctionType(
     const std::string &name, std::vector<std::string> params, std::vector<bool> valueParams,
-    Type *body, bool moduleProvided)
+    Type *body, bool moduleProvided, bool functionValue, std::string whenText)
     : Type(TypeCode::TypeFunc), name_(name), params_(std::move(params)),
-      valueParams_(std::move(valueParams)), body_(body), moduleProvided_(moduleProvided) {}
+      valueParams_(std::move(valueParams)), body_(body), moduleProvided_(moduleProvided),
+      functionValue_(functionValue), whenText_(std::move(whenText)) {}
 
 TypeFunctionType *TypeFunctionType::create(
     const std::string &name, std::vector<std::string> params, Type *body,
-    std::vector<bool> valueParams, bool moduleProvided) {
-    // One object per declaration of a parameterised type (see intern.h): its name, its parameter
-    // names, which of them take a value, and its body. Two of them are equal when they are the
-    // same object (see below), so a type function is its own canonical form: nothing compares it
-    // by structure.
+    std::vector<bool> valueParams, bool moduleProvided, bool functionValue, std::string whenText) {
+    // A parameterised type declaration is one object per declaration: its name, its parameter
+    // names, which of them take a value, and its body; two of them are equal when they are the
+    // same object. A generic function type is structural, so its condition and its kind join the
+    // key as well, and `equals` below compares it by structure (design principles 5.5).
     valueParams.resize(params.size(), false);
     std::vector<uintptr_t> words;
-    words.reserve(3 + params.size() * 2);
+    words.reserve(5 + params.size() * 2);
     words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(name)));
     words.push_back(typeKeyWord(body));
     words.push_back(moduleProvided ? 1 : 0);
+    words.push_back(functionValue ? 1 : 0);
+    words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(whenText)));
     for (size_t i = 0; i < params.size(); ++i) {
         words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(params[i])));
         words.push_back(valueParams[i] ? 1 : 0);
@@ -153,7 +279,9 @@ TypeFunctionType *TypeFunctionType::create(
                 std::move(params),
                 std::move(valueParams),
                 body,
-                moduleProvided);
+                moduleProvided,
+                functionValue,
+                std::move(whenText));
         }));
 }
 
@@ -271,6 +399,21 @@ Type *TypeFunctionType::apply(const type_vec_t &arguments) const {
 }
 
 std::string TypeFunctionType::toString() const {
+    if (functionValue_) {
+        // A generic function type is written the way the design writes it (design principles 5.5):
+        // its type parameters, then the function type they shape, then its condition.
+        std::string result = "<";
+        for (size_t i = 0; i < params_.size(); ++i) {
+            result += (i > 0 ? ", " : "");
+            result += isValueParam(i) ? "constas " + params_[i] : params_[i];
+        }
+        result += ">";
+        result += body_ != nullptr ? body_->toString() : std::string("void");
+        if (!whenText_.empty()) {
+            result += " when " + whenText_;
+        }
+        return result;
+    }
     std::string result = name_ + "<";
     for (size_t i = 0; i < params_.size(); ++i) {
         result += (i > 0 ? ", " : "");
@@ -282,15 +425,80 @@ std::string TypeFunctionType::toString() const {
 }
 
 std::string TypeFunctionType::mangle() const {
+    if (functionValue_) {
+        // The passed type parameters shape the body, so the body's own mangling names them; the
+        // condition takes its canonical form with the parameters renamed by position.
+        std::string result          = "G" + (body_ != nullptr ? body_->mangle() : std::string("V"));
+        const std::string condition = normalizedWhenText(whenText_, params_);
+        if (!condition.empty()) {
+            result += "W" + std::to_string(condition.size()) + condition;
+        }
+        return result;
+    }
     return "Y" + std::to_string(name_.size()) + name_ + std::to_string(params_.size());
 }
 
-Type *TypeFunctionType::clone(bool) const { return create(name_, params_, body_, valueParams_); }
+Type *TypeFunctionType::clone(bool) const {
+    return create(name_, params_, body_, valueParams_, moduleProvided_, functionValue_, whenText_);
+}
 
-bool TypeFunctionType::equals(Type *type) const { return this == type; }
+bool TypeFunctionType::equals(Type *type) const {
+    if (this == type) {
+        return true;
+    }
+    if (!functionValue_ || type == nullptr || type->code() != TypeCode::TypeFunc) {
+        return false;
+    }
+    const auto *other = static_cast<const TypeFunctionType *>(type);
+    if (!other->functionValue_ || params_.size() != other->params_.size() ||
+        valueParams_ != other->valueParams_) {
+        return false;
+    }
+    if (normalizedWhenText(whenText_, params_) !=
+        normalizedWhenText(other->whenText_, other->params_)) {
+        return false;
+    }
+    Type *otherBody = renamedBody(*other, params_);
+    if (body_ == nullptr || otherBody == nullptr) {
+        return body_ == otherBody;
+    }
+    return body_->equals(otherBody);
+}
 
-// A type function is not the type of any value.
-CastSafety TypeFunctionType::castSafetyFrom(Type *) const { return CastSafety::Forbidden; }
+bool TypeFunctionType::assignableAsFunctionValue(Type *sourceType) const {
+    if (this == sourceType) {
+        return true;
+    }
+    if (!functionValue_ || sourceType == nullptr || sourceType->code() != TypeCode::TypeFunc) {
+        return false;
+    }
+    const auto *source = static_cast<const TypeFunctionType *>(sourceType);
+    if (!source->functionValue_ || params_.size() != source->params_.size() ||
+        valueParams_ != source->valueParams_) {
+        return false;
+    }
+    // A condition the expected type writes must be the one the value's template states
+    // (alpha-equivalent names): the value promises that condition. A condition only the value
+    // states is not part of what the position asks; it is checked where the value is applied.
+    // So an expected `<F>(f: F) => F!` accepts a template whose `when` adds a restriction, while
+    // a condition written in the expected type has to match.
+    const std::string expectedWhen = normalizedWhenText(whenText_, params_);
+    const std::string sourceWhen   = normalizedWhenText(source->whenText_, source->params_);
+    if (!expectedWhen.empty() && expectedWhen != sourceWhen) {
+        return false;
+    }
+    Type *sourceBody = renamedBody(*source, params_);
+    return body_ != nullptr && sourceBody != nullptr && body_->assignableFrom(sourceBody);
+}
+
+CastSafety TypeFunctionType::castSafetyFrom(Type *sourceType) const {
+    if (!functionValue_) {
+        // A type function declaration is not the type of any value.
+        return CastSafety::Forbidden;
+    }
+    return equals(sourceType) || assignableAsFunctionValue(sourceType) ? CastSafety::Safe
+                                                                       : CastSafety::Forbidden;
+}
 
 // ---- The algebra ----
 
@@ -1023,7 +1231,25 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
                 args.push_back(substituteTypeVars(arg, bindings));
                 changed |= args.back() != arg;
             }
-            return changed ? StructType::get(record->decl(), args) : type;
+            StructType *instance = changed ? StructType::get(record->decl(), args) : record;
+            // A local named type has no type arguments of its own and captures the type
+            // variables of the function that declares it in its fields (`outer::<T>` with
+            // `type Holder = { f: (y: T) => T }`). Its declaration and arguments do not name
+            // those variables, so the fields are the only place they are replaced. The member
+            // walk is the shared one; a field's replacement is collected only when the type
+            // still carries a variable, so concrete named types cost no extra walk.
+            if (!containsTypeVar(instance)) {
+                return instance;
+            }
+            std::vector<Type *> fields;
+            fields.reserve(instance->size());
+            bool fieldChanged = false;
+            for (size_t i = 0; i < instance->size(); ++i) {
+                Type *field = substituteTypeVars(instance->typeAt(i), bindings);
+                fields.push_back(field);
+                fieldChanged |= field != instance->typeAt(i);
+            }
+            return fieldChanged ? instance->withFieldTypes(fields) : instance;
         }
         StructTypeFactory factory;
         for (size_t i = 0; i < record->size(); ++i) {
@@ -1220,6 +1446,76 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
                 return bound;
             }
         }
+    }
+    if (type->code() == EnumType::typeCode()) {
+        auto *enumeration = static_cast<EnumType *>(type);
+        if (!enumeration->complete()) {
+            return type;
+        }
+        std::vector<Type *> args;
+        args.reserve(enumeration->paramCount());
+        bool changed = false;
+        for (Type *arg : enumeration->paramsSpan()) {
+            args.push_back(substituteTypeVars(arg, bindings));
+            changed |= args.back() != arg;
+        }
+        EnumType *instance = changed ? EnumType::get(enumeration->decl(), args) : enumeration;
+        // A local enum captures the type variables of the function that declares it in the
+        // payloads of its variants, just as a local named struct does in its fields. The
+        // declaration's own parameters are put into the payloads when an instance reads its
+        // variants, so a binding of one of those is already carried by the new arguments; only a
+        // binding of a variable the declaration does not bind itself (an enclosing function's
+        // variable) has to be put into the payloads here. Whether such a variable occurs is read
+        // from the declaration's written payloads, not from an instance: reading an instance's
+        // variants computes them, and a recursive enum would be read while its own computation
+        // is still running.
+        if (instance->pending()) {
+            return instance;
+        }
+        const std::vector<std::string> &ownParams = enumeration->decl()->params();
+        std::vector<std::string> outerNames;
+        for (const auto &[name, bound] : bindings) {
+            if (bound != nullptr &&
+                std::find(ownParams.begin(), ownParams.end(), name) == ownParams.end()) {
+                outerNames.push_back(name);
+            }
+        }
+        bool payloadBinding = false;
+        for (const EnumVariant &variant : enumeration->decl()->variants()) {
+            for (Type *field : variant.fieldTypes) {
+                std::vector<std::string> names;
+                collectTypeVars(field, names);
+                payloadBinding = std::any_of(
+                    outerNames.begin(),
+                    outerNames.end(),
+                    [&](const std::string &outer) {
+                        return std::find(names.begin(), names.end(), outer) != names.end();
+                    });
+                if (payloadBinding) {
+                    break;
+                }
+            }
+            if (payloadBinding) {
+                break;
+            }
+        }
+        if (!payloadBinding) {
+            return instance;
+        }
+        std::vector<std::vector<Type *>> fields;
+        fields.reserve(instance->variantCount());
+        bool fieldChanged = false;
+        for (const EnumVariant &variant : instance->variants()) {
+            std::vector<Type *> variantFields;
+            variantFields.reserve(variant.fieldTypes.size());
+            for (Type *field : variant.fieldTypes) {
+                Type *substituted = substituteTypeVars(field, bindings);
+                variantFields.push_back(substituted);
+                fieldChanged |= substituted != field;
+            }
+            fields.push_back(std::move(variantFields));
+        }
+        return fieldChanged ? instance->withVariantFieldTypes(fields) : instance;
     }
     if (OtherType *applied = asTypeApplication(type)) {
         bool changed = false;

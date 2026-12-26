@@ -1,0 +1,13 @@
+import { is_integer } from types
+
+type Guarded = <T>(x: T) => T when is_integer::<T>()
+
+func only_int::<T>(x: T) => T when is_integer::<T>() {
+    return x
+}
+
+func main() sync {
+    let f: Guarded = only_int
+    println(f(1))
+    println(f("a"))
+}

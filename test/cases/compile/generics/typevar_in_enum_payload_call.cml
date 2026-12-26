@@ -1,0 +1,19 @@
+/// A local enum captures the outer function's type variable in its variant payload.
+/// The nested template takes `Choice`; both a value declared with the local enum and a
+/// constructor written at the call must be seen with the outer instance's `T`.
+func outer::<T>(x: T, fromLiteral: bool) => T {
+    type Choice = enum { Empty, Some(T) }
+    func inner(c: Choice, fallback: T) => T {
+        return match c {
+            case Choice::Some(v) => v
+            case Choice::Empty => fallback
+        }
+    }
+    let c: Choice = Choice::Some(x)
+    return if fromLiteral then inner(Choice::Some(x), x) else inner(c, x)
+}
+
+func main() sync {
+    println(outer(1, false))
+    println(outer(2, true))
+}

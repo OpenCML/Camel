@@ -489,7 +489,8 @@ Value Builder::visitTupleType(cst::TupleType context) {
 
 /*
 funcType
-    : modifiers? angledParams? parentParams '=>' typeExpr
+    : modifiers? funcTypeParams? angledParams? parentParams '=>' typeExpr resourceClause?
+whenClause?
     ;
 */
 Value Builder::visitFuncType(cst::FuncType context) {
@@ -507,6 +508,17 @@ Value Builder::visitFuncType(cst::FuncType context) {
         }
     }
     funcType->setModifiers(modSet);
+
+    // The type parameters a generic function type declares at its head (`<F>(f: F) => F!`,
+    // design principles 5.5). A declaration's head reaches the same field through its own
+    // builder; both are the names the signature's type variables are.
+    if (const auto typeParams = context->get<cst::TypeParams>()) {
+        std::vector<TypeParam> params;
+        for (const auto ident : typeParams->all<cst::IdentDef>()) {
+            params.emplace_back(ident->text(), ident->writtenAsPack());
+        }
+        funcType->setTypeParams(std::move(params));
+    }
 
     if (context->get<cst::AngledParams>()) {
         node_ptr_t withParams = any2node(visitAngledParams(context->get<cst::AngledParams>()));
@@ -533,6 +545,14 @@ Value Builder::visitFuncType(cst::FuncType context) {
 
     if (context->get<cst::ResourceClause>()) {
         *funcTypeNode << any2node(visitResourceClause(context->get<cst::ResourceClause>()));
+    }
+
+    // The applicability condition of a generic function type follows the function type it
+    // guards (design principles 5.5). It stays after the resource clause so the clause keeps its
+    // place among the children; the GCT reads this last expression as the condition.
+    if (const auto whenClause = context->get<cst::WhenClause>()) {
+        *funcTypeNode << any2node(visitExpr(whenClause->expr()));
+        funcType->setWhenText(std::string(whenClause->expr().sourceText()));
     }
 
     LEAVE("FuncType");

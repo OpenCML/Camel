@@ -841,9 +841,10 @@ func main() sync {
   - 外面在 lambda 创建之后再给这个名字赋值，不是编译错误：那次赋值只是把名字绑到新值，lambda 仍持有创建时的值，也不会被隐式改写——`var count = 0; let show = func () { println(count) }; count = 5; show()` 打出 0。要在几个回调之间共享可变状态，用 `Ref`。
 - **函数值没有身份**：函数的值只由它算什么决定，没有"是哪一个对象"之分，所以两个函数值不能比较是否相等（[6.7.3](#673-比较)），也不能取地址；只差参数名的两个函数体可以被编译器共用一份，程序观察不到。**一个函数值的文本就是它的签名**：`println` 一个函数值，打出的是它的函数类型（`with` 参数与形参照类型的写法），和这个函数类型的打印是同一份文本，不打图名、槽位这类实现细节。所以签名相同的两个函数打出来相同：上例的 `inc` 与 `dbl` 签名相同，`println(inc)` 与 `println(dbl)` 打出同一行。
 - 只有一个签名、且签名不随实参变化的库算子与用户函数一样是函数值：`xs->map<trim>`、`let t = trim`。
-- 代表一组重载（几个同名的用户函数，或有几个签名的算子，如 `abs`）的名字，在被调用者只有一个签名、且那个形参是函数类型的位置上，取签名与之完全相同的那一个：`func on_int(f: (x: int) => int, v: int)` 的调用 `on_int(abs, -3)`。其他位置上它没有单一的函数值，把它当值用是 `SemanticDiag::FunctionNameAsValue`，诊断列出各个签名；写一个写明形参类型的 lambda。签名随实参变化的算子（`println`、`len`、`map`、`append`）同样没有函数值。泛型函数的名字同理（`SemanticDiag::GenericFunctionAsValue`）。
+- 代表一组重载（几个同名的用户函数，或有几个签名的算子，如 `abs`）的名字，在被调用者只有一个签名、且那个形参是函数类型的位置上，取签名与之完全相同的那一个：`func on_int(f: (x: int) => int, v: int)` 的调用 `on_int(abs, -3)`。其他位置上它没有单一的函数值，把它当值用是 `SemanticDiag::FunctionNameAsValue`，诊断列出各个签名；写一个写明形参类型的 lambda。签名随实参变化的算子（`println`、`len`、`map`、`append`）同样没有函数值。泛型函数的名字也是值：直接绑定（`let g = id`）或写在泛型函数类型上（`type Id = <T>(x: T) => T`，`let h: Id = id`）都保留它的类型参数，在应用它的位置定下来（`g(1)` 取 `id<int>`，`g("a")` 取 `id<string>`）；`with` 实参可以绑在值上（`let p = choose<pick: false>`）。只有没有位置定类型时才是 `SemanticDiag::GenericFunctionAsValue`（`println(id)`；见 [7.4](07_statements.md)）。
 - 把这样的名字交给内建的高阶算子时（`xs->map<abs>`、`xs->fold<max, 0>`、`xs->filter<is_even>`），算子说不出它期望哪个函数，编译器就逐个去问：恰好有一个被算子接受时取它；一个都不接受或有几个都接受时，名字没有值（`SemanticDiag::FunctionNameAsValue`，诊断列出候选）。
 - 带函数类型的绑定 `let f: (x: int) => int = inc` 中，值按标注的函数类型检查；lambda 的形参类型也可以从它推出（见上）。
+- 泛型函数类型 `<T>(x: T) => T`（可带 `when`，如 `<F>(f: F) => F! when is_function::<F>()`）是类型，不是函数类型的具体实例：绑定 `let h: Id = id` 或把 `id` 交给 `p: Pass` 的泛型接收者时，类型参数留在值里；接收者的类型实参定下 `F` 后，`p` 在那个实例里是具体的函数类型，`p(f)` 才实例化。`when` 在应用处检查，不在绑定处。
 
 ## 6.10 高阶算子
 

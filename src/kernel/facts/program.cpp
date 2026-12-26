@@ -31,6 +31,7 @@
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/base.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/facts/core_kinds.h"
 #include "camel/graph/graph_view.h"
 
@@ -294,6 +295,70 @@ struct Site {
     bool operator==(const Site &) const = default;
 };
 
+/// The targets of the function values one value holds in its members, by member: a place that is
+/// a function value carries its targets, a place that is a tuple its own members, and a place the
+/// solve does not state has `known == false` and reads unknown. A function-typed node keeps its
+/// targets in `Function::targets`; a tuple-typed node keeps this tree in `Function::members`.
+struct MemberTargets {
+    bool known = false;
+    Targets function;
+    std::vector<MemberTargets> members;
+
+    bool operator==(const MemberTargets &) const = default;
+};
+
+/// The join of two member trees: a place both state is the join of their targets, a place either
+/// does not state is unknown, and trees over different member counts are unknown.
+MemberTargets joinMemberTargets(const MemberTargets &left, const MemberTargets &right) {
+    if (!left.known || !right.known || left.members.size() != right.members.size()) {
+        return MemberTargets{};
+    }
+    MemberTargets out;
+    out.known    = true;
+    out.function = joinTargets(left.function, right.function);
+    out.members.reserve(left.members.size());
+    for (std::size_t i = 0; i < left.members.size(); ++i) {
+        out.members.push_back(joinMemberTargets(left.members[i], right.members[i]));
+    }
+    return out;
+}
+
+void hashMemberTargets(Hasher &hasher, const MemberTargets &members) {
+    hasher.add(members.known);
+    hashTargets(hasher, members.function);
+    hasher.add(static_cast<std::uint64_t>(members.members.size()));
+    for (const MemberTargets &member : members.members) {
+        hashMemberTargets(hasher, member);
+    }
+}
+
+bool isTupleValue(const graph::GraphView &view, graph::NodeRef ref) {
+    const camel::core::type::Type *type = view.typeOf(ref);
+    return type != nullptr && type->code() == camel::core::type::TypeCode::Tuple;
+}
+
+/// The member tree a value of `type` starts with: one place per member, a function place bottom,
+/// a tuple place its own members, and a place of any other type holding no function.
+MemberTargets membersOfType(const camel::core::type::Type *type) {
+    MemberTargets out;
+    if (type == nullptr) {
+        return out;
+    }
+    out.known = true;
+    if (type->code() == camel::core::type::TypeCode::Function) {
+        out.function = bottomTargets();
+        return out;
+    }
+    if (type->code() != camel::core::type::TypeCode::Tuple) {
+        return out;
+    }
+    const auto *tuple = static_cast<const camel::core::type::TupleType *>(type);
+    for (std::size_t i = 0; i < tuple->size(); ++i) {
+        out.members.push_back(membersOfType(tuple->typeAt(i)));
+    }
+    return out;
+}
+
 struct Function {
     std::uint64_t identity       = 0;
     const graph::Graph *graph    = nullptr;
@@ -301,6 +366,9 @@ struct Function {
     std::vector<graph::NodeRef> nodes;
     /// The targets of each function-typed node, bottom when nothing reaches it yet.
     std::map<NodeId, Targets> targets;
+    /// The member targets of each tuple-typed node, a tree of bottom targets until something
+    /// reaches its places.
+    std::map<NodeId, MemberTargets> members;
     /// The function is an entry of the scope: unknown code may call it with unknown arguments.
     bool external = false;
     /// A function value of this function escaped to code the call structure cannot see.
@@ -349,9 +417,67 @@ void addFunction(Program &program, const GraphAccess &graphs, std::uint64_t iden
     for (const graph::NodeRef ref : function.nodes) {
         if (isFunctionValue(*view, ref)) {
             function.targets.emplace(ref, bottomTargets());
+        } else if (isTupleValue(*view, ref)) {
+            function.members.emplace(ref, membersOfType(view->typeOf(ref)));
         }
     }
     program.functions.emplace(identity, std::move(function));
+}
+
+/// The member tree a node's value holds: a function-typed node its targets, a tuple-typed node
+/// its recorded members, and any other value holds no function.
+MemberTargets heldBy(const Function &function, const graph::GraphView &view, graph::NodeRef node) {
+    const camel::core::type::Type *type =
+        node == graph::kNoNode || !view.contains(node) ? nullptr : view.typeOf(node);
+    if (type == nullptr) {
+        return MemberTargets{};
+    }
+    MemberTargets out;
+    out.known = true;
+    if (type->code() == camel::core::type::TypeCode::Function) {
+        const auto it = function.targets.find(node);
+        if (it == function.targets.end()) {
+            return MemberTargets{};
+        }
+        out.function = it->second;
+        return out;
+    }
+    if (type->code() == camel::core::type::TypeCode::Tuple) {
+        const auto it = function.members.find(node);
+        return it == function.members.end() ? MemberTargets{} : it->second;
+    }
+    return out;
+}
+
+/// The tuple member a member read reads: the aggregate it reads out of and the place it names,
+/// or nothing for any other node and for a read that names its member by key. The access
+/// operator declares the read's layout -- one ordinary operand, the place as the call's context
+/// argument -- and the view answers the operator, the operands and the constant.
+std::optional<std::pair<graph::NodeRef, std::uint32_t>>
+tupleMemberReadOf(const graph::GraphView &view, graph::NodeRef ref) {
+    if (!view.contains(ref) || view.kindOf(ref) != graph::NodeKind::Oper ||
+        !view.isOperRecord(ref)) {
+        return std::nullopt;
+    }
+    if (view.operatorOf(ref) != camel::core::constructedOperators().access) {
+        return std::nullopt;
+    }
+    const std::span<const graph::NodeRef> norm   = view.inputs(ref, graph::PortGroup::Normal);
+    const std::span<const graph::NodeRef> member = view.inputs(ref, graph::PortGroup::Context);
+    if (norm.size() != 1 || member.size() != 1) {
+        return std::nullopt;
+    }
+    const std::optional<::slot_t> constant = view.constantOf(member.front());
+    if (!constant.has_value()) {
+        return std::nullopt;
+    }
+    const std::int64_t place = camel::core::rtdata::fromSlot<std::int64_t>(*constant);
+    if (place < 0) {
+        return std::nullopt;
+    }
+    return std::pair<graph::NodeRef, std::uint32_t>{
+        norm.front(),
+        static_cast<std::uint32_t>(place)};
 }
 
 /// The targets of one node, from the current state of the fixed point. A node the round cannot
@@ -506,12 +632,24 @@ candidateFor(Program &program, Function &function, graph::NodeRef ref, const Gra
         return joinSideEffectFree(view.armResultsOf(ref));
     case graph::NodeKind::Oper: {
         // A conversion, a clone, an entering or a refining carries a function value unchanged:
-        // the same function becomes the value with the node's type. Every other operator makes a
-        // value the analysis cannot name.
+        // the same function becomes the value with the node's type. A member read takes the place
+        // it reads out of the aggregate's member record: the function that place holds, or unknown
+        // when the record does not state it. Every other operator makes a value the analysis
+        // cannot name.
         const camel::ops::OperShape shape = view.shapeOf(ref);
         if (shape == camel::ops::OperShape::Conversion || shape == camel::ops::OperShape::Clone ||
             shape == camel::ops::OperShape::Entering || shape == camel::ops::OperShape::Refining) {
             return joinSideEffectFree(view.inputs(ref, graph::PortGroup::Normal));
+        }
+        if (shape == camel::ops::OperShape::Access) {
+            const auto read = tupleMemberReadOf(view, ref);
+            if (read.has_value()) {
+                const MemberTargets held = heldBy(function, view, read->first);
+                if (held.known && read->second < held.members.size() &&
+                    held.members[read->second].known) {
+                    return held.members[read->second].function;
+                }
+            }
         }
         return topTargets();
     }
@@ -520,6 +658,205 @@ candidateFor(Program &program, Function &function, graph::NodeRef ref, const Gra
             return joinSideEffectFree(view.armResultsOf(ref));
         }
         return topTargets();
+    }
+}
+
+/// The member targets of a tuple-typed node, from the current state of the fixed point: the
+/// places a construction fills, the place a member read reads, the exit of the functions a call
+/// may run, and the join of the alternatives a gate or a branch hands over. A place the round
+/// cannot answer yet is unknown; so is every place the record does not state.
+MemberTargets memberCandidateFor(
+    Program &program, Function &function, graph::NodeRef ref, const GraphAccess &graphs) {
+    const graph::GraphView &view = *function.view;
+    const graph::NodeKind kind   = view.kindOf(ref);
+
+    // The member tree of a choice among alternatives: the join of the alternatives' trees, and
+    // unknown when one alternative's tree is unknown or when no alternative holds a tuple.
+    const auto joinHeld = [&](std::span<const graph::NodeRef> sources) -> MemberTargets {
+        MemberTargets out;
+        bool any = false;
+        for (const graph::NodeRef source : sources) {
+            if (!isTupleValue(view, source)) {
+                continue;
+            }
+            const MemberTargets held = heldBy(function, view, source);
+            if (!held.known) {
+                return MemberTargets{};
+            }
+            out = any ? joinMemberTargets(out, held) : held;
+            any = true;
+        }
+        return any ? out : MemberTargets{};
+    };
+
+    // The member tree of the exit of one function the call structure names: `nullopt` when the
+    // function is not one of the scope's functions yet (a later round adds it, so the caller
+    // keeps its places at the bottom), and an unknown tree when its exit cannot be read.
+    const auto exitMembers = [&](std::uint64_t calleeIdentity) -> std::optional<MemberTargets> {
+        const auto callee = program.functions.find(calleeIdentity);
+        if (callee == program.functions.end() || callee->second.view == nullptr) {
+            return std::nullopt;
+        }
+        const graph::NodeRef exit = callee->second.view->exit();
+        if (exit == graph::kNoNode) {
+            return MemberTargets{};
+        }
+        const auto it = callee->second.members.find(exit);
+        if (it == callee->second.members.end()) {
+            return MemberTargets{};
+        }
+        return it->second;
+    };
+
+    switch (kind) {
+    case graph::NodeKind::Oper: {
+        const camel::ops::OperShape shape = view.shapeOf(ref);
+        if (shape == camel::ops::OperShape::Construction) {
+            // A construction fills each place it names with one of its values; a place it does not
+            // fill is what the template holds, which this analysis does not read and answers
+            // unknown.
+            const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
+            const std::span<const graph::NodeRef> with =
+                view.inputs(ref, graph::PortGroup::Context);
+            if (norm.size() < 2 || (!with.empty() && with.size() != norm.size() - 1) ||
+                !isTupleValue(view, ref)) {
+                return MemberTargets{};
+            }
+            const MemberTargets skeleton = membersOfType(view.typeOf(ref));
+            MemberTargets out            = skeleton;
+            std::vector<bool> filled(skeleton.members.size(), false);
+            for (std::size_t k = 1; k < norm.size(); ++k) {
+                std::size_t place = k - 1;
+                if (!with.empty()) {
+                    const std::optional<::slot_t> constant = view.constantOf(with[k - 1]);
+                    if (!constant.has_value()) {
+                        return MemberTargets{};
+                    }
+                    const int64_t index = camel::core::rtdata::fromSlot<int64_t>(*constant);
+                    if (index < 0) {
+                        return MemberTargets{};
+                    }
+                    place = static_cast<std::size_t>(index);
+                }
+                if (place >= out.members.size()) {
+                    return MemberTargets{};
+                }
+                filled[place] = true;
+                out.members[place] =
+                    joinMemberTargets(out.members[place], heldBy(function, view, norm[k]));
+            }
+            for (std::size_t i = 0; i < out.members.size(); ++i) {
+                if (!filled[i]) {
+                    out.members[i] = MemberTargets{};
+                }
+            }
+            return out;
+        }
+        if (shape == camel::ops::OperShape::Access) {
+            const auto read = tupleMemberReadOf(view, ref);
+            if (!read.has_value()) {
+                return MemberTargets{};
+            }
+            const MemberTargets held = heldBy(function, view, read->first);
+            if (!held.known || read->second >= held.members.size()) {
+                return MemberTargets{};
+            }
+            return held.members[read->second];
+        }
+        if (shape == camel::ops::OperShape::Conversion || shape == camel::ops::OperShape::Clone ||
+            shape == camel::ops::OperShape::Entering || shape == camel::ops::OperShape::Refining) {
+            return joinHeld(view.inputs(ref, graph::PortGroup::Normal));
+        }
+        return MemberTargets{};
+    }
+    case graph::NodeKind::Port: {
+        // A tuple parameter holds the join of the actuals the call sites pass it, the way a
+        // function-typed parameter does; a function with no site reaches its places not at all.
+        if (function.external || function.forceTop || function.unknownCalled ||
+            program.globalUnknown) {
+            return MemberTargets{};
+        }
+        const auto ports = view.ports(graph::PortGroup::Normal);
+        for (std::size_t i = 0; i < ports.size(); ++i) {
+            if (ports[i] != ref) {
+                continue;
+            }
+            MemberTargets out;
+            bool any = false;
+            for (const Site &site : program.sites) {
+                if (site.unknown) {
+                    return MemberTargets{};
+                }
+                if (std::find(site.callees.begin(), site.callees.end(), function.identity) ==
+                    site.callees.end()) {
+                    continue;
+                }
+                const auto caller = program.functions.find(site.caller);
+                if (caller == program.functions.end()) {
+                    return MemberTargets{};
+                }
+                const std::span<const graph::NodeRef> actuals =
+                    caller->second.view->inputs(site.node, graph::PortGroup::Normal);
+                if (i >= actuals.size()) {
+                    return MemberTargets{};
+                }
+                const MemberTargets held = heldBy(caller->second, *caller->second.view, actuals[i]);
+                if (!held.known) {
+                    return MemberTargets{};
+                }
+                out = any ? joinMemberTargets(out, held) : held;
+                any = true;
+            }
+            return any ? out : membersOfType(view.typeOf(ref));
+        }
+        return MemberTargets{};
+    }
+    case graph::NodeKind::Func: {
+        if (!graphs.callee) {
+            return MemberTargets{};
+        }
+        const graph::Graph *calleeGraph = graphs.callee(*function.graph, ref);
+        const std::uint64_t identity    = knowGraph(program, graphs, calleeGraph);
+        if (identity == 0) {
+            return MemberTargets{};
+        }
+        const std::optional<MemberTargets> value = exitMembers(identity);
+        // A callee the scope does not hold yet has its places at the bottom: a later round adds
+        // the callee and answers them.
+        return value ? *value : membersOfType(view.typeOf(ref));
+    }
+    case graph::NodeKind::Call: {
+        const std::span<const graph::NodeRef> with = view.inputs(ref, graph::PortGroup::Context);
+        if (with.empty() || !isFunctionValue(view, with[0])) {
+            return MemberTargets{};
+        }
+        const auto callees = function.targets.find(with[0]);
+        if (callees == function.targets.end() || callees->second.unknown) {
+            return MemberTargets{};
+        }
+        MemberTargets out;
+        bool any = false;
+        for (const std::uint64_t callee : callees->second.functions) {
+            const std::optional<MemberTargets> value = exitMembers(callee);
+            // A callee the scope does not hold yet is pending: a later round adds it and answers
+            // its places.
+            if (!value) {
+                continue;
+            }
+            out = any ? joinMemberTargets(out, *value) : *value;
+            any = true;
+        }
+        return any ? out : membersOfType(view.typeOf(ref));
+    }
+    case graph::NodeKind::Gate:
+        return joinHeld(view.inputs(ref, graph::PortGroup::Normal));
+    case graph::NodeKind::Pick:
+        return joinHeld(view.armResultsOf(ref));
+    default:
+        if (view.branchOf(ref) != graph::kNoNode) {
+            return joinHeld(view.armResultsOf(ref));
+        }
+        return MemberTargets{};
     }
 }
 
@@ -655,6 +992,20 @@ std::vector<Site> computeSites(Program &program, const GraphAccess &graphs) {
     return sites;
 }
 
+/// The functions a member tree names that are graphs of this scope but not yet functions of the
+/// solve; the round adds them the way it adds the targets of a function-typed node.
+void collectMemberTargets(
+    const MemberTargets &members, const Program &program, std::vector<std::uint64_t> &out) {
+    for (const std::uint64_t target : members.function.functions) {
+        if (!program.functions.contains(target) && program.knownGraphs.contains(target)) {
+            out.push_back(target);
+        }
+    }
+    for (const MemberTargets &member : members.members) {
+        collectMemberTargets(member, program, out);
+    }
+}
+
 void runFixedPoint(Program &program, const GraphAccess &graphs) {
     bool changed = true;
     for (int round = 0; changed && round < 100000; ++round) {
@@ -689,25 +1040,39 @@ void runFixedPoint(Program &program, const GraphAccess &graphs) {
             for (int pass = 0; local && pass < 10000; ++pass) {
                 local = false;
                 for (const graph::NodeRef ref : function.nodes) {
-                    if (!isFunctionValue(*function.view, ref)) {
-                        continue;
-                    }
-                    const Targets candidate = candidateFor(program, function, ref, graphs);
-                    const Targets joined    = joinTargets(function.targets[ref], candidate);
-                    if (joined != function.targets[ref]) {
-                        function.targets[ref] = joined;
-                        local                 = true;
-                        changed               = true;
+                    if (isFunctionValue(*function.view, ref)) {
+                        const Targets candidate = candidateFor(program, function, ref, graphs);
+                        const Targets joined    = joinTargets(function.targets[ref], candidate);
+                        if (joined != function.targets[ref]) {
+                            function.targets[ref] = joined;
+                            local                 = true;
+                            changed               = true;
+                        }
+                    } else if (isTupleValue(*function.view, ref)) {
+                        const MemberTargets candidate =
+                            memberCandidateFor(program, function, ref, graphs);
+                        const MemberTargets joined =
+                            joinMemberTargets(function.members[ref], candidate);
+                        if (!(joined == function.members[ref])) {
+                            function.members[ref] = joined;
+                            local                 = true;
+                            changed               = true;
+                        }
                     }
                 }
             }
             for (const auto &[node, targets] : function.targets) {
+                (void)node;
                 for (const std::uint64_t target : targets.functions) {
                     if (!program.functions.contains(target) &&
                         program.knownGraphs.contains(target)) {
                         discovered.push_back(target);
                     }
                 }
+            }
+            for (const auto &[node, members] : function.members) {
+                (void)node;
+                collectMemberTargets(members, program, discovered);
             }
         }
         // A direct FUNC call reaches its callee even when its result is not a function value: the
@@ -2044,6 +2409,10 @@ std::shared_ptr<ProgramState> buildState(
             hasher.add(static_cast<std::uint64_t>(node));
             hashTargets(hasher, targets);
         }
+        for (const auto &[node, members] : function.members) {
+            hasher.add(static_cast<std::uint64_t>(node));
+            hashMemberTargets(hasher, members);
+        }
         const Calls &callFacts = calls.at(identity);
         hasher.add(callFacts.sites);
         hasher.add(callFacts.exact);
@@ -2085,6 +2454,11 @@ std::shared_ptr<ProgramState> buildState(
                 hasher.add(identity);
                 hasher.add(static_cast<std::uint64_t>(node));
                 hashTargets(hasher, targets);
+            }
+            for (const auto &[node, members] : function.members) {
+                hasher.add(identity);
+                hasher.add(static_cast<std::uint64_t>(node));
+                hashMemberTargets(hasher, members);
             }
         }
         hasher.add(program.globalUnknown);

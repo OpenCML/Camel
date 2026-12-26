@@ -1,0 +1,15 @@
+type Id = <T>(x: T) => T
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func main() sync {
+    let g = id
+    println(g(1))
+    println(g("a"))
+    let h: Id = id
+    println(h(2))
+    let e: Id = id
+    println(e::<int>(3))
+}

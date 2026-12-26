@@ -1266,13 +1266,33 @@ void ParserImpl::parseTypeParams() {
         unexpected({e(TK::Lt)});
         return close(m, NK::TypeParams);
     }
+    parseTypeParamsBody(m);
+}
+
+/// funcTypeParams : '<' identDef (',' identDef)* ','? '>'
+///
+/// The type parameters of a generic function type (design principles 5.5): `F` in
+/// `<F>(f: F) => F!`. A function type writes them without the `::` a declaration's head uses,
+/// because it is the type itself and not a name being declared. They are names: a function
+/// type's leading `...` is its with pack (`<...WithOf<F>>(...)`), which a parameter list of names
+/// would make ambiguous.
+void ParserImpl::parseFuncTypeParams() {
+    const size_t m = mark();
+    if (!panic_ && cur_ != TK::Lt && cur_ != TK::LAngle) {
+        unexpected({e(TK::Lt)});
+        return close(m, NK::TypeParams);
+    }
+    parseTypeParamsBody(m, false);
+}
+
+void ParserImpl::parseTypeParamsBody(size_t m, bool allowPacks) {
     bump(); // `<`
     {
         Scope scope(*this, false);
         // `::<` at the end of the text: the name is reported, not read. A pack is written `...`
         // (design principles 5.6) and a `...` here is reported as that spelling, then read on as
         // the pack it was meant to be.
-        bool pack = cur_ == TK::DotDot || cur_ == TK::Ellipsis;
+        bool pack = allowPacks && (cur_ == TK::DotDot || cur_ == TK::Ellipsis);
         if (pack) {
             if (cur_ == TK::DotDot) {
                 unexpected({e(TK::Ellipsis)});
@@ -1288,7 +1308,7 @@ void ParserImpl::parseTypeParams() {
         }
         while (!panic_ && eat(TK::Comma) &&
                (cur_ == TK::Identifier || cur_ == TK::DotDot || cur_ == TK::Ellipsis)) {
-            const bool packAgain = cur_ == TK::DotDot || cur_ == TK::Ellipsis;
+            const bool packAgain = allowPacks && (cur_ == TK::DotDot || cur_ == TK::Ellipsis);
             if (packAgain) {
                 if (cur_ == TK::DotDot) {
                     unexpected({e(TK::Ellipsis)});
