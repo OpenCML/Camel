@@ -99,8 +99,10 @@ struct TxnState {
     /// the transaction's base: the session's program is a satellite over the value's closure (its
     /// graph and the tables its names resolve in), and another function value may be adopted later
     /// through its own closure.
-    TxnState(const context_ptr_t &context, ::Function *function, Type *functionType)
-        : session(context, *function, function->graph()), base(session.program()),
+    TxnState(
+        const context_ptr_t &context, ::Function *function, Type *functionType,
+        const Program *owner)
+        : session(context, *function, owner, function->graph()), base(session.program()),
           function(function), functionType(functionType), roots(session) {}
 
     // The session comes first: a transaction over a function value takes its base program from
@@ -283,7 +285,11 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
 /// through it carries the session the edits are written in.
 slot_t openKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     auto *function = norm.get<::Function *>(0);
-    auto *state    = new TxnState(ctx.shared_from_this(), function, norm.type(0));
+    const Program *owner =
+        function->graph() != nullptr
+            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            : nullptr;
+    auto *state   = new TxnState(ctx.shared_from_this(), function, norm.type(0), owner);
     auto *wrapper = ForeignResourceObject::create(mm::autoSpace(), txnDescriptor(), state);
     auto *root    = function->graph();
     if (root == nullptr) {
@@ -1587,11 +1593,16 @@ slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // program's tables and graphs. A value with a table reads a closure held for the handle's own
     // lifetime. The handle pins the closure, so the hold ends with this call while the handle keeps
     // the program rooted.
+    const camel::runtime::Program *owner =
+        function->graph() != nullptr
+            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            : nullptr;
+    camel::runtime::ProgramHold ownerHold(ctx, owner);
     camel::runtime::ProgramHold closure;
-    const camel::runtime::Program *program = function->program();
+    const camel::runtime::Program *program = owner;
     if (function->envTable() != nullptr) {
         closure = camel::runtime::ProgramHold(ctx, ctx.reserveProgram());
-        closure->holdClosureOf(*function);
+        closure->holdClosureOf(*function, ownerHold.get());
         closure->setContext(ctx.handle());
         program = closure.get();
     }

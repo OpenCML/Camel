@@ -98,7 +98,8 @@ gc_node_ref_t branchConditionOf(const rt::GCGraph *graph, gc_node_ref_t join);
 /// the value's tables answer for it, and the graph a lift was made from is the one its closure
 /// reaches.
 bool refuseRecursion(
-    const rt::GCGraph &function, const ::Function &origin, std::ostream &os, SplitGraph &refusal);
+    const rt::GCGraph &function, const ::Function &origin, std::ostream &os, SplitGraph &refusal,
+    camel::core::context::Context &ctx);
 
 /// The node's data inputs: its norm inputs followed by its with inputs, in order.
 std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_node_ref_t ref);

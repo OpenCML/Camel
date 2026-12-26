@@ -2765,12 +2765,20 @@ PassRunResult applyRegisteredPass(
         nullptr,
         "camel.pass.base");
     const Function *base = baseRoot->getAs<Function>();
+    const camel::runtime::Program *baseOwner =
+        base->graph() != nullptr
+            ? ctx->programOfRuntimeGraphForFacts(*base->graph(), base->envTable())
+            : nullptr;
+    std::optional<camel::runtime::ProgramHold> baseOwnerHold;
+    if (baseOwner != nullptr) {
+        baseOwnerHold.emplace(*ctx, baseOwner);
+    }
     std::optional<camel::runtime::ProgramHold> closureHold;
     closureHold.emplace(*ctx, ctx->reserveProgram());
     // Reserving the closure program is a safepoint: read the value through its root again
     // before it is the subject of the closure, and again after the closure has been built.
     base = baseRoot->getAs<Function>();
-    closureHold->get()->holdClosureOf(*base);
+    closureHold->get()->holdClosureOf(*base, baseOwnerHold ? baseOwnerHold->get() : nullptr);
     closureHold->get()->setContext(ctx->handle());
     base                                 = baseRoot->getAs<Function>();
     const camel::runtime::GCGraph *entry = base->graph();
@@ -2804,11 +2812,21 @@ bool checkPassBoundary(
     const Function &after) {
     // The selected boundary check reads the closure of each function value, so a value that lives
     // in another program than the running one is checked on its own graph and tables.
+    const camel::runtime::Program *beforeOwner =
+        before.graph() != nullptr
+            ? ctx->programOfRuntimeGraphForFacts(*before.graph(), before.envTable())
+            : nullptr;
+    const camel::runtime::Program *afterOwner =
+        after.graph() != nullptr
+            ? ctx->programOfRuntimeGraphForFacts(*after.graph(), after.envTable())
+            : nullptr;
+    camel::runtime::ProgramHold beforeOwnerHold(*ctx, beforeOwner);
+    camel::runtime::ProgramHold afterOwnerHold(*ctx, afterOwner);
     camel::runtime::ProgramHold beforeClosure(*ctx, ctx->reserveProgram());
-    beforeClosure->holdClosureOf(before);
+    beforeClosure->holdClosureOf(before, beforeOwnerHold.get());
     beforeClosure->setContext(ctx->handle());
     camel::runtime::ProgramHold afterClosure(*ctx, ctx->reserveProgram());
-    afterClosure->holdClosureOf(after);
+    afterClosure->holdClosureOf(after, afterOwnerHold.get());
     afterClosure->setContext(ctx->handle());
     return checkPassBoundary(ctx, spec, *beforeClosure, *afterClosure);
 }
@@ -3190,12 +3208,22 @@ PassApplyResult applyPassesDetailed(
                 {
                     const Function *nextFunction = next.function();
                     if (nextFunction != nullptr) {
-                        const camel::runtime::Program *owner = nextFunction->program();
-                        camel::runtime::GCGraph *graph       = nextFunction->graph();
+                        camel::runtime::GCGraph *graph = nextFunction->graph();
+                        const camel::runtime::Program *owner =
+                            graph != nullptr ? ctx->programOfRuntimeGraphForFacts(
+                                                   *graph,
+                                                   nextFunction->envTable())
+                                             : nullptr;
+                        std::optional<camel::runtime::ProgramHold> ownerHold;
+                        if (owner != nullptr) {
+                            ownerHold.emplace(*ctx, owner);
+                        }
                         if (owner != nullptr && graph != nullptr && graph != owner->root()) {
                             nextHold.emplace(*ctx, ctx->reserveProgram());
                             nextFunction = next.function();
-                            nextHold->get()->holdClosureOf(*nextFunction);
+                            nextHold->get()->holdClosureOf(
+                                *nextFunction,
+                                ownerHold ? ownerHold->get() : nullptr);
                             nextHold->get()->setContext(ctx->handle());
                             nextProgram = nextHold->get();
                         } else {

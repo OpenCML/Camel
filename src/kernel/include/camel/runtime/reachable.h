@@ -34,9 +34,10 @@ const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph);
 /// the program's root table.
 const EnvTable *tableReachedByGraph(const Program &program, const GCGraph *graph);
 /// The table a function value's names resolve in: the value's own table, else the table of the
-/// graph that holds its graph, up to the program's root table. A value no table reaches has none;
-/// no default table is guessed for it.
-const EnvTable *closureRootTable(const Function &function);
+/// graph that holds its graph, up to the root table of `owner`, the program the value's graph
+/// belongs to. A value no table reaches has none; no default table is guessed for it. `owner` is
+/// passed explicitly: the value is not asked for its program.
+const EnvTable *closureRootTable(const Function &function, const Program *owner);
 /// The graphs a function value reaches through the graph it holds and the environment table it
 /// carries: the graph's references and by-name callees, every graph an entry of that table (or of
 /// a table it imports) names, and the references of those graphs. The walk uses the table that
@@ -45,6 +46,11 @@ const EnvTable *closureRootTable(const Function &function);
 /// tables; the program it names resolves the id of a by-name call, and a primal a lifted graph
 /// names is reached from the value's own tables.
 std::vector<GCGraph *> collectReachableGraphs(const Function &function);
+/// The same closure walk with the program the value's graph belongs to passed explicitly: the walk
+/// seeds the owner's whole table set and reads its by-name calls there without asking the value for
+/// its program. `owner` may be null when the caller has none; the value's own table then seeds the
+/// walk.
+std::vector<GCGraph *> collectReachableGraphs(const Function &function, const Program *owner);
 /// The same walk of `collectReachableGraphs(const Function &)`, for a caller that holds the graph
 /// and the table a value's names resolve in and no function value of its own: `root` is the graph
 /// the value is of, `table` the table it carries (null for a value that carries none), and
@@ -58,10 +64,12 @@ collectReachableGraphs(const Program &program, GCGraph *root, const EnvTable *ta
 /// table the graph was reached with. Unlike `collectReachableGraphs(const Function &)` the walk
 /// takes no graph merely because a table names it: a graph no call reaches is not walked.
 std::vector<GCGraph *> collectUsedGraphs(const Function &function);
-/// The graphs `collectReachableGraphs(const Function &)` visits, each paired with the table its
-/// by-name calls resolve in: the table that owns the graph as an entry, else the table the graph
-/// was reached with. The value's graph comes first; a graph no table answers for has a null table.
-std::vector<std::pair<GCGraph *, const EnvTable *>> reachableGraphTables(const Function &function);
+/// The graphs `collectReachableGraphs(const Function &, const Program *)` visits, each paired with
+/// the table its by-name calls resolve in: the table that owns the graph as an entry, else the
+/// table the graph was reached with. The value's graph comes first; a graph no table answers for
+/// has a null table. `owner` is passed explicitly instead of being read from the function value.
+std::vector<std::pair<GCGraph *, const EnvTable *>>
+reachableGraphTables(const Function &function, const Program *owner);
 /// The graph a call node of `graph` names, resolved the way the function value resolves its names:
 /// a by-value reference holds its graph, and a by-name one is looked up in the table that owns
 /// `graph` among the value's tables, or in the table the value's graph was reached with. Null when
