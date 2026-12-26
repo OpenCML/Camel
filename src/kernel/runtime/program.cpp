@@ -241,27 +241,38 @@ void Program::holdClosureOf(const Function &function, const Program *owner) {
         reachableGraphTables(function, owner);
     const EnvTable *rootTable = closureRootTable(function, owner);
     const EnvTableSet *tables = nullptr;
+    const EnvTableSet *ownerTables = owner != nullptr ? owner->envTables() : nullptr;
     if (rootTable != nullptr) {
-        // A function value made in this program carries that program's own table; the closure
-        // uses that whole table set, so a name a rewritten or generated graph acquired from
-        // another module resolves through the same tables the graph was built against. A table
-        // from another program is still copied into the value's own closure, as before.
-        const EnvTableSet *ownerTables = owner != nullptr ? owner->envTables() : nullptr;
+        // The closure builds a table set of its own: a set belongs to one program. When the
+        // value's table is one of the owner's module tables the closure holds the owner's whole
+        // table set, so a name a rewritten or generated graph acquired from another module
+        // resolves through the tables the graph was built against; a table from another program
+        // is the closure of the value's own table. No collection may run between the rebuild and
+        // the attach.
+        mm::NoCollectionScope noCollection;
         if (ownerTables != nullptr && ownerTables->table(rootTable->moduleKey()) == rootTable) {
-            tables = ownerTables;
+            tables = copyEnvTableSet(*ownerTables);
+            if (tables == nullptr) {
+                throw std::runtime_error(
+                    "the closure program's environment tables could not be rebuilt");
+            }
         } else {
             tables = copyEnvTableClosure(rootTable);
         }
-    }
-    if (tables != nullptr) {
         setEnvTables(tables);
-    } else if (owner != nullptr) {
+    } else if (ownerTables != nullptr) {
         // A lambda has no module table of its own: its names resolve in the graph that holds it,
-        // through the table set of the program that graph version belongs to. Keeping that set
-        // on the closure is what lets a generated graph (a vmap batch, for one) find the module
-        // functions its by-name calls name; without it the closure program can no longer resolve
-        // them.
-        setEnvTables(owner->envTables());
+        // through the tables of the program that graph version belongs to. The closure keeps a
+        // copy of that set (a set belongs to one program); it is what lets a generated graph (a
+        // vmap batch, for one) find the module functions its by-name calls name; without it the
+        // closure program can no longer resolve them.
+        mm::NoCollectionScope noCollection;
+        EnvTableSet *own = copyEnvTableSet(*ownerTables);
+        if (own == nullptr) {
+            throw std::runtime_error(
+                "the closure program's environment tables could not be rebuilt");
+        }
+        setEnvTables(own);
     }
     const auto bindVersion = [&](GCGraph *version, const EnvTable *home) {
         // A closure holds the versions its walk actually reached: a call's reference names the
@@ -311,6 +322,37 @@ void Program::holdClosureOf(const Function &function, const Program *owner) {
     // function it was opened on), and a reader of this closure must see the value's own graph.
     bindVersion(root, rootHome);
     setRoot(root);
+}
+
+void Program::adoptEnvironmentTables(const Program &other) {
+    GUARD(!queryable_, "A published program is read-only; its tables cannot be adopted.");
+    if (other.envTables_ == nullptr) {
+        envTables_   = nullptr;
+        graphTables_ = other.graphTables_;
+        return;
+    }
+    // A table set belongs to one program, so the adopting program takes a set of its own: the
+    // same modules, entries and import links, and the graph index naming the tables of that set.
+    // No collection may run between the rebuild and the attach, or the fresh set would be swept
+    // before anything holds it.
+    mm::NoCollectionScope noCollection;
+    EnvTableSet *own = copyEnvTableSet(*other.envTables_);
+    if (own == nullptr) {
+        throw std::runtime_error(
+            "the adopted environment tables could not be rebuilt for the adopting program");
+    }
+    std::unordered_map<GraphId, const EnvTable *> graphTables;
+    graphTables.reserve(other.graphTables_.size());
+    for (const auto &[id, table] : other.graphTables_) {
+        if (table == nullptr) {
+            continue;
+        }
+        if (const EnvTable *mapped = own->table(table->moduleKey())) {
+            graphTables.emplace(id, mapped);
+        }
+    }
+    setEnvTables(own);
+    setGraphEnvTables(std::move(graphTables));
 }
 
 Program *ClosurePrograms::find(const EnvTable *table) const {
@@ -943,12 +985,26 @@ const Program *GCGraphManager::programForFacts(
     if (valueTable != nullptr) {
         // Two program versions can hold the same graph value. The table the value carries says
         // which table set it was made in: a program holding that very table is the value's owner,
-        // while a newer program that copied the tables is only another holder of the graph.
-        // A closure program borrows its owner's table set and holds the same graph, but it is a
-        // read-only view, never the owner: only a published program can own the value.
+        // while a newer program that copied the tables is only another holder of the graph. A
+        // published program answers first. Then a facts-visible program whose tables hold that
+        // table: every program owns its own table set (`Program::setEnvTables`), so a table
+        // answers the program a value was made in -- a closure program for the values made over
+        // it, the program a pass runs on while the pass runs.
         for (auto program = queryable_.rbegin(); program != queryable_.rend(); ++program) {
             const Program *candidate = *program;
             if (!candidate->holds(graph) || candidate->envTables() == nullptr) {
+                continue;
+            }
+            for (const EnvTable *table : candidate->envTables()->all()) {
+                if (table == valueTable) {
+                    return candidate;
+                }
+            }
+        }
+        for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
+            const Program *candidate = *program;
+            if (!candidate->factsVisible_ || candidate->queryable_ || !candidate->holds(graph) ||
+                candidate->envTables() == nullptr) {
                 continue;
             }
             for (const EnvTable *table : candidate->envTables()->all()) {
@@ -988,7 +1044,23 @@ void GCGraphManager::noteFactsProgram(const Program *program) {
         return;
     }
     std::lock_guard lock(mutex_);
-    const_cast<Program *>(program)->factsVisible_ = true;
+    Program *marked = const_cast<Program *>(program);
+    if (!marked->factsVisible_) {
+        marked->factsVisible_ = true;
+        ++factsPrograms_;
+    }
+}
+
+void GCGraphManager::forgetFactsProgram(const Program *program) {
+    if (program == nullptr) {
+        return;
+    }
+    std::lock_guard lock(mutex_);
+    Program *marked = const_cast<Program *>(program);
+    if (marked->factsVisible_) {
+        marked->factsVisible_ = false;
+        --factsPrograms_;
+    }
 }
 
 Program *GCGraphManager::reserve() {
@@ -1540,6 +1612,11 @@ void GCGraphManager::sweepMarked() {
         mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
         if (!deadPrograms.empty()) {
             const std::unordered_set<Program *> dead(deadPrograms.begin(), deadPrograms.end());
+            for (Program *program : deadPrograms) {
+                if (program->factsVisible_) {
+                    --factsPrograms_;
+                }
+            }
             std::erase_if(programs_, [&](Program *program) { return dead.contains(program); });
             // A freed program is no longer an answer to `programOf` or `forEachProgram`.
             std::erase_if(queryable_, [&](const Program *program) {

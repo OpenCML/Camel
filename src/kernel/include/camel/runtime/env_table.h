@@ -86,6 +86,7 @@ struct EnvEntry {
 
 class EnvTableSetBuilder;
 class EnvTableSet;
+class Program;
 
 /// One module's table. Entries are sorted by encoded key and import links name the target module's
 /// table without copying its entries: a lookup that misses an own entry follows the import link to
@@ -120,6 +121,11 @@ class EnvTable final : public camel::core::rtdata::Object {
     const std::string &moduleKey() const { return moduleKey_; }
     std::span<const EnvEntry> entries() const { return entries_; }
 
+    /// The program this table belongs to, or null until the set it is in is attached to one. A
+    /// table belongs to one program: the value a name resolves through answers the program it was
+    /// made in (`Program::setEnvTables`).
+    const Program *owner() const { return owner_; }
+
     /// The entry this table itself owns for `encodedKey`; nullptr when it has none.
     const EnvEntry *findOwn(std::string_view encodedKey) const;
 
@@ -133,12 +139,14 @@ class EnvTable final : public camel::core::rtdata::Object {
 
   private:
     friend class EnvTableSetBuilder;
+    friend class Program;
     EnvTable(
         std::string moduleKey, std::vector<EnvEntry> entries, std::vector<std::string> encodedKeys);
     void setImports(std::vector<std::pair<std::string, const EnvTable *>> imports) {
         imports_ = std::move(imports);
     }
 
+    const Program *owner_ = nullptr;
     std::string moduleKey_;
     std::vector<EnvEntry> entries_;
     std::vector<std::string> encodedKeys_; // aligned with entries_, sorted
@@ -174,6 +182,10 @@ class EnvTableSet final : public camel::core::rtdata::Object {
     bool contains(std::string_view moduleKey) const { return table(moduleKey) != nullptr; }
     std::span<const EnvTable *const> all() const { return tables_; }
     std::size_t size() const { return tables_.size(); }
+    /// The program this set belongs to, or null until one takes it. A set belongs to one program,
+    /// and its tables belong with it: attaching it to a second program is an internal error
+    /// (`Program::setEnvTables`).
+    const Program *owner() const { return owner_; }
     /// The entry some module table owns for the encoded key `encodedKey`, or nullptr. The key
     /// already carries its module, so the set finds the declaring table without a module argument.
     const EnvEntry *findEntry(std::string_view encodedKey) const;
@@ -183,8 +195,10 @@ class EnvTableSet final : public camel::core::rtdata::Object {
 
   private:
     friend class EnvTableSetBuilder;
+    friend class Program;
     explicit EnvTableSet(std::vector<const EnvTable *> tables);
 
+    const Program *owner_ = nullptr;
     std::vector<const EnvTable *> tables_; // sorted by module key
 };
 
@@ -233,6 +247,12 @@ class EnvTableSetBuilder {
 /// old program stay as they were. Nullptr when the set cannot be rebuilt.
 EnvTableSet *remapEnvTableGraphs(
     const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh);
+
+/// A new table set with the same modules, entries and import links as `tables`, every entry naming
+/// the same graph: one program's set under another program's name (a closure program, a working
+/// copy, a satellite). The returned set is independent of `tables`; the old set and its tables stay
+/// as they were. Nullptr when the set cannot be rebuilt.
+EnvTableSet *copyEnvTableSet(const EnvTableSet &tables);
 
 /// A new table set holding `root` and the tables it imports, transitively: the same modules, the
 /// same entries (naming the same graphs) and the same import links, built from the tables a
