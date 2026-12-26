@@ -792,6 +792,9 @@ node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     case AST::DataType::StaticAccess:
         dataNode = visitStaticAccess(ast);
         break;
+    case AST::DataType::StaticError:
+        dataNode = visitStaticError(ast);
+        break;
     case AST::DataType::EnumVariantValue:
         dataNode = visitEnumVariantValue(ast);
         break;
@@ -1211,12 +1214,13 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         opNode = tree_->makeDRef("__strict_eq__");
     } break;
     case AST::BinaryDataOp::StrictNeq: {
-        // `a !== b` is the negation of `a === b` (design principles 4.2): the comparison built
-        // here is `===`'s and the negation is wrapped around its call below, so the operands are
-        // evaluated once and the result is negated element by element. It is built here rather
-        // than in the builder -- where `!=` becomes `!(==)` -- because `!==` is not an
-        // overloadable form (operator_names.cpp): no name is looked up for it, so it never
-        // reaches the code that would give it a written group to negate.
+        // `a !== b` is the negation of `a === b` (design principles 4.2, 4.3): the comparison
+        // built here is `===`'s, resolved in its group with whatever overloads `===` has, and
+        // the negation is wrapped around its call below, so the operands are evaluated once and
+        // the result is negated element by element. It is built here rather than in the builder
+        // -- where `!=` becomes `!(==)` -- because `!==` is not an overloadable form
+        // (operator_names.cpp): no name is looked up for it, so it never reaches the code that
+        // would give it a written group to negate.
         opNode = tree_->makeDRef("__strict_eq__");
     } break;
     case AST::BinaryDataOp::Index:
@@ -2621,6 +2625,21 @@ node_ptr_t Builder::visitStaticAccess(const AST::node_ptr_t &ast) {
     *accessNode << targetNode << keyNode;
     LEAVE("StaticAccess");
     return accessNode;
+}
+
+node_ptr_t Builder::visitStaticError(const AST::node_ptr_t &ast) {
+    ENTER("StaticError");
+    GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for StaticError");
+    node_ptr_t errorNode = tree_->makeStaticError();
+    setOriginFromAst(
+        context_,
+        errorNode,
+        ast,
+        camel::source::OriginKind::GctNode,
+        "gct.static.error");
+    *errorNode << visitLiteral(ast->at(0));
+    LEAVE("StaticError");
+    return errorNode;
 }
 
 node_ptr_t Builder::visitEnumVariantValue(const AST::node_ptr_t &ast) {

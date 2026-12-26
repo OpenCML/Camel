@@ -14,9 +14,11 @@
 #include "camel/runtime/effects.h"
 #include "camel/runtime/resources.h"
 
+#include "camel/core/loop_kind.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/graph/graph_placement.h"
+#include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 
 #include <optional>
@@ -24,6 +26,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace camel::runtime::effectwalk::detail {
 /// What a higher-order operator's function slot amounts to, when its declaration takes the
@@ -224,6 +227,16 @@ struct ProgramReader {
     OperandClause callClauseOf(const Graph &graph, gc_node_ref_t ref) const {
         return callClause(graph, ref);
     }
+    /// The form a LOOP declares: a `while` has no bound to read and may not end, a `for` takes a
+    /// finite sequence and ends with it (`camel/core/loop_kind.h`, design principles 3.10).
+    camel::core::LoopKind loopKindOf(const Graph *graph, gc_node_ref_t ref) const {
+        return graph->view().loopFormOf(ref).kind;
+    }
+    /// The regions a LOOP owns and a round runs: its condition, its filter when the form has one,
+    /// and its body.
+    std::vector<uint32_t> loopRegionsOf(const Graph *graph, gc_node_ref_t ref) const {
+        return graph->view().regionsOwnedBy(ref);
+    }
 };
 
 /// The walk, over whatever answers those questions. Nothing here reaches a graph except through
@@ -296,10 +309,14 @@ template <class Reader> struct EffectWalkT {
                 summary |= of(reader.calleeOf(*graph, ref));
                 break;
             case EffectContribution::Loop:
-                // The condition and the body are regions of this graph, so their effects are in
-                // this graph's own summary; a loop may fault and may not terminate.
-                summary.mayFault        = true;
-                summary.mayNotTerminate = true;
+                // The condition, the filter and the body are regions of this graph, and the walk
+                // visits their nodes: `ofNodes(graph, 0)` walks every node, and a region walk
+                // visits the regions inside it, so what a round faults and whether a round may not
+                // end is in this summary already. What the loop adds is its form
+                // (design principles 3.10, evaluation/effect-facts): a `while` has no bound to
+                // read, so it may not end; a `for` takes a finite sequence and ends with it.
+                summary.mayNotTerminate |=
+                    reader.loopKindOf(graph, ref) == camel::core::LoopKind::While;
                 break;
             case EffectContribution::None:
                 // `Each` lands here, and it needs no case of its own: its body (and its condition,
@@ -308,9 +325,10 @@ template <class Reader> struct EffectWalkT {
                 // is asked for -- so what a round does is in this graph's own summary already. A
                 // round's fault is the fault of the operators in its body, which the walk visits,
                 // and the round count is the length of the iteration space, so it may not be "not
-                // terminating" either. Marking it the way `Loop` is marked would say more than the
-                // graph does, and a summary that over-approximates is what makes a later pass keep
-                // a statement alive for an effect no round has.
+                // terminating" either. Marking it would say more than the graph does, and a summary
+                // that over-approximates is what makes a later pass keep a statement alive for an
+                // effect no round has. A `for` is read by the same rule in the `Loop` case above:
+                // its rounds end with its sequence.
                 break;
             }
         }
@@ -338,6 +356,20 @@ EffectSummary ofRegion(Reader reader, const GCGraph *graph, uint32_t region) {
     return walk.ofNodes(graph, region);
 }
 
+/// What the regions a LOOP owns say -- its condition, filter and body, each walked by `ofRegion`:
+/// the summary of the nodes a round runs. `ofNode` asks this for the loop's own running; the
+/// graph's and a region's summary read the very same nodes in their one walk instead.
+template <class Reader>
+EffectSummary ofLoopRegions(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
+    EffectSummary summary;
+    for (const uint32_t region : reader.loopRegionsOf(graph, ref)) {
+        if (region != 0) {
+            summary |= ofRegion(reader, graph, region);
+        }
+    }
+    return summary;
+}
+
 template <class Reader>
 EffectSummary ofNode(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
     EffectSummary summary;
@@ -358,10 +390,19 @@ EffectSummary ofNode(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
         break;
     case EffectContribution::Callee:
         return ofGraph(reader, reader.calleeOf(*graph, ref));
-    case EffectContribution::Loop:
-        summary.mayFault        = true;
-        summary.mayNotTerminate = true;
+    case EffectContribution::Loop: {
+        // The node's own running is its rounds (design principles 3.10,
+        // evaluation/effect-facts): what a round faults and whether a round may not end (a call
+        // through a value, a nested `while`) is what its condition, filter and body say, and the
+        // form adds what ends the rounds -- a `while` has no bound to read, so it may not end; a
+        // `for` takes a finite sequence. The graph's summary reads the same rule, with the regions
+        // walked as nodes of the graph rather than asked for here.
+        const EffectSummary regions = ofLoopRegions(reader, graph, ref);
+        summary.mayFault            = regions.mayFault;
+        summary.mayNotTerminate     = regions.mayNotTerminate ||
+                                      reader.loopKindOf(graph, ref) == camel::core::LoopKind::While;
         break;
+    }
     case EffectContribution::None:
         // A value, a port, a gate, a branch: it computes (or hands on) a value, and what runs
         // inside a branch is a region of this graph rather than this node's own running. `Each` is

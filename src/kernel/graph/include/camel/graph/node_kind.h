@@ -73,8 +73,10 @@ enum class EffectContribution : uint8_t {
     Call = 2,
     /// A function: the summary of the graph the node names, which the caller walks its own way.
     Callee = 3,
-    /// A loop: its condition and body are regions of this graph, and the loop itself is the one
-    /// structure that may not end. What faults is in those regions, and the walk visits them.
+    /// A loop: its condition, filter and body are regions of this graph, and what faults, or may
+    /// not end, in a round is what they say; the walk visits them. The loop's own running adds its
+    /// form: a `while` has no bound to read and may not end, a `for` takes a finite sequence and
+    /// ends with it.
     Loop = 4,
 };
 
@@ -85,7 +87,7 @@ enum class EffectContribution : uint8_t {
 /// being that kind (design principles 3.9).
 enum class OwnFault : uint8_t {
     /// The node itself cannot fault: a value, a port, a branch, a binding, a gate, an each, a dead
-    /// place, and a loop (what faults is in its body and condition).
+    /// place, and a loop (what faults is in its condition, filter and body).
     None = 0,
     /// An operator: its record's clause, read at this node.
     OperatorRecord = 1,
@@ -403,10 +405,11 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             ResourceAnswer::None,
             CarriesOrder::Never};
     case GCNodeKind::Loop:
-        // Its condition and body are regions of this graph: the walk visits what faults there, the
-        // loop itself faults nothing, and it is the one structure that may not end. A `with` input
-        // is a capture, which the loop writes. Its value is the sequence or stream of the
-        // rounds' states or results and not one result (rule 6.8.6).
+        // Its condition, filter and body are regions of this graph: the walk visits what faults
+        // there, the loop itself faults nothing, and its form is what ends the rounds -- a `for`
+        // takes a finite sequence and ends with it, a `while` has no bound to read and may not end.
+        // A `with` input is a capture, which the loop writes. Its value is the sequence or stream
+        // of the rounds' states or results and not one result (rule 6.8.6).
         return KindFacts{
             12,
             true,

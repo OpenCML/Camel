@@ -71,6 +71,8 @@ enum class NodeKind : uint8_t {
     TCASE,  // a case of `match type`; one child, the body
     SFOR,   // `static for`: children: TYPE, EXEC; payload: the value and type names
     SACC,   // `t.[key]`: children: the target, the key expression
+    SERR,   // `static error "…"`: child: the message literal (DATA); the build stops at it
+            // with the library's own message
     EVAR,   // `E::[key]`: a variant named by a compile-time key; child: the key expression;
             // payload: the enum path text
     SCOMP,  // a comprehension: child: the SFOR that generates it; tag: 0 struct, 1 tuple

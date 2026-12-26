@@ -1,0 +1,14 @@
+/**
+ * A library routine whose only case for this type is `static error "…"` ends the build with its
+ * own message; the chain names the instance it stopped in and where the program asked for it.
+ */
+
+func leaves::<T>(t: T) => int {
+    return match type T {
+        case _ => static error "checkpoint leaves are numbers and arrays of numbers"
+    }
+}
+
+func main() {
+    leaves(true)
+}

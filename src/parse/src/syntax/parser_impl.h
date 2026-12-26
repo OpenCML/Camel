@@ -436,6 +436,7 @@ class ParserImpl {
     void parseStaticLoop();
     void parseStaticLoopHeader();
     void parseStaticCallExpr();
+    void parseStaticErrorExpr();
     void parseMatchCase();
     void parseTypeCase();
     void parseTypeCasePattern();

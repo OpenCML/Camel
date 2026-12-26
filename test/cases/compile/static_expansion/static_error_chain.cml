@@ -1,0 +1,25 @@
+/**
+ * A `static error` reached through nested instances reports the chain that led to it: each open
+ * instance and the round value its body is under, innermost first, so the round values read as
+ * the path to the leaf (here `blocks.0.w`), and the outermost names the call in the program.
+ */
+
+type Block = { w: string }
+type Root = { blocks: (Block, Block) }
+
+func save_at::<T>(here: string, t: T) => string {
+    return match type T {
+        case struct | tuple =>
+            static loop acc = here for n in fields T do save_at(acc, t.[n])
+        case _ => static error "checkpoint leaves are numbers and arrays of numbers"
+    }
+}
+
+func save_tree::<T>(t: T) => string {
+    return save_at("", t)
+}
+
+func main() {
+    let root: Root = { blocks: ({ w: 'a' }, { w: 'b' }) }
+    save_tree(root)
+}

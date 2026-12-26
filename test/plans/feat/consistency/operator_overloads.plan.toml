@@ -304,6 +304,38 @@ expect_diagnostic_name = "SemanticDiag::OperatorOverloadInvalid"
 expect_output_contains = ["returns 'int', not 'bool'", ".cml:9:"]
 
 [[tests]]
+name = "operator_overloads.strict_eq"
+desc = "An overload of `===` gives `!==`: `a !== b` is `!(a === b)` with that overload (design principles 4.2, 4.3), and a scalar or an array without an overload keeps the built-in comparison."
+kind = "behavior"
+case = "../../../cases/consistency/operator_overloads/specific/strict_eq.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true false false true\ntrue true\n[true, true, false] [false, false, true]\n"
+expect_output_not_contains = ["[Warn]", "[Error]"]
+
+[[tests]]
+name = "operator_overloads.strict_eq.passes"
+desc = "The same program through std::cxx::inline and std::opt."
+kind = "behavior"
+case = "../../../cases/consistency/operator_overloads/specific/strict_eq.cml"
+args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "true false false true\ntrue true\n[true, true, false] [false, false, true]\n"
+
+[[tests]]
+name = "operator_overloads.strict_neq_refused"
+desc = "`!==` follows `===` and is not overloaded by itself (design principles 4.2, 4.3): OperatorNotOverloadable with the reason."
+kind = "negative"
+case = "../../../cases/consistency/operator_overloads/specific/strict_neq_refused.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::OperatorNotOverloadable"
+expect_output_contains = ["'!==' cannot be overloaded: it follows an overload of '==='", ".cml:3:1:"]
+
+[[tests]]
 name = "operator_overloads.namespace_block"
 desc = "An operator declared in a namespace block belongs to the module (design principles 4.3): its signature names the block's types without a prefix, and importing the module brings it."
 kind = "behavior"

@@ -751,9 +751,14 @@ void ParserImpl::parsePrimary() {
         }
         break;
     case TK::KwStatic:
-        // `static loop` is an expression of its own and `static for` a statement; every other
-        // `static` starts a call whose invocation is expanded when the surrounding code is built.
+        // `static loop` is an expression of its own and `static for` a statement; `static error`
+        // followed by a string literal is the library's own static failure; every other `static`
+        // starts a call whose invocation is expanded when the surrounding code is built.
         if (peek(1) != TK::KwLoop) {
+            if (atWord(1, "error") &&
+                (peek(2) == TK::String || peek(2) == TK::RawString || peek(2) == TK::MultiStr)) {
+                return parseStaticErrorExpr();
+            }
             return parseStaticCallExpr();
         }
         break;
@@ -1450,6 +1455,26 @@ void ParserImpl::parseStaticLoop() {
         parseBlockExpr();
     }
     close(m, NK::StaticLoopExpr);
+}
+
+/// staticErrorExpr : 'static' 'error' (STRING | MULTI_STR)
+/// `static error "…"` ends the build where the expression is built and reports the text as the
+/// library's own message (types/structure.cn.md 2.6). `error` is an ordinary name everywhere
+/// else, so only a string literal after `static error` is this form; `static error(x)` stays a
+/// call to a function named `error`. The text is the literal: child [0] is the string literal,
+/// which the AST builder keeps and the graph builder reads.
+void ParserImpl::parseStaticErrorExpr() {
+    const size_t m = mark();
+    bump(); // static
+    bump(); // error
+    if (!panic_) {
+        if (cur_ == TK::String || cur_ == TK::RawString || cur_ == TK::MultiStr) {
+            parseLiteral();
+        } else {
+            unexpected({e(TK::String)});
+        }
+    }
+    close(m, NK::StaticErrorExpr);
 }
 
 /// staticCallExpr : 'static' annoExpr

@@ -506,7 +506,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "OperatorNotOverloadable",
                 "'{0}' cannot be overloaded: {1}.",
-                "The operators that can be overloaded are the binary '+', '-', '*', '/', '%', '^', '@', '==', '<', '<=', '>', '>=', '&', '|', indexing '[]', and the unary '-', '!', '~'; '!=' follows '=='. '&&', '||', '?\?', '!!', '->', '..', 'as', assignment and compound assignment are constructs of the language.",
+                "The operators that can be overloaded are the binary '+', '-', '*', '/', '%', '^', '@', '==', '===', '<', '<=', '>', '>=', '&', '|', indexing '[]', and the unary '-', '!', '~'; '!=' follows '==', '!==' follows '==='. '&&', '||', '?\?', '!!', '->', '..', 'as', assignment and compound assignment are constructs of the language.",
             },
         },
         {
@@ -947,6 +947,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "StaticAccessNotConstant",
                 "The key '{0}' of a 't.[...]' access is not known when the function is compiled.",
                 "The key is a string or integer literal, the 'n' of an enclosing 'static for', or an expression whose value is known at compile time, such as a 'let' bound once to such a value. A run-time value (a 'var', a parameter) cannot choose a field, because only the selected field is built into the graph.",
+            },
+        },
+        {
+            SemanticDiag::StaticError,
+            {
+                "StaticError",
+                "{0}",
+                "This failure is reported by the library with 'static error \"…\"'. The message is the library's own; the note after the location names the instances and the field bindings that led to it.",
             },
         },
         {

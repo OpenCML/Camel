@@ -1041,6 +1041,8 @@ any Builder::dispatch(const GCT::node_ptr_t &node) {
         return visitStaticLoopNode(node);
     case GCT::NodeKind::SACC:
         return visitStaticAccessNode(node);
+    case GCT::NodeKind::SERR:
+        return visitStaticErrorNode(node);
     case GCT::NodeKind::EVAR:
         return visitEnumVariantValue(node);
     case GCT::NodeKind::SPRD: {
