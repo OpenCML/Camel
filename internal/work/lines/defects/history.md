@@ -919,3 +919,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **101 落 4e13f633610c**（base 9c63bc569376；p1 b5af89ab78bb docs；p2 008f0502534b 批树；is-ancestor e3a1255ed6=0、7bfa1620ce16=0）：818（graph-handle 唯一判别）+727（refcount-default 主线，fork 钩子改标 activation frame 持有的 traced 值）。build 2433.1 s：整棵重编（1075 步/975 CXX，ccache 214 hits/761 misses；818/727 动核心头 base.h/fastvm.h/bytecode.h 等），等槽 19 分钟，编链约 12 分钟；load 56。
 - 关 818、727 卡；585 待 lane-loop-delivery 逐条对照后关；818 落 → lane-kernel-tidy 791 交回后转 794；727 落 → lane-loop-delivery 转 589；102=799+791 可起。
 - D-1227-31（槽位）：827 排第一——lane-fmt 的 827 run（tree free-recorded，pid 990685，03:03:42 入队）已用 priority-990685 标记（同 -Reserved 语义，仅本进程）：其他 lane 票均等它，合并位（-Reserved）仍插队（工具现语义，要严格 827 先于合并位需改工具）；824 停（#2 被取消不算读数）；775 11600 那趟 03:03 已自然跑完（不是取消；10 红里 4 条继承伪影、6 条已知，等 b05a7dbe2a 上 -NoBuild 重跑）；822 第 4 点 4047 红 → 区间 (22c264f71e6, 4047b621bd]，差异仅 FACTS graph __root__ valid 1→0/stale 1（core.controlRegions），lane-fact-layer 已解绑 822 → 809。
+## 03:40 A（829）真因修订（lane-fmt，暂按默认拍）
+- A 第一处错行不在"占位图当成品"：`builder_cache.cpp:1142-1150` 命中接受只把捕获名挂到占位图、不校验/不标载入图捕获形状（占位图 parameterized 永远 false）；`builder_calls.cpp:311` createFuncDataNode 只按占位图自身 closure 节点定参数化/值用。
+- 证据（369 安装 + 主机最小复现，无规则）：缓存体 rules::optimizer_rules 是未参数化形状（捕获值记在 closure 端口非 with 端口；载入图 0 norm/0 with）；调用方 opt::optimize_round<...> 按捕获作 with 实参传 → takes 0 and 0；换参数化容器同路径绿。
+- 修法：缓存体统一约定"捕获值一律 with 端口"；命中接受时声明图有捕获而载入图 closureNodes() 非空或 with 端口数<捕获数 → 拒命中+按名因句→源码重编；通过者 setParameterized(true)；不重写旧容器/不动期望/不动 796。
+- B 先做会顺带让 A 12 条绿，但 A 独立用例（普通模块、函数用自己顶层值、经别模块泛型运行时实例化调用、缓存开/关同输出，不含规则单位）不靠 B 遮蔽。
+- 残留风险（记 826）：同一单位被不同程序写出不同形状容器时，缓存体间 by-name 调用形状依赖产生时编译 → 826 收"缓存体统一形状"或按形状分键。
