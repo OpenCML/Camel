@@ -385,6 +385,8 @@ export function haltedLines(lines, hands, refs, busy, memo, now) {
     for (const line of lines) {
         next[line.id] = {
             waiting: line.pause ? [] : states.get(line.id).filter((one) => one.state === '没人做').map((one) => one.card.id),
+            // A branch of one of these is not waiting to be merged: its card waits for another, or is put aside.
+            held: states.get(line.id).filter((one) => one.state === '等前面的' || one.state === '搁置').map((one) => one.card.id),
             // Every branch of the card is on integration and nobody works on it: it is finished and not closed,
             // or it has steps left that no list of waiting cards shows. An hour is left for the one who closes it.
             landed: states.get(line.id).filter((one) => one.state === '已合入' && now - one.landedAt >= HOUR).map((one) => one.card.id),

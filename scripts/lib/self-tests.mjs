@@ -1,0 +1,98 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * Which self-tests belong to a tool. A test carries the name of the tool it tests, alone
+ * (`merge-batch.test.mjs`) or with its subject after it (`merge-batch-split.test.mjs`), beside the
+ * tool or under `test/tools/`. When two tools' names fit, the longer one owns the test.
+ *
+ * Two readers: a merge that is not built runs the tests of the tools it changes, and the ledger of
+ * `scripts/plan-inventory.mjs` counts such a test as started.
+ */
+
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { spawn } from './child-process.mjs'
+import { DETACH_TREE, killProcessTree } from '../../test/tools/kill-tree.mjs'
+
+const TOOL_ROOT = /^(?:scripts|internal\/tools|test\/tools)\//
+export const SELF_TEST = /\.test\.(?:mjs|ps1)$/
+const PROGRAM = /\.(?:mjs|js|ps1|sh|py)$/
+
+const nameOf = (file) => path.posix.basename(file).replace(/(?:\.test)?\.[^./]+$/, '')
+
+/** The name of the tool that owns `test`, or null when no tool's name begins it. */
+export function ownerName(test, toolNames) {
+    let name = nameOf(test)
+    while (!toolNames.has(name)) {
+        const cut = name.lastIndexOf('-')
+        if (cut < 0) return null
+        name = name.slice(0, cut)
+    }
+    return name
+}
+
+/** The names of the tools among `files`. */
+export function toolNamesOf(files) {
+    return new Set(files.filter((file) => TOOL_ROOT.test(file) && PROGRAM.test(file) && !SELF_TEST.test(file)).map(nameOf))
+}
+
+/** The tests among `files` to run for `changed`: the changed tests, and those the changed tools own. */
+export function selfTestsFor(changed, files) {
+    const toolNames = toolNamesOf(files)
+    const touched = new Set(changed)
+    const names = toolNamesOf(changed)
+    return files
+        .filter((file) => TOOL_ROOT.test(file) && SELF_TEST.test(file))
+        .filter((file) => touched.has(file) || names.has(ownerName(file, toolNames)))
+        .sort()
+}
+
+const AT_ONCE = 4
+const LIMIT_MS = 600_000
+
+/** Runs one test from the repository root; gives its exit code (null when it was ended) and output. */
+function runOne(test) {
+    const shell = process.platform === 'win32' ? 'powershell' : 'pwsh'
+    const [program, args] = test.endsWith('.ps1') ? [shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', test]] : [process.execPath, [test]]
+    // Windows PowerShell started below pwsh inherits pwsh's module path and finds modules it cannot load
+    // (`Get-FileHash` is then no command). Without the variable it builds its own.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PSMODULEPATH'))
+    return new Promise((resolve) => {
+        const child = spawn(program, args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: DETACH_TREE })
+        let said = ''
+        const take = (chunk) => (said = (said + chunk).slice(-20_000))
+        child.stdout.on('data', take)
+        child.stderr.on('data', take)
+        const limit = setTimeout(() => {
+            said += `\nended after ${LIMIT_MS / 1000} s`
+            killProcessTree(child)
+        }, LIMIT_MS)
+        const done = (code) => {
+            clearTimeout(limit)
+            resolve({ test, code, said })
+        }
+        child.on('error', (error) => {
+            said += error.message
+            done(null)
+        })
+        child.on('close', done)
+    })
+}
+
+// `node scripts/lib/self-tests.mjs <test>...` runs the tests, a few at a time. It prints one line for
+// each, the last lines of each one that failed, and exits 1 when one did.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    const queue = process.argv.slice(2)
+    const failed = []
+    const worker = async () => {
+        for (let test = queue.shift(); test !== undefined; test = queue.shift()) {
+            const out = await runOne(test)
+            process.stdout.write(`self-test ${test}: exit ${out.code}\n`)
+            if (out.code !== 0) failed.push(out)
+        }
+    }
+    await Promise.all(Array.from({ length: AT_ONCE }, worker))
+    for (const { test, said } of failed) process.stdout.write(`the self-test ${test} fails:\n  ${said.trim().split('\n').slice(-8).join('\n  ')}\n`)
+    process.exitCode = failed.length > 0 ? 1 : 0
+}

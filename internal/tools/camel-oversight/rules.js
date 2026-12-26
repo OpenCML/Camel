@@ -75,12 +75,17 @@ export const RULES = [
         level: 'urgent',
         hold: 0,
         cooldown: 60,
-        check: ({ m, limits }) => {
+        check: ({ m, limits, lines }) => {
             const b = readable(m.branches) && m.branches
-            if (!b || !b.oldest || b.oldest.hours <= limits.maxWaitHours) return null
+            if (!b || !Array.isArray(b.rows)) return null
+            // A card that waits for another, or is put aside, keeps its branch off the line on purpose.
+            const held = Object.values((lines && lines.memo) || {}).flatMap((one) => one.held ?? [])
+            const isHeld = (branch) => held.some((id) => branch === `lane/${id}` || branch.startsWith(`lane/${id}-`))
+            const [oldest] = b.rows.filter((row) => row.waitHours > limits.maxWaitHours && !isHeld(row.branch)).sort((x, y) => y.waitHours - x.waitHours)
+            if (!oldest) return null
             return {
-                key: b.oldest.branch,
-                text: `合并跟不上：车道枝 ${b.oldest.branch} 交回后已等 ${b.oldest.hours.toFixed(1)} 小时（上限 ${limits.maxWaitHours}）。合并位先读、合它，或按四问判了它；不停派新车道。`,
+                key: oldest.branch,
+                text: `合并跟不上：车道枝 ${oldest.branch} 最后一次提交后已等 ${oldest.waitHours.toFixed(1)} 小时（上限 ${limits.maxWaitHours}）。合并位先读、合它，或按四问判了它；不停派新车道。`,
             }
         },
     },

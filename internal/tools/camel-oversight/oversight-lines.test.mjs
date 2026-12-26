@@ -177,6 +177,18 @@ check('a look names the open cards whose branches have all landed, an hour after
     const said = RULES.find((one) => one.id === 'landed-cards').check({ lines: { memo: { bugs: { landed: ['C-1216-50'] }, front: {} } } })
     assert.match(said.text, /1 张：C-1216-50/)
 })
+check('a branch whose card waits for another, or is put aside, is not one the merging is late for', () => {
+    const refs = { open: ['lane/C-1216-4-x', 'lane/C-1216-48-x'].map((name) => ({ name, at: 0, handedBack: false })), landed: new Map() }
+    const late = (extra) => {
+        const line = readLine('front', head('standing', 'seats = 1\n'), card('C-1216-48') + card('C-1216-4', extra))
+        const memo = haltedLines([line], [], refs, [], {}, HOUR).memo
+        const rows = [{ branch: 'lane/C-1216-4-x', waitHours: 20 }, { branch: 'lane/C-1216-48-x', waitHours: 14 }]
+        return RULES.find((one) => one.id === 'merge-stalled').check({ m: { branches: { rows } }, limits: { maxWaitHours: 12 }, lines: { memo } }).key
+    }
+    assert.equal(late(''), 'lane/C-1216-4-x')
+    assert.equal(late('after = ["C-1216-48"]\n'), 'lane/C-1216-48-x')
+    assert.equal(late('hold = "h"\n'), 'lane/C-1216-48-x')
+})
 check('a gate that watches lets through what a gate that refuses stops, and a reason passes both', () => {
     const take = { agent: 'a', slot: 'dev', card: 'C-1216-60' }
     assert.equal(judgeBind({ mode: 'watch', lines }, rows, take).verdict, 'would-refuse')

@@ -77,7 +77,7 @@ import { fileURLToPath } from 'node:url'
 // keeping a second copy that could disagree with it.
 import {
     FAST_TARGETS,
-    SLOW_PLANS,
+    slowLayer,
     CANNOT_START,
     milestoneLayer,
     caseLedgerProblems,
@@ -434,7 +434,8 @@ async function main() {
 
     // The gate's own tables may never overlap CANNOT_START: a gate that runs a plan it says it
     // cannot start is the defect it exists to catch, so fail on the contradiction, not on review.
-    for (const file of [...SLOW_PLANS, ...FAST_TARGETS]) {
+    const slowFiles = slowLayer().files
+    for (const file of [...slowFiles, ...FAST_TARGETS]) {
         if (CANNOT_START_BY_REL.has(file)) die(`internal error: '${file}' is both gated and in CANNOT_START; refusing to run`, 1)
     }
     // Every problem at once, from the one implementation of the inventory: a stale list entry (a
@@ -447,7 +448,7 @@ async function main() {
         for (const problem of inventoryProblems) console.error(`[gate] ${problem}`)
         die(
             `the inventory has ${inventoryProblems.length} problem(s); every plan file must be reached by a ` +
-                'fast target, named in SLOW_PLANS, cannot be started by the gate, be a debug or milestone plan, ' +
+                'fast target, cannot be started by the gate, be a debug or milestone plan, ' +
                 'or be a perf, stress or repo plan (read only when a target names it), and ' +
                 'every file under test/cases must be read by code (a plan, an import, a tool that opens it) ' +
                 'or recorded in CASE_EXCEPTIONS with the reason it is kept',
@@ -467,15 +468,15 @@ async function main() {
     const camel = findCamel(options.camel)
     const camelArg = camel ? ['--camel', camel] : []
     const fastArgv = [...FAST_TARGETS, '--tier', 'fast', '--jobs', String(options.jobs), ...camelArg]
-    // A caller may name a plan the slow list already has; report it as extra only when it is new.
-    const extra = extraSlow.filter((file) => !SLOW_PLANS.includes(file))
-    const slowPlans = [...SLOW_PLANS, ...extra]
+    // A caller may name a plan the slow layer already has; report it as extra only when it is new.
+    const extra = extraSlow.filter((file) => !slowFiles.includes(file))
+    const slowPlans = [...slowFiles, ...extra]
     const slowArgv = [...slowPlans, '--tier', 'slow', '--jobs', String(options.jobs), ...camelArg]
 
     console.log('\n[gate] coverage')
     console.log(`[gate]   fast: ${FAST_TARGETS.join(' ')} (--tier fast: slow tests of those directories are the slow layer's)`)
-    console.log(`[gate]   slow: ${slowPlans.length} named plan file(s), read at --tier slow -- the list is where the slow tests live`)
-    if (extra.length > 0) console.log(`[gate]   extra: ${extra.join(', ')} (caller-requested, not in the slow layer's list)`)
+    console.log(`[gate]   slow: ${slowPlans.length} plan file(s) that hold a slow test, read at --tier slow`)
+    if (extra.length > 0) console.log(`[gate]   extra: ${extra.join(', ')} (caller-requested, not in the slow layer)`)
     printSkipList()
 
     if (options.dryRun) {

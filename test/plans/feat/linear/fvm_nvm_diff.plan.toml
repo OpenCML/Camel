@@ -81,8 +81,8 @@ tags = ["feat", "linear", "fvm", "nvm", "differential"]
 # Nothing in this file is pinned to fvm, and nothing here normalises a difference away.
 #
 # **Why slow.** The batch is 109 programs run twice; it reads in well under a minute on a
-# quiet host but it is not part of the developer loop. It is a named target, `--tier slow` runs it,
-# and this file is named in `SLOW_PLANS` (`scripts/plan-inventory.mjs`) so the inventory reaches it.
+# quiet host but it is not part of the developer loop. `--tier slow` runs it, and so does the release
+# gate.
 
 [defaults]
 kind = "behavior"

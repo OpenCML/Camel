@@ -124,7 +124,7 @@ reusable external verifier. Full field constraints and examples live in
 needs, because `npm run test` is only the fast layer: a directory target drops every `tier =
 "slow"` and every `tier = "milestone"` test. `gpu/**` and `perf/**` reach this gate only through
 their own `tier` lines: 8 of the 146 entries under `gpu/**` are `fast` and 109 more arrive in the
-three tile files the slow layer names, while 64 of the 69 under `perf/**` are `milestone` and no
+three tile files of the slow layer, while 64 of the 69 under `perf/**` are `milestone` and no
 phase here runs those (read at `1b7b986117`).
 The layers and the plans the policy holds back for a milestone live in `scripts/plan-inventory.mjs`,
 which this gate imports: a `milestone` plan file is selected by `--tier milestone` and by nothing
@@ -134,10 +134,10 @@ It runs, in order:
 
 1. the fast layer -- the whole plan tree at `--tier fast` (`scripts/plan-inventory.mjs#FAST_TARGETS`,
    whose single entry is `['test/plans']`, so no directory set is picked by hand);
-2. the slow layer -- 76 explicit plan files at `1b7b986117` (the runnable set,
-   `scripts/plan-inventory.mjs#SLOW_PLANS`), started as **one command**: every file named as a
+2. the slow layer -- every plan file that holds a slow test
+   (`scripts/plan-inventory.mjs#slowLayer`), started as **one command**: every such file as a
    target, then `--tier slow --jobs N` (`8` unless a flag says otherwise,
-   `scripts/release-gate.mjs#DEFAULT_JOBS`). The named files are read at `--tier slow`: their slow
+   `scripts/release-gate.mjs#DEFAULT_JOBS`). The files are read at `--tier slow`: their slow
    entries run here and their fast entries stay in the fast phase.
    The count guards of the training step (`step_counts`, `reduce_layout_counts`) are
    functional plans; the measured halves (`perf.step_budget`, `perf.reduce_layout`) are perf plans,

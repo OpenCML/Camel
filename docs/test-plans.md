@@ -162,15 +162,13 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   developer loop: on an 8-core machine a parallel fast run is expected to finish in about two
   minutes (measured on a machine that other worktrees were using at the same time, so it
   took longer).
-- `slow` is the release gate's layer: the plan files `scripts/release-gate.mjs` names in
-  `SLOW_PLANS`. Read from the tree, that list has **214 rows** and the
-  files it names hold **9,136 entries** -- 3,247 `slow`, 5,880 `fast` and 9 `milestone`;
-  `scripts/plan-inventory.mjs#SLOW_PLANS` is the truth and those numbers are one reading of it, so
-  read the list rather than these figures. The layer is started as **one command, not one plan
-  after another**: `scripts/release-gate.mjs#slowArgv` is every named file, then `--tier slow --jobs N`, and
+- `slow` is the release gate's layer: every plan file that holds a test whose own tier says `slow`,
+  the performance, stress and repo plans aside. `scripts/plan-inventory.mjs#slowLayer` reads them from the
+  tree, and running that script prints how many files and entries there are. The layer is started as **one command, not one plan
+  after another**: `scripts/release-gate.mjs#slowArgv` is every such file, then `--tier slow --jobs N`, and
   the gate decides that `N` and hands it to the command (`8` when no flag is given,
   `scripts/release-gate.mjs#DEFAULT_JOBS`). Its `--dry-run` prints one command line per file,
-  which is the display and not the command. The named files are read at `--tier slow`, so only their
+  which is the display and not the command. The files are read at `--tier slow`, so only their
   slow entries run here and the fast phase keeps its own.
   **What is serial in this layer is a test, not a plan**: one whose plan or `[[tests]]` entry says
   `parallel = false` takes every slot and starts only when no other test is running
@@ -252,9 +250,7 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   **A moved case is still selectable, and `--tier all` is the reading that says so**: the whole
   tree at `--tier all` selects every layer but `debug`, so `node scripts/test.js test/plans/feat/gate
   --tier all` starts the slow-tier gate entries (`13/13` on 2026-11-24) and `--tier slow` starts the
-  same cases alone. Those 63 files are named in `SLOW_PLANS` because naming the file is what makes
-  the gate run its slow tests, so a plan that is fast in part appears in both phases and its fast
-  tests run twice -- the price of not running the slow ones nowhere.
+  same cases alone.
 - `milestone` is the layer that only runs at a milestone, on a quiet machine: the plans
   `agents/test.md` holds back (the full suite, the GC poison sweep and stress plans, the
   PyTorch comparisons and the perf/timeit plans -- the ones `scripts/plan-inventory.mjs` lists in
@@ -1033,8 +1029,7 @@ Two rows of that list stopped matching their cost on 2026-11-25, when the milest
 now says `tier = "fast"` and the fallback this list produces runs them; the row stays only because
 `test/tools/selftest/run.mjs` names that file as its example of the class, and removing the example
 is the self-test's edit, not this page's. `feat/mm/gc_elder_exhaustion` left the list outright: its
-22 entries are 0.38-8.47 s, so it says `tier = "slow"` and `SLOW_PLANS` names it -- the release gate
-reads all 22, which is the reader that would have caught the SIGSEGV instead of the 09:00 cron.
+22 entries are 0.38-8.47 s, so it says `tier = "slow"`; it is a stress plan, read when a target names it.
 
 The random-program plan `feat/opt/progen.plan.toml` is the one plan with a **door and a lock**. Its
 case is the generator itself, so a change under `test/tools/progen/` -- the generator, the model,
