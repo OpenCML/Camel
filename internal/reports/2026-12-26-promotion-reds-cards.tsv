@@ -35,3 +35,6 @@ fork_mirror	prl.fork_mirror.second_call_at_first_call_head	C-1216-793
 # blocks	modules.definitions	gradients_expanded	C-1216-829
 # blocks	modules.rules	rules.with_parameters_bound	C-1216-830
 # blocks	modules.rules	rules.with_parameters_the_condition_reads	C-1216-830
+
+# 370 (1504c7cf9bb9, 05:40:56) new red and new crash, the only one: mm.host_array_access shape_and_shared_views.prl SIGSEGV under prl only (nvm/fvm/jit pass), to 845.
+# blocks	mm.host_array_access	shape_and_shared_views.prl	C-1216-845
