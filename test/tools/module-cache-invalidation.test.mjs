@@ -1047,9 +1047,10 @@ for (const row of ROWS) {
 //
 // A module's rules and their heads are read with its declarations (`rule_index.h`), and the index a
 // transform asks by a head is filed once the unit's body is built. A body taken from the cache skips
-// that build, so the hit files the same rules again, and the units that declare rules are cached
-// like any other. `rulesets.probe_batch` is the fixture that writes a wrong rule on purpose: its
-// unit is in error, is never cached, and is not a defect.
+// that build, so the hit files the same rules again, and the unit `rules` is written by a cold run
+// and taken from the cache by the next one. The other units that declare rules are not kept out for
+// declaring rules: a reason of their own keeps them out. `rulesets.probe_batch` is the fixture that
+// writes a wrong rule on purpose: its unit is in error, is never cached, and is not a defect.
 
 const RULES_MAIN = `import opt
 import rules
@@ -1079,16 +1080,21 @@ const rulesEntry = path.join(rulesDir, 'main.cml')
 const CACHED_ARGS = ['--cache-dir', rulesCache, '--cache-root-only']
 writeFiles(rulesDir, { main: RULES_MAIN })
 
-/** The cache row a run recorded for one unit, by its row name; the detail is bare or carries a reason. */
+/** The cache row a run recorded for one unit; its detail is the bare name or the name with a reason. */
+function rowOfUnit(stderr, unit) {
+    return cacheRows(stderr).find((one) => one.detail === unit || one.detail.startsWith(`${unit} (`))
+}
+
 function fateOfUnit(stderr, unit) {
-    const row = cacheRows(stderr).find(
-        (one) => one.detail === unit || one.detail.startsWith(`${unit} (`)
-    )
+    const row = rowOfUnit(stderr, unit)
     return row === undefined ? 'no row' : row.name
 }
 
 function fateLine(stderr) {
-    return RULE_UNITS.map((unit) => `${unit}=${fateOfUnit(stderr, unit)}`).join(', ')
+    return RULE_UNITS.map((unit) => {
+        const row = rowOfUnit(stderr, unit)
+        return row === undefined ? `${unit}=no row` : `${unit}=${row.name}(${row.detail})`
+    }).join(', ')
 }
 
 const coldRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::nvm'], {
@@ -1114,9 +1120,19 @@ const warmRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry,
     timeout: 180000,
 })
 check(
-    'the next run takes every unit declaring rules from the cache',
-    warmRules.status === 0 && RULE_UNITS.every((unit) => fateOfUnit(warmRules.stderr, unit) === 'cache.hit'),
+    'no unit declaring rules is kept out of the cache for declaring rules',
+    warmRules.status === 0 &&
+        RULE_UNITS.every((unit) => {
+            const row = rowOfUnit(warmRules.stderr, unit)
+            return row !== undefined && (row.name === 'cache.hit' || !row.detail.includes('declares rules'))
+        }),
     `exit ${warmRules.status}, ${fateLine(warmRules.stderr)}`
+)
+check(
+    'the unit rules is written by a cold run and taken from the cache by the next one',
+    fateOfUnit(coldRules.stderr, 'rules') !== 'cache.hit' &&
+        fateOfUnit(warmRules.stderr, 'rules') === 'cache.hit',
+    `cold ${fateLine(coldRules.stderr)}, warm ${fateLine(warmRules.stderr)}`
 )
 
 // What the index holds is asked through the pass a reader lists it with: a run that builds the
@@ -1147,8 +1163,8 @@ check(
     `exit ${listingCold.status}/${listingWarm.status}, stdout lengths ${listingCold.stdout.length}/${listingWarm.stdout.length}, ${firstDifference(listingCold.stdout, listingWarm.stdout)}, rows ${fateLine(listingWarm.stderr)}`
 )
 check(
-    'the hit that answers the rulesets listing took the units declaring rules from the cache',
-    RULE_UNITS.every((unit) => fateOfUnit(listingWarm.stderr, unit) === 'cache.hit'),
+    'the hit that answers the rulesets listing took the unit rules from the cache',
+    fateOfUnit(listingWarm.stderr, 'rules') === 'cache.hit',
     fateLine(listingWarm.stderr)
 )
 
