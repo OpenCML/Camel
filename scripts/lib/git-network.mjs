@@ -7,7 +7,8 @@
  * A merge batch builds for minutes and then needs one fetch and one push. A handshake that fails in
  * that second says nothing about the batch, and stopping on it throws the build away. A failure of
  * the transport is therefore tried again after a pause; an answer from the remote (a refused push, a
- * hook's no, a ref it does not have) is an answer and is returned as it came.
+ * hook's no, a ref it does not have) is an answer and is returned as it came. Two fetches of one
+ * repository that write the same ref at once say nothing either, and are tried again the same way.
  */
 
 import { spawnSync } from './child-process.mjs'
@@ -30,11 +31,14 @@ const TRANSPORT = [
     /requested URL returned error: 5\d\d/i,
 ]
 
-/** Whether git's message says the connection failed, not that the remote answered no. */
+/** Another git of this repository moved the ref, or held its lock, while this one was writing it. */
+const OVERLAP = [/incorrect old value provided/i, /cannot lock ref/i, /unable to create '.*\.lock'/i]
+
+/** Whether git's message says to try again: the connection failed or two fetches met, and the remote did not answer no. */
 export function isTransportFailure(text) {
     // A refusal can be followed by a hung-up line; the refusal is the answer.
     if (/\[(remote )?rejected\]|pre-receive hook declined/i.test(text)) return false
-    return TRANSPORT.some((one) => one.test(text))
+    return [...TRANSPORT, ...OVERLAP].some((one) => one.test(text))
 }
 
 const pause = (seconds) => {
@@ -48,7 +52,7 @@ export function gitOverNetwork(args, options = {}, { waits = retryWaits(), say =
         const text = `${run.stderr || ''}${run.stdout || ''}`
         if (run.status === 0 || attempt >= waits.length || !isTransportFailure(text)) return run
         const line = text.split('\n').find((one) => isTransportFailure(one)) || text.split('\n')[0]
-        say(`the connection failed (${line.trim()}); trying again in ${waits[attempt]} s, attempt ${attempt + 2} of ${waits.length + 1}`)
+        say(`git did not get through (${line.trim()}); trying again in ${waits[attempt]} s, attempt ${attempt + 2} of ${waits.length + 1}`)
         pause(waits[attempt])
     }
 }

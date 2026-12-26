@@ -15,6 +15,8 @@ const REFUSED = ' ! [rejected]  HEAD -> integration (fetch first)\nerror: failed
 
 assert.ok(isTransportFailure(HANDSHAKE))
 assert.ok(isTransportFailure('ssh: connect to host example.test port 22: Connection timed out'))
+assert.ok(isTransportFailure('error: fetching ref refs/remotes/origin/integration failed: incorrect old value provided'))
+assert.ok(!isTransportFailure(' ! [remote rejected] HEAD -> integration (cannot lock ref)'))
 assert.ok(!isTransportFailure(REFUSED))
 assert.ok(!isTransportFailure(`${REFUSED}\nfatal: the remote end hung up unexpectedly`))
 assert.ok(!isTransportFailure("fatal: couldn't find remote ref integration"))

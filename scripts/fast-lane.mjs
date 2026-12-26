@@ -31,6 +31,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from './lib/child-process.mjs'
+import { gitOverNetwork } from './lib/git-network.mjs'
 
 const ALWAYS = ['fsh-dev']
 const RETRY_FAILED = 3600_000
@@ -54,6 +55,10 @@ const git = (args) => {
     const out = run(args)
     if (out.status !== 0) throw new Error(`git ${args[0]}: ${(out.stderr ?? '').trim() || out.status}`)
     return out.stdout.trim()
+}
+function fetchAll() {
+    const out = gitOverNetwork(['-C', seat, 'fetch', '--quiet', '--prune', opt.remote], {}, { say })
+    if (out.status !== 0) throw new Error(`git fetch: ${(out.stderr ?? '').trim() || out.status}`)
 }
 const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']))
 const stateFile = path.join(common, 'camel-fast-lane.json')
@@ -111,7 +116,7 @@ function pass() {
     }
     const state = readState()
     try {
-        git(['fetch', '--quiet', '--prune', opt.remote])
+        fetchAll()
         if (git(['status', '--porcelain', '--untracked-files=no'])) throw new Error(`the seat ${seat} has uncommitted changes`)
         const seen = {}
         const stands = (name, sha) => run(['rev-parse', '-q', '--verify', `refs/remotes/${opt.remote}/${name}`]).stdout?.trim() === sha
@@ -142,7 +147,7 @@ function pass() {
             if (opt['host-check']) args.push('--host-check', opt['host-check'])
             const out = spawnSync(process.execPath, args, { cwd: seat, encoding: 'utf8', maxBuffer: 1 << 28 })
             const said = `${out.stdout ?? ''}${out.stderr ?? ''}`
-            git(['fetch', '--quiet', '--prune', opt.remote])
+            fetchAll()
             const landed = run(['merge-base', '--is-ancestor', sha, integration]).status === 0
             const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : git(['rev-parse', integration]) !== base || !stands(name, sha) ? 'overtaken' : 'failed'
             const row = { sha, outcome, at: Date.now(), since: same ? last.since : Date.now() }
