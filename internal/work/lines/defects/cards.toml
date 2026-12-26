@@ -60,11 +60,6 @@ do = "批 88 回归：compile 7 红——fold_calls.not_evaluable、static_expan
 done = "7 条转绿；-Changed 对当时表 NEW=0（796/809 名单除）；guards/AST/traces；规则 29/30；树净；规则 30 的旧路（callFallback）不再回来。"
 
 [[card]]
-id = "C-1216-815"
-do = "建图期选路红 9 条（基上同在，不在 362 表/卡表）：opt.camel_optimize 6 条（含 program_form 等）、opt.analysis 3 条（hot_functions、hot_only_example、hot_only_example_unoptimised）；疑 796 同族，796 落后重读；全名见 history。"
-done = "9 条绿或按名有依据拒；归因（796 落重读）；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-816"
 do = "801/742 观察：命中单位声明规则的单元，__root__ 壳图描述符 cold↔warm 不同（hot/opt/rules 静态区少 40 字节；perf/time 少 1 条图引用），单位图 0 差异；根被 801 自测排除；查是规则索引重建/静态区/占位遗留，修或钉口径。"
 done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/规则 29/30；树净。"
