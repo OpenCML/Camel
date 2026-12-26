@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-667"
-do = "nested/transforms：补 transpose 函数值规则，6 条转绿。条目：nested.nest_square、nest_cube、nest_quartic、compositions.nested_grad_min、nested_grad_through_a_binding、compositions.hessian_of_a_quadratic"
-done = "上述 6 条转绿并摘除 known_fail 即关卡。"
-
-[[card]]
 id = "C-1216-668"
 do = "nested/transforms：补 jvp 对 split 交出函数的前向规则（jvp 无前向规则），覆盖 4 条。条目：nested.nest_named、nested.nest_lambda、nested.hessian、nested.confusion。"
 done = "上述 4 条按原数值/矩阵（hessian g=[21,12]、H=[[12,6],[6,4]]）转绿、known_fail 摘除即关卡。"
