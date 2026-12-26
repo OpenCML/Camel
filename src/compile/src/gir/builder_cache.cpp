@@ -1511,65 +1511,132 @@ bool Builder::loadHitUnitBodiesForProgram(
             }
         });
     }
+    std::unordered_map<std::string, const ModuleUnit *> byName;
+    for (const ModuleUnit *candidate : program_->unitOrder_) {
+        if (candidate != nullptr && candidate->module != nullptr) {
+            byName.emplace(candidate->module->name(), candidate);
+        }
+    }
+    const auto unitFor = [&](const std::string &name) -> const ModuleUnit * {
+        const auto found = byName.find(name);
+        return found == byName.end() ? nullptr : found->second;
+    };
+    // The units whose bodies this program needs: the units of the placeholder declaration graphs
+    // the roots reach, and every unit a body's external callees name -- by unit key and ordinal --
+    // until no new unit appears. A unit serves the callees its whole body names, so its graphs
+    // are all loaded, while a unit no root reaches and no body calls is not.
     std::vector<const ModuleUnit *> units;
     std::unordered_map<const ModuleUnit *, std::vector<const DraftGraphBuilder *>> placeholders;
-    for (const compile_graph_ptr_t &graph : reachable) {
-        if (graph == nullptr || !graph->isCachedPlaceholder()) {
-            continue;
+    std::unordered_map<const ModuleUnit *, const camel::compile::cache::UnitBody *> bodies;
+    std::vector<const camel::compile::cache::UnitBody *> bodiesInOrder;
+    const auto addUnit = [&](const ModuleUnit *unit) -> bool {
+        if (bodies.find(unit) != bodies.end()) {
+            return true;
         }
-        const std::string &unitName = graph->cachedPlaceholderUnit();
-        const ModuleUnit *unit      = nullptr;
-        for (const ModuleUnit *candidate : program_->unitOrder_) {
-            if (candidate != nullptr && candidate->module != nullptr &&
-                candidate->module->name() == unitName) {
-                unit = candidate;
-                break;
-            }
-        }
-        if (unit == nullptr) {
-            why = std::format(
-                "the unit '{}' a rule instance reaches is not in the program",
-                unitName);
-            return false;
-        }
-        auto &held = placeholders[unit];
-        if (held.empty()) {
-            units.push_back(unit);
-        }
-        held.push_back(graph.get());
-    }
-    if (units.empty()) {
-        return true;
-    }
-    for (const ModuleUnit *unit : units) {
         const auto found = program_->cacheUnits_.find(unit);
         if (found == program_->cacheUnits_.end() || !found->second.hit) {
             why = std::format("the unit '{}' has no cached body to load", unit->module->name());
             return false;
         }
-        const camel::compile::cache::UnitBody &body         = found->second.body;
-        const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
-        std::size_t declaredCount                           = 0;
-        for (const auto &graph : body.graphs) {
+        units.push_back(unit);
+        bodies[unit] = &found->second.body;
+        bodiesInOrder.push_back(&found->second.body);
+        return true;
+    };
+    for (const compile_graph_ptr_t &graph : reachable) {
+        if (graph == nullptr || !graph->isCachedPlaceholder()) {
+            continue;
+        }
+        const ModuleUnit *unit = unitFor(graph->cachedPlaceholderUnit());
+        if (unit == nullptr) {
+            why = std::format(
+                "the unit '{}' a rule instance reaches is not in the program",
+                graph->cachedPlaceholderUnit());
+            return false;
+        }
+        if (!addUnit(unit)) {
+            return false;
+        }
+        placeholders[unit].push_back(graph.get());
+    }
+    for (std::size_t i = 0; i < bodiesInOrder.size(); ++i) {
+        for (const auto &graph : bodiesInOrder[i]->graphs) {
+            for (const auto &callee : graph.callees) {
+                if (!callee.external) {
+                    continue;
+                }
+                const ModuleUnit *calleeUnit = unitFor(callee.moduleKey);
+                if (calleeUnit == nullptr) {
+                    why = std::format(
+                        "the unit '{}' a cached body calls is not in the program",
+                        callee.moduleKey);
+                    return false;
+                }
+                if (!addUnit(calleeUnit)) {
+                    return false;
+                }
+            }
+        }
+    }
+    if (units.empty()) {
+        return true;
+    }
+    // Every loaded unit takes a block of numbers of its own: its declared graphs from a base,
+    // one after another as the body writes them, and each instance graph a number of its own.
+    // None of these is held in this program yet, and a target the loader is given names the
+    // graph by unit key and ordinal and the number that pair takes in this program.
+    const std::size_t count = units.size();
+    std::vector<camel::runtime::GraphId> bases(count, camel::runtime::kInvalidGraphId);
+    std::vector<std::vector<camel::runtime::GraphId>> declaredIds(count);
+    std::vector<std::vector<camel::compile::cache::UnitBodyInstancePlacement>> placements(count);
+    camel::runtime::GraphIdAllocator &ids = context_->graphIds();
+    for (std::size_t u = 0; u < count; ++u) {
+        declaredIds[u]            = declaredFunctionGraphs(*units[u]);
+        std::size_t declaredCount = 0;
+        for (const auto &graph : bodies[units[u]]->graphs) {
             if (graph.segment == 0) {
                 ++declaredCount;
             }
         }
-        if (declaredCount != declared.size()) {
+        if (declaredCount != declaredIds[u].size()) {
             why = std::format(
                 "the body of unit '{}' carries {} declared graphs and the unit declares {}",
-                unit->module->name(),
+                units[u]->module->name(),
                 declaredCount,
-                declared.size());
+                declaredIds[u].size());
             return false;
         }
-        // A body's source origins are materialized into this process the way the unit's own hit
-        // materializes them: the block names an origin by its index in the materialized table.
-        const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
-        if (!sourceContext) {
-            why = "the source origins of the cached body cannot be restored";
-            return false;
+        bases[u] = ids.allocate();
+        for (std::size_t i = 1; i < declaredCount; ++i) {
+            ids.allocate();
         }
+    }
+    for (std::size_t u = 0; u < count; ++u) {
+        for (const auto &graph : bodies[units[u]]->graphs) {
+            if (graph.segment != 1) {
+                continue;
+            }
+            camel::compile::cache::UnitBodyInstancePlacement placement;
+            placement.programGraphNumber = graphNumber(ids.allocate());
+            placement.held               = false;
+            placements[u].push_back(placement);
+        }
+    }
+    std::unordered_map<const ModuleUnit *, std::size_t> indexOf;
+    for (std::size_t u = 0; u < count; ++u) {
+        indexOf[units[u]] = u;
+    }
+    // A body's source origins are materialized into this process the way the unit's own hit
+    // materializes them: the block names an origin by its index in the materialized table.
+    const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
+    if (!sourceContext) {
+        why = "the source origins of the cached body cannot be restored";
+        return false;
+    }
+    for (std::size_t u = 0; u < count; ++u) {
+        const ModuleUnit *unit                      = units[u];
+        const camel::compile::cache::UnitBody &body = *bodies[unit];
+        const std::string unitKey                   = unit->module->name();
         std::vector<camel::compile::cache::UnitBodyOriginSource> originSources;
         std::string originWhy;
         const auto lookup = [this](
@@ -1606,56 +1673,76 @@ bool Builder::loadHitUnitBodiesForProgram(
             }
             originIds[i] = static_cast<std::uint32_t>(originIds64[i]);
         }
-        // The body takes a block of numbers of its own: its declared graphs from `first`, one
-        // after another as the body writes them, and each instance graph from a number of its
-        // own. None of these is held in this program yet.
-        camel::runtime::GraphIdAllocator &ids = context_->graphIds();
-        const camel::runtime::GraphId first   = ids.allocate();
-        for (std::size_t i = 1; i < declaredCount; ++i) {
-            ids.allocate();
-        }
-        std::vector<camel::compile::cache::UnitBodyInstancePlacement> placements;
-        for (const auto &graph : body.graphs) {
-            if (graph.segment != 1) {
-                continue;
+        // The callee targets of every graph of this body, in the body's order: an internal
+        // callee through this unit's own numbering, an external one through the numbering of the
+        // unit its key names, a by-name one as the name it is.
+        std::vector<std::vector<camel::compile::cache::UnitBodyCalleeTarget>> resolved;
+        resolved.resize(body.graphs.size());
+        for (std::size_t g = 0; g < body.graphs.size(); ++g) {
+            resolved[g].resize(body.graphs[g].callees.size());
+            for (std::size_t c = 0; c < body.graphs[g].callees.size(); ++c) {
+                const camel::compile::cache::UnitBodyCallee &callee = body.graphs[g].callees[c];
+                camel::compile::cache::UnitBodyCalleeTarget &target = resolved[g][c];
+                if (!callee.name.empty()) {
+                    target.named = true;
+                    target.name  = callee.name;
+                    continue;
+                }
+                if (callee.external) {
+                    const std::size_t other   = indexOf[unitFor(callee.moduleKey)];
+                    target.moduleKey          = callee.moduleKey;
+                    target.localId            = callee.localId;
+                    target.programGraphNumber = graphNumber(bases[other]) + callee.localId;
+                } else if (callee.segment == 0) {
+                    target.moduleKey          = unitKey;
+                    target.localId            = callee.localId;
+                    target.programGraphNumber = graphNumber(bases[u]) + callee.localId;
+                } else {
+                    target.moduleKey          = unitKey;
+                    target.localId            = callee.localId;
+                    target.programGraphNumber = placements[u][callee.localId].programGraphNumber;
+                }
             }
-            camel::compile::cache::UnitBodyInstancePlacement placement;
-            placement.programGraphNumber = graphNumber(ids.allocate());
-            placement.held               = false;
-            placements.push_back(placement);
         }
         const camel::core::type::StableTypeContext typeContext = stableTypeContext();
         const camel::compile::cache::UnitBodyLoadResult loaded =
             camel::compile::cache::loadUnitBodyIntoProgram(
                 body,
-                first,
+                bases[u],
                 program,
                 camel::runtime::kInvalidGraphId,
-                {},
+                resolved,
                 &typeContext,
                 originIds,
                 true,
-                placements);
+                placements[u]);
         if (!loaded.loaded) {
             why = std::format(
                 "the body of unit '{}' cannot be loaded into a rule instance's program: {}",
-                unit->module->name(),
+                unitKey,
                 loaded.detail);
             return false;
         }
-        for (const DraftGraphBuilder *placeholder : placeholders[unit]) {
-            std::size_t local = declared.size();
-            for (std::size_t j = 0; j < declared.size(); ++j) {
-                if (graphNumber(declared[j]) == graphNumber(placeholder->graphId())) {
+        const auto held = placeholders.find(unit);
+        if (held == placeholders.end()) {
+            continue;
+        }
+        // The declared graphs of the body stand in for the unit's declaration placeholders: both
+        // are numbered as the unit declares them, so the ordinal of a declaration graph names
+        // the loaded graph of the same ordinal.
+        for (const DraftGraphBuilder *placeholder : held->second) {
+            std::size_t local = declaredIds[u].size();
+            for (std::size_t j = 0; j < declaredIds[u].size(); ++j) {
+                if (graphNumber(declaredIds[u][j]) == graphNumber(placeholder->graphId())) {
                     local = j;
                     break;
                 }
             }
-            if (local == declared.size() || local >= loaded.graphs.size() ||
+            if (local == declaredIds[u].size() || local >= loaded.graphs.size() ||
                 loaded.graphs[local] == nullptr) {
                 why = std::format(
                     "the body of unit '{}' does not load the declaration graph '{}'",
-                    unit->module->name(),
+                    unitKey,
                     placeholder->name());
                 return false;
             }
