@@ -5,5 +5,5 @@ done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假�
 
 [[card]]
 id = "C-1216-851"
-do = "留存清理缺口（846 读数，D-1227-58 放行）：checkout 的 test/results 无规则管（31 棵合计 16.8 GB）；/tmp 27 个遗留 slot-tree.tar（10.4 GB）与 /tmp/c* 探针（17.5 GB）是跑挂/被杀/Cancel 的 run 留下的，camel-remote 只打印不删、/tmp/c* 连点名都没有。造清理规则。"
-done = "规则落地：checkout test/results 按龄/占用回收；/tmp 无主 scratch（slot-tree.tar、/tmp/c*）按龄回收并点名；Camel.git 不 gc/prune；清理日志可查；只删我们名下的东西。"
+do = "清理三处无规则管的留存（D-1227-59 原文条件）：检出 test/results 并入 .readings 的 20 GB 上限；/tmp 的 camel-remote-* 由发起调用在结束/取消/被杀时删自己目录，另每次清 >1 天无主的；车道探针改 camel-work/.tmp/<卡号>、关卡删，旧 /tmp/c* 只删归我们+卡已关+无进程+>1 天，不满足列出。"
+done = "先只列不删报清单与大小，再按条件删并报删前删后可用空间；stat 核归属、不是我们的不碰不记；改现有清理函数、净行数小；Camel.git 不 gc/prune，槽树 out/ 与 ccache 不动；树净；fast 车道交回。"
