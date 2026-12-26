@@ -449,17 +449,20 @@ class Context : public std::enable_shared_from_this<Context> {
     /// finished, read-only encoded transform group's program or closure program that is not
     /// committed. A draft and a session's working copy are not answers; a graph a working copy
     /// shares with a committed program still answers the committed one. When the value's own table
-    /// (`Function::envTable`) is given, a published program whose table set holds that very table
-    /// is preferred: program versions can share a graph while only the value's own program carries
-    /// the tables the value was made in; the closure programs that borrow those tables are views,
-    /// not owners, so they are not candidates. Without such a program the graph-only answer is
-    /// used.
+    /// (`Function::envTable`) is given, a program whose tables hold that very table is preferred:
+    /// every program owns its own table set, so the table answers the program the value was made
+    /// in -- a published program first, then a facts-visible one (a closure, the program a pass
+    /// runs on while it runs). Without such a program the graph-only answer is used.
     const camel::runtime::Program *programOfRuntimeGraphForFacts(
         const camel::graph::Graph &graph,
         const camel::runtime::EnvTable *valueTable = nullptr) const;
     /// Marks a finished, read-only program (an encoded transform group's or a closure's) readable
     /// to the facts store (see GCGraphManager::noteFactsProgram); it is not published.
     void noteFactsRuntimeProgram(const camel::runtime::Program *program);
+    /// Takes the facts-readable mark back when the program is finished as a source of facts (see
+    /// GCGraphManager::forgetFactsProgram): a pass registers its closure program and forgets it
+    /// when the pass is over, so the facts-visible registry has the same length before and after.
+    void forgetFactsRuntimeProgram(const camel::runtime::Program *program);
     /// Makes a finished program an answer to `programOfRuntimeGraph` and
     /// `forEachRuntimeProgram`; see GCGraphManager::publish. A program is published once, when
     /// its tables, graphs and root are complete, and is read-only from then on.

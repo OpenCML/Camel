@@ -2742,6 +2742,30 @@ CarriedFunction carryFunctionCaptures(
         "camel.pass.result")};
 }
 
+/// Marks the closure program a pass runs on readable to the facts store for as long as the pass
+/// runs, and takes the mark back when the pass is over: the registry of facts-visible programs has
+/// the same length before and after a pass.
+class FactsVisibleProgram {
+  public:
+    FactsVisibleProgram(const context_ptr_t &context, const camel::runtime::Program *program)
+        : context_(context), program_(program) {
+        if (context_ != nullptr && program_ != nullptr) {
+            context_->noteFactsRuntimeProgram(program_);
+        }
+    }
+    ~FactsVisibleProgram() {
+        if (context_ != nullptr && program_ != nullptr) {
+            context_->forgetFactsRuntimeProgram(program_);
+        }
+    }
+    FactsVisibleProgram(const FactsVisibleProgram &)            = delete;
+    FactsVisibleProgram &operator=(const FactsVisibleProgram &) = delete;
+
+  private:
+    context_ptr_t context_;
+    const camel::runtime::Program *program_ = nullptr;
+};
+
 } // namespace
 
 PassRunResult applyRegisteredPass(
@@ -2779,6 +2803,12 @@ PassRunResult applyRegisteredPass(
     // before it is the subject of the closure, and again after the closure has been built.
     base = baseRoot->getAs<Function>();
     closureHold->get()->holdClosureOf(*base, baseOwnerHold ? baseOwnerHold->get() : nullptr);
+    // The pass runs on this closure, and the values its passes make over it are this program's
+    // subjects: the closure carries a table set of its own (holdClosureOf) and is readable to the
+    // owner lookup while the pass runs, so a pass that asks which program a value belongs to is
+    // answered with the program it was given, not the program the value was read from. The mark
+    // is taken back when the pass is over.
+    FactsVisibleProgram closureFacts(ctx, closureHold->get());
     closureHold->get()->setContext(ctx->handle());
     base                                 = baseRoot->getAs<Function>();
     const camel::runtime::GCGraph *entry = base->graph();
@@ -3071,6 +3101,9 @@ PassApplyResult applyPassesDetailed(
     // program alone is its graph and tables; the captures live only in the value, so the pipeline
     // carries the value itself from the pass that made it to the pass that runs it.
     std::shared_ptr<camel::core::mm::RootHandle> carriedRoot;
+    // The closure program a previous step built for this pipeline's value; it is readable to the
+    // owner lookup for the length of the step that runs on it.
+    const camel::runtime::Program *factsClosure = nullptr;
     for (const auto &p : passes) {
         if (program == nullptr) {
             return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
@@ -3078,6 +3111,13 @@ PassApplyResult applyPassesDetailed(
         // The program the pass is given is the pipeline's value, held here until the pass is done.
         std::optional<camel::runtime::ProgramHold> programHold;
         programHold.emplace(*ctx, program);
+        // A pass that runs on a closure of this pipeline asks which program a value belongs to:
+        // the closure owns its tables and is registered for the step, and forgotten when the step
+        // is over (the registry has the same length before and after the pipeline).
+        std::optional<FactsVisibleProgram> factsGuard;
+        if (program == factsClosure) {
+            factsGuard.emplace(ctx, program);
+        }
 
         auto factory = findPassFactory(p, ctx);
         if (factory) {
@@ -3224,6 +3264,10 @@ PassApplyResult applyPassesDetailed(
                             nextHold->get()->holdClosureOf(
                                 *nextFunction,
                                 ownerHold ? ownerHold->get() : nullptr);
+                            // The next pass runs on this closure: its subjects are values of this
+                            // program, so the closure owns its tables and is registered to the
+                            // owner lookup for the length of that step.
+                            factsClosure = nextHold->get();
                             nextHold->get()->setContext(ctx->handle());
                             nextProgram = nextHold->get();
                         } else {

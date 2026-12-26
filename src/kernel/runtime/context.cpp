@@ -1489,6 +1489,11 @@ void Context::noteFactsRuntimeProgram(const camel::runtime::Program *program) {
     runtimeGraphMgr_->noteFactsProgram(program);
 }
 
+void Context::forgetFactsRuntimeProgram(const camel::runtime::Program *program) {
+    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    runtimeGraphMgr_->forgetFactsProgram(program);
+}
+
 void Context::publishRuntimeProgram(const camel::runtime::Program *program) {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->publish(program);
