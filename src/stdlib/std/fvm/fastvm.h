@@ -672,8 +672,6 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Compiles and links a graph that has no bytecode yet (see graphEntryPc).
     void
     compileLate(camel::runtime::GCGraph *graph, const camel::runtime::Program *program = nullptr);
-    /// The loop places the hosted image owns for `graph`; nullptr when there is no image or none.
-    const std::vector<LoopPc> *hostImageLoopPcsOf(camel::runtime::GCGraph *graph) const;
     HigherOrderCallSite higherOrderCallSite(Function *func, const camel::runtime::Program *closure);
 
     void push(size_t pc, ctx::Frame *frame);
@@ -799,15 +797,15 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     size_t invokeReuseCount() const { return invokeReuse_; }
 
     /// The pcs of each loop's three events in the image, for the scheduler that drives the rounds
-    /// of an EACH itself (empty for a graph whose loops are not in this image). A hosted
-    /// interpreter's image owns the places, so it asks the image.
-    const std::vector<LoopPc> *loopPcsOf(camel::runtime::GCGraph *graph) const {
-        const auto it = loopPcs_.find(graph);
-        if (it != loopPcs_.end()) {
-            return &it->second;
-        }
-        return hostImageLoopPcsOf(graph);
-    }
+    /// of an EACH itself (nullptr for a graph whose loops are not in this image). A hosted
+    /// interpreter's image owns the places, and a graph version has a bytecode range per program,
+    /// so the caller names the pc its frame runs: the places are pcs in that range.
+    const std::vector<LoopPc> *loopPcsOf(camel::runtime::GCGraph *graph, size_t pc) const;
+    /// The pcs of each loop's event in `program`'s range for `graph` (nullptr when that range is
+    /// not in this image). A region recipe names the program whose graph it consumes, so the
+    /// consumption asks by that program rather than by a pc of its own.
+    const std::vector<LoopPc> *
+    loopPcsOf(camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const;
 
     /// Tells this pass that it interprets `image`, whose own entry and loop-place tables are the
     /// ones to use. The image outlives the pass (the host owns both).
