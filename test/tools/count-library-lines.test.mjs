@@ -150,14 +150,14 @@ try {
     );
     check(
         'each paper row is the sum of the files its parts select',
-        paperRows.get('求导')?.[2] === '9' && paperRows.get('批处理')?.[2] === '11' && paperRows.get('量化')?.[2] === '7' &&
-            paperRows.get('优化器')?.[2] === '8' && paperRows.get('ONNX 导出')?.[2] === '9',
-        ['求导', '批处理', '量化', '优化器', 'ONNX 导出'].map((label) => `${label}:${(paperRows.get(label) ?? []).join(',')}`).join(' '),
+        paperRows.get('Derivatives')?.[2] === '9' && paperRows.get('Batching')?.[2] === '11' && paperRows.get('Quantization')?.[2] === '7' &&
+            paperRows.get('Optimizer')?.[2] === '8' && paperRows.get('ONNX export')?.[2] === '9',
+        ['Derivatives', 'Batching', 'Quantization', 'Optimizer', 'ONNX export'].map((label) => `${label}:${(paperRows.get(label) ?? []).join(',')}`).join(' '),
     );
     check(
         'a C++ side is summed per row too, and only where the row has one',
-        paperRows.get('优化器')?.[4] === '11' && paperRows.get('ONNX 导出')?.[4] === '11' && paperRows.get('求导')?.[4] === '0',
-        ['优化器', 'ONNX 导出', '求导'].map((label) => `${label}:${(paperRows.get(label) ?? []).join(',')}`).join(' '),
+        paperRows.get('Optimizer')?.[4] === '11' && paperRows.get('ONNX export')?.[4] === '11' && paperRows.get('Derivatives')?.[4] === '0',
+        ['Optimizer', 'ONNX export', 'Derivatives'].map((label) => `${label}:${(paperRows.get(label) ?? []).join(',')}`).join(' '),
     );
     check(
         'the meta names every file of every row and keeps the 48-library totals as a note',
