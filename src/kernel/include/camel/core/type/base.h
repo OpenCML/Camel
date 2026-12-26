@@ -326,6 +326,11 @@ class Type {
      */
     virtual Type *literalOperandType() const;
     virtual CastSafety castSafetyFrom(Type *sourceType) const;
+    /// Whether a value of `sourceType` is accepted as a value of this type function type.
+    /// Only a generic function type takes values: its compatibility is the structure of its
+    /// function body and condition, while a type function declaration remains a type and takes
+    /// no value.
+    virtual bool assignableAsFunctionValue(Type *sourceType) const { return false; }
     /**
      * Whether a value of `sourceType` **enters** this type -- whether the step that puts it into
      * this type is one that cannot fail (design principles 5.1, "entering is not a conversion").

@@ -183,14 +183,40 @@ instantiated once the position fixes its type variables. The delay exists while 
 compiled: the marker node of the name is replaced by the function value of an instance
 before the call it belongs to is built, and no graph ever holds a template.
 
+A generic function is also a value in its own right, with its type parameters still open
+(`docs/design/release/types/generics.cn.md` 5.2-5.5). Its type is a generic function type,
+written `<F>(f: F) => F!`, optionally with a `when` condition; the type is a type function
+that produces a function type, not a function type with its variables already substituted.
+`let g = id` keeps the marker, `let p = f<w>` keeps the marker with its `with` arguments bound
+(the value has the parameters those arguments leave), and a use fixes the parameters at that
+use: `g(1)` is `id<int>`, `g("a")` is `id<string>`. The `with` condition of the template is
+checked at the application, not when the value is bound. A position with a concrete function
+type, a declared function type, a generic function type, an operator argument, or a receiver
+whose parameter has a generic function type all apply the value the same way.
+
 | Position | What fixes the types | Where |
 |---|---|---|
 | argument of a function with one signature, of a function value | the parameter's function type | `settle` in `visitLinkNode` -> `genericValueFor` |
 | argument of a generic function | the solver above | `resolveGenericCall` |
+| direct name binding (`let g = id`, `let p = f<w>`) | nothing yet: the value stays generic | `visitNRefNode` -> `genericValueFor(..., allowBareBinding)` |
+| declared generic function type (`let h: Id = id`) and `id as Id` | the written generic function type | `genericValueFor` with `expectedIsFunctionValue` |
+| parameter of a generic receiver (`p: Pass` in `to_fixpoint::<F>`) | the receiver's type arguments; `p` becomes `(f: F) => F!` and the passed template is materialized at it | receiver block in `instantiateForCallBinding`; key carries `$template:<parameter>` |
 | `let f: (x: int) => int = id`, `id as (x: int) => int` | the written type | GCT emits a `CAST` for a declared function type; `visitCastNode` resolves it and adds no node |
 | `return id` | the declared return type | `visitExitNode` |
 | argument of a built-in operator (`map`, `filter`, `fold`, ...) | trial, see below | `settleGenericOperatorArguments` |
-| anything else (`let g = id`, an array element) | nothing: `GenericFunctionAsValue`, naming the variables | `rejectNameWithoutValue`, `visitNRefNode` |
+| `println(id)`, an array element used through a runtime index | nothing: `GenericFunctionAsValue`, naming the variables | `rejectNameWithoutValue`, `visitNRefNode` |
+
+A receiver parameter whose declared type is a generic function type is specialized by the
+receiver's own type arguments: the signature the checker and the graph build has the concrete
+function type at that parameter, and the hidden binding `$template:<parameter>` joins the
+common instance key, so two receivers that pass different function types are two instances.
+The passed generic function value is materialized as an ordinary function value of that type
+(`materializeGenericFunctionValue`); the receiver body's call through `p` is an ordinary
+function-value call, and the graph holds only the concrete instances. Identical concrete
+instances are shared through the existing instance table. A generic function value put into an array or another container has no concrete function type
+to store and is refused with `GenericFunctionAsValue` where it enters the container; a
+run-time index cannot choose a template either. Constant-index extraction (`passes[1](main)`)
+and `static for` over such a container are refused the same way.
 
 `instantiateGenericAs(tmpl, expected)` binds the template's variables from the parameter
 types of the expected function type (`unifyTypeVars`), requires the instance to have exactly

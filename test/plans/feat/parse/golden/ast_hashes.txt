@@ -1334,6 +1334,14 @@ feadd2b8446e99bc ok test/cases/compile/function_values/operator_name_has_a_graph
 714c450612326394 ok test/cases/compile/function_values/return_operator_name.cml
 3e7ca0b0646f816d ok test/cases/compile/function_values/two_arguments_to_a_one_port_member.cml
 d11a248ec5295415 ok test/cases/compile/function_values/value_positions.cml
+353c0fb3438dc8fc ok test/cases/compile/generic_function_values/err_generic_value_container.cml
+1a242bf2c5d24b75 ok test/cases/compile/generic_function_values/err_required_with.cml
+36a6b2cbf9042de0 ok test/cases/compile/generic_function_values/fvm.cml
+b62951e7a2f8989d ok test/cases/compile/generic_function_values/graph.cml
+2f6228b64be7cb68 ok test/cases/compile/generic_function_values/jit.cml
+bef15983b609267c ok test/cases/compile/generic_function_values/nvm.cml
+e62b1ddb80645984 ok test/cases/compile/generic_function_values/prl.cml
+815f4a0721bcda52 ok test/cases/compile/generic_function_values/when_at_application.cml
 8fc8df75b4f37d08 ok test/cases/compile/generic_head/chain.cml
 c3a4987a9e604fac ok test/cases/compile/generic_head/err_duplicate_head_param.cml
 3dc5f8d90e417a52 ok test/cases/compile/generic_head/err_head_return_only.cml
@@ -1354,7 +1362,7 @@ f3c2116852d6c138 ok test/cases/compile/generics/err_deep.cml
 dbaf386878238320 ok test/cases/compile/generics/err_deep_types.cml
 ceacf8595504d754 ok test/cases/compile/generics/err_export_body.cml
 cd6eb69cfe749aea ok test/cases/compile/generics/err_export_capture.cml
-4b87c8de23dcc7c5 ok test/cases/compile/generics/err_export_value.cml
+f76a627691a922e5 ok test/cases/compile/generics/err_export_value.cml
 913bf1ef466d8706 ok test/cases/compile/generics/err_generic_arg.cml
 d4ff8b2745ad013e ok test/cases/compile/generics/err_generic_value_body.cml
 c3a4987a9e604fac ok test/cases/compile/generics/err_head_param_twice.cml

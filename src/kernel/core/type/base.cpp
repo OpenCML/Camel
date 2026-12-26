@@ -502,6 +502,11 @@ bool Type::assignableFrom(Type *from) const {
     if (to->code_ == TypeCode::Void || from->code_ == TypeCode::Void)
         return to->code_ == from->code_;
 
+    // A type function is a type of its own; a generic function type also takes values, and
+    // those are compared by the structure of the function type they produce.
+    if (to->code_ == TypeCode::TypeFunc || from->code_ == TypeCode::TypeFunc)
+        return to->equals(from) || to->assignableAsFunctionValue(from);
+
     // Third-party types rely on their own overridden assignableFrom. This must be
     // checked before the composite flag: an Other type may also be flagged
     // Composite (e.g. Tensor) but is never a CompositeType object.

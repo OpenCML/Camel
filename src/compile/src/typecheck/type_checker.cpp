@@ -81,6 +81,7 @@
 #include "condition_oracle.h"
 #include "const_oracle.h"
 #include "field_tags.h"
+#include "generic_function_value.h"
 #include "generics.h"
 #include "instance_probe.h"
 #include "instantiation.h"
@@ -2305,6 +2306,44 @@ struct TypeChecker::Impl {
                 fullBindings.emplace_back(name, bound);
             }
         }
+        // A receiver parameter whose type is itself a generic function type (`p: Pass`): the
+        // receiver's type arguments give it a concrete function type, and that type joins the
+        // instance key. The graph builder applies the same rule to the same declared parameters
+        // and receiver type arguments; both write the same hidden binding, so one receiver is
+        // one instance under one key.
+        std::vector<std::pair<std::string, camel::core::type::Type *>> genericParameterOverrides;
+        if (tmpl->funcType != nullptr) {
+            const camel::core::type::FunctionType *declared = tmpl->funcType;
+            const size_t declaredWith                       = declared->withTypesCount();
+            for (size_t i = 0; i < declaredWith + declared->normTypesCount(); ++i) {
+                camel::core::type::Type *declaredType =
+                    i < declaredWith ? declared->withTypeAt(i)
+                                     : declared->normTypeAt(i - declaredWith);
+                camel::core::type::Type *resolved =
+                    camel::core::type::substituteTypeVars(declaredType, fullBindings);
+                if (resolved == nullptr || resolved->code() != TypeCode::TypeFunc ||
+                    !static_cast<TypeFunctionType *>(resolved)->functionValue()) {
+                    continue;
+                }
+                camel::core::type::Type *concrete = applyGenericFunctionValueType(
+                    static_cast<TypeFunctionType *>(resolved),
+                    fullBindings,
+                    tmpl->headParams);
+                if (concrete == nullptr || concrete->code() != TypeCode::Function ||
+                    !isConcrete(concrete)) {
+                    continue;
+                }
+                const std::string name(declared->argNameAt(i));
+                if (name.empty()) {
+                    continue;
+                }
+                const std::string hiddenName = passedTemplateBindingName(name);
+                if (camel::core::type::findTypeBinding(fullBindings, hiddenName) == nullptr) {
+                    fullBindings.emplace_back(hiddenName, concrete);
+                }
+                genericParameterOverrides.emplace_back(name, concrete);
+            }
+        }
         if (resolution.status != Resolution::Status::Selected) {
             skip("not_selected");
             return;
@@ -2377,8 +2416,13 @@ struct TypeChecker::Impl {
             }
             constas.emplace(name, std::move(data));
         }
-        auto *instanceType =
+        camel::core::type::FunctionType *instanceType =
             camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
+        // The receiver's generic-function parameter is the function type its position has in this
+        // instance; the body applies the passed function at that type as an ordinary function
+        // value call. The graph builder calls the same helper on the same declared signature, so
+        // the checked copy and the graph see one signature for one instance.
+        instanceType = withGenericFunctionParameterTypes(instanceType, &genericParameterOverrides);
         // The parameters must be concrete before the body can be checked; the result type may
         // still be a `typeof` placeholder, a `match type` waiting for a value, or a result the
         // body is the one to settle. `instanceFunction` computes it from the checked copy.

@@ -135,6 +135,7 @@ tagUse             : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
 tagRef             : identRef parentArgues?
 whenClause         : 'when' ('...' dataExpr | logicalOrExpr)
 typeParams         : '::' '<' ('...'? identDef) (',' '...'? identDef)* ','? '>'
+funcTypeParams     : '<' identDef (',' identDef)* ','? '>'
 operatorName       : IDENTIFIER (OPERATOR | '[' ']' | IDENTIFIER)
 dataDecl           : ('let' | 'var') carrier (':' typeList)? '=' dataList
                      | 'let' '_' (':' typeList)? '=' dataList
@@ -264,7 +265,7 @@ primaryType        : structType | enumType | identRef | '(' typeExpr ')' | tuple
 tupleType          : '(' typeList? ','? ')'
 structType         : '{' (keyTypePair (',' keyTypePair)*)? ','? '}'
 keyTypePair        : tagUse* identDef ':' typeExpr
-funcType           : angledParams? parentParams '=>' typeExpr resourceClause?
+funcType           : funcTypeParams? angledParams? parentParams '=>' typeExpr resourceClause? whenClause?
 resourceClause     : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry | 'uses' '[' usesEntry
                      (',' usesEntry)* ']' | 'uses' 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
 onlySelector       : 'var'? (identRef | '*' | 'handle')
