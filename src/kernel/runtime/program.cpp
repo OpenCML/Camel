@@ -984,34 +984,15 @@ const Program *GCGraphManager::programForFacts(
     };
     if (valueTable != nullptr) {
         // Two program versions can hold the same graph value. The table the value carries says
-        // which table set it was made in: a program holding that very table is the value's owner,
-        // while a newer program that copied the tables is only another holder of the graph. A
-        // published program answers first. Then a facts-visible program whose tables hold that
-        // table: every program owns its own table set (`Program::setEnvTables`), so a table
-        // answers the program a value was made in -- a closure program for the values made over
-        // it, the program a pass runs on while the pass runs.
-        for (auto program = queryable_.rbegin(); program != queryable_.rend(); ++program) {
-            const Program *candidate = *program;
-            if (!candidate->holds(graph) || candidate->envTables() == nullptr) {
-                continue;
-            }
-            for (const EnvTable *table : candidate->envTables()->all()) {
-                if (table == valueTable) {
-                    return candidate;
-                }
-            }
-        }
-        for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
-            const Program *candidate = *program;
-            if (!candidate->factsVisible_ || candidate->queryable_ || !candidate->holds(graph) ||
-                candidate->envTables() == nullptr) {
-                continue;
-            }
-            for (const EnvTable *table : candidate->envTables()->all()) {
-                if (table == valueTable) {
-                    return candidate;
-                }
-            }
+        // which table set it was made in, and a table belongs to one program
+        // (`Program::setEnvTables`), so its owner is the program the value was made in -- a closure
+        // program for the values made over it, the program a pass runs on while the pass runs --
+        // while a newer program that copied the tables is only another holder of the graph. An
+        // owner that is a facts-visible program and holds the graph answers; otherwise the
+        // graph-only answer below stands.
+        const Program *owner = valueTable->owner();
+        if (owner != nullptr && visible(owner) && owner->holds(graph)) {
+            return owner;
         }
     }
     for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
