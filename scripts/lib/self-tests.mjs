@@ -10,6 +10,7 @@
  * `scripts/plan-inventory.mjs` counts such a test as started.
  */
 
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -85,7 +86,9 @@ function runOne(test) {
 // `node scripts/lib/self-tests.mjs <test>...` runs the tests, a few at a time. It prints one line for
 // each, the last lines of each one that failed, and exits 1 when one did.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    const queue = process.argv.slice(2)
+    // The largest first: a long test that starts last is waited for alone.
+    const sizeOf = (test) => fs.statSync(test, { throwIfNoEntry: false })?.size ?? 0
+    const queue = process.argv.slice(2).sort((a, b) => sizeOf(b) - sizeOf(a))
     const failed = []
     const worker = async () => {
         for (let test = queue.shift(); test !== undefined; test = queue.shift()) {
