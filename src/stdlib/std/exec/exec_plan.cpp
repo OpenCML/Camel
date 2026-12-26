@@ -4611,6 +4611,19 @@ void planSlotRows(
         plan.slotRowRefusal = refusal;
         return;
     }
+    // Where a path leaves the frame: a node whose value type is `never` gives no value, so the
+    // path ends where the node runs and nothing after it on that path runs (slot-ownership.cn.md
+    // §7: the rows a fault blocks do not run, and the frame is scanned when it leaves). The check
+    // reads this fact from the plan, as it reads every other fact it uses.
+    for (size_t position = 0; position < count; ++position) {
+        if (plan.step[position] != ExecStep::Node) {
+            continue;
+        }
+        const camel::core::type::Type *type = graph.view().typeOf(plan.topo[position]);
+        if (type != nullptr && type->code() == camel::core::type::TypeCode::Never) {
+            plan.step[position] = ExecStep::Leave;
+        }
+    }
     const auto &carried         = uses.carried;
     const auto &further         = uses.further;
     const auto &incomingCarried = uses.incomingCarried;
@@ -4730,11 +4743,15 @@ void planSlotRows(
                             const ExecPlan::SlotRef &target,
                             uint32_t position,
                             uint32_t scope) {
-        if (pred < nodeCount && graph.view().isBranchValue(pred)) {
+        const gc_node_ref_t behind =
+            pred < nodeCount ? valueBehindGates(graph, pred) : kInvalidNodeRef;
+        if (behind < nodeCount && graph.view().isBranchValue(behind)) {
             // A branch's own node carries the value its arms installed at the merge: a reader or a
-            // taker of the branch reads or takes that slot, not the values the arms read.
-            if (valueIsCounted(graph.view(), pred)) {
-                usesOf[pred].push_back(
+            // taker of the branch reads or takes that slot, not the values the arms read. A gate
+            // that forwards the branch's value (the exit gate of the region an arm ends in) reads
+            // that same slot, so the use belongs to the branch's node.
+            if (valueIsCounted(graph.view(), behind)) {
+                usesOf[behind].push_back(
                     Use{.position = position,
                         .install  = install,
                         .target   = target,
@@ -5392,6 +5409,37 @@ void planSlotRows(
     // value a branch holds is either kept full on every path (its installs in the arms are copies)
     // or emptied on every path: moved or dropped at its last use in the arm that uses it, and
     // dropped at the head of an arm that does not.
+    // The branches that hand the graph its value: the branch whose own value is the graph's, and
+    // the branch an arm of one of those hands on. A branch nested inside an arm of a branch the
+    // graph returns through is the same answer as its arm; it is not a second value the caller
+    // takes.
+    std::vector<uint8_t> answerBranch(plan.branches.size(), 0);
+    for (size_t b = 0; b < plan.branches.size(); ++b) {
+        if (plan.branches[b].value == plan.tailValueRef) {
+            answerBranch[b] = 1;
+        }
+    }
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (size_t b = 0; b < plan.branches.size(); ++b) {
+            if (answerBranch[b] != 0) {
+                continue;
+            }
+            for (size_t outer = 0; outer < plan.branches.size() && answerBranch[b] == 0; ++outer) {
+                if (answerBranch[outer] == 0) {
+                    continue;
+                }
+                for (const gc_node_ref_t result :
+                     graph.view().armResultsOf(plan.branches[outer].pick)) {
+                    if (valueBehindGates(graph, result) == plan.branches[b].value) {
+                        answerBranch[b] = 1;
+                        changed         = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
     const auto returnedValue = [&](gc_node_ref_t value) -> bool {
         if (value != kInvalidNodeRef && value == plan.tailValueRef) {
             return true;
@@ -5401,21 +5449,20 @@ void planSlotRows(
                 continue;
             }
             // A call that is an arm's result hands its reference to the branch's slot at the merge;
-            // when that slot is the graph's value, the branch is what the graph returns, and the
+            // when that slot is the graph's value (the branch is the graph's answer, or the answer
+            // of an arm such a branch hands on), the branch is what the graph returns, and the
             // call's reference is not a second answer to the caller.
             bool armResult = false;
-            for (const ExecBranch &branch : plan.branches) {
-                if (branch.value != plan.tailValueRef) {
+            for (size_t b = 0; b < plan.branches.size() && !armResult; ++b) {
+                if (answerBranch[b] == 0) {
                     continue;
                 }
-                for (const gc_node_ref_t result : graph.view().armResultsOf(branch.pick)) {
-                    if (result == call) {
+                for (const gc_node_ref_t result :
+                     graph.view().armResultsOf(plan.branches[b].pick)) {
+                    if (result == call || valueBehindGates(graph, result) == call) {
                         armResult = true;
                         break;
                     }
-                }
-                if (armResult) {
-                    break;
                 }
             }
             if (!armResult) {
@@ -7326,11 +7373,22 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
         return true;
     };
     const auto walk =
-        [&](auto &&self, size_t from, size_t to, std::vector<uint8_t> &state) -> bool {
+        [&](auto &&self, size_t from, size_t to, std::vector<uint8_t> &state, bool &left) -> bool {
+        left = false;
         if (from > to) {
             return true;
         }
         for (size_t position = from; position <= to;) {
+            // A node whose value is `never` gives no value: its own rows run (its arguments are
+            // handed on) and the path ends there. Nothing after it on the path runs, and the frame
+            // is scanned when it leaves (§7), so the rest of the frame is not compared at its end.
+            if (position < step.size() && step[position] == ExecStep::Leave) {
+                if (!runRows(position, state, 1)) {
+                    return false;
+                }
+                left = true;
+                return true;
+            }
             // A repetition the table answered (rule 4): the round path runs the rows on the round
             // scope (the test true path, the body and the rows the repetition runs at its position)
             // from the round entry and must give the same state back; the exit path runs the rows
@@ -7354,21 +7412,28 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
                 const std::vector<uint8_t> entry = state;
                 std::vector<uint8_t> roundState  = state;
                 bool ok                          = true;
+                bool roundLeft                   = false;
                 armPath.push_back(roundScope);
                 if (ok) {
                     ok = runRows(position, roundState, 1);
                 }
-                for (size_t at = loop.begin + 1; ok && at < loop.position; ++at) {
+                for (size_t at = loop.begin + 1; ok && !roundLeft && at < loop.position; ++at) {
                     ok = runRows(at, roundState, 1);
+                    if (at < step.size() && step[at] == ExecStep::Leave) {
+                        roundLeft = true;
+                    }
                 }
-                if (ok) {
+                if (ok && !roundLeft) {
                     ok = runRows(loop.position, roundState, 1);
                 }
                 armPath.pop_back();
                 if (!ok) {
                     return false;
                 }
-                if (roundState != entry) {
+                // A round that ends the path never finishes: the frame leaves where the round
+                // leaves and there is no round state to compare with the entry (a later round
+                // does not run either). The path that takes no round still stands.
+                if (!roundLeft && roundState != entry) {
                     std::string differing;
                     for (size_t slot = 0; slot < entry.size(); ++slot) {
                         if (entry[slot] != roundState[slot]) {
@@ -7388,19 +7453,29 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
                     return false;
                 }
                 std::vector<uint8_t> exitState = entry;
+                bool exitLeft                  = false;
                 armPath.push_back(exitScope);
                 if (ok) {
                     ok = runRows(position, exitState, 1);
                 }
-                for (size_t at = loop.begin + 1; ok && at < loop.testAt; ++at) {
+                for (size_t at = loop.begin + 1; ok && !exitLeft && at < loop.testAt; ++at) {
                     ok = runRows(at, exitState, 1);
+                    if (at < step.size() && step[at] == ExecStep::Leave) {
+                        exitLeft = true;
+                    }
                 }
-                if (ok) {
+                if (ok && !exitLeft) {
                     ok = runRows(loop.position, exitState, 1);
                 }
                 armPath.pop_back();
                 if (!ok) {
                     return false;
+                }
+                if (exitLeft) {
+                    // The path that takes no round leaves the frame here too: nothing after the
+                    // repetition runs.
+                    left = true;
+                    return true;
                 }
                 state    = exitState;
                 position = loop.position + 1;
@@ -7420,17 +7495,25 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
                     const uint32_t scope          = 1u + branch->armBegin + arm;
                     armPath.push_back(scope);
                     bool ok              = runRows(position, armState, 2);
+                    bool armLeft         = false;
                     const uint32_t entry = branchArmEntries[branch->armBegin + arm];
                     const uint32_t tail  = branchArmTails[branch->armBegin + arm];
                     if (ok && entry < branch->merge) {
-                        ok = self(self, entry, std::min(tail, branch->merge - 1), armState);
+                        ok =
+                            self(self, entry, std::min(tail, branch->merge - 1), armState, armLeft);
                     }
-                    if (ok) {
+                    if (ok && !armLeft) {
                         ok = runRows(branch->merge, armState, 1);
                     }
                     armPath.pop_back();
                     if (!ok) {
                         return false;
+                    }
+                    if (armLeft) {
+                        // The arm ends the path (a `never` value in it): it never reaches the
+                        // merge, so it has no state to compare there and the merge's rows do not
+                        // run for it.
+                        continue;
                     }
                     if (!haveChosen) {
                         chosen     = armState;
@@ -7454,6 +7537,11 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
                         return false;
                     }
                 }
+                if (!haveChosen) {
+                    // Every arm ends the path: the branch's path leaves the frame.
+                    left = true;
+                    return true;
+                }
                 state    = chosen;
                 position = branch->merge + 1;
                 continue;
@@ -7465,7 +7553,8 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
         }
         return true;
     };
-    if (end > 0 && !walk(walk, 0, end - 1, full)) {
+    bool left = false;
+    if (end > 0 && !walk(walk, 0, end - 1, full, left)) {
         answer.passed = false;
         answer.reason = why;
         return answer;
@@ -7509,11 +7598,15 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
             }
         }
     }
-    for (size_t slot = 0; slot < full.size(); ++slot) {
-        if (full[slot] != 0) {
-            answer.passed = false;
-            answer.reason = std::format("slot {} still full at the graph's end", slot);
-            return answer;
+    // §9.5: with a path that ends by leaving the frame, the graph has no end to reach: the frame
+    // is scanned where it leaves and what it holds there is given back then.
+    if (!left) {
+        for (size_t slot = 0; slot < full.size(); ++slot) {
+            if (full[slot] != 0) {
+                answer.passed = false;
+                answer.reason = std::format("slot {} still full at the graph's end", slot);
+                return answer;
+            }
         }
     }
     answer.passed = true;

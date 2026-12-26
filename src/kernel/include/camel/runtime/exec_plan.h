@@ -90,8 +90,11 @@ struct ExecNode {
 /// the arm to run is chosen, and the merge, where the arms meet and the branch has its value. Every
 /// other position is a node of the graph that runs there. A position that is the head of a branch
 /// is not a node for the tables that follow a node's reads and writes: the branch is read and
-/// written once, at its merge.
-enum class ExecStep : uint8_t { Node, BranchHead, BranchMerge };
+/// written once, at its merge. A position whose node's value type is `never` gives no value, so the
+/// path ends where it runs: it is the position a path leaves the frame at, and nothing after it on
+/// that path runs (slot-ownership.cn.md §7). A back end runs it as any other node; the rows of a
+/// graph's positions are all it changes.
+enum class ExecStep : uint8_t { Node, BranchHead, BranchMerge, Leave };
 
 /// A branch of the graph as a back end runs it: the one place that says where its head and its
 /// merge are in the order, where each arm starts and ends, and which slot carries the choice from
