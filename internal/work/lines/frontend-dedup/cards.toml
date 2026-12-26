@@ -13,3 +13,8 @@ after = ["C-1216-791"]
 id = "C-1216-799"
 do = "C-791 外检查器实参型缺口（7 组）：rule_name 5（tile_scale<2> 型 () => Rule pure vs (r: Rule) => string）、grad 4（() => <null> vs float）、inspect/source/benchmark 10（f32[...] vs f32[3]）、set 1（watch 名未中，待追）；候选行改不动。"
 done = "各位置最小改法到位、原红绿（或按名有据拒绝）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-830"
+do = "799 枝两红：modules.rules with_parameters_bound / with_parameters_the_condition_reads（-Changed 对 362 表 NEW；369 表无此红，疑第 3 笔把 rule binding use 读成声明所作的 rule）。读失败原文定因（799 笔或基），修绑定 use 到声明 rule 的指向。"
+done = "两用例转绿；-Changed 对 369/370 表 NEW=0（830 名单除）；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
