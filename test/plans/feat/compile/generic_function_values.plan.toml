@@ -138,3 +138,39 @@ assert(!graphs.some((l) => l.includes('<T>') || l.includes('<A>')), `a template 
 }
 """
 timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.fuse_pass_as_a_value"
+desc = "A template whose body opens a view/edit block (`opt::fuse`, through the passes it calls) passed as a value to a receiver whose parameter is a generic function type: the operator's declaring module is the one the program loaded (the `graph` the template's module imports), not a module file of that name beside the program; the pass runs and prints 6."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/fuse_pass_as_a_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const want = ["6"].join('\n')
+assert(out === want, `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.fold_pass_called_directly"
+desc = "A template whose body reaches a view/edit block (`opt::fold`, through the rewrite rules it runs), called directly in the unit that imports it: the operator's declaring module is the one the program loaded, not a module file of that name beside the program; the pass runs and prints 6."
+kind = "behavior"
+case = "../../../cases/compile/generic_function_values/fold_pass_called_directly.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const want = ["6"].join('\n')
+assert(out === want, `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000

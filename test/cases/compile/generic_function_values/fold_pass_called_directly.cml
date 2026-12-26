@@ -1,0 +1,16 @@
+// A template whose body reaches a view/edit block (`opt::fold` rewrites through `opt`'s rule
+// sets), called directly in the unit that imports it. The directory also holds a module file
+// named `graph`: the operator the edit block commits through is declared by the module the
+// program loaded, not by a file of that name beside the program.
+import opt
+
+func step(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    match opt::fold(step) {
+        case error e => fail('InvalidArgument', e.message)
+        case r => println(r(5))
+    }
+}

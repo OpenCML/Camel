@@ -1337,6 +1337,8 @@ feadd2b8446e99bc ok test/cases/compile/function_values/operator_name_has_a_graph
 d11a248ec5295415 ok test/cases/compile/function_values/value_positions.cml
 353c0fb3438dc8fc ok test/cases/compile/generic_function_values/err_generic_value_container.cml
 1a242bf2c5d24b75 ok test/cases/compile/generic_function_values/err_required_with.cml
+fbd87a6215ef2138 ok test/cases/compile/generic_function_values/fold_pass_called_directly.cml
+6f7cb30fb8f09ffb ok test/cases/compile/generic_function_values/fuse_pass_as_a_value.cml
 36a6b2cbf9042de0 ok test/cases/compile/generic_function_values/fvm.cml
 b62951e7a2f8989d ok test/cases/compile/generic_function_values/graph.cml
 2f6228b64be7cb68 ok test/cases/compile/generic_function_values/jit.cml

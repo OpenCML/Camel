@@ -71,21 +71,39 @@ oper_group_ptr_t Builder::internalOperatorGroup(camel::core::OperId oper) {
     // these now (an edit block commits through `graph:commit`), and their group is registered by
     // the module that declares them, not by the built-in module: the registration records every
     // group under the id of each of its rules (`Module::exportEntity`), so the module's own table
-    // answers for this id. The URI names that module -- the part before the colon -- and the
-    // context already holds it, so the group is asked of its holder and of nowhere else: not a
-    // search across modules, not a table kept beside this one.
+    // answers for this id. The URI names that module -- the part before the colon is the name
+    // the module is loaded under -- and the context already holds it, so the group is asked of
+    // the module of that name the context loaded that declares this operator, and of nowhere
+    // else: not a search across modules, not a table kept beside this one.
     const std::string_view uri = table.uri(oper);
     if (const auto colon = uri.find(':'); colon != std::string_view::npos) {
-        if (const auto holder = context_->importModule(std::string(uri.substr(0, colon)));
-            holder != nullptr) {
+        const std::string moduleName(uri.substr(0, colon));
+        // Importing the name would resolve it as an import of the entry program, and a file of
+        // that name beside the entry program would answer in place of the module the operator's
+        // declaration was read from: the holder is the loaded module of the name, not whatever
+        // an import of the name finds first.
+        std::vector<module_ptr_t> holders;
+        for (const auto &held : context_->importedModules()) {
+            if (held != nullptr && held->name() == moduleName) {
+                holders.push_back(held);
+            }
+        }
+        if (holders.empty()) {
+            if (const auto imported = context_->importModule(moduleName); imported != nullptr) {
+                holders.push_back(imported);
+            }
+        }
+        for (const auto &holder : holders) {
             if (const auto owned = holder->nativeOperatorGroup(oper); owned != nullptr) {
                 return owned;
             }
-            // A pass is built as a program of its own, and the modules it imports may not have
-            // been declared in that program yet, while a program that imports the module has
-            // them. The group still comes from the module's own declaration (`graph.cml` is the
-            // one spelling of `graph_of`), so ask the module to declare its entities here rather
-            // than keep a second table of compiler-emitted operators.
+        }
+        // A pass is built as a program of its own, and the modules it imports may not have
+        // been declared in that program yet, while a program that imports the module has
+        // them. The group still comes from the module's own declaration (`graph.cml` is the
+        // one spelling of `graph_of`), so ask the module to declare its entities here rather
+        // than keep a second table of compiler-emitted operators.
+        for (const auto &holder : holders) {
             holder->declareEntities();
             if (const auto owned = holder->nativeOperatorGroup(oper); owned != nullptr) {
                 return owned;
