@@ -4724,6 +4724,7 @@ b90114f01fb1a7b9 ok test/cases/modules/onnx/ort_core_slice.cml
 8194560501109d7a ok test/cases/modules/onnx/ort_grad_loop.cml
 073ba35ee64bf56d ok test/cases/modules/onnx/ort_grad_loop_values.cml
 8d63d5d71fa8532e ok test/cases/modules/onnx/ort_loop_loaded_weights.cml
+0688b47a2fecea19 ok test/cases/modules/onnx/ort_loop_state_unknown_extent.cml
 70031c207ab8d680 ok test/cases/modules/onnx/ort_loop_values.cml
 fbfa95b8b15c0f44 ok test/cases/modules/onnx/ort_loop_values_dynamic.cml
 d8ade77d10d81474 ok test/cases/modules/onnx/ort_models.cml
