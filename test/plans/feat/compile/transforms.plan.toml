@@ -1244,38 +1244,19 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/scalar_extremum_gradient.cml"
 args = ["${case}"]
 expect_exit = 0
-verify_script = '''
-  ({ input, assert }) => {
-  const text = input.normalized.stdout.replace(/\r/g, '').trim()
-  const toks = []
-  const nums = []
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '\n') { toks.push('\n'); i++; continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { toks.push('\u0001'); nums.push(m[0]); i += m[0].length; continue }
-    const w = /^[A-Za-z_\u00c0-\uffff][A-Za-z0-9_\u00c0-\uffff]*/.exec(text.slice(i))
-    if (w) { toks.push(w[0]); i += w[0].length; continue }
-    toks.push(c); i++
-  }
-  const wantToks = ["abs","forward","=","\u0001","grad","=","\u0001","\n","abs","negative","forward","=","\u0001","grad","=","\u0001","\n","relu","forward","=","\u0001","grad","=","\u0001","\n","relu","negative","forward","=","\u0001","grad","=","\u0001","\n","max","win","forward","=","\u0001","grad","=","\u0001","\n","max","lose","forward","=","\u0001","grad","=","\u0001","\n","max","tie","forward","=","\u0001","grad","=","\u0001","\n","min","tie","forward","=","\u0001","grad","=","\u0001","\n","tensor","max","tie","grad","=","[","\u0001",",","\u0001","]","\n","tensor","min","tie","grad","=","[","\u0001",",","\u0001","]","\n","abs","difference","h","=","\u0001","forward","+","=","\u0001","-","=","\u0001","\n","relu","difference","h","=","\u0001","forward","+","=","\u0001","-","=","\u0001"]
-  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
-  const want = ["2.0","1.0","3.0","-1.0","2.0","1.0","0.0","0.0","2.0","1.0","2.0","0.0","2.0","1.0","2.0","1.0","1.0","1.0","1.0","1.0","1e-3","2.001","1.999","1e-3","2.001","1.999"]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const got = nums[i]
-    const exp = want[i]
-    if (/^[+-]?[0-9]+$/.test(exp) || !Number.isFinite(Number(exp))) {
-      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
-    } else {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
-      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
-    }
-  }
-  }
-  '''
+expect_stdout_exact = """abs forward=2.0 grad=1.0
+abs negative forward=3.0 grad=-1.0
+relu forward=2.0 grad=1.0
+relu negative forward=0.0 grad=0.0
+max win forward=2.0 grad=1.0
+max lose forward=2.0 grad=0.0
+max tie forward=2.0 grad=1.0
+min tie forward=2.0 grad=1.0
+tensor max tie grad=[1.0, 1.0]
+tensor min tie grad=[1.0, 1.0]
+abs difference h=1e-3 forward +=2.001 -=1.999
+relu difference h=1e-3 forward +=2.001 -=1.999
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 [[tests]]

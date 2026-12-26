@@ -12,24 +12,7 @@ kind = "behavior"
 case = "../../../cases/opt/inline/body_chain_verbatim.cml"
 args = ["${case}"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 101, 102, 4, 2]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n101\n102\n4\n2\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -40,24 +23,7 @@ case = "../../../cases/opt/inline/body_chain_verbatim.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 101, 102, 4, 2]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n101\n102\n4\n2\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -172,24 +138,7 @@ case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 11, 203, 4]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n11\n203\n4\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -203,24 +152,7 @@ kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 11, 203, 4]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n11\n203\n4\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -456,24 +388,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512, 1.0, 3.0, 12.0, -3.0]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -484,24 +399,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512, 1.0, 3.0, 12.0, -3.0]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -513,24 +411,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512, 1.0, 3.0, 12.0, -3.0]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -543,24 +424,7 @@ args = ["${case}", "std::cxx::inline", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512, 1.0, 3.0, 12.0, -3.0]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
 timeout_ms = 10000
 
 
@@ -573,24 +437,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512, 1.0, 3.0, 12.0, -3.0]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -602,24 +449,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
 args = ["${case}", "std::opt", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512, 1.0, 3.0, 12.0, -3.0]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -631,24 +461,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
 args = ["${case}", "std::macro", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512, 1.0, 3.0, 12.0, -3.0]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -659,24 +472,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline_macro.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -687,24 +483,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline_macro.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -716,24 +495,7 @@ case = "../../../cases/opt/inline/arm_entry_after_inline_macro.cml"
 args = ["${case}", "std::cxx::inline", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [0.512]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "0.512\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -744,24 +506,7 @@ case = "../../../cases/opt/inline/specialized_arg_keeps_order.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 2, 40]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n2\n40\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -773,24 +518,7 @@ case = "../../../cases/opt/inline/specialized_arg_keeps_order.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 2, 40]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n2\n40\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -801,24 +529,7 @@ case = "../../../cases/opt/inline/specialized_arg_keeps_order.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 2, 40]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n2\n40\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -830,24 +541,7 @@ case = "../../../cases/opt/inline/specialized_arg_keeps_order.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::cse", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 2, 40]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n2\n40\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -859,24 +553,7 @@ case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 11, 203, 4]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n11\n203\n4\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -888,24 +565,7 @@ case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}", "std::cxx::specialize", "std::cxx::inline", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 11, 203, 4]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n11\n203\n4\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -918,24 +578,7 @@ args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 11, 203, 4]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n11\n203\n4\n"
 timeout_ms = 10000
 
 
@@ -948,24 +591,7 @@ case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 11, 203, 4]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n11\n203\n4\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -977,24 +603,7 @@ case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::cse", "std::cxx::dce", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [1, 11, 203, 4]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "1\n11\n203\n4\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -1311,24 +920,7 @@ case = "../../../cases/opt/inline/arm_answer_from_repetition.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [6, 0]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "6\n0\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -1349,24 +941,7 @@ case = "../../../cases/opt/inline/answer_from_repetition.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-const values = []
-for (const line of lines) {
-  for (const token of line.split(/\s+/)) {
-    assert(/^-?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-    values.push(Number(token))
-  }
-}
-const want = [6]
-assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-for (let i = 0; i < want.length; i++) {
-  const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-  assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-}
-}
-'''
+expect_stdout_exact = "6\n"
 timeout_ms = 10000
 
 [[tests]]

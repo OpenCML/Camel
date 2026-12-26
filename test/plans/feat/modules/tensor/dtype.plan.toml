@@ -106,10 +106,10 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
+expect_stdout_exact = "[205, 61]\n[128, 63]\n[0, 0, 128, 63]\n[127, 127]\n[128, 127]\n[0, 0, 128, 127]\n[102, 46]\n[0, 60]\n[0, 0, 128, 63]\n[255, 123]\n[0, 124]\n[0, 0, 128, 127]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 verify_script = '''
-
 ({ input, assert }) => {
   // The case prints twelve lines of little-endian bytes: the two bytes of one stored element per
   // probe, and after the interesting ones, the four bytes of the f32 that element widens to.
@@ -185,27 +185,6 @@ verify_script = '''
          `an overflowing element widened to ${f32(overBfWide)} / ${f32(overF16Wide)}`)
   assert(tieBfWide[0] === 0 && tieBfWide[1] === 0 && tieBfWide[2] === tieBf[0] && tieBfWide[3] === tieBf[1],
          `bf16 [${tieBf}] widened to [${tieBfWide}], which is not the same bits`)
-  {
-  const text = input.normalized.stdout.trim()
-  const syms = []
-  const nums = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === ' ' || c === '\t' || c === '\r') continue
-    if (c === '\n') { syms.push('\n'); continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
-    syms.push(c)
-  }
-  const wantSyms = ["[",",","]","\n","[",",","]","\n","[",",",",",",","]","\n","[",",","]","\n","[",",","]","\n","[",",",",",",","]","\n","[",",","]","\n","[",",","]","\n","[",",",",",",","]","\n","[",",","]","\n","[",",","]","\n","[",",",",",",","]"]
-  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
-  const want = [205, 61, 128, 63, 0, 0, 128, 63, 127, 127, 128, 127, 0, 0, 128, 127, 102, 46, 0, 60, 0, 0, 128, 63, 255, 123, 0, 124, 0, 0, 128, 127]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
-  }
-  }
 }
 '''
 

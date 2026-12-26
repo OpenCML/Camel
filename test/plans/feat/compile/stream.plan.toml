@@ -1406,10 +1406,10 @@ case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["-vv", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::jit hot_threshold=0"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_exit = 0
+expect_stdout_exact = "[13, 35]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 verify_script = '''
-
 ({ input, assert }) => {
   const err = input.normalized.stderr
   const declined = [...err.matchAll(/JIT declined graph '([^']+)'/g)].map((m) => m[1])
@@ -1421,27 +1421,6 @@ verify_script = '''
   const refusals = /fvm_jit_stream_refusals=([0-9]+)/.exec(err)
   assert(refusals !== null, `no stream refusal count in stderr: ${err}`)
   assert(Number(refusals[1]) === 1, `the JIT stream rule refused ${refusals[1]} attempts`)
-  {
-  const text = input.normalized.stdout.trim()
-  const syms = []
-  const nums = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === ' ' || c === '\t' || c === '\r') continue
-    if (c === '\n') { syms.push('\n'); continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
-    syms.push(c)
-  }
-  const wantSyms = ["[",",","]"]
-  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
-  const want = [13, 35]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
-  }
-  }
 }
 '''
 
@@ -1453,10 +1432,10 @@ build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
 expect_exit = 0
+expect_stdout_exact = "[13, 35]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 verify_script = '''
-
 ({ input, assert }) => {
   const err = input.normalized.stderr
   const one = (name) => {
@@ -1467,27 +1446,6 @@ verify_script = '''
   assert(one('fvm_stream_region_opens') === 2, `the fast VM opened ${one('fvm_stream_region_opens')} region consumptions`)
   assert(one('fvm_stream_producer_pulls') === 5, `the fast VM pulled the producer ${one('fvm_stream_producer_pulls')} times`)
   assert(one('fvm_nodevm_fallbacks') === 0, `the program fell back to the node VM ${one('fvm_nodevm_fallbacks')} times`)
-  {
-  const text = input.normalized.stdout.trim()
-  const syms = []
-  const nums = []
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === ' ' || c === '\t' || c === '\r') continue
-    if (c === '\n') { syms.push('\n'); continue }
-    const m = /^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(i))
-    if (m) { nums.push(Number(m[0])); i += m[0].length - 1; continue }
-    syms.push(c)
-  }
-  const wantSyms = ["[",",","]"]
-  assert(JSON.stringify(syms) === JSON.stringify(wantSyms), `printed structure differs: ${JSON.stringify(syms)}`)
-  const want = [13, 35]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(nums[i] - want[i]) <= tolerance, `number ${i + 1} is ${nums[i]}, expected ${want[i]}: ${JSON.stringify(nums)}`)
-  }
-  }
 }
 '''
 
@@ -2190,10 +2148,10 @@ case = "../../../cases/compile/stream/shared_map_pair.cml"
 args = ["-t", "16", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+expect_stdout_exact = "18\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 verify_script = '''
-
 ({ input, assert }) => {
   const err = input.normalized.stderr
   const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
@@ -2201,22 +2159,6 @@ verify_script = '''
   assert(Number(line[1]) === 9, `producers executed ${line[1]} elements, not 9`)
   assert(Number(line[2]) === 1, `consumers attached ${line[2]} times, not 1`)
   assert(Number(line[3]) === 0, `readers detached ${line[3]} times, not 0`)
-  {
-  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-  const values = []
-  for (const line of lines) {
-    for (const token of line.split(/\s+/)) {
-      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-      values.push(Number(token))
-    }
-  }
-  const want = [18]
-  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-  }
-  }
 }
 '''
 
@@ -2257,10 +2199,10 @@ case = "../../../cases/compile/stream/shared_detach.cml"
 args = ["-t", "16", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+expect_stdout_exact = "135200\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 verify_script = '''
-
 ({ input, assert }) => {
   const err = input.normalized.stderr
   const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
@@ -2268,22 +2210,6 @@ verify_script = '''
   assert(Number(line[1]) === 8320, `producers executed ${line[1]} elements, not 8320`)
   assert(Number(line[2]) === 1, `consumers attached ${line[2]} times, not 1`)
   assert(Number(line[3]) === 1, `readers detached ${line[3]} times, not 1`)
-  {
-  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-  const values = []
-  for (const line of lines) {
-    for (const token of line.split(/\s+/)) {
-      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-      values.push(Number(token))
-    }
-  }
-  const want = [135200]
-  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-  }
-  }
 }
 '''
 
@@ -2324,10 +2250,10 @@ case = "../../../cases/compile/stream/fanout_effects_count.cml"
 args = ["-t", "16", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+expect_stdout_exact = "3\n2\n1\n3\n2\n1\n12\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 verify_script = '''
-
 ({ input, assert }) => {
   const err = input.normalized.stderr
   const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
@@ -2335,22 +2261,6 @@ verify_script = '''
   assert(Number(line[1]) === 12, `producers executed ${line[1]} elements, not 12`)
   assert(Number(line[2]) === 0, `consumers attached ${line[2]} times, not 0`)
   assert(Number(line[3]) === 0, `readers detached ${line[3]} times, not 0`)
-  {
-  const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-  const values = []
-  for (const line of lines) {
-    for (const token of line.split(/\s+/)) {
-      assert(/^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(token), `unexpected output: ${JSON.stringify(line)}`)
-      values.push(Number(token))
-    }
-  }
-  const want = [3, 2, 1, 3, 2, 1, 12]
-  assert(values.length === want.length, `printed ${values.length} numbers, expected ${want.length}: ${JSON.stringify(values)}`)
-  for (let i = 0; i < want.length; i++) {
-    const tolerance = 1e-9 * Math.max(1, Math.abs(want[i]))
-    assert(Math.abs(values[i] - want[i]) <= tolerance, `answer ${i + 1} is ${values[i]}, expected ${want[i]}: ${JSON.stringify(values)}`)
-  }
-  }
 }
 '''
 
@@ -2392,10 +2302,10 @@ args = ["-t", "16", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 expect_stdout_not_contains = ["t4"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+expect_stdout_exact = "[2, 3, 4]\nt1\nt2\nt3\n[2, 3, 4]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 verify_script = '''
-
 ({ input, assert }) => {
   const err = input.normalized.stderr
   const line = /\[prl-stream\] producer_elements=([0-9]+) shared_attaches=([0-9]+) detached=([0-9]+)/.exec(err)
@@ -2403,47 +2313,5 @@ verify_script = '''
   const elements = Number(line[1])
   assert(elements >= 12, `producers executed ${elements} elements, not at least the twelve the two takes read and their loops produce`)
   assert(elements <= 16, `producers executed ${elements} elements, beyond the two takes and their loops plus the four-element window`)
-  {
-  const text = input.normalized.stdout.replace(/\r/g, '').trim()
-  const toks = []
-  const nums = []
-  const isWord = (c) => /[0-9A-Za-z_\u00c0-\uffff]/.test(c)
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === ' ' || c === '\t') { i++; continue }
-    if (c === '\n') { toks.push('\n'); i++; continue }
-    let j = i
-    if (c === '+' || c === '-') { if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) j++; else { toks.push(c); i++; continue } }
-    if (isWord(text[j])) {
-      while (j < text.length) {
-        const d = text[j]
-        if (isWord(d)) { j++; continue }
-        if (d === '.' && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        if ((d === '+' || d === '-') && (text[j - 1] === 'e' || text[j - 1] === 'E') && j + 1 < text.length && /[0-9]/.test(text[j + 1])) { j++; continue }
-        break
-      }
-      const atom = text.slice(i, j)
-      if (/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(atom)) { toks.push('\u0001'); nums.push(atom) } else { toks.push(atom) }
-      i = j
-      continue
-    }
-    toks.push(c); i++
-  }
-  const wantToks = ["[","\u0001",",","\u0001",",","\u0001","]","\n","t1","\n","t2","\n","t3","\n","[","\u0001",",","\u0001",",","\u0001","]"]
-  assert(JSON.stringify(toks) === JSON.stringify(wantToks), `printed words differ: ${JSON.stringify(toks)}`)
-  const want = ["2","3","4","2","3","4"]
-  assert(nums.length === want.length, `printed ${nums.length} numbers, expected ${want.length}: ${JSON.stringify(nums)}`)
-  for (let i = 0; i < want.length; i++) {
-    const got = nums[i]
-    const exp = want[i]
-    if (/^[+-]?[0-9]+\.[0-9]+$/.test(exp) && Number.isFinite(Number(exp))) {
-      const tolerance = 1e-9 * Math.max(1, Math.abs(Number(exp)))
-      assert(Math.abs(Number(got) - Number(exp)) <= tolerance, `number ${i + 1} is ${got}, expected ${exp}`)
-    } else {
-      assert(got === exp, `number ${i + 1} is ${got}, expected ${exp}`)
-    }
-  }
-  }
 }
 '''
