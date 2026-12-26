@@ -25,7 +25,7 @@ after = ["C-1216-518"]
 [[card]]
 id = "C-1216-518"
 do = "旧回收器退场 S1：默认/唯一 Count。删 MarkSweep 模式与 --gc kind=mark-sweep；gen.cpp 图空间只 markPhase(false)+sweepers、去值侧 markPhase(true)；release 常真；program.cpp 外根无条件；--gc-mode 迁走；--gc-check counts 保留可用"
-done = "MarkSweep 模式/collectorMode()/kind=mark-sweep/--gc-mode 双模式在 src、test/tools 为 0；默认即 Count；--gc-check counts 在 Count 下可用；gc-mode、value_allocation、graph_space 点名绿；default 层无新增红；guards/AST/traces"
+done = "MarkSweep/collectorMode/kind=mark-sweep/--gc-mode 在 src、test/tools 为 0；默认即 Count；--gc-check counts 可用；三计划点名绿；default 无新红；guards/AST/traces；换默认成计数那笔把 6 个 ref.* 用例期望改 released=1 live=0 disposed=0 并点名读绿"
 after = ["C-1216-727", "C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "C-1216-762", "C-1216-763", "C-1216-768", "C-1216-772"]
 
 [[card]]
