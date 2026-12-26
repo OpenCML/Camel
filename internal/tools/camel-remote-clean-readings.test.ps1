@@ -280,8 +280,11 @@ if ($null -eq $bash) {
         # --- 5. the stamp is not there: say so and stop, do not copy everything -----------------
         Remove-Item -LiteralPath $stamp -Force
         Remove-Item -LiteralPath $readings4 -Recurse -Force -ErrorAction SilentlyContinue
+        # Windows PowerShell makes an error of a program's first line on its error stream.
+        $ErrorActionPreference = 'Continue'
         $out5 = (& $bash $file4.Replace('\', '/') 2>&1 | Out-String)
         $rc5 = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
         Write-Host ($out5 -split "`n" | Where-Object { $_ -match 'readings:' } | ForEach-Object { "        $_" }) -Separator "`n"
         Check 'a run with no stamp exits nonzero instead of copying the whole log' ($rc5 -ne 0) ("exit=$rc5 " + $out5)
         Check 'and says why, naming the stamp it could not read' `

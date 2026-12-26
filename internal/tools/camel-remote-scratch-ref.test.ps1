@@ -78,6 +78,8 @@ if ($bash -and $fragment -ne '') {
         & git -C $repo init --quiet 2>&1 | Out-Null
         & git -C $repo config user.email 'scratch@example.invalid' 2>&1 | Out-Null
         & git -C $repo config user.name 'scratch' 2>&1 | Out-Null
+        # A warning about line endings would end this script under Windows PowerShell.
+        & git -C $repo config core.autocrlf false 2>&1 | Out-Null
         [System.IO.File]::WriteAllText((Join-Path $repo 'a.txt'), "a`n")
         & git -C $repo add -A 2>&1 | Out-Null
         & git -C $repo commit --quiet -m 'a base' 2>&1 | Out-Null

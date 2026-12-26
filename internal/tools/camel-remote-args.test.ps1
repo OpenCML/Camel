@@ -397,6 +397,7 @@ Check 'given and not resolving: refused by name, not replaced by another base' (
 $cfgTree = Join-Path $scratch 'config-tree'
 $cfgSettings = Join-Path $scratch 'config-settings.json'
 New-Item -ItemType Directory -Force -Path $cfgTree | Out-Null
+git -C $cfgTree init -q # a worktree is a repository: the tool asks git about it
 Set-Content -LiteralPath $cfgSettings -Value '{}' -Encoding utf8
 $script:psExe = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell.exe' }
 function Invoke-ConfigRun {

@@ -235,7 +235,8 @@ AssertionError: error[RuntimeDiag::DeviceUnavailable]: CUDA device 0 was named b
     # window's verdict, and the third is neither. All three are read by the host, so the list a red
     # table is compared with has only the case a person can act on.
     # The `meta.json` these cases carry is the runner's own shape: `JSON.stringify(record, null, 2)`,
-    # with `failures` as a block of one-line strings. Written the same way here, so the block reader
+    # with `failures` as a block of one-line strings. Written the same way here (Windows PowerShell
+    # puts two spaces after a name's colon, which the runner never does), so the block reader
     # is exercised against the format it will meet.
     $classes = @(
         @{ name = 'case_refused'; stderr = 'AssertionError: error[RuntimeDiag::DeviceUnavailable]: CUDA device 0 was named by --devices but is not available.'; meta = $null },
@@ -258,7 +259,7 @@ AssertionError: error[RuntimeDiag::DeviceUnavailable]: CUDA device 0 was named b
         & $lf (Join-Path $dir 'output.txt') ''
         & $lf (Join-Path $dir 'stdout.txt') ''
         & $lf (Join-Path $dir 'stderr.txt') $c.stderr
-        if ($c.meta) { & $lf (Join-Path $dir 'meta.json') ($c.meta | ConvertTo-Json -Depth 4) }
+        if ($c.meta) { & $lf (Join-Path $dir 'meta.json') (($c.meta | ConvertTo-Json -Depth 4) -replace '(?m)^(\s*"[^"]+":)\s+', '$1 ') }
         [void]$classSweep.AppendLine(('[FAIL] {0} [0.10s]' -f $c.name))
         [void]$classSweep.AppendLine(('    [INFO] full output: {0}/ (stdout.txt, stderr.txt, output.txt, meta.json)' -f $dir.Replace('\', '/')))
     }
@@ -422,6 +423,11 @@ $publishClock = @{ at = (Get-Date) }
 $planStartedAt = Get-Date
 $syncedAt = Get-Date
 $NoBuild = $true
+# The pump asks every line for these two before it reaches the reading.
+. (Join-Path $here 'camel-remote-run.ps1')
+. (Join-Path $here 'camel-remote-goldens.ps1')
+$runMarkers = Get-CamelRunMarkers
+$goldenBlock = New-CamelGoldenBlock
 $run = [pscustomobject]@{ phase = 'checks'; lastLine = ''; tokens = 0; pool = $null }
 function Publish-Run { }
 function Set-BuildPhase { param($phase, $line) }
