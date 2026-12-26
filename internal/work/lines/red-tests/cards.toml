@@ -47,3 +47,8 @@ done = "该例在晋级整层 PASS；-Changed 对 357 表 NEW=0；guards/AST/tra
 id = "C-1216-773"
 do = "C-1216-641（74120b7d8e）tiles/compiler.cpp 把循环终态当收集数组最后一项：图上收集槽与状态无关（loop.h）；两槽时 last 取哪个都给同一终态。体编完后逐槽比：是下一轮状态才按终态答，否则带该槽最后一轮值或按名拒绝；TerminalSequence::member 用或删。核 count 对数组长度≠轮数的形状。"
 done = "两条用例改前红后绿：① scan 后 map 再 last（开 std::opt 融合）与 std::nvm 比；② 两个收集槽各取 last；有显卡则在显卡上读。-Changed 对 358 表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-780"
+do = "363 新红 runtime.pass_call.run_after_opt：f->opt 后 ->run 报 rules::simplify 的 PassInternalError（交回程序含未给的图 __root__）；360 绿→363 红，exit 1；区间只有 4a423b8d79（closure base 显式 owner）动过 pass.cpp/program.cpp。"
+done = "点名用例改前红原文钉住；根因修在 closure base/pass 交回归属处（不改期望、不放宽检查）；改后该例绿；相邻同因用例同查；-Changed 对 360 表 NEW=0；guards/AST/traces；规则 29/30；树净。"
