@@ -154,3 +154,5 @@
 ## 23:40 765 批 92 已起；802 落批 91
 - 批 92：765（lane/C-1216-765-generic-export-host@f8c0015037）base 941ab05bfd，merge-tree rc=0（tree 043dd3d03900），23:29 起，build 完、regen 45.9 s、途中 fsh-dev 落点 4d35c1ed72 到达自动重并后推。
 - 802 已落  842b5e530（批 91）；lane-exec-unify 接 804（草稿已备；D:\Temp\c804）。
+## 00:00 797① 派 lane-rule-engine-b
+- D-1226-88：797 第①条（opt::fold(main)/opt::inline<growth_budget: 0>(main) 报 CaptureAfterRecursiveCall，cse(main) 正常，查差在哪一步）派 lane-rule-engine-b，不等 776；② 仍等 776。812（defects，排队）已写改动在其枝上放着。
