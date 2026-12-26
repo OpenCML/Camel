@@ -1,0 +1,16 @@
+/**
+ * A static loop whose sequence is a function-value call is refused: `seq(3)` is not folded into
+ * a compile-time sequence, so the number of rounds is open and the loop reports
+ * `StaticLoopSequenceNotKnown`.
+ */
+
+func sum(t: (int, int, int)) => int {
+    let seq = func (n: int) => int[] {
+        return [0, 1, 2]
+    }
+    return static loop acc = 0 for x in seq(3) do acc + t.[x]
+}
+
+func main() sync {
+    println(sum((10, 20, 30)))
+}

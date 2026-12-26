@@ -2673,16 +2673,15 @@ struct TypeChecker::Impl {
             skip("not_selected");
             return;
         }
-        if (!resolution.instanceGeneric) {
-            if (restCall) {
-                camel::utils::phase::count("typecheck.rest.skip.shape", 1);
-            } else {
-                skip("shape");
-            }
-            return;
-        }
+        // A rest/with-rest call is expanded by the builder from the declaration's own body, with
+        // no instance copy of its own: its body is walked at the call, where the pack's shape is
+        // known. A declaration with no type parameters takes this path too.
         if (restCall) {
             requestRestAtUse(site, resolution, *candidate, tmpl);
+            return;
+        }
+        if (!resolution.instanceGeneric) {
+            skip("shape");
             return;
         }
         if (site.node == nullptr) {
@@ -3132,7 +3131,8 @@ struct TypeChecker::Impl {
         const gct::Node *node, camel::core::type::FunctionType *funcType, Type *declaredExit,
         bool dropsBodyValue, bool withDecorators, const gct::node_ptr_t &functionRecord = nullptr,
         bool normal                                                         = false,
-        const std::map<std::string, camel::core::data::data_ptr_t> *constas = nullptr) {
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas = nullptr,
+        const std::vector<std::pair<std::string, Type *>> *packBindings     = nullptr) {
         // The body is a scope of its own: its parameters and its lets are names of the body, not
         // of the place the function is written in. A headed block's head module answers for the
         // names its body reads (`Builder::buildFuncBody`).
@@ -3145,6 +3145,18 @@ struct TypeChecker::Impl {
         ConstasFrameGuard constasFrame(constasFrames_, std::move(bodyFrame));
         bindParameters(funcType, node);
         bindTupleParameters(functionRecord, funcType);
+        if (packBindings != nullptr) {
+            // A lambda's rest pack, read as a value in the body: the tuple of the parameters the
+            // position's function type gave it from its own index on. The graph builder builds
+            // the pack as that tuple; here the name is bound to its type so the body can be
+            // walked like any body that reads its parameter.
+            for (const auto &[name, type] : *packBindings) {
+                if (name.empty() || type == nullptr) {
+                    continue;
+                }
+                bindParameter(name, type, false, node, node->origin());
+            }
+        }
         const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(node);
         if (head != nullptr) {
             headStack_.push_back(head);
@@ -5205,6 +5217,7 @@ struct TypeChecker::Impl {
         std::optional<std::string> keyText;
         std::optional<camel::compile::const_eval::EvalFailure> keyFailure;
         bool keyArgumentsKnown = true;
+        bool valueCallKey      = false;
         if (key != nullptr) {
             camel::compile::const_eval::ConstEvalScope scope;
             scope.module = &module;
@@ -5226,29 +5239,38 @@ struct TypeChecker::Impl {
                 keyText    = std::nullopt;
                 keyFailure = failure;
                 // A key the checker cannot settle in this walk is left to the graph builder's key
-                // path, which reads the loop and static names the checker's value view does not
-                // hold and selects a call the checker has no checked body for, as it did before
-                // the checker took ordinary calls. The access is left without a key or a refusal,
-                // so the builder settles it there and reports its own refusal.
+                // path for the names its value view does not hold (an unknown-round name, a name
+                // without a binding) and for a call whose selection the checker did not record
+                // completely. The access is left without a key or a refusal, so the builder settles
+                // it there. A name a static loop state, a loop element or a match binds is no key:
+                // it is refused here, the way a parameter is. A call through a value binding is no
+                // program call either: it has no checked body to run, and its refusal is recorded
+                // here too.
                 bool keyDeferred = false;
-                if (key != nullptr && key->type() == gct::NodeKind::DREF) {
-                    const Binding *binding = lookupValueBinding(key->name());
-                    if (binding == nullptr) {
-                        keyDeferred = true;
-                    } else {
-                        const auto kind = binding->record.kind;
-                        // A name a static for or a match binds is a key of the static form, which
-                        // the builder walks round by round; a plain parameter, local or variable is
-                        // a value the checker refuses here.
-                        if (kind == BindingRef::Kind::None ||
-                            kind == BindingRef::Kind::MatchBinding ||
-                            kind == BindingRef::Kind::LoopState ||
-                            kind == BindingRef::Kind::LoopElement) {
-                            keyDeferred = true;
+                valueCallKey     = false;
+                if (key != nullptr && key->type() == gct::NodeKind::LINK) {
+                    gct::node_ptr_t head = key->size() > 0 ? key->at(0) : nullptr;
+                    while (head != nullptr && (head->type() == gct::NodeKind::WITH ||
+                                               head->type() == gct::NodeKind::TAPP)) {
+                        head = head->size() > 0 ? head->at(0) : nullptr;
+                    }
+                    if (head != nullptr) {
+                        if (head->type() == gct::NodeKind::FUNC) {
+                            valueCallKey = true;
+                        } else if (
+                            head->type() == gct::NodeKind::DREF &&
+                            lookupValueBinding(head->name()) != nullptr) {
+                            valueCallKey = true;
                         }
                     }
                 }
-                if (key != nullptr && key->type() == gct::NodeKind::LINK) {
+                if (key != nullptr && key->type() == gct::NodeKind::DREF) {
+                    const Binding *binding = lookupValueBinding(key->name());
+                    if (binding == nullptr || binding->record.kind == BindingRef::Kind::None) {
+                        keyDeferred = true;
+                    }
+                }
+                if (key != nullptr && key->type() == gct::NodeKind::LINK && !valueCallKey) {
                     const gct::TypedTree::TypedNode *keyRecord = findRecord(key);
                     if (keyRecord == nullptr || keyRecord->resolution == nullptr ||
                         keyRecord->resolution->selectedNode == nullptr ||
@@ -5326,8 +5348,15 @@ struct TypeChecker::Impl {
                 }
                 FoldRefusal foldRefusal      = FoldRefusal::None;
                 std::string foldCall         = subject;
-                const std::string foldReason = keyFailure->why;
-                if (!keyArgumentsKnown) {
+                std::string foldReason       = keyFailure->why;
+                if (valueCallKey) {
+                    // The callee names a value, not a declaration: there is no checked body for
+                    // the call, so the key is not evaluable whatever its arguments are, and the
+                    // call keeps the NotEvaluable refusal it had when the builder folded it.
+                    foldRefusal = FoldRefusal::NotEvaluable;
+                    foldReason  = "the callee is a function value rather than a declaration, so "
+                                  "the call has no checked body at build time";
+                } else if (!keyArgumentsKnown) {
                     foldRefusal = FoldRefusal::ArgumentNotConstant;
                 } else if (
                     keyFailure->kind == camel::compile::const_eval::EvalProblem::NameNotConstant) {
@@ -8716,7 +8745,8 @@ struct TypeChecker::Impl {
     /// concrete function type at the position. Anything else is left to the builder's own
     /// completion, so a refusal the builder gives there is not duplicated here.
     camel::core::type::FunctionType *completeLambdaSignature(
-        const gct::node_ptr_t &node, camel::core::type::FunctionType *funcType, Type *position) {
+        const gct::node_ptr_t &node, camel::core::type::FunctionType *funcType, Type *position,
+        std::vector<std::pair<std::string, Type *>> *packBindings = nullptr) {
         if (node == nullptr || funcType == nullptr || !node->name().empty() ||
             position == nullptr || !isConcrete(position)) {
             return funcType;
@@ -8728,6 +8758,91 @@ struct TypeChecker::Impl {
         const auto *unwritten = tree.unwrittenParamsOf(node);
         if (unwritten == nullptr || unwritten->empty()) {
             return funcType;
+        }
+        // A lambda whose rest parameter leaves its type unwritten (`(...xs) => body`) stands for
+        // the position's ordinary parameters from its own index on, one parameter each: the graph
+        // builder completes the same shape, naming them `<pack>_0`, `<pack>_1`, ..., and reading
+        // the pack itself as their tuple. The body is walked with that signature and the pack name
+        // bound to the tuple, so the accesses it reads are recorded here like any other body's.
+        // The pack leaves its slot a `void` ordinary parameter and is marked by the unwritten
+        // parameter's `rest` flag, not by a rest slot of the function type: the written type of
+        // such a lambda has no rest slot to read.
+        const bool restHolePresent = std::any_of(
+            unwritten->begin(),
+            unwritten->end(),
+            [](const gct::Tree::UnwrittenParam &p) { return p.rest; });
+        if (restHolePresent && !funcType->hasRest() && !funcType->hasWithRest() &&
+            !funcType->hasConstas() && !expected->hasRest() && !expected->hasWithRest() &&
+            !expected->hasConstas() && funcType->withTypesCount() == 0 &&
+            expected->withTypesCount() == 0 && expected->hasExitType() &&
+            isConcrete(expected->exitType())) {
+            const size_t normCount = funcType->normTypesCount();
+            std::vector<bool> holes(normCount, false);
+            bool restHole = false;
+            for (const gct::Tree::UnwrittenParam &hole : *unwritten) {
+                if (hole.index >= normCount) {
+                    return funcType;
+                }
+                if (hole.rest) {
+                    if (hole.index + 1 != normCount) {
+                        return funcType;
+                    }
+                    restHole = true;
+                } else {
+                    holes[hole.index] = true;
+                }
+            }
+            if (!restHole) {
+                return funcType;
+            }
+            // A position with fewer ordinary members than the lambda writes (the position ends
+            // before the rest parameter) is not completed here: it is the refusal the builder's
+            // completion reports, and reading its type past its end is no completion.
+            if (expected->normTypesCount() < normCount) {
+                return funcType;
+            }
+            for (size_t i = 0; i + 1 < normCount; ++i) {
+                if (holes[i] && !isConcrete(expected->normTypeAt(i))) {
+                    return funcType;
+                }
+            }
+            for (size_t i = normCount - 1; i < expected->normTypesCount(); ++i) {
+                if (!isConcrete(expected->normTypeAt(i))) {
+                    return funcType;
+                }
+            }
+            const std::string base = funcType->hasArgNames()
+                                         ? std::string(funcType->argNameAt(normCount - 1))
+                                         : std::string();
+            camel::core::type::FunctionTypeFactory factory;
+            factory.setHasCompileInfo(funcType->hasArgNames());
+            factory.setExitType(
+                funcType->hasExitType() ? funcType->exitType() : expected->exitType());
+            for (size_t i = 0; i + 1 < normCount; ++i) {
+                const std::string argName =
+                    funcType->hasArgNames() ? std::string(funcType->argNameAt(i)) : std::string();
+                factory.addNormArg(
+                    argName,
+                    holes[i] ? expected->normTypeAt(i) : funcType->normTypeAt(i),
+                    funcType->normIsVarAt(i));
+            }
+            std::vector<Type *> members;
+            for (size_t k = normCount - 1; k < expected->normTypesCount(); ++k) {
+                Type *member = expected->normTypeAt(k);
+                if (member == nullptr) {
+                    return funcType;
+                }
+                members.push_back(member);
+                factory.addNormArg(base + "_" + std::to_string(k - (normCount - 1)), member, false);
+            }
+            camel::core::type::FunctionType *completed = factory.build();
+            if (completed == nullptr || !isConcrete(completed)) {
+                return funcType;
+            }
+            if (packBindings != nullptr && !base.empty()) {
+                packBindings->emplace_back(base, camel::core::type::TupleType::create(members));
+            }
+            return completed;
         }
         if (funcType->hasRest() || funcType->hasWithRest() || funcType->hasConstas() ||
             expected->hasRest() || expected->hasWithRest() || expected->hasConstas() ||
@@ -8829,9 +8944,10 @@ struct TypeChecker::Impl {
         // 5.9). Complete the narrow shape here, before the concrete check, so the body can be
         // walked with the same signature the graph builder would complete there. Shapes left to
         // the builder keep the old early return.
+        std::vector<std::pair<std::string, Type *>> packBindings;
         if (node->name().empty() && funcType != nullptr && position != nullptr) {
             camel::core::type::FunctionType *completed =
-                completeLambdaSignature(node, funcType, position);
+                completeLambdaSignature(node, funcType, position, &packBindings);
             if (completed != funcType) {
                 funcType = completed;
                 declared = completed;
@@ -8892,7 +9008,16 @@ struct TypeChecker::Impl {
         // asks may resolve a call whose result type reaches this function, and that read has to
         // see the `Checking` fact to mark the recursion.
         walkConditionOf(node);
-        walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true, node, true, nullptr);
+        walkFunctionBody(
+            node,
+            funcType,
+            declaredExit,
+            dropsBodyValue,
+            true,
+            node,
+            true,
+            nullptr,
+            packBindings.empty() ? nullptr : &packBindings);
         walkedBodies_.insert(node);
         Type *exitType    = nullptr;
         bool inconclusive = false;
@@ -9698,6 +9823,56 @@ struct TypeChecker::Impl {
     /// A static fold: its state's initial values, its walked shape and its body in each round.
     /// The body is in a state scope and a round scope of its own, with the round's value and
     /// field type bound under the names the head wrote.
+    /// The compile-time sequence a static head's operand writes out, read under the checker's own
+    /// names and values. Its rounds are the sequence's compile-time elements; a call or a name the
+    /// checker's view does not hold gives none.
+    std::optional<camel::compile::const_eval::StaticSequence>
+    foldedSequenceOf(const gct::node_ptr_t &operand) {
+        if (operand == nullptr) {
+            return std::nullopt;
+        }
+        camel::compile::const_eval::ConstEvalScope scope;
+        scope.module = &module;
+        scope.tree   = &tree;
+        auto view    = std::make_shared<CheckerConstView>(this);
+        view->scope  = &scope;
+        scope.view   = view;
+        try {
+            CheckerSequenceScope adapter(this, &scope);
+            return camel::compile::const_eval::staticLoopSequenceOf(operand, adapter);
+        } catch (const camel::compile::const_eval::EvalFailure &) {
+            return std::nullopt;
+        }
+    }
+
+    /// The rounds a `static for ... in indices <operand>` or `static loop ... for i in indices
+    /// <operand>` has when the operand's type states them: a tuple's arity, or an array's first
+    /// extent. An array whose extent is not constant states its positions through its value, which
+    /// the shared sequence reader counts. A count the checker cannot read gives none, and the form
+    /// is walked as one any-round.
+    std::optional<size_t> indexRoundsOf(const gct::node_ptr_t &operand, Type *operandType) {
+        if (operandType == nullptr) {
+            return std::nullopt;
+        }
+        if (operandType->code() == TypeCode::Tuple &&
+            camel::core::type::tree::isInternal(operandType)) {
+            return camel::core::type::tree::arity(operandType);
+        }
+        if (operandType->code() == TypeCode::Array) {
+            const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(operandType);
+            if (!arrayType->anyRank() && !arrayType->extents().empty() &&
+                arrayType->extents()[0].isConstant()) {
+                return static_cast<size_t>(arrayType->extents()[0].constant());
+            }
+            const std::optional<camel::compile::const_eval::StaticSequence> sequence =
+                foldedSequenceOf(operand);
+            if (sequence.has_value() && !sequence->byElements()) {
+                return sequence->values.size();
+            }
+        }
+        return std::nullopt;
+    }
+
     void walkStaticLoop(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
         StaticTypeWalkScope staticWalk(*this);
@@ -9763,15 +9938,13 @@ struct TypeChecker::Impl {
                 publishType(operand, operandType);
             }
             if (byIndices) {
-                // A tuple's positions are known when its arity is: each round is one position.
-                // Only an operand whose count cannot be read is walked as one any-round.
-                if (operandType != nullptr && operandType->code() == TypeCode::Tuple &&
-                    camel::core::type::tree::isInternal(operandType)) {
-                    if (const auto count = camel::core::type::tree::arity(operandType);
-                        count.has_value()) {
-                        indexRoundsKnown = true;
-                        roundTypes.assign(*count, Type::Int64());
-                    }
+                // A tuple's positions are known when its arity is, and an array's when its extent
+                // is set; each round is one position. Only an operand whose count cannot be read
+                // is walked as one any-round.
+                if (const std::optional<size_t> count = indexRoundsOf(operand, operandType);
+                    count.has_value()) {
+                    indexRoundsKnown = true;
+                    roundTypes.assign(*count, Type::Int64());
                 }
                 if (!indexRoundsKnown) {
                     roundTypes.push_back(Type::Int64());
@@ -9780,28 +9953,16 @@ struct TypeChecker::Impl {
                 // The rounds a sequence written out gives are its compile-time elements: the
                 // shared sequence reader counts them under the checker's own names and values,
                 // and each round's name is that element, so a key in the body reads it.
-                if (operand != nullptr) {
-                    camel::compile::const_eval::ConstEvalScope scope;
-                    scope.module = &module;
-                    scope.tree   = &tree;
-                    auto view    = std::make_shared<CheckerConstView>(this);
-                    view->scope  = &scope;
-                    scope.view   = view;
-                    try {
-                        CheckerSequenceScope adapter(this, &scope);
-                        const std::optional<camel::compile::const_eval::StaticSequence> sequence =
-                            camel::compile::const_eval::staticLoopSequenceOf(operand, adapter);
-                        if (sequence.has_value() && !sequence->byElements()) {
-                            sequenceRoundsKnown = true;
-                            sequenceValues      = sequence->values;
-                            for (const camel::core::data::data_ptr_t &value : sequenceValues) {
-                                Type *type = value != nullptr && value->type() != nullptr
-                                                 ? value->type()
-                                                 : sequence->elementType;
-                                roundTypes.push_back(type);
-                            }
-                        }
-                    } catch (const camel::compile::const_eval::EvalFailure &) {
+                if (const std::optional<camel::compile::const_eval::StaticSequence> sequence =
+                        foldedSequenceOf(operand);
+                    sequence.has_value() && !sequence->byElements()) {
+                    sequenceRoundsKnown = true;
+                    sequenceValues      = sequence->values;
+                    for (const camel::core::data::data_ptr_t &value : sequenceValues) {
+                        Type *type = value != nullptr && value->type() != nullptr
+                                         ? value->type()
+                                         : sequence->elementType;
+                        roundTypes.push_back(type);
                     }
                 }
                 if (!sequenceRoundsKnown) {
@@ -9834,7 +9995,12 @@ struct TypeChecker::Impl {
         for (size_t j = 0; j < stateCount; ++j) {
             const std::string &name = node->staticLoopStateName(j);
             if (!name.empty() && name != "_") {
-                scopes_.back().values[name] = Binding{stateTypes[j], {}};
+                // A state's value is a typing of the loop, not a compile-time name: a state is
+                // bound as one and is no static key.
+                Binding state;
+                state.type   = stateTypes[j];
+                state.record = bindingRecord(BindingRef::Kind::LoopState, node, false);
+                scopes_.back().values[name] = state;
             }
         }
         const auto walkRound = [&](Type *roundType,
@@ -9852,7 +10018,15 @@ struct TypeChecker::Impl {
                     scopes_.back().values[valueName] =
                         staticDataBinding(roundType, std::move(roundValue));
                 } else {
-                    scopes_.back().values[valueName] = Binding{roundType, {}};
+                    // A round whose element the checker knows no value for: the round's known
+                    // number still names the element, bound as one, and is no static key. An
+                    // any-round walk leaves the name unbound for the builder's own expansion.
+                    Binding element;
+                    element.type = roundType;
+                    if (roundIndex != gct::TypedTree::TypeOfRound::kAnyRound) {
+                        element.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
+                    }
+                    scopes_.back().values[valueName] = element;
                 }
             }
             if (!tagsName.empty() && tagsName != "_") {
@@ -9947,13 +10121,10 @@ struct TypeChecker::Impl {
                 publishType(operand, operandType);
             }
             // A tuple operand has one round per position, the same rounds the graph builder
-            // expands; a count the checker cannot read stays one any-round. Each known round
-            // binds the head's name to its position, so an access keyed by it has a type.
-            std::optional<size_t> indexCount;
-            if (operandType != nullptr && operandType->code() == TypeCode::Tuple &&
-                camel::core::type::tree::isInternal(operandType)) {
-                indexCount = camel::core::type::tree::arity(operandType);
-            }
+            // expands, and an array operand one per position of its extent; a count the checker
+            // cannot read stays one any-round. Each known round binds the head's name to its
+            // position, so an access keyed by it has a type.
+            const std::optional<size_t> indexCount = indexRoundsOf(operand, operandType);
             const auto walkOne = [&](std::optional<size_t> indexValue) {
                 TypeOfRoundScope round(
                     *this,
