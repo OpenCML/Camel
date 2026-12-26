@@ -307,7 +307,18 @@ class Builder {
     /// used one, so a cached body that names it by name and a cache write that carries its graph
     /// both find it in the program. A unit taken from the cache keeps its graphs for the load to
     /// lay in at the declared numbers, so its declaration graphs are not offered here.
-    std::vector<compile_graph_ptr_t> unitGraphsToEncode() const;
+    /// Before it answers, it freezes the slot layouts of the units this build compiles from source:
+    /// each frame and static slot that declared an open signature records the closed signature of
+    /// the same parts, once the unit's bodies have published their resources. This is the graph
+    /// freeze the runtime graph makes for a node's type (`typeIdOf`), made for the slot lists at
+    /// the one moment both the runtime program and the cache writer take the graph.
+    std::vector<compile_graph_ptr_t> unitGraphsToEncode();
+
+    /// Closes the signature each frame and static slot of a source-built graph records, when its
+    /// parts are settled: the result its body decided and the resource set the effect analysis
+    /// published. A slot whose signature is still undecided, or whose type is a composite over an
+    /// open signature, is left as it stands; a slot already closed is left untouched.
+    void freezeStoredTypes();
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.
