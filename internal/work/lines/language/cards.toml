@@ -21,16 +21,6 @@ done = "两个资源不同、资源未定的回调各有各的实例与名字（
 after = ["C-1216-509", "C-1216-557"]
 
 [[card]]
-id = "C-1216-747"
-do = "泛型函数作值/作实参（首批，大）；现 builder_generics.cpp 报 GenericFunctionAsValue；设计 docs/design/release/types/generics.cn.md。先交零构建清单与分段（按应用处实例化、应用处查 when、图里只有具体实例；各后端各一例）；挡着 Python 调泛型导出。"
-done = "泛型函数值/实参可用；泛型函数类型 `type Pass = <F>(f: F) => F!` 可写；按应用处实例化、应用处查 when、图里只有具体实例；各后端各一例；读数、guards/AST/traces、规则 29/30；分段表先交。"
-
-[[card]]
-id = "C-1216-749"
-do = "C-577 同族更深缺口：局部命名类型捕获外层类型参数（outer::<T> 内 type Holder = { f: (y: T) => T }），修复识别后调用路径仍报 DeclaredTypeMismatch（内层已认成 generic、未按外层实例替换）；按外层实例替换该局部类型，复用同一成员走查面、不另写第二份。"
-done = "该例调用路径跑通，或给出正确的拒绝诊断；C-577 的识别用例不依赖它；用例 + changed 对当时红表 new=0 + guards/AST/traces + 规则 29/30。"
-
-[[card]]
 id = "C-1216-765"
 do = "调泛型 export func：宿主按实参类型现场实例化（原则 13.3）；按模板建实例、键同编译时、已有即用（units.cn.md:104）；推不出参数或 when 不满足调用处报错、编译期同一条诊断；不走 libraryFunction（泛型仍拒）；改 module.h/entity_internal.h/generics.plan.toml 与 docs/technical/28:162。"
 done = "Python 可调泛型 export func（现场实例化、已有实例复用、推不出/不满足 when 调用处报错同一条诊断）；三处注释与 docs/technical/28:162 改准；DefinitionStore::libraryFunction 对泛型仍拒、bad_definitions 负例不动；读数、guards/AST/traces、规则 29/30。"
