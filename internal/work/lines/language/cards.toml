@@ -13,3 +13,13 @@ done = "C++ module 导出生成可调用的对外包装；宿主传回调调用�
 id = "C-1216-797"
 do = "① opt::fold(main)、opt::inline<growth_budget: 0>(main) 报 CaptureAfterRecursiveCall（cse(main) 正常），passes[1](main) 按 5.4 该能用——查差在哪一步；② static loop … for t in passes（常量数组按元素）须能用，可变元数元组不算缺陷。排 776 后。"
 done = "① 举证哪一步判 CaptureAfterRecursiveCall、为何 fold/inline 与 cse 不同，并给修法或按名有依据拒绝；② 按元素展开可用或证明是可变元数元组；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-835"
+do = "数组字面量的长度进类型，常量下标越界在编译期报错（现在只有元组报）。正反例各一，负下标按参考页。"
+done = "常量下标越界编译错误（正例过、反例报）；负下标按参考页；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-834"
+do = "fillOpenResourcesWith：actual=nullptr 走 fillType 时元组支要 actualTuple、fillFunction 要 actual → 导出函数形参为元组/回调时子句仍 Generic、isOpenResource 说未定。先最少用例（宿主调函数元组导出函数）再改：逐成员重建类型一份走图，两用法只叶取值不同；去 withGlobal/actual 开关。"
+done = "该用例绿；isOpenResource、按实参填、按 global 填三读者对同一类型看到的位置集合相同，用一条类型表用例钉住；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
