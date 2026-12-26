@@ -65,11 +65,24 @@ fs.mkdirSync(scratch, { recursive: true })
 
 const PROGRAM = 'import { value } from stub\n\nfunc main() sync {\n    println(value)\n}\n'
 
+// A Windows module exports only what it marks, and the loader finds the version by exported name.
+const EXPORT = `#ifdef _WIN32
+#define CAMEL_TEST_EXPORT __declspec(dllexport)
+#else
+#define CAMEL_TEST_EXPORT
+#endif
+`
+
 function sharedObject(name, source) {
     const cpp = path.join(scratch, `${name}.cpp`)
     fs.writeFileSync(cpp, source)
     const out = path.join(scratch, `${name}.cmo`)
-    const build = spawnSync(compiler, ['-shared', '-fPIC', '-o', out, cpp], { encoding: 'utf8' })
+    // `-fPIC` is a POSIX option: a link on Windows makes the module position independent
+    // without it, and clang++ targeting x86_64-pc-windows-msvc refuses the option outright.
+    const pic = process.platform === 'win32' ? [] : ['-fPIC']
+    const build = spawnSync(compiler, ['-shared', ...pic, '-o', out, cpp], {
+        encoding: 'utf8',
+    })
     if (build.status !== 0) {
         fail(`could not build ${name}.cmo`, `${build.stdout}${build.stderr}`)
     }
@@ -77,7 +90,7 @@ function sharedObject(name, source) {
 }
 
 // 1. A module that answers an older ABI.
-sharedObject('stub', `extern "C" int camel_module_abi_version() { return 3; }\n`)
+sharedObject('stub', `${EXPORT}extern "C" CAMEL_TEST_EXPORT int camel_module_abi_version() { return 3; }\n`)
 fs.writeFileSync(path.join(scratch, 'stub.cml'), 'export let value = 3\n')
 const stale = path.join(scratch, 'stale.cml')
 fs.writeFileSync(stale, PROGRAM)
@@ -97,7 +110,7 @@ if (staleRun.status === 0) fail('the program ran with a module the host refuses'
 console.log(`ok   a module answering 3 is refused: ${wanted}`)
 
 // 2. A module that exports no version at all.
-sharedObject('noversion', 'extern "C" int someOtherSymbol() { return 0; }\n')
+sharedObject('noversion', `${EXPORT}extern "C" CAMEL_TEST_EXPORT int someOtherSymbol() { return 0; }\n`)
 fs.writeFileSync(path.join(scratch, 'noversion.cml'), 'export let value = 4\n')
 const silent = path.join(scratch, 'silent.cml')
 fs.writeFileSync(silent, PROGRAM.replace('stub', 'noversion'))
