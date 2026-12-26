@@ -18,9 +18,9 @@
  * What a pass found is written to `camel-fast-lane.json` in the common git directory: the time of the
  * pass and one row a branch, `landed`, `needs-build`, `overtaken` or `failed` with the reason. The oversight watch
  * reads it and speaks up when passes stop or a branch fails. A branch that needs a build or failed is
- * tried again when its tip moves, and a failed one also once an hour. A branch that did not land while
- * integration moved under it is `overtaken`: that run says nothing about the branch, so the next pass
- * tries it again. One whose tip moved or went away meanwhile is dropped the same way. Branches that change
+ * tried again when its tip moves, and a failed one also once an hour. A branch the merge tool stopped
+ * because integration moved under it is `overtaken`: that run says nothing about the branch, so the next
+ * pass tries it again. A check that failed is a failure whether integration moved or not. One whose tip moved or went away meanwhile is dropped the same way. Branches that change
  * a tool go last: their checks may take many minutes, and a page does not wait for them.
  *
  * Options: `--remote <name>` (default origin), `--every <seconds>` (default 120), `--host-check <command>`
@@ -36,6 +36,7 @@ import { gitOverNetwork } from './lib/git-network.mjs'
 const ALWAYS = ['fsh-dev']
 const RETRY_FAILED = 3600_000
 const NEEDS_BUILD = 10
+const TIP_MOVED = 3
 const text = { type: 'string' }
 const { values: opt } = parseArgs({
     options: { seat: text, remote: { ...text, default: 'origin' }, every: { ...text, default: '120' }, 'host-check': text, 'merge-tool': text, watch: { type: 'boolean' }, status: { type: 'boolean' } },
@@ -149,9 +150,10 @@ function pass() {
             const said = `${out.stdout ?? ''}${out.stderr ?? ''}`
             fetchAll()
             const landed = run(['merge-base', '--is-ancestor', sha, integration]).status === 0
-            const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : git(['rev-parse', integration]) !== base || !stands(name, sha) ? 'overtaken' : 'failed'
+            const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : !stands(name, sha) || (out.status === TIP_MOVED && git(['rev-parse', integration]) !== base) ? 'overtaken' : 'failed'
             const row = { sha, outcome, at: Date.now(), since: same ? last.since : Date.now() }
-            if (outcome === 'failed') row.why = said.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('MERGE_BATCH')).slice(-6).join(' / ').slice(-800)
+            // An overtaken run says why it stopped too: a stop the arrival did not cause would otherwise be read as one it did.
+            if (outcome === 'failed' || outcome === 'overtaken') row.why = said.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('MERGE_BATCH')).slice(-6).join(' / ').slice(-800)
             seen[name] = row
             say(`${name}@${sha.slice(0, 10)}: ${outcome}${row.why ? `: ${row.why}` : ''}`)
         }

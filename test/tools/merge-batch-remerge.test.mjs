@@ -28,7 +28,7 @@ import './git-env.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs'
+import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -60,7 +60,7 @@ function identity(dir) {
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-remerge-'))
 const RECORD = 'internal/reports/2026-12-06-cards.tsv'
 
-function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchHead = false, { laneFile = 'src/in.txt', hookFile = 'docs/late-N.md' } = {}) {
+async function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchHead = false, { laneFile = 'src/in.txt', hookFile = 'docs/late-N.md', seatMovedBy = '' } = {}) {
     const root = path.join(top, tag)
     const remote = path.join(root, 'remote.git')
     const maker = path.join(root, 'maker')
@@ -89,7 +89,9 @@ function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchH
     )
     write(maker, 'scripts/generated-files.json', JSON.stringify({ generated: [{ file: RECORD, regenerate: 'node gen.mjs write', check: 'node gen.mjs check' }] }) + '\n')
     // A cheap check that the red arrival fails.
-    write(maker, 'scripts/check-doc-links.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync('docs/arrival-bad.md') ? 1 : 0);\n`)
+    write(maker, 'scripts/check-doc-links.mjs', `import fs from 'node:fs';import { execFileSync } from 'node:child_process';\n` +
+        (seatMovedBy === 'check' ? `execFileSync('git', ['checkout', '--quiet', '--force', '--detach', 'origin/integration']);\n` : '') +
+        `process.exit(fs.existsSync('docs/arrival-bad.md') ? 1 : 0);\n`)
     fs.mkdirSync(path.join(maker, 'scripts'), { recursive: true })
     fs.copyFileSync(checkerFile, path.join(maker, 'scripts', 'check-process-traces.mjs'))
     // What the checker imports comes with it.
@@ -139,7 +141,7 @@ exit 0
     }
     if (hookArrivals > 0) {
         // Before each of the first push attempts another lane lands a page on integration, so the
-        // push that follows is refused as a non-fast-forward.
+        // push that follows is refused as a non-fast-forward. A mover that fails stops the push, and says why.
         const mover = path.join(root, 'mover.mjs')
         const count = path.join(root, 'moves')
         fs.writeFileSync(
@@ -153,17 +155,52 @@ exit 0
         )
         const hook = path.join(seat, '.git', 'hooks', 'pre-push')
         fs.mkdirSync(path.dirname(hook), { recursive: true })
-        fs.writeFileSync(hook, `#!/bin/sh\nnode "${mover.replace(/\\\\/g, '/')}"\nexit 0\n`, { mode: 0o755 })
+        fs.writeFileSync(hook, `#!/bin/sh\nnode "${mover.replace(/\\\\/g, '/')}" || exit 1\nexit 0\n`, { mode: 0o755 })
     }
-    const result = spawnSync(process.execPath, [tool, '--seat', seat, '--lane', 'lane/x', '--push', ...(noFetchHead ? ['--no-fetch'] : []), '--build', `node "${buildStub}"`], { encoding: 'utf8' })
-    const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    if (seatMovedBy === 'push') {
+        const hook = path.join(seat, '.git', 'hooks', 'pre-push')
+        fs.mkdirSync(path.dirname(hook), { recursive: true })
+        fs.writeFileSync(hook, '#!/bin/sh\ngit checkout --quiet --force --detach origin/integration\nexit 0\n', { mode: 0o755 })
+    }
+    const child = spawn(process.execPath, [tool, '--seat', seat, '--lane', 'lane/x', '--push', ...(noFetchHead ? ['--no-fetch'] : []), '--build', `node "${buildStub}"`], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    let errors = ''
+    child.stdout.setEncoding('utf8').on('data', (chunk) => (out += chunk))
+    child.stderr.setEncoding('utf8').on('data', (chunk) => (errors += chunk))
+    const status = await new Promise((resolve) => child.on('close', resolve))
+    out += errors
     const arrived = git(maker, ['rev-parse', 'HEAD'])
-    return { status: result.status ?? -1, out, seat, remote, arrived }
+    return { status: status ?? -1, out, seat, remote, arrived }
 }
+
+/** Runs the scenarios four at a time: each has a remote and a seat of its own, and mostly waits for git. */
+async function atOnce(scenarios) {
+    const results = []
+    const left = scenarios.entries()
+    const next = async () => {
+        for (const [at, start] of left) results[at] = await start()
+    }
+    await Promise.all([next(), next(), next(), next()])
+    return results
+}
+
+const [clean, movedInCheck, movedInPush, bare, red, tools, built, apart, bothMade, moving, twice, hooked] = await atOnce([
+    () => scenario('clean', 'docs/arrival.md'),
+    () => scenario('seat-moved-in-check', null, false, 0, false, { seatMovedBy: 'check' }),
+    () => scenario('seat-moved-in-push', null, false, 0, false, { seatMovedBy: 'push' }),
+    () => scenario('no-fetch-head', 'docs/arrival.md', false, 0, true),
+    () => scenario('red', 'docs/arrival-bad.md'),
+    () => scenario('tools', 'internal/tools/arrival.mjs'),
+    () => scenario('built', 'src/arrival.cpp'),
+    () => scenario('apart', null, false, 1, false, { laneFile: 'internal/tools/lane.mjs', hookFile: 'src/late-N.cpp' }),
+    () => scenario('both-made', RECORD),
+    () => scenario('moving', null, false, 6),
+    () => scenario('twice', null, false, 2),
+    () => scenario('hooked', 'docs/arrival.md', true),
+])
 
 const isAncestor = (dir, a, b) => spawnSync('git', ['-C', dir, 'merge-base', '--is-ancestor', a, b]).status === 0
 
-const clean = scenario('clean', 'docs/arrival.md')
 check('a clean arrival: the batch is merged over it and pushed', clean.status === 0 && git(clean.remote, ['rev-parse', 'integration']) !== clean.arrived && isAncestor(clean.remote, clean.arrived, 'integration'), clean.out)
 const regen = git(clean.seat, ['log', '--format=%H%x1f%B%x1e', clean.arrived + '..HEAD'])
     .split('\x1e').map((one) => one.trim()).filter((one) => /generated files checked/.test(one))
@@ -186,26 +223,35 @@ const reported = tipsReported(clean.out)
 check('after a re-merge the logged pushed sha, the summary tip and the result tip are one value', reported.log !== '' && reported.log === reported.summary && reported.log === reported.result, JSON.stringify(reported) + '\n' + clean.out)
 check('after a re-merge that value is what integration holds after the push', reported.result === git(clean.remote, ['rev-parse', 'integration']), JSON.stringify(reported) + '\n' + clean.out)
 
-const bare = scenario('no-fetch-head', 'docs/arrival.md', false, 0, true)
+// Another program checks the seat's directory out at integration's tip. Integration already holds that
+// commit, so a push of wherever the seat stands succeeds and lands nothing.
+check(
+    'a seat another program moved during the last check: nothing is reported as pushed',
+    movedInCheck.status !== 0 && !/^merge-batch: pushed /m.test(movedInCheck.out) && git(movedInCheck.remote, ['rev-parse', 'integration']) === movedInCheck.arrived && movedInCheck.out.includes('nothing is pushed'),
+    movedInCheck.out,
+)
+check(
+    'a seat another program moved during the push: the batch lands and the reported tip is the landed one',
+    movedInPush.status === 0 && git(movedInPush.remote, ['rev-parse', 'integration']) !== movedInPush.arrived && tipsReported(movedInPush.out).result === git(movedInPush.remote, ['rev-parse', 'integration']),
+    movedInPush.out,
+)
+
 check(
     'a tree where FETCH_HEAD cannot be written: the push refused as a moved tip is healed and lands',
     bare.status === 0 && isAncestor(bare.remote, bare.arrived, 'integration') && git(bare.remote, ['rev-parse', 'integration']) !== bare.arrived,
     bare.out,
 )
 
-const red = scenario('red', 'docs/arrival-bad.md')
 check('a red arrival: nothing is pushed', red.status !== 0 && git(red.remote, ['rev-parse', 'integration']) === red.arrived, red.out)
 check('the seat is left on a commit that holds the arrival', isAncestor(red.seat, red.arrived, 'HEAD'), `${git(red.seat, ['status', '-sb']).split('\n')[0]}\n${red.out}`)
 
 // A merge reads no plan, so a tool that arrives does not undo the batch's build: the batch is merged
 // over it and pushed. A change the build reads does: nothing is pushed.
-const tools = scenario('tools', 'internal/tools/arrival.mjs')
 check(
     'a tool arrival: the batch is merged over it and pushed',
     tools.status === 0 && isAncestor(tools.remote, tools.arrived, 'integration') && git(tools.remote, ['rev-parse', 'integration']) !== tools.arrived && tools.out.includes('touch no build input'),
     tools.out,
 )
-const built = scenario('built', 'src/arrival.cpp')
 check(
     'an arrival the build reads: nothing is pushed, and the batch is to be run again',
     built.status !== 0 && git(built.remote, ['rev-parse', 'integration']) === built.arrived && built.out.includes('the new commits touch build inputs (src/arrival.cpp)') && built.out.includes('stopped before pushing, rebase the batch on the new tip'),
@@ -217,7 +263,6 @@ check(
     /the tip moved from [0-9a-f]{12} to [0-9a-f]{12}, the 1 new commit\(s\) touch no build input; after the re-merge it ran: [^\n]*check-doc-links\.mjs[^\n]*; skipped: [^\n]*the generated-file step/.test(clean.out),
     clean.out,
 )
-const apart = scenario('apart', null, false, 1, false, { laneFile: 'internal/tools/lane.mjs', hookFile: 'src/late-N.cpp' })
 check(
     'an arrival the build reads, a batch no build reads: merged over it and pushed',
     apart.status === 0 && isAncestor(apart.remote, apart.arrived, 'integration') && git(apart.remote, ['show', 'integration:internal/tools/lane.mjs']) === '2' && git(apart.remote, ['show', 'integration:src/late-0.cpp']) === 'x' && apart.out.includes('the batch touches none'),
@@ -225,23 +270,19 @@ check(
 )
 check('a build-input arrival is not re-merged', !built.out.includes('after the re-merge'), built.out)
 
-const bothMade = scenario('both-made', RECORD)
 check(
     'an arrival that rewrote the same generated file: the file is made again on the merged tree and the batch lands',
     bothMade.status === 0 && isAncestor(bothMade.remote, bothMade.arrived, 'integration') && git(bothMade.remote, ['show', `integration:${RECORD}`]) === 'from 2' && bothMade.out.includes('conflicts only in generated files'),
     bothMade.out,
 )
 
-const moving = scenario('moving', null, false, 6)
 check(
     'a tip that keeps moving: stopped after five re-merges, nothing pushed',
     moving.status !== 0 && /the tip moved 6 times while the batch ran/.test(moving.out) && git(moving.remote, ['show', 'integration:src/in.txt']) === '1',
     moving.out,
 )
-const twice = scenario('twice', null, false, 2)
 check('a tip that moves twice: re-merged over both and pushed', twice.status === 0 && twice.out.includes('after the re-merge'), twice.out)
 
-const hooked = scenario('hooked', 'docs/arrival.md', true)
 const remoteTip = git(hooked.remote, ['rev-parse', 'integration'])
 check('with the push hook on: the batch lands over the arrival', hooked.status === 0 && isAncestor(hooked.remote, hooked.arrived, 'integration') && remoteTip !== hooked.arrived, hooked.out)
 const behindNote = `${git(hooked.seat, ['status', '-sb']).split('\n')[0]}\n${hooked.out}`

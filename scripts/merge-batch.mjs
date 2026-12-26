@@ -2316,6 +2316,8 @@ function main() {
     // that does not happen within --stack-wait: the batch under it was held or refused, and this
     // reading includes what kept it off.
     let stackLost = false
+    // The commit the push names, and afterwards the one that is on integration.
+    let sending = ''
     if (args.push && merged.length > 0 && args.stackOn) {
         const deadline = Date.now() + args.stackWait * 1000
         const pause = new Int32Array(new SharedArrayBuffer(4))
@@ -2345,8 +2347,20 @@ function main() {
         // of a tree that is not the one integration would hold, so the batch stops there.
         let remerges = 0
         let pushedOnto = ''
+        // What is pushed is a commit, not wherever the seat stands: another program that checks this
+        // directory out at its own commit between a check and the push would otherwise have that commit
+        // sent, or read as landed because integration already holds it.
+        sending = tip
         for (;;) {
-            const run = overNetwork(['push', args.remote, `HEAD:refs/heads/${args.integration}`])
+            const standing = head()
+            if (standing !== sending) {
+                fail(3, `the seat stands on ${standing.slice(0, 12)}, not on the batch's ${sending.slice(0, 12)}: another program checked this directory out while the batch ran; nothing is pushed, run the batch again in a seat nothing else uses`)
+            }
+            const lost = merged.find((one) => git(['merge-base', '--is-ancestor', one.sha, sending], { allowFailure: true }).code !== 0)
+            if (lost) {
+                fail(3, `the tree to push does not hold the merge of ${lost.lane.branch} (${lost.sha.slice(0, 12)}); nothing is pushed, run the batch again in a seat nothing else uses`)
+            }
+            const run = overNetwork(['push', args.remote, `${sending}:refs/heads/${args.integration}`])
             process.stdout.write(`${run.stdout || ''}${run.stderr || ''}`)
             pushCode = run.status ?? -1
             pushed = pushCode === 0
@@ -2355,7 +2369,7 @@ function main() {
                 // The exit code says the branch moved, not that it moved to this commit. The tree that
                 // was checked is the one that must be on integration afterwards: when the branch is
                 // elsewhere, the batch is not on it and this is a moved tip, handled as a refusal.
-                const checked = head()
+                const checked = sending
                 const listed = overNetwork(['ls-remote', args.remote, `refs/heads/${args.integration}`])
                 const remoteHead = listed.status === 0 ? ((listed.stdout || '').split(/\s+/)[0] || '') : ''
                 if (remoteHead && remoteHead !== checked) {
@@ -2557,13 +2571,14 @@ function main() {
                 break
             }
             carryRecords(tip, landed)
+            sending = landed
         }
         // The mirror the repository's tip reaches the bench through moves in this same step: the batch
         // is on integration, so the staging is brought to it before this run reports a push.
         // A re-merge makes a commit above the one the batch built, and that commit is what was pushed:
         // from here on `tip` names it, so the log line, the summary and the result line say one value.
         if (pushed) {
-            tip = head()
+            tip = sending
             process.stdout.write(`merge-batch: pushed ${tip} to ${args.integration}\n`)
             mirrorProblem = mirrorIntegration(seat, tip)
         }

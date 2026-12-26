@@ -303,7 +303,7 @@ static slot_t jitHelperIndexReadImpl(slot_t *slots, void *ctx, size_t pc, bool r
             // The element an array holds is read for this answer: a counted element is retained for
             // the value the read makes its own, as the operator does, and the give-back belongs
             // where the answer is last read.
-            camel::core::rtdata::retainReturnedValue(value);
+            camel::fvm::detail::retainForFrame(*frame, value);
             frame->set(bc.result, value);
             if (runRows)
                 (void)camel::execute::runNode(site, [&] { return value; }, false);

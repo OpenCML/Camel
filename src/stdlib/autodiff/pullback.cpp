@@ -1447,7 +1447,13 @@ class ForwardRewrite {
     std::unordered_set<gc_node_ref_t> untaped_;
     std::unordered_set<gc_node_ref_t> identityEaches_;
     std::unordered_set<gc_node_ref_t> reach_; // see dependsOnTangentPort
-    size_t reachNodes_ = static_cast<size_t>(-1); // the node count `reach_` was read at
+    /// The draft's mutation count `reach_` was read at (`draft.h`, `mutations`). The rewrite
+    /// changes the graph by rewiring edges as well as by adding nodes (`redirectValue`,
+    /// `replaceInput`), and a rewired edge leaves the node count -- and the draft's revision,
+    /// which moves only on a node added, erased, rewritten in place or on a changed dependency or
+    /// region -- where it was. Every mutating call advances `mutations`, so a reading kept across
+    /// one is a reading of a graph that may differ from the one it names.
+    std::optional<uint64_t> reachMutations_;
     std::deque<mm::RootHandle> roots_;
 };
 
@@ -3122,12 +3128,14 @@ bool ForwardRewrite::dependsOnTangentPort(gc_node_ref_t node) {
     // The rewrite adds nodes as it goes: the tape and the projection an EACH is rewritten into are
     // users of the values the rounds read, and a later rewrite (a loop over the EACH's value, a
     // later EACH over it) asks about them. A reading kept from before they existed would say the
-    // value does not depend on a parameter, and its site would carry no gradient at all.
-    const size_t nodes = draft().nodeSlotCount();
-    if (reachNodes_ != nodes) {
+    // value does not depend on a parameter, and its site would carry no gradient at all. It also
+    // rewires edges as it goes -- a reader redirected onto another node is a new user of what that
+    // node reads -- and a rewired edge is a change no count of the nodes can see.
+    const uint64_t mutations = draft().mutations();
+    if (reachMutations_ != mutations) {
         reach_.clear();
         std::vector<gc_node_ref_t> work;
-        for (gc_node_ref_t id = 0; id < nodes; ++id) {
+        for (gc_node_ref_t id = 0; id < draft().nodeSlotCount(); ++id) {
             if (draft().alive(id) && kindOf(transaction_, id) == camel::graph::NodeKind::Port &&
                 hasTangentType(typeOf(transaction_, id))) {
                 reach_.insert(id);
@@ -3148,7 +3156,7 @@ bool ForwardRewrite::dependsOnTangentPort(gc_node_ref_t node) {
                 }
             }
         }
-        reachNodes_ = nodes;
+        reachMutations_ = mutations;
     }
     return reach_.contains(node);
 }
