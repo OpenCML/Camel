@@ -854,6 +854,18 @@ bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArr
     return element != nullptr && element->code() == TypeCode::TypeVar;
 }
 
+/// Whether the lambda writes its exit type. The type a lambda declares is its own: an exit it
+/// leaves out is the one the position it enters states, and the body may state a type there
+/// (`(x: int) => void`), so a lambda the position has an exit for is still waiting for its
+/// function type whatever exit the body was read with.
+bool lambdaWritesExit(const ArgView &arg) {
+    if (arg.node == nullptr || arg.node->type() != gct::NodeKind::FUNC || arg.node->size() == 0 ||
+        arg.node->at(0) == nullptr || arg.node->at(0)->type() != gct::NodeKind::TYPE) {
+        return false;
+    }
+    const auto *declared = camel::core::type::asFunctionType(arg.node->at(0)->dataType());
+    return declared != nullptr && declared->hasExitType();
+}
 /// A lambda argument whose parameter types are not written yet (`fold<func (acc, x) ...>`): its
 /// type is filled from the selected signature after the call is chosen, so it neither binds nor
 /// decides a candidate's type variables here. The graph builder's generic fitting read the same
@@ -867,7 +879,7 @@ bool deferredLambdaArgument(const ArgView &arg, const ResolveEnv &env) {
         // not write is the one the position it enters states; the body is typed against that
         // expected result when the call is built. It is still waiting for its function type.
         const auto *function = camel::core::type::asFunctionType(arg.type);
-        if (function == nullptr || (function->hasExitType() && function->exitType() != nullptr)) {
+        if (function == nullptr || lambdaWritesExit(arg)) {
             return false;
         }
         return true;
@@ -889,8 +901,8 @@ FunctionType *deferredLambdaMatchType(const ArgView &arg, const FunctionType *pa
         return nullptr;
     }
     const auto *function = asFunction(arg.type);
-    if (function == nullptr || function->hasExitType() || function->hasRest() ||
-        function->hasWithRest() || function->hasConstas()) {
+    if (function == nullptr || function->hasRest() || function->hasWithRest() ||
+        function->hasConstas()) {
         return nullptr;
     }
     for (size_t i = 0; i < function->withTypesCount(); ++i) {
@@ -2518,8 +2530,54 @@ bool resultTypeKnown(
     return false;
 }
 
+// A rule written `with <tile: int> rule tile_scale(x: T)` is a function of its `with` parameters
+// (`Node::ruleBinding`): a use of its name as a value binds them and is the call that gives the
+// `Rule`. The name table keeps the rule's DECL, which does not carry the mark; the FUNC the DECL
+// declares does, and is found the way the graph builder finds it (`isRuleSideNode`): by name and
+// signature among the module's functions.
+bool ruleBindingCandidate(const Candidate &candidate) {
+    const gct::Node *node = candidate.node;
+    if (node == nullptr) {
+        return false;
+    }
+    if (node->type() == gct::NodeKind::FUNC) {
+        return node->ruleBinding();
+    }
+    if (node->type() != gct::NodeKind::DECL || node->size() == 0 || node->at(0) == nullptr) {
+        return false;
+    }
+    const gct::Tree *tree = gct::Tree::of(node);
+    if (tree == nullptr || tree->root() == nullptr) {
+        return false;
+    }
+    const Type *declared = node->at(0)->dataType();
+    for (size_t i = 0; i < tree->root()->size(); ++i) {
+        const gct::node_ptr_t child = tree->root()->at(i);
+        if (child == nullptr || child->type() != gct::NodeKind::FUNC || !child->ruleBinding() ||
+            child->name() != node->name() || child->size() == 0 || child->at(0) == nullptr) {
+            continue;
+        }
+        const Type *signature = child->at(0)->dataType();
+        if (declared == nullptr || signature == nullptr ||
+            declared->toString() == signature->toString()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Type *selectedResultType(
     const UseSite &site, const Candidate &candidate, const Fit &fit, const ResolveEnv &env) {
+    if (fit.partialResult != nullptr && fit.partialResult->withTypesCount() == 0 &&
+        fit.partialResult->normTypesCount() == 0 && ruleBindingCandidate(candidate)) {
+        // A rule written `with <tile: int> rule tile_scale(x: T)` is a function of its `with`
+        // parameters (`Node::ruleBinding`): `tile_scale<2>` binds every one of them and has no
+        // ordinary parameter left, so the expression is that function's call and its value is
+        // the rule it makes, the exit type -- not a function value of no parameters. The graph
+        // builder reads the call for the same expression, so the record states its type.
+        Type *exit = fit.partialResult->hasExitType() ? fit.partialResult->exitType() : nullptr;
+        return typeStageStated(exit) ? exit : nullptr;
+    }
     if (typeStageStated(fit.partialResult)) {
         return fit.partialResult;
     }
