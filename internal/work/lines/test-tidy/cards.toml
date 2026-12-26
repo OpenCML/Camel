@@ -2,3 +2,8 @@
 id = "C-1216-775"
 do = "test-tidy 余量（C-754 续）：整段 stdout 断言 2181 条（exact 2049 + legacy 132）、verify_script 整段输出 102 条、JGIR 整文档 golden 2 条，改验语义或行为（具名关系、两次输出），保留原语义事实；分批交、一批一合、纯测试快车道；不改期望事实、规则 29 单列。snapshot 文字 golden 163 条不算。"
 done = "每批：改前/改后语义事实逐条对（TSV）、点名 plan 读数齐、-Changed 对当时红表 NEW=0、规则 29/30、guards/AST/traces、树净；快车道合并。"
+
+[[card]]
+id = "C-1216-790"
+do = "para.core 4 条 .prl 靠碰巧遇到同伴判绿（concurrent_calls、concurrent_recursion、merge_sort_small、sync_order_with_tasks，promotion 362 新红 met a peer 0）：改成由用例自己等到同伴再判，不靠负载偶发；断言数值不变。"
+done = "四条在满载下命中等同的读数由用例自己等到同伴后判定；断言数值不变；改前/改后同基读数；-Changed NEW=0；规则 29/30；guards/AST/traces；树净。"
