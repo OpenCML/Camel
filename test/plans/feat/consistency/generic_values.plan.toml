@@ -64,8 +64,46 @@ desc = "The graph of `apply(id, 3)` and `xs->map<pair>` holds the instances appl
 case = "../../../cases/consistency/generic_values/graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-snapshot_compare = "gir_dot_isomorphic"
-golden = "golden/generic_values_graph.dot"
+kind = "behavior"
+verify_script = '''
+({ input, assert }) => {
+    const text = input.normalized.stdout
+    const nodes = []
+    const edges = []
+    for (const line of text.split('\n')) {
+        const n = line.match(/^\s*(\w+) \[label="([^"]*)", type="([^"]+)"/)
+        if (n) nodes.push({ id: n[1], label: n[2], type: n[3] })
+        const e = line.match(/^\s*(\w+) -> (\w+) \[label="[^"]*", type="([^"]+)"\]/)
+        if (e) edges.push({ from: e[1], to: e[2], type: e[3] })
+    }
+    const calls = nodes.filter((n) => n.type === 'FUNC')
+    assert(calls.length === 2, `the graph has ${calls.length} library function calls, expected two`)
+    const applyCall = calls.find((n) => /^apply<int, int[,>]/.test(n.label))
+    const mapCall = calls.find((n) => /^prelude::map<int, \(int, int\)[,>]/.test(n.label))
+    assert(applyCall, 'no apply<int, int> instance')
+    assert(mapCall, 'no map<int, (int, int), ...> instance for pair<int>')
+    assert(text.includes('label="id<int>"'), 'no graph labelled id<int>')
+    assert(text.includes('label="pair<int>"'), 'no graph labelled pair<int>')
+    assert(/label="apply<int, int[,>]/.test(text), 'no graph labelled apply<int, int>')
+    assert(/label="prelude::map<int, \(int, int\)[,>]/.test(text), 'no graph labelled map<int, (int, int), ...>')
+    for (const label of ['Function(graph=id<int>,', 'Function(graph=pair<int>,']) {
+        assert(nodes.some((n) => n.label.startsWith(label)), `no function value ${label}...)`)
+    }
+    for (const node of nodes) {
+        assert(!/<T[,>]|template|unresolved|unknown/i.test(node.label), `a template, type variable or unresolved name is left in ${JSON.stringify(node.label)}`)
+    }
+    const ed = (from, to, type) => edges.some((e) => e.from === from && e.to === to && e.type === type)
+    const inputs = (id, type) => nodes.filter((n) => edges.some((e) => e.from === n.id && e.to === id && e.type === type))
+    assert(inputs(applyCall.id, 'NORM').some((n) => n.label === '3'), 'apply<int, int> does not receive 3')
+    assert(inputs(applyCall.id, 'NORM').some((n) => n.label.startsWith('Function(graph=id<int>,')), 'apply<int, int> does not receive the id<int> function value')
+    assert(inputs(mapCall.id, 'NORM').some((n) => n.label === '[1, 2]'), 'map does not receive [1, 2]')
+    assert(inputs(mapCall.id, 'WITH').some((n) => n.label.startsWith('Function(graph=pair<int>,')), 'map does not receive the pair<int> function value')
+    const println = nodes.find((n) => n.label === 'std:io/println')
+    assert(println, 'no std:io/println node')
+    assert(ed(applyCall.id, println.id, 'NORM'), 'the apply result does not feed println')
+    assert(ed(mapCall.id, println.id, 'NORM'), 'the map result does not feed println')
+}
+'''
 
 [[tests]]
 name = "generic_values.err_no_context"
