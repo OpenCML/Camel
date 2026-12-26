@@ -37,8 +37,3 @@ done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30
 id = "C-1216-719"
 do = "C-664 补：exporter.cpp#keptStateShape 维度合并——两边都已知且相同才写数，否则留空（ONNX 允许未知维）；现把循环体交回已知维写到初值/入口/Loop 输出，初值是别的长度时错。加用例：初值长度未知且与循环体交回不同，跑 0 轮与 2 轮，导出后 ONNX Runtime 与 Camel 比对。"
 done = "按“两边都已知且同才写数”改；新用例绿（0/2 轮 ORT vs Camel）；原绿两条若翻红报哪个算子必须要该维（不再往初值写）；-Changed NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
-id = "C-1216-773"
-do = "C-1216-641（74120b7d8e）tiles/compiler.cpp 把循环终态当收集数组最后一项：图上收集槽与状态无关（loop.h）；两槽时 last 取哪个都给同一终态。体编完后逐槽比：是下一轮状态才按终态答，否则带该槽最后一轮值或按名拒绝；TerminalSequence::member 用或删。核 count 对数组长度≠轮数的形状。"
-done = "两条用例改前红后绿：① scan 后 map 再 last（开 std::opt 融合）与 std::nvm 比；② 两个收集槽各取 last；有显卡则在显卡上读。-Changed 对 358 表 NEW=0；guards/AST/traces；规则 29/30；树净。"
