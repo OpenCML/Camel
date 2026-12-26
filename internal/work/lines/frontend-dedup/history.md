@@ -168,3 +168,8 @@ lane-fmt 交出页（`D:\Temp\close-audit-1224-90\C-554-interface-move.md`，未
 ## 2026-12-25T22:00+08:00 C-572 段三开工（`lane/C-1216-572-3` 自 2c 尖 `2fb4ac8622`）；2c 排 73b
 - **2c 收**：`lane/C-1216-572-2c`@`2fb4ac8622`（mb 74542450ad，22 文件，树净）→ 73b（seat-2 21:57:59 起）；`-Changed` 7975/7863/53/55(37)/known 4，对 357 NEW=0、对 358 NEW=0；guards 除 plan-debt 8 条 stale prose（base 债，另开 test-tidy C-769 归 lane-reds-448）外清。
 - **段三**：新枝 `lane/C-1216-572-3`（自 2c 尖，树净）；删 `footprintOf`/`settleInferredResources`/`buildCallGraph` 与 R3 桥、`test::resource_transition`；`masking_transition` 4 条改成同一 runtime walk 的 draft/frozen 两视图比；2c 落 73b 后按落点换底；不碰 C-657/C-731。
+
+## 2026-12-26T13:40+08:00 D-1226-3：C-657 记录只由检查器写、待值撤；D-175 判据改
+- **裁定（D-1226-3）**：同意 lane-p6-audit 的复核（D-174/D-175 前提不成立：旧三探针是探针写错，找不到实例化后仍需建图才知道轮数的合法程序）→ 检查器写记录、建图器只读；D-175 的「待值」机制撤掉、不启用（依据 `docs/design/release/types/structure.cn.md` 第 4 节：静态展开属类型检查阶段，交建图器的是展开后的直线代码）。D-175 判据只留「建图器里写记录的调用为 0」，「三个程序各一条用例」随前提撤；卡面 done 已改。
+- **边界**：① 数组长度作轮数（检查器今天只数元组项数）是检查器缺口，在 C-1216-657 里补、由检查器数；② `t.[idx(i)]` 不带 static 保持拒绝、诊断名 FoldCallNotEvaluable 不改；③ 顺手探 `t.[static idx(i)]`、`static for i in static seq(3)`（idx/seq 输入已知、不碰资源；原则 9.7：造图时算成常量，由检查器调唯一求值器算再写记录）：今天能用就各加一例，不能用另开 language 卡排 C-1216-657 之后，本卡不扩。
+- **坐标**：73b 落 `711c760b41`；C-624 仍未落，C-657 先做不依赖落点的记录侧。
