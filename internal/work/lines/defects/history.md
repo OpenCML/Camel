@@ -798,3 +798,6 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 23:58 741 关（两段已并），第三段另开 C-1216-812；568 换底批准
 - **C-1216-741 关闭**（commit d1465495b7，remote origin）：两段已并（batch 89）；第三段（refers-to-graph 门：analysis/fs/optim/perf/re/statistics 6 单位与 rulesets.transpose/vmap）另开 **C-1216-812**（do 182 字/done 101 字，进 defects 线）。
 - **568**（lane-moved-witness）：amend 402a41bfb1d（62 文件 + 规则 29 段）；因改了 test/tools 被 stale 拒（尖上工具已动）→ 批准换底到当尖（45c5f79d97）后重跑 -Changed（对 promotion 362；旧 114 NEW 里 25 条基红注明）；-AllowStaleTool 不许用来绕。
+## 00:00 批 93 落 fc66c71b93（740）；812 排队、797① 改派（D-1226-88）
+- 批 93 落 c66c71b93（740；父 3a569de833 + d43ad08583；is-ancestor d2f28b2577 rc=0）。
+- **D-1226-88**：缺陷线 2 名额不放宽、不绕绑定；**812 停卡排队**（已写改动提交枝上放着；796 或 742+801 落一张即补绑）；名额次序 812 → 805 → 809 真修；809 撤回枝算 796 席。**lane-rule-engine-b 改接 language 线 C-1216-797 第①条**（opt::fold(main)/opt::inline<growth_budget: 0>(main) 报 CaptureAfterRecursiveCall 而 cse(main) 正常，先查差在哪一步；② 等 776）。文档批改为只在合并位空闲或刚落一批之后推（批 93 与文档批撞了两次）。
