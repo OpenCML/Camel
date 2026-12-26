@@ -1931,7 +1931,7 @@ timeout_ms = 8000
 [[tests]]
 name = "constant_conversion_folds.the_node_is_there_before_the_fold"
 tier = "slow"
-desc = "Before any pass runs, the conversion of a constant in fold_cast.cml is a node the view prints -- the reading that makes the next test's zero mean 'folded' rather than 'the label went away'. The node is named the way a conversion is named since a cast became an operator call: `label=\"std:op/cast\"`, `type=\"OPER\"`, not the node kind `CAST`, which was removed along with the kind that carried it (kinds-to-oper, plan 2.3); the label moved and the object did not, so this pins the object. It counts the program's conversion sites exactly (two: `as f32[2, 3]` and `as f32[?, 3]`), because `> 0` also passes when one conversion is duplicated, and it asserts that the deleted kind is not printed, so a reader can tell a rename from a resurrection."
+desc = "Before any pass runs, the conversion of a constant in fold_cast.cml is a node the view prints -- the reading that makes the next test's zero mean 'folded' rather than 'the label went away'. The node is named the way a conversion is named since a cast became an operator call: `label=\"std:op/cast\"`, `type=\"OPER\"`, not the node kind `CAST`, which was removed along with the kind that carried it (kinds-to-oper, plan 2.3); the label moved and the object did not, so this pins the object. It counts the program's conversion sites exactly (one: `as f32[?, 3]`; the `as f32[2, 3]` over the reshape is the value itself, because the reshape's result type is already `f32[2, 3]` and an explicit conversion to the type the value already has adds no node of its own, design principles 5.1), because `> 0` also passes when one conversion is duplicated, and it asserts that the deleted kind is not printed, so a reader can tell a rename from a resurrection."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_cast.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -1941,11 +1941,15 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 // The name is the operator's URI, not a node kind: a conversion has been a call of `:op/cast`
-// since kind-to-operator, and af3c6c9bdd renamed the view's label from `CAST` (which named the
-// deleted kind) to it. This is the same node it always was, so it is pinned by that URI.
+// since kind-to-operator, and the view's label moved from `CAST` (which named the deleted kind)
+// to it. This is the same node it always was, so it is pinned by that URI.
+// The `as f32[2, 3]` over the reshape is not a node of its own: the reshape's result type is
+// already `f32[2, 3]` (its shape argument states it), and an explicit conversion to the type the
+// value already has is the value itself, adding no node (design principles 5.1). The conversion
+// that remains is `as f32[?, 3]`, whose operand is the open `f32[...]` of the call.
 const conversions = out.split('\n').filter((line) => line.includes('label="std:op/cast"') && line.includes('type="OPER"'))
-assert(conversions.length === 2, `the two conversions of constants are not the nodes the view prints: ${conversions.length} 'std:op/cast' OPER nodes, so the zero after folding would mean nothing`)
-assert(!out.includes('label="CAST"'), 'the view prints the deleted node kind CAST, so this reading no longer names the node it was written for (af3c6c9bdd moved the label to the operator URI)')
+assert(conversions.length === 1, `the conversion of a constant is not the node the view prints: ${conversions.length} 'std:op/cast' OPER nodes, so the zero after folding would mean nothing`)
+assert(!out.includes('label="CAST"'), 'the view prints the deleted node kind CAST, so this reading no longer names the node it was written for (the label moved to the operator URI when the kind was removed)')
 }
 """
 timeout_ms = 8000

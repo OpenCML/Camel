@@ -1074,12 +1074,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trai
 timeout_ms = 10000
 
 # The same diagnostic in the text format: the pass module's file, line, column and original line
-# are drawn exactly as for any other secondary location.
+# are drawn exactly as for any other secondary location, and the library's own error is the
+# diagnostic's cause, printed beneath a `caused by:` line.
 
 [[tests]]
 name = "pass_module_error_is_a_secondary_location"
 tier = "slow"
-desc = "The unparsable pass module's syntax diagnostic is a note with the module's file, line, column and source line; the outer message stays InvalidPassParameter."
+desc = "The unparsable pass module's syntax diagnostic is a note with the module's file, line, column and source line, and the library's own error follows as the cause under `caused by:` with its own location, note, help and fix; the outer message stays InvalidPassParameter."
 kind = "snapshot"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["--diag-format", "text", "${case}", "unparsable_pass::run", "std::nvm"]
@@ -1286,13 +1287,13 @@ timeout_ms = 10000
 [[tests]]
 name = "timeit_json_reports_a_failing_pass_library_as_invalid_pass_parameter"
 tier = "slow"
-desc = "The JSON form of the same failed iteration carries the InvalidPassParameter diagnostic with the library's file and location, not the bare SyntaxDiag object, and no summary fields."
+desc = "The JSON form of the same failed iteration carries the InvalidPassParameter diagnostic with the library's file and location, the syntax error appearing only as that diagnostic's cause (a `cause` object inside it, not a bare SyntaxDiag diagnostic of its own), and no summary fields."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["--diag-format", "json", "--timeit", "unparsable_pass_lib::run/1", "${case}"]
 expect_exit = 1
-expect_output_contains = ["\"pass\": \"unparsable_pass_lib::run\"", "\"name\":\"RuntimeDiag::InvalidPassParameter\"", "unparsable_pass_lib.cml"]
-expect_output_not_contains = ["\"name\":\"SyntaxDiag::MissingClosingDelimiter\"", "\"mean_ms\""]
+expect_output_contains = ["\"pass\": \"unparsable_pass_lib::run\"", "\"name\":\"RuntimeDiag::InvalidPassParameter\"", "unparsable_pass_lib.cml", "\"cause\":{"]
+expect_output_not_contains = ["\"mean_ms\""]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 10000
 

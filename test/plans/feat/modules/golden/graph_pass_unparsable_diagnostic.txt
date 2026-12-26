@@ -5,3 +5,20 @@ note: SyntaxDiag::MissingClosingDelimiter: Expected ')' before 'return', to clos
  7 |     return p
    |     ------
 help: The module 'unparsable_pass' itself did not load, so none of its passes can be named: its library 'unparsable_pass' does not compile. Nothing on this command line is a parameter problem. Fix what the loader reported about the module first — its file, its build, or the runtime libraries it needs — and run the pipeline again.
+
+caused by:
+error[SyntaxDiag::MissingClosingDelimiter]: Expected ')' before 'return', to close the '('.
+  --> <ROOT>/test/cases/modules/graph_pass/unparsable_pass.cml:7:5
+   |
+ 7 |     return p
+   |     ^^^^^^
+note: the '(' that is not closed is opened
+  --> <ROOT>/test/cases/modules/graph_pass/unparsable_pass.cml:6:12
+   |
+ 6 |     println(
+   |            -
+help: Every '(' needs its ')'. The note shows the '(' that is still open here.
+help: insert the ')' that is missing
+   |
+ 6 |     println()
+   |             +
