@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-833"
-do = "832 同类计时夹具：benchmarks/cc/hot/*_timed、cc/paper-data/*timed、parallel/cases mc_pi/monte_carlo_timed、rq2/c3*、perf/para.plan.toml:173 仍写 whole nanoseconds/xx_ns（time::timed 已秒）；按 832 的改法改秒口径"
-done = "清单各夹具改秒口径、4446 现装跑通输出非零秒；规则 29 单列；读数原文；guards/AST/traces"
