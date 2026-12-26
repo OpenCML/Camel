@@ -272,3 +272,8 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 处置：退回这两笔（base.h 恢复普通加减与注释，`daf93a10873` fvm 版本条目链留着）；C-585 重开并记依赖 C-727，与 C-727 合成一件由 C-727 车道（lane-loop-delivery）做：换底后先退，再取 TSan。退回后重新冒出的报告逐条答"这个值在哪一步交给了别的线程、那一步之前为什么没标"，在交出处补标（图的常量在发布处、D-196 管理器三入口；范围帧与迟到移交在 fork 交出实参之前），不在加减处补。守护：base.h `retainCount`/`dropCount` 正计数分支不得用原子读改写，进现有源码检查、不新开脚本。不挡这趟晋级；计数模式崩溃数等它落再量。
 
 ## 2026-12-26T02:03+08:00 关卡 C-1216-629（7c814f66e8）：ChainScope 记构造时的展开个数、析构比大于它；drain 分两路
+
+
+## 2026-12-26T15:22+08:00 C-751 落批 75（630cb5fefb）后仍开（TSan）；收拾项+TSan 派 lane-prl-each
+- **C-751** 落批 75 `630cb5fefb`（根因修，`prl.nested_depth_three` SIGABRT）；卡**未关**：done 还要 TSan 构建下不 SIGABRT。D-1226-13 裁定：留一处收拾由下一个动 hosted.cpp 的人做 → 交 C-751 自己（lane-prl-each）在 TSan 前做：`loopPcsOfAtPc` 与 `compileEntryAtPc` 各写一遍「由 pc 找到是哪个程序的字节码」抽成一个函数；按图逐段找改成按起点有序的二分（每进一次循环都要找）。
+- 派 lane-prl-each：收拾项 + 批 76（`d1b40dbaf2`，含 C-768）落后在当尖 release+thread 点名 para 面（prl_handoff_functional.plan.toml 等）跑 TSan，绿/红原文报；枝 `lane/C-1216-751-hosted-cleanup`。

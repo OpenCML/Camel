@@ -27,6 +27,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm.h"
+
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/func.h"
@@ -42,6 +43,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <unordered_set>
 #include <utility>
 
@@ -221,16 +223,23 @@ void GCGraphManager::freeProgram(Program *program) {
     mm::graphSpace().free(program, sizeof(Program));
 }
 
-void Program::holdClosureOf(const Function &function) {
+void Program::holdClosureOf(const Function &function, const Program *owner) {
     GCGraph *root = function.graph();
     if (root == nullptr) {
         return;
     }
+    // The owner's tables and graph versions are read after allocations below: root the owner for
+    // the build so a collection cannot move the program (or its tables) under those reads.
+    const std::shared_ptr<camel::core::context::Context> &closureContext = this->context();
+    std::optional<ProgramHold> ownerHold;
+    if (owner != nullptr && closureContext != nullptr) {
+        ownerHold.emplace(*closureContext, owner);
+        owner = ownerHold->get();
+    }
     makeSatellite();
     const std::vector<std::pair<GCGraph *, const EnvTable *>> reachable =
-        reachableGraphTables(function);
-    const EnvTable *rootTable = closureRootTable(function);
-    const Program *owner      = function.program();
+        reachableGraphTables(function, owner);
+    const EnvTable *rootTable = closureRootTable(function, owner);
     const EnvTableSet *tables = nullptr;
     if (rootTable != nullptr) {
         // A function value made in this program carries that program's own table; the closure
@@ -375,7 +384,13 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
     if (root == nullptr) {
         return nullptr;
     }
-    const EnvTable *table     = closureRootTable(*function);
+    // The value's own environment table says which program version holds the value: two program
+    // versions can share the graph value while only it carries the tables the value was made in.
+    // Without that table preference, a newer program that copied the tables (or a later closure
+    // program) can win the graph-only lookup and its table set need not hold the names the value
+    // reaches.
+    const Program *owner      = context.programOfRuntimeGraphForFacts(*root, function->envTable());
+    const EnvTable *table     = closureRootTable(*function, owner);
     ClosurePrograms *closures = root->closurePrograms();
     if (closures != nullptr) {
         if (Program *found = closures->find(table)) {
@@ -390,6 +405,7 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
         function,
         nullptr,
         "camel.runtime.closure");
+    ProgramHold ownerHold(context, owner);
     std::lock_guard fill(closureProgramFillMutex());
     closures = root->closurePrograms();
     if (closures == nullptr) {
@@ -402,7 +418,7 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
     }
     Program *closure = context.reserveClosureProgram();
     ProgramHold hold(context, closure);
-    closure->holdClosureOf(*functionRoot.getAs<Function>());
+    closure->holdClosureOf(*functionRoot.getAs<Function>(), ownerHold.get());
     // The closure program is finished and read-only, and it is not committed: a fact about one
     // of its graphs still resolves in it (facts-only visibility, not `programOf`).
     context.noteFactsRuntimeProgram(closure);
@@ -914,14 +930,36 @@ const Program *GCGraphManager::programOf(const camel::graph::Graph &graph) const
     return nullptr;
 }
 
-const Program *GCGraphManager::programForFacts(const camel::graph::Graph &graph) const {
+const Program *GCGraphManager::programForFacts(
+    const camel::graph::Graph &graph, const EnvTable *valueTable) const {
     std::lock_guard lock(mutex_);
-    for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
+    const auto visible = [](const Program *program) {
         // An encoded transform group or a closure program is finished and read-only, and a fact
         // about one of its graphs must read that program; it is deliberately not in `queryable_`.
         // A session's working copy carries neither mark, so a graph it copies still answers the
         // committed program.
-        if (((*program)->factsVisible_ || (*program)->queryable_) && (*program)->holds(graph)) {
+        return program->factsVisible_ || program->queryable_;
+    };
+    if (valueTable != nullptr) {
+        // Two program versions can hold the same graph value. The table the value carries says
+        // which table set it was made in: a program holding that very table is the value's owner,
+        // while a newer program that copied the tables is only another holder of the graph.
+        // A closure program borrows its owner's table set and holds the same graph, but it is a
+        // read-only view, never the owner: only a published program can own the value.
+        for (auto program = queryable_.rbegin(); program != queryable_.rend(); ++program) {
+            const Program *candidate = *program;
+            if (!candidate->holds(graph) || candidate->envTables() == nullptr) {
+                continue;
+            }
+            for (const EnvTable *table : candidate->envTables()->all()) {
+                if (table == valueTable) {
+                    return candidate;
+                }
+            }
+        }
+    }
+    for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
+        if (visible(*program) && (*program)->holds(graph)) {
             return *program;
         }
     }

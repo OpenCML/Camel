@@ -592,3 +592,13 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 2026-12-26T02:03+08:00 关卡 C-1216-617（7c814f66e8）：只从根图走得到的图收集函数值与变体；点名 3/3 绿，[NEW] 0；续卡 C-1216-652 已落
 
 ## 2026-12-26T02:03+08:00 关卡 C-1216-652（abafa0cda5）：两份 mentions 合成一个、去深度上限；[NEW] 0，新用例两条绿
+
+
+## 2026-12-26T15:22+08:00 C-734 targets-members 片交回（5a0d548038），排批 77；余片续做
+- lane-stream-s3-fuse 交回 `lane/C-1216-734-targets-members`@`5a0d548038`（基 `035533b5dd`，两笔 c7942255e1 + 5a0d548038；range-diff 7→2、净 diff sha256 同）：`src/kernel/facts/program.cpp` +385/−11、`test/cases/tools/facts/member_functions.cml` +49、`program_facts.plan.toml` +72、ast_hashes +1；`-Changed` run `20261226_144950_64696_d9da` 6855/4653/20/2182、`[NEW] 0`、`[TREE] clean`、`program_facts.member_targets` 与 `frontend.ast_record_changed` PASS；AST 0 stale（6345 文件）、guards 0、traces 0、doc-links 0；规则 29 无既有期望改动（15 条新断言）、规则 30 不适用（无 src/compile）。排批 77。C-734 卡仍开（六条 nested 转绿摘 known_fail 等）→ 令车道续做余片。
+
+## 2026-12-26T15:35+08:00 C-771 终交回（e47e64cdeb，NEW=1 为既有 prl 抖动）；开 C-1216-777 并进卡表
+- **C-771 交回**（lane-fact-layer，`lane/C-1216-771-cache-key`@`e47e64cdeb`，基 `630cb5fefb`，3 笔，4 文件：`test/tools/module-cache-invalidation.test.mjs`、`src/compile/src/gir/builder_template_facts.cpp`、`src/compile/src/typecheck/instantiation.{cpp,h}`）：终读数 run `20261226_145856_44612_vk6n`（host tangshan88，binary sha256 f9b61a471448）：`total 4097, pass 4080, fail 7, skip 10`、`[PASS] table.readback_invalidation 14.08 s`（改前 147 checks/9 failed）、`[TREE] clean`、guards 0、traces 3 提交 0 traces、doc-links 0。7 红 = 358 表 6 条已知 + 1 条表外 `consistency.comprehension :: each.fault_stops_rounds_above.parallel.prl`。
+- **那 1 条 NEW**：同构建二进制手动重跑 12 次 11 绿 1 次复现同句（`Index -1 is out of range for an array of length 0.`、`the node after the call did not run`；应 `reported: round 0 faults`）；同用例在 `0b9fdfee49`（C-749 第一趟）与 `630cb5fefb` 后也见过，**早于 C-751 落地、与 C-771 改动无关**（既有 8 线程 prl EACH 故障报出竞态）。→ 开 **C-1216-777**（defects），卡表行 `internal/reports/2026-12-26-promotion-reds-cards.tsv`（consistency.comprehension / each.fault_stops_rounds_above.parallel.prl / C-1216-777）。
+- **规则 29**（交回已列，无放宽）：`module-cache-invalidation.test.mjs` 文件头模板段三句说明依据 units.cn.md:54、cache.cn.md:43/48；ROWS 新增三条（template_double_constant、template_float_constant、template_reached_type_field）为新增用例；`instantiation.h` 注释同步。**规则 30**：常量的值写进键只在 `constasTextOf` 一处（实例键/实例名/摘要文本/CASE 键共用）；旧路（截位 `toString` 文本、子串 find、单层 `typeDeclarationText`）删净；类型够到闭包在 `templateInterfaceFacts`。
+- 交回外一句：`e47e64cdeb` 命名空间叶名（限定名保旧）无现有用例覆盖 → 裁定：补一行（命名空间内限定名类型够到）锁定，作为批 77 落点后下一枝的单独一笔（或随 C-741 第二笔单列），不重开 C-771。下一步：C-741 第二笔（`lane/C-1216-741-graph-segments`@`0fe763ed02` WIP），批 77 落点后自那时尖换底。

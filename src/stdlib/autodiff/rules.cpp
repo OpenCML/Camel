@@ -23,7 +23,11 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
     if (function == nullptr || function->graph() == nullptr || function->program() == nullptr) {
         return nullptr;
     }
-    camel::runtime::GraphDraftGroup closure(function->program()->context(), function);
+    const auto context = function->program()->context();
+    camel::runtime::GraphDraftGroup closure(
+        context,
+        function,
+        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     auto *graph = function->graph();
     if (graph->ruleGraphs().empty() || graph->ruleGraphs().front() == nullptr) {
         return nullptr;

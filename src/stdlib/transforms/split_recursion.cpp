@@ -137,14 +137,17 @@ GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const ::Func
 /// of that function, in node order, when it is called more than once -- is the one the reader
 /// wrote. The source graph is one the value's closure reaches: the walk reads it, and no lookup
 /// by id in a program answers for it. A graph that is not lifted answers its own.
-camel::source::origin_id_t
-userOriginOf(const rt::GCGraph &function, gc_node_ref_t at, const ::Function &origin) {
+camel::source::origin_id_t userOriginOf(
+    const rt::GCGraph &function, gc_node_ref_t at, const ::Function &origin,
+    camel::core::context::Context &ctx) {
     const auto own = static_cast<camel::source::origin_id_t>(function.nodeOrigin(at));
     if (!rt::isValid(function.lineage())) {
         return own;
     }
     const rt::GCGraph *written = nullptr;
-    for (const auto &[graph, home] : rt::reachableGraphTables(origin)) {
+    for (const auto &[graph, home] : rt::reachableGraphTables(
+             origin,
+             ctx.programOfRuntimeGraphForFacts(*origin.graph(), origin.envTable()))) {
         (void)home;
         if (graph != nullptr && graph->id() == function.lineage()) {
             written = graph;
@@ -178,7 +181,8 @@ userOriginOf(const rt::GCGraph &function, gc_node_ref_t at, const ::Function &or
 } // namespace
 
 bool refuseRecursion(
-    const rt::GCGraph &function, const ::Function &origin, std::ostream &os, SplitGraph &refusal) {
+    const rt::GCGraph &function, const ::Function &origin, std::ostream &os, SplitGraph &refusal,
+    camel::core::context::Context &ctx) {
     const std::string name                     = std::string(function.name());
     const std::string source                   = sourceNameOf(name);
     const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id(), origin);
@@ -232,13 +236,13 @@ bool refuseRecursion(
             const rt::GCGraph *callee = rt::calleeOf(origin, function, ref);
             if (callee != nullptr && callee != &function &&
                 reaches(*callee, callee->id(), origin)) {
-                return refuseRecursion(*callee, origin, os, refusal);
+                return refuseRecursion(*callee, origin, os, refusal, ctx);
             }
         }
         return false;
     }
     refuseAt(refusal, function.view(), at, construct, sentence);
-    refusal.stop.origin   = userOriginOf(function, at, origin);
+    refusal.stop.origin   = userOriginOf(function, at, origin, ctx);
     refusal.stop.sentence = sentence;
     os << "REINTERP split function=" << name
        << " skip=" << refusalCauseName(RefusalCause::Recursion) << " construct=" << construct

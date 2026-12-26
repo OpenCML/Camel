@@ -212,3 +212,10 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ## 2026-12-25T18:24+08:00 关卡 C-1216-566（bee400ef91）：70 批落 bee400ef91（18:22:18；p1 c932612e6c、p2 da34f4a95ada；16 文件 +209/-120）：lane/C-1216-566-s5e-function-values 入尖；批只编译不读，读数随 359
 
 ## 2026-12-25T18:44+08:00 关卡 C-1216-746（a43f8512a2）：70b 落 a43f8512a2（4a17f5b63e ancestor rc=0；63 文件 +1132/-862；对 357 NEW=0、83 红全在 357）；C-572-2c 随后
+
+## 2026-12-26T15:17+08:00 关卡 C-1216-563（d1b40dbaf2）：批 76 落 d1b40dbaf2（4a423b8d79 ancestor rc=0）；S5c 基座 A + onnx 1 点 + rewrite 11 点；-Changed 对 358 NEW=0
+
+
+## 2026-12-26T15:22+08:00 C-563 关；C-568 派 lane-nvm-residual（lane/C-1216-568-closure-tail）
+- C-563 落批 76 `d1b40dbaf2` 并关（15:17 行）。
+- **C-568**（S5 收尾：`func.h` 无 Program 指针/图编号；`Function::program()` 消费点 0；`Function::equals` 在 runtime 层）派 lane-nvm-residual；其 D-1226-12 腾空间手已完成（另记 tools 线）。树 has-aux-third，枝 `lane/C-1216-568-closure-tail`（基 `d1b40dbaf2`）。
