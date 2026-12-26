@@ -2,4 +2,4 @@
 #
 # Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
 # (a C-... card), never a decision number.
-consistency.comprehension	each.fault_stops_rounds_above.parallel.prl	C-1216-777
+consistency.comprehension	each.fault_stops_rounds_above.parallel.prl	C-1216-777runtime.pass_call_in_program	runtime.pass_call.run_after_opt	C-1216-780
