@@ -861,3 +861,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 01:48 D-1227-17：35 未入册 + 815 的 12 条并进 796 点名与修；815 关并入 796；选择漏因与引入点交 lane-reds-448
 - **D-1227-17**（35 未入册快层红直接挡 369，不能慢等）：① 35（775 批 11 UNACCOUNTED：stdlib_values 5、array_reduction_kernels 4、array_sort_kernels 5、array_whole 4、array_kernels.axis 2、optim 4、stream_library 4、rules 3、camel_inline_order_edge 3、std.sort_reference 1、transforms? 见 TSV）+ 815 的 12 条（camel_optimize 6、analysis 3×nvm/fvm）并进 796 点名；那趟已开跑就用同一份安装补一趟、不重编。② 仍红直接在 796 修（同一处选重载一次修完），变绿写进交回。③ 796 最后那趟 -Changed 之外，点名快层跑 modules/ 下 array_*、stdlib_values、optim、stream_library、rules 这几个 plan。④ 选择漏因（哪文件哪条记录没连上这些 plan）lane-reds-448 查一句报决策者；哪笔合入引入，用已有读数往回对，不另起整趟。⑤ 814 拆枝、560 新基续，同意。
 - **C-1216-815 关并入 796**（同上）。
+## 01:58 D-1227-18 批次顺序：742+801 现在合（98）；796（97）后 799+791 一批（99）；574 可并 99
+- 742+801 交 merge-seat-1 现在编译合入（不等 796；只动缓存不碰 796 处）；落点后照前约重读可缓存单位数与冷/热编译毫秒。796 仍 seat-2 等交回；799+791 合一批排 796 之后；574 @9c2a72122b 已交回可并 99（不同区）。
