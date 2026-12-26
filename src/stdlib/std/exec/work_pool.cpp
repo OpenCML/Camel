@@ -4,6 +4,7 @@
 #include "camel/execute/work_pool.h"
 
 #include "camel/execute/limits.h"
+#include "camel/profile/build_mode.h"
 #include "camel/utils/big_stack_thread.h"
 
 #include <algorithm>
@@ -16,6 +17,15 @@
 
 #if defined(_MSC_VER) || defined(__i386__) || defined(__x86_64__)
 #include <immintrin.h>
+#endif
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(CLOCK_THREAD_CPUTIME_ID)
+#include <time.h>
 #endif
 
 namespace camel::execute {
@@ -43,6 +53,24 @@ std::uint64_t sinceNanos(Clock::time_point start) noexcept {
         std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count());
 }
 
+/// The steady clock's reading as a number, for the one word that carries a participant's current
+/// activity beside the instant it began.
+std::uint64_t steadyNanos() noexcept {
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch())
+            .count());
+}
+
+/// What a participant is doing, in the low two bits of its activity word; the rest of the word is
+/// the steady-clock nanosecond the activity began. Zero is "not in the pool": a slot whose thread
+/// has not entered yet, or one that has left.
+constexpr unsigned kActivityGone = 0;
+constexpr unsigned kActivityOwn  = 1;
+constexpr unsigned kActivityHelp = 2;
+constexpr unsigned kActivityStop = 3;
+
+constexpr std::uint64_t kActivityMask = 3;
+
 /// How long a worker spins before it blocks. A token is usually pushed and taken in the same
 /// instant; a hundred-odd pauses cover that without making fifteen idle threads burn a
 /// measurable amount of CPU while they wait.
@@ -67,6 +95,31 @@ bool nativeStackIsTightForHelp() {
 }
 
 } // namespace
+
+std::uint64_t threadCpuNanos() noexcept {
+#if defined(_WIN32)
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user) == 0) {
+        return 0;
+    }
+    // FILETIME counts 100-nanosecond ticks, in two 32-bit halves.
+    const auto ticks = [](const FILETIME &time) -> std::uint64_t {
+        const std::uint64_t value = (static_cast<std::uint64_t>(time.dwHighDateTime) << 32) |
+                                    static_cast<std::uint64_t>(time.dwLowDateTime);
+        return value * 100ull;
+    };
+    return ticks(kernel) + ticks(user);
+#elif defined(CLOCK_THREAD_CPUTIME_ID)
+    struct timespec ts{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0) {
+        return 0;
+    }
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1000000000ull +
+           static_cast<std::uint64_t>(ts.tv_nsec);
+#else
+    return 0;
+#endif
+}
 
 // ---------------------------------------------------------------------------------------------
 // WorkDeque
@@ -280,6 +333,16 @@ struct alignas(64) WorkPool::Worker {
     std::atomic<std::uint64_t> ownNanos{0};
     std::atomic<std::uint64_t> helpNanos{0};
     std::atomic<std::uint64_t> idleNanos{0};
+    /// The participant's thread CPU time since it entered the pool (profile build only).
+    std::atomic<std::uint64_t> cpuNanos{0};
+    /// What the participant is doing now and since when: the low two bits are one of the activity
+    /// values, the rest is the steady-clock nanosecond that activity began; zero is "not in the
+    /// pool". Written by the participant only, read by whoever takes the reading.
+    std::atomic<std::uint64_t> activityWord{0};
+    /// The last activity written to `activityWord`, as the participant's own thread knows it.
+    unsigned activity = kActivityGone;
+    /// The participant's thread CPU clock when it entered the pool (its own thread only).
+    std::uint64_t cpuBaseNs = 0;
     /// This participant's counts. Kept on its own cache line, away from other participants'.
     Counters counters;
 };
@@ -299,6 +362,7 @@ unsigned WorkPool::hardwareThreads() noexcept {
 }
 
 WorkPool::WorkPool(unsigned threads) : threads_(threads == 0 ? 1u : threads) {
+    openedAtNs_ = steadyNanos();
     // A pool of P participants starts P - 1 threads; the caller takes the last slot, either
     // through attachCurrentThread() or, if it has not, at its first join. Every slot has a queue
     // and a row of counters, so the caller is not a special case in the data.
@@ -354,11 +418,19 @@ bool WorkPool::attachCurrentThread() {
     }
     tl_pool   = this;
     tl_worker = threads_ - 1; // the participant slot, after the threads that were started
+    Worker &worker = *workers_[tl_worker];
+    if constexpr (camel::profile::kProfile) {
+        worker.cpuBaseNs = threadCpuNanos();
+    }
+    // The caller runs its own chain the moment it has a slot: from here on its time is its own
+    // work until it reaches a join.
+    enterActivity(worker, kActivityOwn);
     return true;
 }
 
 void WorkPool::detachCurrentThread() {
     if (tl_pool == this && tl_worker == threads_ - 1) {
+        enterActivity(*workers_[tl_worker], kActivityGone);
         tl_worker = kNotAWorker;
         tl_pool   = nullptr;
     }
@@ -492,6 +564,12 @@ void WorkPool::runToken(const WorkToken &token, bool taken) {
     const unsigned me = currentWorker();
     Worker *worker    = me == kNotAWorker ? nullptr : workers_[me].get();
     const auto start  = Clock::now();
+    if (worker != nullptr) {
+        // A token taken from another queue is help; one the participant's own queue held is its
+        // own work. Whatever runs beneath the token (a join it reaches, the tokens that join
+        // takes) is still that token's work: nested runs make no activity of their own.
+        enterActivity(*worker, taken ? kActivityHelp : kActivityOwn);
+    }
     if (taken && worker != nullptr) {
         const std::uint64_t claimed = worker->claimedAtNanos.load(std::memory_order_relaxed);
         const std::uint64_t now     = static_cast<std::uint64_t>(
@@ -504,12 +582,7 @@ void WorkPool::runToken(const WorkToken &token, bool taken) {
         token.run(token.payload);
     }
     if (worker != nullptr) {
-        const std::uint64_t spent = sinceNanos(start);
-        if (taken) {
-            worker->helpNanos.fetch_add(spent, std::memory_order_relaxed);
-        } else {
-            worker->ownNanos.fetch_add(spent, std::memory_order_relaxed);
-        }
+        enterActivity(*worker, kActivityStop);
     }
     finishGroup(token.group);
 }
@@ -621,9 +694,15 @@ bool WorkPool::ensureJoinWaiter(JoinGroup &group, unsigned id) {
 
 void WorkPool::runWorker(Worker &worker) {
     const unsigned id = worker.id;
+    if constexpr (camel::profile::kProfile) {
+        worker.cpuBaseNs = threadCpuNanos();
+    }
+    // From here until it leaves, the participant is not doing any work: looking for a token,
+    // waiting for one, or parked. Running a token is what makes the time its own or help.
+    enterActivity(worker, kActivityStop);
     for (;;) {
         if (stopping_.load(std::memory_order_acquire)) {
-            return;
+            break;
         }
         if (runOne()) {
             continue;
@@ -659,7 +738,7 @@ void WorkPool::runWorker(Worker &worker) {
         }
         if (stopping_.load(std::memory_order_acquire)) {
             searching_.fetch_sub(1, std::memory_order_seq_cst);
-            return;
+            break;
         }
         // Register this thread parked, drop the searching count, then look at every queue one
         // last time. A pusher ordered after the decrement sees the parked bit and wakes someone;
@@ -684,19 +763,22 @@ void WorkPool::runWorker(Worker &worker) {
         }
         if (stopping_.load(std::memory_order_acquire)) {
             unparkSelf(id);
-            return;
+            break;
         }
-        const auto idleStart = Clock::now();
+        // The CPU spent looking (the spin above, the last look) is in the reading a participant
+        // that parks has earned before it sleeps: take the sample now, so a reader while it is
+        // parked sees the whole of it, not only what the last wake-up had recorded.
+        sampleThreadCpu(worker);
         while (worker.wake.load(std::memory_order_acquire) == 1 &&
                (parked_[id >> 6].load(std::memory_order_acquire) & (1ull << (id & 63u))) != 0) {
             worker.wake.wait(1, std::memory_order_acquire);
         }
-        worker.idleNanos.fetch_add(sinceNanos(idleStart), std::memory_order_relaxed);
         unparkSelf(id);
         if (stopping_.load(std::memory_order_acquire)) {
-            return;
+            break;
         }
     }
+    enterActivity(worker, kActivityGone);
 }
 
 void WorkPool::stop() {
@@ -744,7 +826,15 @@ void WorkPool::join(JoinGroup &group, bool helpOwn) {
         attachCurrentThread();
     }
     const unsigned me = currentWorker();
-    bool woken        = false;
+    Worker *worker    = me == kNotAWorker ? nullptr : workers_[me].get();
+    // Waiting for the group is being stopped: the chain or token the joiner was in is set aside
+    // for the wait. A token the loop takes and runs is own or help again for as long as it runs,
+    // and the activity the joiner had is restored when the group is done.
+    const unsigned savedActivity = worker != nullptr ? worker->activity : kActivityGone;
+    if (worker != nullptr) {
+        enterActivity(*worker, kActivityStop);
+    }
+    bool woken = false;
     for (;;) {
         if (stopping_.load(std::memory_order_acquire)) {
             break;
@@ -834,6 +924,7 @@ void WorkPool::join(JoinGroup &group, bool helpOwn) {
             unparkSelf(me);
             break;
         }
+        sampleThreadCpu(*workers_[me]);
         while (workers_[me]->wake.load(std::memory_order_acquire) == 1 &&
                (parked_[me >> 6].load(std::memory_order_acquire) & (1ull << (me & 63u))) != 0) {
             workers_[me]->wake.wait(1, std::memory_order_acquire);
@@ -842,6 +933,9 @@ void WorkPool::join(JoinGroup &group, bool helpOwn) {
         woken = true;
     }
     countersFor(me).joinWaitNs.fetch_add(sinceNanos(start), std::memory_order_relaxed);
+    if (worker != nullptr) {
+        enterActivity(*worker, savedActivity);
+    }
     if ((group.state_.load(std::memory_order_acquire) & JoinGroup::kPendingMask) == 0 &&
         taskCount_.load(std::memory_order_acquire) != 0) {
         // The high-level fork keeps its tasks in this pool's list. A join of the bytecode
@@ -861,8 +955,46 @@ void WorkPool::join(JoinGroup &group, bool helpOwn) {
     }
 }
 
+void WorkPool::enterActivity(Worker &worker, unsigned activity) {
+    if (activity == worker.activity) {
+        return;
+    }
+    const std::uint64_t now   = steadyNanos();
+    const std::uint64_t word  = worker.activityWord.load(std::memory_order_relaxed);
+    const unsigned was        = static_cast<unsigned>(word & kActivityMask);
+    const std::uint64_t began = word >> 2;
+    if (was != kActivityGone && began != 0 && now > began) {
+        const std::uint64_t spent = now - began;
+        if (was == kActivityOwn) {
+            worker.ownNanos.fetch_add(spent, std::memory_order_relaxed);
+        } else if (was == kActivityHelp) {
+            worker.helpNanos.fetch_add(spent, std::memory_order_relaxed);
+        } else if (was == kActivityStop) {
+            worker.idleNanos.fetch_add(spent, std::memory_order_relaxed);
+        }
+    }
+    worker.activity = activity;
+    worker.activityWord.store(
+        activity == kActivityGone ? 0 : ((now << 2) | activity),
+        std::memory_order_release);
+    if constexpr (camel::profile::kProfile) {
+        sampleThreadCpu(worker);
+    }
+}
+
+void WorkPool::sampleThreadCpu(Worker &worker) {
+    if constexpr (camel::profile::kProfile) {
+        const std::uint64_t now = threadCpuNanos();
+        if (now >= worker.cpuBaseNs) {
+            worker.cpuNanos.store(now - worker.cpuBaseNs, std::memory_order_relaxed);
+        }
+    }
+}
+
 WorkPoolStats WorkPool::stats() const {
     WorkPoolStats out;
+    const std::uint64_t now = steadyNanos();
+    out.windowNs            = now > openedAtNs_ ? now - openedAtNs_ : 0;
     const auto add = [&out](const Counters &counters) {
         out.forks += counters.forks.load(std::memory_order_relaxed);
         out.selfPops += counters.selfPops.load(std::memory_order_relaxed);
@@ -871,14 +1003,42 @@ WorkPoolStats WorkPool::stats() const {
         out.joinWaitNs += counters.joinWaitNs.load(std::memory_order_relaxed);
     };
     add(outsideCounters_);
-    out.ownNs.resize(workers_.size());
-    out.helpNs.resize(workers_.size());
-    out.idleNs.resize(workers_.size());
-    for (std::size_t i = 0; i < workers_.size(); ++i) {
-        add(workers_[i]->counters);
-        out.ownNs[i]  = workers_[i]->ownNanos.load(std::memory_order_relaxed);
-        out.helpNs[i] = workers_[i]->helpNanos.load(std::memory_order_relaxed);
-        out.idleNs[i] = workers_[i]->idleNanos.load(std::memory_order_relaxed);
+    const std::size_t count = workers_.size();
+    out.ownNs.assign(count, 0);
+    out.helpNs.assign(count, 0);
+    out.idleNs.assign(count, 0);
+    out.cpuNs.assign(count, 0);
+    const unsigned me = currentWorker();
+    for (std::size_t i = 0; i < count; ++i) {
+        Worker &worker = *workers_[i];
+        add(worker.counters);
+        if (i == me) {
+            // The reading thread's own row: sample its CPU at this instant, not at its last change
+            // of activity.
+            sampleThreadCpu(worker);
+        }
+        std::uint64_t own  = worker.ownNanos.load(std::memory_order_relaxed);
+        std::uint64_t help = worker.helpNanos.load(std::memory_order_relaxed);
+        std::uint64_t stop = worker.idleNanos.load(std::memory_order_relaxed);
+        // The activity the thread is in now has not been folded into its column yet: add the
+        // stretch since it began, so the three columns end at this reading.
+        const std::uint64_t word  = worker.activityWord.load(std::memory_order_acquire);
+        const unsigned activity   = static_cast<unsigned>(word & kActivityMask);
+        const std::uint64_t began = word >> 2;
+        if (activity != kActivityGone && began != 0 && now > began) {
+            const std::uint64_t stretch = now - began;
+            if (activity == kActivityOwn) {
+                own += stretch;
+            } else if (activity == kActivityHelp) {
+                help += stretch;
+            } else if (activity == kActivityStop) {
+                stop += stretch;
+            }
+        }
+        out.ownNs[i]  = own;
+        out.helpNs[i] = help;
+        out.idleNs[i] = stop;
+        out.cpuNs[i]  = worker.cpuNanos.load(std::memory_order_relaxed);
     }
     return out;
 }

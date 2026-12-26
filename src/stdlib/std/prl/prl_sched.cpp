@@ -26,6 +26,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/execute/stream_recipe.h"
+#include "camel/execute/work_pool.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
@@ -515,8 +516,8 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
     GcGate::instance().setCollectionsPaced(!options_.gcStress);
     if constexpr (camel::profile::kProfile) {
         taskGraphBaseline_   = camel::profile::counters::totals();
-        threadBaseline_      = camel::profile::counters::rows();
         threadReportStartNs_ = steadyNowNs();
+        threadCpuStartNs_    = camel::execute::threadCpuNanos();
     }
     freedGraphs_       = context_->watchFreedGraphs();
     const bool gcStats = options_.gcStats > 0;
@@ -609,7 +610,6 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
         {
             // The entry graph is called like any other graph: a program with nothing to
             // parallelise runs as bytecode from here.
-            const camel::profile::counters::BusyScope busy;
             GcRegion region;
             // The entry function value's captures are filled by the same rule the other back
             // ends use, reading the value through its root at the fill; the root frame belongs
@@ -711,10 +711,9 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
                 "[prl] run: task_graphs={} workers={}\n",
                 total.taskGraphs,
                 workers_);
-            // What each thread did with its time and where it could have waited. Busy is what the
-            // work itself recorded (element chunks and hosted calls); what is left of the run is
-            // time in the executor's own queue, which this tree does not own and cannot count.
-            reportThreads();
+            // What each participant of the run did with its time: its own work, its help with a
+            // token taken from another's queue, the time it was stopped, and its CPU time.
+            reportThreads(chainPool.pool.get());
         } else {
             // A Release build has the numbers nowhere: saying which diagnosis is missing is what
             // keeps the line from reading as "the run started no task graphs".
@@ -722,9 +721,10 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
                 << "[prl] counts not recorded: task_graphs is kept only "
                    "by a profile build (`npm run profile`), and this build is not one; `gc_stats` "
                    "printed the allocator's statistics above and nothing else.\n";
-            std::cerr << "[prl] counts not recorded: the per-thread busy time, the frame "
-                         "pool's takes and gives and the GC gate's wait count are kept only by a "
-                         "profile build (`npm run profile`), and this build is not one.\n";
+            std::cerr << "[prl] counts not recorded: the per-thread own, help and stopped time "
+                         "with CPU time, the frame pool's takes and gives and the GC gate's wait "
+                         "count are kept only by a profile build (`npm run profile`), and this "
+                         "build is not one.\n";
         }
     }
     // Every profile run of the pass, whatever it asked to be printed: the wait share is a reading
@@ -736,36 +736,62 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
     return nullptr;
 }
 
-void PrlSchedPass::reportThreads() {
+void PrlSchedPass::reportThreads(camel::execute::WorkPool *pool) {
     if constexpr (!camel::profile::kProfile) {
         return;
     }
-    const std::vector<camel::profile::counters::ThreadCounts> now =
-        camel::profile::counters::rows();
-    // The run's own clock, from the moment its records were taken: what a thread did not spend
-    // working is the rest of it. That rest is mostly the executor's queue, which this tree does not
-    // own -- the reading says how much of the wall was not the work, not what it was.
-    const double wallMs = static_cast<double>(steadyNowNs() - threadReportStartNs_) / 1e6;
-    const auto total =
-        camel::profile::counters::since(taskGraphBaseline_, camel::profile::counters::totals());
-    std::string busy;
-    std::string idle;
-    for (size_t i = 0; i < now.size(); ++i) {
-        const uint64_t before = i < threadBaseline_.size() ? threadBaseline_[i].busyNs : 0;
-        const double busyMs   = static_cast<double>(now[i].busyNs - before) / 1e6;
+    const int64_t nowNs = steadyNowNs();
+    // The run's own clock, from the moment its records were taken.
+    const double wallMs = static_cast<double>(nowNs - threadReportStartNs_) / 1e6;
+    const std::uint64_t wallNs =
+        static_cast<std::uint64_t>(std::max<int64_t>(0, nowNs - threadReportStartNs_));
+    // One row per participant of the run's work pool, in its slot order (the calling thread is the
+    // last one when it took the last slot), or the calling thread alone when the run had no pool (a
+    // pool of one worker has no chain to hand off): its own work, its help with a token taken from
+    // another's queue, its stopped time (looking for work, waiting for one, waiting at a join), and
+    // its CPU time. The three time columns are one partition of the time the participant was in the
+    // pool; `wall_ms` is the run's wall, and the calling thread's row includes what it did before
+    // the pool opened.
+    const auto append = [](std::string &column, std::size_t i, double ms) {
         if (i != 0) {
-            busy += ',';
-            idle += ',';
+            column += ',';
         }
-        busy += std::format("{:.1f}", busyMs);
-        idle += std::format("{:.1f}", std::max(0.0, wallMs - busyMs));
+        column += std::format("{:.1f}", ms);
+    };
+    std::string own, help, stop, cpu;
+    std::size_t count = 1;
+    if (pool != nullptr) {
+        const camel::execute::WorkPoolStats numbers = pool->stats();
+        count                                       = numbers.ownNs.size();
+        const std::uint64_t prepNs = wallNs > numbers.windowNs ? wallNs - numbers.windowNs : 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            const bool calling = i + 1 == count;
+            append(own, i, static_cast<double>(numbers.ownNs[i] + (calling ? prepNs : 0)) / 1e6);
+            append(help, i, static_cast<double>(numbers.helpNs[i]) / 1e6);
+            append(stop, i, static_cast<double>(numbers.idleNs[i]) / 1e6);
+            append(cpu, i, static_cast<double>(numbers.cpuNs[i]) / 1e6);
+        }
+    } else {
+        const std::uint64_t cpuNow = camel::execute::threadCpuNanos();
+        const double cpuMs         = cpuNow >= threadCpuStartNs_
+                                         ? static_cast<double>(cpuNow - threadCpuStartNs_) / 1e6
+                                         : 0.0;
+        own                        = std::format("{:.1f}", wallMs);
+        help                       = "0.0";
+        stop                       = "0.0";
+        cpu                        = std::format("{:.1f}", cpuMs);
     }
     std::cerr << std::format(
-        "[prl] threads: count={} wall_ms={:.1f} busy_ms=[{}] idle_ms=[{}]\n",
-        now.size(),
+        "[prl] threads: count={} wall_ms={:.1f} own_ms=[{}] help_ms=[{}] stop_ms=[{}] "
+        "cpu_ms=[{}]\n",
+        count,
         wallMs,
-        busy,
-        idle);
+        own,
+        help,
+        stop,
+        cpu);
+    const auto total =
+        camel::profile::counters::since(taskGraphBaseline_, camel::profile::counters::totals());
     std::cerr << std::format(
         "[prl] pool: take={} give={} empty={} over={}\n",
         total.frameTake,
