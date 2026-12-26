@@ -46,8 +46,8 @@ done = "上述 8 单位冷热都命中（或按名拒绝并写明）；开关缓
 
 [[card]]
 id = "C-1216-809"
-do = "批 88 回归 compile 7 红（fold_calls.not_evaluable、static_expansion 4、typing_any.placeholders、when.plain_nested）与 369 新红 A 12 条（FUNC 0 实参 2 with 接 rules::optimizer_rules）：补检查器记录做真修，不恢复 callFallback，不补丁。"
-done = "7 条与 369 新红 A 12 条转绿；-Changed 对当时表 NEW=0（809 名单除）；guards/AST/traces；规则 29/30；树净；callFallback 旧路不再回来。"
+do = "批 88 回归：compile 7 红——fold_calls.not_evaluable、static_expansion 4 条、typing_any.placeholders、when.plain_nested；build-time call 报 no checked body（const_eval_call.cpp:308）；补检查器记录，不恢复 callFallback。"
+done = "7 条转绿；-Changed 对当时表 NEW=0（796/809 名单除）；guards/AST/traces；规则 29/30；树净；规则 30 的旧路（callFallback）不再回来。"
 
 [[card]]
 id = "C-1216-816"
@@ -81,5 +81,5 @@ done = "该条转绿；-Changed（基=修成时尖）对 369 表 NEW=0（828 名
 
 [[card]]
 id = "C-1216-829"
-do = "369 新红 D（编译期崩溃）：gradients_expanded（modules.definitions）SIGABRT rc=134，verify 报 Error: softmax: ；先取栈报第一处判断错的代码行再改。"
-done = "该条转绿；-Changed（基=修成时尖）对 369 表 NEW=0（829 名单除）；guards/AST/traces；规则 29/30；树净；新尖 sha。"
+do = "369 新红 D/A：占位图被当成品——D gradients_expanded 编译期 SIGABRT（graph_encode.cpp:334）；A 12 条 optimizer_rules 空占位 0 节点、调用方 2 个 with 实参。列全碰占位图的路（入口/规则实例/自带新编号/运行期泛型实例），收成一处先装再用；任一路编码占位图都报内部错误；A 用例不带规则、开关缓存同输出。"
+done = "D 1+A 12 转绿（-Changed 基=修成时尖对 369 表 NEW=0，829 名单除）；A 用例=普通模块函数用自己顶层值、经别模块泛型实例化调用、开关缓存同输出；test/cases/modules 与 opt 快层计划缓存热 vs --no-cache 各点名、不一致逐条列；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
