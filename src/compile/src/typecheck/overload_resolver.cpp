@@ -397,6 +397,20 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
                      site.operatorRef)) {
                 add(std::move(candidate));
             }
+            // A call in a `view`/`edit` block names the operator of the block head's module: the
+            // row that holds the name is the head's (`graph`), and that module need not be one the
+            // program imported, so its own name layer is asked here for the head's group.
+            if (site.row.owner != nullptr && site.row.owner != env.user) {
+                for (Candidate &candidate : env.candidates->operatorCandidates(
+                         *site.row.owner,
+                         site.name,
+                         withTypes,
+                         normTypes,
+                         false,
+                         std::nullopt)) {
+                    add(std::move(candidate));
+                }
+            }
         }
         // A body-less native declaration and the group rule that implements it are one candidate
         // reached two ways: the declaration carries the written signature and `when`, the rule

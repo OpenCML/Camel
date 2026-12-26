@@ -9,7 +9,9 @@
 
 #include "camel/compile/gct/tree.h"
 #include "camel/core/module/module.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/ref.h"
+#include "camel/core/type/resolver.h"
 #include "camel/core/type/typevar.h"
 #include "camel/utils/phase_timer.h"
 
@@ -876,10 +878,20 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                         for (Candidate &kept : unique) {
                             if (kept.form != Candidate::Form::OperatorRule &&
                                 kept.nativeUri == candidate.nativeUri) {
-                                // The rule stands for the written native declaration it
-                                // implements: the declaration's `with` defaults are how the call
-                                // leaves those parameters out, and the rule that replaces it
-                                // carries them.
+                                // The written declaration states the parameter list and its
+                                // defaults; the rule is the candidate that answers the call.
+                                // Read the declaration's written signature and defaults onto the
+                                // rule so a call that leaves a defaulted parameter out
+                                // (`error(kind)`) is planned and completed here as the
+                                // declaration states it, not left to the graph builder.
+                                if (candidate.signature == nullptr) {
+                                    candidate.signature = kept.signature;
+                                    candidate.genericTemplate =
+                                        candidate.signature != nullptr &&
+                                        camel::core::type::containsTypeVar(
+                                            const_cast<camel::core::type::FunctionType *>(
+                                                candidate.signature));
+                                }
                                 if (candidate.defaults == nullptr) {
                                     candidate.defaults = kept.defaults;
                                 }
@@ -889,12 +901,22 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                     } else if (
                         candidate.form != Candidate::Form::OperatorRule &&
                         !candidate.nativeUri.empty()) {
-                        // The same pair read in the other order: the rule is already kept and the
-                        // declaration that stands for it follows.
+                        // The rule was read first and the declaration of the same URI comes
+                        // after it: keep what the declaration states on the rule that stays.
                         for (Candidate &kept : unique) {
                             if (kept.form == Candidate::Form::OperatorRule &&
-                                kept.nativeUri == candidate.nativeUri && kept.defaults == nullptr) {
-                                kept.defaults = candidate.defaults;
+                                kept.nativeUri == candidate.nativeUri) {
+                                if (kept.signature == nullptr) {
+                                    kept.signature = candidate.signature;
+                                    kept.genericTemplate =
+                                        kept.signature != nullptr &&
+                                        camel::core::type::containsTypeVar(
+                                            const_cast<camel::core::type::FunctionType *>(
+                                                kept.signature));
+                                }
+                                if (kept.defaults == nullptr) {
+                                    kept.defaults = candidate.defaults;
+                                }
                             }
                         }
                     }
@@ -956,6 +978,159 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                 }
             }
         }
+    }
+    // A rule the prelude declaration claims carries that declaration's written signature only as
+    // the grafted reading (`graftedSignature`): the rule's own resolver states no signature, so a
+    // call that leaves a defaulted parameter out (`error(kind)`) is not planned from the
+    // declaration and the record says NoMatch, handing the call to the graph builder's group
+    // path. Read the declaration the rule's `from` URI names and keep its written signature and
+    // defaults on the rule when the call can be completed from them: every parameter the call
+    // leaves out has a default in the declaration. A call the declaration cannot complete
+    // (`x[rows]` against `operator [](arr, indices, axis)`, whose axis states no default) is the
+    // rule's own resolver's to answer, as the graph builder's group path reads it, and a rule
+    // whose resolver states its own signature (`tiles:inspect`, `autodiff:grad`) keeps that
+    // reading.
+    if (!out.empty() && builder_.context_ != nullptr) {
+        const auto declarationOfUri = [&](const std::string &uri) -> const Declaration * {
+            if (uri.empty()) {
+                return nullptr;
+            }
+            const auto scan =
+                [&](const camel::core::module::Module *module) -> const Declaration * {
+                if (module == nullptr) {
+                    return nullptr;
+                }
+                const ModuleNames *names = builder_.nameTables().find(module);
+                if (names == nullptr) {
+                    return nullptr;
+                }
+                for (const auto &declaration : names->declarations) {
+                    if (declaration == nullptr || declaration->node == nullptr) {
+                        continue;
+                    }
+                    const auto tagged = builder_.nativeOperatorUri(declaration->node);
+                    if (tagged.has_value() && *tagged == uri) {
+                        return declaration.get();
+                    }
+                }
+                return nullptr;
+            };
+            if (const Declaration *found = scan(&user); found != nullptr) {
+                return found;
+            }
+            if (const auto prelude = builder_.context_->preludeModule(); prelude != nullptr) {
+                return scan(prelude.get());
+            }
+            return nullptr;
+        };
+        for (Candidate &candidate : out) {
+            if (candidate.form != Candidate::Form::OperatorRule || candidate.signature != nullptr ||
+                candidate.defaults != nullptr) {
+                continue;
+            }
+            const auto *resolver =
+                static_cast<const camel::core::type::FuncTypeResolver *>(candidate.nativeRule);
+            if (resolver == nullptr || resolver->graftedSignature() == nullptr) {
+                continue;
+            }
+            const std::string &uri =
+                !candidate.ruleUri.empty() ? candidate.ruleUri : candidate.nativeUri;
+            const Declaration *declaration = declarationOfUri(uri);
+            if (declaration == nullptr || declaration->signature == nullptr ||
+                declaration->defaults == nullptr) {
+                continue;
+            }
+            const FunctionType *signature = declaration->signature;
+            const size_t withCount        = signature->withTypesCount();
+            const size_t normCount        = signature->normTypesCount();
+            const size_t fixedWith =
+                signature->hasWithRest() && withCount > 0 ? withCount - 1 : withCount;
+            const size_t fixedNorm =
+                signature->hasRest() && normCount > 0 ? normCount - 1 : normCount;
+            const bool completes = [&] {
+                if ((withTypes.size() > fixedWith && !signature->hasWithRest()) ||
+                    (normTypes.size() > fixedNorm && !signature->hasRest())) {
+                    return false;
+                }
+                for (size_t i = withTypes.size(); i < fixedWith; ++i) {
+                    if (i >= declaration->defaults->with.size() ||
+                        declaration->defaults->with[i].expr == nullptr) {
+                        return false;
+                    }
+                }
+                for (size_t i = normTypes.size(); i < fixedNorm; ++i) {
+                    if (i >= declaration->defaults->norm.size() ||
+                        declaration->defaults->norm[i].expr == nullptr) {
+                        return false;
+                    }
+                }
+                return true;
+            }();
+            if (!completes) {
+                continue;
+            }
+            candidate.signature       = declaration->signature;
+            candidate.genericTemplate = camel::core::type::containsTypeVar(
+                const_cast<camel::core::type::FunctionType *>(candidate.signature));
+            candidate.defaults = declaration->defaults;
+        }
+    }
+    // The rule is the operator: the Camel function the operator's semantics names as its
+    // definition (`tensor_definitions.sigmoid` for `tensor:sigmoid`) states what the operator
+    // computes and is not a second overload of the group name. When a group call gathers both,
+    // the definition function is dropped so the rule is the one that applies; the builder's group
+    // path resolves the rule alone.
+    {
+        // Every rule the check asks about is read from `out` before any candidate is moved out of
+        // it: a candidate moved-from while the loop still looks at the rules of the group answers
+        // with an empty URI, and the definition function would be kept beside the rule.
+        std::vector<bool> keep(out.size(), true);
+        for (std::size_t index = 0; index < out.size(); ++index) {
+            const Candidate &candidate = out[index];
+            bool definition            = false;
+            if (candidate.form != Candidate::Form::OperatorRule) {
+                const camel::core::module::Module *module =
+                    candidate.module != nullptr ? candidate.module : nullptr;
+                if (module != nullptr) {
+                    const std::string moduleName =
+                        !candidate.moduleName.empty() ? candidate.moduleName : module->name();
+                    const std::string written =
+                        candidate.declaration != nullptr
+                            ? candidate.declaration->name
+                            : (candidate.node != nullptr ? candidate.node->name() : std::string());
+                    const auto tail = written.rfind("::");
+                    const std::string name =
+                        tail == std::string::npos ? written : written.substr(tail + 2);
+                    for (const Candidate &rule : out) {
+                        if (definition || rule.form != Candidate::Form::OperatorRule) {
+                            continue;
+                        }
+                        const std::string &uri =
+                            !rule.ruleUri.empty() ? rule.ruleUri : rule.nativeUri;
+                        const auto found = camel::core::OperatorTable::instance().lookup(uri);
+                        if (!found.has_value()) {
+                            continue;
+                        }
+                        const auto *semantics =
+                            camel::core::OperatorTable::instance().semantics(*found);
+                        if (semantics == nullptr || !semantics->definition.has_value()) {
+                            continue;
+                        }
+                        definition = semantics->definition->module == moduleName &&
+                                     semantics->definition->function == name;
+                    }
+                }
+            }
+            keep[index] = !definition;
+        }
+        std::vector<Candidate> resolved;
+        resolved.reserve(out.size());
+        for (std::size_t index = 0; index < out.size(); ++index) {
+            if (keep[index]) {
+                resolved.push_back(std::move(out[index]));
+            }
+        }
+        out = std::move(resolved);
     }
     return out;
 }
