@@ -1544,6 +1544,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "each_computed_jvp"
+desc = "A computing `each` is differentiated in forward mode: `jvp` of the sum of `each for x in xs do x * 2.0` at xs = [1, 2, 3] with dxs = [1, 1, 1] answers value 12.0 and tangent 6.0. The lift zips the iterated array with its tangent array, gives each round the element's pair, and projects the value and the direction back out of the pairs the rounds answer; every back end runs the same forward result."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/each_computed_jvp.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "jvp value= 12.0\njvp tangent= 6.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "loop_grad_tensor_iterable.runtime.nvm"
 desc = "The adjoint of a loop over a tensor's first axis, where the refusal stood: `for row in w` takes the row an index names (`w` is `f32[2, 3]`, so the rows are rank-1 slices), and the reverse pass scatters each round's row gradient back with the tensor's own scatter, `tensor:row_add_at` (`TangentSpace::scatterUri`) -- a row of the tensor's dtype at its own width, not the core's slot-array `:tangent/scatter_add_arr`. `d` is the six ones in `w`'s own shape, and the same derivative is read again as a finite difference along `v` = [1..6] with `eps` = 2^-10 = 9.765625e-4 (the case writes `e = 1.0 / 1024.0`): `fd` (the two-sided difference of the forward) and `dot` (`sum(d * v)`) agree, `ok` is the case's own `gap < 0.001`, and the plan asserts the whole line, so `ok=true` is required. Before the scatter was there the program printed two uninitialized floats and `shape(d)` was `[2]`. (grad built at run time)"
 kind = "behavior"

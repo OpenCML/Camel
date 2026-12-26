@@ -4095,6 +4095,7 @@ f9e2fa3ab75a274e ok test/cases/modules/autodiff/dependency_chain.cml
 79e81495aa83abba ok test/cases/modules/autodiff/discrete_zero.cml
 b2c7457c93fe186e ok test/cases/modules/autodiff/discrete_zero_refuse.cml
 9ba0431ca3fe8c0f ok test/cases/modules/autodiff/each_computed_grad.cml
+7ca4847cb2713bfc ok test/cases/modules/autodiff/each_computed_jvp.cml
 8bd185494764567d no test/cases/modules/autodiff/err_vjp_annotation.cml
 ca888c4de4e9e5a8 ok test/cases/modules/autodiff/f64_broadcast_grad.cml
 e709ecb0350fa638 ok test/cases/modules/autodiff/f64_matmul_grad_width.cml
