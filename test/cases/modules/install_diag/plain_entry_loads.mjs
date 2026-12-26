@@ -86,7 +86,12 @@ const build = (name, source) => {
     const file = path.join(tmp, `${name}.cpp`)
     const out = path.join(tmp, `${name}${process.platform === 'win32' ? '.dll' : '.so'}`)
     fs.writeFileSync(file, source)
-    const args = msvc ? ['/nologo', '/LD', `/Fe:${out}`, file] : ['-shared', '-fPIC', '-o', out, file]
+    // `-fPIC` is a POSIX option: a link on Windows makes the module position independent
+    // without it, and clang++ targeting x86_64-pc-windows-msvc refuses the option outright.
+    const pic = process.platform === 'win32' ? [] : ['-fPIC']
+    const args = msvc
+        ? ['/nologo', '/LD', `/Fe:${out}`, file]
+        : ['-shared', ...pic, '-o', out, file]
     const run = spawnSync(compiler, args, { encoding: 'utf8', cwd: tmp, windowsHide: true })
     if (run.status !== 0 || !fs.existsSync(out)) {
         console.log(`FAIL ${compiler} could not build ${name}: exit ${run.status}\n      ${JSON.stringify(`${run.stdout}${run.stderr}`.trim())}`)
