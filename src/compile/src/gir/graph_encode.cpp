@@ -268,6 +268,10 @@ struct PreparedGraph {
     size_t bytes     = 0;
     GCGraph *runtime = nullptr;
     bool constructed = false;
+    /// This graph was bound into the program by the caller before the encode (`preloaded`): it is
+    /// not built from its compile graph, and every step that builds, binds or compares the graphs
+    /// of the encode leaves it alone.
+    bool preloaded = false;
 };
 
 /// The nodes of `prepared`'s draft that its runtime graph is built from, in the form the payload
@@ -283,10 +287,11 @@ class EncodeSession {
         graph_ptr_t rootGraph, camel::runtime::Program &program,
         camel::runtime::GraphIdAllocator *freshIds,
         const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
-        const std::vector<graph_ptr_t> *extraRoots, const camel::runtime::EnvTable *functionTable)
+        const std::vector<graph_ptr_t> *extraRoots, const camel::runtime::EnvTable *functionTable,
+        const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded)
         : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds),
           directCalleeKeys_(directCalleeKeys), extraRoots_(extraRoots),
-          functionTable_(functionTable) {}
+          functionTable_(functionTable), preloaded_(preloaded) {}
 
     void run() {
         GUARD(rootGraph_ != nullptr, "Cannot encode a null compile graph.");
@@ -316,6 +321,9 @@ class EncodeSession {
         // compiler's own error, not a cache miss.
         if (freshIds_ != nullptr) {
             for (const graph_ptr_t &graph : reachable) {
+                if (preloaded_ != nullptr && preloaded_->contains(graph.get())) {
+                    continue; // the caller bound its body into this program before the encode
+                }
                 GUARD(
                     !graph->isCachedPlaceholder(),
                     std::format(
@@ -329,6 +337,22 @@ class EncodeSession {
         CAMEL_LOG_INFO_S("GIREncode", "Encoding {} compile graphs.", reachable.size());
         prepared_.reserve(reachable.size());
         for (const auto &graph : reachable) {
+            // A graph the caller bound from a unit's body before this encode is that bound graph:
+            // it is never built from its compile graph (a declaration the hit left a placeholder).
+            if (preloaded_ != nullptr) {
+                const auto bound = preloaded_->find(graph.get());
+                if (bound != preloaded_->end()) {
+                    GUARD(bound->second != nullptr, "A preloaded graph cannot be null.");
+                    PreparedGraph prepared;
+                    prepared.source      = graph;
+                    prepared.runtime     = bound->second;
+                    prepared.runtimeId   = bound->second->id();
+                    prepared.constructed = true;
+                    prepared.preloaded   = true;
+                    prepared_.push_back(std::move(prepared));
+                    continue;
+                }
+            }
             prepared_.push_back(prepareGraph(graph));
         }
         for (auto &prepared : prepared_) {
@@ -347,6 +371,11 @@ class EncodeSession {
             // table holds only built graphs.
             for (size_t i = 0; i < prepared_.size(); ++i) {
                 PreparedGraph &prepared = prepared_[i];
+                if (prepared.preloaded) {
+                    // Bound by the caller before this encode: nothing is built or bound for it.
+                    constructedCount_ = i + 1;
+                    continue;
+                }
                 CAMEL_LOG_INFO_S(
                     "GIREncode",
                     "Finalize runtime graph '{}'.",
@@ -357,16 +386,24 @@ class EncodeSession {
             }
             for (size_t i = 0; i < prepared_.size(); ++i) {
                 boundCount_ = i + 1;
-                program_.bind(prepared_[i].runtimeId, prepared_[i].runtime);
+                if (!prepared_[i].preloaded) {
+                    program_.bind(prepared_[i].runtimeId, prepared_[i].runtime);
+                }
             }
             program_.setRoot(resolvePreparedGraph(rootGraph_)->runtime);
             for (auto &prepared : prepared_) {
+                if (prepared.preloaded) {
+                    continue; // the link that bound it already validated it
+                }
                 camel::runtime::validateGraphForEdit(
                     program_,
                     prepared.runtime,
                     camel::runtime::GraphValidationTier::Values);
             }
             for (auto &prepared : prepared_) {
+                if (prepared.preloaded) {
+                    continue;
+                }
                 camel::runtime::validateGraphForEdit(
                     program_,
                     prepared.runtime,
@@ -388,7 +425,7 @@ class EncodeSession {
                 return program_.graph(id);
             };
             for (auto &prepared : prepared_) {
-                if (prepared.runtime == nullptr) {
+                if (prepared.runtime == nullptr || prepared.preloaded) {
                     continue;
                 }
                 const auto transaction =
@@ -583,6 +620,9 @@ class EncodeSession {
 
     void preallocateRuntimeGraphs() {
         for (auto &prepared : prepared_) {
+            if (prepared.preloaded) {
+                continue;
+            }
             const auto &deps                          = prepared.source->dependencyGraphs();
             const auto &subs                          = prepared.source->subGraphs();
             const std::vector<graph_ptr_t> staticRefs = staticGraphRefsOf(
@@ -706,6 +746,9 @@ class EncodeSession {
     }
 
     void patchPreparedFuncPayloads(PreparedGraph &prepared) {
+        if (prepared.preloaded) {
+            return; // already bound with its payload: nothing of its compile graph is written
+        }
         // A FUNC node of the graph names its callee by the callee's runtime GraphId; the draft it
         // is built from names the callee by the compile graph it was made from (DraftGraphBuilder's
         // function targets), so the callee is written into the draft's own payload here, before
@@ -1059,6 +1102,9 @@ class EncodeSession {
     /// being encoded is one module's own (a rule instance): the program has no table set of its
     /// own yet, so the caller names the module's table.
     const camel::runtime::EnvTable *functionTable_;
+    /// The graphs the caller bound from unit bodies before this encode, by their compile graph:
+    /// the encode of such a graph is that bound graph at the number it was bound at.
+    const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded_;
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
     std::unordered_map<runtime::GraphId, PreparedGraph *> preparedById_;
@@ -1075,8 +1121,17 @@ void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     camel::runtime::GraphIdAllocator *freshIds,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
-    const std::vector<graph_ptr_t> &extraRoots, const camel::runtime::EnvTable *functionTable) {
-    EncodeSession(rootGraph, program, freshIds, directCalleeKeys, &extraRoots, functionTable).run();
+    const std::vector<graph_ptr_t> &extraRoots, const camel::runtime::EnvTable *functionTable,
+    const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded) {
+    EncodeSession(
+        rootGraph,
+        program,
+        freshIds,
+        directCalleeKeys,
+        &extraRoots,
+        functionTable,
+        preloaded)
+        .run();
     CAMEL_LOG_INFO_S(
         "GIREncode",
         "Encoded runtime root '{}' with {} runtime graphs.",

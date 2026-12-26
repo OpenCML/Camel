@@ -20,6 +20,7 @@ namespace camel::runtime {
 class Program;
 class GraphIdAllocator;
 class EnvTable;
+class GCGraph;
 }
 
 namespace camel::compile::gir {
@@ -36,11 +37,21 @@ const void *compileGraphOpaque(const graph_ptr_t &graph);
 /// what the root reaches (a unit's declared functions, which the environment tables name whether
 /// or not anything calls them); each is encoded with its reachable closure, at its own id or a
 /// fresh one as above, and none of them becomes the program's root.
+///
+/// `preloaded` names graphs the caller has already bound into `program` from the bodies of units
+/// the cache served (a rule instance's program gets the graphs its sides reach from the containers
+/// before the encode, see `loadCachedUnitBodies`): the encode of such a graph is that bound graph,
+/// at the number the caller gave it, and nothing is built for it from its compile graph (the
+/// declaration graph is a placeholder the hit left without a body). Every graph the encode
+/// reaches through such a graph's compile-graph closure or through a call target is either
+/// preloaded too or encoded as usual.
 void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     camel::runtime::GraphIdAllocator *freshIds                                       = nullptr,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys = nullptr,
     const std::vector<graph_ptr_t> &extraRoots                                       = {},
-    const camel::runtime::EnvTable *functionTable                                    = nullptr);
+    const camel::runtime::EnvTable *functionTable                                    = nullptr,
+    const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded =
+        nullptr);
 
 } // namespace camel::compile::gir
