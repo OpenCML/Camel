@@ -3171,7 +3171,8 @@ export function mergeReadingKnownCounts(options, outcome) {
  * promotion's own (`knownByCardOf`, `standingCards`), because a branch that reads its reds by another
  * rule lands them as known and the promotion then refuses the tree. A statement the baseline has used
  * up is named beside its red: the row is still in the table, and a reader who finds it there would
- * take the red for owned.
+ * take the red for owned. A red the table lists as standing on integration already (`# blocks`) is
+ * said apart, with its card: the promotion refuses it too, but this branch did not bring it.
  *
  * Only the layer a promotion reads is judged, so a slow red is left out. `runGit` reads the card table
  * as it stood at the baseline; a checkout that does not hold that commit cannot tell a used-up
@@ -3206,14 +3207,16 @@ export function newRedLines(reds, { root = REPO_ROOT, runGit = null, isBackEnd =
         isBackEnd,
     })
     const { newReds, knownByCard } = knownByCardOf(unlisted, cardsByCase(standing, isBackEnd), isBackEnd)
+    const { newReds: brought, knownByCard: held } = knownByCardOf(newReds, cardsByCase(now.status === 'ok' ? now.blocks : [], isBackEnd), isBackEnd)
     const usedUp = new Map(knownByCardOf(newReds, cardsByCase(spent, isBackEnd), isBackEnd).knownByCard.map((row) => [row.case, row.card]))
-    const lines = newReds.map((key) => {
+    const lines = held.map((row) => `[HELD] ${row.case} (on integration already, ${row.card})`)
+    for (const key of brought) {
         const name = key.replace('\t', ' ')
         const card = usedUp.get(name)
-        return `[NEW] ${name}${card ? ` (the statement of ${card} is used up: the baseline read this case green)` : ''}`
-    })
+        lines.push(`[NEW] ${name}${card ? ` (the statement of ${card} is used up: the baseline read this case green)` : ''}`)
+    }
     lines.push(
-        `[NEW] ${newReds.length} new red(s) against promotion ${promotion.n}, ${knownByCard.length} more owned by a standing card: ` +
+        `[NEW] ${brought.length} new red(s) against promotion ${promotion.n}, ${knownByCard.length} more owned by a standing card${held.length > 0 ? `, ${held.length} more on integration already` : ''}: ` +
             'a promotion refuses each new one until the code or the expectation is fixed, or the card table names it' +
             (now.status === 'ok' && before?.status !== 'ok' ? '; the card table at the baseline could not be read, so used-up statements were taken as standing' : '') +
             (now.status === 'ok' ? '' : `; no card table was read (${now.status})`),

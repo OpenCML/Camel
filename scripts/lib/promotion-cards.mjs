@@ -62,14 +62,29 @@ export const CARD_TABLE_NAME = /^\d{4}-\d{2}-\d{2}-promotion-reds-cards\.tsv$/
  * The rows of a card table: `plan`, `entry`, `item`, tab separated, `#` lines skipped. A row that
  * cannot be read is refused by name rather than dropped: a card nobody can read is a card the
  * promotion would silently not apply.
+ *
+ * A red that is on integration and must be fixed before the next promotion is a row of its own kind,
+ *
+ *   # blocks<TAB>plan<TAB>entry<TAB>item
+ *
+ * given back as `blocks`. It is a `#` line, so it answers for nothing in a promotion, which still
+ * refuses the red; it tells a branch read on that integration which of its reds the branch did not
+ * bring, by name, so that no reader sorts them by resemblance.
  */
 export function parseCardTable(text) {
     const rows = []
+    const blocks = []
     const refused = []
     for (const [index, raw] of String(text ?? '').split('\n').entries()) {
         const line = raw.replace(/\s+$/, '')
-        if (!line.trim() || line.trimStart().startsWith('#')) continue
         const cells = line.split('\t').map((cell) => cell.trim())
+        if (cells[0] === '# blocks') {
+            const [, plan, entry, item] = cells
+            if (cells.length === 4 && plan && entry && item) blocks.push({ plan, entry, item })
+            else refused.push(`line ${index + 1}: a blocking red is four filled columns (# blocks, plan, entry, item)`)
+            continue
+        }
+        if (!line.trim() || line.trimStart().startsWith('#')) continue
         if (cells.length < 3) {
             refused.push(`line ${index + 1}: needs 3 columns (plan, entry, item), got ${cells.length}`)
             continue
@@ -82,7 +97,7 @@ export function parseCardTable(text) {
         }
         rows.push({ plan, entry, item })
     }
-    return { rows, refused }
+    return { rows, blocks, refused }
 }
 
 /**
@@ -155,7 +170,7 @@ export function standingCards(rows, { baselineReds, rowsAtBaseline, isBackEnd })
  * git in the repository and returns its stdout, or null when the command failed. The answer says how
  * far the read got, so each caller can word its own refusal: `no-reports` (the directory is not in
  * that tree), `no-table` (it holds no card table), `no-text` (the newest one did not come back) or
- * `ok`, with `file`, `rows` and the `refused` lines of the parse.
+ * `ok`, with `file`, `rows`, `blocks` and the `refused` lines of the parse.
  */
 export function cardTableOn(runGit, rev, reports) {
     const listing = runGit(['ls-tree', '--name-only', `${rev}:${reports}`])
@@ -169,8 +184,7 @@ export function cardTableOn(runGit, rev, reports) {
     const file = files[files.length - 1]
     const text = runGit(['show', `${rev}:${reports}/${file}`])
     if (!text) return { status: 'no-text', file }
-    const { rows, refused } = parseCardTable(text)
-    return { status: 'ok', file, rows, refused }
+    return { status: 'ok', file, ...parseCardTable(text) }
 }
 
 /**
