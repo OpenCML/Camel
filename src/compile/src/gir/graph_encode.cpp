@@ -308,6 +308,24 @@ class EncodeSession {
                 addReachable(extra);
             }
         }
+        // A graph a cache hit left a declaration placeholder has no body to encode: its body is
+        // loaded into the program after the program's own encode, at the declaration's number.
+        // Only the program's encode (`freshIds_` absent, so a graph keeps that number) may meet
+        // one; a program of its own -- a rule instance's -- is encoded with the bodies already
+        // loaded and never receives a body later, so a placeholder reaching this encode is the
+        // compiler's own error, not a cache miss.
+        if (freshIds_ != nullptr) {
+            for (const graph_ptr_t &graph : reachable) {
+                GUARD(
+                    !graph->isCachedPlaceholder(),
+                    std::format(
+                        "The graph '{}' of unit '{}' is a declaration a cache hit left without a "
+                        "body, and this program is encoded with the bodies loaded before it, not "
+                        "after: its caller would enter an empty graph.",
+                        graph->name(),
+                        graph->cachedPlaceholderUnit()));
+            }
+        }
         CAMEL_LOG_INFO_S("GIREncode", "Encoding {} compile graphs.", reachable.size());
         prepared_.reserve(reachable.size());
         for (const auto &graph : reachable) {

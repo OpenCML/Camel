@@ -1124,9 +1124,13 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             }
             // The unit's function graphs are in the body, not in the draft: a caller that names one
             // must not build its body from the source tree when it reaches for a function node.
+            // The declaration graph is a placeholder the encode may meet only where the body is
+            // loaded later, at the declaration's number, so each one is marked with the unit
+            // whose hit left it unbuilt: the encode refuses to write one of its own from it.
             for (auto &declaration : unit.declarations) {
                 if (declaration != nullptr && declaration->graph != nullptr) {
                     declaration->state = BuildState::Built;
+                    declaration->graph->markCachedPlaceholder(unit.module->name());
                 }
             }
             // The capture names the body recorded for each function graph are the top-level
