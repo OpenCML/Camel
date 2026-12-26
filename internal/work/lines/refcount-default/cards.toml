@@ -29,12 +29,6 @@ done = "MarkSweep/collectorMode/kind=mark-sweep/--gc-mode 在 src、test/tools �
 after = ["C-1216-727", "C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "C-1216-762", "C-1216-763", "C-1216-768", "C-1216-772"]
 
 [[card]]
-id = "C-1216-560"
-do = "按 docs/design/release/internals/slot-ownership.cn.md 重做帧槽的持有。第一段：计划算出新的行表与静态核对器，先不启用，对全部用例编译出的图核对。第二段：四个执行器一起换到新表，删掉旧的例外与帧上的附表"
-done = "第一段：全部用例的图核对通过，默认模式无新增红。第二段：applyRefActionsImpl 不再比较对象地址；循环持有表、借用位、未还副本表、捕获归属标志、returnsBase 与 releasesSlot 在 src 里为 0；递归追加 32 轮 in-place 33、copied 0，四后端两种模式都读；默认模式无新增红，计数模式红与崩溃只减不增"
-after = ["C-1216-542"]
-
-[[card]]
 id = "C-1216-547"
 do = "`src/stdlib/tiles/src/tree_transfer.cpp:104` wrapDevice（Foreign，leak 225）：构造 wrapper、release owner、返 toSlot；泄漏在调用者/返回协议，定返回契约再改"
 done = "返回协议写明并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces〔并入 C-544 作废（未覆盖）；旧枝已存档 archive/lane/C-1216-547-*（sha 见 history）〕"
