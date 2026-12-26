@@ -781,3 +781,8 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 - **740 交回**（lane-rule-engine-b，换底到 6c3aa061ae）：尖 d2f28b2577（4 笔；builder.h +9、builder_cache.cpp 23、program.cpp 150、失效表 +160）；-Changed run 231514_51932_xbzf（基 6c3aa061ae，binary 23:27:14）：4482/4431/39/12，[NEW] 32 = 796 25 + 809 7；checks 3 run 0 failed（1 report-only 旧）；guards none above；traces 0；moved 0；失效表 181 checks 0 failed（7 新 ok）；五程序命中表新增 rules（p_opt、p_rules），CPU ms 无结论（load 70–75）。规则 29：新增 7 条判据单列、未改旧期望。
 - **740 换底后探针读数改门**：math、tensor、rules 命中（前两者 741② 关掉）；opt/rulesets.int8/jvp：object constant 门（742）；**probe_missing：同 object constant 门 → 归 742/808（808 done 已列 probe_missing）**；transpose：graph 4 refers to graph 794；vmap：graph 0 refers to graph 903 → **refers-to-graph 门 = 741③ 族**；graph、tiles 同 object constant。→ **C-1216-810 改面**：原门（帧槽类型 id 不在表 / math tensor not declared function graphs）已被 741② 关掉；810 余 prelude、str（region's form port）待核；**C-1216-784 的原门已关**，probe_missing 归 808，784 余活 0（待裁关）。
 - 批 92（765，base 941ab05bfd）已起；批 93 = 740 已令起；742+801 排 94（lane-fmt 新 plan run 红 1：compile.module_cache_rule_instances :: rule_instances.readback，在修）。
+## 23:45 批 92 落 e3693ef04c（765）；560 压缩后落代码；668 第二笔；784 判据记账
+- 批 92 落 3693ef04c（765；父 4d35c1ed72 + d8309a8478；is-ancestor f8c0015037 rc=0）；批 93 = 740 已令起（base 45f03dfc14，merge-tree rc=0）。
+- **560**：压缩后按 notes 落 17e4444c6c（loop-plain 状态 1 扩展），换底到 4d35c1ed72 后尖  0ae85040b；sweep19b 重起（pid 59380，c560-slots19b.log/.exit；19 的 launcher 实则早死无 log）。
+- **668**：第二笔 6f1c7ce153（捕获移动位 31 标签 + liftedShapeOf/liftedValueOf/jvp_operator 按位；host build OK；confusion 仍同墙；-Changed -NoBuild 在跑；step2 清单 D:\Temp\c668-step2-notes.md）。
+- **784**：卡面改记「原门已被 741② 关掉；probe_missing 归 808 函数值常量门；本卡无余活（待裁关）」。
