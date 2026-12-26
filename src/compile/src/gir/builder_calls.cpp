@@ -78,7 +78,8 @@ node_handle_t Builder::valueNodeOf(const std::any &res) {
     return any_cast<node_handle_t>(res);
 }
 
-node_handle_t Builder::elementNodeOf(const std::string &name, const GCT::node_ptr_t &literal) {
+node_handle_t Builder::elementNodeOf(
+    const std::string &name, const GCT::node_ptr_t &literal, bool keepGenericValue) {
     node_handle_t node{};
     refOrigin_ = literal->origin();
     if (const std::string own = moduleLevelName(name); nodeAt(own).has_value()) {
@@ -90,12 +91,19 @@ node_handle_t Builder::elementNodeOf(const std::string &name, const GCT::node_pt
         dref->setOrigin(literal->origin());
         node = valueNodeOf(visitDRefNode(dref));
     }
-    return namedValueOf(node, name, literal);
+    return namedValueOf(node, name, literal, keepGenericValue);
 }
 
-node_handle_t
-Builder::namedValueOf(node_handle_t node, const std::string &name, const GCT::node_ptr_t &origin) {
+node_handle_t Builder::namedValueOf(
+    node_handle_t node, const std::string &name, const GCT::node_ptr_t &origin,
+    bool keepGenericValue) {
     node = functionValueOf(node, origin);
+    if (keepGenericValue && genericDrefs_.contains(node)) {
+        // An element of an array literal: the generic function value stays the template it is,
+        // with its type parameters open; the literal is a container of templates (design
+        // principles 5.5; generics 5.4).
+        return genericValueFor(node, nullptr, origin, true);
+    }
     rejectNameWithoutValue(node, name, origin);
     return node;
 }
@@ -135,7 +143,8 @@ node_handle_t Builder::functionValueOf(node_handle_t node, const GCT::node_ptr_t
         if (genericDrefs_.contains(node)) {
             // A generic function with its `with` arguments bound is still a generic function
             // value, with those arguments carried until a use gives it a call or a type position.
-            // The position materializes it (genericValueFor / materializeGenericFunctionValue).
+            // The position takes it (genericValueFor), or a receiver call passes the template on
+            // with those `with` values packed in the tuple of its instance.
             return node;
         }
         // `f<w>` as a value is a partial application (design principles 4.4). The binding

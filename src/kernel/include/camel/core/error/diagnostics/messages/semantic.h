@@ -62,14 +62,15 @@ enum class SemanticDiag : uint32_t {
     // An error: the construct it reports is not compiled, so a program that uses it must not
     // run. The declaration is reported rather than dropped while the rest of the program goes on.
     // Generic functions and type functions (design principles 5.6).
-    TypeVariableRedeclared      = 0x000051,
-    TypeVariableNotBindable     = 0x000052,
-    GenericArgumentsMismatch    = 0x000053,
-    GenericFunctionAsValue      = 0x000054,
-    GenericInstantiationTooDeep = 0x000055,
-    TypeFunctionArguments       = 0x000056,
-    GenericFunctionUnsupported  = 0x000057,
-    PackExpansionNeedsOnePack   = 0x000058,
+    TypeVariableRedeclared         = 0x000051,
+    TypeVariableNotBindable        = 0x000052,
+    GenericArgumentsMismatch       = 0x000053,
+    GenericFunctionAsValue         = 0x000054,
+    GenericInstantiationTooDeep    = 0x000055,
+    TypeFunctionArguments          = 0x000056,
+    GenericFunctionUnsupported     = 0x000057,
+    PackExpansionNeedsOnePack      = 0x000058,
+    GenericFunctionContainerAccess = 0x000059,
     // Functions as values.
     FunctionNameAsValue = 0x000060,
     // Nullable and fallible values (design principles 3.8;

@@ -1,0 +1,15 @@
+// The same receiver parameter, applied only at the receiver's second type argument: no type is
+// guessed from the parameter's name or position, so `f` is `id` instantiated at `B` (`string`),
+// not at `A` (`int`).
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func second::<A, B>(f: <T>(x: T) => T, a: A, b: B) => B {
+    return f(b)
+}
+
+func main() sync {
+    println(second(id, 1, 'x'))
+}

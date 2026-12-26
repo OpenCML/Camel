@@ -1,0 +1,20 @@
+// Two different templates given to one receiver are two instances (`run` with `id`, `run` with
+// `pick`); one template given twice is one instance (the two `run(id, ...)` calls).
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func pick::<T>(x: T) => T {
+    return x
+}
+
+func run::<A, B>(f: <T>(x: T) => T, a: A, b: B) => (A, B) {
+    return (f(a), f(b))
+}
+
+func main() sync {
+    println(run(id, 1, 'a'))
+    println(run(pick, 2, 'b'))
+    println(run(id, 3, 'c'))
+}

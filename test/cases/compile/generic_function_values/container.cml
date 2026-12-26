@@ -1,0 +1,43 @@
+// A container of generic function values (`generics.cn.md` 5.4): the literal holds templates,
+// and an element is applied where the index fixes which template it is -- a constant index, or
+// the round of a static expansion. `passes[1]` is the `keep` template itself, so the name bound
+// to it applies `keep` at the type of each argument it is called with later; `ops[0]` and
+// `ops[1]` are different templates, so the index picks which one runs.
+
+import { is_integer } from types
+
+type Id = <T>(x: T) => T
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func keep::<T>(x: T) => T {
+    return x
+}
+
+func plus::<T>(x: T) => T when is_integer::<T>() {
+    return x + 1
+}
+
+func minus::<T>(x: T) => T when is_integer::<T>() {
+    return x - 1
+}
+
+func main() sync {
+    let passes = [id, keep]
+    println(passes[0](7))
+    println(passes[1]("a"))
+    let named: Id[] = [id, keep, id]
+    println(named[2](9))
+    let g = passes[1]
+    println(g("a"))
+    println(g(5))
+    static for i in indices passes do {
+        println(passes[i](i))
+    }
+    println(static loop total: int = 0 for i in indices passes do total + passes[i](i))
+    let ops = [plus, minus]
+    println(ops[0](10))
+    println(ops[1](10))
+}

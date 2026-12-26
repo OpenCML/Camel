@@ -2450,11 +2450,12 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     // The caller hand the code range it wants compiled; select the entry that owns it so the JIT
     // cache, flags and lease written below are that entry's.
     fastVmSelectEntryAtPc(graph, entryPc);
-    // One compile of the process at a time (`version_state.h`, `jitCompileMutex`): the code pages
-    // and page table of the backend, the version's entry and the extra words a compile writes on
-    // the bytecode are placed under this lock, so two threads that meet the same graph compile it
-    // once, and the thread that reads what was published reads it whole.
-    std::lock_guard compileLock(camel::runtime::jitCompileMutex());
+    // One compile of this pass at a time (`jitCompileMutex_`): the code pages and page table of
+    // its backend, the version's entry and the extra words a compile writes on the bytecode are
+    // placed under this lock, so two threads that meet the same graph compile it once, and the
+    // thread that reads what was published reads it whole. The backend and the bytecode are the
+    // pass's, so a compile in another context, with a pass of its own, does not wait here.
+    std::lock_guard compileLock(jitCompileMutex_);
     std::lock_guard lock(jitCacheMutex_);
     if (jitFnOf(graph) || jitCompileFailedOf(graph)) {
         return;
@@ -2831,19 +2832,10 @@ namespace {
 using camel::execute::pathArgument;
 
 FastVMConfig makeDefaultFastVmJitConfig() {
-#if !ENABLE_FASTVM_JIT
-    // The JIT has a code generator for x86-64 only; in a build without it std::jit is the
-    // bytecode interpreter of std::fvm, with the same results. Said once per process, in the log
-    // (-v) and not as a warning: the same command line must run on every platform, also under
-    // -Werror.
-    static std::once_flag said;
-    std::call_once(said, [] {
-        CAMEL_LOG_WARN_S(
-            "JIT",
-            "std::jit: this build has no native code generator (x86-64 only); the program runs "
-            "on the bytecode interpreter, as under std::fvm.");
-    });
-#endif
+    // The JIT has a code generator for x86-64 only; in a build without it `std::jit` is the
+    // bytecode interpreter of `std::fvm`, with the same results. The pass reports that when it
+    // runs (RuntimeDiag::JitWithoutCodeGenerator), so the same command line runs on every
+    // platform.
     FastVMConfig config{};
     config.jitMode           = FastVMConfig::JitMode::OnDemand;
     config.jitHotThreshold   = 1;

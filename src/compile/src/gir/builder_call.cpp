@@ -778,6 +778,13 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             throw BuildAbortException();
         }
     }
+    // `passes[1]`: an element of a container of generic function values, taken where the index
+    // fixes the template. The read is not a call of the subscript operator: what it yields is the
+    // template's value, applied like any generic value (design principles 5.5; generics 5.4).
+    if (node_handle_t element = genericFunctionFromContainer(gct); element != nullptr) {
+        LEAVE("LINK");
+        return element;
+    }
     Type *expectedResult = expectedValueType_;
     ExpectedValueScope callScope(expectedValueType_, nullptr);
     // Whether this call is a statement whose value nothing takes; the calls inside it are not.

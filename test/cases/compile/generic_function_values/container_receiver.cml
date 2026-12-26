@@ -1,0 +1,25 @@
+// A container of generic function values given to a receiver in another unit: the literal of the
+// design (`[opt::inline<growth_budget: 0>, opt::fold, opt::cse]`) is a list of templates, and a
+// constant index takes one out as the template itself, with its bound `with` argument when it has
+// one. `passes[0]` given to `receiver_lib::to_fixpoint` is `opt::inline<growth_budget: 0>` and
+// `passes[2]` is `opt::cse`: the receiver's unit produces the instance for each template and the
+// body applies it at the type of the argument, so `growth_budget: 0` reaches `inline`.
+
+import opt
+import receiver_lib
+
+func step(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let passes = [opt::inline<growth_budget: 0>, opt::fold, opt::cse]
+    match receiver_lib::to_fixpoint(passes[0], step) {
+        case error e => fail('InvalidArgument', e.message)
+        case r => println(r(6))
+    }
+    match receiver_lib::to_fixpoint(passes[2], step) {
+        case error e => fail('InvalidArgument', e.message)
+        case r => println(r(5))
+    }
+}

@@ -530,6 +530,17 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
 #if ENABLE_FASTVM_JIT
     std::unique_ptr<jit::IJitBackend> jitBackend_;
+    /// The pass's lock for a JIT compile, held for the whole compile: the backend's code pages and
+    /// page table (`jitBackend_`, a back end this pass makes for itself), this pass's bytecode
+    /// vector and code space, the version's entry, and the extra words a compile writes on the
+    /// bytecode are all written for this pass's back end and this pass's versions, so two threads
+    /// of one run that meet the same graph compile it once under it
+    /// (`fastvm.cpp#compileAndCacheGraph`), and a compile in another context -- which has a pass, a
+    /// back end and versions of its own -- neither waits for this one nor makes it wait. The JIT
+    /// coverage probe compiles through the same back end and takes the same lock
+    /// (`fastvm_stats.cpp#FastVMSchedPass::statsNoteGraph`). Held for a compile and released before
+    /// the code runs: a run never takes it.
+    std::mutex jitCompileMutex_;
     /// The graph version each JIT entry was compiled for, by entry. The pass makes it, the leases
     /// of the versions hold it weakly: an entry is erased when the collector frees its version,
     /// because the version's address can be reused and a stale entry would name a graph that is

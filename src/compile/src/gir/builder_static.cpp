@@ -968,13 +968,22 @@ node_handle_t Builder::visitStaticForNode(
         // `ts`, or a tuple comprehension whose elements stay separate nodes. An array gives its
         // positions the same way: the type states them when its first extent is constant, and
         // otherwise the value's own elements state its length.
+        struct ListOperandScope {
+            bool &flag;
+            bool outer;
+            explicit ListOperandScope(bool &f) : flag(f), outer(f) { flag = true; }
+            ~ListOperandScope() { flag = outer; }
+        } listOperandScope(readingGenericFunctionContainer_);
         const std::any operandRes = visit(gct->staticForOperand());
         if (operandRes.type() == typeid(StaticTuple)) {
             subject = boundType(any_cast<const StaticTuple &>(operandRes).type);
         } else {
             operandNode = valueNodeOf(operandRes);
             subject =
-                operandNode != nullptr ? boundType(valueTypeOf(nodeTypeOf(operandNode))) : nullptr;
+                operandNode != nullptr && isGenericFunctionList(operandNode)
+                    ? genericFunctionListTypeOf(operandNode)
+                    : (operandNode != nullptr ? boundType(valueTypeOf(nodeTypeOf(operandNode)))
+                                              : nullptr);
         }
         if (subject == nullptr || subject->code() == TypeCode::TypeVar ||
             containsTypeVar(subject)) {
@@ -1266,13 +1275,24 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
     } else if (byIndices) {
-        // As in visitStaticForNode: the operand only gives the tuple's or array's type.
+        // As in visitStaticForNode: the operand only gives the tuple's or array's type; a
+        // container of generic function values gives its positions the same way, and is read as
+        // the list it is, not as a value.
+        struct ListOperandScope {
+            bool &flag;
+            bool outer;
+            explicit ListOperandScope(bool &f) : flag(f), outer(f) { flag = true; }
+            ~ListOperandScope() { flag = outer; }
+        } listOperandScope(readingGenericFunctionContainer_);
         const std::any operandRes = visit(gct->staticLoopOperand());
         if (operandRes.type() == typeid(StaticTuple)) {
             subject = boundType(any_cast<const StaticTuple &>(operandRes).type);
         } else {
             node_handle_t operand = valueNodeOf(operandRes);
-            subject = operand != nullptr ? boundType(valueTypeOf(nodeTypeOf(operand))) : nullptr;
+            subject =
+                operand != nullptr && isGenericFunctionList(operand)
+                    ? genericFunctionListTypeOf(operand)
+                    : (operand != nullptr ? boundType(valueTypeOf(nodeTypeOf(operand))) : nullptr);
         }
         if (subject == nullptr || subject->code() == TypeCode::TypeVar ||
             containsTypeVar(subject)) {

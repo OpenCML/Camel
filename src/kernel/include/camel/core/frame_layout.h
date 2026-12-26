@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -90,6 +91,12 @@ struct FrameLayout {
     /// resolves through a table a commit may replace; when the process generation moves past this
     /// number the version's plan is asked for again instead of borrowing the previous one.
     mutable std::atomic<std::uint64_t> execPlanEpoch{0};
+    /// The lock under which the engine state below is made. It is the version's own: a first ask
+    /// for one version's state serializes only with another first ask on the same version, never
+    /// with a version another context is filling (`version_state.cpp#fastVmStateOf`), and once the
+    /// state is there readers find it in `engineState` without taking this lock. Declared above
+    /// both owner pairs, so it outlives the state whose making it guards.
+    mutable std::mutex engineStateFillMutex;
     /// **RULE, one rule for both records below: a borrow is declared below its own owner, and both
     /// borrows are declared below both owners**, because members die in reverse order of
     /// declaration. The engine state and the execution plan are independent of each other --

@@ -1,0 +1,16 @@
+// A receiver parameter of generic function type: `f: <T>(x: T) => T`. The body applies `f`
+// at the type of each argument it passes; `both` is one instance for the receiver's own type
+// arguments and the template it was given, and `id` is instantiated at `int` and at `string`
+// where the body applies it.
+
+func id::<T>(x: T) => T {
+    return x
+}
+
+func both::<A, B>(f: <T>(x: T) => T, a: A, b: B) => (A, B) {
+    return (f(a), f(b))
+}
+
+func main() sync {
+    println(both(id, 1, 'x'))
+}
