@@ -84,7 +84,7 @@ $monotonic = $true
 for ($i = 1; $i -lt $stamps.Count; $i++) { if ($stamps[$i] -lt $stamps[$i - 1]) { $monotonic = $false } }
 Check 'the stamps only move forward' $monotonic ($stamps -join ' ')
 
-$summaryText = ($summary | Out-String)
+$summaryText = ($summary | Out-String -Width 4096)
 Check 'the summary names all six moments' (@('gate=', 'ssh=', 'receive-pack=', 'advertisement=', 'pack-start=', 'end=' | Where-Object { $summaryText -notmatch [regex]::Escape($_) }).Count -eq 0) $summaryText.Trim()
 Check 'the summary names the elapsed seconds' ($summaryText -match '\(\+\d+(\.\d+)? s\)') $summaryText.Trim()
 Info ('summary: ' + $summaryText.Trim())
@@ -113,7 +113,7 @@ Check 'the push own line is kept' ($kept.Count -eq 1 -and $kept[0] -match 'hook:
 
 # --- the copy to the host, when it cannot be made, is said and does not fail the run ---------------
 $quiet = @(Send-StagingPushPhasesToHost -Record $record -SshExe (Join-Path $scratch 'no-such-ssh') -SshHost 'bench' -ScpExe (Join-Path $scratch 'no-such-scp') -RemoteDir '/tmp/camel-remote-test-1' 6>&1)
-$quietText = ($quiet | Out-String)
+$quietText = ($quiet | Out-String -Width 4096)
 Check 'a copy that cannot be made is said, not thrown' ($quietText -match 'could not be made') $quietText.Trim()
 Check 'a copy that cannot be made names where the record still is' ($quietText -match [regex]::Escape($hung)) $quietText.Trim()
 
