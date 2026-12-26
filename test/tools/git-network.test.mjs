@@ -8,7 +8,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { gitOverNetwork, isTransportFailure, retryWaits } from '../../scripts/lib/git-network.mjs'
+import { gitOverNetwork, isTransportFailure, pushWaits, retryWaits } from '../../scripts/lib/git-network.mjs'
 
 const HANDSHAKE = "fatal: unable to access 'https://example.test/r.git/': schannel: failed to receive handshake, SSL/TLS connection failed"
 const REFUSED = ' ! [rejected]  HEAD -> integration (fetch first)\nerror: failed to push some refs to \'https://example.test/r.git\''
@@ -22,6 +22,9 @@ assert.ok(!isTransportFailure(`${REFUSED}\nfatal: the remote end hung up unexpec
 assert.ok(!isTransportFailure("fatal: couldn't find remote ref integration"))
 assert.deepEqual(retryWaits({ CAMEL_GIT_RETRY_WAITS: '0,5' }), [0, 5])
 assert.deepEqual(retryWaits({ CAMEL_GIT_RETRY_WAITS: '' }), [])
+// A push waits about half an hour in all, and a test's own waits still replace that.
+assert.ok(pushWaits({}).reduce((sum, one) => sum + one, 0) >= 25 * 60)
+assert.deepEqual(pushWaits({ CAMEL_GIT_RETRY_WAITS: '0' }), [0])
 
 /** Runs over the given answers in turn; gives the result, the number of attempts and the lines said. */
 function over(answers, waits = [0, 0]) {

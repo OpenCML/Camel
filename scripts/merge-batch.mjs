@@ -202,7 +202,7 @@
 
 import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
-import { gitOverNetwork } from './lib/git-network.mjs'
+import { gitOverNetwork, pushWaits, retryWaits } from './lib/git-network.mjs'
 import { ALLOW_STALE_TOOL_FLAG, TOOLS_AS_OF, guardToolVersion } from './lib/tool-self-version.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -534,6 +534,7 @@ function git(args, { allowFailure = false } = {}) {
 // A command that talks to the remote, tried again when the connection failed (./lib/git-network.mjs).
 const overNetwork = (args) =>
     gitOverNetwork(['-C', seat, ...args], { maxBuffer: 256 * 1024 * 1024 }, {
+        waits: args[0] === 'push' ? pushWaits() : retryWaits(),
         say: (line) => process.stdout.write(`merge-batch: git ${args[0]}: ${line}\n`),
     })
 
