@@ -114,11 +114,7 @@ done = "非崩族代表在尖上 --gc kind=count 转绿；对 357 NEW=0；guards
 id = "C-1216-757"
 do = "计数模式 R2（44 条）：Array/stream 形状与下标——F03 createSlotsRank 9（stream.take_extra.nvm）、F04 Array::get 空数组 9（comprehension.shadowed.nvm）、F06 readElement→loopRoundValue 5、F10 append 4、F12 sync_fork 3。"
 done = "R2 各代表与 44 条在尖上 --gc kind=count 转绿；-Changed -ChangedBase 5062b13209 NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
-id = "C-1216-768"
-do = "计数模式 ending 终端：`drainActivity` 读 loop state 槽里终端 tuple 没 retain，frame 释放降到 0 进 free list；`endingRecord` 再 `Tuple::set` 它、外层 GiveBack 把叠在 count 上的 free-list next 加 1 → 链坏（`c757-varstate4`/`tvar1`）。"
-done = "activity/frame 释放前 retain terminal，`endingRecord` 自 retain 后放临时引用；NVM/FVM 同修；`c757-varstate4`/`tvar1`/`varstate9` 计数与 `--gc-check free` 干净；11 红重跑逐条报；`-Changed` 对 357 NEW=0；guards/AST/traces；树净。"
+after = ["C-1216-768"]
 
 [[card]]
 id = "C-1216-772"

@@ -6,12 +6,6 @@ after = ["C-1216-568"]
 page = "docs/design/module-cache/environment-table.cn.md"
 
 [[card]]
-id = "C-1216-563"
-do = "S5c：闭包基座 A（`holdClosureOf`、`RuntimeGraphDraftSession`/`GraphDraftGroup`/`TxnState` 显式表）；onnx 删 `fn->program()`、owner 只留 `programOfRuntimeGraph`；rewrite 11 点收；`Function::equals` 移到 runtime 层。"
-done = "A 基座 + onnx 1 点 + rewrite 11 点落尖；`src/kernel/core` 无手写 `camel::runtime` 前置声明、分层计数不升、相等用例不变；changed 对 343 表 new=0"
-page = "docs/design/module-cache/environment-table.cn.md"
-
-[[card]]
 id = "C-1216-568"
 do = "函数值 S5 收尾：`func.h` 里没有 Program 指针与图编号；`Function::program()` 消费点 0；`Function::equals` 在 runtime 层"
 done = "全树函数值 `->program()` 0 命中；`func.h` 无 Program 指针/图编号；changed 对 343 表 new=0"
