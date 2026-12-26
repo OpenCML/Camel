@@ -327,3 +327,11 @@
 - **D-197 点名**（尖 `d99a0aa581` 含 `4150e075e9`，`is-ancestor` rc=0）：run `20261225_220621_35144_hk03`，**exit 0、reds 0**；`[PASS] runner.timeout_records_the_cpu_of_a_busy_case 2.42 s`、`[PASS] runner.timeout_records_the_cpu_of_a_waiting_case 2.40 s`；`[SUMMARY] total: 2, pass: 2, fail: 0`；`[SPLIT] build 0.0 s, test 2.4 s`；`[provenance] tip d99a0aa581ab | binary built 2026-12-25T21:42:17+08:00 | sha256 d5086af54218 | tree merge-seat-1`；load 80.08→53.1 after；busy 这次真超时（不再 58 ms）；日志 `D:\Temp\merge-seat-1\cpu-report-termination-2cases-4150.log`。
 - **D-199**：guard 挂 `scripts/check-program-holders.mjs`（归 lane-loop-delivery）；判法：`base.h` 的 `retainCount`/`dropCount`/`markSharedCount` 三函数体内不得出现 `compare_exchange`；`fetch_add`/`fetch_sub` 各只许一处（负计数支）；`loadCount` 原子读不算；**函数改名或搬走必须报错（不得找不到就算过）**。
 - **晋级 `20261225-140604-d99a0aa5`**（pin `d99a0aa581`）：已过取槽、正在编（ccache hits 969/misses 2），随后整层；verdict 待报。73b 仍在编（build 槽 0）。
+
+## 2026-12-26T13:20+08:00 358 判定（new red 1，未发布）；新会话接手恢复（D-1226-1）
+- **晋级 358**（job `20261225-140604-d99a0aa5`，pin `d99a0aa581`，22:06 起，--publish）22:39:19 收尾：`verdict new red`、`new_crashes 0`、`new_reds 1`、`vanished_reds 42`、`unread_reds 1`（baseline 未读携带 `runner.timeout_records_the_cpu_of_a_busy_case`）；**未发布**，develop 仍 `76e27e97c3`。新红原文见 red-tests history 与卡 C-1216-770；358 记录只在 job 目录 `D:\Temp\camel-gate-state\promotion\20261225-140604-d99a0aa5\reports\`，未进仓库 → 359 仍比 357 表。
+- **断线**：12-25 22:19 起前会话的子代理全部 failed，协调者每轮重试到 12-26 04:59，D-1225-200 未处理；新会话 13:07 认领、13:17 接 D-1226-1。**规则 25 恢复**：5 棵脏树原枝 WIP 提交（conv2d-shaped `c859d2edd2`、fn-values `37a4d1dd24`、fn-values-r2 `005e944752`、rules-actions `ab73e2598b`、tangent-tuple `cd833355ec`），无改动丢失；14 条车道 + 2 合并位重派（原卡原枝；先报 status/log 原文，构建机上已跑完的 run 认领不重起）。
+- **73b**：编译已绿（`builds 1, 805.5s`，`lane/C-1216-741-template-interface@82ca701f63→d56b7b680e67`、`lane/C-1216-572-2c@2fb4ac8622→f43306dbb99b`），推时网络超时被拒（基 `2e951d0cf0` 过时），原子批被席位复位、未拆；seat-1 在现尖 `26759a3c1e` 重做，落点后起 359。
+- **C-1216-728**（安装锁漏合，D-1226-1 ④）：枝 `lane/C-1216-728-build-install-lock@d4b2f6f0fd` 交 seat-2：换底现尖、跑自测、合并树上经 camel-remote 最小运行后合；落点后按尖 install host-slots（宿主 `0e87e2076eac` 落后）。
+- **C-1216-770**：358 新红开卡（red-tests），卡表行已加（`internal/reports/2026-12-25-promotion-reds-cards.tsv`）；359 可带卡发。
+- **C-625 旧枝**：`lane/C-1216-625-semantic-batch5`（交回 25.6 h、落后 106；卡 C-625 不在 cards.toml）交 seat-2 按四问判（合/存档）。
