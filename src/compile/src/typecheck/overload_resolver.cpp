@@ -853,6 +853,18 @@ bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArr
     return element != nullptr && element->code() == TypeCode::TypeVar;
 }
 
+/// Whether the lambda writes its exit type. The type a lambda declares is its own: an exit it
+/// leaves out is the one the position it enters states, and the body may state a type there
+/// (`(x: int) => void`), so a lambda the position has an exit for is still waiting for its
+/// function type whatever exit the body was read with.
+bool lambdaWritesExit(const ArgView &arg) {
+    if (arg.node == nullptr || arg.node->type() != gct::NodeKind::FUNC || arg.node->size() == 0 ||
+        arg.node->at(0) == nullptr || arg.node->at(0)->type() != gct::NodeKind::TYPE) {
+        return false;
+    }
+    const auto *declared = camel::core::type::asFunctionType(arg.node->at(0)->dataType());
+    return declared != nullptr && declared->hasExitType();
+}
 /// A lambda argument whose parameter types are not written yet (`fold<func (acc, x) ...>`): its
 /// type is filled from the selected signature after the call is chosen, so it neither binds nor
 /// decides a candidate's type variables here. The graph builder's generic fitting read the same
@@ -866,7 +878,7 @@ bool deferredLambdaArgument(const ArgView &arg, const ResolveEnv &env) {
         // not write is the one the position it enters states; the body is typed against that
         // expected result when the call is built. It is still waiting for its function type.
         const auto *function = camel::core::type::asFunctionType(arg.type);
-        if (function == nullptr || (function->hasExitType() && function->exitType() != nullptr)) {
+        if (function == nullptr || lambdaWritesExit(arg)) {
             return false;
         }
         return true;
@@ -888,8 +900,8 @@ FunctionType *deferredLambdaMatchType(const ArgView &arg, const FunctionType *pa
         return nullptr;
     }
     const auto *function = asFunction(arg.type);
-    if (function == nullptr || function->hasExitType() || function->hasRest() ||
-        function->hasWithRest() || function->hasConstas()) {
+    if (function == nullptr || function->hasRest() || function->hasWithRest() ||
+        function->hasConstas()) {
         return nullptr;
     }
     for (size_t i = 0; i < function->withTypesCount(); ++i) {
