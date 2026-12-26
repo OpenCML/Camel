@@ -345,7 +345,8 @@ verify_script = """
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
 assert(out === '1 | 0', `the lambda body did not write, or wrote the wrong value: ${out}`)
 const err = input.normalized.stderr.trim()
-assert(err === '', 'nothing is reported for this program: ' + err)
+// The JSON format writes one report per run: a run with nothing to report writes the empty array.
+assert(err === '[]', 'nothing is reported for this program: ' + err)
 }
 """
 timeout_ms = 10000
