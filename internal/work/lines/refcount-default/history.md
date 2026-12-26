@@ -543,3 +543,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 两笔 `6e23de12b4`（新用例+计划 loop_state_tuple_init_kept、loop_state_tuple_call_kept）、`a8f1c17779`（loop 拒因按首个循环形状拆名）；读数 cases=5630 read=4023 graphs=173244 checked=167825 passed=167359 failed=466 uncovered=5419 skipped=1607 silent=0；466 未动；新 2 用例 5 图归 loop-collect。
 - uncovered 形状：loop-collect 2232、each-position 1501、loop-deliver 1159、each-keep 182、loop-plain 121、packed 86、loop-filter 72、each-arrived 30、join 16、loop-components 11、branch-result 9。槽布局探针已得；循环行表本身未写。
 - 五处口径（交付循环轮值何时/如何移给消费者；收集循环 Aggregate 单序数怎么编数组槽+轮序号；k=1 收集循环 state(bodyResult 4) vs stateSlot(5 收集数组)；EACH Position/Keep/Arrived/filter/components 行形状；condEnd 真假两路/每轮 scope 号 `1+armCount+2*loopIndex+(0 真,1 假)`）**判为行表内部口径，由车道探针定并写进行表头注释/核对器/执行器注释**；顺序 loop-plain(121)→loop-collect→loop-deliver；Aggregate 单序数装不下就停报形状（不 weaken）；466（fork §9.6 + arms-disagree）循环段完再接；**交回判据仍 D-1226-33：failed=0 且 uncovered=0**。
+## 2026-12-26T19:52+08:00 关卡 C-1216-782（8116b1f7dd）：批 82 落点 8116b1f7dd（lane/C-1216-782-counts-check 于 9aef1b3b7e 合入）；计数核对随 C-1216-560 第二段之前先落。
+
+
+## 2026-12-26T19:55+08:00 C-1216-782 关卡
+- 计数核对（每次回收与程序退出核对、不平失败点名类型、正常打印对象数）已随批 82 落点 `8116b1f7dd`（lane/C-1216-782-counts-check 经 `9aef1b3b7e` 合入）；卡关（commit 8116b1f7dd）。先于 C-560 第二段落点，符合卡面「在 C-1216-560 第二段之前合入」。
