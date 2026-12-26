@@ -335,3 +335,10 @@
 - **C-1216-728**（安装锁漏合，D-1226-1 ④）：枝 `lane/C-1216-728-build-install-lock@d4b2f6f0fd` 交 seat-2：换底现尖、跑自测、合并树上经 camel-remote 最小运行后合；落点后按尖 install host-slots（宿主 `0e87e2076eac` 落后）。
 - **C-1216-770**：358 新红开卡（red-tests），卡表行已加（`internal/reports/2026-12-25-promotion-reds-cards.tsv`）；359 可带卡发。
 - **C-625 旧枝**：`lane/C-1216-625-semantic-batch5`（交回 25.6 h、落后 106；卡 C-625 不在 cards.toml）交 seat-2 按四问判（合/存档）。
+
+## 2026-12-26T13:40+08:00 73b 落 `711c760b41`；D-1226-3（C-657）；C-734 中间片交回；C-770 修法方向
+- **73b 落**：seat-1 现尖重跑推送被 non-fast-forward 拒（先推时尖已移到 `5a6c86314f` 协调者文档批），merge-batch 自动并入新到提交重推成功：尖 `711c760b41`（父 `5a6c86314f` + 批树 `978bb0a68c`；`lane/C-1216-741-template-interface@82ca701f63`、`lane/C-1216-572-2c@2fb4ac8622` 均为祖先，规则 15 rc=0）。seat-1 起 359（pin `711c760b41`，--publish，卡表含 C-1216-770 行）。
+- **D-1226-2**：C-1216-770 修法方向定（用例自掌存储、去 64 次循环与 attempt、不许放宽断言；20 连绿 + 去 epoch 必红；正则只去 attempt 段）→ task-18 等空槽；359 不等 C-770；C-593 不入批 74（车道上轮 -Changed NEW=49，归因 d029a79e40 发布口径与运行时 unknown 不闭合，继续修）。
+- **D-1226-3**：见 frontend-dedup history；C-657 卡面 done 改（只留「建图器里写记录的调用为 0」）。
+- **C-734 中间片交回**（lane-stream-s3-fuse）：枝 `lane/C-1216-734-nested-captures@a0dfa3954e`（基 9813c58fef，behind 51，5 笔 3 文件 split.cpp/split_internal.h/autodiff_library_reverse.plan.toml；规则 29 一条 expected 改 split 拒绝已列；-Changed run 20261226_132410_63956_5u3r：7973/7861/53/55、`[NEW] 0 new red(s) against promotion 357`、53/53 在 357 表、dirty 空）→ 批 74 候选；车道回 targets-members 枝（WIP 260ba09499）续。
+- **文档批（前两笔已落 5a6c86314f 前）**：C-1216-770 卡（red-tests）+ 卡表行、C-542 关卡（第一步在 6215a1b506 批，第二步由 C-1216-560 承接）、C-657 卡面与 D-1226-3 记录；C-317 仍等差消毒构建读数（tuple_state、box_of_a_round）。
