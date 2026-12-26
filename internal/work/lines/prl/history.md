@@ -330,3 +330,5 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 文件 38 = 车道 35 ∪ 797 换底新增 builder_cache.cpp ∪ 2 生成文档（821 走生成步改 docs/reference/camel-for-ai-stdlib-signatures.md、docs/stdlib-reference.md 与 ast_hashes.txt：jit.cml 行 b4dfee117fca4ee1→c867884905fb53c1）。568 未进（→105）。
 
 - **586（lane-frontend-typing，枝 C-1216-586-prl-thread-times @ d18083d2e2）随批落（is-ancestor rc=0）；卡关**：P4 L430 每线程报自己的/帮别人的/停着的时间与 CPU 时间（原 `[prl] threads:` 只 busy_ms/idle_ms）+ `-t16` merge_sort 的 CPU ≤1.1×(own+help) 读数；-Changed 4605/4567/10/28 NEW 0、TREE clean。
+
+## 2026-12-27T06:01+08:00 关卡 C-1216-586（ec4161990e）：随 104 落 ec4161990e5b（is-ancestor d18083d2e2 rc=0）；三时间与 CPU 逐线程报出、-t16 merge_sort 满足 ≤1.1×(own+help)。
