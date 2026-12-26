@@ -16,3 +16,8 @@ page = "docs/design/module-cache/environment-table.cn.md"
 id = "C-1216-703"
 do = "EACH 体里有计算的（非直接交出本轮元素）切向：C-685 只认结构恒等体、其余点名拒绝；本卡按 docs/design/release/transforms/skeleton.cn.md:79、:120 做全；挂函数值线，排 C-701 之后。"
 done = "EACH 一般体的转置/回传规则做全（含计算体）；原被拒绝的用例转绿；-Changed NEW=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-781"
+do = "承接 C-563（4a423b8d79）引入的 363 新红 runtime.pass_call.run_after_opt（归 C-563，D-1226-19）：现尖点名跑复现；同树撤 4a423b8d79 复跑确认归属（仍红换撤 1c319e01de）；查 programForFacts 带表遍只看已发布程序、遍产物未发布时落只按图查（旧程序或空）。"
+done = "根因修在查询或发布处（值属于哪个程序只有一个答案；不在 pass.cpp 退回 function->program()、不改期望）；pass_call_in_program 整份计划四后端点名绿；-Changed 对 360 表 NEW=0；guards/AST/traces；规则 29/30；树净。"

@@ -222,3 +222,7 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ## 2026-12-26T16:08+08:00 批 78 落 2dbf09e385（含 a0dfa394e nested 片）；C-771 关
 - 批 78 落 `2dbf09e385`；C-771 关（defects 线）；C-734 nested-captures 片已落、卡留余片等 capture-tangents。
+
+## 2026-12-26T16:13+08:00 D-1226-19：363 新红归 C-1216-563；C-780 作废，另开 C-1216-781 施工；364 取消；C-568 暂缓
+- **D-1226-19（taken）**：记录 361 的新红 `runtime.pass_call.run_after_opt` **归 C-1216-563**，不作废、不发布、不必全区间二分。依据（决策者读代码、未复现）：区间里改代码的只有 C-768 与 C-563 两枝；用例 `f->opt` 再 `r->run` 走 `src/kernel/execute/pass.cpp` 的函数值遍调用，`4a423b8d79` 把这条路上的「值所属的程序」从 `function->program()` 换成 `programOfRuntimeGraphForFacts(图, 表)`。请 C-563 的车道（lane-nvm-residual）：① 现尖点名跑这一条报退出码与诊断原文；同树撤 `4a423b8d79` 再跑确认归属，仍红换撤 `1c319e01de`（C-768）再试；② 看 opt 交回的函数值按图表查到哪个程序、与 `function->program()` 是否同一个、查不到（空）时后面怎么走；`programForFacts` 带表那遍只看已发布程序，遍产物未发布会落到只按图查（旧程序或空）；③ 修在查询或发布处，让「值属于哪个程序」只有一个正确答案，不在 pass.cpp 退回 `function->program()`，不改期望；④ 修好点名 `pass_call_in_program` 整份计划四后端；优先进下一批；**今天修不出就先撤 `4a423b8d79` 恢复发布**。**下一趟晋级等这条转绿再起**。
+- **办**：卡表行 item 改为 **C-1216-563**（决策者点名；行 `runtime.pass_call_in_program	runtime.pass_call.run_after_opt	C-1216-563`）；C-1216-780 作废（--drop）；C-563 已关不能重开（lines.mjs：编号已关），另开 **C-1216-781**（function-value）承接修复，卡面写「归 C-563，D-1226-19」；派 lane-nvm-residual（C-563 的车道），**C-568 暂缓**（枝留着），此单优先。**364 取消**：seat-1 16:10:57 已起 `20261226-081057-da53605e`（--publish），按「下一趟晋级等这条转绿再起」令其 `promote.mjs cancel`、不发布。修好落地后由 merge-seat-1 在含修复的尖起下一趟晋级。

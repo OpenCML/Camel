@@ -409,3 +409,8 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-26T16:08+08:00 C-1216-780 开工排定（363 新红）；C-770 收尾；批 78 落
 - **C-1216-780**（red-tests）：363 新红 `runtime.pass_call.run_after_opt`：`f->opt` 后 `->run` 报 `rules::simplify` 的 `PassInternalError`（交回程序含未被给的图 `__root__`）；360 绿→363 红，exit 1；区间只有 `4a423b8d79`（closure base 显式 owner）动过 pass.cpp/program.cpp。卡表行已落（`2026-12-26-promotion-reds-cards.tsv`，2 条 statement）。派 lane-reds-448：C-770 交回后先接 780（挡发布），C-775 后移；C-778 在 lane-stream-s3-fuse。
 - C-770 交回待发（20 连绿 + 去 epoch 红证已做）；批 78 落 2dbf09e385。
+## 2026-12-26T16:11+08:00 不做 C-1216-780：归 C-1216-563（决策者 D-1226-19）；卡表行改挂 563
+
+
+## 2026-12-26T16:13+08:00 C-1216-780 作废（归 C-1216-563，D-1226-19）；363 新红改归 C-563，施工卡 C-1216-781；364 取消
+- D-1226-19：363 新红 `runtime.pass_call.run_after_opt` 归 C-1216-563；卡表行 item 已改挂 C-1216-563；C-1216-780 按 --drop 作废（未施工）；施工改由 function-value 线 C-1216-781 + lane-nvm-residual（C-568 暂缓）；364 取消；下一趟晋级等这条转绿再起。
