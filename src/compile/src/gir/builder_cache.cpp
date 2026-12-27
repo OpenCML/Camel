@@ -989,8 +989,11 @@ bool Builder::declareUnitBeforeParse(
     keys.importsFingerprint.clear();
     camel::compile::cache::UnitCacheReading reading =
         camel::compile::cache::readUnitCacheBeforeImports(keys);
-    if (reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit || !reading.recordPresent ||
-        !reading.bodyPresent) {
+    // Without the imports key the answer is a record that agreed on every other key; the read at
+    // the unit's build states the imports key and decides the hit itself.
+    if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
+         reading.outcome != camel::compile::cache::UnitCacheOutcome::RecordOnly) ||
+        !reading.recordPresent || !reading.bodyPresent) {
         return false;
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
