@@ -5737,6 +5737,7 @@ f265b714fd326ae5 ok test/cases/opt/camel_inline/ordered_call_sites.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 7980b0a8e37b9454 ok test/cases/opt/camel_optimize/optimize.cml
+7ed9568aba165a56 ok test/cases/opt/camel_optimize/program_fold.cml
 cf2ebf8624e82b39 ok test/cases/opt/camel_optimize/rounds.cml
 abdad785d0fbe750 ok test/cases/opt/camel_optimize/rules_empty.cml
 4043744fa534c88a ok test/cases/opt/camel_optimize/rules_extra.cml
