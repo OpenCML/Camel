@@ -41,13 +41,15 @@ timeout_ms = 10000
 
 [[tests]]
 name = "index_negative"
-desc = "A constant negative index of a tensor whose extent is in its type is a run-time fault of the subscript, reported as for any array: a negative position is a fault whether or not the length is known, and only a position past the extent is rejected at the call (design principles 3.9)."
-kind = "behavior"
+desc = "A constant negative index of a tensor whose extent is in its type is a compile-time rejection by the subscript operator, as one at or past the extent is: an index takes a position counted from 0, outside the extent on either side (design principles 3.9, 5.4)."
+kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/index_negative.cml"
-args = ["${case}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["ran", "Index -1 is out of range for an array of length 3."]
-expect_output_not_contains = ["not reached"]
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_output_contains = ["index -1 is outside axis 0 of extent 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

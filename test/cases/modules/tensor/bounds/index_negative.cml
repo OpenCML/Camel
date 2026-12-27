@@ -1,7 +1,7 @@
 /**
- * A constant negative index of a tensor whose extent is in its type is a fault at the bracket, not
- * a count from the end: the negative position is not rejected where it is written, only one past
- * the extent is.
+ * A constant negative index of a tensor whose extent is in its type is outside axis 0: an index
+ * takes a position counted from 0, so -1 is refused where it is written, as one at or past the
+ * extent is (types 5.3; expressions 7.1).
  */
 
 import { reshape } from tensor

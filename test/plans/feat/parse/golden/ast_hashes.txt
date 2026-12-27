@@ -3390,7 +3390,7 @@ fcea2a5b48a63062 ok test/cases/consistency/fail_never/never_inferred.cml
 71a9790228a2e7f4 ok test/cases/consistency/fail_never/never_with_argument_overload.cml
 960a10d2607f49f2 ok test/cases/consistency/fail_never/never_with_argument_run.cml
 a22931b5fe395651 ok test/cases/consistency/fail_never/statement_after_fail.cml
-42826529c0a8aa8a ok test/cases/consistency/faults/array_index_negative_constant.cml
+c5ef6ea327dec114 ok test/cases/consistency/faults/array_index_negative_constant.cml
 7fe7783c5e4e17d2 ok test/cases/consistency/faults/array_index_static.cml
 052770273bf5cfb8 ok test/cases/consistency/faults/as_shape_fault.cml
 ce462fdf03757109 ok test/cases/consistency/faults/div_zero_in_arm.cml
@@ -5293,7 +5293,7 @@ c20d3611314d982c ok test/cases/modules/tensor/shape_error.cml
 990b907ad4fd9699 ok test/cases/modules/tensor/static_types.cml
 82f67f0fb5aee3b9 ok test/cases/modules/tensor/struct_covariance.cml
 095ff021ea0bf086 ok test/cases/modules/tensor/sum_to_answers_a_leading_axis_reduction.cml
-ca2a543ea7e77bd1 ok test/cases/modules/tensor/take_negative.cml
+79b6bc9aabb4c394 ok test/cases/modules/tensor/take_negative.cml
 ab8f5f2637c17351 ok test/cases/modules/tensor/take_oob.cml
 95d8522bba40c7ae ok test/cases/modules/tensor/take_ops.cml
 3eaf138642c3933f ok test/cases/modules/tensor/take_runtime_oob.cml
@@ -5322,7 +5322,7 @@ f2d6a4112cf715e8 ok test/cases/modules/tensor/axis_negative/nonnegative_axes.cml
 9253fa5a3915e614 ok test/cases/modules/tensor/bounds/in_range.cml
 e028737b23c63090 ok test/cases/modules/tensor/bounds/index_const.cml
 72679ceb1e2d9eb8 ok test/cases/modules/tensor/bounds/index_declared_shape.cml
-9b27e3cc3b1a3745 ok test/cases/modules/tensor/bounds/index_negative.cml
+5261cec8c0903cd9 ok test/cases/modules/tensor/bounds/index_negative.cml
 7b898269cff68f11 ok test/cases/modules/tensor/bounds/slice_const.cml
 ca4d5737120cc0c7 ok test/cases/modules/tensor/bounds/slice_runtime.cml
 44402f2d539e3dfd ok test/cases/modules/tensor/bounds/slice_untaken_branch.cml

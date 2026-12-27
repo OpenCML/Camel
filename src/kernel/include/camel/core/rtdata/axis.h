@@ -32,6 +32,10 @@ namespace camel::core::rtdata {
  * supplies the fault itself: a native operator raises a runtime fault with the operator's name, a
  * shape kernel raises a ShapeError, and a type inference names it while the shape is stated --
  * each keeps its own kind of diagnostic while the decision stays one function.
+ *
+ * An index is a position on an axis, so the same file holds the sentence for refusing a constant
+ * index that lies outside the extent its type states (`indexRefusal`): below 0 as much as at or
+ * past the extent (types 5.3; expressions 7.1).
  */
 
 /// What `axis` is to `rank` dimensions.
@@ -104,5 +108,15 @@ size_t requireAxis(int64_t axis, size_t rank, Refuse &&refuse, std::string_view 
         refuse(std::move(*why));
     }
     return static_cast<size_t>(axis);
+}
+
+/// The sentence a refusal of a constant index gives: `index -1 is outside axis 0 of extent 3`. The
+/// index names a position on `axis`, counted from 0 and lying inside the extent the type states for
+/// that axis. A position outside the extent is outside it on either side: below 0 as much as at or
+/// past the extent (types 5.3; expressions 7.1). One sentence, because one rule: the subscript on
+/// an array, the tensor module's own index inference and take's constant index list all refuse
+/// through this function, so a program reads the same words whichever of them enforced the rule.
+inline std::string indexRefusal(int64_t index, int64_t axis, int64_t extent) {
+    return std::format("index {} is outside axis {} of extent {}", index, axis, extent);
 }
 } // namespace camel::core::rtdata

@@ -13,6 +13,7 @@
 #include "../npy.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type/bytes.h"
@@ -90,9 +91,10 @@ slot_t idx2dKernel(ArgsView &, ArgsView &norm, context::Context &) {
 }
 
 /// `t[i]`, `t[i, j]`: a float. When the tensor's shape and an index are known at compile time,
-/// a wrong rank or an index past the extent is an error here (design principles 3.9); a negative
-/// index is the kernel's fault (`IndexOutOfRange`) in every case, not an error here (expressions
-/// 7.1). Otherwise the kernel checks at run time.
+/// a wrong rank or an index outside the extent — below 0 or at or past it — is an error here
+/// (design principles 3.9; types 5.3; expressions 7.1); otherwise the kernel checks at run time.
+/// The refusal is the sentence `rtdata/axis.h`'s `indexRefusal` gives, the same words the core's
+/// subscript refusal and take's constant index list use.
 std::optional<Type *> indexInfer(const InferContext &ctx) {
     const TensorFacts in = ctx.facts(0);
     const size_t indices = ctx.size() - 1;
@@ -108,9 +110,9 @@ std::optional<Type *> indexInfer(const InferContext &ctx) {
         for (size_t k = 0; k < indices; ++k) {
             const auto index                   = ctx.constInt(k + 1);
             const std::optional<int64_t> extent = (*in.shape)[k];
-            if (index && extent.has_value() && *index >= *extent) {
+            if (index && extent.has_value() && (*index < 0 || *index >= *extent)) {
                 throw std::invalid_argument(
-                    std::format("index {} is outside axis {} of extent {}", *index, k, *extent));
+                    camel::core::rtdata::indexRefusal(*index, static_cast<int64_t>(k), *extent));
             }
         }
     }
