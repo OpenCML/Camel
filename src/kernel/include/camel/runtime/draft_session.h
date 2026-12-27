@@ -337,7 +337,16 @@ class RuntimeGraphDraftSession {
     /// cannot be written around a reference to nothing, and the guard that judges a pass's program
     /// promises to refuse exactly this shape. Throws, so the pipeline names the pass that made it.
     void validateDraftPorts() const;
-    std::vector<GCGraph *> collectCommitClosure() const;
+    /// The graphs a pass is handed as what a rewrite reaches (`withDrafts` false), and the closure
+    /// a commit delivers (`withDrafts` true). Both start with the runtime root and the graphs this
+    /// session made; a commit's closure goes on from the graphs the program keeps
+    /// (`Program::keptGraphs`), the ones its holders carry, after the graphs the rewrite itself
+    /// reaches (`rewrittenOut`). A rewrite that inlines the last call to a graph leaves the walk
+    /// from the root without a path to it; the program still keeps it, the commit still delivers
+    /// it, and the callees it names -- a specialization, a nested declaration -- are delivered
+    /// beside it.
+    std::vector<GCGraph *>
+    collectCommitClosure(bool withDrafts, size_t *rewrittenOut = nullptr) const;
     /// What a commit encodes: the graphs that get a new version (`fresh`, a graph -> its copy), the
     /// bytes allocated for each, the order they were allocated in, the graphs it asked for a
     /// version (`changed`, the closure narrowed to what this commit changed), the function values
@@ -479,6 +488,12 @@ class RuntimeGraphDraftSession {
         /// the commit delivers and no draft has to name them, so a closure collected before one
         /// was made is not the closure of this session any more.
         size_t made   = 0;
+        /// Whether the closure is a commit's delivery (the walk goes on from the graphs the
+        /// program keeps): a pass is handed the closure up to the carry, a commit the whole one.
+        bool withDrafts = false;
+        /// The graphs the rewrite itself reaches, before the commit's walk goes on from what the
+        /// program keeps: what the retraction of a commit asks about.
+        size_t rewritten = 0;
         GCGraph *root = nullptr;
         std::vector<GCGraph *> graphs;
     };
