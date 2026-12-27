@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-668"
-do = "668（D-1227-109/112）split 交出提升闭包的前向规则——读=按函数值自带的图+表读代码（入口收图指针+表，不收 program+id）；写=拆出的两半建在切口 group，未拆的原函数图连同可达图原样收进、不复制、按图身份只拆一次；nest_lambda 走通（含反向一侧）摘 known_fail；条目 1、3 先做，2 等 861 第 1 步落点；confusion 归本卡。"
-done = "nest_lambda 转绿摘 known_fail（含反向一侧）；按图身份只拆一次、收进不复制；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
-
-[[card]]
 id = "C-1216-696"
 do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户自己写）：这次不做；由 C-685 第一段诊断点名拒绝；后续给这类调用补流切向/规则，让梯度能过。"
 done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
@@ -42,11 +37,6 @@ done = "6 条转绿或写明非缺陷依据（逐条）；-Changed 对 364 表 N
 id = "C-1216-884"
 do = "counted for（带/不带 while）在流位置被整段收集（eager）：期望类型为流时未按 repetition §5 交出流；第 2 轮自身故障使整序列成故障（探针 for_while/for_loop，四后端）。"
 done = "期望流时交出流式；for 带/不带 while 与 while 同行为（四后端读数一致）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
-
-[[card]]
-id = "C-1216-885"
-do = "尾递归流 producer 第 2 轮自身故障在递归调用里：四后端 SIGABRT，openJoin invariant（nodevm.cpp:3225「JOIN 段结果类型是流却无流值」；loopTest→TryStreamActivity→applyJoin）；无 catch 的 tailrec_nocatch 同 abort。"
-done = "被调方故障时 JOIN 段交出故障元素/正确收尾不 abort；四后端一致；-Changed NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
 
 [[card]]
 id = "C-1216-896"

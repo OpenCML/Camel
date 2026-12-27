@@ -1191,3 +1191,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **C-1216-888 关**（commit cb6d28b43c9e，remote origin）：3 文件 +195/−197，graphEdges 取代 ruleGraphs、5 处读改。-Changed 1350/1337/5、NEW 0（5 红既存：consistency.entry.error_json nvm/fvm、runtime.graph_draft_ledger.never_rises、runtime.block_scheduler…、runtime.block_identity…）；guards 0、traces 0、moved 0/0/0。
 - **C-1216-836 关**（commit 9147a52059cc，remote origin）：9 文件 +839/−600，when-copy 两处；8 个 opt.camel_optimize.* + 5 探针绿；-Changed NEW 9=7 坏 prelude 缓存+2 条 880 底红；其余 7 红非新；moved 0/0/0。
 - **367 在跑**：job `20261227-090242-a290d654`，tip a290d654e7f9，17:02:36 起；host run 35816-20261227170255；phase=measure；14 条冷跑原文未到（367 直接判）。
+## 2026-12-27T17:17+08:00 关卡 C-1216-668（bbd7f06dda）：split 提升闭包前向规则（读=函数值自带图+表；写=切口 group、未拆图不复制按身份只拆一次；nest_lambda 走通含反向）；18 文件 +1861/−252；落 bbd7f06ddad0；moved 9097→9100；NEW 0。
+
+## 2026-12-27T17:17+08:00 关卡 C-1216-885（bbd7f06dda）：尾递归流 producer 第 2 轮自身故障：四后端 SIGABRT openJoin 不变量；修后四后端同输出、tailrec_nocatch 不再 abort；落 bbd7f06ddad0；moved 9097→9100。
