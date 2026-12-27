@@ -627,7 +627,8 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget,
     std::function<FunctionBinding(const graph::Graph &)> functionBinding,
     std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references,
-    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name) {
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name,
+    std::function<std::uint64_t()> bindingsEpoch) {
     return GraphAccess{
         // The owner's view, and the owner's refusal of a block that is bound but not built: the
         // view is a virtual call through the graph, so a block reaches the owner's check here
@@ -670,6 +671,9 @@ GraphAccess frozenGraphs(
         // The owner's current environment-table answer for a name; the store reads it to validate
         // the NameReads a computation reported (facts.h, GraphAccess::name).
         .name = std::move(name),
+        // The owner's generation of those answers: a closure the store walked under older
+        // bindings is walked again (facts.h, GraphAccess::bindingsEpoch).
+        .bindingsEpoch = std::move(bindingsEpoch),
     };
 }
 
@@ -859,6 +863,11 @@ const std::vector<VersionMark> &Store::closureVersionsLocked(const graph::Graph 
     // ended, moved to another version, or was rebuilt at the same address is not that object.
     if (const auto memo = closureMemos_.find(&graph); memo != closureMemos_.end()) {
         bool current = memo->second.graphs.size() == memo->second.versions.size();
+        if (current && graphs_.bindingsEpoch && memo->second.bindings != graphs_.bindingsEpoch()) {
+            // The owner rebound names since the walk: a call the closure followed may now reach
+            // another version, and the closure is walked again from the graphs that are alive.
+            current = false;
+        }
         for (size_t i = 0; current && i < memo->second.graphs.size(); ++i) {
             const graph::Graph *reached = memo->second.graphs[i];
             const VersionMark &mark     = memo->second.versions[i];
@@ -875,6 +884,7 @@ const std::vector<VersionMark> &Store::closureVersionsLocked(const graph::Graph 
         closureMemos_.erase(memo);
     }
     ClosureMemo fresh;
+    fresh.bindings = graphs_.bindingsEpoch ? graphs_.bindingsEpoch() : 0;
     std::unordered_set<std::uint64_t> seen;
     for (const graph::Graph *reached : reachableGraphs(graph, graphs_)) {
         const std::uint64_t identity = identityOf(graphs_, *reached);
@@ -985,8 +995,9 @@ void Store::clearSlotsOfLocked(KindId kind, const Entry &entry) {
 void Store::noteGraph(const graph::Graph &graph, std::uint64_t identity) {
     std::lock_guard lock(mutex_);
     // A graph announced again may be another version at an address an older one held: a closure
-    // memo naming that address cannot be trusted to be the same graph.
-    closureMemos_.clear();
+    // memo naming that address cannot be trusted to be the same graph. Its entries are checked
+    // one by one when it is used (`closureVersionsLocked`), so a new graph only adds a line here
+    // and leaves the memo of the graphs already memoized alone.
     // From here on this store is not on its own: it clears only through the graphs it still knows
     // are alive (`aliveLocked`), and it is told when each of them ends.
     toldAboutGraphs_ = true;
@@ -1018,9 +1029,11 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
         return;
     }
     std::lock_guard lock(mutex_);
-    // A closure memo names graphs by address; one of them is ending now, so no memo can be used
-    // again until it is rebuilt from graphs that are alive.
-    closureMemos_.clear();
+    // A graph announced again may be another version at an address an older one held: a closure
+    // memo naming that address is dropped when it is used, because `alive_` no longer names the
+    // address (below) and the per-entry check sees a graph that is not the one it was stamped
+    // from. A graph that ended leaves the memo of the graphs still alive alone: the closure they
+    // may reach no longer names it, and their memo is walked again when it is used.
     // A graph of a solved scope ended: the state cannot be read through it any more. The sweep
     // below removes the entries that name the graph in any anchor.
     invalidateProgramsOfLocked(identity);
@@ -1048,9 +1061,22 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
     // announced to *their* store, not this one. An anchor left naming a graph that is gone is read
     // by `identityOf`/`versionsOf` -- a cast through freed memory -- and the space hands the
     // address to the next graph it builds, so it is not a read that merely answers wrong.
-    for (auto row = entries_.begin(); row != entries_.end();) {
+    // The rows that name the graph are the ones `named_` kept for it, so the sweep below visits
+    // only those rows; a row whose entries left the store by another path is looked up and found
+    // absent. Walking every row of the store here cost the sweep the size of the store for each
+    // graph that ended.
+    std::vector<Key> rows;
+    if (const auto names = named_.find(graph); names != named_.end()) {
+        rows.assign(names->second.begin(), names->second.end());
+        named_.erase(names);
+    }
+    for (const Key &rowKey : rows) {
+        const auto row = entries_.find(rowKey);
+        if (row == entries_.end()) {
+            continue;
+        }
         auto &list         = row->second;
-        const bool ownLine = identity != 0 && row->first.graph == identity;
+        const bool ownLine = identity != 0 && rowKey.graph == identity;
         for (auto entry = list.begin(); entry != list.end();) {
             // The slot this entry published lives in the graph that is ending, and a slot that
             // outlived its fact would name a value nobody owns. It is cleared here, while that
@@ -1061,13 +1087,13 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
                     continue;
                 }
                 named = true;
-                clearSlot(graphs_, row->first.kind, std::span<const Anchor>(&anchor, 1));
+                clearSlot(graphs_, rowKey.kind, std::span<const Anchor>(&anchor, 1));
             }
             if (!named) {
                 ++entry;
                 continue;
             }
-            if (!ownLine || successor == nullptr || kindInfo(row->first.kind).perObject) {
+            if (!ownLine || successor == nullptr || kindInfo(rowKey.kind).perObject) {
                 // The fact keeps no way back to this graph: its value was computed with the graph
                 // that is now gone, so it goes with it. So does a fact of the object itself
                 // (`KindInfo::perObject`): its value points into the object that ended.
@@ -1083,7 +1109,8 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
                     anchor.graph = successor;
                 }
             }
-            named_.insert(successor);
+            // The row now names the version that is still there: its end has to find the row.
+            named_[successor].insert(rowKey);
             bool duplicate = false;
             for (auto other = list.begin(); other != entry && !duplicate; ++other) {
                 duplicate = sameAnchors(other->anchors, entry->anchors);
@@ -1095,7 +1122,9 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
             }
             ++entry;
         }
-        row = list.empty() ? entries_.erase(row) : std::next(row);
+        if (list.empty()) {
+            entries_.erase(rowKey);
+        }
     }
     alive_.erase(graph);
     named_.erase(graph);
@@ -1176,7 +1205,7 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     // that state is not this fact, even when the hashes happen to match: a scope's answer is the
     // one its fixed point used, and a different scope may have made the same function's parameter
     // unknown for a reason the hash mentions only as the scope's input.
-    const KindInfo &info = kindInfo(kind);
+    const KindInfo &info      = kindInfo(kind);
     const bool graphReadsHold = graphReadsHoldLocked(it->reads) && nameReadsHoldLocked(it->reads);
     if (info.dependence == Dependence::CallStructure) {
         std::shared_ptr<ProgramState> state = pinnedStateFor(*this, identity);
@@ -1295,7 +1324,8 @@ void Store::putValue(
     entry.target   = target;
     entry.epoch    = info.readsDeclarations ? declarationEpochNow() : 0;
     std::lock_guard lock(mutex_);
-    auto &list = entries_[Key{kind, identity, anchors[0].node}];
+    const Key rowKey{kind, identity, anchors[0].node};
+    auto &list = entries_[rowKey];
     auto it    = std::find_if(list.begin(), list.end(), [&](const Entry &known) {
         return sameAnchors(known.anchors, anchors);
     });
@@ -1308,7 +1338,7 @@ void Store::putValue(
     }
     for (const Anchor &anchor : anchors) {
         if (anchor.graph != nullptr) {
-            named_.insert(anchor.graph);
+            named_[anchor.graph].insert(rowKey);
         }
     }
     ++counts_.puts;
@@ -1436,7 +1466,8 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     entry.versions = versionsOfLocked(
         anchors,
         info.dependence == Dependence::Anchors || !entry.reads.graphs.empty());
-    auto &list = entries_[Key{kind, identity, anchors[0].node}];
+    const Key rowKey{kind, identity, anchors[0].node};
+    auto &list = entries_[rowKey];
     auto it    = std::find_if(list.begin(), list.end(), [&](const Entry &known) {
         return sameAnchors(known.anchors, anchors);
     });
@@ -1449,7 +1480,7 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     }
     for (const Anchor &anchor : anchors) {
         if (anchor.graph != nullptr) {
-            named_.insert(anchor.graph);
+            named_[anchor.graph].insert(rowKey);
         }
     }
     ++counts_.puts;

@@ -2630,20 +2630,23 @@ ProgramScope Store::beginProgramScope(
         std::lock_guard<std::mutex> lock(mutex_);
         // The scope that was solved before for this root is replaced whole: what the new solve
         // does not hold (a node that ceased to be a function value, a function that is no longer
-        // reached) must not be answered from the old scope.
-        for (auto it = entries_.begin(); it != entries_.end();) {
-            const KindInfo &info = kindInfo(it->first.kind);
-            const bool scoped    = info.program || info.dependence == Dependence::CallStructure;
-            const bool oldRoot =
-                scoped && !it->second.empty() && it->second[0].programRoot == state->root;
-            if (!oldRoot) {
-                ++it;
-                continue;
+        // reached) must not be answered from the old scope. The rows that scope installed are the
+        // ones kept for the root in `installedKeys_`, so those -- and only those -- are the rows
+        // replaced here; reading every row of the store for each call made a call pay for the
+        // size of the store.
+        std::unordered_set<Key, KeyHash> installed;
+        if (const auto old = installedKeys_.find(state->root); old != installedKeys_.end()) {
+            for (const Key &rowKey : old->second) {
+                const auto row = entries_.find(rowKey);
+                if (row == entries_.end() || row->second.empty() ||
+                    row->second[0].programRoot != state->root) {
+                    continue;
+                }
+                for (const Entry &entry : row->second) {
+                    clearSlotsOfLocked(rowKey.kind, entry);
+                }
+                entries_.erase(row);
             }
-            for (const Entry &entry : it->second) {
-                clearSlotsOfLocked(it->first.kind, entry);
-            }
-            it = entries_.erase(it);
         }
 
         for (const auto &[key, value] : state->values) {
@@ -2669,8 +2672,9 @@ ProgramScope Store::beginProgramScope(
             entry.programRoot     = state->root;
             entry.readsCovered    = true;
 
+            const Key rowKey{key.kind, key.graph, anchor.node};
             Entry *slot  = nullptr;
-            auto &bucket = entries_[Key{key.kind, key.graph, anchor.node}];
+            auto &bucket = entries_[rowKey];
             for (auto &existing : bucket) {
                 if (existing.anchors.size() == 1 && existing.anchors[0].node == anchor.node &&
                     existing.anchors[0].graph == anchor.graph) {
@@ -2685,10 +2689,33 @@ ProgramScope Store::beginProgramScope(
                 bucket.push_back(std::move(entry));
                 publishProgramSlot(key.kind, bucket.back().anchors, bucket.back().value.get());
             }
-            named_.insert(anchor.graph);
+            named_[anchor.graph].insert(rowKey);
+            installed.insert(rowKey);
             counts_.puts++;
         }
-        programs_[state->root] = state;
+        programs_[state->root]      = state;
+        installedKeys_[state->root] = std::move(installed);
+        // Rows kept for roots that are never solved again are dropped once the table has grown
+        // well past the live scopes. A root is kept only while some row still holds one of its
+        // entries (the install above is the only place those entries are made, and a row taken by
+        // another root's entry is not this root's). The threshold doubles after each sweep, so a
+        // sweep is paid for by the growth that triggered it.
+        if (installedKeys_.size() >= installedKeysSweepAt_) {
+            for (auto it = installedKeys_.begin(); it != installedKeys_.end();) {
+                bool holdsEntry = false;
+                for (const Key &rowKey : it->second) {
+                    const auto row = entries_.find(rowKey);
+                    if (row != entries_.end() && !row->second.empty() &&
+                        row->second[0].programRoot == it->first) {
+                        holdsEntry = true;
+                        break;
+                    }
+                }
+                it = holdsEntry ? std::next(it) : installedKeys_.erase(it);
+            }
+            installedKeysSweepAt_ =
+                installedKeys_.size() * 2 > 1024 ? installedKeys_.size() * 2 : 1024;
+        }
     }
 
     programPins().push_back(ProgramPin{this, state});

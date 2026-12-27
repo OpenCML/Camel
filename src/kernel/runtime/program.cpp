@@ -202,6 +202,9 @@ GCGraphManager::DetachedGraph GCGraphManager::detachGraphLocked(GCGraph *graph) 
     }
     graphs_.erase(graph);
     unbound_.erase(graph);
+    // The graph object is gone: its holder row goes with it. A row lives as long as the graph it
+    // is keyed by, so a later graph at the same address never finds an older row.
+    graphHolders_.erase(graph);
     return DetachedGraph{graph};
 }
 
@@ -1121,12 +1124,72 @@ const Program *GCGraphManager::programForFacts(
             return owner;
         }
     }
-    for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
-        if (visible(*program) && (*program)->holds(graph)) {
-            return *program;
+    // The graph-only answer: the newest program that became readable while holding the graph
+    // (`graphHolders_`, filled in `publishLocked` and `noteFactsProgram`). The row is ordered by
+    // the moment a program became readable, so its last entry is the answer unless that program
+    // has since been forgotten or freed; nothing walks the programs the manager keeps.
+    const auto *runtime = dynamic_cast<const GCGraph *>(&graph);
+    if (runtime == nullptr) {
+        return nullptr;
+    }
+    const auto holders = graphHolders_.find(runtime);
+    if (holders == graphHolders_.end()) {
+        return nullptr;
+    }
+    std::vector<const Program *> &row = holders->second;
+    // A program the sweep freed is no answer and never will be: its entries leave the row here,
+    // each once, so a row only holds programs that may still answer.
+    const auto freed = [](const Program *program) {
+        return program == nullptr ||
+               !camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(program));
+    };
+    while (!row.empty() && freed(row.back())) {
+        row.pop_back();
+    }
+    for (auto holder = row.rbegin(); holder != row.rend(); ++holder) {
+        const Program *program = *holder;
+        if (freed(program) || !visible(program) || !program->holds(graph)) {
+            continue;
         }
+        return program;
     }
     return nullptr;
+}
+
+void GCGraphManager::indexHoldersLocked(const Program *program) {
+    if (program == nullptr) {
+        return;
+    }
+    for (GCGraph *graph : program->graphs()) {
+        if (graph == nullptr) {
+            continue;
+        }
+        std::vector<const Program *> &holders = graphHolders_[graph];
+        // A program becomes readable once (publish and noteFactsProgram both index it); the row
+        // is in the order programs became readable, so a repeat is the entry already at its end.
+        if (holders.empty() || holders.back() != program) {
+            holders.push_back(program);
+        }
+    }
+}
+
+void GCGraphManager::unindexHoldersLocked(const Program *program) {
+    if (program == nullptr) {
+        return;
+    }
+    for (GCGraph *graph : program->graphs()) {
+        if (graph == nullptr) {
+            continue;
+        }
+        const auto row = graphHolders_.find(graph);
+        if (row == graphHolders_.end()) {
+            continue;
+        }
+        std::erase_if(row->second, [&](const Program *holder) { return holder == program; });
+        if (row->second.empty()) {
+            graphHolders_.erase(row);
+        }
+    }
 }
 
 namespace {
@@ -1166,6 +1229,11 @@ void GCGraphManager::publishLocked(const Program *program) {
     }
     published->queryable_ = true;
     queryable_.push_back(program);
+    indexHoldersLocked(program);
+    // A finished program is a program version a reader can answer from: its tables can bind a
+    // name an older version's graph calls differently from the version before it. The plan a
+    // frame borrowed under the older bindings is not the plan under these.
+    noteEnvironmentTablesChanged();
 }
 
 void GCGraphManager::publish(const Program *program) {
@@ -1184,6 +1252,7 @@ void GCGraphManager::noteFactsProgram(const Program *program) {
     if (!marked->factsVisible_) {
         marked->factsVisible_ = true;
         ++factsPrograms_;
+        indexHoldersLocked(marked);
     }
 }
 
@@ -1196,6 +1265,10 @@ void GCGraphManager::forgetFactsProgram(const Program *program) {
     if (marked->factsVisible_) {
         marked->factsVisible_ = false;
         --factsPrograms_;
+        unindexHoldersLocked(marked);
+        // The program is no longer an answer a graph-only read resolves through, so a graph it
+        // was the newest holder of answers from its older holders again.
+        noteEnvironmentTablesChanged();
     }
 }
 
@@ -1760,6 +1833,10 @@ void GCGraphManager::sweepMarked() {
             std::erase_if(queryable_, [&](const Program *program) {
                 return dead.contains(const_cast<Program *>(program));
             });
+            // A freed program's holder entries stay in their rows until a lookup reads the row:
+            // a row entry is dropped there when the program it names is no longer allocated, and
+            // a row dies with the graph it is keyed by (detachGraphLocked). No sweep walks the
+            // graphs of every program it frees.
         }
         for (const EnvTableSet *tables : deadTableSets) {
             envTableSets_.erase(tables);
@@ -1768,18 +1845,50 @@ void GCGraphManager::sweepMarked() {
             envTables_.erase(table);
         }
     }
+    // Everything this sweep found dead goes back to the graph space in one batch: the destructors
+    // run here, in the same order as before, and the blocks are released together through
+    // `freeRecordedBulk`, which sorts them by address and resumes its search where the previous
+    // block ended. Releasing them one at a time (`freeEnvTable`, `freeDetachedGraph`, ...) walked
+    // the free list from its head for every block, so a sweep paid the square of the blocks it
+    // found dead. The lengths are the ones the space recorded at allocation (a block handed out
+    // whole can be longer than the size the caller asked for), the same record `freeRecorded`
+    // reads; the node chunks go with the graph that held their last reference, and the batch holds
+    // their payloads on the same record.
+    std::vector<void *> released;
+    released.reserve(
+        deadTableSets.size() + deadTables.size() + detached.size() + deadPrograms.size());
     for (const EnvTableSet *tables : deadTableSets) {
-        freeEnvTableSet(tables);
+        if (tables != nullptr) {
+            EnvTableSet *set = const_cast<EnvTableSet *>(tables);
+            set->~EnvTableSet();
+            released.push_back(set);
+        }
     }
     for (const EnvTable *table : deadTables) {
-        freeEnvTable(table);
+        if (table != nullptr) {
+            EnvTable *plain = const_cast<EnvTable *>(table);
+            plain->~EnvTable();
+            released.push_back(plain);
+        }
     }
     for (const DetachedGraph &graph : detached) {
-        freeDetachedGraph(graph);
+        GCGraph *plain = graph.graph;
+        delete plain->debug_;
+        for (gc_cnt_t c = 0; c < plain->nativePayload_.chunkCount; ++c) {
+            GCNodeChunk *chunk = plain->nativePayload_.chunks[c];
+            if (chunk != nullptr && chunk->shares.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+                chunk->~GCNodeChunk();
+                released.push_back(chunk);
+            }
+        }
+        plain->~GCGraph();
+        released.push_back(plain);
     }
     for (Program *program : deadPrograms) {
-        freeProgram(program);
+        program->~Program();
+        released.push_back(program);
     }
+    mm::graphSpace().freeRecordedBulk(released);
     {
         std::lock_guard lock(mutex_);
         mm::noteGraphSpaceCollection(
@@ -1805,6 +1914,7 @@ GCGraphManager::~GCGraphManager() {
         }
         watches_.clear();
         queryable_.clear();
+        graphHolders_.clear();
         const std::vector<GCGraph *> graphs(graphs_.begin(), graphs_.end());
         detached.reserve(graphs.size());
         for (auto *graph : graphs) {

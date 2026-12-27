@@ -201,6 +201,10 @@ class GrowableFreeListAllocator final : public IAllocator, public detail::Growab
     }
     /// Releases many blocks at once, each into its segment, in one pass per segment.
     void freeBulk(const std::vector<FreeRequest> &requests) override;
+    /// Releases many recorded blocks at once (`freeRecorded`), each into its segment; per
+    /// segment the blocks are sorted by address and the insertion walk resumes where the previous
+    /// block ended (see `FreeListAllocator::freeRecordedBulk`). Returns the bytes released.
+    size_t freeRecordedBulk(const std::vector<void *> &payloads);
 
     /// Structural check of every segment (see FreeListAllocator::validate).
     bool validate() const;
