@@ -1,11 +1,9 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-# A call through a function member of a lifted answer, pinned by what the nest reads today. Two
-# readings run: the x*x shapes print their two numbers. The others stop at the cut, and each entry
-# pins the sentence and the reason the second half's work refuses by, and that the call is not
-# refused by the sentence the lift read before the member call was cut: the member's lift is
-# applied to a closure port and the code is not evident at the call.
+# A call through a function member of a lifted answer: the x*x shapes print their two numbers,
+# while the others stop at the cut and pin the sentence and reason the second half refuses by.
+
 [[tests]]
 name = "lifted_member_call.nest_square"
 tier = "fast"
