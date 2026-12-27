@@ -465,6 +465,36 @@ assert(lines[lines.length - 1] === 'NESTED 3 5 5 7', 'the program prints what it
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
+
+[[tests]]
+name = "defun.closure_captures_function"
+desc = "A closure the standard library makes captures the function value its caller passed (`zip_with`'s `f`, `all`'s `pred`): lowered, the captured value is a tag of its own family's enum and the closure's variant stores it in its field, whose declared type names that enum. The optimizing pipeline folds the closure into a static value and publishes it; the declaration naming the function type it was written with had the traced value refused as a function, and now the program prints what it prints without the pass."
+kind = "behavior"
+case = "../../../cases/opt/defun/closure_captures_function.cml"
+args = ["${case}", "std::cxx::inline", "std::opt", "std::nvm"]
+expect_exit = 0
+verify_script = """
+const lines = input.normalized.stdout.trim().split('\n')
+assert(lines[lines.length - 1] === 'CAPTURED_FUNCTION pairs=2 every=false', 'the program prints what it prints: ' + JSON.stringify(lines.slice(-2)))
+assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.stderr)
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 20000
+
+[[tests]]
+name = "defun.closure_captures_function.four_backends"
+tier = "slow"
+desc = "The same program on all four back ends: the lowered closure whose captured value is a function value is a variant holding another family's tag, built, traced and dispatched at run time, and every back end prints the same line."
+kind = "behavior"
+case = "../../../cases/opt/defun/closure_captures_function.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "std::cxx::inline", "std::opt", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["CAPTURED_FUNCTION pairs=2 every=false"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 30000
+
 [[tests]]
 name = "defun.debug_dispatch"
 tier = "slow"
