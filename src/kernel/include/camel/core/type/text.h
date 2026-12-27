@@ -31,6 +31,18 @@ class Type;
 std::string typeToString(const Type *type);
 /// The name that identifies the type by its structure: `Ai64`, `P2i64i64`, ...
 std::string typeMangle(const Type *type);
+/**
+ * The name that identifies the type across the processes of one program, and across the modules
+ * of one process: the spelling of `typeToString` with every named struct and enum named by its
+ * declaration -- the declaration's module identity and its qualified name (`@entry/left.cml::P`)
+ * -- and its type arguments written by this same text. Everything else -- arrays, tuples,
+ * anonymous structs, functions, streams, collections, packs, type variables, primitives -- keeps
+ * the spelling it has in `typeToString`, with its members written by this text. A mangled name
+ * cannot serve here: its named types are declaration ids, which say nothing outside the process
+ * that made them. This text is the identity an instance key carries for its type arguments; the
+ * printed name a diagnostic shows a reader stays `typeToString`.
+ */
+std::string typeIdentityText(const Type *type);
 /// Structural equality of two types (the same relation as `Type::equals`).
 bool typeEquals(const Type *a, const Type *b);
 /// The same walk with the effect qualifiers left out: two signatures that promise different things

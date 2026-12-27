@@ -56,6 +56,20 @@ inline std::string passedTemplateIdentityText(
     return text;
 }
 
+/// The identity text of a declaration a compile-time callable `with` argument names: a generic
+/// template's qualified name, or an overload group's group name, in the identity of the module
+/// that names it (`@entry/left.cml::twice`), the shape `typeIdentityText` gives a named type. One
+/// producer: the checker and the graph builder both key a callable's expansion by this text, so
+/// two same-signature declarations (`twice`, `thrice`) key two instances and one declaration
+/// keys one.
+inline std::string
+callableIdentityText(const std::string &moduleIdentity, const std::string &name) {
+    if (moduleIdentity.empty()) {
+        return name;
+    }
+    return moduleIdentity + "::" + name;
+}
+
 /// The type that carries a template identity as a binding value. A type variable is a type with
 /// no structure and no runtime value, so the identity is compared, printed and keyed as the text
 /// it is, and takes part in no assignability or instantiation of a signature.

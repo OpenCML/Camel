@@ -12,6 +12,7 @@
 
 #include "camel/core/type/text.h"
 
+#include "camel/core/module/module.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"
@@ -21,7 +22,9 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/other.h"
 
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <string>
@@ -31,6 +34,24 @@
 namespace camel::core::type {
 
 namespace {
+
+/// How a type's text is spelled: as a program writes it, as its mangled name, or as the name it
+/// is known by across processes (text.h): the three walks here differ only in this.
+enum class TextForm : std::uint8_t { Spell, Mangle, Identity };
+
+/// How a named declaration is written in the identity form: the module it is declared in and its
+/// qualified name. The module is named by its identity (`Context::moduleIdentity`), which is the
+/// load-visible name of where the module came from and never a build-host path.
+std::string identityNameOf(const module::Module *module, const std::string &name) {
+    if (module == nullptr) {
+        return name;
+    }
+    const auto &context = module->context();
+    if (!context) {
+        return name;
+    }
+    return context->moduleIdentity(*module) + "::" + name;
+}
 
 /// How two resource clauses are compared inside the structural walk: `equals` compares them as
 /// they stand, and the relation a written type asks of a value lets a clause nobody wrote take
@@ -142,8 +163,8 @@ void pushParts(std::vector<TextItem> &stack, std::vector<TextItem> parts) {
     }
 }
 
-/// `parts` for one type in output order; `mangle` selects the mangled name instead of the text.
-std::vector<TextItem> typeParts(const Type *type, bool mangle);
+/// `parts` for one type in output order; `form` selects the spelling.
+std::vector<TextItem> typeParts(const Type *type, TextForm form);
 
 /// A type that stands as a member of a list (a tuple, a struct, a parameter list, type
 /// arguments): between parentheses when it ends in a `uses` clause, which would take the next
@@ -162,9 +183,9 @@ void pushChild(std::vector<TextItem> &parts, const Type *type, const char *absen
     parts.push_back(typeItem(type));
 }
 
-std::vector<TextItem> tupleParts(const TupleType *tuple, bool mangle) {
+std::vector<TextItem> tupleParts(const TupleType *tuple, TextForm form) {
     std::vector<TextItem> parts;
-    if (mangle) {
+    if (form == TextForm::Mangle) {
         if (tuple->isCell()) {
             parts.push_back(literal("V"));
             parts.push_back(typeItem(tuple->typeAt(0)));
@@ -213,13 +234,14 @@ std::vector<TextItem> tupleParts(const TupleType *tuple, bool mangle) {
     return parts;
 }
 
-std::vector<TextItem> structParts(const StructType *record, bool mangle) {
+std::vector<TextItem> structParts(const StructType *record, TextForm form) {
     std::vector<TextItem> parts;
     if (record->named()) {
         // A named struct type is printed by its name, as an enum is: the declaration is the
-        // type (design principles 5.2). A generic instance prints its arguments.
+        // type (design principles 5.2). A generic instance prints its arguments. The identity
+        // form names the declaration's module as well: two modules may declare one name.
         const StructDecl *decl = record->decl();
-        if (mangle) {
+        if (form == TextForm::Mangle) {
             parts.push_back(literal("S" + std::to_string(decl->id())));
             if (record->typeArgCount() == 0) {
                 parts.push_back(literal("P"));
@@ -232,7 +254,9 @@ std::vector<TextItem> structParts(const StructType *record, bool mangle) {
             }
             return parts;
         }
-        parts.push_back(literal(decl->name()));
+        parts.push_back(literal(
+            form == TextForm::Identity ? identityNameOf(decl->module(), decl->name())
+                                       : std::string(decl->name())));
         if (record->typeArgCount() == 0) {
             return parts;
         }
@@ -246,7 +270,7 @@ std::vector<TextItem> structParts(const StructType *record, bool mangle) {
         parts.push_back(literal(">"));
         return parts;
     }
-    if (mangle) {
+    if (form == TextForm::Mangle) {
         parts.push_back(literal("S" + std::to_string(record->size())));
         for (size_t i = 0; i < record->size(); ++i) {
             const std::string name(record->fieldName(i));
@@ -343,11 +367,11 @@ std::string resourceClause(const FunctionType *fn, bool mangle) {
     return resourceClause(fn->resources(), fn, mangle);
 }
 
-std::vector<TextItem> functionParts(const FunctionType *fn, bool mangle) {
+std::vector<TextItem> functionParts(const FunctionType *fn, TextForm form) {
     std::vector<TextItem> parts;
     const size_t withCount = fn->withTypesCount();
     const size_t normCount = fn->normTypesCount();
-    if (mangle) {
+    if (form == TextForm::Mangle) {
         parts.push_back(literal("F"));
         if (withCount > 0) {
             parts.push_back(literal(
@@ -380,6 +404,7 @@ std::vector<TextItem> functionParts(const FunctionType *fn, bool mangle) {
         parts.push_back(literal("R"));
         parts.push_back(fn->hasExitType() ? typeItem(fn->exitType()) : literal("v"));
         const std::string resources = resourceClause(fn, true);
+
         if (!resources.empty()) {
             parts.push_back(literal(resources));
         }
@@ -466,10 +491,10 @@ std::vector<TextItem> functionParts(const FunctionType *fn, bool mangle) {
     return parts;
 }
 
-std::vector<TextItem> collectionParts(const CollectionType *coll, bool mangle) {
+std::vector<TextItem> collectionParts(const CollectionType *coll, TextForm form) {
     std::vector<TextItem> parts;
     const bool isMap = coll->isMap();
-    if (mangle) {
+    if (form == TextForm::Mangle) {
         if (!coll->complete()) {
             parts.push_back(literal(isMap ? "Dm0" : "Ds0"));
             return parts;
@@ -495,9 +520,9 @@ std::vector<TextItem> collectionParts(const CollectionType *coll, bool mangle) {
     return parts;
 }
 
-std::vector<TextItem> enumParts(const EnumType *enumType, bool mangle) {
+std::vector<TextItem> enumParts(const EnumType *enumType, TextForm form) {
     std::vector<TextItem> parts;
-    if (mangle) {
+    if (form == TextForm::Mangle) {
         parts.push_back(literal("E" + std::to_string(enumType->decl()->id())));
         if (enumType->paramCount() == 0) {
             parts.push_back(literal("P"));
@@ -510,7 +535,11 @@ std::vector<TextItem> enumParts(const EnumType *enumType, bool mangle) {
         }
         return parts;
     }
-    parts.push_back(literal(enumType->decl()->name()));
+    // The identity form names the declaration's module as well: two modules may declare one name.
+    parts.push_back(literal(
+        form == TextForm::Identity
+            ? identityNameOf(enumType->decl()->module(), enumType->decl()->name())
+            : std::string(enumType->decl()->name())));
     if (enumType->paramCount() == 0) {
         return parts;
     }
@@ -525,11 +554,11 @@ std::vector<TextItem> enumParts(const EnumType *enumType, bool mangle) {
     return parts;
 }
 
-std::vector<TextItem> typeParts(const Type *type, bool mangle) {
+std::vector<TextItem> typeParts(const Type *type, TextForm form) {
     switch (type->code()) {
     case TypeCode::Array: {
         const auto *array = static_cast<const ArrayType *>(type);
-        if (mangle) {
+        if (form == TextForm::Mangle) {
             return {
                 literal("Array_"),
                 typeItem(array->elemType()),
@@ -549,10 +578,10 @@ std::vector<TextItem> typeParts(const Type *type, bool mangle) {
         return {typeItem(array->elemType()), literal(array->shapeText())};
     }
     case TypeCode::Tuple:
-        return tupleParts(static_cast<const TupleType *>(type), mangle);
+        return tupleParts(static_cast<const TupleType *>(type), form);
     case TypeCode::Stream: {
         const auto *stream = static_cast<const StreamType *>(type);
-        if (mangle) {
+        if (form == TextForm::Mangle) {
             std::vector<TextItem> parts;
             parts.push_back(literal("Stream_"));
             parts.push_back(typeItem(stream->elemType()));
@@ -595,27 +624,42 @@ std::vector<TextItem> typeParts(const Type *type, bool mangle) {
         return parts;
     }
     case TypeCode::Struct:
-        return structParts(static_cast<const StructType *>(type), mangle);
+        return structParts(static_cast<const StructType *>(type), form);
     case TypeCode::Function:
-        return functionParts(static_cast<const FunctionType *>(type), mangle);
+        return functionParts(static_cast<const FunctionType *>(type), form);
     default:
         break;
     }
     if (const CollectionType *coll = asCollectionTypeOrPrototype(type)) {
-        return collectionParts(coll, mangle);
+        return collectionParts(coll, form);
     }
     if (const EnumType *enumType = asEnumTypeOrPrototype(const_cast<Type *>(type))) {
-        return enumParts(enumType, mangle);
+        return enumParts(enumType, form);
     }
     return {};
 }
 
-std::string typeText(const Type *type, bool mangle) {
+/// A type outside the built-in composites answers for itself; the identity form of one whose text
+/// states its type arguments is its own `OtherType::identityText` (a pack, an application).
+std::string leafText(const Type *type, TextForm form) {
+    switch (form) {
+    case TextForm::Mangle:
+        return type->mangle();
+    case TextForm::Identity:
+        return type->isOtherType() ? static_cast<const OtherType *>(type)->identityText()
+                                   : type->toString();
+    case TextForm::Spell:
+        break;
+    }
+    return type->toString();
+}
+
+std::string typeText(const Type *type, TextForm form) {
     if (type == nullptr) {
-        return mangle ? "N" : "<null>";
+        return form == TextForm::Mangle ? "N" : "<null>";
     }
     if (!isStructured(type)) {
-        return mangle ? type->mangle() : type->toString();
+        return leafText(type, form);
     }
     std::string out;
     std::vector<TextItem> stack;
@@ -634,10 +678,10 @@ std::string typeText(const Type *type, bool mangle) {
         }
         const Type *current = item.type;
         if (!isStructured(current)) {
-            out += mangle ? current->mangle() : current->toString();
+            out += leafText(current, form);
             continue;
         }
-        pushParts(stack, typeParts(current, mangle));
+        pushParts(stack, typeParts(current, form));
     }
     return out;
 }
@@ -829,9 +873,11 @@ bool sameTypeWith(const Type *a, const Type *b, ResourceMatch resources) {
 
 } // namespace
 
-std::string typeToString(const Type *type) { return typeText(type, false); }
+std::string typeToString(const Type *type) { return typeText(type, TextForm::Spell); }
 
-std::string typeMangle(const Type *type) { return typeText(type, true); }
+std::string typeMangle(const Type *type) { return typeText(type, TextForm::Mangle); }
+
+std::string typeIdentityText(const Type *type) { return typeText(type, TextForm::Identity); }
 
 bool typeEquals(const Type *a, const Type *b) { return sameTypeWith(a, b, sameResources); }
 
