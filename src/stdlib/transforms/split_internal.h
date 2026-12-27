@@ -1503,6 +1503,54 @@ struct Half {
                         "the tangents of the captures the answer's closure closes over have not "
                         "crossed the cut yet, so the call's tangent would miss them");
                 }
+                // The half runs in the source world, where the callee can be the plain function
+                // value the source holds (a parameter of the source function, an un-lifted
+                // function member of an answer) while the source call read it lifted. The cut
+                // then splits the run-time lift of that value: `jvp(v)` is the one operator that
+                // answers the lift of a value whose graph is not known here, and `split` of it is
+                // the cut of the value the lift would have made.
+                Type *const copiedCalleeType =
+                    draft.header(placed[values]) != nullptr
+                        ? const_cast<Type *>(draft.header(placed[values])->dataType)
+                        : nullptr;
+                const bool sourceCalleeLifted =
+                    valueType != nullptr && valueType->code() == TypeCode::Function &&
+                    isLiftedCalleeType(tt::as_ptr<FunctionType>(valueType));
+                const bool copiedCalleeLifted =
+                    copiedCalleeType != nullptr && copiedCalleeType->code() == TypeCode::Function &&
+                    isLiftedCalleeType(
+                        tt::as_ptr<FunctionType>(const_cast<Type *>(copiedCalleeType)));
+                if (sourceCalleeLifted && copiedCalleeType != nullptr &&
+                    copiedCalleeType->code() == TypeCode::Function && !copiedCalleeLifted) {
+                    Type *const liftedCalleeType =
+                        liftedValueTypeOf(const_cast<Type *>(copiedCalleeType));
+                    if (liftedCalleeType == nullptr ||
+                        liftedCalleeType->code() != TypeCode::Function) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a function value",
+                            "the function the call reads is a value whose lift has no type here, "
+                            "so the cut of the call has no code to read");
+                    }
+                    const gc_node_ref_t liftedCallee =
+                        draft.addOperNode(liftedCalleeType, nullptr, "transforms:jvp");
+                    draft.setNormInputs(
+                        liftedCallee,
+                        std::span<const gc_node_ref_t>(&placed[values], size_t(1)));
+                    placed[values] = liftedCallee;
+                    splitType      = splitOperatorType(
+                        tt::as_ptr<FunctionType>(const_cast<Type *>(liftedCalleeType)));
+                    if (splitType == nullptr) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a function value",
+                            "the lift of the function the call reads has no `split` to call");
+                    }
+                }
                 const gc_node_ref_t splitValue =
                     draft.addOperNode(splitType, nullptr, "transforms:split");
                 draft.setNormInputs(

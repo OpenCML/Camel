@@ -99,6 +99,15 @@ constexpr int64_t kCapturesMoveLabel = static_cast<int64_t>(kMovingCaptures);
 /// graph's port nodes are made at the same type, so the signature and the ports cannot disagree.
 camel::core::type::Type *liftedValueTypeOf(camel::core::type::Type *type);
 
+/// The type a value has in the **source** world for value place `i` of a lifted signature: the
+/// original function's own parameter type (`Jvp`/`JvpTangent`'s label names it), which is the
+/// reading that undoes `liftedValueTypeOf` for the value places the lift types by the lifted self.
+/// A `split` half is written in the source world -- its ports and the values it takes are the ones
+/// the source holds -- so it types a value place by this one answer and not by the lifted type the
+/// signature writes. A signature that names no lifted function falls back to its own place, and an
+/// index no value place holds answers null.
+camel::core::type::Type *sourceValueTypeAt(camel::core::type::FunctionType *lifted, size_t i);
+
 /// The tangent slot `Lift` writes for a **value**: the value's **user** tangent
 /// (`gradientTypeOf`) when it has one -- a number, a boolean and a discrete array or aggregate
 /// included, each being its own type at zero -- and the empty tuple where the user has no gradient

@@ -2689,9 +2689,13 @@ static std::vector<Residual> residualsOfWithContext(
         if (index != Residual::kNotAParameter) {
             // A parameter's value: its type is the parameter's, and its number is half its index.
             residual.parameter = parameterOfPort(lifted.funcType(), index).first;
-            residual.type      = index < lifted.funcType()->normTypesCount()
-                                     ? lifted.funcType()->normTypeAt(index)
-                                     : lifted.node(ref)->dataType();
+            if (index < lifted.funcType()->normTypesCount()) {
+                const size_t valuePlace = lifted.funcType()->normTypesCount() / 2;
+                residual.type = index < valuePlace ? sourceValueTypeAt(lifted.funcType(), index)
+                                                   : lifted.funcType()->normTypeAt(index);
+            } else {
+                residual.type = lifted.node(ref)->dataType();
+            }
         } else {
             residual.parameter = Residual::kNotAParameter;
             residual.type = lifted.node(ref) != nullptr ? lifted.node(ref)->dataType() : nullptr;
@@ -3112,7 +3116,13 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     // swallow its neighbour's tangent.
     const size_t half = count / 2;
     for (size_t i = 0; i < half; ++i) {
-        forwardParams.emplace_back(function->normTypeAt(i), false);
+        // The value the forward half takes is the one the source holds: a lifted signature types
+        // a function value place by its lifted self, while the half runs in the source world.
+        Type *valueType = sourceValueTypeAt(function, i);
+        if (valueType == nullptr) {
+            valueType = function->normTypeAt(i);
+        }
+        forwardParams.emplace_back(valueType, false);
         // A parameter with no user gradient stands in the lifted list as `()`, and `()` is an
         // **answer** the backward half gives, not a parameter it takes: `Vjp<F>` is
         // `(values...) => (result, (ct) => (tangents...))`, so only a tangent that is something can
@@ -3125,7 +3135,7 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
         // place in the tangent half is that parameter's own type, and the half declares what the
         // declaration declares. A space that exists is not the same statement as a space with a
         // place to accumulate in; asking the second here wrote `()` in an `int`'s place.
-        Type *const userTangent = liftTangentOf(const_cast<Type *>(function->normTypeAt(i)));
+        Type *const userTangent = liftTangentOf(valueType);
         // Only a tuple can be the `()` slot; a number's tangent is the number, which is a typed
         // slot (the `typedSlot` branch), not an empty one.
         const auto *userTuple =
@@ -3918,7 +3928,7 @@ SplitGraph cutBranchGraph(
         Residual one;
         one.node      = sourcePorts[i];
         one.parameter = i;
-        one.type      = function->funcType()->normTypeAt(i);
+        one.type      = sourceValueTypeAt(function->funcType(), i);
         cuts.push_back(one);
     }
     // An arm that makes a call whose linear half its backward needs (a call of a pair-answering
@@ -4253,7 +4263,7 @@ SplitGraph cutBranchGraph(
         }
         const size_t valueCount = sourcePorts.size() / 2;
         for (size_t i = 0; i < valueCount; ++i) {
-            Type *type               = function->funcType()->normTypeAt(i);
+            Type *type               = sourceValueTypeAt(function->funcType(), i);
             const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
             draft.appendNormPort(port);
             forward.portOf[i] = port;
@@ -5653,7 +5663,7 @@ SplitGraph buildSplitGraph(
         // takes the value ports, one port per parameter value (`valuePortsOf`, read from the
         // types).
         for (size_t i : valuePortsOf(function->funcType())) {
-            Type *type = function->funcType()->normTypeAt(i);
+            Type *type = sourceValueTypeAt(function->funcType(), i);
             if (type == nullptr) {
                 continue;
             }

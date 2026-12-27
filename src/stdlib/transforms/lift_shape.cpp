@@ -65,6 +65,52 @@ camel::core::type::Type *liftedValueTypeOf(camel::core::type::Type *type) {
     return type;
 }
 
+/// The source-world type of value place `i` of a lifted signature: the original function's own
+/// parameter type, which the `Jvp`/`JvpTangent` label names. A lifted signature types a function
+/// value place by the value's lifted self, because lifted code holds the lifted closure there; a
+/// `split` half is written in the source world and takes the value the source holds, so it types
+/// the place by this answer. A signature that names no lifted function has no other world and keeps
+/// its own place.
+camel::core::type::Type *sourceValueTypeAt(camel::core::type::FunctionType *lifted, size_t i) {
+    if (lifted == nullptr) {
+        return nullptr;
+    }
+    if (isLiftedCalleeType(lifted)) {
+        if (const auto layout = liftedCallLayoutOf(lifted, lifted->normTypesCount());
+            layout.has_value() && layout->valuesFunction != nullptr) {
+            const FunctionType *source = layout->valuesFunction;
+            if (i < source->normTypesCount()) {
+                return const_cast<Type *>(source->normTypeAt(i));
+            }
+            const size_t with = i - source->normTypesCount();
+            if (with < source->withTypesCount()) {
+                return const_cast<Type *>(source->withTypeAt(with));
+            }
+            return nullptr;
+        }
+    }
+    if (i >= lifted->normTypesCount()) {
+        return nullptr;
+    }
+    Type *place = const_cast<Type *>(lifted->normTypeAt(i));
+    // A lifted signature with no application to name its source (the lift of an open function,
+    // which has no identity to attach) still types a function value place by the value's lifted
+    // self; `liftedValueTypeOf` labels that self with the source, so reading the label back
+    // answers the source type the same way the application would have.
+    if (place != nullptr && place->code() == TypeCode::Function) {
+        auto *placeType = tt::as_ptr<FunctionType>(place);
+        if (isLiftedCalleeType(placeType)) {
+            if (const auto layout = liftedCallLayoutOf(placeType, placeType->normTypesCount());
+                layout.has_value() && layout->valuesFunction != nullptr &&
+                layout->valuesFunction->code() == TypeCode::Function &&
+                layout->valuesFunction != placeType) {
+                return const_cast<FunctionType *>(layout->valuesFunction);
+            }
+        }
+    }
+    return place;
+}
+
 /// The lifted signature of `function`: the ordinary parameters and their tangents, and `F`'s own
 /// `with` list.
 ///
