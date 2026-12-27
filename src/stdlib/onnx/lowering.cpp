@@ -21,6 +21,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/slice.h"
 #include "camel/core/type/composite/array.h"
@@ -1485,8 +1486,9 @@ Value lowerBatchNormTrain(const LowerContext &ctx) {
 
 /// take(t, indices) is ONNX Gather along axis 0: the result has the indices' shape followed by
 /// t's remaining axes, as the Camel operator's inference computes. A constant index list outside
-/// [0, extent) is rejected here (design principles 3.9: the Camel call would fault); a computed
-/// index list is exported as it is.
+/// the first axis's extent (below 0 as much as at or past it) is refused here with the sentence
+/// `rtdata/axis.h`'s `indexRefusal` gives -- the same words the Camel call refuses a constant
+/// index with (types 5.3; expressions 7.1); a computed index list is exported as it is.
 Value lowerTake(const LowerContext &ctx) {
     std::string indices;
     if (ctx.arg(1).kind == Value::Kind::Constant) {
@@ -1496,11 +1498,8 @@ Value lowerTake(const LowerContext &ctx) {
             const int64_t extent = *(*input)[0];
             for (const int64_t index : constantIndices) {
                 if (index < 0 || index >= extent) {
-                    throw ExportError(std::format(
-                        "'tensor:take': index {} is out of range for the first dimension of "
-                        "extent {}",
-                        index,
-                        extent));
+                    throw ExportError(
+                        std::format("'{}': {}", ctx.uri(), rtdata::indexRefusal(index, 0, extent)));
                 }
             }
         }
