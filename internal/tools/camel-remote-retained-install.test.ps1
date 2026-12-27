@@ -49,6 +49,8 @@ $block = [regex]::Match($runScript, '(?s)# >>> plan_from_kept\r?\n(.*?)# <<< pla
 $reuse = [regex]::Match($runScript, '(?s)# >>> reuse_kept_build\r?\n(.*?)# <<< reuse_kept_build').Groups[1].Value.Replace('`$', '$')
 $block += "`n" + $reuse
 $block += "`n" + [regex]::Match($runScript, '(?s)# >>> clear_own_install\r?\n(.*?)# <<< clear_own_install').Groups[1].Value.Replace('`$', '$')
+$block += "`n" + [regex]::Match($runScript, '(?s)# >>> restore_build_products\r?\n(.*?)# <<< restore_build_products').Groups[1].Value.Replace('`$', '$')
+Check 'a -NoBuild run restores the products of the install it reads' ($runScript.Contains('restore_build_products "`$install_found"')) 'the install search does not call the restore'
 Check 'a -NoBuild run makes room for the install it found before it links it' ($runScript -match '(?s)if ! clear_own_install "out/\$verifyTag"; then.{0,400}?exit 4\s+fi\s+ln -s "`\$verify_dir"') 'the link is made without it'
 $slotAt = $runScript.IndexOf('take_slot build 7')
 $firstAsk = $runScript.IndexOf('&& reuse_kept_build "')
@@ -135,6 +137,20 @@ reuse_world; reuse_kept_build "$root/at" latest Release > /dev/null; [ $? = 0 ] 
 reuse_world; echo none > "$root/at/fp"; reuse_kept_build "$root/at" latest Release; [ $? = 1 ] && [ ! -e "$root/at/out/latest" ]; say $? NONE_BUILDS
 reuse_world; echo 1 > "$root/at/asks"; reuse_kept_build "$root/at" latest Release; [ $? = 1 ] && [ -z "${CAMEL_PLAN_INSTALL:-}" ]; say $? REPLACED_BUILDS
 reuse_world; echo other > "$root/all/same/latest/bin/camel"; reuse_kept_build "$root/at" latest Release; [ $? = 1 ] && [ -z "${CAMEL_PLAN_INSTALL:-}" ]; say $? DAMAGED_BUILDS
+# A run reads the products of the build that made its install, not copies another build left here:
+# the instrumented modules an earlier build wrote are replaced by the kept build's, and a product the
+# kept build did not keep is left as the tree has it.
+fresh
+mkdir -p "$root/at/build/test-modules"
+echo thread > "$root/at/build/test-modules/impl_body.cmo"
+echo only-at > "$root/at/build/camel-module-outputs-Release.txt"
+echo release > "$root/kept.buildtree/test-modules/impl_body.cmo"
+R="$root/at"; cd "$R"; install_found="$root/kept"
+restore_build_products "$install_found" > /dev/null
+[ "$(cat "$root/at/build/test-modules/impl_body.cmo")" = release ] && [ "$(cat "$root/at/build/compile_commands.json")" = new ] && [ "$(cat "$root/at/build/camel-module-outputs-Release.txt")" = only-at ]; say $? PRODUCTS_REPLACED
+rm -rf "$root/kept.buildtree"
+restore_build_products "$root/kept" > /dev/null
+[ "$(cat "$root/at/build/test-modules/impl_body.cmo")" = release ] && [ -d "$root/at/build/test-modules" ]; say $? PRODUCTS_LEFT_WITHOUT_BUILDTREE
 cd /; rm -rf "$root"
 '@
 $file = [System.IO.Path]::GetTempFileName()
@@ -151,6 +167,8 @@ foreach ($one in @(
         @('READ_INSTALL_LEFT', 'an install another run is reading is left'),
         @('INCOMPLETE_STAYS', 'a copy without its build products leaves the run in the slot'),
         @('UNLOCKED_STAYS', 'a copy that cannot be locked leaves the run in the slot'),
+        @('PRODUCTS_REPLACED', 'the build products of the install read replace copies another build left in the checkout'),
+        @('PRODUCTS_LEFT_WITHOUT_BUILDTREE', 'a tree copy stays when the install kept no build products'),
         @('REUSED', 'a build another tree kept of these sources is read'),
         @('NONE_BUILDS', 'no kept build of these sources: the run builds, and the checkout is as it was'),
         @('REPLACED_BUILDS', 'a kept build replaced before it was locked is not read'),
