@@ -56,7 +56,7 @@
 - 资源集 `ResourceSet`：一组访问加"全局"标记；"全局"只给无声明资源的宿主函数值与无记录的原生算子，说不出具体是哪个的访问用通配键，不退回"全局"。
 - 资源子句 `ResourceClause`：开放、至少 S、只许；`pure` 是"只许 `*`"。方向与默认规律属于资源声明，写的规律属于写操作。
 
-**一份分析**：足迹只算一次，登记为 `core.resources`，草稿与冻结图经同一视图读；建图、排序、推断、提交检查、核心事实都调它。遮蔽只实现一次；推断按调用图强连通分量求最小不动点；资源集是可能访问的上界。它给出足迹、句柄来源与别名（`originOf`、`mayAlias`）、冲突判定 `resourceConflict`、冲突有序的读法 `unorderedOrderPairs`（一次前向数据流；`src/kernel/include/camel/runtime/resources.h`）。
+**一份分析**：足迹只算一次，登记为 `core.resources`，草稿与冻结图经同一视图读；建图、排序、推断、提交检查、核心事实都调它。遮蔽只实现一次；推断按调用图强连通分量求最小不动点；资源集是可能访问的上界。它给出足迹、句柄来源与别名（`originOf`、`mayAlias`）、冲突判定 `resourceConflict`、冲突有序的读法 `unorderedOrderPairsIn`（一次前向数据流，读作用域节点所在的区域；`src/kernel/include/camel/runtime/resources.h`）。
 
 资源、规律、纯度与 `panic` 只写在 `.cml` 的无体声明上，C++ 只登记执行器；标准资源（`console`、`clock`、`env`、`fs`、`heap`）也在 `.cml` 声明；没有声明的原生算子按保守读法读写每个操作数。
 

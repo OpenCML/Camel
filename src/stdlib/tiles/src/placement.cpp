@@ -512,13 +512,7 @@ static const runtime::Program *specializePlacementCalls(
         auto *graph = draft->encode(
             std::string(callee->mangledName()) + "$gpu",
             std::string(callee->name()) + "$gpu");
-        std::vector<Node> sources;
-        for (Node n = 0; n < draft->nodeSlotCount(); ++n)
-            if (draft->keepsNodeIds() || draft->alive(n))
-                sources.push_back(
-                    draft->alive(n) ? draft->sourceRefOf(n) : runtime::kInvalidNodeRef);
         session.noteMadeGraph(graph);
-        session.noteDerivation(graph, callee, std::move(sources));
         copyGraphs.emplace_back(graph, draft.get());
     }
     for (const auto &[graph, draft] : copyGraphs) {

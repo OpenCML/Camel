@@ -424,6 +424,12 @@ struct AnswerCounts {
     std::array<AnswerCell, kNodeKindCount + 1> byKind{};
     std::array<AnswerCell, kFamilyCount + 1> byFamily{};
     AnswerTally byRow{};
+    /// One line per LOOP node, in the order the graphs are visited and the view's nodes come: the
+    /// four terms the fact answered for that loop. The family row says a loop was kept, not which
+    /// term of design principles 3.4 kept it; a loop's fault and termination are its form's and
+    /// its iteration space's (`camel/facts/loop_effect.h`, `loopFormEffect`), so a case that
+    /// pins those two terms reads them here and nowhere else.
+    std::vector<std::string> loopLines{};
 };
 
 /// `core.arrangeable` asked, through the store, at every node the view calls a node: one node is
@@ -467,6 +473,19 @@ void censusArrangeable(const GCGraph &graph, camel::facts::Store &store, AnswerC
                 ? std::string("-")
                 : std::string(camel::core::OperatorTable::instance().uri(operOfNode));
         counts.byRow[{nodeKindName(kindOfNode), operName}].add(fact.get(), at);
+        if (kindOfNode == camel::graph::NodeKind::Loop && fact != nullptr) {
+            counts.loopLines.push_back(std::format(
+                "FACTS_COMPARE answers_loop graph={} node={} free={} pure={} no_external={} "
+                "cannot_fault={} terminates={} no_written_read={}\n",
+                graph.name(),
+                ref,
+                fact->all() ? 1 : 0,
+                fact->pure ? 1 : 0,
+                fact->noExternalEffect ? 1 : 0,
+                fact->cannotFault ? 1 : 0,
+                fact->terminates ? 1 : 0,
+                fact->noAccessToWrittenResource ? 1 : 0));
+        }
     }
 }
 /// The fourth reading: the same kind asked of a **draft**. `core.arrangeable` is a fact about the
@@ -792,6 +811,12 @@ const Function *FactsCompareTestPass::apply(const camel::runtime::Program *progr
         "FACTS_COMPARE answers_rows rows={} nodes={}\n",
         answers.byRow.size(),
         rowNodes);
+    // A loop's own terms: the two the fact reads from the loop's form and iteration space (the
+    // effect walk's reading, `loopFormEffect`) beside the three an operator record does not answer
+    // for. The loop rows above count the loops; these lines say which term kept each one.
+    for (const std::string &line : answers.loopLines) {
+        os << line;
+    }
     os << std::format(
         "FACTS_COMPARE kind=core.arrangeable draft graphs={} nodes={} same={} diff={} no_fact={} "
         "no_store={} kept={} stale={}\n",

@@ -121,12 +121,12 @@ The higher-order `:mark/` operators (they run the functions they are given), `py
 - `dependsOn(graph, later, earlier)` (data edges only) and `orderedBefore(graph, a, b)` (any path,
   control edges included) are kept apart from conflicts: computation dependence is the graph's
   data edges, a resource conflict is answered here, asynchronous completion is not the core's.
-- `unorderedOrderPairs(graph)`: the pairs of nodes of a graph that conflict on a resource in the
-  region they stand in and that no path orders, read by the commit's order check over the whole
-  body at once (every node in scope, every region touched) with one forward dataflow over the
-  graph; each pair is `(the smaller node, the larger node)` and the list is sorted. A pair the
-  graph leaves unordered is the case design principles section 15 lists as undecided (writes
-  through references outside a sync block). The pairwise reading of the same question stays in
+- `unorderedOrderPairsIn(graph, scope)`: the pairs of nodes of a graph that conflict on a resource
+  in the region they stand in and that no path orders, in the regions the nodes of `scope` touch:
+  the reading the commit's order check takes, with one forward dataflow over the graph; each pair
+  is `(the smaller node, the larger node)` and the list is sorted. A pair the graph leaves
+  unordered is the case design principles section 15 lists as undecided (writes through
+  references outside a sync block). The pairwise reading of the same question stays in
   `test/passes/test/resources.cpp` as the pass's own and as the control the dataflow is held to:
   the two sets of unordered node pairs must be equal on every graph, and a graph they differ on
   fails the pass with both sets named.

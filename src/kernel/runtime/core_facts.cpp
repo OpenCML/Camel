@@ -12,6 +12,7 @@
 #include "camel/runtime/core_facts.h"
 
 #include "camel/facts/core_kinds.h"
+#include "camel/facts/loop_effect.h"
 #include "camel/facts/registration.h"
 #include "camel/graph/oper_shape.h"
 
@@ -241,7 +242,12 @@ struct GraphAccessReader {
         return effectwalk::detail::callClause(graph, ref);
     }
     EffectSummary loopEffectOf(const Graph *graph, gc_node_ref_t ref) const {
-        return effectwalk::detail::loopFormEffect(*graph, ref);
+        const camel::facts::LoopEffectTerms terms =
+            camel::facts::loopFormEffect(graph->view(), ref);
+        EffectSummary out;
+        out.mayFault        = terms.mayFault;
+        out.mayNotTerminate = terms.mayNotTerminate;
+        return out;
     }
     std::vector<uint32_t> loopRegionsOf(const Graph *graph, gc_node_ref_t ref) const {
         return graph->view().regionsOwnedBy(ref);

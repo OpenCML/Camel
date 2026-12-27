@@ -3019,16 +3019,6 @@ struct ResourceKey {
     }
 };
 
-/// One access of one node, as the grouping reads it.
-struct AccessEntry {
-    gc_node_ref_t node = kInvalidNodeRef;
-    uint32_t access    = 0;
-    ResourceKey key; // the group of a specific access
-    sem::ResourceClass familyCls = ResourceClass::Unknown;
-    std::string familyName;
-    bool wildcard = false; // meets every group of its family (every group for class Unknown)
-};
-
 /// The standings of one reading that reach each node of the graph: through the node's data and
 /// gate inputs (Norm, With) and its sync and order predecessors -- the edges an order is read
 /// along. One forward walk in node order is the dataflow: a node's set is the union of its
@@ -3144,21 +3134,27 @@ struct OrderPair {
 /// at the depth such a node sits. An owner node answers for what is under it, and it is the owner
 /// that stands in the region around it.
 ///
-/// The walk is by resource, not by pair: only accesses to one resource can conflict, so the pairs
-/// that can be a question at all are the pairs of nodes a conflict group holds, and the groups are
-/// walked on their own. What then decides a pair is whether a path joins the two nodes that stand
-/// for it in the region they share, and that question is one forward walk over the graph per call:
-/// the nodes that stand in some candidate pair are the standings, each node's state is the set of
-/// standings that reach it (unioned over its in-edges), and a pair is ordered when a path joins
-/// its two standings (`StandReach`). A pair that is handed out is built with the region and the
-/// entrant places that make it one, so the walk asks the graph about no pair the grouping did not
-/// hand it, and the regions the commit did not touch are never read.
+/// The walk reads each touched region by resource group, in program order, and keeps only a
+/// frontier: the accesses that conflict with none of the others there and that no later access has
+/// superseded (one write, or the reads since the last write; writes that may swap gather like
+/// reads). A new access is compared only with the frontier members it conflicts with, and a path
+/// either way orders the pair. When every one of them is ordered by a path that runs from the older
+/// member to the new access, the new access replaces them in the frontier; an order is a path and
+/// paths join, so a frontier whose members are ordered one against the next orders each of its
+/// pairs, and the conclusion is the one comparing every pair would reach -- a read/write chain thus
+/// costs a comparison per access instead of one per pair. A member a path reaches only the other
+/// way stays: keeping it costs a comparison, and dropping it could drop a pair it still has. A
+/// pair no path orders is handed out as it always was and moves nothing out of the frontier: the
+/// older access stays, so that a later one is still judged against it, and a pair neither side of
+/// which answers for `scope` is not handed out and leaves the frontier as it was. A wildcard access
+/// meets every group of its family (an unknown-class access, every group) and is walked in each of
+/// those groups' frontiers rather than in a loop of its own. What orders a pair is `StandReach`,
+/// built over the standings the walks hold and not built at all when no pair is ever asked. The
+/// entrants of a region are found by the node each stands for, not by a scan of the region's list.
 ///
 /// `visit` is called for each such pair with no path between its two accesses, as
 /// `(the side that stands first, the side that stands second, the first access, the second access,
-/// the conflict)`, and answers whether to keep reading. One walk serves both of the commit's two
-/// readings of this question: which pair to refuse (the first the graph did not already have), and
-/// which pairs the graph already had (a before/after reading of an edit made in place).
+/// the conflict)`, and answers whether to keep reading.
 template <typename Visit>
 void forEachUnorderedPair(
     const GCGraph &graph, const NodeAccessTable &table, std::span<const gc_node_ref_t> scope,
@@ -3173,15 +3169,21 @@ void forEachUnorderedPair(
     std::vector<std::vector<RegionEntrant>> regions(
         static_cast<size_t>(graph.regionCount() > 0 ? graph.regionCount() : 1));
     std::vector<std::vector<MemberPlace>> places(static_cast<size_t>(graph.nodeCount()));
+    // The entrant a node stands as in a region, by the node it stands for: a region takes its
+    // members one by one, and scanning the entrants it holds so far is as many steps for each as it
+    // holds.
+    std::vector<std::map<gc_node_ref_t, uint32_t>> entrantOfStanding(regions.size());
     const auto entrantAt = [&](uint32_t region, gc_node_ref_t stands) -> uint32_t {
-        std::vector<RegionEntrant> &here = regions[region < regions.size() ? region : 0];
-        for (size_t at = 0; at < here.size(); ++at) {
-            if (here[at].stands == stands) {
-                return static_cast<uint32_t>(at);
-            }
+        const size_t slot                          = region < regions.size() ? region : 0;
+        std::vector<RegionEntrant> &here           = regions[slot];
+        std::map<gc_node_ref_t, uint32_t> &byStand = entrantOfStanding[slot];
+        if (const auto it = byStand.find(stands); it != byStand.end()) {
+            return it->second;
         }
+        const uint32_t at = static_cast<uint32_t>(here.size());
         here.push_back(RegionEntrant{.stands = stands});
-        return static_cast<uint32_t>(here.size() - 1);
+        byStand.emplace(stands, at);
+        return at;
     };
     const auto addMember = [&](uint32_t region, gc_node_ref_t stands, gc_node_ref_t ref) {
         const uint32_t slot = region < regions.size() ? region : 0;
@@ -3229,37 +3231,42 @@ void forEachUnorderedPair(
         }
         return kNoEntrant;
     };
+    const auto placeIn = [&places](gc_node_ref_t node, uint32_t region) -> const MemberPlace * {
+        if (node >= places.size()) {
+            return nullptr;
+        }
+        for (const MemberPlace &place : places[node]) {
+            if (place.region == region) {
+                return &place;
+            }
+        }
+        return nullptr;
+    };
     // The accesses of the graph, by the resource each is to: a conflict group, a family's wildcard
-    // accesses or the unknown-class accesses that meet everything. The groups are built once and
-    // read twice -- once to learn which standings the candidate pairs involve, once to decide them.
-    std::vector<AccessEntry> entries;
-    std::map<ResourceKey, std::vector<size_t>> groups;
-    std::map<std::pair<sem::ResourceClass, std::string>, std::vector<size_t>> families;
-    std::vector<size_t> wildcards;
-    std::vector<size_t> universals;
+    // accesses or the unknown-class accesses that meet everything.
+    std::map<ResourceKey, std::vector<gc_node_ref_t>> groups;
+    std::map<std::pair<sem::ResourceClass, std::string>, std::vector<gc_node_ref_t>>
+        familyWildcards;
+    std::vector<gc_node_ref_t> universals;
     for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
         if (graph.node(ref) == nullptr) {
             continue;
         }
         const NodeResources &node = table.of(ref);
-        for (size_t i = 0; i < node.accesses.size(); ++i) {
-            const NodeAccess &access = node.accesses[i];
-            AccessEntry entry{.node = ref, .access = static_cast<uint32_t>(i)};
-            entry.familyCls  = access.resource.cls;
-            entry.familyName = access.resource.name;
-            bool specific    = true;
-            if (access.resource.cls == ResourceClass::Unknown) {
-                specific = false; // meets every key of every class
-            } else if (access.anyValue) {
-                specific = false;
+        for (const NodeAccess &access : node.accesses) {
+            const bool unknownClass = access.resource.cls == ResourceClass::Unknown;
+            ResourceKey key;
+            bool specific = true;
+            if (unknownClass || access.anyValue) {
+                specific = false; // meets every key of its family, or of every class
             } else if (access.resource.cls == ResourceClass::Variable) {
-                entry.key = ResourceKey{
+                key = ResourceKey{
                     .cls  = access.resource.cls,
                     .name = access.resource.name,
                     .what = ResourceKey::What::Cell,
                     .node = access.value};
             } else if (access.resource.cls == ResourceClass::Ambient) {
-                entry.key = ResourceKey{
+                key = ResourceKey{
                     .cls  = access.resource.cls,
                     .name = access.resource.name,
                     .what = ResourceKey::What::Named,
@@ -3271,7 +3278,7 @@ void forEachUnorderedPair(
                 if (origin.kind == ValueOrigin::Kind::Unknown) {
                     specific = false;
                 } else {
-                    entry.key = ResourceKey{
+                    key = ResourceKey{
                         .cls  = access.resource.cls,
                         .name = access.resource.name,
                         .what = origin.kind == ValueOrigin::Kind::Fresh ? ResourceKey::What::Fresh
@@ -3280,167 +3287,273 @@ void forEachUnorderedPair(
                                                                         : kInvalidNodeRef};
                 }
             }
-            entry.wildcard     = !specific;
-            const size_t index = entries.size();
-            entries.push_back(std::move(entry));
             if (specific) {
-                groups[entries.back().key].push_back(index);
-            } else if (access.resource.cls == ResourceClass::Unknown) {
-                universals.push_back(index);
+                groups[key].push_back(ref);
+            } else if (unknownClass) {
+                universals.push_back(ref);
             } else {
-                wildcards.push_back(index);
-                families[{entries.back().familyCls, entries.back().familyName}].push_back(index);
+                familyWildcards[{access.resource.cls, access.resource.name}].push_back(ref);
             }
         }
     }
-    // A wildcard of a known class meets the specific accesses of its family as well.
+    // The accesses one group is walked with, in program order and each node once: the group's own
+    // accesses, the wildcards of its family that meet them, and the unknown-class accesses that
+    // meet everything. A family's wildcards with no group to meet are walked on their own, and a
+    // graph whose accesses are all unknown-class has one walk over them.
+    std::map<std::pair<sem::ResourceClass, std::string>, uint8_t> familyHasGroup;
     for (const auto &[key, group] : groups) {
-        for (const size_t index : group) {
-            families[{entries[index].familyCls, entries[index].familyName}].push_back(index);
-        }
+        familyHasGroup[{key.cls, key.name}] = 1;
     }
-    // Every pair the grouping hands out that conflicts and passes the region's rules, as the region
-    // and the entrant places that make it a pair: the two nodes must be members of two entrants of
-    // one touched region, one of the two sides must answer for a node in `scope`, and an owner node
-    // and a node standing under it here are one effect, not two. `handler` is called for each, and
-    // it is the caller's walk (`StandReach`) that says whether a path orders the pair.
-    const auto forEachCandidate = [&](auto &&handler) {
-        std::unordered_set<uint64_t> decided;
-        const auto pairKey = [](gc_node_ref_t lo, gc_node_ref_t hi) -> uint64_t {
-            return (uint64_t(lo) << 32) | uint64_t(hi);
-        };
-        const auto decide = [&](gc_node_ref_t a, gc_node_ref_t b) {
-            if (a == b) {
-                return;
-            }
-            const gc_node_ref_t lo = std::min(a, b);
-            const gc_node_ref_t hi = std::max(a, b);
-            if (!decided.insert(pairKey(lo, hi)).second) {
-                return;
-            }
-            const ResourceConflict conflict = table.conflict(a, b);
-            if (!conflict) {
-                return;
-            }
-            // Whether the order matters is the pair rule's answer, asked once
-            // (`sem::accessesConflict`): `unordered` lets a write swap with a write, and a read is
-            // ordered against a write whatever the resource grants.
-            const NodeAccess &accessA = table.of(a).accesses[conflict.accessA];
-            const NodeAccess &accessB = table.of(b).accesses[conflict.accessB];
-            if (!sem::accessesConflict(
-                    accessA.modifiers,
-                    accessA.mode,
-                    accessB.modifiers,
-                    accessB.mode)) {
-                return;
-            }
-            for (const MemberPlace &pa : places[a]) {
-                const MemberPlace *pb = nullptr;
-                for (const MemberPlace &place : places[b]) {
-                    if (place.region == pa.region) {
-                        pb = &place;
-                        break;
-                    }
-                }
-                if (pb == nullptr || pb->entrant == pa.entrant) {
-                    continue; // the two stand as one thing here: one effect seen at two depths
-                }
-                const uint32_t at = pa.region;
-                if (at >= touched.size() || !touched[at]) {
-                    continue; // a region this commit did not touch, where nothing can have changed
-                }
-                const uint32_t i       = std::min(pa.entrant, pb->entrant);
-                const uint32_t j       = std::max(pa.entrant, pb->entrant);
-                const gc_node_ref_t sx = regions[at][i].stands;
-                const gc_node_ref_t sy = regions[at][j].stands;
-                if (sx == kInvalidNodeRef || sy == kInvalidNodeRef || sx == sy) {
-                    continue;
-                }
-                // A pair is judged when either side answers for a node this commit touched -- and
-                // the side that answers for it need not be the node itself: an owner node stands
-                // in its region for everything under it, so a write spliced into an arm turns the
-                // branch node into a writer the body did not have while the branch node is not a
-                // node this commit made. Two nodes the commit neither made nor now carries are two
-                // the program already had in the relation it already had them in.
-                if (!answers[at][i] && !answers[at][j]) {
-                    continue;
-                }
-                // An owner node and a node it stands for here are one effect seen at two depths,
-                // not two effects: the owner's access in this region *is* the access of what is
-                // under it. A pair of them would ask whether an effect is ordered against itself,
-                // which is not a question -- and the two sides are then the same access, or one
-                // side's own node is a member of the other.
-                if (entrantOfIn(sy, at) == i || entrantOfIn(sx, at) == j ||
-                    regions[at][i].members == regions[at][j].members) {
-                    continue;
-                }
-                const bool aFirst = pa.entrant == i;
-                handler(
-                    OrderPair{
-                        .region       = at,
-                        .firstSide    = i,
-                        .secondSide   = j,
-                        .firstAt      = aFirst ? pa.member : pb->member,
-                        .secondAt     = aFirst ? pb->member : pa.member,
-                        .first        = aFirst ? a : b,
-                        .second       = aFirst ? b : a,
-                        .standsFirst  = sx,
-                        .standsSecond = sy,
-                        .accessFirst  = aFirst ? static_cast<uint32_t>(conflict.accessA)
-                                               : static_cast<uint32_t>(conflict.accessB),
-                        .accessSecond = aFirst ? static_cast<uint32_t>(conflict.accessB)
-                                               : static_cast<uint32_t>(conflict.accessA),
-                    });
-            }
-        };
-        for (const auto &[key, group] : groups) {
-            for (size_t x = 0; x < group.size(); ++x) {
-                for (size_t y = x + 1; y < group.size(); ++y) {
-                    decide(entries[group[x]].node, entries[group[y]].node);
-                }
-            }
-        }
-        for (const size_t wildcard : wildcards) {
-            const AccessEntry &w = entries[wildcard];
-            const auto it        = families.find({w.familyCls, w.familyName});
-            for (const size_t index : it->second) {
-                decide(w.node, entries[index].node);
-            }
-        }
-        for (const size_t universal : universals) {
-            const AccessEntry &u = entries[universal];
-            for (const AccessEntry &entry : entries) {
-                decide(u.node, entry.node);
-            }
+    std::vector<std::vector<gc_node_ref_t>> walkTemplates;
+    const auto addTemplate = [&](std::vector<gc_node_ref_t> nodes) {
+        std::sort(nodes.begin(), nodes.end());
+        nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
+        if (nodes.size() >= 2) {
+            walkTemplates.push_back(std::move(nodes));
         }
     };
-    // The nodes the question is about: every node that stands in one of the candidate pairs. The
-    // order walk starts from these and no others, so a commit narrows the read by the nodes it
-    // touched and not by the regions' size.
-    std::vector<uint8_t> wanted(static_cast<size_t>(graph.nodeCount()), 0);
-    forEachCandidate([&wanted](const OrderPair &pair) {
-        if (pair.standsFirst < wanted.size()) {
-            wanted[pair.standsFirst] = 1;
+    for (const auto &[key, group] : groups) {
+        std::vector<gc_node_ref_t> list = group;
+        if (const auto it = familyWildcards.find({key.cls, key.name});
+            it != familyWildcards.end()) {
+            list.insert(list.end(), it->second.begin(), it->second.end());
         }
-        if (pair.standsSecond < wanted.size()) {
-            wanted[pair.standsSecond] = 1;
+        list.insert(list.end(), universals.begin(), universals.end());
+        addTemplate(std::move(list));
+    }
+    for (const auto &[family, wildcards] : familyWildcards) {
+        if (familyHasGroup.count(family) != 0) {
+            continue; // the group's own walk already holds them
         }
-    });
+        std::vector<gc_node_ref_t> list = wildcards;
+        list.insert(list.end(), universals.begin(), universals.end());
+        addTemplate(std::move(list));
+    }
+    if (walkTemplates.empty() && !universals.empty()) {
+        addTemplate(universals);
+    }
+    // A walk is one group's accesses of one touched region, in program order, with the place each
+    // stands in there. A walk whose nodes all stand as one thing in the region judges nothing
+    // there (the pairs of a node under one owner are the inner region's), so it is left out. The
+    // standings the walks hold are the ones the frontier can ask `StandReach` about.
+    struct WalkPlace {
+        gc_node_ref_t node = kInvalidNodeRef;
+        MemberPlace place;
+    };
+    struct Walk {
+        uint32_t region = 0;
+        std::vector<WalkPlace> nodes;
+    };
+    std::vector<Walk> walks;
+    std::vector<uint8_t> asked(static_cast<size_t>(graph.nodeCount()), 0);
+    for (uint32_t region = 0; region < regions.size(); ++region) {
+        if (region >= touched.size() || !touched[region]) {
+            continue;
+        }
+        for (const std::vector<gc_node_ref_t> &nodes : walkTemplates) {
+            Walk walk{.region = region};
+            walk.nodes.reserve(nodes.size());
+            for (const gc_node_ref_t node : nodes) {
+                if (const MemberPlace *place = placeIn(node, region); place != nullptr) {
+                    walk.nodes.push_back(WalkPlace{.node = node, .place = *place});
+                }
+            }
+            if (walk.nodes.size() < 2) {
+                continue;
+            }
+            bool oneEntrant = true;
+            for (size_t i = 1; i < walk.nodes.size(); ++i) {
+                if (walk.nodes[i].place.entrant != walk.nodes[0].place.entrant) {
+                    oneEntrant = false;
+                    break;
+                }
+            }
+            if (oneEntrant) {
+                continue;
+            }
+            for (const WalkPlace &entry : walk.nodes) {
+                const gc_node_ref_t stands = regions[region][entry.place.entrant].stands;
+                if (stands < asked.size()) {
+                    asked[stands] = 1;
+                }
+            }
+            walks.push_back(std::move(walk));
+        }
+    }
     std::vector<gc_node_ref_t> standings;
-    for (gc_node_ref_t ref = 0; ref < wanted.size(); ++ref) {
-        if (wanted[ref] != 0) {
+    for (gc_node_ref_t ref = 0; ref < asked.size(); ++ref) {
+        if (asked[ref] != 0) {
             standings.push_back(ref);
         }
     }
-    const StandReach reach(graph, standings);
-    std::vector<OrderPair> unordered;
-    forEachCandidate([&](const OrderPair &pair) {
-        if (reach.ordered(pair.standsFirst, pair.standsSecond) ||
-            reach.ordered(pair.standsSecond, pair.standsFirst)) {
-            return; // a path between the two nodes that stand here orders the whole pair
+    std::unordered_set<uint64_t> decided;
+    const auto pairKey = [](gc_node_ref_t lo, gc_node_ref_t hi) -> uint64_t {
+        return (uint64_t(lo) << 32) | uint64_t(hi);
+    };
+    constexpr uint32_t kNoRegion = ~uint32_t(0);
+    // The innermost region both nodes stand in: where a pair of them is judged. Regions around it
+    // see both as the same owner, so no outer region can hold two different standings.
+    const auto innermostCommon = [&places](gc_node_ref_t a, gc_node_ref_t b) -> uint32_t {
+        if (a >= places.size() || b >= places.size()) {
+            return kNoRegion;
         }
-        unordered.push_back(pair);
-    });
+        for (const MemberPlace &pa : places[a]) {
+            for (const MemberPlace &pb : places[b]) {
+                if (pb.region == pa.region) {
+                    return pa.region;
+                }
+            }
+        }
+        return kNoRegion;
+    };
+    // The pair two nodes make when it is judged in `region`, as the region and the entrant places
+    // that make it one: they must stand as two things there, the region must be the innermost one
+    // both stand in, one of the two sides must answer for a node in `scope`, and an owner node and
+    // a node standing under it here are one effect, not two. A pair is decided once: the first
+    // walk that holds it decides it.
+    const auto judgedPair = [&](gc_node_ref_t a,
+                                const MemberPlace &pa,
+                                gc_node_ref_t b,
+                                const MemberPlace &pb,
+                                uint32_t region,
+                                OrderPair &out) -> bool {
+        if (pa.entrant == pb.entrant) {
+            return false; // the two stand as one thing here: one effect seen at two depths
+        }
+        if (innermostCommon(a, b) != region) {
+            return false;
+        }
+        if (!decided.insert(pairKey(std::min(a, b), std::max(a, b))).second) {
+            return false;
+        }
+        const ResourceConflict conflict = table.conflict(a, b);
+        if (!conflict) {
+            return false;
+        }
+        // Whether the order matters is the pair rule's answer, asked once
+        // (`sem::accessesConflict`): `unordered` lets a write swap with a write, and a read is
+        // ordered against a write whatever the resource grants.
+        const NodeAccess &accessA = table.of(a).accesses[conflict.accessA];
+        const NodeAccess &accessB = table.of(b).accesses[conflict.accessB];
+        if (!sem::accessesConflict(
+                accessA.modifiers,
+                accessA.mode,
+                accessB.modifiers,
+                accessB.mode)) {
+            return false;
+        }
+        const uint32_t i       = std::min(pa.entrant, pb.entrant);
+        const uint32_t j       = std::max(pa.entrant, pb.entrant);
+        const gc_node_ref_t sx = regions[region][i].stands;
+        const gc_node_ref_t sy = regions[region][j].stands;
+        if (sx == kInvalidNodeRef || sy == kInvalidNodeRef || sx == sy) {
+            return false;
+        }
+        // A pair is judged when either side answers for a node this commit touched -- and the side
+        // that answers for it need not be the node itself: an owner node stands in its region for
+        // everything under it, so a write spliced into an arm turns the branch node into a writer
+        // the body did not have while the branch node is not a node this commit made.
+        if (!answers[region][i] && !answers[region][j]) {
+            return false;
+        }
+        // An owner node and a node it stands for here are one effect seen at two depths, not two
+        // effects: the owner's access in this region *is* the access of what is under it. A pair of
+        // them would ask whether an effect is ordered against itself, which is not a question --
+        // and the two sides are then the same access, or one side's own node is a member of the
+        // other.
+        if (entrantOfIn(sy, region) == i || entrantOfIn(sx, region) == j ||
+            regions[region][i].members == regions[region][j].members) {
+            return false;
+        }
+        const bool aFirst = pa.entrant == i;
+        out               = OrderPair{
+            .region       = region,
+            .firstSide    = i,
+            .secondSide   = j,
+            .firstAt      = aFirst ? pa.member : pb.member,
+            .secondAt     = aFirst ? pb.member : pa.member,
+            .first        = aFirst ? a : b,
+            .second       = aFirst ? b : a,
+            .standsFirst  = sx,
+            .standsSecond = sy,
+            .accessFirst  = aFirst ? static_cast<uint32_t>(conflict.accessA)
+                                   : static_cast<uint32_t>(conflict.accessB),
+            .accessSecond = aFirst ? static_cast<uint32_t>(conflict.accessB)
+                                   : static_cast<uint32_t>(conflict.accessA),
+        };
+        return true;
+    };
+    std::optional<StandReach> reach;
+    std::vector<OrderPair> unordered;
+    for (const Walk &walk : walks) {
+        const uint32_t region = walk.region;
+        // The frontier, by the entrant each member stands as: a new access is compared only with
+        // the members standing elsewhere. A member leaves the frontier when a path runs from it to
+        // the new access and every member the new access conflicts with is ordered after it; the
+        // new access takes their place. A member a path only reaches the other way, or not at all,
+        // stays: keeping it costs comparisons, and losing it could lose a pair it still has.
+        std::vector<std::vector<WalkPlace>> front(regions[region].size());
+        std::vector<uint32_t> frontEntrants;
+        for (const WalkPlace &newcomer : walk.nodes) {
+            const uint32_t here                = newcomer.place.entrant;
+            const gc_node_ref_t newcomerStands = regions[region][here].stands;
+            bool allOrdered                    = true;
+            std::vector<std::pair<uint32_t, gc_node_ref_t>> superseded;
+            for (const uint32_t entrant : frontEntrants) {
+                if (entrant == here) {
+                    continue;
+                }
+                for (const WalkPlace &member : front[entrant]) {
+                    OrderPair pair;
+                    if (!judgedPair(
+                            member.node,
+                            member.place,
+                            newcomer.node,
+                            newcomer.place,
+                            region,
+                            pair)) {
+                        continue;
+                    }
+                    if (!reach.has_value()) {
+                        reach.emplace(graph, standings);
+                    }
+                    const gc_node_ref_t memberStands = regions[region][entrant].stands;
+                    if (reach->ordered(memberStands, newcomerStands)) {
+                        superseded.emplace_back(entrant, member.node);
+                        continue;
+                    }
+                    if (reach->ordered(newcomerStands, memberStands)) {
+                        continue;
+                    }
+                    // No path orders the pair: it is handed out, and the older member stays in
+                    // the frontier so that a later access is still judged against it.
+                    unordered.push_back(pair);
+                    allOrdered = false;
+                }
+            }
+            if (allOrdered) {
+                for (const auto &[entrant, node] : superseded) {
+                    std::vector<WalkPlace> &members = front[entrant];
+                    members.erase(
+                        std::remove_if(
+                            members.begin(),
+                            members.end(),
+                            [node](const WalkPlace &member) { return member.node == node; }),
+                        members.end());
+                }
+                frontEntrants.erase(
+                    std::remove_if(
+                        frontEntrants.begin(),
+                        frontEntrants.end(),
+                        [&front](uint32_t entrant) { return front[entrant].empty(); }),
+                    frontEntrants.end());
+            }
+            if (front[here].empty()) {
+                frontEntrants.push_back(here);
+            }
+            front[here].push_back(newcomer);
+        }
+    }
     // The pairs come out by the order of the regions, then by the two entrant places, then by the
     // two members' places in them: the order a walk over the regions' entrant pairs would hand
     // them out in.
@@ -3471,65 +3584,11 @@ void forEachUnorderedPair(
         }
     }
 }
-
-/// What a commit may read the graph a copy was copied from for: the source, the record of which of
-/// its nodes the copy has, and the source's own reads of the program that published it.
-///
-/// A pass that specializes or clones a graph publishes a graph with no version in the program the
-/// commit started from, so `before` is null for that graph and every pair of accesses it carries
-/// would be judged as new. But a pair the source already left unordered is not this commit's doing,
-/// and refusing it would refuse the program for what it already was -- the reading an edit made in
-/// place gets from `before`. The source is read for the order question only, at the one pair a
-/// commit is about to refuse, and only a pair both of whose nodes the copy has is asked: a node the
-/// copy added (`kInvalidNodeRef` in `nodeSources`) has no source, so any pair it takes part in is
-/// judged as it is for a new graph, and a record of nothing exempts nothing.
-struct DerivedSource {
-    const GCGraph *graph = nullptr;
-    std::span<const gc_node_ref_t> nodeSources;
-    const Resolver *resolver = nullptr;
-};
-
-/// Whether the graph this copy was copied from already left this pair of accesses unordered, read
-/// under the declarations that published it.
-bool sourceLeftPairUnordered(
-    const DerivedSource &derived, gc_node_ref_t first, gc_node_ref_t second) {
-    if (derived.graph == nullptr || derived.resolver == nullptr ||
-        first >= derived.nodeSources.size() || second >= derived.nodeSources.size()) {
-        return false;
-    }
-    const gc_node_ref_t sourceFirst  = derived.nodeSources[first];
-    const gc_node_ref_t sourceSecond = derived.nodeSources[second];
-    if (sourceFirst == kInvalidNodeRef || sourceSecond == kInvalidNodeRef ||
-        !derived.graph->containsNodeRef(sourceFirst) ||
-        !derived.graph->containsNodeRef(sourceSecond)) {
-        return false;
-    }
-    const NodeAccessTable table(*derived.graph, *derived.resolver);
-    const gc_node_ref_t pair[2] = {sourceFirst, sourceSecond};
-    bool unordered              = false;
-    forEachUnorderedPair(
-        *derived.graph,
-        table,
-        pair,
-        [&unordered](
-            gc_node_ref_t /*x*/,
-            gc_node_ref_t /*y*/,
-            gc_node_ref_t /*first*/,
-            gc_node_ref_t /*second*/,
-            const ResourceConflict &) {
-            unordered = true;
-            return false;
-        });
-    return unordered;
-}
-
 /// The order question as the commit asks it: the first pair in the regions the commit touched that
-/// no path orders, that the graph did not already leave unordered (`already`), and that the graph
-/// this one was copied from, if it was, did not leave unordered either (`derived`).
+/// no path orders.
 std::optional<CommitViolation> orderIncomplete(
     const ResourceOwner &owner, const GCGraph &graph, const NodeAccessTable &table,
-    std::span<const gc_node_ref_t> scope, const std::vector<UnorderedPair> &already,
-    const DerivedSource *derived = nullptr) {
+    std::span<const gc_node_ref_t> scope) {
     std::optional<CommitViolation> found;
     forEachUnorderedPair(
         graph,
@@ -3540,18 +3599,6 @@ std::optional<CommitViolation> orderIncomplete(
             gc_node_ref_t first,
             gc_node_ref_t second,
             const ResourceConflict &conflict) {
-            if (std::find(already.begin(), already.end(), unorderedPairKey(first, second)) !=
-                already.end()) {
-                // The graph left these two unordered before this commit touched either of them, so
-                // this commit did not break it: refusing here would refuse the program for what it
-                // already was, which is a question for the pass boundary and not for an edit.
-                return true;
-            }
-            if (derived != nullptr && sourceLeftPairUnordered(*derived, first, second)) {
-                // The graph this copy was copied from left these two free already, and it is the
-                // same pair of accesses: the pass that copied it did not take an order away.
-                return true;
-            }
             const uint64_t origin =
                 graph.nodeOrigin(y) != 0 ? graph.nodeOrigin(y) : graph.nodeOrigin(x);
             found = CommitViolation{
@@ -3638,18 +3685,13 @@ uint64_t editOriginOf(
 
 } // namespace
 
-std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>>
-unorderedOrderPairs(const ResourceOwner &owner, const GCGraph &graph) {
+std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> unorderedOrderPairsIn(
+    const ResourceOwner &owner, const GCGraph &graph, std::span<const gc_node_ref_t> scope) {
     FootprintWalk walk(owner);
     Resolver resolver(owner, [&walk](const camel::graph::Graph *callee) {
         return walk.run(callee);
     });
     const NodeAccessTable table(graph, resolver);
-    std::vector<gc_node_ref_t> scope;
-    scope.reserve(static_cast<size_t>(graph.nodeCount()));
-    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
-        scope.push_back(ref);
-    }
     std::vector<UnorderedPair> pairs;
     forEachUnorderedPair(
         graph,
@@ -3891,8 +3933,7 @@ std::optional<CommitViolation> commitViolation(
     std::span<const gc_node_ref_t> changed, const GCGraph *before,
     const ResourceOwner *beforeProgram, bool asksEffects, bool asksOrder, const EditNote *edits,
     size_t editCount, CommitCheckWalks *walks, const camel::core::type::FunctionType *declaration,
-    bool declarationStated, const GCGraph *derivedFrom,
-    std::span<const gc_node_ref_t> derivedNodes) {
+    bool declarationStated) {
     // The tier first, and before any resolver runs: docs/design/graph-editing/README.cn.md 8.1's
     // table decides which of the six checks a commit is asked, and what decides that is which edit
     // the draft used -- read off the draft's edit record (`GraphDraft::editTier`) and not derived
@@ -3957,22 +3998,19 @@ std::optional<CommitViolation> commitViolation(
     if (changed.empty() && !addsAnAccess(table, made) && !signatureChanged && !asksDeclaration) {
         return std::nullopt;
     }
-    // The two readings the in-place half owes are asked of what the edit *did*, and the graph it
-    // started from is what says that: `before` is the graph as it was. An edit of existing nodes in
-    // place cannot leave a pair of accesses unordered where the program already left them so -- and
-    // refusing that would refuse the program for what it already was, which the pass boundary asks
-    // and a commit does not. A splice answers by construction (the node it made was in no pair
-    // before), so that half keeps the whole-body reading it always had.
+    // A graph a commit starts from is the compiler's own product: the front end built it, or a
+    // commit published it after answering for it. The front end orders every conflicting pair it
+    // builds, and the edit kinds the tier leaves unasked are the ones that cannot break that order
+    // (the empty cells of docs/design/graph-editing/README.cn.md 8.1's table are theorems), so the
+    // order question is one question for both halves of a commit: the pairs the regions it touched
+    // carry are judged as they stand, and the graph it started from is not read for them.
     //
-    // The effect half is not the same shape, and it is not answered that way.
-    // The graph a commit starts from is the compiler's own product -- the front end
-    // built it, or a commit published it after answering for it -- so one whose body already
-    // reaches past its own signature is a graph the front end accepted beyond its type. No program
-    // writes that: it is a defect of the compiler, and it is reported as an internal error instead
-    // of being stepped over. Stepping over it was worse than it sounds: the effect question about
-    // the edited graph was then not asked at all, so an edit that added reach on a graph nobody
-    // vouches for went unreported, and the skip looked like an answer.
-    std::vector<UnorderedPair> alreadyUnordered;
+    // The effect half cannot answer that way, and it is not answered that way. A graph whose body
+    // already reaches past its own signature is one the front end accepted beyond its type. No
+    // program writes that: it is a defect of the compiler, and it is reported as an internal error
+    // instead of being stepped over. Stepping over it was worse than it sounds: the effect question
+    // about the edited graph was then not asked at all, so an edit that added reach on a graph
+    // nobody vouches for went unreported, and the skip looked like an answer.
     if (!changed.empty() && before != nullptr) {
         // The graph it started from, read in the program that published it: a call's footprint is
         // the callee's declared clause, and this commit is publishing new declarations for the
@@ -4034,21 +4072,6 @@ std::optional<CommitViolation> commitViolation(
                 }
             }
         }
-        if (asksOrder) {
-            forEachUnorderedPair(
-                *before,
-                beforeTable,
-                changed,
-                [&alreadyUnordered](
-                    gc_node_ref_t /*x*/,
-                    gc_node_ref_t /*y*/,
-                    gc_node_ref_t first,
-                    gc_node_ref_t second,
-                    const ResourceConflict &) {
-                    alreadyUnordered.push_back(unorderedPairKey(first, second));
-                    return true;
-                });
-        }
     } else if (asksEffects) {
         if (auto effect =
                 effectBeyondDeclaration(program, graph, walk, table, EffectReader::Publishing)) {
@@ -4067,29 +4090,6 @@ std::optional<CommitViolation> commitViolation(
             }
         }
     }
-    // A graph this commit made whole has no version in the program it started from, so it has
-    // nothing to be compared against and `before` is null for it -- but a graph a pass built by
-    // copying another one does have a source (`derivedFrom`, `derivedNodes`: the record the session
-    // keeps of what the draft copied, `RuntimeGraphDraftSession::noteDerivation`). The pairs the
-    // source already left unordered are not this commit's doing, and the order reading passes over
-    // exactly those (see `DerivedSource`): it asks the source about the one pair it is about to
-    // refuse, so a graph whose pairs are all ordered costs nothing and no list of the source's
-    // pairs is built.
-    //
-    // The source is read with the commit's before-walks: they are the reads of the program that
-    // published it (`CommitCheckWalks`), built once per commit and only when something asks. When
-    // the commit was given no walks it builds none here and the source is not read -- the pairs are
-    // judged as the new graph's, which refuses rather than excuses.
-    DerivedSource derivedSource;
-    if (asksOrder && alreadyUnordered.empty() && before == nullptr && derivedFrom != nullptr &&
-        !derivedNodes.empty() && walks != nullptr) {
-        walks->impl_->walksBefore();
-        derivedSource = DerivedSource{
-            .graph       = derivedFrom,
-            .nodeSources = derivedNodes,
-            .resolver    = &*walks->impl_->beforeResolver,
-        };
-    }
     if (!asksOrder) {
         return std::nullopt;
     }
@@ -4101,13 +4101,7 @@ std::optional<CommitViolation> commitViolation(
     // A write in an EACH body is not refused here: the repetition says its rounds have no order
     // among them, so a write to a shared resource is the program's own statement that every round
     // makes it -- there is no order the commit could ask for that the words do not deny.
-    return orderIncomplete(
-        program,
-        graph,
-        table,
-        scope,
-        alreadyUnordered,
-        derivedSource.graph != nullptr ? &derivedSource : nullptr);
+    return orderIncomplete(program, graph, table, scope);
 }
 
 bool commitAddsAccess(

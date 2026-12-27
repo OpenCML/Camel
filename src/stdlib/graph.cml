@@ -240,8 +240,10 @@ export native func runs_for_its_effect(n: Node) => bool uses [n, graph] from 'gr
 /// Whether a pass may arrange the node anywhere: drop it, move it, merge it with an identical
 /// call, or leave it with no order edge after an inline. The node must be pure *and* unable to
 /// fault (design principles 3.4); a pure operator that must run where the program writes it, one
-/// that may fault, one nobody declared, a call, a loop or a gate are not free. This is the one
-/// predicate behind that question on both sides of the boundary: `core.arrangeable`
+/// that may fault, one nobody declared, a call and a gate are not free. A loop is free only when
+/// its regions are and neither its form nor its iteration space adds a fault or an end: a `while`
+/// may not end, and a `for` over a stream may fault as it pulls an element and may not end. This is
+/// the one predicate behind that question on both sides of the boundary: `core.arrangeable`
 /// (`camel/facts/arrangeable.h`, `nodeIsFreelyArrangeable`) is the fact it reads, the C++ passes
 /// ask that fact, and a pass written in Camel reads this name. Ask it rather than writing
 /// `is_pure(n) && may_be_recomputed(n) && !may_fault(n)`: the two writings drift apart.

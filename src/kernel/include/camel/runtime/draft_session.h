@@ -192,21 +192,6 @@ class RuntimeGraphDraftSession {
     void noteMadeGraph(GCGraph *graph);
     /// The graphs this transaction made, in the order they were made.
     const std::vector<GCGraph *> &madeGraphs() const { return madeGraphs_; }
-    /// Records what a graph that was made by copying another one copied: the source graph, and for
-    /// each node of the copy the source node it came from (`kInvalidNodeRef` for a node the copy
-    /// added). The caller reads that off the draft it copied with -- the draft dies at the encode,
-    /// and this record outlives it -- and the commit reads it to answer for the pairs of accesses
-    /// the source already left unordered, which a graph this commit made whole has no version to be
-    /// compared against (`commitViolation`, `derivedFrom`). A record that names no node, or whose
-    /// source is the graph itself, is not kept: the copy is then a graph with no derivation, and
-    /// every pair it carries is judged as new.
-    void noteDerivation(
-        const GCGraph *made, const GCGraph *source, std::vector<gc_node_ref_t> nodeSources);
-    /// What `graph` was copied from, or null when this session copied nothing into it.
-    const GCGraph *derivationSourceOf(GraphId graph) const;
-    /// The source node of `node` of `graph`, for a graph with a derivation. Empty when there is
-    /// none: every node of it is judged as new.
-    std::span<const gc_node_ref_t> derivationNodesOf(GraphId graph) const;
     GCGraph *runtimeRoot() const { return runtimeRoot_; }
     /// The context of the program the session rewrites.
     const camel::core::context::context_ptr_t &context() const { return context_; }
@@ -472,13 +457,6 @@ class RuntimeGraphDraftSession {
     /// A commit moves each entry to the copy it delivered and drops the graphs its table does not
     /// hold, so a collection between two commits cannot leave a freed address in this book.
     std::vector<GCGraph *> madeGraphs_;
-    /// The derivations this session recorded (`noteDerivation`), by the id of the graph it made:
-    /// the source graph, and for each node of the copy the source node it was copied from.
-    struct Derivation {
-        const GCGraph *source = nullptr;
-        std::vector<gc_node_ref_t> nodeSources;
-    };
-    std::unordered_map<uint32_t, Derivation> derivations_;
     struct DraftRefs {
         uint64_t revision = 0;
         uint64_t table    = 0;

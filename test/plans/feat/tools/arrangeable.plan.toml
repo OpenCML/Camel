@@ -5,8 +5,8 @@ tags = ["feat", "tools", "facts", "kernel"]
 desc = "`core.arrangeable`'s own answers on the one node kind whose answer cannot be read from the operator record alone (a conversion's pair of types), and over every case the tree has."
 
 # The fact answers one question -- may a pass arrange this node anywhere -- and one program cannot say
-# how the tree answers it. The fact's own plan pins the census on four programs (`facts.arrangeable_
-# answers*`), which is what a plan beside a case can afford; the tree is 4,000 programs, and the rows
+# how the tree answers it. The fact's own plan pins the census on the programs below
+# (`facts.arrangeable_*`), which is what a plan beside a case can afford; the tree is 4,000 programs, and the rows
 # that matter are the ones no single case writes: which operators exist, and what a change to the four
 # terms of design principles 3.4 does to them.
 #
@@ -28,6 +28,11 @@ desc = "`core.arrangeable`'s own answers on the one node kind whose answer canno
 # a corpus that gains cases raises the floor with them; the numbers are what one reading of the corpus came to). A
 # named plan file runs in full whatever `--tier` says, which is why the selection rule that names this
 # file is layered (test/plan-selection.json).
+#
+# The third entry is the loops, and it is `fast`: one loop per graph -- an array, an interval, a
+# `while`, a `for` over a stream, one over a tuple of streams only, one over a stream beside an
+# array -- and the `answers_loop` lines say which term of design principles 3.4 each loop fails
+# (`facts.arrangeable_loop_space`).
 [[tests]]
 name = "facts.arrangeable_conversion_pair"
 tier = "fast"
@@ -75,3 +80,69 @@ expect_stdout_contains = ["ARRANGEABLE_SWEEP files=", "ARRANGEABLE_KIND node_kin
 # a bound and not the work's own time, and a host that runs it slower spends wall clock and no CPU,
 # which is the resource the runner reads.
 timeout_ms = 2400000
+
+# The loops, read term by term. `core.arrangeable`'s fault and termination terms for a loop are the
+# effect summary's reading of the loop's form and its iteration space (`camel/facts/loop_effect.h`,
+# `loopFormEffect`): a `while` fails the end; a `for` over a stream, or over a tuple of streams
+# only, fails the fault and the end (pulling an element runs the producer's body here, and the
+# stream may hand out elements without end); a `for` over several sequences with a counted
+# component fails the fault only and ends with the shortest; an array or an interval is counted and
+# ends. The case carries one loop per graph, so each `answers_loop` line names its loop, and the
+# family row alone could not say which term kept a loop.
+[[tests]]
+name = "facts.arrangeable_loop_space"
+tier = "fast"
+desc = "`test::facts_compare` on a program with one loop per graph: a `for` over an array, one over an interval, a `while`, a `for` over a stream, one over a tuple of two streams, and one over a stream beside an array. The `answers_loop` lines pin the fault and termination terms each loop answered: the array and the interval are freely arrangeable; the `while` keeps the end term only; the stream and the tuple of streams keep both the fault and the end terms; the stream beside an array keeps the fault term only. Before a loop's iteration space was read, every `for` was taken to end with a finite sequence, so the stream loops were answered freely arrangeable whenever their regions were and pulling an element's fault was not the loop's."
+kind = "behavior"
+case = "../../../cases/tools/facts/arrangeable_loop_space.cml"
+args = ["${case}", "test::facts_compare"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const lines = out.split('\n')
+const num = (row, name) => { const m = row.match(new RegExp(name + '=([0-9]+)')); assert(m, `${name} is missing from: ${row}`); return Number(m[1]) }
+const loopRow = lines.find(l => l.startsWith('FACTS_COMPARE answers_row node_kind=loop '))
+assert(loopRow, 'no answers_row for node_kind=loop: the census did not cover loops')
+assert(num(loopRow, 'nodes') === 6, `the program has six loop nodes, the census counted ${num(loopRow, 'nodes')}: ${loopRow}`)
+assert(num(loopRow, 'free') === 2, `two loop nodes are freely arrangeable, not ${num(loopRow, 'free')}: ${loopRow}`)
+assert(num(loopRow, 'kept') === 4, `four loop nodes are kept, not ${num(loopRow, 'kept')}: ${loopRow}`)
+assert(num(loopRow, 'no_fact') === 0, `a loop node got no answer: ${loopRow}`)
+const family = lines.find(l => l.startsWith('FACTS_COMPARE answers_family family=loop '))
+assert(family, 'no answers_family for family=loop: the census did not print')
+assert(num(family, 'nodes') >= 6, `the loop family has fewer nodes than its loops: ${family}`)
+assert(num(family, 'free') >= 2 && num(family, 'kept') >= 4, `the loop family lost a count: ${family}`)
+assert(num(family, 'no_fact') === 0, `a node of the loop family got no answer: ${family}`)
+const loops = lines.filter(l => l.startsWith('FACTS_COMPARE answers_loop '))
+assert(loops.length === 6, `one answers_loop line per loop node, ${loops.length} printed: ${loops.join(' ; ')}`)
+const bits = (name) => {
+  const line = loops.find(l => l.includes(` graph=${name} `))
+  assert(line, `no answers_loop line for graph ${name}: ${loops.join(' ; ')}`)
+  return { free: num(line, 'free'), pure: num(line, 'pure'), noExternal: num(line, 'no_external'), cannotFault: num(line, 'cannot_fault'), terminates: num(line, 'terminates'), noWrittenRead: num(line, 'no_written_read') }
+}
+// The rule, one loop per clause: counted loops are free; a `while` fails the end only; a stream
+// and a tuple of streams fail the fault and the end; a stream beside a counted sequence fails the
+// fault only.
+const want = {
+  counted: { free: 1, cannotFault: 1, terminates: 1 },
+  interval: { free: 1, cannotFault: 1, terminates: 1 },
+  counter: { free: 0, cannotFault: 1, terminates: 0 },
+  endless: { free: 0, cannotFault: 0, terminates: 0 },
+  two_streams: { free: 0, cannotFault: 0, terminates: 0 },
+  mixed: { free: 0, cannotFault: 0, terminates: 1 },
+}
+for (const [name, expected] of Object.entries(want)) {
+  const got = bits(name)
+  for (const term of ['free', 'cannotFault', 'terminates']) {
+    assert(got[term] === expected[term], `${name}.${term} is ${got[term]}, the reading is ${expected[term]}: ${JSON.stringify(got)}`)
+  }
+  assert(got.pure === 1 && got.noExternal === 1 && got.noWrittenRead === 1, `${name} fails a term its regions do not: ${JSON.stringify(got)}`)
+}
+const total = lines.find(l => l.startsWith('FACTS_COMPARE kind=core.arrangeable answers '))
+assert(total, 'no answers line: the census did not run on this program')
+assert(num(total, 'no_fact') === 0, `a node of this program got no answer: ${total}`)
+assert(num(total, 'free') + num(total, 'kept') === num(total, 'nodes'), 'the two answers do not cover the nodes')
+}
+"""
+timeout_ms = 20000
