@@ -158,10 +158,15 @@ class TypedTree {
         /// The selected generic's type variables, by name, and the ordered list of its bindings.
         camel::core::type::type_bindings_t bindings;
         std::vector<Type *> typeBindings;
-        /// The selected generic's bindings for each round of a static expansion, by the round path
-        /// the checker walked: a body is walked once per round on the same node, so `bindings`
-        /// above is the last round's and each round's own answer is kept here.
-        std::map<TypeOfRoundPath, camel::core::type::type_bindings_t> roundBindings;
+        /// The selected answer for each round of a static expansion, by the round path the
+        /// checker walked: the type bindings the round checked with and the checked copy the
+        /// round selected. A body is walked once per round on the same node, so `bindings` and
+        /// `checkedBody` above stand for the last round, and each round's own answer is kept here.
+        struct RoundAnswer {
+            camel::core::type::type_bindings_t bindings;
+            const Node *checkedBody = nullptr;
+        };
+        std::map<TypeOfRoundPath, RoundAnswer> rounds;
         /// The selected candidate's source identity as the resolver saw it: its node, its
         /// declaration template (for a generic), and its unbound written signature. The graph
         /// builder matches these against the graphs and templates of its overload set, since a
@@ -180,15 +185,6 @@ class TypedTree {
         std::map<std::string, camel::core::data::data_ptr_t> constas;
         std::map<std::string, camel::core::data::data_ptr_t> enclosingConstas;
         const Node *checkedBody = nullptr;
-        /// The checked copies the site's selection made, by the bindings each was made for: a
-        /// `static loop` body is walked once per round on the same nodes, so one record stands
-        /// for every round. `checkedBody` above is the last round's copy; a round whose type
-        /// arguments select different bindings finds its own copy here.
-        struct InstanceCopy {
-            camel::core::type::type_bindings_t bindings;
-            const Node *body = nullptr;
-        };
-        std::vector<InstanceCopy> instanceCopies;
     };
 
     /// A name use's binding: the declaration that bound the name, how it was bound, and whether

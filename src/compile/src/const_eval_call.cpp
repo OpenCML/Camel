@@ -201,29 +201,24 @@ data_ptr_t convertResult(data_ptr_t value, Type *declaredResult, const std::stri
             "' does not fit the declared result type '" + declaredResult->toString() + "'");
 }
 
-/// The type bindings a call's checked body is evaluated with, from the record of the round the
-/// evaluation stands in. A generic call inside a static expansion is checked once per round on
-/// the same node, so its record keeps the last round's `bindings` beside each round's own answer
-/// by its round path. A round the record names is read from there; a record that names the round
-/// and carries no answer for it is a gap in the checker's records, not a reason to run another
-/// round's copy. Outside every round the site's own `bindings` stand.
-const type_bindings_t &bindingsOfRound(
+/// The record's answer for the round the evaluation stands in: the type bindings the round
+/// checked with and the checked copy the round selected. A call inside a static expansion is
+/// walked once per round on the same node, so the record keeps each round's answer by the round
+/// path the checker walked; a record with no round entries answers from its own `bindings` and
+/// `checkedBody` (the site was checked outside every round, or the reader stands outside the
+/// rounds the record names and reads the last round's). Null when the record names rounds and
+/// none of them is this one: a gap in the checker's records, not a reason to run another round's
+/// answer.
+const GCT::TypedTree::ResolutionRecord::RoundAnswer *roundAnswerOf(
     const GCT::TypedTree::ResolutionRecord &resolution,
-    const GCT::TypedTree::TypeOfRoundPath &round, const type_bindings_t &vars,
-    const std::string &name) {
-    if (resolution.bindings.empty()) {
-        return vars;
+    const GCT::TypedTree::TypeOfRoundPath &round) {
+    if (resolution.rounds.empty() || round.empty()) {
+        return nullptr;
     }
-    if (resolution.roundBindings.empty() || round.empty()) {
-        // The site was checked outside any round, or the evaluation stands outside the rounds
-        // the record names: the record's own binding list is the answer.
-        return resolution.bindings;
+    if (const auto exact = resolution.rounds.find(round); exact != resolution.rounds.end()) {
+        return &exact->second;
     }
-    if (const auto exact = resolution.roundBindings.find(round);
-        exact != resolution.roundBindings.end()) {
-        return exact->second;
-    }
-    for (const auto &[path, bindings] : resolution.roundBindings) {
+    for (const auto &[path, answer] : resolution.rounds) {
         if (path.size() != round.size()) {
             continue;
         }
@@ -232,37 +227,10 @@ const type_bindings_t &bindingsOfRound(
             same = path[i].matches(round[i]);
         }
         if (same) {
-            return bindings;
+            return &answer;
         }
     }
-    throw std::logic_error(
-        "const_eval: the selection record of '" + name +
-        "' carries no type bindings for the round being evaluated");
-}
-
-/// The checked copy of a call's body for the type bindings the call runs with. A `static loop`
-/// walks its body once per round on the same node, so the record keeps every round's copy by
-/// the bindings it was made for; the record's `checkedBody` is the last round's copy. A call
-/// whose record has one copy only (every site outside a loop) answers from `checkedBody`.
-const GCT::Node *checkedBodyFor(
-    const GCT::TypedTree::ResolutionRecord &resolution, const type_bindings_t &bindings) {
-    if (resolution.instanceCopies.empty() || bindings.empty()) {
-        return resolution.checkedBody;
-    }
-    for (const auto &copy : resolution.instanceCopies) {
-        if (copy.body == nullptr || copy.bindings.size() != bindings.size()) {
-            continue;
-        }
-        bool same = true;
-        for (size_t i = 0; i < bindings.size() && same; ++i) {
-            same = copy.bindings[i].first == bindings[i].first &&
-                   typeEquals(copy.bindings[i].second, bindings[i].second);
-        }
-        if (same) {
-            return copy.body;
-        }
-    }
-    return resolution.checkedBody;
+    return nullptr;
 }
 
 /// A prelude `map` whose closure and the shape it maps are known applies the closure here: each
@@ -569,7 +537,19 @@ data_ptr_t evaluateCall(
     if (resolution.selectedNode == nullptr) {
         refuse(name, "the call's selected declaration has no checked body here");
     }
-    if (resolution.checkedBody == nullptr) {
+    const GCT::TypedTree::ResolutionRecord::RoundAnswer *roundAnswer =
+        roundAnswerOf(resolution, round);
+    if (roundAnswer == nullptr && !resolution.rounds.empty() && !round.empty()) {
+        throw std::logic_error(
+            "const_eval: the selection record of '" + name +
+            "' carries no answer for the round being evaluated");
+    }
+    const type_bindings_t &boundVars =
+        roundAnswer != nullptr ? (roundAnswer->bindings.empty() ? vars : roundAnswer->bindings)
+                               : (resolution.bindings.empty() ? vars : resolution.bindings);
+    const GCT::Node *checked =
+        roundAnswer != nullptr ? roundAnswer->checkedBody : resolution.checkedBody;
+    if (checked == nullptr) {
         // A native declaration and an operator rule have no body written in Camel to run here:
         // those are the only selections that legitimately carry no checked body. A declaration
         // written in Camel that the checker selected has its body in the record (a function's or
@@ -587,8 +567,7 @@ data_ptr_t evaluateCall(
         }
         refuse(name, "the call's selected declaration has no checked body here");
     }
-    const type_bindings_t &boundVars = bindingsOfRound(resolution, round, vars, name);
-    const GCT::node_ptr_t body = const_cast<GCT::Node *>(checkedBodyFor(resolution, boundVars));
+    const GCT::node_ptr_t body = const_cast<GCT::Node *>(checked);
     if (body == nullptr || body->type() != GCT::NodeKind::FUNC || body->size() < 2) {
         refuse(name, "the call's checked body is not a function");
     }
