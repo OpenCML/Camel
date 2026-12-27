@@ -761,6 +761,7 @@ class Formatter {
     std::any visitTypeCase(cst::TypeCase context);
     std::any visitMatchTypeType(cst::MatchTypeType context);
     std::any visitTypeArm(cst::TypeArm context);
+    std::any visitStaticErrorType(cst::StaticErrorType context);
 
     std::any visitStaticForExpr(cst::StaticForExpr context);
 

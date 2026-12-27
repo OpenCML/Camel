@@ -1278,6 +1278,11 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
         // looked at; with a type variable still in the subject it waits.
         auto *match   = static_cast<MatchTypeType *>(type);
         Type *subject = substituteTypeVars(match->subject(), bindings);
+        if (const StaticErrorType *failure = findStaticErrorType(subject)) {
+            // A subject that evaluated to a failure is no type any case can select: the failure is
+            // what the match is, with the chain it already carries.
+            return const_cast<StaticErrorType *>(failure);
+        }
         if (TypeCallType::isPack(subject)) {
             // A type function applied to a pack of known members is applied to each member, and
             // the pack of the answers is its answer: `Tangent<ParamsOf<F>>` is one tangent per

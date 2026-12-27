@@ -2159,3 +2159,50 @@ expect_diagnostic_name = "SemanticDiag::StaticError"
 expect_stderr_contains = ["checkpoint leaves are numbers and arrays of numbers", "in save_at::<string>", "in save_at::<Block>  n = 'w'", "in save_at::<(Block, Block)>  n = 0", "in save_at::<Root>  n = 'blocks'", "in save_tree::<Root>  static_error_chain.cml:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "type_position_error_unselected"
+desc = "A `static error` in a type function's `match type` case that the subject does not select is never built: `Leaf<int>` and `Leaf<string>` take the other case and the program runs."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/type_position_error_unselected.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "type_position_error_message"
+desc = "A type function whose body gives a `static error` for the type it is applied to reports SemanticDiag::StaticError at the application with the library's own message and the application that reached the failure, not a syntax error."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/type_position_error_message.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<bool>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "type_position_error_chain"
+desc = "A `static error` reached from a generic function's body names the application whose evaluation reached it (`Leaf<bool>`), then the open value instances `leaf_of::<bool>` and `check::<bool>` and the call that started the chain."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/type_position_error_chain.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<bool>", "in leaf_of::<bool>", "in check::<bool>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "type_position_error_nested"
+desc = "A `static error` reached through one type function applied by another names both applications, innermost first (`Leaf<bool>`, `Leaves<bool>`), at the type position that wrote the outer one."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/type_position_error_nested.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<bool>", "in Leaves<bool>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

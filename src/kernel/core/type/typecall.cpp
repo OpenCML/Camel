@@ -136,6 +136,28 @@ Type *labelApplication(
                           : function->withNominalApplication(name, arguments, values);
 }
 
+/// The application as the declaration and every use write it (`Leaf<bool>`, `Buf<f32, const 4>`):
+/// its type arguments in written order, then its compile-time values in the order of the value
+/// parameters. This is what a `static error` chain names the application with.
+std::string writtenApplicationText(
+    const TypeFunctionType &function, std::span<Type *const> types,
+    std::span<const TypeValue> values) {
+    std::string text = function.name() + "<";
+    bool first       = true;
+    for (Type *type : types) {
+        text += (first ? "" : ", ") + (type != nullptr ? type->toString() : std::string("?"));
+        first = false;
+    }
+    for (const TypeValue &value : values) {
+        // A static value (`Match<[rules]>`) is written as itself, without the `const` a
+        // compile-time extent parameter is written with.
+        text +=
+            std::string(first ? "" : ", ") + (value.isStatic() ? "" : "const ") + value.toString();
+        first = false;
+    }
+    return text + ">";
+}
+
 std::mutex &registryMutex() {
     static std::mutex mutex;
     return mutex;
@@ -249,7 +271,15 @@ Type *TypeCallType::evaluate(
             return nullptr;
         }
         const type_vec_t written(arguments.begin() + 1, arguments.end());
-        return labelApplication(function->name(), written, function->apply(written));
+        Type *applied = function->apply(written);
+        if (applied != nullptr && applied->code() == StaticErrorType::typeCode()) {
+            // The body gave a `static error`: the failure names the application the program wrote,
+            // after the applications the body itself reached (reference/types.cn.md 8.3).
+            applied = annotateStaticErrorApplication(
+                applied,
+                writtenApplicationText(*function, written, {}));
+        }
+        return labelApplication(function->name(), written, applied);
     }
     if (name == "Merge") {
         Type *result = mergeStructFields(arguments, error);
@@ -540,7 +570,15 @@ Type *TypeCallType::evaluateWithValues(std::span<const TypeValue> values) const 
     for (size_t i = 1; i < paramCount_; ++i) {
         typeArguments.push_back(params_[i]);
     }
-    return function->apply(typeArguments, forms);
+    Type *applied = function->apply(typeArguments, forms);
+    if (applied != nullptr && applied->code() == StaticErrorType::typeCode()) {
+        // The body gave a `static error`: the failure names the application the program wrote,
+        // after the applications the body itself reached (reference/types.cn.md 8.3).
+        applied = annotateStaticErrorApplication(
+            applied,
+            writtenApplicationText(*function, typeArguments, values));
+    }
+    return applied;
 }
 
 std::string describeTypeWithValues(const Type *type) {
@@ -1032,6 +1070,199 @@ std::vector<MatchTypeArm> MatchTypeType::armsFrom(std::span<Type *const> params)
     return arms;
 }
 
+// ---- StaticErrorType ----
+
+TypeCode StaticErrorType::typeCode() {
+    static const TypeCode code = registerOtherType("StaticError", TypeFlag::Auxiliary);
+    return code;
+}
+
+StaticErrorType *
+StaticErrorType::create(std::string_view message, std::vector<std::string> functions) {
+    std::vector<uintptr_t> key;
+    key.reserve(2 + functions.size());
+    // Both the text and the chain are interned by content: two failures the library wrote the same
+    // way and reached through the same applications are one type, whatever their objects.
+    key.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(message)));
+    key.push_back(functions.size());
+    for (const std::string &function : functions) {
+        key.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(function)));
+    }
+    return static_cast<StaticErrorType *>(
+        TypeTable::instance().internOther(typeCode(), key, [&]() -> Type * {
+            void *mem = mm::permSpace().alloc(sizeof(StaticErrorType), alignof(StaticErrorType));
+            GUARD(mem != nullptr, "Failed to allocate StaticErrorType from permSpace");
+            return new (mem) StaticErrorType(std::string(message), std::move(functions));
+        }));
+}
+
+StaticErrorType *StaticErrorType::withFunction(std::string_view function) const {
+    if (!functions_.empty() && functions_.back() == function) {
+        return const_cast<StaticErrorType *>(this);
+    }
+    std::vector<std::string> functions = functions_;
+    functions.emplace_back(function);
+    return create(message_, std::move(functions));
+}
+
+std::string StaticErrorType::toString() const { return "static error \"" + message_ + "\""; }
+
+std::string StaticErrorType::mangle() const {
+    // A failure is not the type of any value, so nothing code-generates it; a mangling still names
+    // what it is and the applications that reached it, the way the other computed types do.
+    std::string text = "SE" + std::to_string(message_.size()) + message_;
+    for (const std::string &function : functions_) {
+        text += "_" + std::to_string(function.size()) + function;
+    }
+    return text;
+}
+
+Type *StaticErrorType::clone(bool) const { return const_cast<StaticErrorType *>(this); }
+
+bool StaticErrorType::equals(Type *type) const { return type == this; }
+
+bool StaticErrorType::assignableFrom(Type *sourceType) const { return sourceType == this; }
+
+CastSafety StaticErrorType::castSafetyFrom(Type *) const { return CastSafety::Forbidden; }
+
+OtherType *StaticErrorType::cloneWithParams(std::span<Type *const>) const {
+    return const_cast<StaticErrorType *>(this);
+}
+
+const StaticErrorType *findStaticErrorType(const Type *type) {
+    if (type == nullptr) {
+        return nullptr;
+    }
+    if (type->code() == StaticErrorType::typeCode()) {
+        return static_cast<const StaticErrorType *>(type);
+    }
+    switch (type->code()) {
+    case TypeCode::Array:
+        return findStaticErrorType(static_cast<const ArrayType *>(type)->elemType());
+    case TypeCode::Stream: {
+        const auto *stream = static_cast<const StreamType *>(type);
+        if (const StaticErrorType *elem = findStaticErrorType(stream->elemType())) {
+            return elem;
+        }
+        return stream->terminalType() != nullptr ? findStaticErrorType(stream->terminalType())
+                                                 : nullptr;
+    }
+    case TypeCode::Tuple: {
+        for (Type *member : static_cast<const TupleType *>(type)->types()) {
+            if (const StaticErrorType *failure = findStaticErrorType(member)) {
+                return failure;
+            }
+        }
+        return nullptr;
+    }
+    case TypeCode::Struct: {
+        const auto *record = static_cast<const StructType *>(type);
+        const auto members = record->named() ? record->typeArgs() : record->types();
+        for (Type *member : members) {
+            if (const StaticErrorType *failure = findStaticErrorType(member)) {
+                return failure;
+            }
+        }
+        return nullptr;
+    }
+    case TypeCode::Function: {
+        const auto *function = static_cast<const FunctionType *>(type);
+        for (Type *member : function->withTypesSpan()) {
+            if (const StaticErrorType *failure = findStaticErrorType(member)) {
+                return failure;
+            }
+        }
+        for (Type *member : function->normTypesSpan()) {
+            if (const StaticErrorType *failure = findStaticErrorType(member)) {
+                return failure;
+            }
+        }
+        return function->hasExitType() ? findStaticErrorType(function->exitType()) : nullptr;
+    }
+    default:
+        break;
+    }
+    if (type->isOtherType() && type->code() != MatchTypeType::typeCode() &&
+        type->code() != TypeCallType::typeCode() && type->code() != TypeCode::TypeFunc) {
+        for (Type *param : static_cast<const OtherType *>(type)->paramsSpan()) {
+            if (const StaticErrorType *failure = findStaticErrorType(param)) {
+                return failure;
+            }
+        }
+    }
+    return nullptr;
+}
+
+bool mayYieldStaticError(const Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    if (type->code() == StaticErrorType::typeCode()) {
+        return true;
+    }
+    switch (type->code()) {
+    case TypeCode::Array:
+        return mayYieldStaticError(static_cast<const ArrayType *>(type)->elemType());
+    case TypeCode::Stream: {
+        const auto *stream = static_cast<const StreamType *>(type);
+        return mayYieldStaticError(stream->elemType()) ||
+               (stream->terminalType() != nullptr && mayYieldStaticError(stream->terminalType()));
+    }
+    case TypeCode::Tuple: {
+        for (Type *member : static_cast<const TupleType *>(type)->types()) {
+            if (mayYieldStaticError(member)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Struct: {
+        const auto *record = static_cast<const StructType *>(type);
+        const auto members = record->named() ? record->typeArgs() : record->types();
+        for (Type *member : members) {
+            if (mayYieldStaticError(member)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Function: {
+        const auto *function = static_cast<const FunctionType *>(type);
+        for (Type *member : function->withTypesSpan()) {
+            if (mayYieldStaticError(member)) {
+                return true;
+            }
+        }
+        for (Type *member : function->normTypesSpan()) {
+            if (mayYieldStaticError(member)) {
+                return true;
+            }
+        }
+        return function->hasExitType() && mayYieldStaticError(function->exitType());
+    }
+    default:
+        break;
+    }
+    if (type->isOtherType() && type->code() != TypeCallType::typeCode() &&
+        type->code() != TypeCode::TypeFunc) {
+        // A `match type`'s params are its subject and its cases' results: a case the subject
+        // selects may be the failure, so it counts here though it is no part of the type yet.
+        for (Type *param : static_cast<const OtherType *>(type)->paramsSpan()) {
+            if (mayYieldStaticError(param)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+Type *annotateStaticErrorApplication(Type *type, std::string_view function) {
+    if (type != nullptr && type->code() == StaticErrorType::typeCode()) {
+        return static_cast<StaticErrorType *>(type)->withFunction(function);
+    }
+    return type;
+}
+
 bool describeUnevaluatedTypeCall(Type *type, std::string &what, std::string &why) {
     if (type == nullptr) {
         return false;
@@ -1179,7 +1410,8 @@ bool containsTypeCall(Type *type) {
     default:
         break;
     }
-    if (type->code() == TypeCallType::typeCode() || type->code() == MatchTypeType::typeCode()) {
+    if (type->code() == TypeCallType::typeCode() || type->code() == MatchTypeType::typeCode() ||
+        type->code() == StaticErrorType::typeCode()) {
         return true;
     }
     if (type->isOtherType()) {

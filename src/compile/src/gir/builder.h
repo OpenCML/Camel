@@ -41,6 +41,7 @@ class GCGraph;
 
 namespace camel::core::type {
 struct StableTypeContext;
+class StaticErrorType;
 }
 
 namespace camel::compile::gir {
@@ -2276,6 +2277,12 @@ class Builder {
     /// The chain a `static error` carries: for each open instance, the instance name and the
     /// round bindings it is under; the outermost names the call it was instantiated by.
     void noteInstantiationChain(camel::core::error::DiagnosticBuilder &builder) const;
+    /// Reports a type that evaluated to `static error` (`SemanticDiag::StaticError`) at `origin`:
+    /// the library's message, one note for each type function whose evaluation reached it
+    /// (`in Leaf<bool>`, innermost first), then the chain of the instances the build is in. Never
+    /// returns: the graph cannot be built with a type that is no type.
+    [[noreturn]] void reportStaticError(
+        const camel::core::type::StaticErrorType *failure, camel::source::origin_id_t origin);
     // A declaration check builds the body of a resource-generic function once, in a graph of its
     // own, to report what its direct accesses reach beyond its clause and to infer an unwritten
     // one. `declarationCheckDepth_` is nonzero while such a graph is being built; the root is the

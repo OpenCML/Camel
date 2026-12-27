@@ -315,8 +315,65 @@ class MatchTypeType final : public OtherType {
     std::vector<std::pair<std::string, Type *>> pendingGuardBindings_;
 };
 
+/// The type a type expression gives where its body fails (`static error "…"` in a type position:
+/// design principles 5.6, reference/types.cn.md 8.3): the text the library wrote, and the type
+/// functions whose evaluation reached the failure, innermost first. It is the type a body or a
+/// case carries while it has not been selected yet; the place a program asks for an application
+/// reports it (`SemanticDiag::StaticError`) with that chain. It is the type of no value and admits
+/// no cast.
+class StaticErrorType final : public OtherType {
+  public:
+    static TypeCode typeCode();
+    /// `functions`: the applications that reached the failure, innermost first, each named the way
+    /// the application is written (`Leaf<bool>`).
+    static StaticErrorType *
+    create(std::string_view message, std::vector<std::string> functions = {});
+
+    const std::string &message() const { return message_; }
+    /// The applications whose evaluation reached this failure, innermost first.
+    const std::vector<std::string> &functions() const { return functions_; }
+    /// This failure reached through the application `function`: the same failure with the
+    /// application added to the chain. One already reached through that application is itself.
+    StaticErrorType *withFunction(std::string_view function) const;
+
+    bool typeArguments() const override { return false; }
+    std::string toString() const override;
+    std::string mangle() const override;
+    Type *clone(bool deep = false) const override;
+    bool equals(Type *type) const override;
+    bool assignableFrom(Type *sourceType) const override;
+    CastSafety castSafetyFrom(Type *sourceType) const override;
+    OtherType *cloneWithParams(std::span<Type *const> params) const override;
+
+  private:
+    StaticErrorType(std::string message, std::vector<std::string> functions)
+        : OtherType(typeCode(), 0, nullptr), message_(std::move(message)),
+          functions_(std::move(functions)) {}
+    std::string message_;
+    std::vector<std::string> functions_;
+};
+
+/// The failure `type` is, or the first one inside it: an array's or stream's element, a tuple's
+/// members, a named struct's arguments, an unnamed struct's fields, a function type's parameters
+/// and result, or an application's arguments. A `match type`'s cases are not searched (the case the
+/// subject does not select is not part of the type), nor is a deferred application: its value is
+/// the type it computes, which the place that evaluates it reads. Null when `type` holds none.
+const StaticErrorType *findStaticErrorType(const Type *type);
+
+/// Whether `type` is a `static error` or holds one, a `match type`'s case results included: a
+/// type whose value (or one of whose cases) is a failure, so that an application of it under type
+/// variables may reach the failure once they are bound. A deferred application is not looked into:
+/// evaluating it is what computes its result. `findStaticErrorType` reports a failure a type is
+/// now; this asks whether one may appear.
+bool mayYieldStaticError(const Type *type);
+
+/// The failure itself reached through the application `function`: a `static error` type gets the
+/// application added to its chain, and any other type is returned unchanged (a failure inside a
+/// composite keeps the chain its own evaluation gave it).
+Type *annotateStaticErrorApplication(Type *type, std::string_view function);
+
 /// Whether a type computed from types (a primitive application or a `match type`) occurs
-/// anywhere in `type`.
+/// anywhere in `type`. A failure counts: it is not a type a value can have.
 bool containsTypeCall(Type *type);
 
 /// Whether `type` holds a `match type` whose case a guard decides, or one whose tag only a build

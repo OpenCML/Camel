@@ -399,6 +399,22 @@ Value Builder::visitTypeArm(cst::TypeArm context) {
     return arm;
 }
 
+/*
+staticErrorType
+    : 'static' 'error' (STRING | MULTI_STR)
+    ;
+The text is the literal: child [0] is the string literal, kept as written so the report carries
+the library's own message.
+*/
+Value Builder::visitStaticErrorType(cst::StaticErrorType context) {
+    ENTER("StaticErrorType");
+    node_ptr_t res = createNodeAs<StaticErrorTypeLoad>();
+    setNodeTokenRangeByContext(res, context);
+    *res << any2node(visitExpr(context->expr()));
+    LEAVE("StaticErrorType");
+    return res;
+}
+
 Value Builder::visitPackType(cst::PackType context) {
     node_ptr_t res = createNodeAs<TypeExprLoad>(TypeOp::Pack);
     setNodeTokenRangeByContext(res, context);
