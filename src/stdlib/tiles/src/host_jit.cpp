@@ -320,8 +320,9 @@ CAMEL_FACT_KIND(
                 return std::string("x64 SSE f32 addition");
             }}));
 
-std::shared_ptr<const HostKernel>
-hostExecutable(Function *function, camel::facts::Store &facts, std::string &reason) {
+std::shared_ptr<const HostKernel> hostExecutable(
+    Function *function, camel::facts::Store &facts, camel::core::context::Context &context,
+    std::string &reason) {
     if (!HostKernel::canRun()) {
         reason = "host architecture or floating-point environment is unsupported";
         return {};
@@ -330,7 +331,7 @@ hostExecutable(Function *function, camel::facts::Store &facts, std::string &reas
     if (auto cached =
             facts.get<std::shared_ptr<const HostKernel>>(hostImageKind(), anchor, x64SseTarget))
         return *cached;
-    const auto program = compileTypes(function, facts);
+    const auto program = compileTypes(function, facts, context);
     if (program.launches.size() != 1 || program.outputs.size() != 1 ||
         program.launches.front().node != program.outputs.front()) {
         reason = "requires one output of one launch";

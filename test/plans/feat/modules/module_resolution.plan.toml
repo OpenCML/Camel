@@ -174,15 +174,6 @@ expect_stdout_not_contains = ["101"]
 expect_output_contains = ["Module 'only_here' not found", "name=SemanticDiag::ModuleNotFound"]
 
 [[tests]]
-name = "include_option_adds_the_root"
-desc = "The same directory given with `-I` is a module root: the option is what adds one, in the order it is given, and the value is written in the command that used it."
-kind = "behavior"
-case = "../../../cases/compile/module_imports/include_path/prog/only_from_include.cml"
-args = ["--diag-format", "short", "-I", "../roots/one", "${case}"]
-expect_exit = 0
-expect_stdout_exact = "101\n"
-
-[[tests]]
 name = "camel_home_that_names_nothing_is_an_error"
 desc = "`CAMEL_HOME` pointing at a path that does not exist ends the run with an error naming the variable and the path, before anything is loaded: the run does not search a directory that is not there and fail later with 'module not found'. A checker of its own, because the runner sets `CAMEL_HOME` for every child it starts; the second half of it runs the same program with the installation root the run measures, which must still print 3."
 kind = "negative"

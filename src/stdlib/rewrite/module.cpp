@@ -1352,7 +1352,13 @@ uint64_t sampleStreamOf(uint64_t seed, std::string_view identity) {
     if (target == nullptr) {
         target = committed->root();
     }
-    function->rebind(committed, target, committed->tableForGraph(target));
+    // A root graph is no entry of the module table: a value rebound to the committed root
+    // carries the committed program's root table.
+    const camel::runtime::EnvTable *table = committed->tableForGraph(target);
+    if (table == nullptr && target == committed->root()) {
+        table = committed->rootTable();
+    }
+    function->rebind(target, table);
     return function;
 }
 
@@ -1414,8 +1420,7 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
     if (table == nullptr && named == committed->root()) {
         table = committed->rootTable();
     }
-    auto *function =
-        ::Function::create(committed, named, TupleType::create(), mm::autoSpace(), table);
+    auto *function = ::Function::create(named, TupleType::create(), mm::autoSpace(), table);
     return function;
 }
 
@@ -1692,7 +1697,7 @@ MetricMatchArg matchValueOf(
             table = base->rootTable();
         }
         ::Function *function =
-            ::Function::create(base, graph, graph->closureTupleType(), mm::autoSpace(), table);
+            ::Function::create(graph, graph->closureTupleType(), mm::autoSpace(), table);
         out.roots.push_back(
             std::make_unique<mm::RootHandle>(
                 mm::autoSpace(),

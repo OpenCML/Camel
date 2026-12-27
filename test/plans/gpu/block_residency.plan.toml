@@ -124,21 +124,10 @@ verify_script = '''
 '''
 
 [[tests]]
-name = "leaf_read_split_cpu_fvm"
+name = "leaf_read_split_cpu"
 case = "../../cases/modules/tiles/leaf_read_split.cml"
-args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
-expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
-
-[[tests]]
-name = "leaf_read_split_cpu_jit"
-case = "../../cases/modules/tiles/leaf_read_split.cml"
-args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::jit"]
-expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
-
-[[tests]]
-name = "leaf_read_split_cpu_prl"
-case = "../../cases/modules/tiles/leaf_read_split.cml"
-args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::prl"]
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
 
 [[tests]]
@@ -281,21 +270,10 @@ verify_script = '''
 '''
 
 [[tests]]
-name = "leaf_read_split_rewrite_cpu_fvm"
+name = "leaf_read_split_rewrite_cpu"
 case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
-args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
-expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
-
-[[tests]]
-name = "leaf_read_split_rewrite_cpu_jit"
-case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
-args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::jit"]
-expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
-
-[[tests]]
-name = "leaf_read_split_rewrite_cpu_prl"
-case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
-args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::prl"]
+args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
 
 [[tests]]
@@ -335,25 +313,10 @@ verify_script = '''
 '''
 
 [[tests]]
-name = "leaf_read_split_rewrite_cuda_fvm"
+name = "leaf_read_split_rewrite_cuda"
 case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
-args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
-cuda_free_device = true
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
-
-[[tests]]
-name = "leaf_read_split_rewrite_cuda_jit"
-case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
-args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::jit"]
-cuda_free_device = true
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]
-
-[[tests]]
-name = "leaf_read_split_rewrite_cuda_prl"
-case = "../../cases/modules/tiles/leaf_read_split_rewrite.cml"
-args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::prl"]
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "{ weights: [3.0, 4.0, 5.0, 6.0], bias: [2.0, 6.0] }", "\n14.0\n", "\n28.0\n", "\n18.0\n", "\n36.0\n"]

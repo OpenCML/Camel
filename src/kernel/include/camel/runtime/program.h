@@ -205,6 +205,15 @@ class Program final : public camel::core::rtdata::Object {
         }
         return nullptr;
     }
+    /// The table a function value made for `graph` in this program carries: the module table the
+    /// graph belongs to, or the root table for a graph no module table holds -- the root. A value
+    /// made before the program attached its tables carries none.
+    const EnvTable *valueTable(const GCGraph *graph) const {
+        if (const EnvTable *table = tableForGraph(graph)) {
+            return table;
+        }
+        return rootTable();
+    }
     /// The graph a by-name callee names: looked up in the environment table the caller holds by
     /// the encoded key the reference stores. A miss in that table -- a graph the loader mapped to
     /// its module's table, calling a name an inlined or generated body acquired from another
@@ -806,6 +815,11 @@ class Program final : public camel::core::rtdata::Object {
     /// session's working table is never marked, so facts on a committed graph it copies keep
     /// answering the committed program.
     bool factsVisible_ = false;
+    /// Whether this program is a closure program (made by closureProgramFor over one function
+    /// value): it is a lookup over a value, not a program the value was made in, so a lookup
+    /// that answers the program a closure is built from skips it and the answer does not move
+    /// from one closure program to the next.
+    bool closureProgram_ = false;
 };
 
 /// The closure program of `function`: the program whose root is the value's graph and whose
@@ -834,13 +848,31 @@ const Program *makeProgram(
 /// rebinds each value whose graph id `program` holds a version at -- in the slots of `graphs` and
 /// of the closures the values capture -- to the version `program` holds, and makes the value name
 /// `program`. A value still naming `previous`, the program a commit replaced, follows the new
-/// program the same way, so an entry value the root carries does not keep the program before the
-/// commit. A value naming another program keeps what it names, and a value naming a graph
-/// `program` holds nothing at is left as it is.
+/// program the same way: an entry value the root carries, and a value the commit cloned over a
+/// graph the commit's program holds (`freshFunctions`, the values the commit's encode cloned). A
+/// value the commit kept on `previous` follows only where the graph holding it names its graph in
+/// its reference table. A value with no table yet follows when its graph is one of the program's
+/// module graphs (a module function's value made before the tables were attached); a transform's
+/// value over a graph no module table names keeps the program its graph was made in. A value
+/// naming another program keeps what it names, and a value naming a graph `program` holds nothing
+/// at is left as it is.
 void rebindProgramFunctionValues(
-    Program &program, std::span<GCGraph *const> graphs, const Program *previous = nullptr);
+    Program &program, std::span<GCGraph *const> graphs, const Program *previous = nullptr,
+    const std::unordered_set<const ::Function *> *freshFunctions = nullptr);
 /// The same over every graph `program` holds.
 void rebindProgramFunctionValues(Program &program);
+
+/// Whether `value` is a value of `program`. A value names the program it belongs to through the
+/// environment table it carries (`EnvTable::owner`, env_table.h): a table set belongs to one
+/// program, and a commit gives the versions it makes this program's tables, so the table, not the
+/// graph, tells two versions apart -- they share the graph values a commit did not replace, and a
+/// pass that hands back a value it was given keeps the value on the program it came from. A value
+/// with no table yet -- a body encoded before its load attached the tables, a value built without
+/// one -- names its graph only: it belongs to `program` when `program` holds that graph and its
+/// module tables name it. A transform's value made over a graph of its own names a graph no
+/// module table of this program names; it keeps belonging to the program its graph was made in,
+/// even while this program holds the adopted graph.
+bool valueBelongsToProgram(const Program &program, const Function &value);
 
 /// Gives a published program the module table its values resolve names in. The entry program's
 /// table set is where that module's table lives once the load has attached it; a program built

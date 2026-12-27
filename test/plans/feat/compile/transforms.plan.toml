@@ -279,46 +279,25 @@ timeout_ms = 20000
 # composition's buildability, so while a step of the walk is still missing this skips and says so;
 # the numbers then run, and a missing ruleset import is a red rather than a skip.
 [[tests]]
-name = "vjp_arities.nvm"
+name = "vjp_arities"
 desc = "One rule for every arity, seen through the one declaration: vjp(f) takes the parameters F has, the body's (...xs) takes them from the instantiated Vjp<F>, and forward(...xs) spreads them into the call. One, two and three parameters, with the value and every cotangent checked."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_arities.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["arity 1", "arity 2", "arity 3", "9.0", "24.0", "12.0", "8.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
-name = "vjp_arities.fvm"
-desc = "One rule for every arity, seen through the one declaration: vjp(f) takes the parameters F has, the body's (...xs) takes them from the instantiated Vjp<F>, and forward(...xs) spreads them into the call. One, two and three parameters, with the value and every cotangent checked."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vjp_arities.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-expect_output_contains = ["arity 1", "arity 2", "arity 3", "9.0", "24.0", "12.0", "8.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "vjp_arities.jit"
+name = "vjp_arities"
 tier = "slow"
 desc = "One rule for every arity, seen through the one declaration: vjp(f) takes the parameters F has, the body's (...xs) takes them from the instantiated Vjp<F>, and forward(...xs) spreads them into the call. One, two and three parameters, with the value and every cotangent checked."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_arities.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_output_contains = ["arity 1", "arity 2", "arity 3", "9.0", "24.0", "12.0", "8.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "vjp_arities.prl"
-tier = "slow"
-desc = "One rule for every arity, seen through the one declaration: vjp(f) takes the parameters F has, the body's (...xs) takes them from the instantiated Vjp<F>, and forward(...xs) spreads them into the call. One, two and three parameters, with the value and every cotangent checked."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vjp_arities.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["arity 1", "arity 2", "arity 3", "9.0", "24.0", "12.0", "8.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -367,24 +346,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
-name = "vjp_loop_gradient.jit"
+name = "vjp_loop_gradient"
 tier = "slow"
-desc = "The same case with the JIT: the transposed graph is called through the same call path, so the numbers are the interpreter's."
+desc = "The same case with the JIT: the transposed graph is called through the same call path, so the numbers are the interpreter's. / The same case on the parallel scheduler: the loop runs its rounds and the reverse half its accumulators, and the answer is the interpreter's."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
-args = ["--trace", "transforms", "${case}", "std::jit"]
-expect_exit = 0
-expect_output_contains = ["vjp_loop value=90.0", "(60.0)", "vjp_loop cotangent=60.0", "vjp_loop grad=60.0", "vjp_loop linear-in-ct=120.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "vjp_loop_gradient.prl"
-tier = "slow"
-desc = "The same case on the parallel scheduler: the loop runs its rounds and the reverse half its accumulators, and the answer is the interpreter's."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
-args = ["--trace", "transforms", "${case}", "std::prl"]
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["vjp_loop value=90.0", "(60.0)", "vjp_loop cotangent=60.0", "vjp_loop grad=60.0", "vjp_loop linear-in-ct=120.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -406,46 +374,25 @@ timeout_ms = 20000
 # used to be refused with `skip=state-unread` is answered by that half too (
 # `origin/fsh-dev = 3ab482ab2`), and the cause is gone from `TransposeRefusalCause`.
 [[tests]]
-name = "transpose_unread_state_answers_zero.nvm"
+name = "transpose_unread_state_answers_zero"
 desc = "A parameter the loop never reads answers a zero cotangent: `transpose(k)` for `k(x) = loop s = 0.0 for i in [1, 2, 3] do s + 2.0` answers `(0.0)` for a cotangent of 1 and 0 (linear), where the same shape used to be refused with `skip=state-unread`; `m(x) = loop s = x ...` is the control and answers `(1.0)`. On paper `k(x) = 6` for all `x` so `k' = 0`, and `m(x) = x + 6` so `m' = 1`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_unread_state_answers_zero.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["k value= 6.0", "k pullback(1.0)= (0.0)", "k pullback(2.0)= (0.0)", "m value= 9.0", "m pullback(1.0)= (1.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
 [[tests]]
-name = "transpose_unread_state_answers_zero.fvm"
-desc = "The same case on the bytecode VM: the zero is a value the graph carries, so the schedule that runs it answers the same three numbers."
-kind = "behavior"
-case = "../../../cases/compile/transforms/transpose_unread_state_answers_zero.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-expect_output_contains = ["k value= 6.0", "k pullback(1.0)= (0.0)", "k pullback(2.0)= (0.0)", "m value= 9.0", "m pullback(1.0)= (1.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "transpose_unread_state_answers_zero.jit"
+name = "transpose_unread_state_answers_zero"
 tier = "slow"
-desc = "The same case with the JIT: the transposed graph is built once and called twice, and the second call still answers the zero rather than the first call's cotangent."
+desc = "The same case with the JIT: the transposed graph is built once and called twice, and the second call still answers the zero rather than the first call's cotangent. / The same case on the parallel scheduler: the reverse half's accumulator sees no delivery and answers the zero its slot holds."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_unread_state_answers_zero.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_output_contains = ["k value= 6.0", "k pullback(1.0)= (0.0)", "k pullback(2.0)= (0.0)", "m value= 9.0", "m pullback(1.0)= (1.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "transpose_unread_state_answers_zero.prl"
-tier = "slow"
-desc = "The same case on the parallel scheduler: the reverse half's accumulator sees no delivery and answers the zero its slot holds."
-kind = "behavior"
-case = "../../../cases/compile/transforms/transpose_unread_state_answers_zero.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["k value= 6.0", "k pullback(1.0)= (0.0)", "k pullback(2.0)= (0.0)", "m value= 9.0", "m pullback(1.0)= (1.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -461,46 +408,25 @@ timeout_ms = 20000
 # closure, and `m(x) = loop s = x ...` there is the control that the zero only lands where nothing
 # reaches the parameter.
 [[tests]]
-name = "vjp_loop_state_unread_answers_zero.nvm"
+name = "vjp_loop_state_unread_answers_zero"
 desc = "A loop that is the whole answer, transposed through `vjp`: `h(x) = loop s = 0.0 for i in [1, 2, 3, 4] do s + 2.0` is 8.0 for every `x`, so its pullback answers `(0.0)` -- for a cotangent of 1 and of 2 alike, which a constant 1.0 would read as `(2.0)`. The half `split` hands out carries the loop's tape, so this is the shape where an answer that is a constant meets a member that carries a value; it used to be refused with `skip=state-unread`, and it answers the zero in the answer's own type now."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_state_unread_answers_zero.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["h value= 8.0", "h vjp value= 8.0", "h pullback(1.0)= (0.0)", "h pullback(2.0)= (0.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
 [[tests]]
-name = "vjp_loop_state_unread_answers_zero.fvm"
-desc = "The same case on the bytecode VM: the zero is a value the transposed graph carries, so the schedule that runs it answers the same three numbers."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vjp_loop_state_unread_answers_zero.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-expect_output_contains = ["h value= 8.0", "h vjp value= 8.0", "h pullback(1.0)= (0.0)", "h pullback(2.0)= (0.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "vjp_loop_state_unread_answers_zero.jit"
+name = "vjp_loop_state_unread_answers_zero"
 tier = "slow"
-desc = "The same case with the JIT: the graph is built once and called twice, and the second call still answers the zero rather than the first call's cotangent."
+desc = "The same case with the JIT: the graph is built once and called twice, and the second call still answers the zero rather than the first call's cotangent. / The same case on the parallel scheduler: the region of the loop the answer is the whole of is seeded because its owner is in the execution, and the member the walk builds answers the zero its slot holds."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_state_unread_answers_zero.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_output_contains = ["h value= 8.0", "h vjp value= 8.0", "h pullback(1.0)= (0.0)", "h pullback(2.0)= (0.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "vjp_loop_state_unread_answers_zero.prl"
-tier = "slow"
-desc = "The same case on the parallel scheduler: the region of the loop the answer is the whole of is seeded because its owner is in the execution, and the member the walk builds answers the zero its slot holds."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vjp_loop_state_unread_answers_zero.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["h value= 8.0", "h vjp value= 8.0", "h pullback(1.0)= (0.0)", "h pullback(2.0)= (0.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -553,24 +479,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
-name = "vjp_const_function_answers_zero.jit"
+name = "vjp_const_function_answers_zero"
 tier = "slow"
-desc = "The same case with the JIT: the transposed graph is built once and called twice per function, and the second call answers the same zero rather than the first call's cotangent."
+desc = "The same case with the JIT: the transposed graph is built once and called twice per function, and the second call answers the same zero rather than the first call's cotangent. / The same case on the parallel scheduler: the answer is a constant of the transposed graph and no task computes it, so the schedule that spreads the graph over its lanes answers the same arrays."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-expect_output_contains = ["fixed pullback(1.0)= ([0.0, 0.0, 0.0])", "fixed pullback(2.0)= ([0.0, 0.0, 0.0])", "open pullback(1.0)= ([0.0, 0.0, 0.0])", "scalar pullback(1.0)= (0.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "vjp_const_function_answers_zero.prl"
-tier = "slow"
-desc = "The same case on the parallel scheduler: the answer is a constant of the transposed graph and no task computes it, so the schedule that spreads the graph over its lanes answers the same arrays."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["fixed pullback(1.0)= ([0.0, 0.0, 0.0])", "fixed pullback(2.0)= ([0.0, 0.0, 0.0])", "open pullback(1.0)= ([0.0, 0.0, 0.0])", "scalar pullback(1.0)= (0.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

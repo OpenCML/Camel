@@ -136,24 +136,13 @@ expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwo
 timeout_ms = 6000
 
 [[tests]]
-name = "sync_literal_operands.jit"
+name = "sync_literal_operands"
 tier = "slow"
-desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: the JIT."
+desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: the JIT. / Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_literal_operands.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
-timeout_ms = 6000
-
-[[tests]]
-name = "sync_literal_operands.tf"
-tier = "slow"
-desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: prl."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_literal_operands.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"

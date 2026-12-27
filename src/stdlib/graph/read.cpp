@@ -646,11 +646,12 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
     });
 }
 
-/// The same question about a function value, answered from the tables the value carries: a name
-/// is resolved the way the value's own calls resolve it, not through a Program.
-bool graphIsRecursive(const Function &function, const GCGraph &graph) {
+/// The same question about a function value, answered from the tables the value carries, with the
+/// program its graph belongs to named by `owner` where the caller knows it: a name is resolved the
+/// way the value's own calls resolve it.
+bool graphIsRecursive(const Function &function, const Program *owner, const GCGraph &graph) {
     return graphIsRecursiveWith(graph, [&](const GCGraph &at, gc_node_ref_t ref) {
-        return camel::runtime::calleeOf(function, at, ref);
+        return camel::runtime::calleeOf(function, owner, at, ref);
     });
 }
 
@@ -660,9 +661,14 @@ slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// `recursive` of a function value, asked without making the graph a handle.
-slot_t recursiveKernel(ArgsView &, ArgsView &norm, Context &) {
+slot_t recursiveKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     const auto *function = norm.get<::Function *>(0);
-    return toSlot<Bool>(graphIsRecursive(*function, graphOfFunction(function, "graph.recursive")));
+    const camel::runtime::Program *owner =
+        function != nullptr && function->graph() != nullptr
+            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            : nullptr;
+    return toSlot<Bool>(
+        graphIsRecursive(*function, owner, graphOfFunction(function, "graph.recursive")));
 }
 
 /// The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as

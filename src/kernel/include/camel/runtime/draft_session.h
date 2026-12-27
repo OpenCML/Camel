@@ -355,14 +355,16 @@ class RuntimeGraphDraftSession {
     std::vector<GCGraph *> collectCommitClosure() const;
     /// What a commit encodes: the graphs that get a new version (`fresh`, a graph -> its copy), the
     /// bytes allocated for each, the order they were allocated in, the graphs it asked for a
-    /// version (`changed`, the closure narrowed to what this commit changed), and the ids its table
-    /// was bound with so that the encoder could resolve them (`tableBound`).
+    /// version (`changed`, the closure narrowed to what this commit changed), the function values
+    /// it cloned over graphs its program holds (`freshFunctions`), and the ids its table was bound
+    /// with so that the encoder could resolve them (`tableBound`).
     struct CommitEncoding {
         std::vector<GCGraph *> changed;
         std::unordered_map<GCGraph *, GCGraph *> fresh;
         std::unordered_map<GCGraph *, size_t> bytes;
         std::vector<GCGraph *> order;
         std::vector<uint32_t> tableBound;
+        std::unordered_set<const ::Function *> freshFunctions;
     };
     /// The graphs this commit delivers: the closure, then what the program's holders reach beside
     /// it (`Program::holders`). `rewritten` is the count before the carry -- what this commit

@@ -116,9 +116,9 @@ bool isDeviceBlockOfTilesCompile(std::string_view uri) {
 
 /// The rule of the function graph `graph` that `program` keeps, for a reader the rewrite hands a
 /// graph and its program (a call site's callee graph, a bind's target) and no value: a rule is
-/// the rule of a function value (`ruleOf(const ::Function *)`), so the graph is asked through the
-/// value it would be. The value carries the table the graph's names resolve in, chosen the way the
-/// rule lookup chose it; the rule then comes from that value's closure like any other.
+/// the rule of a function value (`ruleOf(const ::Function *, Context &)`), so the graph is asked
+/// through the value it would be. The value carries the table the graph's names resolve in, chosen
+/// the way the rule lookup chose it; the rule then comes from that value's closure like any other.
 ::Function *ruleOfGraph(const rt::Program *program, const rt::GCGraph *graph) {
     if (program == nullptr || graph == nullptr || !hasRule(graph)) {
         return nullptr;
@@ -140,14 +140,10 @@ bool isDeviceBlockOfTilesCompile(std::string_view uri) {
     }
     // A rule is a function of the program, not a closure: an empty closure layout.
     auto *closure     = TupleType::create(std::vector<Type *>{});
-    ::Function *value = ::Function::create(
-        program,
-        const_cast<rt::GCGraph *>(graph),
-        closure,
-        mm::autoSpace(),
-        table);
+    ::Function *value =
+        ::Function::create(const_cast<rt::GCGraph *>(graph), closure, mm::autoSpace(), table);
     mm::RootHandle valueRoot(mm::autoSpace(), value, graph->funcType(), "autodiff.rule");
-    ::Function *rule = ruleOf(valueRoot.getAs<::Function>());
+    ::Function *rule = ruleOf(valueRoot.getAs<::Function>(), *program->context());
     // The value is made for this reading alone: the count it was made with is given back.
     valueRoot.getAs<::Function>()->releaseCount();
     return rule;
@@ -4268,8 +4264,10 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
             FunctionType *type = graph->funcType();
             // A bind's rule is the rule of the graph it names: no function value stands for the
             // bind, so the graph is asked through the value it would be.
-            ::Function *rule =
-                function != nullptr ? ruleOf(function) : ruleOfGraph(draft().program(), graph);
+            const rt::Program *home = draft().program();
+            ::Function *rule = function != nullptr && home != nullptr && home->context() != nullptr
+                                   ? ruleOf(function, *home->context())
+                                   : ruleOfGraph(home, graph);
             if (rule == nullptr) {
                 failAt(
                     draft().nodeOrigin(call),
@@ -4439,7 +4437,6 @@ void ForwardRewrite::rewriteClosureCall(
         // The gradient reads the same captured values as f and keeps its table: the names its calls
         // use are the ones the value it was made from resolved them in.
         result = ::Function::create(
-            gradient.program,
             gradient.graph,
             function->tupleType(),
             mm::autoSpace(),
@@ -7070,7 +7067,6 @@ GCGraph *Engine::gradientFromRule(
             primalTable = group_.program()->rootTable();
         }
         ::Function *const primal = ::Function::create(
-            group_.program(),
             function,
             TupleType::create(std::vector<Type *>{}),
             mm::autoSpace(),

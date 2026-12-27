@@ -1479,9 +1479,35 @@ Context::programOfRuntimeGraph(const camel::graph::Graph &graph) const {
 }
 
 const camel::runtime::Program *Context::programOfRuntimeGraphForFacts(
-    const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable) const {
+    const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable, bool buildClosure,
+    bool skipClosurePrograms) const {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    return runtimeGraphMgr_->programForFacts(graph, valueTable);
+    if (const camel::runtime::Program *program =
+            runtimeGraphMgr_->programForFacts(graph, valueTable, skipClosurePrograms);
+        program != nullptr || !buildClosure) {
+        return program;
+    }
+    // No program holds this graph: the value's program is the closure of its graph version and
+    // table. A transform's value outlives the group program its graph was made in -- the value
+    // keeps the graph and the table, and the pair names its closure program -- so the names it
+    // reads and the facts about it stay answerable. The closure is cached on the graph version;
+    // the value made here only asks for it.
+    const auto *runtimeGraph = dynamic_cast<const camel::runtime::GCGraph *>(&graph);
+    if (runtimeGraph == nullptr || !camel::core::mm::graphSpace().isAllocated(
+                                       const_cast<camel::runtime::GCGraph *>(runtimeGraph))) {
+        return nullptr;
+    }
+    static const camel::core::type::TupleType *emptyClosure =
+        camel::core::type::TupleType::create();
+    Function *value = Function::create(
+        const_cast<camel::runtime::GCGraph *>(runtimeGraph),
+        emptyClosure,
+        camel::core::mm::autoSpace(),
+        valueTable);
+    const camel::runtime::Program *closure =
+        camel::runtime::closureProgramFor(const_cast<Context &>(*this), value);
+    value->releaseCount();
+    return closure;
 }
 
 void Context::noteFactsRuntimeProgram(const camel::runtime::Program *program) {

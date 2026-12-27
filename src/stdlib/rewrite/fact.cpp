@@ -1004,10 +1004,16 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
     // draft is reached through it, and the handle keeps no draft pointer of its own.
     const auto *transaction = first->transaction();
     const bool fromDraft    = transaction != nullptr;
-    const Program *program =
-        fromDraft
-            ? nullptr
-            : (first->function() != nullptr ? first->function()->program() : first->closure());
+    const Program *program  = nullptr;
+    if (!fromDraft) {
+        if (first->function() != nullptr && first->function()->graph() != nullptr) {
+            program = ctx.programOfRuntimeGraphForFacts(
+                *first->function()->graph(),
+                first->function()->envTable());
+        } else {
+            program = first->closure();
+        }
+    }
     const camel::runtime::GraphId graphId =
         fromDraft ? camel::runtime::GraphId::Invalid : first->graph();
     Source source;
@@ -1017,7 +1023,7 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
         source.program  = program;
         source.function = first->function();
         source.graphId  = graphId;
-        source.graph    = program->graph(graphId);
+        source.graph    = program != nullptr ? program->graph(graphId) : nullptr;
     }
     const bool sameSource =
         currentFrame != nullptr && (fromDraft ? currentFrame->source.transaction == transaction

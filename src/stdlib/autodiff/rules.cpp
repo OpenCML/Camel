@@ -7,6 +7,7 @@
 
 #include "rules.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/mm.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft_session.h"
@@ -19,15 +20,15 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
     return graph != nullptr && !graph->ruleGraphs().empty();
 }
 
-::Function *ruleOf(const ::Function *function) {
-    if (function == nullptr || function->graph() == nullptr || function->program() == nullptr) {
+::Function *ruleOf(const ::Function *function, camel::core::context::Context &context) {
+    if (function == nullptr || function->graph() == nullptr) {
         return nullptr;
     }
-    const auto context = function->program()->context();
+    const camel::core::context::context_ptr_t owner = context.shared_from_this();
     camel::runtime::GraphDraftGroup closure(
-        context,
+        owner,
         function,
-        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
+        context.programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     auto *graph = function->graph();
     if (graph->ruleGraphs().empty() || graph->ruleGraphs().front() == nullptr) {
         return nullptr;
@@ -53,7 +54,6 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
         table = closure.program()->rootTable();
     }
     return ::Function::create(
-        closure.program(),
         graph->ruleGraphs().front(),
         closureType,
         camel::core::mm::autoSpace(),

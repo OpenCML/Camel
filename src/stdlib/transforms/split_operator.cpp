@@ -158,7 +158,6 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     // The forward half keeps the module names of the value it was made from, in the environment-
     // table set of the program its graph was built in.
     auto *forwardFunction = ::Function::create(
-        forwardProgram,
         forwardGraph,
         function->tupleType(),
         mm::autoSpace(),
