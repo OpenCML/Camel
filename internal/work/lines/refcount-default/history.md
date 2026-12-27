@@ -635,3 +635,4 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **918 开**（red-tests）：lane-graph-fuse 接；枝 `lane/C-1216-918-gc-attribution`，worktree `rules-actions`，bind dev/918。D-192/193：① 12-11（035ab858dd）前后与现在各跑一次找变慢与慢处；② 知道长度数组应一次按长度分配、查长度提示丢失并修、期望改回实际长度；③ 用例 ≤30 s CPU 仍能区分按块计数、时限回 120 s。
 ## 2026-12-27T30:35+08:00 762 批起（18:22）
 - 762 批起：尖 1c7508457b6c；76d29c4354 预核过（1 文件 exec_plan.cpp +12/−20；merge-tree 对当尖 rc=0 树 a8603e46eba9）；日志 `D:\Temp\merge-seat-1\b762.log`。落点待报；另一件 762 后（887/884 后）排。
+## 2026-12-27T18:27+08:00 关卡 C-1216-762（e493165ed6）：循环状态端口作计数实参交接时给独立的引用（statePortBehind/externalUses 一径，删 component 早退）；R6 4 条 0/4 崩→4/4；R7 2/2；-Changed NEW 0；gc-check free exit 0、C694 消；落 e493165ed6。

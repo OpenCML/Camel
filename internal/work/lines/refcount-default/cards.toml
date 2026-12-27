@@ -83,11 +83,6 @@ done = "R5 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树
 after = ["C-1216-850"]
 
 [[card]]
-id = "C-1216-762"
-do = "计数模式 R6/R7（6 条）：R6 finalizeValuesAtExit 4（linear.loops::loops.grad_array_loop_fvm）、R7 transforms JVP 2；尖上 --gc kind=count 复现并修。"
-done = "R6/R7 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-759"
 do = "计数模式 R4（20 条）：Function/Program/GCGraph 与编译期值——F07 Function::graph→applyPasses 4、F14 GIR constasKey 3、F15 applyPasses 3、F16 __len_str__ 3、F20 __format__ 2 等；C-566 落 70 后仍崩；尖上 --gc kind=count 复现并修。"
 done = "R4 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
