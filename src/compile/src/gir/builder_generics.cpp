@@ -2190,6 +2190,23 @@ node_handle_t Builder::genericValueFor(
     }
     if (expected == nullptr) {
         if (allowBareBinding) {
+            if (tmpl->decl != nullptr && camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+                // A declaration generic only over the resources its parameter positions leave open
+                // has no type parameter for a bare binding to keep open: its instance is the one
+                // with no resource clause to name, the function itself, and the value is that open
+                // instance. A position a later use stands in still fills its resources.
+                std::string why;
+                compile_graph_ptr_t graph = instantiateGenericAs(tmpl, tmpl->funcType, origin, why);
+                if (graph == nullptr) {
+                    rejectGenericValue(tmpl, origin, why);
+                }
+                node_handle_t value = createFuncDataNode(graph, true, false);
+                if (graph->funcType() != nullptr &&
+                    camel::core::type::hasOpenResourceParameter(graph->funcType())) {
+                    genericTemplateValueOrigins_[value] = node;
+                }
+                return value;
+            }
             return acceptFunctionValue(tmpl, nullptr);
         }
         std::vector<std::string> names = typeParameterNames(tmpl);

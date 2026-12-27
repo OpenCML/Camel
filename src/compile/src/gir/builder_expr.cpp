@@ -769,8 +769,10 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
             if (genericDrefs_.contains(node)) {
                 // `let g = id`, `let p = choose<pick: false>`: the name is a generic function
                 // value, with its type parameters still open; a use of it applies them (design
-                // principles 5.5). Its `with` arguments, if any, stay on the value.
-                (void)genericValueFor(node, nullptr, gct->at(0), true);
+                // principles 5.5). Its `with` arguments, if any, stay on the value. A template
+                // generic only over resources is the open instance, the function itself, which
+                // the binding holds as its value.
+                node = genericValueFor(node, nullptr, gct->at(0), true);
             } else {
                 rejectUnappliedBinding(node, gct->at(0));
             }
