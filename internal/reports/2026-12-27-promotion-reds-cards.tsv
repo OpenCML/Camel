@@ -8,3 +8,17 @@ consistency.limits	limit.raised.option.nvm	C-1216-940
 consistency.limits	limit.raised.option.fvm	C-1216-940
 consistency.limits	limit.raised.option.jit	C-1216-940
 consistency.limits	limit.raised.option.prl	C-1216-940
+# New reds and crashes of the measurement run 20261227-143204-076e63b2 at 076e63b27a33 (opt cases were green at 371): to C-1216-942 and C-1216-943.
+opt.camel_optimize	pass_word	C-1216-942
+opt.camel_optimize	pass_word_rules_empty	C-1216-942
+opt.camel_optimize	program_form	C-1216-942
+opt.camel_optimize	rules_empty	C-1216-942
+opt.camel_optimize	rules_in_one_program	C-1216-942
+opt.camel_optimize	rules_omitted	C-1216-942
+opt.camel_optimize	rules_pair_identical	C-1216-942
+opt.camel_optimize	same_stages	C-1216-942
+opt.analysis	analysis.hot_functions.nvm	C-1216-942
+opt.analysis	analysis.hot_functions.fvm	C-1216-942
+opt.analysis	analysis.hot_only_example.nvm	C-1216-942
+opt.analysis	analysis.hot_only_example.fvm	C-1216-942
+opt.generic	specialize_dim_name_grow.no_instance	C-1216-943
