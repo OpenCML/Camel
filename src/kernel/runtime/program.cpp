@@ -619,11 +619,16 @@ void rebindFunctionValuesInSlot(
         // transform's, and it follows the program the commit produced by the root graph that
         // holds it, even when the root names its graph only at the entry call. The root walked
         // here is the one the commit started from: the program's own root is bound after this
-        // encode.
+        // encode. A value of another program the root graph holds -- a rewrite pass keeps a
+        // function value read as data on the program it came from -- is not the root's own: it
+        // keeps what it names and follows only when its own program is this program or the one
+        // the commit replaced, as a value held by any other graph does.
         const GCGraph *rootGraph   = previous != nullptr ? previous->root() : program.root();
-        const bool rootEntry       = holder != nullptr && holder == rootGraph;
         const EnvTable *valueTable = function->envTable();
         const Program *valueOwner  = valueTable != nullptr ? valueTable->owner() : nullptr;
+        const bool rootEntry =
+            holder != nullptr && holder == rootGraph &&
+            (valueOwner == nullptr || valueOwner == &program || valueOwner == previous);
         const bool heldByProgram = named.graph != nullptr && program.graph(named.id) == named.graph;
         const bool clonedByCommit = freshFunctions != nullptr && freshFunctions->contains(function);
         // A value follows the program's graph under the number it names: the version this
