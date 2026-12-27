@@ -2033,12 +2033,24 @@ timeout_ms = 60000
 
 [[tests]]
 name = "transforms.jvp_lifts_a_call_through_a_value"
-desc = "A lifted body calls a function value by writing a call of `jvp(v)` and letting the run time answer which graph `v` stands for (lifting a call through a function value `v` produces a call of `jvp(v)`, evaluated at run time). `use(f, z) = f(z)` lifted takes `(f, z, dz)` and answers `(f(z), f'(z))`; `plain(y) = y*y` at 2 answers 4.0 with 4.0, `thrice(y) = 3*y` at 2 answers 6.0 with 3.0. The pair of numbers is the criterion, and the **second line is what tells this rule from a lift that reads the value at lift time**: one lifted function, two values, each answering its own graph's derivative -- a lift that read the `Data`'s static function or the closure's `Fill` where the call is written answers the first value's numbers twice. `f` arrives as a parameter of the differentiated function, which is the shape a static reader used to refuse by name (\"from a parameter\"); the rule does not take that question."
+desc = "A lifted body calls a function value by writing a call of `jvp(v)` and letting the run time answer which graph `v` stands for (lifting a call through a function value `v` produces a call of `jvp(v)`, evaluated at run time). `use(f, z) = f(z)`: `jvp(use)` answers at the boundary with `(f, z, (), dz)` -- `f` takes the `()` slot of its tangent -- and the adapter layer it hands out lifts `f` once at its entry, then calls the lifted body, which answers `(f(z), f'(z))`; `plain(y) = y*y` at 2 answers 4.0 with 4.0, `thrice(y) = 3*y` at 2 answers 6.0 with 3.0. The pair of numbers is the criterion, and the **second line is what tells this rule from a lift that reads the value at lift time**: one lifted function, two values, each answering its own graph's derivative -- a lift that read the `Data`'s static function or the closure's `Fill` where the call is written answers the first value's numbers twice. `f` arrives as a parameter of the differentiated function: the lift writes the call through the value and leaves the question of which graph it names to the run time."
 kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "plain=4.0 4.0\nthrice=6.0 3.0\n"
+expect_output_not_contains = ["Warning", "[Error]", "skip=callee"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "transforms.jvp_lifts_a_higher_order_parameter"
+desc = "A differentiated function takes a function **whose own parameter is a function**: `apply(h, f, z) = h(f, z)` with `h: (g: (y: float) => float, z: float) => float`. The boundary layer lifts both function arguments once (`jvp(h)` and `jvp(f)`), and the lifted body's call of `h` is a call of the lifted closure the layer handed in, so each `(h, f)` pair answers its own function's numbers: `apply(use, plain)` answers 4.0 with 4.0, `apply(compose, plain)` (where `compose(g, z) = 2*g(z)`) answers 8.0 with 8.0, and `apply(use, thrice)` answers 6.0 with 3.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_lifts_a_higher_order_parameter.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "use/plain=4.0 4.0\ncompose/plain=8.0 8.0\nuse/thrice=6.0 3.0\n"
 expect_output_not_contains = ["Warning", "[Error]", "skip=callee"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
