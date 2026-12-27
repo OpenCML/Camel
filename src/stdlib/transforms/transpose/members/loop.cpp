@@ -624,6 +624,10 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // with its own seeds and the answers are summed per stop -- the arms answer the
     // same stops, and an arm the condition did not choose contributes nothing.
     std::vector<gc_node_ref_t> back(statePorts.size(), rt::kInvalidNodeRef);
+    // A round's walk answers the loop's own state ports, not the stops the enclosing walk's branch
+    // recorded: it takes a level of its own, whose answer table starts empty and whose join type
+    // the branch at the round names (`ArmLevel`).
+    const ArmLevel roundLevel{statePorts, {}, nullptr};
     {
         std::vector<std::pair<uint32_t, std::vector<ArmSeed>>> byRegion;
         for (const ArmSeed &seed : seeds) {
@@ -642,7 +646,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             }
         }
         for (const auto &[seedRegion, group] : byRegion) {
-            const std::vector<gc_node_ref_t> answer = runSeeded(seedRegion, group, statePorts);
+            const std::vector<gc_node_ref_t> answer = runSeeded(seedRegion, group, roundLevel);
             if (!armsOk) {
                 break;
             }

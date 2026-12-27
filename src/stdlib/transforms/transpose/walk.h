@@ -182,6 +182,21 @@ struct ArmSeed {
     gc_node_ref_t cotangent = rt::kInvalidNodeRef;
 };
 
+/// One walk level's stops and the answers a branch at that level owes them.
+///
+/// `stops` is what the level's chain ends at -- the function's stop ports at the top of a graph, a
+/// loop round's state ports inside one -- and `answered` is the places in *those* stops whose
+/// cotangent each arm of a branch answers as a tuple (empty where an arm answers one), with
+/// `joinType` the join type that branch writes its tuple at (null where the join's own cotangent
+/// type names it). The three are one fact: an answer table indexes the stops it was written
+/// against, so they travel as one value, one per level, and a level entered with stops of its own
+/// (a loop's round) takes a value of its own rather than an enclosing level's table.
+struct ArmLevel {
+    std::vector<gc_node_ref_t> stops;
+    std::vector<size_t> answered;
+    camel::core::type::Type *joinType = nullptr;
+};
+
 /// What the walk accumulates **about the member it is building**: the cotangent each source node
 /// answered, whether it has one, the constants it forwarded, the members of an aggregate cotangent
 /// it was handed, the values whose cotangent is zero because the value cannot hold one, the capture
@@ -519,9 +534,8 @@ FillProjection projectFillCotangent(
 gc_node_ref_t armCotangentOf(
     WalkContext &ctx,
     const std::function<std::vector<gc_node_ref_t>(
-        uint32_t, const std::vector<ArmSeed> &, const std::vector<gc_node_ref_t> &)> &runSeeded,
-    uint32_t oldRegion, gc_node_ref_t armResult, gc_node_ref_t armCotangent,
-    const std::vector<gc_node_ref_t> &stops);
+        uint32_t, const std::vector<ArmSeed> &, const ArmLevel &)> &runSeeded,
+    uint32_t oldRegion, gc_node_ref_t armResult, gc_node_ref_t armCotangent, const ArmLevel &level);
 
 /// What one arm does with the cotangents it meets, one at a time:
 ///

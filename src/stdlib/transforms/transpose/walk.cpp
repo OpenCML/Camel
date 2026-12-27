@@ -1,6 +1,8 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include <stdexcept>
+
 #include "transpose.h"
 
 #include "camel/graph/gc_graph_view.h"
@@ -1264,21 +1266,14 @@ bool buildTransposeMember(
         // that meets one calls the one place that reverses it. `std::function` and not `auto`
         // because the writer of that place is defined after this arm -- the same seam
         // `forwardInArm` uses, and for the same reason.
-        std::function<
-            gc_node_ref_t(gc_node_ref_t, gc_node_ref_t, const std::vector<gc_node_ref_t> &)>
+        std::function<gc_node_ref_t(gc_node_ref_t, gc_node_ref_t, const ArmLevel &)>
             transposeBranchInRegion;
-        // When a branch answers the cotangents of several tangent ports (a function of several
-        // tangents with a cotangent space), the places in `stops` whose cotangent each arm answers,
-        // in the order of the tuple the arm yields; empty when an arm answers one cotangent.
-        std::vector<size_t> armStopAnswers;
-        Type *branchAnswerType = nullptr;
-        const std::function<std::vector<gc_node_ref_t>(
-            uint32_t,
-            const std::vector<ArmSeed> &,
-            const std::vector<gc_node_ref_t> &)>
+        const std::function<
+            std::vector<gc_node_ref_t>(uint32_t, const std::vector<ArmSeed> &, const ArmLevel &)>
             runSeeded = [&](uint32_t oldRegion,
                             const std::vector<ArmSeed> &seeds,
-                            const std::vector<gc_node_ref_t> &stops) -> std::vector<gc_node_ref_t> {
+                            const ArmLevel &level) -> std::vector<gc_node_ref_t> {
+            const std::vector<gc_node_ref_t> &stops = level.stops;
             std::vector<gc_node_ref_t> local(nodeCount, rt::kInvalidNodeRef);
             std::vector<bool> hasLocal(nodeCount, false);
             std::vector<gc_node_ref_t> portCotangents(stops.size(), rt::kInvalidNodeRef);
@@ -1289,7 +1284,7 @@ bool buildTransposeMember(
             // what stays here is the spelling the arm's walk reads.
             ArmWalk arm;
             arm.oldRegion       = oldRegion;
-            arm.stops           = &stops;
+            arm.stops           = &level.stops;
             arm.local           = &local;
             arm.hasLocal        = &hasLocal;
             arm.portCotangents  = &portCotangents;
@@ -2070,7 +2065,7 @@ bool buildTransposeMember(
                                 return {};
                             }
                             const gc_node_ref_t partCotangent =
-                                transposeBranchInRegion(ref, part, stops);
+                                transposeBranchInRegion(ref, part, level);
                             for (const auto &landed : pendingHome) {
                                 deliver(landed.first, landed.second, ref);
                             }
@@ -2082,7 +2077,7 @@ bool buildTransposeMember(
                         continue;
                     }
                     const gc_node_ref_t branchCotangent =
-                        transposeBranchInRegion(ref, local[ref], stops);
+                        transposeBranchInRegion(ref, local[ref], level);
                     for (const auto &landed : pendingHome) {
                         deliver(landed.first, landed.second, ref);
                     }
@@ -2091,13 +2086,13 @@ bool buildTransposeMember(
                         return {};
                     }
                     // The stops the branch answers: the tuple the enclosing branch answers
-                    // (`armStopAnswers`), or -- when the enclosing arm answers one value -- the
+                    // (`ArmLevel::answered`), or -- when the enclosing arm answers one value -- the
                     // first stop of that arm. A nested branch whose answer is one value therefore
                     // answers the first stop, the stop `armCotangentOf` reads an arm's answer from,
                     // and not every stop the region has: the region's other stops can be closure
                     // captures the answer never reaches.
                     std::vector<size_t> answered;
-                    if (armStopAnswers.empty()) {
+                    if (level.answered.empty()) {
                         const std::optional<size_t> answerParts =
                             camel::core::type::tree::arity(draft.header(branchCotangent)->dataType);
                         // A scalar names no parts (`arity` answers nothing for it), and a tuple of
@@ -2111,7 +2106,20 @@ bool buildTransposeMember(
                             }
                         }
                     } else {
-                        answered = armStopAnswers;
+                        for (const size_t at : level.answered) {
+                            if (at >= stops.size()) {
+                                // An answer table indexes the stops of the level that recorded it
+                                // (`ArmLevel`); a region walk takes a level of its own, so reading
+                                // past these stops is the walk's own defect, raised as such and
+                                // not answered as a refusal to differentiate.
+                                throw std::logic_error(
+                                    "transpose: answered stop " + std::to_string(at) +
+                                    " is not one of the " + std::to_string(stops.size()) +
+                                    " stops of region " + std::to_string(oldRegion) + " (join " +
+                                    std::to_string(ref) + ")");
+                            }
+                        }
+                        answered = level.answered;
                     }
                     std::vector<Type *> stopTypes;
                     stopTypes.reserve(answered.size());
@@ -2206,7 +2214,7 @@ bool buildTransposeMember(
                         .portParameter           = portParameter,
                         .walkOrder               = walkOrder,
                         .closurePorts            = closurePorts,
-                        .armStopAnswers          = armStopAnswers,
+                        .level                   = level,
                         .pendingHome             = pendingHome,
                         .escapes                 = escapes,
                         .carriesClosure          = carriesClosure,
@@ -2219,7 +2227,6 @@ bool buildTransposeMember(
                         .armsOk                  = armsOk,
                         .stoppedAtARegion        = stoppedAtARegion,
                         .lastValueCall           = lastValueCall,
-                        .branchAnswerType        = branchAnswerType,
                         .forward                 = forward,
                         .runSeeded               = runSeeded,
                         .parameterOwnValue       = parameterOwnValue,
@@ -2406,8 +2413,8 @@ bool buildTransposeMember(
         const auto runArm = [&](uint32_t oldRegion,
                                 gc_node_ref_t armResult,
                                 gc_node_ref_t armCotangent,
-                                const std::vector<gc_node_ref_t> &stops) -> gc_node_ref_t {
-            return armCotangentOf(walkCtx, runSeeded, oldRegion, armResult, armCotangent, stops);
+                                const ArmLevel &level) -> gc_node_ref_t {
+            return armCotangentOf(walkCtx, runSeeded, oldRegion, armResult, armCotangent, level);
         };
 
         // The adjoint of reading a value **member by member** (`q.0` by place, `qq.a` by name) is
@@ -2443,11 +2450,10 @@ bool buildTransposeMember(
         // What the arms of the branch being reversed answer: the cotangent of the stop they end
         // at. It is the join's own cotangent type when the join yields one value, and the stop's
         // when the join yields a tuple of tangents of which each arm answers one stop.
-        transposeBranchInRegion = [&](gc_node_ref_t joinRef,
-                                      gc_node_ref_t ctIn,
-                                      const std::vector<gc_node_ref_t> &stops) -> gc_node_ref_t {
-            Type *joinType =
-                branchAnswerType != nullptr ? branchAnswerType : cotangentTypeOf(joinRef);
+        transposeBranchInRegion =
+            [&](gc_node_ref_t joinRef, gc_node_ref_t ctIn, const ArmLevel &level) -> gc_node_ref_t {
+            const std::vector<gc_node_ref_t> &stops = level.stops;
+            Type *joinType = level.joinType != nullptr ? level.joinType : cotangentTypeOf(joinRef);
             if (joinType == nullptr) {
                 Type *const arrived = cotangentTypeOf(ctIn);
                 if (arrived != nullptr) {
@@ -2571,17 +2577,27 @@ bool buildTransposeMember(
                     // run faults too rather than answering a zero the forward run never gave.
                     faultArms[k] = true;
                     armCotangent = forward(arms[k]);
-                } else if (armStopAnswers.empty()) {
-                    armCotangent = runArm(oldRegion, arms[k], ctIn, stops);
+                } else if (level.answered.empty()) {
+                    armCotangent = runArm(oldRegion, arms[k], ctIn, level);
                 } else {
                     // The arm answers a tuple: the cotangent of each tangent port that has a space,
                     // the zero of its own space for a port the arm did not reach.
                     const std::vector<gc_node_ref_t> back =
-                        runSeeded(oldRegion, {ArmSeed{arms[k], ctIn}}, stops);
+                        runSeeded(oldRegion, {ArmSeed{arms[k], ctIn}}, level);
                     std::vector<gc_node_ref_t> parts;
                     std::vector<Type *> partTypes;
                     bool complete = !back.empty();
-                    for (const size_t at : armStopAnswers) {
+                    for (const size_t at : level.answered) {
+                        if (at >= stops.size()) {
+                            // An answer table indexes the stops of the level that recorded it
+                            // (`ArmLevel`); reading past them is the walk's own defect, raised as
+                            // such and not answered as a refusal to differentiate.
+                            throw std::logic_error(
+                                "transpose: answered stop " + std::to_string(at) +
+                                " is not one of the " + std::to_string(stops.size()) +
+                                " stops of the branch join " + std::to_string(joinRef) + " (arm " +
+                                std::to_string(k) + ")");
+                        }
                         Type *const space = cotangentTypeOf(stops[at]);
                         gc_node_ref_t got = at < back.size() ? back[at] : rt::kInvalidNodeRef;
                         if (got == rt::kInvalidNodeRef && space != nullptr) {
@@ -2693,6 +2709,9 @@ bool buildTransposeMember(
             }
             return componentReadOf(walkCtx, readTypes, closed, 0);
         };
+        // The top of the graph is a level of its own: the stops `Pick` builds for a branch there,
+        // with no answer table until `Pick` makes one for the branch it is reversing.
+        const ArmLevel topLevel;
         // One file per node family, and the names they answer with: this struct owns nothing --
         // each field is a local of this walk, bound by reference -- and the entry each arm calls
         // answers `false` exactly where the arm answered `false`.
@@ -2714,7 +2733,7 @@ bool buildTransposeMember(
             .portParameter           = portParameter,
             .walkOrder               = walkOrder,
             .closurePorts            = closurePorts,
-            .armStopAnswers          = armStopAnswers,
+            .level                   = topLevel,
             .pendingHome             = pendingHome,
             .escapes                 = escapes,
             .carriesClosure          = carriesClosure,
@@ -2727,7 +2746,6 @@ bool buildTransposeMember(
             .armsOk                  = armsOk,
             .stoppedAtARegion        = stoppedAtARegion,
             .lastValueCall           = lastValueCall,
-            .branchAnswerType        = branchAnswerType,
             .forward                 = forward,
             .runSeeded               = runSeeded,
             .parameterOwnValue       = parameterOwnValue,
