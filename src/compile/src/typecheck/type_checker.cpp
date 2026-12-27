@@ -3598,6 +3598,12 @@ struct TypeChecker::Impl {
         const gct::Tree::NodeId copyBegin = tree.idOf(copy);
         const gct::Tree::NodeId copyEnd   = static_cast<gct::Tree::NodeId>(tree.nodeCount());
         noteInstanceCopyRange(&tree, copyBegin, copyEnd);
+        // The copy's range is the record's place in its tree: stated before the walk, so a record
+        // the walk keeps private is kept for a node of this copy, and a body the walk reads on
+        // demand in another tree cannot land in this table under an id the copy also has.
+        record->bodyTree     = &tree;
+        record->bodyBegin    = copyBegin;
+        record->bodyEnd      = copyEnd;
         record->tmpl         = tmpl;
         record->bindings     = bindings;
         record->instanceType = funcType;
@@ -3776,12 +3782,9 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.instance.copy_records.tree", copyInTree);
         camel::utils::phase::count("typecheck.instance.copy_records.overlay", copyInOverlay);
         camel::utils::phase::count("typecheck.instance.copy_records.none", copyWithout);
-        record->body      = copy;
-        record->bodyTree  = &tree;
-        record->bodyId    = copyBegin;
-        record->bodyBegin = copyBegin;
-        record->bodyEnd   = copyEnd;
-        record->state     = InstanceRecord::State::Checked;
+        record->body   = copy;
+        record->bodyId = copyBegin;
+        record->state  = InstanceRecord::State::Checked;
         return copy;
     }
 
