@@ -1523,12 +1523,19 @@ struct TypeChecker::Impl {
     // builder. The predicate is a pure function of its type arguments, so the checker reads it
     // here: the condition is walked again under the call's type bindings, its predicate calls
     // resolve to concrete instances with checked bodies, and the shared compile-time evaluator
-    // reads those records. This is asked only for an ordinary call or an explicit type
-    // application, never for an operator site, so operator selection keeps the record it had.
+    // reads those records. This is asked for an ordinary call or an explicit type application.
+    // An operator site walks and answers its condition the same way, so a build-time evaluation
+    // reads the same records and an operator only one candidate fits is selected here; the
+    // condition of an operator the program declares keeps the literal layer's answer, and where an
+    // answer leaves several or none, the site keeps the literal layer's reading and the graph
+    // builder's operator selection decides and reports, as it always did (resolveSite).
     // A condition that needs a runtime value or a form the evaluator refuses stays Unknown.
 
     struct TypeConditionOracle final : ConditionOracle {
         Impl &self;
+        // True for an operator use site: an answer that leaves several or none does not decide
+        // the operator, the builder's operator selection does (resolveSite).
+        bool operatorSite = false;
         explicit TypeConditionOracle(Impl &impl) : self(impl) {}
         OracleAnswer condition(
             const gct::Node *condition, const Candidate *candidate = nullptr,
@@ -1537,6 +1544,14 @@ struct TypeChecker::Impl {
                 literalCondition(condition, candidate, known, &Impl::operatorIdentityOf, &self);
             if (literal != OracleAnswer::Unknown) {
                 return literal;
+            }
+            if (operatorSite && candidate != nullptr &&
+                candidate->form != Candidate::Form::OperatorRule) {
+                // The operator's condition is answered here for a built-in or module operator rule
+                // only: that answer names the kernel a build-time evaluation runs. An operator the
+                // program declares carries its own condition, and that condition's reading, like
+                // its choice, stays the graph builder's operator selection.
+                return OracleAnswer::Unknown;
             }
             const camel::core::module::Module *scope =
                 candidate != nullptr && candidate->module != nullptr ? candidate->module
@@ -1978,9 +1993,14 @@ struct TypeChecker::Impl {
         LiteralConditionOracle literalConditionOracle(&Impl::operatorIdentityOf, this);
         TypeConditionOracle conditionOracle(*this);
         // A call written with an operator group's name (`len(xs)`, `encode(v)`, a program overload
-        // of `range`) is an operator use site, and its candidates carry the same type-layer
-        // conditions as any other call: the builder reads this one resolution, so the type layer
-        // has to answer it here, not only the literal layer.
+        // of `range`) is an operator use site: its candidates' conditions are walked and answered
+        // here so a build-time evaluation finds the records the shared evaluator reads and an
+        // operator only one candidate fits is recorded as selected. A condition of an operator the
+        // program declares keeps the literal layer's answer, and an answer that leaves several
+        // candidates or none does not choose the operator: the site keeps the literal layer's
+        // reading of the conditions (the build below) and the builder's operator selection
+        // decides, as before.
+        conditionOracle.operatorSite  = site.kind == UseSiteKind::Operator;
         const bool typeLayerCondition = site.kind == UseSiteKind::Call ||
                                         site.kind == UseSiteKind::ExplicitTypeApplication ||
                                         site.kind == UseSiteKind::Operator;
@@ -2028,7 +2048,19 @@ struct TypeChecker::Impl {
         } else if (site.row.builtin) {
             ++resolverPreludeRow_;
         }
-        return resolveOverload(site, env);
+        Resolution resolution = resolveOverload(site, env);
+        if (conditionOracle.operatorSite &&
+            (resolution.status == Resolution::Status::Ambiguous ||
+             resolution.status == Resolution::Status::NoMatch ||
+             resolution.status == Resolution::Status::UnmetCondition)) {
+            // The condition answers singled out no operator candidate or several. An operator's
+            // choice and its refusal are the builder's: the literal layer's answers are all the
+            // checker records for the site, so the builder's operator selection runs exactly as
+            // it did when the conditions were not answered here.
+            env.conditions = static_cast<ConditionOracle *>(&literalConditionOracle);
+            resolution     = resolveOverload(site, env);
+        }
+        return resolution;
     }
 
     /// The report the graph builder would give for this call or operator, kept on the checker so
