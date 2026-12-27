@@ -64,8 +64,3 @@ done = "死映射删除；原因说清（读代码与当趟记录）；同类风
 id = "C-1216-977"
 do = "transforms::vjp_loop_state_unread_answers_zero.jit 间歇性红（917 发现）：无 917 的基 eb8c5ed41c 也红；同 binary 五跑 fail×3/pass/fail；15 跑 9 过 6 红全 .jit（prl 从不过）；stderr RuntimeDiag::IndexOutOfRange；同 744 症状类。"
 done = "定因并修或钉口径（何因使 .jit 间歇）；点名字例多跑稳定绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-979"
-do = "identity each 带梯度的其它拒绝面仍绕开 rewriteEach：keyed、spread、多序列 identity each 带梯度（971 同家族、不在 971 卡面）——按 9.9 核哪些该拒、哪些该补规则，补上同句点名或规则。"
-done = "逐形态有读数（四后端）；该拒的同句、该补的正确梯度；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
