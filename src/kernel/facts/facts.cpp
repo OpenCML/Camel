@@ -49,6 +49,7 @@
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/fact_slots.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/loop_effect.h"
 #include "camel/utils/escape.h"
 
 #include <algorithm>
@@ -2045,16 +2046,15 @@ class ArrangeWalk {
             return terms;
         }
         case graph::NodeKind::Loop: {
-            // The loop's own termination term is its form's (design principles 3.10): a `for` and
-            // a `for ... while` take a finite sequence, and a `while` has no bound to read, so it
-            // is not known to end. The rest hold until a member of the regions says otherwise, the
-            // fifth one (the footprint) with them: the start of the conjunction is AND's identity.
-            Arrangeable terms{
-                true,
-                true,
-                true,
-                view.loopFormOf(ref).kind != camel::core::LoopKind::While,
-                true};
+            // The loop's own two terms are the effect walk's reading of its form and its iteration
+            // space (loopFormEffect): a `while` has no bound to read; a `for` over a stream -- a
+            // space that is a stream, or a tuple of streams only -- may fault and may not end; one
+            // over several sequences with a counted component among them may fault and ends with
+            // the shortest; an array, an interval or a tagged tuple ends with its space. The rest
+            // hold until a member of the regions says otherwise, the fifth one (the footprint)
+            // with them: the start of the conjunction is AND's identity.
+            const camel::runtime::EffectSummary own = camel::runtime::loopFormEffect(view, ref);
+            Arrangeable terms{true, true, !own.mayFault, !own.mayNotTerminate, true};
             for (const RegionId region : view.regionsOwnedBy(ref)) {
                 terms = andRegions(view, region, terms);
             }

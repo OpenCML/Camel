@@ -18,6 +18,8 @@
  *   FACTS_COMPARE answers_row node_kind=<kind> oper=<uri|-> nodes=<n> free=<n> kept=<n>
  *       no_fact=<n>
  *   FACTS_COMPARE answers_rows rows=<n> nodes=<n>
+ *   FACTS_COMPARE answers_loop graph=<name> node=<id> free=<n> pure=<n> no_external=<n>
+ *       cannot_fault=<n> terminates=<n> no_written_read=<n>
  *   FACTS_COMPARE kind=core.arrangeable draft graphs=<n> nodes=<n> same=<n> diff=<n>
  *       no_fact=<n> no_store=<n> kept=<n> stale=<n>
  *
@@ -55,6 +57,16 @@
  * question. A caller that needs the exact bit reads the terms themselves: `Arrangeable::all()`,
  * `operatorArrangeable` and `toString` (`camel/facts/arrangeable.h`) carry all four, and that is
  * what a placement decision acts on. The families are a census, not a second answer.
+ *
+ * A LOOP's own two terms are not an operator record's either, and the family row says only that
+ * the fact kept the loop, not which term kept it. `answers_loop` prints, for each LOOP node, the
+ * terms the fact answered: the two read from the loop's form and iteration space
+ * (`camel/runtime/loop_effect.h`, `loopFormEffect` -- the same reading the effect summary takes)
+ * beside the three the regions give. A `while` fails `terminates`; a `for` over a stream, or over a
+ * tuple of streams only, fails `cannot_fault` and `terminates`; a `for` whose several sequences
+ * hold a counted component fails only `cannot_fault`; an array, an interval or a tagged tuple is
+ * counted and ends. A family row that says a loop was kept is one count; the `answers_loop` line
+ * names the term.
  *
  * There is nothing here to compare `core.arrangeable` with: one question has one answer, and a copy
  * of an older answer kept in a test to agree with would be a second statement of the same answer.

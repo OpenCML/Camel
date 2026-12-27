@@ -241,7 +241,7 @@ struct GraphAccessReader {
         return effectwalk::detail::callClause(graph, ref);
     }
     EffectSummary loopEffectOf(const Graph *graph, gc_node_ref_t ref) const {
-        return effectwalk::detail::loopFormEffect(*graph, ref);
+        return loopFormEffect(graph->view(), ref);
     }
     std::vector<uint32_t> loopRegionsOf(const Graph *graph, gc_node_ref_t ref) const {
         return graph->view().regionsOwnedBy(ref);

@@ -13,16 +13,20 @@
  * which is the defect this kind exists to remove.
  *
  * The terms are judged **per node**, not by the function the node is written in: an OPER node is
- * known to terminate wherever it stands, a bounded `for` is, and a `while` and a call to a
- * recursive function are not. So a pure operator inside a recursive function's body is freely
+ * known to terminate wherever it stands, a `for` over a counted space (an array, an interval, or
+ * several sequences with a counted component) is, and a `while` and a call to a recursive function
+ * are not. A `for` over a stream is neither known to end nor unable to fault: pulling its element
+ * runs the producer's body here. So a pure operator inside a recursive function's body is freely
  * arrangeable, and the recursive call beside it is not; that is the whole reason the termination
  * term is read at the node instead of at its enclosing graph.
  *
  * Where each term is read: the first three from the operator record of the node's operator
  * (`camel/ops/operator_record.h`: `pure` is the empty `uses` clause, `external` is the reach it
  * states, `panic` is the fault fact), and from the graph the node runs when it runs one of this
- * graph's own regions (a branch's arms, a loop's regions); the fourth from the node's own form
- * (`camel/core/loop_kind.h`), never from what encloses it. A call is the one node this kind does
+ * graph's own regions (a branch's arms, a loop's regions); the termination term from the node's
+ * own form (`camel/core/loop_kind.h`) and, for a loop, from its iteration space and the fault a
+ * pulled stream brings (`camel/runtime/loop_effect.h`, `loopFormEffect` -- the same reading the
+ * effect walk takes), never from what encloses it. A call is the one node this kind does
  * not answer for: the body it runs is another graph's, and `nodeArrangeable` says why walking it
  * would answer a different question.
  *
@@ -91,8 +95,12 @@ KindId arrangeableKind();
 /// asks `nodeArrangeable` below, which reads that pair (file comment).
 Arrangeable operatorArrangeable(camel::ops::OperId oper);
 
-/// `core.arrangeable` at any node of `graph`'s view. A branch and a loop stand for what runs inside
-/// them: their terms are the conjunction over the nodes of their arms and of their regions. A
+/// `core.arrangeable` at any node of `graph`'s view. A branch stands for what runs inside it: its
+/// terms are the conjunction over the nodes of its arms. A loop's are that conjunction over its
+/// regions together with the two bits its own form and its iteration space add
+/// (`camel/runtime/loop_effect.h`, `loopFormEffect`): a `for` over a stream is kept for the fault
+/// pulling its element may raise and for the end nobody promised, a `while` for the end nobody
+/// promised. A
 /// `Call` and a `Func` node do **not**: what a call runs is another graph's content, and walking
 /// the callee's body answers about that body rather than about this node, so the kind declines
 /// there (all four terms false, "it does not answer for this node"). That is the answer
@@ -131,7 +139,8 @@ bool nodeRunsForItsEffect(const graph::GraphView &view, NodeId node, camel::ops:
 ///
 /// It is deliberately not a second predicate over a kind and an operator: an OPER node's four terms
 /// are the operator's record's, a construction's and an access's are what the node does, a loop's
-/// termination is its form's, and a branch's are the conjunction over its arms -- a caller holding
+/// own terms are its form's and its iteration space's (`loopFormEffect`), and a branch's are the
+/// conjunction over its arms -- a caller holding
 /// only a kind and an operator cannot answer three of those, which is why a caller holding a graph
 /// asks this and a caller holding only an operator asks `operatorArrangeable`.
 ///
