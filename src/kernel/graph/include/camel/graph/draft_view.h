@@ -100,7 +100,16 @@ class DraftGraphAdapter final : public GraphView {
     DraftGraphAdapter(
         const camel::runtime::GraphTransaction &transaction, std::span<const NodeRef> kept,
         CalleeGraphOf calleeGraphOf = {})
-        : graph_(&transaction.graph()), kept_(kept), calleeGraphOf_(std::move(calleeGraphOf)) {}
+        : graph_(&transaction.graph()), kept_(kept), calleeGraphOf_(std::move(calleeGraphOf)) {
+        if (!kept_.empty()) {
+            viewOf_.assign(graph_->nodeSlotCount(), kNoNode);
+            for (std::size_t view = 0; view < kept_.size(); ++view) {
+                if (kept_[view] < viewOf_.size()) {
+                    viewOf_[kept_[view]] = static_cast<NodeRef>(view);
+                }
+            }
+        }
+    }
 
     camel::core::type::FunctionType *funcType() const override;
     std::vector<NodeRef> ports(PortGroup group) const override;
@@ -160,8 +169,8 @@ class DraftGraphAdapter final : public GraphView {
     /// `kept_[ref]`, and `kNoNode` when the table says the runtime graph has no such node (a
     /// placeholder, or one outside the reachable set).
     NodeRef sourceOf(NodeRef ref) const;
-    /// One of the draft's ids as the view's: `kept` reversed, or `kNoNode` when the node it names
-    /// is not one the runtime graph has. Only meaningful with a table.
+    /// One of the draft's ids as the view's: the view id `viewOf_` holds it at, or `kNoNode` when
+    /// the node it names is not one the runtime graph has. Only meaningful with a table.
     NodeRef viewIdOf(NodeRef draftId) const;
     /// A list of the draft's ids translated the way `inputs` translates one.
     std::vector<NodeRef> viewIdsOf(std::span<const NodeRef> draftIds) const;
@@ -183,6 +192,11 @@ class DraftGraphAdapter final : public GraphView {
     /// its draft, and a borrowed draft outlives the handle to it).
     const camel::runtime::GraphDraft *graph_;
     std::span<const NodeRef> kept_;
+    /// The draft's node ids as the view's, one cell per draft node slot
+    /// (`camel/runtime/draft.h#GraphDraft::nodeSlotCount`): the view id `kept_` holds the draft's
+    /// node at, or `kNoNode` when the table does not name it. Filled once from the table, so
+    /// translating an id is a lookup and no walk of `kept_`.
+    std::vector<NodeRef> viewOf_;
     CalleeGraphOf calleeGraphOf_;
     mutable std::unordered_map<std::uint64_t, std::vector<NodeRef>> translated_;
     mutable std::unordered_map<std::uint8_t, std::vector<Edge>> tables_;

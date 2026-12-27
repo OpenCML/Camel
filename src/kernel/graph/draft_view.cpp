@@ -104,12 +104,7 @@ NodeRef DraftGraphAdapter::viewIdOf(NodeRef draftId) const {
     if (kept_.empty()) {
         return draftId;
     }
-    for (std::size_t i = 0; i < kept_.size(); ++i) {
-        if (kept_[i] == draftId) {
-            return static_cast<NodeRef>(i);
-        }
-    }
-    return kNoNode;
+    return draftId < viewOf_.size() ? viewOf_[draftId] : kNoNode;
 }
 
 std::vector<NodeRef> DraftGraphAdapter::viewIdsOf(std::span<const NodeRef> draftIds) const {
