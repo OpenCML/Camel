@@ -2,18 +2,13 @@ id = "feat.bindings.python_stack"
 order = 962
 tier = "fast"
 tags = ["feat", "bindings", "python", "stack", "limits"]
-desc = "A Camel recursion a Python host runs on a thread of a named stack (1024 KiB asked, 8192 KiB asked): the run stops with RuntimeDiag::MaxRecursionDepthExceeded and the process stays alive. The Python binding runs Camel on the calling thread, so the thread's native stack is the one the runtime reads; on Windows the stack the host gives for 1 MiB is 1984 KiB (the size of python.exe's main thread there), and the guard must keep room for the Windows SEH unwind of the frames it let through."
+desc = "A Camel recursion a Python host runs on a thread of a named stack (1024 KiB and 8192 KiB asked): the run stops with RuntimeDiag::MaxRecursionDepthExceeded and the process stays alive. The thread's native stack is the one the runtime reads; on Windows the host gives 1984 KiB for 1 MiB and the guard keeps room for the SEH unwind of the frames it let through."
 
-# The Python binding runs the module on the thread that calls it (`src/bindings/python/module.cpp`),
-# so `threading.stack_size` sets the native stack the runtime reads. The two cases are the two
-# small stacks of a host: 1024 KiB asked (Python's main thread and its threads are 1984 KiB on the
-# Windows measured), and 8192 KiB asked (a `std::prl` worker has at least that under a host). The
-# recursion is the deepest the default limit allows (1000 open calls); on the small stack the
-# native stack guard stops it before the count, and on Windows the reserve
-# (`limits.cpp#stackReserve`) must leave room for the SEH dispatch to unwind the frames the guard
-# let through -- a 1984 KiB thread with the old 128 KiB reserve failed with 0xC00000FD. On the
-# 8 MiB stack the count stops it on Unix and the guard on Windows (the rule keeps part of the
-# stack back). Either stack must end the run with the diagnostic, not with the process.
+#The binding runs the module on the thread that calls it (`src/bindings/python/module.cpp`), so
+#`threading.stack_size` sets the native stack the runtime reads: 1024 KiB (Python's threads are 1984 KiB on
+#Windows) and 8192 KiB (a `std::prl` worker's stack).
+#The recursion asks for 1000 open calls, the default limit; the guard leaves room for the Windows SEH unwind of
+#the frames it lets through, and either stack ends the run with the diagnostic, not the process.
 [defaults]
 kind = "behavior"
 expect_exit = 0
