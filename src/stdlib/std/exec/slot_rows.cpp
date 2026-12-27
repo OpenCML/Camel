@@ -309,6 +309,16 @@ const char *slotRowsRefusalOf(
         return "join";
     }
     if (!plan.loops.empty()) {
+        // A repetition standing inside another repetition's body: the outer's rounds would read a
+        // value the inner one gives back on its leaving path. The rows for that are not written
+        // yet, so a graph with two repetitions one inside the other keeps no table.
+        for (const ExecLoop &loop : plan.loops) {
+            for (const ExecLoop &other : plan.loops) {
+                if (&other != &loop && other.begin < loop.begin && loop.position < other.position) {
+                    return "loop-nested";
+                }
+            }
+        }
         // A repetition's rows: the plain one is answered for now -- a `for` whose body gives
         // nothing, with no state, condition, collection or delivery, standing at the top level. The
         // name is the shape of the first one the table does not answer, in the order, so the
@@ -662,6 +672,13 @@ void planSlotRows(
         bool release = false;
         ExecPlan::SlotRef target;
         uint32_t scope = 0;
+        /// A use inside a repetition's body of a value the repetition does not make: the body
+        /// reads it or copies it at `bodyScope`, the slot stays full through the rounds, and the
+        /// reference comes back on the path that leaves the repetition, at `bodyDropAt` under
+        /// `bodyDropScope`, when the last use on that path is this one.
+        uint32_t bodyScope     = 0;
+        uint32_t bodyDropAt    = 0;
+        uint32_t bodyDropScope = 0;
     };
     std::vector<std::vector<Use>> usesOf(nodeCount);
     std::vector<std::vector<Row>> readsAt(count + 1);
@@ -896,17 +913,18 @@ void planSlotRows(
         usesOf[value].push_back(Use{.position = shared.returnAt, .release = true, .scope = scope});
     }
 
-    // The rows of the plain repetitions (loopPlainRefusal answers none): a `for` whose body gives
-    // nothing, at the top level, with no condition, state, collection or delivery. The space's
-    // element is made into the body's element port at the test on the round path; the body's reads
-    // of the element are reads on that path and its last use in the round leaves it (a move when
-    // the use installs it, a drop otherwise); the space is read every round on the round path and
-    // comes back on the path that leaves the repetition. A row on the round path carries the scope
-    // `1 + armCount + 2 * loop`, one on the exit path `+ 1` (ExecPlan::SlotRow::scope). The rows of
-    // the element and of the space are written here, not by the walk above, so those two values
-    // keep no place in `slotOf`.
+    // The rows of the repetitions: the space is read every round on the round path and comes back
+    // on the path that leaves the repetition; its element is made into the body's port, and the
+    // port's uses are the walk's (the branch rules of slot-ownership.cn.md §4 apply in a body as
+    // they do anywhere). A repetition keeps three scopes, after the branch arms: the entry, the
+    // round and the exit, `1 + armCount + 3 * loop`, `+ 1`, `+ 2`
+    // (ExecPlan::SlotRow::scope), so a row of the entry runs on every path that takes the
+    // repetition, a row of the round on the paths a round runs, and a row of the exit on the path
+    // that leaves it. A value a repetition keeps full around its rounds -- its element and its
+    // state ports -- is placed by the walk with the arm/loop scopes set on its uses by the block
+    // that writes the port, and those values keep no place in `slotOf`: the repetition's own rows
+    // make them.
     std::vector<uint8_t> loopPortMark(nodeCount, 0);
-    std::vector<uint8_t> bodyOuterHeld(nodeCount, 0);
     // The values some repetition reads as its space: the repetition's own rows read the space
     // and give it back, so what makes the value hands it over and puts no row of its own.
     std::vector<uint8_t> loopIterableOf(nodeCount, 0);
@@ -1780,9 +1798,11 @@ void planSlotRows(
             // A counted value the body reads that the body does not make there -- a formal, a
             // capture, a value of the enclosing function or one of the repetition's own inputs:
             // every round reads it, so the slot stays full through the rounds. Every use of it
-            // reads it or copies it (an install in the body copies: moving would empty the slot
-            // for the rounds after), and the reference comes back on the path that leaves the
-            // repetition its last use is in. The walk below does not place such a value.
+            // inside the repetition reads it or copies it (an install in the body copies: moving
+            // would empty the slot for the rounds after), and the walk below places such a value:
+            // the marked uses keep the slot full, and the reference comes back on the path that
+            // leaves the repetition when the last use on that path is there, or at the later use
+            // that follows it.
             {
                 const gc_node_ref_t element = ports.empty() ? kInvalidNodeRef : ports.front();
                 const gc_node_ref_t statePort =
@@ -1798,7 +1818,7 @@ void planSlotRows(
                 };
                 for (gc_node_ref_t v = 0; v < nodeCount; ++v) {
                     if (v == element || v == statePort || v == plan.tailValueRef ||
-                        !valueIsCounted(graph.view(), v)) {
+                        loopPortMark[v] != 0 || !valueIsCounted(graph.view(), v)) {
                         continue;
                     }
                     const uint32_t madeAt =
@@ -1806,45 +1826,21 @@ void planSlotRows(
                     if (madeAt != UINT32_MAX && madeAt > loop.begin && madeAt < loop.position) {
                         continue; // made inside the body: its rows belong to the round
                     }
-                    uint32_t lastUse = 0;
-                    bool anyUse      = false;
-                    for (const Use &use : usesOf[v]) {
-                        if (!anyUse || use.position > lastUse) {
-                            lastUse = use.position;
-                            anyUse  = true;
-                        }
-                    }
-                    if (!anyUse || lastUse <= loop.begin || lastUse > loop.position) {
-                        continue;
-                    }
-                    const gc_data_idx_t vSlot =
-                        v < plan.dataIndexByRef.size() ? plan.dataIndexByRef[v] : 0;
-                    if (vSlot <= 0) {
+                    if (v >= plan.dataIndexByRef.size() || plan.dataIndexByRef[v] == 0) {
                         continue; // no frame slot: the walk writes no row for it
                     }
-                    if (bodyOuterHeld[v] != 0) {
-                        continue;
-                    }
-                    bodyOuterHeld[v] = 1;
-                    for (const Use &use : usesOf[v]) {
-                        if (use.release) {
+                    for (Use &use : usesOf[v]) {
+                        if (use.release || use.position <= loop.begin ||
+                            use.position > loop.position) {
                             continue;
                         }
-                        const uint32_t scope =
-                            use.scope != 0 ? use.scope : scopeOfPosition(use.position);
-                        if (use.install) {
-                            copiesAt[use.position].push_back(
-                                Row{.kind  = Kind::Copy,
-                                    .from  = slotRef(vSlot),
-                                    .to    = use.target,
-                                    .scope = scope});
-                        } else {
-                            readsAt[use.position].push_back(
-                                Row{.kind = Kind::Read, .from = slotRef(vSlot), .scope = scope});
+                        if (use.bodyScope == 0) {
+                            use.bodyScope =
+                                use.scope != 0 ? use.scope : scopeOfPosition(use.position);
+                            use.bodyDropAt    = loop.position;
+                            use.bodyDropScope = exitScope;
                         }
                     }
-                    dropsAt[loop.position].push_back(
-                        Row{.kind = Kind::Drop, .from = slotRef(vSlot), .scope = exitScope});
                 }
             }
             if (loop.delivers) {
@@ -2507,17 +2503,25 @@ void planSlotRows(
         }
         return false;
     };
+    // The scope a use's row runs under: a use inside a repetition's body runs under the body's
+    // scope, the one the value keeps full across the rounds.
+    const auto useScope = [](const Use &use) -> uint32_t {
+        return use.bodyScope != 0 ? use.bodyScope : use.scope;
+    };
     const auto emitNonLast = [&](gc_data_idx_t slot, const Use &use) {
         if (use.release) {
             return; // a place the reference comes back at is not a use to install or to read
         }
         if (!use.install) {
             readsAt[use.position].push_back(
-                Row{.kind = Kind::Read, .from = slotRef(slot), .scope = use.scope});
+                Row{.kind = Kind::Read, .from = slotRef(slot), .scope = useScope(use)});
             return;
         }
         copiesAt[use.position].push_back(
-            Row{.kind = Kind::Copy, .from = slotRef(slot), .to = use.target, .scope = use.scope});
+            Row{.kind  = Kind::Copy,
+                .from  = slotRef(slot),
+                .to    = use.target,
+                .scope = useScope(use)});
     };
     // The last uses at one position: every install copies except the one that hands the reference
     // over (the last install, when nothing at the position reads); a read leaves the slot to come
@@ -2526,6 +2530,36 @@ void planSlotRows(
                                 gc_data_idx_t slot,
                                 uint32_t position,
                                 uint32_t rowScope) {
+        // A use inside a repetition's body is no last use to empty the slot at: the value stays
+        // full through the rounds, every use here reads or copies, and the path that leaves the
+        // repetition gives the reference back.
+        bool bodyHere = false;
+        for (const Use &use : list) {
+            if (use.position != position || use.release || use.bodyScope == 0) {
+                continue;
+            }
+            bodyHere = true;
+            if (use.install) {
+                copiesAt[position].push_back(
+                    Row{.kind  = Kind::Copy,
+                        .from  = slotRef(slot),
+                        .to    = use.target,
+                        .scope = use.bodyScope});
+            } else {
+                readsAt[position].push_back(
+                    Row{.kind = Kind::Read, .from = slotRef(slot), .scope = use.bodyScope});
+            }
+        }
+        if (bodyHere) {
+            for (const Use &use : list) {
+                if (use.position == position && use.bodyScope != 0) {
+                    dropsAt[use.bodyDropAt].push_back(
+                        Row{.kind = Kind::Drop, .from = slotRef(slot), .scope = use.bodyDropScope});
+                    break;
+                }
+            }
+            return;
+        }
         size_t readsHere    = 0;
         size_t installsHere = 0;
         for (const Use &use : list) {
@@ -2674,8 +2708,8 @@ void planSlotRows(
             // takes no round.
             uint32_t scopeAtLast = 0;
             for (const Use &use : list) {
-                if (use.position == last.first && use.scope != 0) {
-                    scopeAtLast = use.scope;
+                if (use.position == last.first && useScope(use) != 0) {
+                    scopeAtLast = useScope(use);
                 }
             }
             lastUsesAt(list, slot, last.first, scopeAtLast);
@@ -2786,9 +2820,13 @@ void planSlotRows(
                 // (the selector read) is emptied once at the head, on every path, and no arm has it
                 // to drop again.
                 const bool headTakes = headUsed && !anyArmUses;
-                const bool fullAtHead =
-                    !headTakes && (arrivesFull[value] != 0 || (producePos[value] != UINT32_MAX &&
-                                                               producePos[value] < branch.head));
+                // The value is full where the arms begin when it is made at or before the head:
+                // one a later node makes -- a repetition's value, made on the path that leaves
+                // where the repetition stands -- is not there for an arm to drop. A value the
+                // frame begins with full has its place at the entry (position 0) or at its own
+                // node before the head.
+                const bool fullAtHead = !headTakes && producePos[value] != UINT32_MAX &&
+                                        producePos[value] <= branch.head;
                 if (fullAtHead) {
                     // The arm neither uses the value nor is it needed after the branch: it comes
                     // back where the arm head is.
@@ -2820,7 +2858,7 @@ void planSlotRows(
 
     for (gc_node_ref_t value = 0; value < nodeCount; ++value) {
         const gc_data_idx_t slot = slotOf[value];
-        if (slot == 0 || bodyOuterHeld[value] != 0) {
+        if (slot == 0) {
             continue;
         }
         const std::vector<Use> &list = usesOf[value];
