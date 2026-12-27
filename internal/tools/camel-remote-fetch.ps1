@@ -140,7 +140,7 @@ function Invoke-CamelHostQuery {
     # Windows PowerShell 5.1 raises a native command's standard error as an error record when the
     # preference is 'Stop', redirected or not; here it is only text to be dropped.
     $ErrorActionPreference = 'Continue'
-    return ((& $SshExe -o ConnectTimeout=20 $SshHost $Command 2>$null) | Out-String).Trim()
+    return ((& $SshExe -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 $SshHost $Command 2>$null) | Out-String).Trim()
 }
 
 # `-FetchFile <path>` without `-FromThisRun`: did this run write the file?

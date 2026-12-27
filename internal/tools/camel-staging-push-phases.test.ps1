@@ -111,12 +111,6 @@ $kept = @($traceLines | ForEach-Object { Get-StagingPushOutputLine -Line $_ } | 
 Check 'the trace and packet lines are taken out of the kept output' ($kept.Count -eq 1) ('kept ' + $kept.Count)
 Check 'the push own line is kept' ($kept.Count -eq 1 -and $kept[0] -match 'hook: accepted') ('kept ' + ($kept -join '|'))
 
-# --- the copy to the host, when it cannot be made, is said and does not fail the run ---------------
-$quiet = @(Send-StagingPushPhasesToHost -Record $record -SshExe (Join-Path $scratch 'no-such-ssh') -SshHost 'bench' -ScpExe (Join-Path $scratch 'no-such-scp') -RemoteDir '/tmp/camel-remote-test-1' 6>&1)
-$quietText = ($quiet | Out-String -Width 4096)
-Check 'a copy that cannot be made is said, not thrown' ($quietText -match 'could not be made') $quietText.Trim()
-Check 'a copy that cannot be made names where the record still is' ($quietText -match [regex]::Escape($hung)) $quietText.Trim()
-
 if (-not $Keep) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue } else { Info "the records are kept: $scratch" }
 
 Write-Output ("{0} checks, {1} failed" -f $script:Checks, $script:Failed)

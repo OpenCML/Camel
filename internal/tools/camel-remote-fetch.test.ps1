@@ -338,7 +338,7 @@ try {
 }
 Check 'a run id that is not a plain name is refused by the red-text command' ($null -ne (Refusal { New-CamelRedBodiesCommand -ReadingsRootOnHost '/r' -Run '../x' }) -and (Refusal { New-CamelRedBodiesCommand -ReadingsRootOnHost '/r' -Run '../x' }) -ne '')
 Check 'the tool lists the reds and brings their text back after the summary arrives' `
-    ($tool.Contains('Get-CamelRedRows -SummaryPath $summaryTarget') -and $tool.Contains('New-CamelRedBodiesCommand -ReadingsRootOnHost') -and $tool.Contains('& $scpExe -q -r'))
+    ($tool.Contains('Get-CamelRedRows -SummaryPath $summaryTarget') -and $tool.Contains('New-CamelRedBodiesCommand -ReadingsRootOnHost') -and $tool.Contains('& $scpExe -q $script:CamelAliveOptions -r'))
 Check 'the tool ends with one line on the output stream, which a Write-Host-blind redirect still holds' `
     ($tool -match '(?m)^\s*Write-Output \("\[camel-remote\] result: run \{0\} exit \{1\}')
 

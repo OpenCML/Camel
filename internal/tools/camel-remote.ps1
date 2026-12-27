@@ -2803,7 +2803,7 @@ orphan_end() {
     [ -n "${orphan_seen:-}" ] && rm -f "$orphan_seen" 2>/dev/null
     # The run's scratch goes with it on every way out that reaches a trap: the watchdog's end, a
     # signal or an early refusal never reaches the line that removes it on the normal path.
-    [ -n "${orphan_scratch:-}" ] && rm -rf -- "$orphan_scratch" "${orphan_scratch}-phases" 2>/dev/null
+    [ -n "${orphan_scratch:-}" ] && rm -rf -- "$orphan_scratch" 2>/dev/null
     return 0
 }
 orphan_begin "$PPID"
@@ -3204,7 +3204,7 @@ if flock -n 6; then
     fi
     # The run the record named is over: its scratch goes with it, as on the path below.
     sdir="/tmp/camel-remote-`$(basename -- "`$R")-`$run_id"
-    [ -n "`$run_id" ] && rm -rf -- "`$sdir" "`$sdir-phases"
+    [ -n "`$run_id" ] && rm -rf -- "`$sdir"
     exit 0
 fi
 echo "[camel-remote] -Cancel: the lock records: `$record"
@@ -3252,7 +3252,7 @@ if flock -n 6; then
     echo "[camel-remote] -Cancel: the checkout is free"
     # The ended run never reaches the line that removes its scratch on the normal path.
     sdir="/tmp/camel-remote-`$(basename -- "`$R")-`$run_id"
-    [ -n "`$run_id" ] && rm -rf -- "`$sdir" "`$sdir-phases"
+    [ -n "`$run_id" ] && rm -rf -- "`$sdir"
 else
     on_lock=""
     for d in /proc/[0-9]*/fd; do
@@ -4267,15 +4267,6 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
         Exit-CamelPushGate $pushGate
     }
     Complete-StagingPushPhases -Record $pushPhases -ExitCode $pushExit
-    # The copy goes to a directory of its own: the run's scratch directory is what `scp -r` is asked to
-    # create, and a target that already exists receives the local directory as a child of itself, so the
-    # two must not share a name. The content and the meaning of the copy are unchanged.
-    $phasesWait = Start-CamelWait -What "the copy of the staging push phases to the host (ssh and scp)" -Where "$($pushPhases.Path) -> $sshHost`:/tmp/camel-remote-$name-$($run.runId)-phases"
-    try {
-        Send-StagingPushPhasesToHost -Record $pushPhases -SshExe $sshExe -SshHost $sshHost -ScpExe $scpExe -RemoteDir "/tmp/camel-remote-$name-$($run.runId)-phases"
-    } finally {
-        Stop-CamelWait $phasesWait
-    }
     if ($pushExit -ne 0) {
         # A push failure is not a reading: nothing was built, no plan ran, and the words the reader
         # gets must not be the ones a red build or a red test prints. Both tries are named with their
@@ -8488,9 +8479,8 @@ readings_cap "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join 
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (``/tmp/camel-remote-<name>-<stamp>``, made above by ``scp -r``), so this is the one
 # 'rm -rf' here that removes a directory this run created -- a run that dies before this line
-# leaves its own directory behind, and a later run names it instead of deleting it. The phases
-# directory is the host copy of the staging push record; the record itself stays on the workstation.
-cd /tmp && rm -rf '$remoteScratch' '$remoteScratch-phases'
+# leaves its own directory behind, and a later run names it instead of deleting it.
+cd /tmp && rm -rf '$remoteScratch'
 # The exit code travels in-band, on its own line, as the run's last output.
 #
 # Why: the caller reads ```$LASTEXITCODE`` on the line after the ssh pipeline, so a session that never
@@ -8557,7 +8547,7 @@ exit `$code
     # the PowerShell pipeline would risk re-encoding it; scp keeps the bytes.)
     Add-PhaseMark 'prep'
     $scpWait = Start-CamelWait -What "the copy of the run's scratch directory to the host (scp)" -Where "$scratch -> ${sshHost}:$remoteScratch"
-    $scpOutput = & $scpExe -q -r $scratch "${sshHost}:$remoteScratch" 2>&1
+    $scpOutput = & $scpExe -q $script:CamelAliveOptions -r $scratch "${sshHost}:$remoteScratch" 2>&1
     Stop-CamelWait $scpWait
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[camel-remote] scp failed: $scpOutput"
@@ -9490,7 +9480,7 @@ exit `$code
         if (Test-Path -LiteralPath $summaryPart) { Remove-Item -LiteralPath $summaryPart -Force }
         $summaryWait = Start-CamelWait -What "the plan's summary.json back from the host (scp)" -Where "${sshHost}:$summaryHostFile -> $summaryTarget"
         try {
-            $summaryScp = & $scpExe -q "${sshHost}:$summaryHostFile" $summaryPart 2>&1
+            $summaryScp = & $scpExe -q $script:CamelAliveOptions "${sshHost}:$summaryHostFile" $summaryPart 2>&1
         } finally {
             Stop-CamelWait $summaryWait
         }
@@ -9849,7 +9839,7 @@ if ($summarySentBack -and $null -ne $summaryTarget -and (Test-Path -LiteralPath 
                 if (Test-Path -LiteralPath $redBodiesLocal) { Remove-Item -LiteralPath $redBodiesLocal -Recurse -Force }
                 $redWait = Start-CamelWait -What "the text of the red cases back from the host (scp)" -Where "${sshHost}:$redBodiesDir -> $redBodiesLocal"
                 try {
-                    $redScp = & $scpExe -q -r "${sshHost}:$redBodiesDir" $redDir 2>&1
+                    $redScp = & $scpExe -q $script:CamelAliveOptions -r "${sshHost}:$redBodiesDir" $redDir 2>&1
                 } finally {
                     Stop-CamelWait $redWait
                 }
@@ -9942,7 +9932,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
         }
         $fetchWait = Start-CamelWait -What "the copy of this run's reading back from the host (scp)" -Where "${sshHost}:$fileOnHost -> $fetchTarget"
         try {
-            $scpOutput = & $scpExe -q "${sshHost}:$fileOnHost" $fetchTarget 2>&1
+            $scpOutput = & $scpExe -q $script:CamelAliveOptions "${sshHost}:$fileOnHost" $fetchTarget 2>&1
         } finally {
             Stop-CamelWait $fetchWait
         }
