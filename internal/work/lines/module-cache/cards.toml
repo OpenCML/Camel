@@ -69,3 +69,9 @@ id = "C-1216-970"
 do = "命中的单位只装接口、源文件用到才读：declareUnitBeforeParse 成唯一的路，源文件只在报错定位、泛型取模板体、求值取体时开且只解析该声明跨度（行存跨度）。四步各可合：一补接口缺行+名字表==源码名字表的检查过全部标准库；二普通单位切；三 prelude 切并删 buildSlices/presetExports；四规则单位等 966。第一步先交缺行清单与改动面再码。"
 done = "五程序热/关列毫秒每步报；命中单位 parse、gct 为零；接口名字表==源码名字表检查过全部标准库；compile 根自时热 8ms（prelude 命中读+整文件 lex）消掉；冷热各跑用到它的计划；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree。"
 after = ["C-1216-969"]
+
+[[card]]
+id = "C-1216-974"
+do = "graph::graph 成了按值引用（opt 的静态函数常量指向别的单位的 by-value 图）：graph::graph 是模块里声明的顶层函数，按值持有规则不适用，应按「模块+限定名+签名」记，装载时环境表建好后再取（与其他按名引用同一条路）；先看为什么成了按值引用（多半造常量那处该给名字没给）。"
+done = "opt 与 rulesets.probe_missing 命中、p_opt/p_rules 编译 CPU 读数；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+after = ["C-1216-959"]
