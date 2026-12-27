@@ -83,6 +83,16 @@ std::uint32_t graphNumber(const camel::runtime::GraphId id) {
     return static_cast<std::uint32_t>(camel::runtime::toValue(id));
 }
 
+/// What a cache refusal calls one graph: the name a reader knows it by, and the number the source
+/// gave an unnamed graph. A graph the program does not hold is named as what it is.
+std::string graphLabelOf(const camel::runtime::GCGraph *graph) {
+    if (graph == nullptr) {
+        return "a graph the program does not hold";
+    }
+    return graph->name().empty() ? "graph " + std::to_string(graphNumber(graph->id()))
+                                 : "graph '" + graph->name() + "'";
+}
+
 /// The body-derived fact an importer's key carries for a unit it calls: whether each declared
 /// function graph can be arranged freely. The effects record carries that fact after a hit has
 /// restored the body's signatures; the imports fingerprint includes it so a caller whose graph
@@ -3422,6 +3432,26 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         const std::size_t segmentZero = declared.size();
         body.segmentCount             = segmentZero == 0 ? 0u : (instances.empty() ? 1u : 2u);
         bool encodedAll               = true;
+        // A graph a unit body does not carry: the graphs are the unit's declared function graphs
+        // and the graphs of the generic instances it built. A function that writes a lambda or a
+        // closure holds a by-value reference to a nested graph, which is neither; the refusal
+        // below names both graphs and the graph the nested one is written in, so the
+        // `--time-phases` row says what stopped the write without the reader holding the unit's
+        // numbering.
+        const auto nestedOwnerOf =
+            [&](const camel::runtime::GCGraph *graph) -> const camel::runtime::GCGraph * {
+            const camel::runtime::GCGraph *outer =
+                graph != nullptr ? program.graph(graph->outerGraphId()) : nullptr;
+            for (std::size_t step = 0; outer != nullptr && step < 64; ++step) {
+                for (const camel::runtime::GCGraph *unitGraph : graphs) {
+                    if (unitGraph != nullptr && unitGraph->id() == outer->id()) {
+                        return outer;
+                    }
+                }
+                outer = program.graph(outer->outerGraphId());
+            }
+            return nullptr;
+        };
         for (std::size_t i = 0; i < graphs.size(); ++i) {
             if (graphs[i]->isMacro()) {
                 why =
@@ -3473,9 +3503,21 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                     }
                 }
                 if (local == graphs.size()) {
-                    why        = "graph " + std::to_string(i) + " refers to graph " +
-                                 std::to_string(graphNumber(callee)) +
-                                 ", which is not one of the unit's graphs";
+                    if (const camel::runtime::GCGraph *owner = nestedOwnerOf(held);
+                        owner != nullptr) {
+                        const std::string nested =
+                            held->name().empty() ? "at graph " + std::to_string(graphNumber(callee))
+                                                 : "'" + held->name() + "'";
+                        why =
+                            "its " + graphLabelOf(graphs[i]) + " refers to the nested graph " +
+                            nested + " (a lambda or closure written inside " +
+                            (owner == graphs[i] ? std::string("it") : graphLabelOf(owner)) +
+                            "), which a unit body does not carry: a body holds the unit's declared "
+                            "function graphs and the graphs of the generic instances it built";
+                    } else {
+                        why = "its " + graphLabelOf(graphs[i]) + " refers to " +
+                              graphLabelOf(held) + ", which is not one of the unit's graphs";
+                    }
                     encodedAll = false;
                     break;
                 }

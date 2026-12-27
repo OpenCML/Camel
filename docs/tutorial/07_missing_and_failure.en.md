@@ -190,9 +190,10 @@ place it records is its own name, not a line of a file. The place travels as tex
 file it means.
 
 `x!` is the inverse of `attempt`: `attempt` turns a fault into an error value, `x!` turns an error value into a
-fault, keeping both kind and message. When `x` is a `T?`, null becomes the fault `NullValue`. It is a postfix that
-directly follows, at the same precedence as `.` and `[ ]`, so `read(p)!.rows` takes the value out and then reads the
-field.
+fault, keeping the kind, the message and the place the error records. So a `x!` written in a `try` block hands
+back that same error: `e.location` is still the place the error records, not the `!`. When `x` is a `T?`, null
+becomes the fault `NullValue`. It is a postfix that directly follows, at the same precedence as `.` and `[ ]`, so
+`read(p)!.rows` takes the value out and then reads the field.
 
 ## On the graph
 

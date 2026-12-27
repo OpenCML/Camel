@@ -111,16 +111,11 @@ slot_t __fail__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // any operator is, and the kind and the message are the two ordinary arguments the call gives
     // (design principles 3.9). The call has no value, so there is nothing to return.
     //
-    // A third argument is the position the error it takes the place of records -- `x!` takes a
-    // failed value out and raises the error as a fault, and the error structure holds where it was
-    // made as text (design principles 3.9). It travels as a note: the report stands at the `!`, and
-    // the place the error was made is said beside it. Nothing is resolved, so an empty argument
-    // adds nothing.
-    const std::string madeAt = text(norm, 2);
-    std::vector<std::string> notes;
-    if (!madeAt.empty()) {
-        notes.push_back("the error was made here: " + madeAt);
-    }
+    // A third argument is the place the error it takes the place of records -- `x!` takes a failed
+    // value out and raises the error as a fault, and the error structure holds where it was made
+    // as text (design principles 3.9). The fault carries that place: the report stands at the `!`
+    // and says the error's place beside it, and a boundary that boxes the fault gives the error
+    // that place again. Nothing is resolved, so an empty argument adds nothing.
     throw camel::core::error::RuntimeFault(
         camel::core::error::RuntimeDiag::ProgramFault,
         {text(norm, 1)},
@@ -130,7 +125,8 @@ slot_t __fail__(ArgsView &with, ArgsView &norm, Context &ctx) {
         camel::core::error::RuntimeFaultPolicy::AbortCurrentExecution,
         {},
         text(norm, 0),
-        std::move(notes));
+        {},
+        text(norm, 2));
 }
 
 namespace {
