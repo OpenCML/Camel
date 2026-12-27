@@ -13,7 +13,7 @@ speaks back, and both are pushed as they happen.
 | `/oversee/state` | GET | the claimed session (idle/running, since when), its live lanes (subagents), the lines and cards it can read, open alerts, recent reminders, the latest measurements, every root session, recent turns, unacknowledged dispatches |
 | `/oversee/tail?n=50` | GET | the last n session events, one line each |
 | `/oversee/say` | POST | `{"id": "D-YYYY-N", "text": "...", "mode": "queue", "about": "C-YYYY-N"}` queues a dispatch prefixed `[decision-maker · D-YYYY-N · C-YYYY-N]`; `about` names the card or line it is filed under and is judged against the pushed lines (a missing or unknown card is refused), and the refusal names it when the pushed line carries no lines; `mode: "steer"` delivers at the nearest step; a repeated id is dropped. The acknowledgement carries `about` |
-| `/oversee/bind` | POST | `{"agent": "dm-prl", "card"?: "C-YYYY-N", "lane"?: "dm/x", "worktree"?: "..."}` registers a helper of the decision-maker on a card: slot `dm`, outside the development slots; the card must exist on the pushed line |
+| `/oversee/bind` | POST | `{"agent": "dm-prl", "card"?: "C-YYYY-N", "lane"?: "dm/x", "worktree"?: "..."}` registers a helper of the decision-maker on a card: slot `dm`, outside the development slots; the card must exist on the pushed line, and a `worktree` given becomes the helper's working directory |
 | `/oversee/unbind` | POST | `{"agent": "dm-prl"}` removes a `dm` row |
 | `/oversee/acks` | GET | acknowledgements and the coordinator's own messages |
 | `/oversee/events` | GET | server-sent events: acknowledgements, `oversight_tell`, reminders, the claimed session ending, and a `beat` after each measurement |
@@ -30,7 +30,7 @@ name; `lane` is the branch, required for `dev` and `misc`; `card` is the id of t
 row), `oversight_unbind({ agent })` removes it (after a merge). A child with no row counts as `buffer`; a row
 whose child no longer exists is listed as `stale`, not dropped. Every call is a log entry and the table is
 rebuilt from the log at load. `/oversee/state` carries it as `lanes.slots` (running and total per slot),
-`lanes.stale` and, per child, its `slot`, `lane` and `card`. The `dm` rows are the decision-maker's own helpers, registered through `/oversee/bind`: they are not children of the coordinator, so they are never stale and `lanes.external` lists them apart from the slots.
+`lanes.stale` and, per child, its `slot`, `lane` and `card`. The `dm` rows are the decision-maker's own helpers, registered through `/oversee/bind`: they are not children of the coordinator, so they are never stale and `lanes.external` lists them apart from the slots. A row that names a `worktree` makes that directory the bound session's working directory when the row is written (a bind, a rebind, or a new worktree), and for a session that is not live yet when it is created; unbinding leaves the directory where it is. The path must be absolute and must exist; when it is not, or the session is not live, the row is still written and the bind answer and the log (`workdir`) say why.
 
 **The lines and cards** (`lines.js`). A line is a row of `internal/work/lines/<line>/line.toml`; its cards
 are in `cards.toml` and its readings in `history.md` (the specification is `internal/work/README.md`).
@@ -114,7 +114,8 @@ A tree that passes the checks and whose `apply()` still throws leaves the plugin
 
 DSH conventions this plugin depends on: a tool's `render(args, value)` returns content blocks
 (`[{ type: 'text', text }]`); `agent.inject` / `followup` / `steer` take a user message
-(`{ id, role: 'user', source: { kind: 'user' }, content }`); client components register into slots with
+(`{ id, role: 'user', source: { kind: 'user' }, content }`); a binding's worktree is set with
+`ctx.workingDirectory.set(agent, absoluteDir)`, the service the plugin lists in its `inject`; client components register into slots with
 `ctx.slots.inject(name, () => ctx.slots.register({ name, id }, Component))`.
 
 ## Keeping the coordinator from drifting
