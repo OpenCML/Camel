@@ -56,8 +56,10 @@ inline constexpr std::string_view kInterfaceMagic = "CAMELCMI";
 
 /// The interface format's version. Raised when a field changes meaning, never when one is added;
 /// version 3 carries the declaration catalogue and inferred facts after the template section, so
-/// the bytes of an earlier interface end before them and are read as a miss.
-inline constexpr std::uint32_t kInterfaceVersion = 3;
+/// the bytes of an earlier interface end before them and are read as a miss; version 4 names an
+/// entry's module, and the templates' module key, by the module's identity
+/// (`Context::moduleIdentity`) rather than by its name, so two same-named modules are two units.
+inline constexpr std::uint32_t kInterfaceVersion = 4;
 
 /// A count of interface entries, and a bound on the local graph ids they name, that a corrupt
 /// count or id may not exceed. It is a limit on what a reader will allocate, not on what a module
@@ -158,8 +160,14 @@ unitExportKey(std::string_view module, std::string_view name, std::string_view s
 /// function graph the compiler built for `module` is looked up in that list; an exported function
 /// whose graph is not in the body is refused rather than silently dropped, because an interface
 /// entry would then name no graph of the unit. The entries are returned in canonical order.
+///
+/// `moduleKey` is the module's key in the program (`Context::moduleIdentity`): the file the module
+/// resolves to, never its name, so two same-named modules have separate entries. It is the key the
+/// body names its unit by, which `decodeUnitBody` and `linkUnitBodyIntoProgram` check each entry
+/// against.
 bool unitInterfaceFromExports(
-    const camel::core::module::Module &module, const camel::core::module::ProgramExports &exports,
+    const camel::core::module::Module &module, std::string_view moduleKey,
+    const camel::core::module::ProgramExports &exports,
     std::span<const camel::runtime::GraphId> bodyGraphs, UnitInterface &iface, std::string &detail);
 
 /// One exported function's signature as a tool reads it: the module, the qualified name and the

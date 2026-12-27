@@ -3267,7 +3267,7 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         found != program_->cacheUnits_.end() && found->second.hit) {
         manifest.fromCache = true;
     }
-    const camel::compile::cache::LoadedUnit *loaded = program_->loadedUnits_.find(moduleName);
+    const camel::compile::cache::LoadedUnit *loaded = program_->loadedUnits_.find(moduleKey);
     if (loaded != nullptr) {
         manifest.fromCache = true;
     }

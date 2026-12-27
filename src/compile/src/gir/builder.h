@@ -601,17 +601,12 @@ class Builder {
         const ModuleUnit &unit, bool &declarationOnly,
         std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
         std::vector<camel::compile::cache::UnitRecord::RuleRow> *ruleRows);
-    /// The name of a module of this program that another unit's module shares, or empty when
-    /// every unit has its own name. A record describes a named type by its module's name and
-    /// declaration (`encodeStableType`); two units named alike leave that description no one
-    /// declaration to name, so no unit of such a program is written while that is so.
-    std::string duplicatedModuleName() const;
     /// True when the writer would still write `unit` after the entry program's encode, as far
     /// as the record, the unit's build state and the program's modules decide it beforehand:
-    /// the entry module, a unit already hit or written, a duplicate module name,
-    /// an unfinished interface or effect fact, a function value's closure shape and the record
-    /// refusals all say the unit is not written. Used by `canonicalizeCacheableGraphs` so that
-    /// it canonicalizes only the graphs whose unit the writer will offer.
+    /// the entry module, a unit already hit or written, an unfinished interface or effect fact,
+    /// a function value's closure shape and the record refusals all say the unit is not written.
+    /// Used by `canonicalizeCacheableGraphs` so that it canonicalizes only the graphs whose unit
+    /// the writer will offer.
     bool unitIsCacheWritable(const ModuleUnit &unit);
     /// Builds the unit's top-level values from their declarations, leaving its function graphs
     /// alone: the values a hit needs (a cached function's captures, another unit's reads) are

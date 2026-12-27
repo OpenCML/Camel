@@ -229,7 +229,8 @@ Builder::templateInterfaceFacts(const ModuleUnit &unit, std::set<std::string> *r
     if (program_ == nullptr || unit.module == nullptr || unit.tree == nullptr) {
         return out;
     }
-    const std::string moduleKey = unit.module->name();
+    const std::string moduleKey =
+        context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name();
     const GCT::node_ptr_t root  = unit.tree->root();
     if (root == nullptr) {
         return out;

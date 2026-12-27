@@ -1635,6 +1635,11 @@ e47df02a3b765d28 ok test/cases/compile/match_type_guard/guard_cache.cml
 8199a237d0425a2e ok test/cases/compile/match_type_guard/value_argument_guard.cml
 11dde9908a372d66 ok test/cases/compile/module_cache_readback/lib.cml
 4bfd658a44d16a99 ok test/cases/compile/module_cache_readback/main.cml
+0f5fb9d3a75f4ec1 ok test/cases/compile/module_cache_same_name/main.cml
+1b3cb469d668b3f7 ok test/cases/compile/module_cache_same_name/a/lib.cml
+d1f14e642f30d2b6 ok test/cases/compile/module_cache_same_name/a/one.cml
+5b64759c033d425a ok test/cases/compile/module_cache_same_name/b/lib.cml
+d1f14e642f30d2b6 ok test/cases/compile/module_cache_same_name/b/one.cml
 57425f3a4acefac4 ok test/cases/compile/module_imports/conf_b.cml
 042ee245437b4f37 ok test/cases/compile/module_imports/conf_c.cml
 ec54e48653a7d2e1 ok test/cases/compile/module_imports/conf_s.cml
