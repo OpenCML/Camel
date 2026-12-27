@@ -1395,3 +1395,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T05:12+08:00 关卡 C-1216-951（3c2f2016f4）：批十一落点 3c2f2016f43c：hessian 零方向/前导前缀，nested 两条与 hessian 四后端绿
 
 ## 2026-12-28T05:30+08:00 关卡 C-1216-966（369648fd2c）：批十二落点 369648fd2c：规则值按模块+名声明、冷热同段登记；967 两处拒绝删；112/112 四后端
+
+## 2026-12-28T05:39+08:00 关卡 C-1216-975（f6b6822ab3）：快车道落 f6b6822ab3a6：pass_written pin 按现行真值（tag 0/field 2/make 1）；规则 29 八条；check 逻辑未改
+
+## 2026-12-28T05:39+08:00 关卡 C-1216-976（f6b6822ab3）：快车道落 f6b6822ab3a6：删 editview.check_view_head 死映射；refuses_nested_grad 假缺例归 981
