@@ -9,11 +9,6 @@ do = "740 换底复测后：原门（帧槽类型 id 不在表；math/tensor not
 done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净、新尖 sha。"
 
 [[card]]
-id = "C-1216-816"
-do = "801/742 观察：命中单位声明规则的单元，__root__ 壳图描述符 cold↔warm 不同（hot/opt/rules 静态区少 40 字节；perf/time 少 1 条图引用），单位图 0 差异；根被 801 自测排除；查是规则索引重建/静态区/占位遗留，修或钉口径。"
-done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-883"
 do = "882 下一步（D-1227-156①）：带模板的单位（含 types）也要能从缓存读回——templates/generic 声明的记录与读回、跳过 parse/gct/declare、types 提前声明。"
 done = "带模板单位（含 types）读回与整源解析等价；-Changed -Build release NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
