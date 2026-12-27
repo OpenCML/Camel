@@ -1,0 +1,24 @@
+// A plain function of the shape a lifted function has -- `(float, float) => (float, float)` is
+// `Lift<(float) => float>` -- captured and called from inside the body `grad` differentiates.
+//
+// The function is **not** lifted: its graph carries no record of a lift having written it
+// (nested-transforms 2.5: inside lifted code every function value is lifted, so the lift of this
+// body lifts the captured value by the capture law; the shape alone says nothing). A reader that
+// took the shape for the identity would batch it as a lifted function and read a wrong gradient.
+//
+//   pair(x, 2) = (2, 2x),  r.0 + r.1 = 2 + 2x,  d/dx at x = 2 is 2.
+import { grad } from vjp
+
+func plain(x: float, y: float) => (float, float) {
+    return (y, x * y)
+}
+
+func main() sync {
+    let pair = plain
+    let f = func <x: float>() => float {
+        let r: (float, float) = pair(x, 2.0)
+        return r.0 + r.1
+    }
+    let g = grad(f)<2.0>()
+    'captured_plain_shape x=2.0 g={}'->format<g>->println
+}
