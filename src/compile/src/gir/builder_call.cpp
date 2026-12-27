@@ -4541,9 +4541,10 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             }
         }
     }
-    if (targetOperator == nullptr && (!dimValues.empty() || !dimPacks.empty()) &&
-        targetFuncType != nullptr && targetFuncType->hasExitType()) {
-        // The return type may speak about the names the parameters bound (`: f32[n, k]`).
+    if (targetOperator == nullptr && targetFuncType != nullptr && targetFuncType->hasExitType()) {
+        // The return type may speak about the names the parameters bound (`: f32[n, k]`), and a
+        // computed extent that names none of them (`: f32[next(8)]`) is a call of constants the
+        // build answers here, as the one evaluator answers a call anywhere else.
         // The function still has one graph: what varies with the call is only the static type,
         // and the value is passed through the language's shape check to it (the same check `as`
         // makes, as its own operator and not as a conversion the program wrote; design principles
@@ -4551,15 +4552,22 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // the call runs.
         Type *namedExit = targetFuncType->exitType();
         std::vector<ExtentForm> forms;
-        if (namedExit != nullptr && namedExit->extentForms(forms)) {
+        bool hasComputed    = false;
+        const bool hasForms = namedExit != nullptr && namedExit->extentForms(forms);
+        if (hasForms) {
+            for (const ExtentForm &form : forms) {
+                hasComputed |= form.isComputed();
+            }
+        }
+        if (hasForms && (!dimValues.empty() || !dimPacks.empty() || hasComputed)) {
             bool hasNames = !namedExit->packName().empty();
             for (const ExtentForm &form : forms) {
-                hasNames |= form.hasNames();
+                hasNames |= form.hasNames() || form.isComputed();
             }
             // An extent the call's constants make negative is no dimension: the call is refused
             // where it is written, not left to fault when the kernel runs.
             for (const ExtentForm &form : forms) {
-                if (!form.hasNames()) {
+                if (!form.hasNames() && !form.isComputed()) {
                     continue;
                 }
                 if (const auto value = form.evaluate(dimValues); value.has_value() && *value < 0) {
