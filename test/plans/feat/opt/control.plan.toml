@@ -24,8 +24,6 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["Wait construction, rewrites, branch protection and linear chain: PASS"]
 timeout_ms = 30000
-# Slow layer: over the 2 s the fast layer allows -- 2.37 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]

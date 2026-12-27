@@ -2,16 +2,6 @@ id = "opt.camel_optimize"
 order = 24
 tier = "fast"
 tags = ["opt", "camel-pass"]
-# `opt::optimize` is the module's standard pipeline as a function: the stages the C++ pass runs in
-# one round, once each. The pass declaration reader is told a pass by its type and its
-# `is_function::<F>()` condition, not by whether the declaration has a body, so one function is both
-# a program's call and a pipeline word.
-#
-# What the two entries can and cannot say: a pipeline word applies the pass to the program's entry
-# function, and a program applies it to the function it names, so the same text is only visible when
-# both act on one function -- which a program cannot do (the entry takes no parameters, and a
-# function that applies a pass to itself is a recursion). The program's call is therefore pinned
-# against the stages spelled out where it is called, and the word against the program it runs over.
 
 [[tests]]
 name = "camel_optimize.program_form"
@@ -39,8 +29,6 @@ case = "../../../cases/opt/camel_optimize/word.cml"
 args = ["${case}", "opt::optimize", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
-# A program one round of the stages does not finish: the algebra writes `x + 1 + 1` as `x + 2`
-# only after the sweep of its round, so the two additions become one node in the next round.
 [[tests]]
 name = "camel_optimize.rounds.by_cpp"
 desc = "The reference: `std::opt` runs rounds until the program stops changing and leaves twelve nodes, the body of `f` inlined into the entry graph and folded."
@@ -104,10 +92,6 @@ args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["\"direct_calls\":0,"]
 
-# `rules` is extra laws, run **together with** the standard set: the algebraic stage runs
-# `concat(optimizer_rules(), rules)`, so a standard law still fires and an extra rule is added to it.
-# `[]` means "no extra rules", so leaving the `with` parameter out and writing `rules: []` are the
-# same value. One case per reading, so a red names the call it came from.
 [[tests]]
 name = "camel_optimize.rules_omitted"
 desc = "The `with` parameter left out: the standard set alone, so the `+ 0` of the subject is gone."
@@ -135,11 +119,6 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["extra"]
 
-# A rule set is a constant (design principles 9.11): the declaration's default `[]` is read as the
-# value it is and nothing is called to answer it -- the function `rules::no_rules()` the pipeline
-# used to call once per pipeline is gone, and `opt::optimize` as a pass word still runs. The two
-# readings below are the same call in the same program, printed one after the other, so the text is
-# the one the pipeline ran and not a comparison of two runs.
 [[tests]]
 name = "camel_optimize.rules_pair_identical"
 desc = "`rules: []` and the parameter left out are one value: the same call of `opt::optimize`, twice, prints the same graph twice, byte for byte, and the two texts compare equal."
@@ -149,9 +128,6 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["true"]
 
-# The pass word takes the declaration's default without calling anything: `rules` has no function
-# to call any more (`rules::no_rules()` is deleted with the rule engine's foundation), so this entry
-# is green only if the default is the constant the declaration writes.
 [[tests]]
 name = "camel_optimize.pass_word_rules_empty"
 desc = "The same pass word with `rules=[]` written: the empty array constant of the declared type, the same value the default gives, so the same reading byte for byte."
@@ -161,9 +137,6 @@ args = ["${case}", "opt::optimize rules=[]", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
 
-# A declaration whose `Rule[]` default is not a constant of the type is refused while the pipeline
-# is read, with the sentence the reader has always carried; `[]` is the one set it can write. The
-# declaration is `test.cml` beside the case, put on the module search path with `-I .`.
 [[tests]]
 name = "camel_optimize.rules_default_empty_accepted"
 desc = "A pass declared with `rules: Rule[] = []` runs: the default is a constant, so the pipeline binds it and nothing is called."
@@ -193,10 +166,6 @@ expect_exit = 1
 expect_output_contains = ["the default of 'rules' is not a call of a function; a rule set's default is `rules::<function>()`"]
 expect_output_not_contains = ["camel-ran-marker"]
 
-
-# One program, three rewrites of one named function, each unwrapped with `!!`: the shape the runtime
-# accepts, and the reading it prints. The three cases above take the same readings one program at a
-# time, so a red there names the call; this one says the three calls can stand together.
 [[tests]]
 name = "camel_optimize.rules_in_one_program"
 desc = "Three `opt::optimize` runs over one named function in one `main`, each unwrapped with `!!`: the runtime accepts the shape and prints the three readings."

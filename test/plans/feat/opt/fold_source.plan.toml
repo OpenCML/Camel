@@ -15,5 +15,3 @@ desc = "A zero computed at compile time and the same zero computed at run time a
 case = "../../../cases/opt/special_values/fold_source.cml"
 args = ["${case}", "std::nvm"]
 expect_stdout_exact = "-0.0 -0.0\n-0.0 -0.0\n+0.0 +0.0\n-0.0 -0.0\n+0.0 +0.0\n-0.0 -0.0\n-0.0 -0.0\n"
-
-

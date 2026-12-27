@@ -3,40 +3,6 @@ order = 485
 tier = "fast"
 tags = ["feat", "opt", "cxx", "differential", "fold", "cse", "algebra"]
 
-# The C++ optimization passes and the Camel ones are two implementations of one optimization.
-# Neither is deleted yet (docs/roadmap.cn.md, P, written by the author): the C++
-# ones stay, isolated under `cxx::`, and are compared against the Camel ones -- "输出图是否规范相等
-# （不等处逐例归因）" -- before anything decides which one runs by default. The report of the
-# experiment is the reading kept in this repository's history.
-#
-# The comparison is a run, not a reading. `std::jgir canonical=true` writes the document the
-# equivalence checker reads (src/stdlib/std/gir/json/gir_canonical.cpp): the graph and node names,
-# the node ids and the source origins are dropped, the ordering edges are reduced to the part no
-# other path implies, the keys are in a canonical order and the node order comes from the graph's
-# own structure. Two runs that produced the same graph therefore print the same bytes. No entry
-# names a normalizer and this file has no `[defaults]`, so the runner normalizes nothing and the
-# compared field `stdout_normalized` IS what the run printed: a difference is a difference in the
-# graph, and a reviewer reads the disagreement rather than a count of it. Writing
-# `normalizers = []` would say the same and is itself a finding -- `test/tools/
-# plan-fields-baseline.json` counts an empty list as a field that checks nothing -- so the property
-# is kept by leaving the field out, and each entry that compares says so in its own words.
-#
-#   by_cpp       the C++ pass under the name the isolation gives it: `std::cxx::fold`, `std::cxx::cse`
-#   by_camel     the Camel pass of the module `opt` (stdlib/opt.cml): `opt::fold`, `opt::cse`
-#   by_old_name  the name the pass had before the isolation, `std::opt::fold`: the isolation keeps
-#                **no** alias for it (the author's rework, 2026-11-18), so the run has to be
-#                refused as an unknown pass and the refusal has to name the name. This is the
-#                control of the isolation itself, read in the negative: a rename that left the old
-#                spelling resolving would turn this case red, which is what makes it a control.
-#
-#
-#
-# FOLD: the two readings hold the same five graphs -- the same nodes, the same constants and the
-# same edges of the corpus -- so they are compared as canonical documents, byte for byte. The name
-# they were separated from is not a third reading: it is refused, and the refusal is asserted here
-# rather than assumed.
-#
-
 [[tests]]
 name = "cxx_isolation.fold.by_cpp"
 desc = "The C++ constant folding (`std::cxx::fold`) on the corpus whose literals form a chain: the canonical document of the graph it leaves, with no operation over two constants remaining, and the reading the Camel pass is put to."
@@ -110,12 +76,8 @@ args = ["${case}", "std::opt::fold", "std::jgir canonical=true", "std::nop"]
 expect_exit = 1
 timeout_ms = 20000
 expect_output_contains = ["Pass <std::opt::fold> not found, available passes are:"]
-# The alias listing is what an old spelling would have resolved through; the entry that answered
-# `std::opt::fold` is gone, and what is left is `std::opt` -- the default pipeline's name.
 expect_output_not_contains = ["std::opt::fold ->"]
 verify_script = """
-// The refusal goes to stdout with the rest of the compiler's report, so the reading is not "stdout
-// is empty" -- it is that no graph document left the run: the pipeline was never entered, so
 // `std::jgir` printed nothing of the program.
 if (/camel\.gir|"graphs"\s*:/.test(input.normalized.stdout)) {
     throw new Error("std::opt::fold: the run printed a graph document, so a pass ran under a name that is not a pass: " + input.normalized.stdout.slice(0, 200))
@@ -194,33 +156,6 @@ for (const g of graphs) {
 }
 """
 
-# ALGEBRA: one law set in the rules library (`rules::algebra`, stdlib/rules.cml) and two names that
-# run it -- the C++ pass under the isolation's name and `opt::algebra` in the module `opt`, which is
-# `rules::simplify` -- so the two readings of one corpus are one document, character for character.
-# They are compared in the egraph document (`std::jgir canonical=true egraph=true`), which is the
-# graph: the classes, the writings, the operator of each writing. The display document is compared
-#
-# Three corpora, because there is more than one way for the law to see one value:
-#
-#   single_x    `x * 3 + x * 4`: one name written twice, so the two products are products of one
-#               node and `x * c1 + x * c2 is x * (c1 + c2)` reads them as one value. `algebra` alone
-#               fires here.
-#   two_writes  `(x + 1) * 3 + (x + 1) * 4`: `x + 1` written twice is two nodes, and no algebraic law
-#               reads two nodes as one value -- `algebra` alone rewrites nothing, which the control
-#               reading in the entry's comment names (3 additions, 2 multiplications, the constants 3
-#               and 4). The common-subexpression elimination merges the two writings first, and then
-#               the law fires; so each side runs its own cse before its algebra, and the comparison is
-#               of `std::cxx::cse std::cxx::algebra` against `opt::cse opt::algebra`. Compared after
-#               `algebra` alone, both sides would print the corpus the front end built and the
-#               equality would be the equality of two non-runs.
-#   bound       `let a = x + 1` then `a * 3 + a * 4`: the binding makes one value of two writings
-#               without a cse, so the law fires on `algebra` alone. It is the third path to the same
-#               law, and it also carries the doubling (`b + b` over `b = x * 3` folds to `x * 6`) and
-#               the neutral elements (`x * 1 + 0` leaves the port).
-#
-# Every entry says what the document of a run that did nothing would hold, so "both sides did
-# nothing" cannot pass as equality.
-
 [[tests]]
 name = "cxx_isolation.algebra_single_x.by_cpp"
 desc = "The C++ algebraic simplification (`std::cxx::algebra`) on `x * 3 + x * 4`, one name written twice: the egraph document of the graph set it leaves, with no addition, one multiplication over the constant 7 and neither coefficient, which is the document `opt::algebra` is compared against."
@@ -273,7 +208,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.algebra_two_writes.by_cpp"
-desc = "The C++ pair of steps this corpus needs -- the common-subexpression elimination (`std::cxx::cse`) and then the algebraic simplification (`std::cxx::algebra`) -- on `(x + 1) * 3 + (x + 1) * 4`, whose `x + 1` is written twice: the egraph document of the graph set the two steps leave, with one addition, one multiplication over the constant 7 and neither coefficient. `algebra` alone leaves 3 additions, 2 multiplications and both constants, which is why the cse is there and why a reader of this entry should not read it as `algebra` firing by itself."
+desc = "`std::cxx::cse` then `std::cxx::algebra` on `(x + 1) * 3 + (x + 1) * 4`: the egraph document leaves one addition, one multiplication over 7 and neither coefficient."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/algebra_two_writes.cml"
 args = ["${case}", "std::cxx::cse", "std::cxx::algebra", "std::jgir canonical=true egraph=true", "std::nop"]
@@ -325,7 +260,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.algebra_bound.by_cpp"
-desc = "The C++ algebraic simplification (`std::cxx::algebra`) on the corpus whose repeated value is bound to a `let`: the egraph document of the graph set it leaves -- the two products of one value merged, the doubling folded into one coefficient, the neutral elements gone -- with the root class of each of the five graphs. A binding makes one value of two writings without a cse, which is the third way to reach the same law."
+desc = "`std::cxx::algebra` on a corpus whose repeated value is bound to a `let`: the egraph document leaves the two products of one value merged, the doubling folded into one coefficient, the neutral elements gone, with the root class of each of the five graphs."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/algebra_bound.cml"
 args = ["${case}", "std::cxx::algebra", "std::jgir canonical=true egraph=true", "std::nop"]
@@ -426,17 +361,10 @@ expect_exit = 0
 timeout_ms = 20000
 compare_to = "cxx_isolation.algebra_display.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
-# The one name the rework kept. `std::opt` is not a spelling of a sub-pass: it is the name of the
-# default pipeline, the choice "optimize by default", and today it selects the C++ implementation.
-# The two entries below are its reading, and they are a relation rather than a stored document: the
-# canonical graph the default name prints has to be the one the registered name prints, byte for
-# byte, with no normalizer between them. A run of `std::opt` that stopped resolving to the kernel
-# would fail the reference entry; one that resolved to a *different* kernel would fail the
-# comparison.
 [[tests]]
 name = "cxx_isolation.default_pipeline.by_default_name"
 tier = "slow"
-desc = "The default pipeline, run by the name a program writes -- `std::opt`, the word a program that asks for optimization by name uses -- prints a canonical document of the whole graph set in which no operation over constants is left. This is the reference `by_registered_name` is compared against; it asserts a canonical, non-empty document of five graphs because an empty run against an empty run compares equal, which is the trap the experiment's report names."
+desc = "The default pipeline run by the program's own name (`std::opt`) prints a canonical document of the whole graph set with no operation over constants left: a canonical, non-empty document of five graphs."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "std::opt", "std::jgir canonical=true", "std::nop"]
@@ -451,8 +379,6 @@ if (doc.format !== "camel.gir" || doc.canonical !== true) {
     fail("the run did not print the canonical document: " + input.normalized.stdout.slice(0, 200))
 }
 const graphs = doc.graphs || []
-// The functions of the program are inlined into the entry graph and a graph nothing names is not in
-// the document, so the check is that there is a graph to read.
 if (graphs.length < 1) {
     fail("the document holds " + graphs.length + " graph(s)")
 }
@@ -482,25 +408,9 @@ timeout_ms = 20000
 compare_to = "cxx_isolation.default_pipeline.by_default_name"
 compare_fields = ["exit_code", "stdout_normalized"]
 
-# ---- inlining: the two implementations on four corpora ----
-#
-# The readings below were taken before the assertions were written, which is why each `by_cpp` entry
-# names an absolute count and not "fewer than before": the baseline is the same corpus read with no
-# pass at all. Canonical documents drop the graph names, so a reading is the multiset of
-# `calls/nodes` over the graphs of the document, sorted, plus the total number of call sites.
-#
-#   corpus        before                          after either inliner
-#   figure1       0/3 1/2 1/7 1/9     (3 calls)   0/15 1/2             (1 call)   both calls inlined
-#   closure       0/3 0/3 0/3 0/5 1/2 4/26 (6)   unchanged                     a call through a value is left
-#   budget_zero   0/3 1/2 1/4 1/7     (4 calls)   unchanged                     the budget is 0, nothing is copied
-#   recursion     1/10 1/2 1/7        (3 calls)   unchanged                     the callee recurses
-#
-# The three "unchanged" corpora are the control: a comparison of two implementations that both did
-# nothing is a comparison of the input, and the entries say so instead of passing on a coincidence.
-
 [[tests]]
 name = "cxx_isolation.inline_figure1.by_cpp"
-desc = "The C++ inlining on the printed figure of the paper, `inc(x) * 3 + (x + 1) * 4` with the call one level down so the front end keeps it: both call sites are expanded, so the reading is one call site (the document root's). The functions the pass inlined into the entry are still declarations no live node uses, so the read side does not walk them. The corpus with no pass at all reads three call sites, which is the decrease this entry asserts."
+desc = "The C++ inlining on the paper's figure `inc(x) * 3 + (x + 1) * 4` with the call one level down: both call sites are expanded and the document root reads one call site; the corpus with no pass reads three."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/inline_figure1.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
@@ -652,4 +562,3 @@ expect_exit = 0
 timeout_ms = 20000
 compare_to = "cxx_isolation.paper_figure1.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
-

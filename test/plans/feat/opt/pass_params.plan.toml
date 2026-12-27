@@ -3,10 +3,6 @@ order = 331
 tier = "fast"
 tags = ["feat", "opt", "pipeline", "pass-parameters"]
 
-# Pass parameters are the `with` parameters of the pass declaration (design principles 9.3):
-# `name key=value ...`, the values constant expressions, checked against the declaration in
-# stdlib/std.cml before anything runs.
-
 [defaults]
 kind = "behavior"
 case = "../../../cases/opt/pass_params/plain.cml"
@@ -114,7 +110,7 @@ expect_output_contains = ["The argument 'safe_fp' of 'std::opt' has type 'int', 
 [[tests]]
 name = "error.wrong_type_read_before_the_pass_builds"
 tier = "slow"
-desc = "`std::profile opstats` is one value read twice: the pipeline asks it before the program compiles (the kernel-timing flag decides a map built while it compiles) and the pass asks it again. The earlier reader asks the declaration like the dispatch does -- the value is what a `bool` parameter takes, `opstats=1` is the wrong type with both types named -- so the earlier reading cannot accept a word the declaration refuses."
+desc = "`std::profile opstats` is one value read twice, before the program compiles and again by the pass: the earlier reader asks the declaration like the dispatch does, so `opstats=1` is the wrong type with both types named, and it cannot accept a word the declaration refuses."
 args = ["${case}", "std::profile report=false opstats=1", "std::fvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentWrongType"
@@ -285,11 +281,6 @@ expect_diagnostic_name = "SemanticDiag::ParamArgumentMissing"
 expect_diagnostic_line = 1
 expect_output_contains = ["The call gives no value for the parameter 'flag' of 'test::params', and it has no default."]
 
-# --- the declared type decides how a word is read (design principles 9.3), `int[]`, a nullable
-# `T?` and a default of `null` included. The declaration is `test.cml` beside the case, put on the
-# module search path with `-I .`; `test::declared` has no parameter list of its own, so every name,
-# type and default the pipeline binds is the one that file writes.
-
 [[tests]]
 name = "declared.int_array_written"
 tier = "slow"
@@ -399,7 +390,6 @@ args = ["--timeit", "std::fvm/1", "${case}"]
 expect_exit = 0
 expect_output_not_contains = ["echo:"]
 
-
 [[tests]]
 name = "removed.parenthesised_form"
 tier = "slow"
@@ -467,7 +457,7 @@ expect_output_contains = ["std::opt", "growth_budget: int = 4096"]
 [[tests]]
 name = "declaration.guard_script"
 tier = "fast"
-desc = "The pass declarations are the only registry: the guard refuses `registerPass`, a parameter string in C++, a pass that exists on one side only, a module pass with no declaration, and an alias that names no declaration; it asserts the declarations and the kernels are a bijection, and lists every alias as resolved. The population is a lower bound here, not a count: a new pass moves no line of this test."
+desc = "The pass declarations are the only registry: the guard refuses `registerPass`, a parameter string in C++, a pass that exists on one side only, a module pass with no declaration, and an alias that names no declaration; it asserts the declarations and kernels are a bijection and lists every alias as resolved. The population is a lower bound here, not a count."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-pass-declarations.mjs"
@@ -480,7 +470,7 @@ timeout_ms = 60000
 name = "declaration.every_declaration_lists"
 build = ["release"]
 tier = "slow"
-desc = "The pipeline reads the standard library's declarations by module and name, and the listing of an unknown pass is exactly that set: every declaration `check-pass-declarations.mjs --names` reads, with its parameters and defaults, and nothing else. The relation, not a count, is the assertion: a pass added to the standard library appears here without a line of this test moving, and a listing that drops or invents a pass fails."
+desc = "The pipeline reads the standard library's declarations by module and name, and the listing of an unknown pass is exactly that set: every declaration `check-pass-declarations.mjs --names` reads, with its parameters and defaults, and nothing else. The relation, not a count, is the assertion."
 args = ["${case}", "std::zzz_unknown"]
 expect_exit = 1
 verify_script = """
@@ -491,15 +481,11 @@ const child = await import('child_process')
 const err = input.normalized.stderr
 assert(err.includes('Pass <std::zzz_unknown> not found, available passes are:'), 'missing the listing header')
 const names = err.split(/\r?\n/).filter((line) => /^  std::[A-Za-z_][A-Za-z0-9_:]*$/.test(line)).map((line) => line.trim())
-// The declaration set is read from the one place that owns it, in the mode that prints it and
-// decides nothing. A guard that cannot state its own declarations fails here instead of the
-// listing being compared against a number this test would have to keep moving.
 const guard = path.join(input.repo_root, 'test', 'tools', 'check-pass-declarations.mjs')
 assert(fs.existsSync(guard), 'the declaration guard is not where this test reads it: ' + guard)
 const run = child.spawnSync(process.execPath, [guard, '--names'], { cwd: input.repo_root, encoding: 'utf8' })
 assert(run.status === 0, 'check-pass-declarations.mjs --names failed: ' + ((run.stderr || '').trim() || 'exit ' + run.status))
 const declared = (run.stdout || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-// The bound is a lower bound, so a run that read no declaration cannot pass by listing nothing.
 assert(declared.length >= 20, 'the standard library declares only ' + declared.length + ' pass(es): the declaration set was not read')
 assert(names.length === declared.length, 'the listing has ' + names.length + ' entries and stdlib/std.cml declares ' + declared.length)
 for (const name of declared) {
@@ -528,7 +514,6 @@ desc = "The guard's walk is a property, not a list of names: the recipe plants o
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
-# `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--selftest", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["the walk counted 1 of the 2", "the planted tree is gone"]
@@ -543,9 +528,6 @@ tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
 args = ["${case}", "--camel", "${camel}"]
 envs = ["CAMEL_DOC_FORM_PLANT_PAGE=camel forward.cml std::opt(safe_fp=true)"]
-# The planted page is a file outside `${test_tmp}` that the other tests of this plan read:
-# `parallel = false` is the rule for sharing something outside the scratch, and without it a
-# neighbour could meet the planted page mid-walk.
 parallel = false
 expect_exit = 1
 expect_stdout_contains = ["planted-page-", "a pass name followed by '(' is the removed form", "the command line refuses"]
@@ -560,7 +542,6 @@ tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
 args = ["${case}", "--camel", "${camel}"]
 envs = ["CAMEL_DOC_FORM_PLANT_PAGE=camel forward.cml std::fvm"]
-# Same reason as the test above: the plant is a file this plan's neighbours would read.
 parallel = false
 expect_exit = 0
 expect_stdout_contains = ["doc pass forms:", "accepted by the real parser"]
@@ -568,7 +549,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.word_form_only"
-desc = "The property, not a count: every pass invocation the documentation shows is accepted by the command line. The guard reads each one the way the command line reads it (`splitPassList`, `groupPassWords`, `parseSpec`), runs every distinct specification through the real parser followed by a pass name no build registers, and refuses the run when any of them is rejected before it runs — so this test is red the moment a page teaches a spelling the parser does not take, whatever the population is. Several specifications may share one invocation: the pipeline is resolved, and refused, before the first pass runs, so a batch whose refusal names the probe proves every specification in it, and any other batch is decided one specification at a time. What makes the coverage real is stated by the guard itself and checked here: it walked pages it names (458 measured on this tree), it found invocations, and every distinct specification reached the probe. It also proves it is not vacuous from the other side: `docs.walk_recipe` plants a page inside a tree a run writes and the same page outside it, and `docs.planted_page_is_red` plants a page with a removed spelling and requires the red to name it, and `docs.planted_page_passes_the_page_rule` is its control. Not scanned, by design: `CHANGELOG.md` (the release log, `changes.log` before the file took its present name), `internal/`, the two generated pages, and a plan's own `desc` (its label, not a page). The count the guard prints is a measurement of the pages — 249 invocations and 38 distinct specifications here, each accepted by the real parser, with one invocation observed in a plan's label and not counted — and it is not an assertion of this test: a page added or removed under the rule this change follows moves no line here. The guard walks the repository, so it must not walk the runner's own output: it did, and spent 76 s against a 75 s bound there, which the runner's 4x margin reads as a wall of 75 s — the bound was measuring the walk (51 GB of run records), not the test. Skipping the trees a run writes takes it to about 1 s here, so the bound is 30 s: an order of magnitude of room for a larger tree or a slower host, and a wall of 7.5 s after the margin."
+desc = "The property, not a count: every pass invocation the documentation shows is accepted by the command line. The guard runs each distinct specification through the real parser followed by a pass name no build registers and requires none to be rejected before it runs; `CHANGELOG.md`, the notes tree, generated pages and a plan's own `desc` are not scanned, and the bound is 30 s."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
@@ -576,8 +557,6 @@ args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["doc pass forms:", "pass invocation(s) in", "page(s),", "accepted by the real parser", "plan's own desc are reported and not counted", "excused", "parser invocation(s) for"]
 timeout_ms = 30000
-# Slow layer: over the 2 s the fast layer allows -- 2.12 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -631,7 +610,7 @@ timeout_ms = 20000
 [[tests]]
 name = "pass_guard.dangling_port_refused"
 tier = "slow"
-desc = "A pass that points an operator port at a node the graph does not have is refused by the commit itself, before any version is written: the message names the pass, the graph, the node and the port, and the run exits non-zero instead of crashing. This is the shape the guard for a pass's program claims to refuse and cannot see -- the encoder used to read through the reference and segfault before the guard was reached, so the refusal has to happen where the graph is written."
+desc = "A pass that points an operator port at a node the graph does not have is refused at the commit, before any version is written: the message names the pass, the graph, the node and the port, and the run exits non-zero instead of crashing."
 kind = "negative"
 case = "../../../cases/compile/pass_guard/plain.cml"
 args = ["${case}", "test::dangle_port"]
@@ -644,7 +623,7 @@ timeout_ms = 20000
 [[tests]]
 name = "pass_guard.maker_failure_reported"
 tier = "slow"
-desc = "A pass that refuses to be built is reported by name, with exit code 1: the construction site receives what the maker threw, through the same function the running site uses. Before, a throw from a maker reached the driver uncaught and the run ended with 'terminate called' and exit 134 -- the diagnostic existed, the receiver did not. The settle_runs=0 refusal this receiver was written for is now made earlier, while the pipeline is read, by the declaration's own check (diag_json::pass_parameter_value_refused); this case keeps the receiver itself under test."
+desc = "A pass that refuses to be built is reported by name with exit code 1: the construction site receives what the maker threw through the same function the running site uses. The `settle_runs=0` refusal is now made earlier while the pipeline is read, so this case keeps the receiver itself under test."
 kind = "negative"
 case = "../../../cases/compile/pass_guard/plain.cml"
 args = ["${case}", "test::broken_maker"]
@@ -658,7 +637,7 @@ timeout_ms = 20000
 [[tests]]
 name = "pass_guard.error_value_from_a_pass_is_reported"
 tier = "slow"
-desc = "A pass is `(f: F) => F!` (design principles 9.1): one that cannot produce the program ends with an error value, and that value is its answer. The driver reads the status the pipeline returns and reports the value as an error nobody handled -- with the pass that made it -- and the run exits non-zero. This case is what makes 'the driver reports it' a tested claim: the reader existed in tools/ while this change's first reading, grepping src/include/modules, called it missing."
+desc = "A pass is `(f: F) => F!`: one that cannot produce the program ends with an error value, and the driver reads the pipeline's status and reports it as an error nobody handled, with the pass that made it, exiting non-zero."
 kind = "behavior"
 case = "../../../cases/compile/pass_guard/plain.cml"
 args = ["${case}", "test::fails_with_value"]
@@ -682,7 +661,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "pass_guard.boundary_ports_names_the_place"
-desc = "The refusal of a port that points at a node of no type names where the broken argument is: the same sentence it has always carried, then the graph, the node and the port. Run straight on the binary (`camel <case> test::break_ports`, no script in between) here, because the defect this pins was a termination before the refusal could be reported: the record refresh interned a call signature whose parameter had no type, and the process ended with nothing on either stream."
+desc = "The refusal of a port that points at a node of no type names where the broken argument is: the same sentence it has always carried, then the graph, the node and the port. Run straight on the binary (`camel <case> test::break_ports`, no script in between)."
 kind = "negative"
 case = "../../../cases/compile/pass_guard/plain.cml"
 args = ["${case}", "test::break_ports"]

@@ -3,26 +3,6 @@ order = 486
 tier = "fast"
 tags = ["feat", "opt", "stream", "fuse"]
 
-# `std::opt` runs the library's `opt::fuse` after inlining and before folding. The entries below
-# read the forms the front end writes:
-#
-# - a stateful stream-producing loop with an effect-only for consumer: shape two, one fused loop,
-#   and no T.. stream type or stream-typed edge left (`chain`);
-# - the same loop pair with a stateful consumer whose body prints, then `take<3>` and `collect`:
-#   shape three, one fused loop and one EACH projection keeping the consumer's value; the body
-#   prints three times before and after fusion (`take_effects`);
-# - a function that hands out the stream loop: inline puts the producer in the Inline provenance
-#   region of the call while the consumer stands in the caller's region; fusion looks through that
-#   region to the shared control region and joins the pair (`through_call`);
-# - an EACH producer and the prelude's stream chain (`xs->stream->map<f>->filter<p>->collect`):
-#   `map` and `filter` are EACH nodes, which are neither loop producers nor fusion consumers, and
-#   `collect` is a collecting LOOP; nothing fuses, and both keep the output of the unoptimized run
-#   (`not_applied`, `not_applied_prelude`).
-#
-# `opt::fuse` is the driver; `graph::fuse` is the primitive that rewrites the graph. The graph
-# entries read the pass alone, so a change in the stage's order or a missing C++ call cannot hide
-# behind the runtime output being the same.
-
 [[tests]]
 name = "stream_fuse.effects.nvm"
 desc = "The effect-only for loop over a stateful stream loop, with no optimization: the producer's effect and then the consumer's run once per round, the consumer seeing the state after the producer's update."
@@ -121,7 +101,6 @@ args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-// The canonical document has no entry field: the root graph's exit call names the graph it calls.
 function mainGraph(doc) {
     const graphs = doc.graphs || []
     const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
@@ -178,7 +157,6 @@ args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-// The canonical document has no entry field: the root graph's exit call names the graph it calls.
 function mainGraph(doc) {
     const graphs = doc.graphs || []
     const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
@@ -235,7 +213,6 @@ args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-// The canonical document has no entry field: the root graph's exit call names the graph it calls.
 function mainGraph(doc) {
     const graphs = doc.graphs || []
     const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
@@ -414,7 +391,6 @@ args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-// The canonical document has no entry field: the root graph's exit call names the graph it calls.
 function mainGraph(doc) {
     const graphs = doc.graphs || []
     const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
@@ -482,7 +458,6 @@ args = ["${case}", "opt::inline", "opt::fuse", "std::jgir canonical=true", "std:
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-// The canonical document has no entry field: the root graph's exit call names the graph it calls.
 function mainGraph(doc) {
     const graphs = doc.graphs || []
     const root = graphs.find(g => g.root === true) || graphs.find(g => g.id === doc.root) || graphs[0]
@@ -508,18 +483,6 @@ if (loops !== 1) throw new Error("opt::fuse through call: expected 1 LOOP in mai
 if (calls !== 0) throw new Error("opt::fuse through call: expected the inlined call to be gone, got " + calls)
 if (eaches !== 0) throw new Error("opt::fuse through call: expected no EACH projection in main, got " + eaches)
 """
-
-# ---- the `compile/stream` runtime readings, unoptimized and through `std::opt` ----
-#
-# Each pair runs the same program on the back end the compile/stream plan uses for it, once
-# unoptimized and once with `std::opt` inserted before that back end; the second reads the bytes
-# and exit the first produced. The baseline entry copies the reading the compile/stream plan
-# already pins, so a failure says whether optimization changed the program. The four known-red
-# compile/stream cases (loop_state_consumes, map_three_owners, take_short_stream,
-# take_terminates) and the slow interval case are left out: the first four are red before this
-# plan in the 260 table, and the interval case is slow. `unfold_sequence` keeps its unoptimized
-# reading here; its `std::opt` reading is not in this plan. Graph-dump and diagnostic entries are
-# left out too: their output is the graph or the refusal, not the program's.
 
 [[tests]]
 name = "stream_diff.composition.base"
@@ -1002,9 +965,6 @@ expect_stdout_exact = "[3, 2, 1]\n[1]\n0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
-
-# Only the unoptimized reading is pinned for this case here; its comparison through `std::opt` is
-# not in this plan.
 
 [[tests]]
 name = "stream_diff.chunks_shapes.base"

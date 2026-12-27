@@ -3,19 +3,6 @@ order = 482
 tier = "fast"
 tags = ["feat", "opt", "effects", "commit-checks"]
 
-# The first of the two checks the effect analysis makes when a C++ pass commits a program
-# (docs/design/effects/analysis.cn.md 4.1): at every call site, the
-# footprint of the function value called must not exceed what the type at that call site declares.
-#
-# The case runs a test-only pass that writes exactly that defect, on the smallest program that can
-# show it. It is refused, and the diagnostic names the call site and the accesses the type leaves
-# out. The second check (order completeness) is not landed here; the commit that adds this plan
-# carries the readings of the existing passes it refuses.
-#
-# The second case is the same pass on a program where it has nothing to fold: nothing is refused and
-# the program runs, which is what makes the refusal above about the defect and not about naming the
-# pass.
-
 [defaults]
 kind = "negative"
 timeout_ms = 20000
@@ -39,30 +26,9 @@ args = ["${case}", "test::fold_function_type", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["fold_function_type: no injection point: no two functions of one shape to fold", "3"]
 
-# The exemption every pass written in Camel carries, read as the rule has it: the
-# check is a theorem for such a pass, so a shipped build (`NDEBUG`) does not ask it -- and a build
-# that has the suite asks anyway, which is how anyone knows the theorem still holds. One run prints
-# both answers, at one program and one pass, the request being the only difference between them:
-#
-#   CAMEL_CHECKS build asks=0                    the shipped build's answer
-#   CAMEL_CHECKS accepted, asked=0               the pass ran and was not checked
-#   CAMEL_CHECKS released: ...                   and the run went on, so nothing was checked
-#   CAMEL_CHECKS asked=1 -> ...                  the same program, the same pass, asked
-#   error[RuntimeDiag::PassEffectContainment]:   ...and refused
-#
-# The refusal ends the run at its own diagnostic, which is why the expectation is announced before
-# the second run and not confirmed after it: a check that has stopped refusing leaves
-# `CAMEL_CHECKS asked=1 -> accepted` instead, and that line is not in this list.
-#
-# The refusal is the diagnostic of the case above, on a pass (`opt::cse`, stdlib/opt.cml) whose
-# rewriting interface is the graph module's alone. That this plan runs on a Release install is what
-# makes the first line the shipped build's answer; the debug build answers `asked=1` by itself, and
-# `debug/camel_pass_commit_checks` is the plan that reads it there.
 [[tests]]
 name = "commit_checks.camel_pass_is_asked_when_the_build_asks"
 desc = "A pass written in Camel is not asked for the commit checks in a shipped build, and is refused by them the moment they are asked: the same program the fold made, handed to `opt::cse` twice in one run."
-# Shipped builds do not ask, so this is the reading of both of them; the entry below is the one the
-# build that asks needs. A Debug run skips this entry instead of reading a shipped build's silence.
 build = ["release", "profile"]
 kind = "negative"
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
@@ -72,14 +38,6 @@ timeout_ms = 20000
 expect_diagnostic_name = "RuntimeDiag::PassEffectContainment"
 expect_output_contains = ["fold_function_type: the call site at node", "now declares '(x: int) => int pure'", "while the body it runs is 'announced'", "CAMEL_CHECKS build asks=0", "CAMEL_CHECKS accepted, asked=0", "CAMEL_CHECKS released: the run continued past opt::cse with the checks off", "CAMEL_CHECKS asked=1 -> the same program, the same pass", "Pass 'opt::cse' returned a program whose call site reaches past the type it declares", "write console"]
 
-# What the check declined to judge, so that "I looked and it is fine" and "I refused to look" do not
-# read the same in a log. Both numbers are pinned: a checker that stays green by declining more has
-# to raise `declined` first, and one that judges nothing has to keep `checked` above zero.
-#
-# The reading is a run reading on the `effects` area of the tracing channel, not an environment switch
-# and no longer a log scope: a run's behaviour is decided by the program, the command line and the build
-# options (design principles 9.3), and one kind of reading has one way to ask for it -- `--trace effects`
-# (the rule moved it off the environment and off the `Pass` scope).
 [[tests]]
 name = "commit_checks.counts_what_it_declines"
 desc = "With the Pass scope at info, the check says what it compared and what it declined, and the two counts are pinned so that silence has to show up as a number."
@@ -116,10 +74,6 @@ expect_exit = 0
 timeout_ms = 20000
 expect_stderr_contains = ["effect containment: checked"]
 
-# A type that carries no clause promises nothing, so a call site that has one cannot be in breach:
-# "no promise, no breach" is not the same sentence as "a reading the checker cannot name", and the
-# two must not collapse into one branch. Here the call site is a call through a parameter whose type
-# is `(x: int) => int -- no resource clause at all -- and the body behind it prints.
 [[tests]]
 name = "commit_checks.a_type_that_promises_nothing"
 desc = "A call through a parameter of function type carries a Generic signature. The body behind the value prints, and that is not a violation: there was no promise to break."
@@ -149,31 +103,6 @@ assert(value === '3', `the value main returns, read from -o: ${value}`)
 }
 """
 
-# The effect-containment check, asked of a pass written in Camel because the build asks it.
-#
-# A pass whose rewriting interface is the graph module alone cannot build the defect the check looks
-# for, so the rule stopped asking it of such a pass (docs/design/effects/analysis.cn.md 4.1). The
-# rule keeps that saving only where it is paid for: a shipped build (`NDEBUG`) does not ask, and a
-# debug or test build asks anyway, which is how the theorem is kept true rather than assumed.
-#
-# `test::camel_commit_checks` prints what the build answers, then runs the pass. Here the answer is
-# the whole reading: the debug build asks by itself (`CAMEL_CHECKS build asks=1`), so the pass
-# written in Camel (`opt::cse`, stdlib/opt.cml) is refused the first time, on a program the fixture
-# made uncontained -- the same fold `test::fold_function_type` writes, the value a call site runs the
-# printing function through publishing the type of `doubled` while the body it calls prints.
-#
-# The shipped build's answer for the same fixture is pinned by this plan's
-# `commit_checks.camel_pass_is_asked_when_the_build_asks`: there the first line is
-# `asked=0 -> accepted` and the check refuses only after the request. This entry is
-# `build = ["debug"]`, so a Release run skips it with the reason instead of asking a shipped build to
-# answer as a Debug one would.
-#
-# `[SUMMARY]`'s total/pass/fail are structural -- what ran and what it decided -- and they hold
-# wherever the run happens. Its milliseconds are environmental: the run this was first read on printed
-# `[load] WARNING: 1m load 22.13 > 8 -- readings taken now are not comparable to quiet-host
-# readings`, so a duration from that night compares with another run of that night and with nothing
-# else. A reading carries its limit or it is not a reading.
-
 [[tests]]
 name = "commit_checks.camel_pass_asked_by_the_build"
 desc = "The Debug build asks the commit checks of a pass written in Camel, so the uncontained program the fixture made is refused without any request: `CAMEL_CHECKS build asks=1`, and then the containment diagnostic that names the call site and the access the type leaves out."
@@ -185,8 +114,5 @@ expect_exit = 1
 timeout_ms = 60000
 expect_diagnostic_name = "RuntimeDiag::PassEffectContainment"
 expect_output_contains = ["fold_function_type: the call site at node", "now declares '(x: int) => int pure'", "while the body it runs is 'announced'", "CAMEL_CHECKS build asks=1", "Pass 'opt::cse' returned a program whose call site reaches past the type it declares", "write console"]
-# Nothing is accepted and nothing is asked by the test: a build that did not ask would print
-# `accepted, asked=0` and then ask itself, and a check that had stopped firing would print
-# `accepted, asked=1`. Both are what this reading rejects.
 expect_output_not_contains = ["CAMEL_CHECKS accepted,", "CAMEL_CHECKS released:", "CAMEL_CHECKS asked=1 ->"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

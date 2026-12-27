@@ -2,11 +2,6 @@ id = "opt.extract_after_saturate"
 order = 380
 tier = "slow"
 tags = ["opt", "rewrite", "extract", "regress"]
-# `rewrite::extract` after `std::cxx::saturate` keeps every node of a block's sync chain once and in
-# order: saturation merges only pure nodes inside one region, so what the extraction rebuilds from the
-# classes it chose has the chain it started with. Two whole programs that once failed in the extraction
-# with `sync chain forks` (`spectral_norm` and `svm`) are run three ways -- as written, through the
-# greedy optimizer, and saturated then extracted -- and the three runs print the same.
 
 [[tests]]
 name = "extract_after_saturate.spectral_norm.plain"

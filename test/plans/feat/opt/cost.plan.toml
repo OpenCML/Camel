@@ -1,54 +1,3 @@
-# The cost an extraction reads, and the one thing that decides whether it reads anything.
-#
-# `relative_cost(n)` is the operator's own statement of how dear one run of it is (design principles
-# 9.11): `builtin_semantics.cpp` states 8 for a division and a remainder and 3 for a multiplication,
-# while tensor operators state a formula over the operand and result types through the same record
-# item. An operator that states nothing still reads as 1.0 at `graph.relative_cost`; that is the
-# reading's policy for silence, not a statement in the record.
-# The statement is one item of the operator's record, and a record is assembled from several
-# entrances: the core declares the arithmetic, and `operator_registry.cpp#mergeRecord` merges each
-# entrance's statement into the one record. An item `mergeRecord` does not merge is an item that is
-# written and never read, and it fails in the one way that looks correct: `relativeCostOf()` falls
-# back to 1.0, so the default cost of an extraction becomes "one per node" -- the reading
-# `cost=rules::nodes` gives -- and the two cost functions the library ships answer the same thing.
-#
-# `test/cases/opt/cost/cost_choice.cml` is the program where the two answers are different ones. One
-# value has two writings, a division and a product of two products, and the rule that makes the
-# second is a rule of the program itself:
-#
-#     x / 2.0  =>  (x * 0.25) * 2.0
-#
-# By the count of nodes the division is the cheap writing (3 against 5) and the extraction keeps it.
-# By the cost the operators state, the division is priced 8 and its two inputs 1.0 each (10), and the
-# products are priced 3 each with their three input nodes 1.0 each (9), so the extraction keeps the
-# longer writing. The two numbers are four lines apart and neither is guessed:
-# `cost.nodes_ignores_the_record` prints the division and its own 8.0,
-# `cost.default_reads_the_record` prints the two products and their own 3.0.
-#
-# The shape reading is `matrix_chain.cml`: for A[1000, 2], B[2, 1000], C[1000, 2], `(A @ B) @ C`
-# computes two products of 2,000,000 multiply-adds and `A @ (B @ C)` two products of 4,000. A rule
-# writes the right association from the left one, so saturation leaves both writings of one value.
-# `matrix_chain::saturated_report` prints the saturating pass's state before extraction, each
-# matmul's result shape and its own price from the record; the saturated entry is the control that
-# both writings are there, and the extraction entry reads the same report after
-# `rewrite::extract cost=rules::default` keeps the right association and executes it. The node
-# count alone cannot separate the associations: both are two products.
-#
-# The `cost_choice` entries are one reading each and they need all three:
-#
-#   saturated_both_writings  the saturation leaves one class with the two writings, so the choice
-#                            below is a choice and not a program that had one writing all along. A
-#                            rule that stopped firing would make both cost entries agree by there
-#                            being nothing to choose, and this entry is what says so.
-#   default_reads_the_record `rewrite::extract cost=rules::default` keeps the products: `halve div 0
-#                            mul 2`, each product stating 3.0, and the program prints 4.0.
-#   nodes_ignores_the_record `rewrite::extract cost=rules::nodes` keeps the division: `halve div 1
-#                            mul 0`, the division stating 8.0, and the program prints 4.0.
-#
-# The pair is the evidence: two cost functions, one program, two different writings. While the record
-# does not carry `cost`, both entries print `halve div 1 mul 0` and `:op/div_d=1.0` -- the same line,
-# which is what the defect looked like, and the reason an entry that asserted only "the program
-# prints 4.0" would have stayed green through it.
 
 id = "opt.cost"
 order = 1015
@@ -57,7 +6,7 @@ tags = ["feat", "opt", "graph", "extract"]
 
 [[tests]]
 name = "cost.saturated_both_writings"
-desc = "The saturation of `cost_choice.cml` under the program's own rule leaves one value with two writings, and `std::jgir` draws them: one class whose writings are one `:op/div_d` node and one `:op/mul_d` node, with a second `:op/mul_d` under it. A program whose rule no longer fires would have one writing and would make the two extraction entries below agree by having nothing to choose between; this entry is what refuses that reading."
+desc = "The saturation of `cost_choice.cml` under the program's own rule leaves one value with two writings, which `std::jgir` draws as one class: a `:op/div_d` node and a `:op/mul_d` node with a second `:op/mul_d` under it."
 kind = "behavior"
 case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "std::jgir", "std::nop"]
@@ -84,7 +33,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "cost.default_reads_the_record"
-desc = "`rewrite::extract cost=rules::default` chooses the writing of least cost, and the cost it reads is the one the operator states in its record: the products win over the division (9 against 10) even though they are the longer writing, so `halve` keeps two `:op/mul_d` nodes and no division, each product states 3.0, and the program prints 4.0. With `cost` not merged into the record both this entry and `cost.nodes_ignores_the_record` print `halve div 1 mul 0` and a product that states 1.0 -- one line for two different cost functions."
+desc = "`rewrite::extract cost=rules::default` reads the cost the operator states in its record: the two products win over the division (9 against 10), so `halve` keeps two `:op/mul_d` nodes and prints 4.0."
 kind = "behavior"
 case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "rewrite::extract", "cost=rules::default", "cost_choice::report", "std::nvm"]
@@ -96,7 +45,7 @@ timeout_ms = 30000
 [[tests]]
 name = "cost.nodes_ignores_the_record"
 tier = "slow"
-desc = "The positive control of the entry above: the same program, the same saturation, and `rewrite::extract cost=rules::nodes`, which counts nodes and reads no record. It keeps the division (3 against 5), so `halve` has one `:op/div_d` and no product, the division's own record states 8.0, and the program prints 4.0. Two cost functions on one program with two different answers is what makes the pair a reading; the same line twice would say only that an entry ran."
+desc = "`rewrite::extract cost=rules::nodes` counts nodes and reads no record: it keeps the division (3 against 5), so `halve` has one `:op/div_d` and no product, and the program prints 4.0."
 kind = "behavior"
 case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "rewrite::extract", "cost=rules::nodes", "cost_choice::report", "std::nvm"]
@@ -106,7 +55,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 [[tests]]
 name = "cost.matrix_chain_both_writings"
-desc = "The saturation of `matrix_chain.cml` under the program's own rule leaves one three-matrix product with both associations: four matmul nodes. `saturated_report` reads the state the saturating pass just made and prints each node's result shape and its own price from the operator record: the left writing `(A @ B) @ C` has two products of 2,000,000 multiply-adds, and the right writing `A @ (B @ C)` two products of 4,000. This entry is the positive control for the extraction below: with no rule application there would be two nodes and no choice of association."
+desc = "The saturation of `matrix_chain.cml` leaves one three-matrix product with both associations: four matmul nodes, the left writing's two products at 2,000,000 multiply-adds and the right writing's at 4,000."
 kind = "behavior"
 case = "../../../cases/opt/cost/matrix_chain.cml"
 args = ["${case}", "matrix_chain::saturated_report", "std::nop"]
@@ -142,7 +91,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "cost.matrix_chain_default_reads_shapes"
-desc = "`rewrite::extract cost=rules::default` on the saturated three-matrix chain chooses the right association `A @ (B @ C)`: the report after extraction prints two matmuls, the inner result `f32 [2, 2]` at 4,000 and the outer `f32 [1000, 2]` at 4,000, and the program still computes 2000. The left association would print a `f32 [1000, 1000]` node at 2,000,000 and an outer `f32 [1000, 2]` at 2,000,000, so the rows and the count are the reading that the shape formulas, not the node count, decided the choice."
+desc = "`rewrite::extract cost=rules::default` on the chain chooses the right association `A @ (B @ C)`: two matmuls, `f32 [2, 2]` at 4,000 and `f32 [1000, 2]` at 4,000, and the program computes 2000."
 kind = "behavior"
 case = "../../../cases/opt/cost/matrix_chain.cml"
 args = ["${case}", "matrix_chain::tabled", "rewrite::extract", "cost=rules::default", "matrix_chain::report", "std::nvm"]

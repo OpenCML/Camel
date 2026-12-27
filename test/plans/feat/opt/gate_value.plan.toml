@@ -102,8 +102,6 @@ verify_script = '''
  assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label==='std:io/println'&&e.target===g.exit),'return completion lost');
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.12 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -134,8 +132,6 @@ verify_script = '''
  assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label==='std:io/println'&&e.target===g.exit),'return completion lost');
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.21 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -194,8 +190,6 @@ verify_script = '''
  assert(ordered(held,middle)&&ordered(middle,result)&&ordered(result,last)&&ordered(last,node(g.exit)),'consumer waiting order lost');
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.04 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -217,8 +211,6 @@ backends_agree = ["stdout_normalized"]
 verify_script = '''
 ({input,assert})=>assert(input.normalized.stdout.trim()==="right\n0.4138508284758604",input.normalized.stdout)
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.07 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]

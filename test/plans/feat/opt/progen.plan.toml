@@ -5,23 +5,20 @@ tags = ["feat", "opt", "progen", "differential"]
 
 [[tests]]
 name = "progen_check"
-desc = "Random programs with a reference output computed outside the compiler (test/tools/progen): a fixed batch of seeds over integer, float, bool and string arithmetic, arrays, tuples, structs, let and var (written through var parameters and captures), if and match, functions, bounded recursion, closures, higher-order functions, map / filter / fold / foreach / zip / range, sync blocks with println, and wait. Each program runs without passes and under every distinct cell of the cross matrix (each rewrite sequence once on the node VM; no rewrite, std::cxx::inline, std::opt and std::macro std::opt also on the bytecode VM, the JIT and the parallel scheduler), and every run must print exactly the reference output or decline with a located diagnostic of a pass. The batch is fixed: a cell prints the reference output or declines with a located diagnostic of a pass, and the defect a red cell shows is recorded in the progen findings page."
+desc = "Random programs with a reference output computed outside the compiler (test/tools/progen), over a fixed batch of seeds and every distinct cell of the cross matrix: each run must print exactly the reference output or decline with a located diagnostic of a pass. The batch is fixed, and the defect a red cell shows is recorded in the progen findings page."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/progen/progen.py"
-# `${camel}` is the compiler of the build under test, named before the subcommand.
 args = ["${case}", "--camel", "${camel}", "check"]
 expect_exit = 0
 expect_stdout_contains = ["0 wrong", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
 timeout_ms = 1000000
 
 [[tests]]
 name = "progen_fixed"
-desc = "The archived progen findings that are recorded as fixed (test/cases/opt/progen/findings.json, key `fixed`): reduced programs on which std::cxx::inline, std::opt or a pass after them ran code of a branch arm that is not taken, dropped or reordered an effect of a sync block, produced a wrong value, or crashed. Each runs under the rewrite sequence it was found with and under std::cxx::inline, std::opt, std::cxx::inline std::cxx::dce, std::opt and std::cxx::specialize, on the node VM, the bytecode VM, the JIT and the parallel scheduler, and every run must print exactly the output the generator's reference evaluator computed."
+desc = "The archived progen findings recorded as fixed (`test/cases/opt/progen/findings.json`, key `fixed`): reduced programs on which the passes ran an untaken branch arm, dropped or reordered a sync block's effect, produced a wrong value, or crashed. Each runs under the sequence it was found with and under each rewrite sequence, on all four back ends, and must print the generator's reference output."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/progen/progen.py"

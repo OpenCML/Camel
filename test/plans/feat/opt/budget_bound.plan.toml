@@ -3,13 +3,6 @@ order = 342
 tier = "fast"
 tags = ["feat", "opt", "budget"]
 
-# The growth budget is charged before a specialization or an inlining is made, so the program the
-# pass leaves is bounded by the budget's arithmetic and not by what the unrolling would reach. The
-# reading is the node count of `std::stats` (deterministic, unlike a time). The program is
-# `cases/opt/generic/budget_bound.cml`: unrolled in full it is about 8500 nodes, and an engine that
-# charged a callee at the size it had before the round's own inlinings went from 450 nodes at a
-# budget of 1024 to that whole tree at 2048, and stayed there at 4096.
-
 [[tests]]
 name = "budget_bound.1024"
 desc = "growth_budget=1024: the program is permute(6) = 8660 calls, as before, and has at most 1024 + 200 nodes: the budget bounds what the optimizer copies, and the program it leaves is that large and no larger."
@@ -62,8 +55,4 @@ assert(stats.nodes <= 4096 + 200, `program too large for the budget: ${stats.nod
 assert(out.endsWith('8660'), `unexpected output: ${out}`)
 }
 """
-# The largest budget inlines the most, so this run does the most work of the three: about 6 s of
-# CPU on a loaded host. The timeout keeps the runner's fourfold margin over that and is no
-# bound on the time itself.
 timeout_ms = 60000
-

@@ -3,30 +3,6 @@ order = 340
 tier = "fast"
 tags = ["feat", "opt", "devirtualize", "typecheck"]
 
-# `std::cxx::devirtualize` turns a call through a value into a direct call once it knows which
-# function the value is (src/kernel/runtime/draft_inline.cpp#devirtualizeStaticCallInDraft). A call site
-# says only what it passes and what it hands on; the signature is the callee's. So the question
-# these cases ask is what happens to a CALL that has been pointed at a function its arguments do not
-# fit -- a graph no source can write, because the front end type-checks a call against the value it
-# names, and the only way to build one is a transaction that retargets the call afterwards
-# (`test::recallee_arity`, `test::recallee_type`, test/passes/test/fault.h).
-#
-# What the readings say, and what each case therefore pins:
-#
-#  - the CALL itself is not checked at commit: a graph whose call passes two arguments to a function
-#    of one port is accepted (`callee_arity.commit_accepts_the_call`), and the refusal comes from the
-#    run ("Runtime indirect call norm-arity mismatch"). A retarget between types is worse: the run
-#    does not refuse it either, and the process dies of a segmentation fault. So a pass may not
-#    simply keep such a CALL and trust a later check to refuse it -- there is none.
-#  - the pass that knows the callee refuses it, and that is what the two `*.devirtualize` cases pin:
-#    the FUNC it writes is checked at commit against the callee's ports (17_graph_rewrite_api_contracts
-#    4 rule 7 for the counts, 4.2 for the types), and the commit says which argument and which
-#    parameter disagree. This is the "already blocked" answer: nothing is fixed here, the cases hold
-#    the behaviour still.
-#  - the same programs with no retarget are devirtualized completely (the two `callee_fits.*` cases):
-#    `indirect_calls` 3 -> 0 and `direct_calls` 0 -> 3, which is what the two cases above must not
-#    have switched off.
-
 [[tests]]
 name = "callee_fits.arity"
 build = ["release"]
@@ -69,7 +45,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "callee_arity.commit_accepts_the_call"
-desc = "The retarget alone: the commit of the pass that wrote the call says nothing about it -- the stats line is printed with the call still in the graph -- and what refuses the program is the run, at the call ('Runtime indirect call norm-arity mismatch: caller graph 'main' node 4 has 2 args, target graph 'shift1' has 1 norm ports'). The reading is the reason a pass may not keep such a call and leave it to a check that is not there."
+desc = "The retarget alone: the commit of the pass that wrote the call says nothing about it (the stats line is printed with the call still in the graph), and the run refuses the program at the call with a norm-arity mismatch (2 args against 1 norm port)."
 kind = "behavior"
 case = "../../../cases/opt/devirtualize/recallee_arity.cml"
 args = ["${case}", "test::recallee_arity", "std::stats"]
