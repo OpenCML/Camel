@@ -53,3 +53,8 @@ done = "逐形态有读数（四后端）；该拒的同句、该补的正确梯
 id = "C-1216-985"
 do = "369 新红（无卡）：modules.autodiff_library_reverse :: autodiff.loop_branch.nvm（368 pass→369 fail exit 1；同组 loop_branch.fvm、two_loops.{nvm,fvm} 是旧红）；尖 ff70a0884a，窗口 0b8ea8b2..ff70a0884a。先复跑判稳否，稳则归因到笔，修或开卡放行。"
 done = "修则点名字例绿（四后端）；开卡放行则来源+证据齐、进卡表；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-989"
+do = "7184 新基红 18：autodiff loop 8 例（loop_grad_* 五、loop_residual_grad、loop_stream_readers、stream_param_call_grad）nvm/fvm 全红，prelude.cml:1718 Index 6 out of range；16f3 全过，窗口只 917 动 src；与 977 同症状。"
+done = "18 条四后端稳定绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
