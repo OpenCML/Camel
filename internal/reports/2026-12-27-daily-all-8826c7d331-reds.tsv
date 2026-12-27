@@ -1,0 +1,164 @@
+# tree: tree 8826c7d331, named | 2026-12-27 13:58 (+0800) | host tangshan88 | -Jobs 8 | tier slow | wall_ms 5123070 | run (unnamed) | build release
+# approved by: D-1216-30
+# combined reading of TWO runs of tree 8826c7d33156544b283f1090d17ddbfe17608a28 (detached, clean; same -NoBuild install retained/tree-2724191469/latest by fingerprint; -Tier slow; -Backends fvm; 30-minute test-time cap):
+#   run 20261227_132657_36352_e2o4 (all of test/plans, -Jobs 8): started 13:27:03, ended 13:59:58; plan 1,803.8 s, wall_ms 1803823; ran 1412 cases (pass 1347, fail 65); skip 10; 701 not run (cap reached); slow red rows in this table: 65
+#   run 20261227_140656_39396_s3sh (the 701 cases run 1 left unrun, by name: -Entry x701, -Jobs 16 asked, clamped to 8 by the tool): started 14:06:53, ended 15:04:53; plan 3,319.2 s, wall_ms 3319248; ran 680 cases (pass 630, fail 50); skip 11 (the other 4639 of the summary's 4650 skipped are entries this targeted run did not select: back end not selected), xfail 10; not run 0; slow red rows in this table: 50
+# rows below are the union of the slow-layer failures measured in the two runs (each case once; run 2 re-read the 701 cases run 1 did not run); the "# new since" section compares this union with the previous table.
+# 115 failed in this layer; class: exit 65, assertion 39, timeout 11
+# family: mm.gc_pacing 14, modules.onnx 9, linear.jit_framed 6, para.exec_pred 5, tutorial.examples 5, exemplars 4, mm.capacity 4, trans.cpp 4, linear.loops 3, modules.onnx_loop_collect 3, modules.stdlib_registry 3, opt.inline_use 3, opt.progen 3, opt.screens 3, trans.jgir 3, compile.diag_catalog 2, compile.entry_args 2, compile.ref 2, defun 2, examples 2, modules.graph_facts 2, opt.algebra 2, opt.effects_kept 2, opt.pass_params 2, tools.cli 2, tools.lsp 2, trans.cml 2, compile.diag_fixes 1, compile.type_identity 1, compile.type_text 1, consistency.limits 1, consistency.runner 1, consistency.values 1, gate.conformance 1, gpu.tiles 1, gpu.transformer 1, mm.graph_space 1, modules.checkpoints 1, modules.tiles 1, opt.control 1, opt.fold_warning 1, opt.generic 1, tools.debugger 1, tools.inspect_copies 1, trans.port_fill_metadata 1, transforms 1
+# plan	test	class	evidence	family	tier
+compile.diag_catalog	catalog.coverage_zero	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_catalog	catalog.pinned_coverage	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_fixes	fixes_apply	exit	expected exit 0, got exit 1	compile.diag_fixes	slow
+compile.entry_args	entry_args.cpp_open	assertion	stdout does not contain 'args.integer(0), args.number(1), args.text(2), args.boolean(3)'	compile.entry_args	slow
+compile.entry_args	entry_args.struct_directory_and_result	exit	expected exit 0, got exit 1	compile.entry_args	slow
+compile.ref	ref.content_survives_collection.fvm	timeout	expected exit 0, got timeout after 40000 ms	compile.ref	slow
+compile.ref	ref.fold_takes_its_initial.count.fvm	assertion	verification exited 1	compile.ref	slow
+compile.type_identity	type_identity.corpus	exit	expected exit 0, got exit 1	compile.type_identity	slow
+compile.type_text	type_text.roundtrip	exit	expected exit 0, got exit 1	compile.type_text	slow
+consistency.limits	limit.largest.value.no_crash.prl	assertion	verification exited 1	consistency.limits	slow
+consistency.runner	runner.backend_matrix	exit	expected exit 0, got exit 1	consistency.runner	slow
+consistency.values	value.deep_enum_chain.fvm	timeout	expected exit 0, got timeout after 30000 ms	consistency.values	slow
+defun	defun.four_backends	exit	expected exit 0, got exit 1	defun	slow
+defun	defun.higher_order.lowered	assertion	verification exited 1	defun	slow
+examples	examples.case_study.break_rate.fvm	assertion	snapshot differs from golden	examples	slow
+examples	examples.case_study.drop_print.fvm	assertion	snapshot differs from golden	examples	slow
+exemplars	01_scalar_boundary	exit	expected exit 0, got exit 1	exemplars	slow
+exemplars	02_branch_shape_contract	exit	expected exit 0, got exit 1	exemplars	slow
+exemplars	05_effect_order	exit	expected exit 0, got exit 1	exemplars	slow
+exemplars	08_structured_control_flow	exit	expected exit 0, got exit 1	exemplars	slow
+gate.conformance	gate.conformance_matrix	exit	expected exit 0, got exit 1	gate.conformance	slow
+gpu.tiles	returned_loss_pullback	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.transformer	reshape_shape_metadata	assertion	verification exited 1	gpu.transformer	slow
+linear.jit_framed	framed.faults.compiled	exit	expected exit 0, got exit 1	linear.jit_framed	slow
+linear.jit_framed	framed.faults.div.fvm	assertion	expected diagnostic RuntimeDiag::DivisionByZero, line 30, column 20	linear.jit_framed	slow
+linear.jit_framed	framed.faults.index.fvm	assertion	expected diagnostic RuntimeDiag::IndexOutOfRange, line 14, column 14	linear.jit_framed	slow
+linear.jit_framed	framed.faults.isolated.fvm	exit	expected exit 0, got exit 1	linear.jit_framed	slow
+linear.jit_framed	framed.faults.rem.fvm	assertion	expected diagnostic RuntimeDiag::DivisionByZero, line 22, column 14	linear.jit_framed	slow
+linear.jit_framed	framed.operators.compiled	assertion	output does not contain 'compiled & cached graph 'twice' as framed code'	linear.jit_framed	slow
+linear.loops	loops.onnx_exported	exit	expected exit 0, got exit 1	linear.loops	slow
+linear.loops	loops.onnx_exported_prl	exit	expected exit 0, got exit 1	linear.loops	slow
+linear.loops	loops.zero_leaf_state.dump	assertion	verification exited 1	linear.loops	slow
+mm.capacity	capacity.fanout	timeout	expected exit 0, got timeout after 240000 ms	mm.capacity	slow
+mm.capacity	capacity.fold_clone_limit	exit	expected exit 1, got exit 0	mm.capacity	slow
+mm.capacity	capacity.perm_query_types	exit	expected exit 0, got exit 1	mm.capacity	slow
+mm.capacity	capacity.wide_graph	timeout	expected exit 0, got timeout after 240000 ms	mm.capacity	slow
+mm.gc_pacing	gc_pacing.adopted_block	assertion	verification exited 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_fvm	timeout	expected exit 0, got timeout after 240000 ms	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_mark_sweep	timeout	expected exit 0, got timeout after 240000 ms	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_nvm	timeout	expected exit 0, got timeout after 240000 ms	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_prl	timeout	expected exit 0, got timeout after 240000 ms	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.default_sizes	timeout	expected exit 0, got timeout after 360000 ms	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_fvm	assertion	verification exited 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_nvm	assertion	verification exited 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_steps	assertion	verification exited 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.training_400	assertion	stdout does not contain 'gc_training_peak base=2117768'	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.training_800	assertion	stdout does not contain 'gc_training_peak base=2117768'	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.versions_bounded_1e3	assertion	verification exited 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.versions_bounded_1e4	assertion	verification exited 1	mm.gc_pacing	slow
+mm.gc_pacing	gc_pacing.views_once	assertion	verification exited 1	mm.gc_pacing	slow
+mm.graph_space	graph_space.function_value_keeps_program	timeout	expected exit 0, got timeout after 60000 ms	mm.graph_space	slow
+modules.checkpoints	native_state_checkpoints	exit	expected exit 0, got exit 1	modules.checkpoints	slow
+modules.graph_facts	rewrite_macro_simplify	assertion	verification exited 1	modules.graph_facts	slow
+modules.graph_facts	rewrite_opt	assertion	verification exited 1	modules.graph_facts	slow
+modules.onnx	capability_vs_torch	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_cond	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_for	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_array_fold	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_core_slice	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_if	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map_dynamic	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	pass_export_bytes_same	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx_loop_collect	loop_collect_forward_main.ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_while_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.stdlib_registry	registry.declaration_load_failure_is_an_error	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.docs_complete	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.migrations_stay_migrated	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.tiles	gpu_scope.placement_with_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'	modules.tiles	slow
+opt.algebra	integrated.graph.false	assertion	verification exited 1	opt.algebra	slow
+opt.algebra	integrated.graph.true	assertion	verification exited 1	opt.algebra	slow
+opt.control	control.pipeline_contract	exit	expected exit 0, got exit 1	opt.control	slow
+opt.effects_kept	opt_matches_interpreter.mnist.nvm	exit	expected exit 0, got exit 1	opt.effects_kept	slow
+opt.effects_kept	pass_written.inventory.nvm	exit	expected exit 0, got exit 1	opt.effects_kept	slow
+opt.fold_warning	constant_fault_reached.json	assertion	verification exited 1	opt.fold_warning	slow
+opt.generic	simplify_growth_budget.environment_ignored	timeout	expected exit 0, got timeout after 8000 ms	opt.generic	slow
+opt.inline_use	inline_keeps_stdout.drop.nvm	assertion	stdout does not contain 'INLINE_USE_DROP erased=2'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=3'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.twice_inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=5'	opt.inline_use	slow
+opt.pass_params	docs.planted_page_passes_the_page_rule	exit	expected exit 0, got exit 1	opt.pass_params	slow
+opt.pass_params	docs.word_form_only	exit	expected exit 0, got exit 1	opt.pass_params	slow
+opt.progen	progen_check	exit	expected exit 0, got exit 1	opt.progen	slow
+opt.progen	progen_fixed	exit	expected exit 0, got exit 1	opt.progen	slow
+opt.progen	progen_seed_4	exit	expected exit 0, got exit 1	opt.progen	slow
+opt.screens	nn.checkpoint_roundtrip	exit	expected exit 0, got exit 1	opt.screens	slow
+opt.screens	nn.lrit	exit	expected exit 0, got exit 1	opt.screens	slow
+opt.screens	nn.mnist	exit	expected exit 0, got exit 1	opt.screens	slow
+para.exec_pred	fault.predecessors	assertion	verification exited 1	para.exec_pred	slow
+para.exec_pred	loop.nvm	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl_fanout_all	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	sync_block.predecessors	assertion	verification exited 1	para.exec_pred	slow
+tools.cli	cli.failed_program_paths	exit	expected exit 0, got exit 1	tools.cli	slow
+tools.cli	cli.inspect_gct_reports_a_failed_build	exit	expected exit 0, got exit 1	tools.cli	slow
+tools.debugger	debugger.dap_fusion_group	exit	expected exit 0, got exit 1	tools.debugger	slow
+tools.inspect_copies	inspect.copies.case_study_step_answers	assertion	verification exited 1	tools.inspect_copies	slow
+tools.lsp	lsp.editing	exit	expected exit 0, got exit 1	tools.lsp	slow
+tools.lsp	lsp.navigation	exit	expected exit 0, got exit 1	tools.lsp	slow
+trans.cml	print_and_recompile	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cml	print_then_run_agrees_with_the_origin	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cpp	agree_with_fvm	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.cpp	every_expect_program_links_no_runtime	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.cpp	every_fault_program_says_what_fvm_says	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.cpp	narrow_one_program_twenty_times	assertion	stdout does not contain '20 of 20: exit 0'	trans.cpp	slow
+trans.jgir	gir_formats_and_json	exit	expected exit 0, got exit 1	trans.jgir	slow
+trans.jgir	loop_state_ports_canonical_document	assertion	verification exited 1	trans.jgir	slow
+trans.jgir	loop_state_ports_canonical_form	assertion	verification exited 1	trans.jgir	slow
+trans.port_fill_metadata	port_names_and_fill_types	exit	expected exit 0, got exit 1	trans.port_fill_metadata	slow
+transforms	vjp_api.the_two_tables_are_compared	exit	expected exit 0, got exit 1	transforms	slow
+tutorial.examples	tutorial.examples.05_map_order_prl	exit	expected exit 0, got exit 1	tutorial.examples	slow
+tutorial.examples	tutorial.examples.05_map_order.fvm	exit	expected exit 0, got exit 1	tutorial.examples	slow
+tutorial.examples	tutorial.examples.07_errors.fvm	assertion	output does not contain 'SemanticDiag::UnusedFallibleValue'	tutorial.examples	slow
+tutorial.examples	tutorial.examples.09_errors.fvm	assertion	output does not contain 'SemanticDiag::UnusedFallibleValue'	tutorial.examples	slow
+tutorial.examples	tutorial.examples.10_same_resource.fvm	assertion	snapshot differs from golden	tutorial.examples	slow
+
+# new since 2026-12-16-daily-all-bd548983a8-reds.tsv: 38 of 115
+# new	compile.diag_catalog	catalog.pinned_coverage	exit	expected exit 0, got exit 1	compile.diag_catalog	-
+# new	compile.entry_args	entry_args.cpp_open	assertion	stdout does not contain 'args.integer(0), args.number(1), args.text(2), args.boolean(3)'	compile.entry_args	-
+# new	compile.ref	ref.content_survives_collection.fvm	timeout	expected exit 0, got timeout after 40000 ms	compile.ref	-
+# new	compile.ref	ref.fold_takes_its_initial.count.fvm	assertion	verification exited 1	compile.ref	-
+# new	compile.type_identity	type_identity.corpus	exit	expected exit 0, got exit 1	compile.type_identity	-
+# new	compile.type_text	type_text.roundtrip	exit	expected exit 0, got exit 1	compile.type_text	-
+# new	consistency.limits	limit.largest.value.no_crash.prl	assertion	verification exited 1	consistency.limits	-
+# new	defun	defun.four_backends	exit	expected exit 0, got exit 1	defun	-
+# new	defun	defun.higher_order.lowered	assertion	verification exited 1	defun	-
+# new	examples	examples.case_study.break_rate.fvm	assertion	snapshot differs from golden	examples	-
+# new	exemplars	01_scalar_boundary	exit	expected exit 0, got exit 1	exemplars	-
+# new	exemplars	02_branch_shape_contract	exit	expected exit 0, got exit 1	exemplars	-
+# new	gpu.transformer	reshape_shape_metadata	assertion	verification exited 1	gpu.transformer	-
+# new	linear.jit_framed	framed.operators.compiled	assertion	output does not contain 'compiled & cached graph 'twice' as framed code'	linear.jit_framed	-
+# new	linear.loops	loops.zero_leaf_state.dump	assertion	verification exited 1	linear.loops	-
+# new	mm.capacity	capacity.fanout	timeout	expected exit 0, got timeout after 240000 ms	mm.capacity	-
+# new	mm.capacity	capacity.perm_query_types	exit	expected exit 0, got exit 1	mm.capacity	-
+# new	mm.capacity	capacity.wide_graph	timeout	expected exit 0, got timeout after 240000 ms	mm.capacity	-
+# new	mm.gc_pacing	gc_pacing.versions_bounded_1e3	assertion	verification exited 1	mm.gc_pacing	-
+# new	mm.graph_space	graph_space.function_value_keeps_program	timeout	expected exit 0, got timeout after 60000 ms	mm.graph_space	-
+# new	opt.control	control.pipeline_contract	exit	expected exit 0, got exit 1	opt.control	-
+# new	opt.effects_kept	opt_matches_interpreter.mnist.nvm	exit	expected exit 0, got exit 1	opt.effects_kept	-
+# new	opt.generic	simplify_growth_budget.environment_ignored	timeout	expected exit 0, got timeout after 8000 ms	opt.generic	-
+# new	opt.pass_params	docs.planted_page_passes_the_page_rule	exit	expected exit 0, got exit 1	opt.pass_params	-
+# new	opt.pass_params	docs.word_form_only	exit	expected exit 0, got exit 1	opt.pass_params	-
+# new	opt.screens	nn.checkpoint_roundtrip	exit	expected exit 0, got exit 1	opt.screens	-
+# new	opt.screens	nn.lrit	exit	expected exit 0, got exit 1	opt.screens	-
+# new	opt.screens	nn.mnist	exit	expected exit 0, got exit 1	opt.screens	-
+# new	para.exec_pred	sync_block.predecessors	assertion	verification exited 1	para.exec_pred	-
+# new	tools.cli	cli.failed_program_paths	exit	expected exit 0, got exit 1	tools.cli	-
+# new	tools.cli	cli.inspect_gct_reports_a_failed_build	exit	expected exit 0, got exit 1	tools.cli	-
+# new	tools.debugger	debugger.dap_fusion_group	exit	expected exit 0, got exit 1	tools.debugger	-
+# new	tools.inspect_copies	inspect.copies.case_study_step_answers	assertion	verification exited 1	tools.inspect_copies	-
+# new	trans.jgir	loop_state_ports_canonical_document	assertion	verification exited 1	trans.jgir	-
+# new	trans.jgir	loop_state_ports_canonical_form	assertion	verification exited 1	trans.jgir	-
+# new	transforms	vjp_api.the_two_tables_are_compared	exit	expected exit 0, got exit 1	transforms	-
+# new	tutorial.examples	tutorial.examples.05_map_order_prl	exit	expected exit 0, got exit 1	tutorial.examples	-
+# new	tutorial.examples	tutorial.examples.05_map_order.fvm	exit	expected exit 0, got exit 1	tutorial.examples	-
