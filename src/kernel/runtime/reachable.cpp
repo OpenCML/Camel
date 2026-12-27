@@ -240,70 +240,59 @@ FunctionGraphWalk walkFunctionGraphs(
                 pending.emplace_back(next, home);
             }
         };
-        const auto refs = graph->refs();
-        for (size_t i = 0; i < refs.size(); ++i) {
-            GCGraph *next = refs[i];
-            // A by-value reference with no role to an implementation body is an ordinary nested
-            // entry: the program's own reachability walk does not read through it, and the used
-            // closure of a function value does not either.
-            if (!wholeTable && next != nullptr && graph->refRoles(i) == 0 && next->isImplBody()) {
-                continue;
+        for (const GraphEdge &edge :
+             graphEdges(program, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+            // An entry to an implementation body is not read through unless the whole table is.
+            if (wholeTable || edge.roles != 0 || !edge.target->isImplBody()) {
+                add(edge.target);
             }
-            add(next);
         }
-        for (GCGraph *next : graph->ruleGraphs()) {
-            add(next);
-        }
-        // A lifted graph names the primal it was lifted from, and that source is part of the
-        // value's closure: a transform that reads the lift's lineage (the lift of a transpose)
-        // must reach the graph the lineage names from the value's own tables. The source is the
-        // graph a table of the value names under that id, and its table is the table that names
-        // it; a source no table of the value names is no graph of the value's closure and is not
-        // pulled in from a program by id.
-        for (const GraphId lineage : graph->lineageRefs()) {
-            const auto source = named.find(lineage);
-            if (source == named.end()) {
-                continue;
+        for (const GraphEdge &edge : graphEdges(program, *graph, {kEdgeStatic, kEdgeRule})) {
+            if ((edge.roles & kGraphRefRule) != 0) {
+                add(edge.target);
             }
-            GCGraph *next         = source->second.first;
-            const EnvTable *table = source->second.second;
-            if (tableOf.emplace(next, table).second) {
-                pending.emplace_back(next, table);
+        }
+        // A lifted graph names its primal; only a table of the value names it, with that table.
+        const auto resolveLineage = [&](const GCGraph &from, auto &&emit) {
+            for (const GraphId lineage : from.lineageRefs()) {
+                const auto source = named.find(lineage);
+                if (source != named.end()) {
+                    emit(source->second.first);
+                }
+            }
+        };
+        for (const GraphEdge &edge :
+             graphEdges(program, *graph, {kEdgeLineage}, nullptr, resolveLineage)) {
+            const auto source     = named.find(edge.target->id());
+            const EnvTable *table = source != named.end() ? source->second.second : home;
+            if (tableOf.emplace(edge.target, table).second) {
+                pending.emplace_back(edge.target, table);
             } else {
-                add(next);
+                add(edge.target);
             }
         }
-        if (graph->hasNodePayload()) {
-            const Program *owner = program;
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                const camel::core::SymId name = graph->calleeNameOf(it.ref());
-                if (name == camel::core::kEmptySym) {
-                    continue;
+        // The graph id comes first (a generated callee need not be a table entry), then the tables.
+        const auto resolveCall = [&](const GCGraph &from, gc_node_ref_t ref) -> GCGraph * {
+            const std::string_view text = camel::core::symbolText(from.calleeNameOf(ref));
+            GCGraph *callee             = nullptr;
+            if (program != nullptr) {
+                const GraphId targetId = from.calleeIdOf(ref);
+                if (targetId != kInvalidGraphId) {
+                    callee = program->graph(targetId);
                 }
-                const std::string_view text = camel::core::symbolText(name);
-                GCGraph *callee             = nullptr;
-                // The plan names a direct call's target by graph id and reads the name only to
-                // resolve it. A generated callee (a vmap batch, a rewritten body) need not be a
-                // table entry, so the id the node names holds first. When the program holds the
-                // graph, the program's own resolution knows the table the call was built against
-                // (and calleeOfName selects the table that owns a key the home table misses); the
-                // table the value reached the graph with is the backstop for a foreign graph.
-                if (owner != nullptr) {
-                    const GraphId targetId = graph->calleeIdOf(it.ref());
-                    if (targetId != kInvalidGraphId) {
-                        callee = owner->graph(targetId);
-                    }
-                    if (callee == nullptr && owner->holds(*graph)) {
-                        callee = owner->calleeOf(home, *graph, it.ref());
-                    }
+                if (callee == nullptr && program->holds(from)) {
+                    callee = program->calleeOf(home, from, ref);
                 }
-                if (callee == nullptr && home != nullptr) {
-                    if (const EnvEntry *entry = home->lookup(text)) {
-                        callee = entry->graph;
-                    }
-                }
-                add(callee);
             }
+            if (callee == nullptr && home != nullptr) {
+                if (const EnvEntry *entry = home->lookup(text)) {
+                    callee = entry->graph;
+                }
+            }
+            return callee;
+        };
+        for (const GraphEdge &edge : graphEdges(program, *graph, {kEdgeCall}, resolveCall)) {
+            add(edge.target);
         }
     }
     return answer;
@@ -471,43 +460,42 @@ bool sameUsedBindings(const Function &left, const Function &right) {
         if (!seen.insert({step.leftGraph, leftHome, rightHome}).second) {
             continue;
         }
-        // A name resolves in the table that owns the graph, or in the table the graph was reached
-        // with; the two values are the same function only when every name they use resolves to the
-        // same graph. A name neither table maps is no part of the comparison.
-        if (leftHome != rightHome && step.leftGraph->hasNodePayload()) {
-            for (auto it = step.leftGraph->nodes().begin(); it != step.leftGraph->nodes().end();
-                 ++it) {
-                const camel::core::SymId name = step.leftGraph->calleeNameOf(it.ref());
-                if (name == camel::core::kEmptySym) {
-                    continue;
-                }
+        // Same function only when every name used resolves to the same graph in both tables.
+        bool nameMismatch = false;
+        if (leftHome != rightHome) {
+            const auto resolveCall = [&](const GCGraph &from, gc_node_ref_t ref) -> GCGraph * {
                 const auto resolve = [&](const EnvTable *home) -> GCGraph * {
                     if (home == nullptr) {
                         return nullptr;
                     }
-                    const EnvEntry *entry = home->lookup(camel::core::symbolText(name));
+                    const EnvEntry *entry =
+                        home->lookup(camel::core::symbolText(from.calleeNameOf(ref)));
                     return entry != nullptr ? entry->graph : nullptr;
                 };
                 GCGraph *leftCallee  = resolve(leftHome);
                 GCGraph *rightCallee = resolve(rightHome);
-                if (leftCallee != rightCallee) {
-                    return false;
-                }
-                if (leftCallee != nullptr) {
-                    pending.push_back({leftCallee, leftHome, rightCallee, rightHome});
-                }
+                nameMismatch |= leftCallee != rightCallee;
+                return leftCallee;
+            };
+            for (const GraphEdge &edge :
+                 graphEdges(nullptr, *step.leftGraph, {kEdgeCall}, resolveCall)) {
+                pending.push_back({edge.target, leftHome, edge.target, rightHome});
             }
         }
-        const auto refs = step.leftGraph->refs();
-        for (size_t i = 0; i < refs.size(); ++i) {
-            GCGraph *next = refs[i];
-            if (next == nullptr || (step.leftGraph->refRoles(i) == 0 && next->isImplBody())) {
-                continue;
-            }
-            pending.push_back({next, leftHome, next, rightHome});
+        if (nameMismatch) {
+            return false;
         }
-        for (GCGraph *next : step.leftGraph->ruleGraphs()) {
-            pending.push_back({next, leftHome, next, rightHome});
+        for (const GraphEdge &edge :
+             graphEdges(nullptr, *step.leftGraph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+            if (edge.roles != 0 || !edge.target->isImplBody()) {
+                pending.push_back({edge.target, leftHome, edge.target, rightHome});
+            }
+        }
+        for (const GraphEdge &edge :
+             graphEdges(nullptr, *step.leftGraph, {kEdgeStatic, kEdgeRule})) {
+            if ((edge.roles & kGraphRefRule) != 0) {
+                pending.push_back({edge.target, leftHome, edge.target, rightHome});
+            }
         }
     }
     return true;
