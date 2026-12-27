@@ -2493,12 +2493,10 @@ bool classifyLoopReads(
 /// declares them -- a backward half reads what it needs from `lin`'s closure -- and every layer of
 /// the cut (a straight body, a branch, a loop) declares them the same way.
 bool addWithPorts(Half &half, const camel::graph::GraphView &view);
-/// The closure layer whose closure a half declares, when the graph a half cuts is the lifted graph
-/// the layer calls (`split.cpp#ClosureLayerCut`); null for a cut of the graph the value holds.
-struct ClosureLayerCut;
-/// The values the source captured where it was written, as closure ports of one half; a layer's
-/// cut declares the layer's closure in their place (`split.cpp#addCapturePorts`).
-bool addCapturePorts(Half &half, const rt::GCGraph *function, const ClosureLayerCut *layer);
+/// The values the source captured where it was written, as closure ports of one half. A lifted
+/// layer's cut reads the layer's own graph (`split.cpp#inlineLayerGraph`), so the closure declared
+/// is the layer's closure like any other graph's.
+bool addCapturePorts(Half &half, const rt::GCGraph *function);
 
 /// The states a lifted loop carries, read off its body region (and its condition region): their
 /// ports, which of them are pairs, the two projections of each pair's port. False, with `why`,
@@ -2654,6 +2652,6 @@ bool buildOuterLoopsBackward(
 /// backward half loops over that tape and hands the tangent on.
 SplitGraph cutLoopGraph(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    rt::GCGraph *function, std::ostream &os, LoopCut &cut, const ClosureLayerCut *layer);
+    rt::GCGraph *function, std::ostream &os, LoopCut &cut);
 
 } // namespace camel::transforms

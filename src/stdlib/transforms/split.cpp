@@ -14,6 +14,7 @@
 #include "camel/core/tags.h"
 #include "camel/core/type/enum.h"
 #include "camel/runtime/branch_draft.h"
+#include "camel/runtime/draft_inline.h"
 
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
@@ -941,161 +942,242 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
     return nullptr;
 }
 
-/// The lifted graph a boundary layer calls, or null when `graph` is not a boundary layer.
+/// The lifted graph a lifted layer calls, or null when `graph` is not a lifted layer.
 ///
-/// `jvp(f)` answers at the boundary with `Jvp<F>`, whose value places are the source's own; when
-/// `f` has a function parameter the answer is a layer that lifts each function argument once and
-/// calls the lifted graph (`jvp.cpp#buildBoundaryLayer`). The cut cuts the lifted graph: its
-/// halves are the halves of the code the layer calls.
+/// `jvp(f)` answers a layer over its lifted graph when `f` has a function parameter
+/// (`jvp.cpp#buildBoundaryLayer`) or a closure whose function captures are lifted or whose captures
+/// move (`jvp.cpp#buildClosureLayer`): a graph typed the answer's signature whose exit calls the
+/// lifted graph `member` -- a direct call in a boundary layer, and in a closure layer a call
+/// through a bind of `member` over exactly the captures the graph declares, the layer lifting each
+/// function-valued capture once (`transforms:jvp`) on its way into the lifted code. The layer is
+/// read by its structure, not by its name or by its type's label: an open signature (an impure
+/// `f`) carries no `Jvp` label at all, and the layer's answer is still the layer's. A source graph
+/// that calls a known function passes the source's own places on both sides, not lifts of them,
+/// so it is not read as a layer.
 ///
-/// The layer is read by its structure, not by its name or its type's label: an open signature
-/// (an impure `f`) carries no `Jvp` label at all, and the layer's answer is still the boundary
-/// one. The shape that tells the layer apart is the call: the graph's exit is a call of a graph
-/// `target` with as many parameters, whose value places are the layer's own value places lifted
-/// (`liftedValueTypeOf`) and whose tangent places, `with` list and answer are the layer's own. A
-/// source graph that calls a known function has the source's own places on both sides, not lifted
-/// ones, so it is not read as a layer.
-const rt::GCGraph *boundarySourceOf(const rt::GCGraph &graph, const rt::Program *program) {
-    const gc_node_ref_t exit = ungated(&graph, graph.exitNodeRef());
-    if (exit >= graph.nodeCount() || graph.node(exit) == nullptr ||
-        graph.node(exit)->kind != camel::runtime::GCNodeKind::Func) {
-        return nullptr;
-    }
-    const rt::GCGraph *const target = calleeGraphOf(graph, program, exit);
-    const FunctionType *const layer = graph.funcType();
-    const FunctionType *const code  = target != nullptr ? target->funcType() : nullptr;
-    if (layer == nullptr || code == nullptr || layer->normTypesCount() == 0 ||
-        layer->normTypesCount() % 2 != 0 || code->normTypesCount() != layer->normTypesCount() ||
-        code->withTypesCount() != layer->withTypesCount() ||
-        !liftValuesAreFunctions(const_cast<FunctionType *>(layer))) {
-        return nullptr;
-    }
-    // A labelled signature that names a moved prefix or the capture bit is the lifted form's, not
-    // the boundary's: a lifted graph calling another lifted graph is not a layer.
-    if (!layer->nominalValueArguments().empty() &&
-        (!layer->nominalValueArguments().front().isInt() ||
-         layer->nominalValueArguments().front().number != 0)) {
-        return nullptr;
-    }
-    for (size_t i = 0; i < layer->withTypesCount(); ++i) {
-        if (layer->withTypeAt(i) == nullptr || code->withTypeAt(i) == nullptr ||
-            !layer->withTypeAt(i)->equals(code->withTypeAt(i))) {
-            return nullptr;
-        }
-    }
-    const size_t values = layer->normTypesCount() / 2;
-    for (size_t i = 0; i < values; ++i) {
-        Type *const place     = layer->normTypeAt(i);
-        Type *const codePlace = code->normTypeAt(i);
-        Type *const lifted    = liftedValueTypeOf(place);
-        if (place == nullptr || codePlace == nullptr || lifted == nullptr ||
-            !codePlace->equals(lifted)) {
-            return nullptr;
-        }
-    }
-    for (size_t i = values; i < layer->normTypesCount(); ++i) {
-        if (layer->normTypeAt(i) == nullptr || code->normTypeAt(i) == nullptr ||
-            !layer->normTypeAt(i)->equals(code->normTypeAt(i))) {
-            return nullptr;
-        }
-    }
-    if (layer->exitType() == nullptr || code->exitType() == nullptr ||
-        !layer->exitType()->equals(code->exitType())) {
-        return nullptr;
-    }
-    return target;
-}
-
-/// A closure layer and what a cut half needs to read out of it.
-///
-/// `jvp(f)` answers a layer over its lifted graph when the closure `f` carries a function value
-/// (`jvp.cpp#buildClosureLayer`): closed over the closure the caller holds -- the source captures
-/// at the boundary, the lifted captures and their directions in the lifted form -- the layer lifts
-/// each function-valued capture once (`transforms:jvp`), binds the lifted graph over the lifted
-/// captures and calls the bound closure with the lifted arguments. The layer is read by its
-/// structure, not by its name or its type's label: its exit is a call of a bind of a graph
-/// `member` over exactly the captures the graph declares, whose value places are the layer's own
-/// or the lift of them (`liftedValueTypeOf`), whose tangent places, `with` list and answer are the
-/// layer's own. A source graph that calls a closure passes the source's own places on both sides,
-/// not lifts of them, so it is not read as a layer. The cut cuts `member`, the graph the layer
-/// calls; the halves declare the layer's closure and read each capture as the layer's bind gave it.
-struct ClosureLayerCut {
-    /// The lifted graph the layer calls: the graph the cut cuts.
-    const rt::GCGraph *member = nullptr;
-    /// The layer graph the value names: its closure is the closure a cut half declares.
-    const rt::GCGraph *layer = nullptr;
-    /// The bind of `member` the layer's exit calls through.
-    gc_node_ref_t bind = rt::kInvalidNodeRef;
-};
-
-std::optional<ClosureLayerCut>
-closureLayerCutOf(const rt::GCGraph &graph, const rt::Program *program) {
+/// The cut of a layer is the cut of the layer **inlined** down to `member` (`inlineLayerGraph`):
+/// the cut reads one graph of the layer's own signature and closure, and every half rule is the
+/// rule the cut applies to any other graph. What the layer's closure is -- the captures the caller
+/// holds, with a direction for each moved capture -- and how its bind hands them to the lifted
+/// code are then the inlined graph's own structure, read by the same rules as any graph's.
+const rt::GCGraph *layerMemberOf(const rt::GCGraph &graph, const rt::Program *program) {
     if (program == nullptr) {
-        return std::nullopt;
+        return nullptr;
     }
     const gc_node_ref_t exit = ungated(&graph, graph.exitNodeRef());
-    if (exit >= graph.nodeCount() || graph.node(exit) == nullptr ||
-        graph.node(exit)->kind != rt::GCNodeKind::Call) {
-        return std::nullopt;
+    if (exit >= graph.nodeCount() || graph.node(exit) == nullptr) {
+        return nullptr;
     }
+    const rt::GCNode *const exitNode = graph.node(exit);
+    const FunctionType *const layer  = graph.funcType();
+    if (layer == nullptr) {
+        return nullptr;
+    }
+    if (exitNode->kind == rt::GCNodeKind::Func) {
+        // A boundary layer: its exit is the direct call of the lifted graph. The layer's value
+        // places are the source's own; the lifted graph's are their lifts (`liftedValueTypeOf`),
+        // and its tangent places, `with` list and answer are the layer's own.
+        const rt::GCGraph *const target = calleeGraphOf(graph, program, exit);
+        const FunctionType *const code  = target != nullptr ? target->funcType() : nullptr;
+        if (code == nullptr || layer->normTypesCount() == 0 || layer->normTypesCount() % 2 != 0 ||
+            code->normTypesCount() != layer->normTypesCount() ||
+            code->withTypesCount() != layer->withTypesCount() ||
+            !liftValuesAreFunctions(const_cast<FunctionType *>(layer))) {
+            return nullptr;
+        }
+        // A labelled signature that names a moved prefix or the capture bit is the lifted form's,
+        // not the boundary's: a lifted graph calling another lifted graph is not a layer.
+        if (!layer->nominalValueArguments().empty() &&
+            (!layer->nominalValueArguments().front().isInt() ||
+             layer->nominalValueArguments().front().number != 0)) {
+            return nullptr;
+        }
+        for (size_t i = 0; i < layer->withTypesCount(); ++i) {
+            if (layer->withTypeAt(i) == nullptr || code->withTypeAt(i) == nullptr ||
+                !layer->withTypeAt(i)->equals(code->withTypeAt(i))) {
+                return nullptr;
+            }
+        }
+        const size_t values = layer->normTypesCount() / 2;
+        for (size_t i = 0; i < values; ++i) {
+            Type *const place     = layer->normTypeAt(i);
+            Type *const codePlace = code->normTypeAt(i);
+            Type *const lifted    = liftedValueTypeOf(place);
+            if (place == nullptr || codePlace == nullptr || lifted == nullptr ||
+                !codePlace->equals(lifted)) {
+                return nullptr;
+            }
+        }
+        for (size_t i = values; i < layer->normTypesCount(); ++i) {
+            if (layer->normTypeAt(i) == nullptr || code->normTypeAt(i) == nullptr ||
+                !layer->normTypeAt(i)->equals(code->normTypeAt(i))) {
+                return nullptr;
+            }
+        }
+        if (layer->exitType() == nullptr || code->exitType() == nullptr ||
+            !layer->exitType()->equals(code->exitType())) {
+            return nullptr;
+        }
+        return target;
+    }
+    if (exitNode->kind != rt::GCNodeKind::Call) {
+        return nullptr;
+    }
+    // A closure layer: its exit is a call through a bind of the lifted graph. The bind's captures
+    // are the captures the layer declares, one for one, and the call passes the layer's own places
+    // -- a place the lifted graph lifted arrives as a lift of the layer's port
+    // (`transforms:jvp`), every other place is the port itself.
     const std::span<const gc_node_ref_t> carried = graph.withInputsOf(exit);
     if (carried.empty()) {
-        return std::nullopt;
+        return nullptr;
     }
     const gc_node_ref_t bind = carried.front();
     if (bind >= graph.nodeCount() || graph.node(bind) == nullptr ||
         graph.node(bind)->kind != rt::GCNodeKind::Bind) {
-        return std::nullopt;
+        return nullptr;
     }
     const rt::GCGraph *const member = calleeGraphOf(graph, program, bind);
-    const FunctionType *const layer = graph.funcType();
     const FunctionType *const code  = member != nullptr ? member->funcType() : nullptr;
-    if (member == nullptr || layer == nullptr || code == nullptr ||
-        layer->normTypesCount() != code->normTypesCount() ||
+    if (member == nullptr || code == nullptr || layer->normTypesCount() != code->normTypesCount() ||
         layer->withTypesCount() != code->withTypesCount() || layer->exitType() == nullptr ||
         code->exitType() == nullptr || !layer->exitType()->equals(code->exitType())) {
-        return std::nullopt;
+        return nullptr;
     }
-    // The call passes the layer's own places: a place the lifted graph lifted arrives as a lift of
-    // the layer's port (`transforms:jvp`), and every other place is the port itself. The bind's
-    // captures are the captures the graph declares, one for one.
     const std::span<const gc_node_ref_t> ports     = graph.normPorts();
     const std::span<const gc_node_ref_t> arguments = graph.normInputsOf(exit);
     const std::span<const gc_node_ref_t> given     = graph.withInputsOf(bind);
     if (ports.size() != layer->normTypesCount() || arguments.size() != ports.size() ||
         carried.size() != 1 + layer->withTypesCount() ||
         given.size() != member->closureNodes().size()) {
-        return std::nullopt;
+        return nullptr;
     }
     for (size_t i = 0; i < arguments.size(); ++i) {
         Type *const place  = const_cast<Type *>(layer->normTypeAt(i));
         Type *const lifted = const_cast<Type *>(code->normTypeAt(i));
         if (place == nullptr || lifted == nullptr) {
-            return std::nullopt;
+            return nullptr;
         }
         const gc_node_ref_t argument = arguments[i];
         if (argument == ports[i]) {
             if (!place->equals(lifted)) {
-                return std::nullopt;
+                return nullptr;
             }
             continue;
         }
         if (argument >= graph.nodeCount() || graph.node(argument) == nullptr ||
             graph.node(argument)->kind != rt::GCNodeKind::Oper) {
-            return std::nullopt;
+            return nullptr;
         }
         const auto *const oper                        = graph.nodeBodyAs<rt::GCOperBody>(argument);
         const std::span<const gc_node_ref_t> operands = graph.normInputsOf(argument);
         if (oper == nullptr || oper->uri() != "transforms:jvp" || operands.size() != 1 ||
             operands.front() != ports[i]) {
-            return std::nullopt;
+            return nullptr;
         }
         Type *const liftedPlace = liftedValueTypeOf(place);
         if (liftedPlace == nullptr || !liftedPlace->equals(lifted)) {
-            return std::nullopt;
+            return nullptr;
         }
     }
-    return ClosureLayerCut{member, &graph, bind};
+    return member;
+}
+
+/// The lifted layer a cut has to inline, or null: the graph the cut is asked for is a lifted layer,
+/// or is the lifted graph of a layer the origin value names (`transpose` cuts a lifted graph it
+/// reached from the layer value it transposes).
+const rt::GCGraph *
+layerToInline(const rt::Program *program, const ::Function *origin, const rt::GCGraph *function) {
+    if (program == nullptr || function == nullptr) {
+        return nullptr;
+    }
+    if (layerMemberOf(*function, program) != nullptr) {
+        return function;
+    }
+    if (origin == nullptr || origin->graph() == nullptr || origin->graph() == function) {
+        return nullptr;
+    }
+    return layerMemberOf(*origin->graph(), program) == function ? origin->graph() : nullptr;
+}
+
+/// A lifted layer inlined down to the lifted graph it calls: a copy of the layer graph with its
+/// exit call spliced to the body of `member` (`inlineCallableInDraft`), so the graph the cut reads
+/// is the layer's own signature and closure over the lifted code's body. The copy carries the name
+/// of `named` -- `member`, the graph the layer calls, or the layer itself when the cut asked for
+/// the layer's own graph -- so a half's name is the member's name. Answers null when the splice
+/// cannot be made.
+const rt::GCGraph *inlineLayerGraph(
+    const camel::core::context::context_ptr_t &context, const rt::Program *program,
+    const rt::GCGraph &layer, const rt::GCGraph &member, const rt::GCGraph &named,
+    rt::GraphDraftGroup &group) {
+    rt::RuntimeGraphDraftSession session(context, program, const_cast<rt::GCGraph *>(&layer));
+    const rt::GraphId made = group.reserve(
+        std::string(named.mangledName()),
+        std::string(named.name()),
+        named.nameComesFromSource());
+    rt::GraphTransaction &transaction = group.transaction(made);
+    gc_node_ref_t exit                = rt::kInvalidNodeRef;
+    {
+        auto &draft                            = transaction.edit();
+        const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &layer);
+        exit                                   = cloned.exitNode;
+        if (exit == rt::kInvalidNodeRef) {
+            return nullptr;
+        }
+        draft.setFuncType(const_cast<FunctionType *>(layer.funcType()));
+        draft.setDeclarationFacts(named.declarationFacts());
+    }
+    if (transaction.edit().header(exit)->kind == rt::GCNodeKind::Call) {
+        // A call through the bind of the lifted graph becomes the direct call
+        // `inlineCallableInDraft` reads: the lifted graph with its captures as trailing arguments,
+        // bound over the layer's bind captures.
+        if (!rt::devirtualizeStaticCallInDraft(session, transaction, exit, true)) {
+            return nullptr;
+        }
+        group.adopt(session.work());
+    }
+    const size_t slotsBefore           = transaction.edit().nodeSlotCount();
+    const rt::DraftInlineResult splice = rt::inlineCallableInDraft(session, transaction, exit);
+    if (splice.valueExit == rt::kInvalidNodeRef) {
+        return nullptr;
+    }
+    {
+        // The arguments of a layer's exit are values the layer computes, not statements a body has
+        // to follow: the splice orders the body after every argument that carries ordering (a
+        // lifted function place, `transforms:jvp`), and a layer has no statement before its call.
+        // An order edge from a node the layer brought in to a node the splice made is the
+        // splice's own; the body's own statements keep theirs. Dropped, so the cut reads the body
+        // the splice inlined and not the order the splice invented for it.
+        auto &draft = transaction.edit();
+        for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
+             ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            const std::span<const gc_node_ref_t> order = draft.orderInputsOf(id);
+            if (order.empty()) {
+                continue;
+            }
+            std::vector<gc_node_ref_t> kept;
+            kept.reserve(order.size());
+            for (gc_node_ref_t pred : order) {
+                if (pred >= static_cast<gc_node_ref_t>(slotsBefore)) {
+                    kept.push_back(pred);
+                }
+            }
+            if (kept.size() != order.size()) {
+                draft.setOrderInputs(id, kept);
+            }
+        }
+    }
+    group.adopt(session.work());
+    {
+        auto &draft = transaction.edit();
+        draft.setExitNode(splice.valueExit);
+        draft.setOutputNode(splice.valueExit);
+        draft.setReturnNode(splice.valueExit, rt::GCReturnKind::Self);
+    }
+    group.encode();
+    return group.encoded(made);
 }
 
 LiftedMemberCall
@@ -4161,7 +4243,7 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
 SplitGraph cutBranchGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *closureValue,
     const rt::Program *program, rt::GCGraph *function, std::ostream &os,
-    const std::vector<ArmCut> &arms, const ClosureLayerCut *layer) {
+    const std::vector<ArmCut> &arms) {
     SplitGraph built;
     // What crosses the cut: the value of every value parameter, and the enum of the arm that ran.
     // The condition does not cross: the enum's tag is the arm the forward half took, so the
@@ -4503,7 +4585,7 @@ SplitGraph cutBranchGraph(
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward));
             return built;
         }
-        if (!addCapturePorts(forward, function, layer)) {
+        if (!addCapturePorts(forward, function)) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
                << " (the closure of the source does not name its captured values)\n";
@@ -5235,97 +5317,17 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
 /// Declaring every capture, and not only the ones some walk reached, is what keeps this side's
 /// closure type the source's: a half that declared a subset would index a tuple it does not hold.
 ///
-/// A closure layer's cut is the cut of the lifted graph the layer calls (`ClosureLayerCut`), and
-/// the closure a half declares is the layer's, not the lifted graph's: the value the caller holds
-/// carries the layer's closure, which the operator copies onto the forward half unchanged. So the
-/// half declares the layer's ports, and gives each capture the lifted graph declares the value the
-/// layer's bind gave it -- the port alone where the layer handed the capture through, and the lift
-/// over the port (`transforms:jvp`, the lifted self the capture's port is typed) where the layer
-/// lifted a function capture once on its way into the lifted code.
-bool addCapturePorts(Half &half, const rt::GCGraph *function, const ClosureLayerCut *layer) {
+/// A closure layer's cut is the cut of the layer's own graph with the lifted code inlined into it
+/// (`inlineLayerGraph`), so the closure a half declares is the layer's own: every port is a capture
+/// of the graph the cut reads, and the captures the lifted code reads are the inlined graph's
+/// closure ports -- the layer's, or the lifts of its function captures (`transforms:jvp`) the
+/// inlined body makes for itself.
+bool addCapturePorts(Half &half, const rt::GCGraph *function) {
     if (function == nullptr) {
         return true;
     }
     const std::span<const gc_node_ref_t> captures = function->closureNodes();
     if (captures.empty()) {
-        return true;
-    }
-    if (layer != nullptr && layer->layer != nullptr && layer->bind != rt::kInvalidNodeRef) {
-        const rt::GCGraph &named                   = *layer->layer;
-        const std::span<const gc_node_ref_t> ports = named.closureNodes();
-        std::vector<gc_node_ref_t> declared;
-        declared.reserve(ports.size());
-        for (const gc_node_ref_t original : ports) {
-            const rt::GCNode *const node = named.node(original);
-            Type *const type             = node != nullptr ? node->dataType() : nullptr;
-            if (type == nullptr) {
-                return false;
-            }
-            const gc_node_ref_t port =
-                half.draft.addPortNode(type, half.draft.allocateRuntimeSlot(type));
-            half.draft.appendClosureNode(port);
-            declared.push_back(port);
-        }
-        const auto *closureType = named.closureType();
-        if (closureType != nullptr && closureType->size() != declared.size()) {
-            return false;
-        }
-        const auto portAt = [&](gc_node_ref_t node) -> size_t {
-            for (size_t j = 0; j < ports.size(); ++j) {
-                if (ports[j] == node) {
-                    return j;
-                }
-            }
-            return ports.size();
-        };
-        const std::span<const gc_node_ref_t> given = named.withInputsOf(layer->bind);
-        if (given.size() != captures.size()) {
-            return false;
-        }
-        for (size_t i = 0; i < captures.size(); ++i) {
-            const rt::GCNode *const capture = function->node(captures[i]);
-            Type *const captureType         = capture != nullptr ? capture->dataType() : nullptr;
-            const rt::GCNode *const handed  = named.node(given[i]);
-            if (captureType == nullptr || handed == nullptr) {
-                return false;
-            }
-            gc_node_ref_t value = rt::kInvalidNodeRef;
-            if (handed->kind == rt::GCNodeKind::Port) {
-                // The layer handed the capture through: the half's port for it is the capture.
-                const size_t j = portAt(given[i]);
-                if (j < declared.size() && handed->dataType() != nullptr &&
-                    handed->dataType()->equals(captureType)) {
-                    value = declared[j];
-                }
-            } else if (
-                handed->kind == rt::GCNodeKind::Oper && handed->dataType() != nullptr &&
-                handed->dataType()->equals(captureType)) {
-                // The layer lifted the capture once on the way in: the half lifts it the same way
-                // over the port the layer's closure carries, which is the value the caller holds.
-                const auto *const oper = named.nodeBodyAs<rt::GCOperBody>(given[i]);
-                const std::span<const gc_node_ref_t> operands = named.normInputsOf(given[i]);
-                if (oper != nullptr && oper->uri() == "transforms:jvp" && operands.size() == 1) {
-                    const size_t j = portAt(operands.front());
-                    if (j < declared.size()) {
-                        const gc_node_ref_t made =
-                            half.draft.addOperNode(captureType, nullptr, "transforms:jvp");
-                        half.draft.setNormInputs(
-                            made,
-                            std::span<const gc_node_ref_t>(&declared[j], 1));
-                        value = made;
-                    }
-                }
-            }
-            if (value == rt::kInvalidNodeRef) {
-                return false;
-            }
-            half.capturePortOf[captures[i]] = value;
-        }
-        if (closureType != nullptr) {
-            half.draft.setClosureType(const_cast<camel::core::type::TupleType *>(closureType));
-        } else {
-            setClosureTypeFromCapturePorts(half.draft);
-        }
         return true;
     }
     // The type the source states for its closure, when it states one. A capture's type is on the
@@ -5519,19 +5521,37 @@ SplitGraph buildSplitGraph(
     if (program == nullptr || function == nullptr) {
         return SplitGraph{};
     }
-    // A closure layer's cut is the cut of the lifted graph the layer calls (`closureLayerCutOf`):
-    // the value the operator hands in names the layer graph, and the graph to cut is the lifted
-    // graph it calls, so the two differ exactly when this cut is a layer's. The halves declare the
-    // layer's closure, the layout the caller's value carries, and read each capture as the layer's
-    // bind gave it to the lifted graph.
-    ClosureLayerCut layerCut;
-    if (origin != nullptr && origin->graph() != nullptr && origin->graph() != function) {
-        if (const std::optional<ClosureLayerCut> cut = closureLayerCutOf(*origin->graph(), program);
-            cut.has_value() && cut->member == function) {
-            layerCut = *cut;
+    // A lifted layer is cut as the layer inlined down to the lifted graph it calls: the cut then
+    // reads one graph -- the layer's own signature and closure, over the lifted code's body -- and
+    // every half rule is the rule the cut applies to any other graph. Nothing in the cut reads the
+    // layer's structure after this: the closure the halves declare is the inlined graph's closure,
+    // the captures the body reads are its closure ports, and a capture the layer lifted once is
+    // lifted inside the body by a `transforms:jvp` operator the cut copies like any other.
+    if (const rt::GCGraph *const layer = layerToInline(program, origin, function);
+        layer != nullptr) {
+        const rt::GCGraph *const member = layerMemberOf(*layer, program);
+        if (member == nullptr) {
+            return SplitGraph{};
         }
+        // The copy is named after the graph the cut cut before the layer was inlined: the lifted
+        // graph the layer calls, or the layer's own graph when the cut was asked for a layer.
+        const rt::GCGraph &named =
+            (origin != nullptr && origin->graph() == function && layer == function) ? *member
+                                                                                    : *function;
+        rt::GraphDraftGroup inlinedGroup(context, program);
+        const rt::GCGraph *const inlined =
+            inlineLayerGraph(context, program, *layer, *member, named, inlinedGroup);
+        if (inlined == nullptr) {
+            SplitGraph refusal;
+            refusal.stop.construct = "a lifted layer";
+            refusal.stop.why =
+                "the call of the lifted graph the layer makes cannot be inlined into "
+                "the layer's graph, so the cut has nothing to cut";
+            return refusal;
+        }
+        program  = inlinedGroup.program();
+        function = const_cast<rt::GCGraph *>(inlined);
     }
-    const ClosureLayerCut *const layered = layerCut.layer != nullptr ? &layerCut : nullptr;
     // The closure reads (`refuseRecursion`) ask a function value. The transpose a split stages for
     // itself holds a program and a graph and hands no value, so the value the graph would be is
     // made here: it carries the table the graph's names resolve in, and the closure walk from it
@@ -5628,7 +5648,7 @@ SplitGraph buildSplitGraph(
     // neither exists until the loop is read. So it dispatches here, before `residualsOf`, and takes
     // its own two halves with it -- the entry is the same question about the same exit's shape.
     if (exitShapeOf(function, exit, loopCut) == ExitShape::Loop) {
-        return cutLoopGraph(context, program, function, os, loopCut, layered);
+        return cutLoopGraph(context, program, function, os, loopCut);
     }
     // One entry, three cells. Instead of a chain of `if`s -- "is it a tuple fill? then straight
     // line; else is it a branch value? then branch; else loop; else not a pair" -- the *shape*
@@ -5779,14 +5799,7 @@ SplitGraph buildSplitGraph(
                     arms.push_back(arm);
                 }
                 if (arms.size() >= 2) {
-                    return cutBranchGraph(
-                        context,
-                        closureValue,
-                        program,
-                        function,
-                        os,
-                        arms,
-                        layered);
+                    return cutBranchGraph(context, closureValue, program, function, os, arms);
                 }
             }
             refuseAt(
@@ -6014,7 +6027,7 @@ SplitGraph buildSplitGraph(
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward));
             return SplitGraph{};
         }
-        if (!addCapturePorts(forward, function, layered)) {
+        if (!addCapturePorts(forward, function)) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
                << " (the closure of the source does not name its captured values)\n";
@@ -6574,21 +6587,9 @@ SplitGraph buildSplitGraph(
         context,
         function,
         context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
-    // A layer's cut is the cut of the lifted graph it calls: a boundary layer only lifted the
-    // function arguments on their way in (`boundarySourceOf`), and a closure layer lifts the
-    // closure's function values once (`closureLayerCutOf`).
-    const rt::GCGraph *const source = boundarySourceOf(*function->graph(), closure.program());
-    const std::optional<ClosureLayerCut> layer =
-        source == nullptr ? closureLayerCutOf(*function->graph(), closure.program()) : std::nullopt;
-    return buildSplitGraph(
-        context,
-        function,
-        closure.program(),
-        const_cast<rt::GCGraph *>(
-            source != nullptr   ? source
-            : layer.has_value() ? layer->member
-                                : function->graph()),
-        os);
+    // A lifted layer is cut with the layer inlined down to the lifted graph it calls; the internal
+    // build reads the layer by its structure (`layerToInline`) and does the splice.
+    return buildSplitGraph(context, function, closure.program(), function->graph(), os);
 }
 
 } // namespace camel::transforms
