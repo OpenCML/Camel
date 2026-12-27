@@ -108,8 +108,8 @@ node_handle_t Builder::convertStructValue(
         target = target->withFieldTypes(fieldTypes);
     }
     std::vector<size_t> slots(target->size());
-    const slot_t empty =
-        camel::core::rtdata::toSlot(::Struct::create(target->size(), camel::core::mm::autoSpace()));
+    const slot_t empty = camel::core::rtdata::toSlot(
+        ::Struct::create(target->size(), staticValueAllocator(currGraph_)));
     auto &draft        = currGraph_->transaction().edit();
     node_handle_t base = draft.ref(draft.materializeStaticValue(empty, target));
     std::vector<node_handle_t> fields;

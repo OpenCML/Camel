@@ -421,7 +421,7 @@ void printTimeitSummaryJson(
 
 } // namespace
 
-int runTimeitMode(std::ostream &os, bool useJsonFormat) {
+int runTimeitMode(std::ostream &os, bool useJsonFormat, std::ostream *diagnosticsOut) {
     const auto timedIndexOpt = resolveTimedPassIndex(Run::resolvedPassList, Run::timeitPass, os);
     if (!timedIndexOpt.has_value()) {
         return 1;
@@ -568,7 +568,8 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                             invocation->ctx,
                             prefixResult.errorValue,
                             useJsonFormat,
-                            prefixResult.errorCause);
+                            prefixResult.errorCause,
+                            diagnosticsOut);
                     }
                     if (prefixResult.failed()) {
                         return failIteration("execution failed before the timed pass.");
@@ -596,7 +597,8 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                         invocation->ctx,
                         timedResult.errorValue,
                         useJsonFormat,
-                        timedResult.errorCause);
+                        timedResult.errorCause,
+                        diagnosticsOut);
                 }
                 if (timedResult.failed()) {
                     return failIteration("timed pass execution failed without diagnostics.");
@@ -613,7 +615,8 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                             invocation->ctx,
                             suffixResult.errorValue,
                             useJsonFormat,
-                            suffixResult.errorCause);
+                            suffixResult.errorCause,
+                            diagnosticsOut);
                     }
                     if (suffixResult.failed()) {
                         return failIteration("execution failed after the timed pass.");
@@ -629,7 +632,8 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                             invocation->ctx,
                             fallbackResult.errorValue,
                             useJsonFormat,
-                            fallbackResult.errorCause);
+                            fallbackResult.errorCause,
+                            diagnosticsOut);
                     }
                     if (fallbackResult.failed()) {
                         return failIteration("fallback execution failed after the timed pass.");

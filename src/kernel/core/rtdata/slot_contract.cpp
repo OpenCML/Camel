@@ -69,8 +69,11 @@ namespace {
 namespace type = camel::core::type;
 
 /// Whether a managed space holds the word: the value heap's two spaces while the heap exists, and
-/// the two spaces the compiler keeps objects in. The heap verifier proves a pointer names an object
-/// by the same question (`knownObjectPointer`, camel/core/mm/gen.h).
+/// the compiler's spaces: graph space for its graphs, permanent space for its types and layouts,
+/// and metadata space, whose blocks the compile-time static values live in (a graph arena, or a
+/// frozen graph arena, hands out its objects there and marks them static storage). The heap
+/// verifier proves a pointer names an object by the same question (`knownObjectPointer`,
+/// camel/core/mm/gen.h).
 bool managedSpaceHolds(slot_t slot) {
     void *pointer = reinterpret_cast<void *>(static_cast<uintptr_t>(slot));
     if (camel::core::mm::autoSpaceExists()) {
@@ -80,7 +83,8 @@ bool managedSpaceHolds(slot_t slot) {
         }
     }
     return camel::core::mm::graphSpace().contains(pointer) ||
-           camel::core::mm::permSpace().contains(pointer);
+           camel::core::mm::permSpace().contains(pointer) ||
+           camel::core::mm::metaSpace().contains(pointer);
 }
 
 bool isScalarCode(type::TypeCode code) {
