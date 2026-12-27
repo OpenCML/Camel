@@ -636,3 +636,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-27T30:35+08:00 762 批起（18:22）
 - 762 批起：尖 1c7508457b6c；76d29c4354 预核过（1 文件 exec_plan.cpp +12/−20；merge-tree 对当尖 rc=0 树 a8603e46eba9）；日志 `D:\Temp\merge-seat-1\b762.log`。落点待报；另一件 762 后（887/884 后）排。
 ## 2026-12-27T18:27+08:00 关卡 C-1216-762（e493165ed6）：循环状态端口作计数实参交接时给独立的引用（statePortBehind/externalUses 一径，删 component 早退）；R6 4 条 0/4 崩→4/4；R7 2/2；-Changed NEW 0；gc-check free exit 0、C694 消；落 e493165ed6。
+
+## 2026-12-27T31:20+08:00 D-200：849 设计通过五处；lane-stream-s3-fuse 开工
+- **D-1227-200**（决策者 19:00；他看不到 D 盘，按转述要点审）：① 同意五时刻×三处；判断、k、元组、收集、交付只作数据填进形状，**时刻函数里不许再问"这是哪种形式"**（要问就停下报哪一处）。② 过滤与 each 条件按 §4 分支，体里分支、臂里循环同一处分支规则出行。③ packed 随"值的使用"一起小改，JOIN 按规格 §8 另一笔，不挡本笔。④ **删 `slot_table.h`、`requestSlotTable`、`slotTableRequested` 与全局量**；`buildExecPlan` 收参数 `withSlotTable`（扫描真、调试真、发布假）。⑤ `exec_plan.h` 行结构不动；**表放 `slot_rows.cpp`，核对器独立 `slot_check.cpp`**（只读图、行、槽号，自己按路径推满与空，不许用 LoopShape 或出行函数——否则两边错成一样查不出来；体里分支按分支递归走，回边走到状态不变为止）。**顺序**：先核对器能走分支与回边 → 再换出行 → 13 个已过图逐行比对（不同的行逐条说明哪边对）→ 整扫。**交回**：剩余 uncovered 按原因列组（不按形式列名）；设计要点（时刻与形状两张表）写进 `slot-ownership.cn.md` 第 5 节后面，随交回带上。已转 lane-stream-s3-fuse 开工；849 卡不关到 uncovered 0。
