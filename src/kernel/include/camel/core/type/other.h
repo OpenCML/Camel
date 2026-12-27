@@ -60,6 +60,12 @@ class OtherType : public Type {
 
     std::string typeName() const;
 
+    /// The type's text in the identity form (`typeIdentityText`, camel/core/type/text.h): the
+    /// spelling `toString` writes with every type argument named by that identity text, so that two
+    /// types whose argument is a named type of two different modules do not read alike. A type
+    /// whose text states no other type is its `toString`.
+    virtual std::string identityText() const { return toString(); }
+
     size_t paramCount() const { return paramCount_; }
     Type *const *params() const { return params_; }
     std::span<Type *const> paramsSpan() const {

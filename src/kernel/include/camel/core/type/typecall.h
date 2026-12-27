@@ -123,6 +123,10 @@ class TypeCallType final : public OtherType {
 
     bool typeArguments() const override { return true; }
     std::string toString() const override;
+    /// `toString` with every type argument named by its identity text (`typeIdentityText`): a
+    /// pack or an application whose member is a named type of one module does not read like the
+    /// same name of another module.
+    std::string identityText() const override;
     std::string mangle() const override;
     Type *clone(bool deep = false) const override;
     bool equals(Type *type) const override;

@@ -77,11 +77,18 @@ FunctionType *fillOpenResourceParameters(FunctionType *pattern, const FunctionTy
 /// are not.
 Type *fillOpenResourcesWith(Type *pattern, const sem::ResourceSignature &global);
 
-/// A type's spelling for an instance's key and name when the type is the binding of a resource
-/// position (`$resources:<parameter>`). A function or stream type already spells its clause; a
-/// named struct or enum spells only its declaration and arguments, so this adds the fields and
-/// payloads whose clauses are the difference the binding carries. Two values of one named type
-/// whose fields leave different resources open are two instances, and their keys have to say so.
+/// A type's spelling for an instance's name and a diagnostic when the type is the binding of a
+/// resource position (`$resources:<parameter>`). A function or stream type already spells its
+/// clause; a named struct or enum spells only its declaration and arguments, so this adds the
+/// fields and payloads whose clauses are the difference the binding carries. Two values of one
+/// named type whose fields leave different resources open are two instances, and the name has to
+/// say so. The instance key itself takes its arguments from `resourceBindingIdentityText`.
 std::string resourceBindingText(const Type *type);
+
+/// The same for the identity a key carries across processes (`typeIdentityText`): the type named by
+/// its identity text, with the fields or payloads of a named struct or enum written after it and
+/// their members named by this same form. The instance key takes its type and resource arguments
+/// from this form; a name a report shows a reader stays `resourceBindingText`.
+std::string resourceBindingIdentityText(const Type *type);
 
 } // namespace camel::core::type
