@@ -2871,7 +2871,7 @@ if ($InstallHostBareGuard) {
         Write-Host "[camel-remote] -InstallHostBareGuard needs $guardSource, and this tree has no such file."
         exit 2
     }
-    $guardHostName = (@(& $sshExe -o ConnectTimeout=20 $sshHost 'uname -n' 2>&1) | ForEach-Object { "$_".Trim() }) -join ' '
+    $guardHostName = (@(& $sshExe $script:CamelAliveOptions $sshHost 'uname -n' 2>&1) | ForEach-Object { "$_".Trim() }) -join ' '
     $guardRefs = @('refs/heads/integration', 'refs/heads/develop')
     $guardRead = {
         $lines = @(git -C $Path ls-remote "${SshHost}:$Bare" $guardRefs 2>&1)
@@ -2883,14 +2883,14 @@ if ($InstallHostBareGuard) {
     Write-Host '[camel-remote] the staging before the install:'
     & $guardRead
     $guardIncoming = "${sshHost}:$Bare/hooks/pre-receive.incoming"
-    $copied = @(& $scpExe -o ConnectTimeout=20 $guardSource $guardIncoming 2>&1)
+    $copied = @(& $scpExe $script:CamelAliveOptions $guardSource $guardIncoming 2>&1)
     if ($LASTEXITCODE -ne 0) {
         Write-Host '[camel-remote] the guard could not be copied to the staging:'
         foreach ($line in $copied) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
         Write-Host '[camel-remote] camel-remote exit 2 (the staging guard was not installed)'
         exit 2
     }
-    $placed = @(& $sshExe -o ConnectTimeout=20 $sshHost "chmod 0755 '$Bare/hooks/pre-receive.incoming' && mv '$Bare/hooks/pre-receive.incoming' '$Bare/hooks/pre-receive' && ls -l '$Bare/hooks/pre-receive'" 2>&1)
+    $placed = @(& $sshExe $script:CamelAliveOptions $sshHost "chmod 0755 '$Bare/hooks/pre-receive.incoming' && mv '$Bare/hooks/pre-receive.incoming' '$Bare/hooks/pre-receive' && ls -l '$Bare/hooks/pre-receive'" 2>&1)
     if ($LASTEXITCODE -ne 0) {
         Write-Host '[camel-remote] the guard could not be put in place on the staging:'
         foreach ($line in $placed) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
@@ -2974,7 +2974,7 @@ echo "readings kept: `$kept run director(ies) under `$root/.readings (not remove
     # (and the kept count after it) would arrive as one unreadable line exactly when it is longest.
     $cleanWait = Start-CamelWait -What "the host checkout clean-up (ssh)" -Where "checkout $name on $sshHost"
     try {
-        $freed = @(& $sshExe -o ConnectTimeout=20 $sshHost $cleanScript 2>&1 | ForEach-Object { "$_" })
+        $freed = @(& $sshExe $script:CamelAliveOptions $sshHost $cleanScript 2>&1 | ForEach-Object { "$_" })
     } finally {
         Stop-CamelWait $cleanWait
     }
@@ -3266,7 +3266,7 @@ exit 0
     $cancelScript = $cancelScript -replace "`r", ""
     $cancelWait = Start-CamelWait -What "the cancel on the host (ssh)" -Where "checkout $name on $sshHost"
     try {
-        $cancelOutput = & $sshExe -o ConnectTimeout=20 $sshHost $cancelScript 2>&1
+        $cancelOutput = & $sshExe $script:CamelAliveOptions $sshHost $cancelScript 2>&1
     } finally {
         Stop-CamelWait $cancelWait
     }
@@ -3480,7 +3480,7 @@ function Sync-StagingIntegration {
         $afterSha = ''
         for ($moveTry = 1; $moveTry -le 2; $moveTry++) {
             if ($moveTry -eq 2) {
-                Write-Host "[camel-remote] the staging refused the update of refs/heads/integration; reading both tips again and trying once more."
+                Write-Host "[camel-remote] the update of refs/heads/integration in the staging did not finish; reading both tips again and trying once more."
                 $again = @(git -C $Path ls-remote origin refs/heads/integration 2>&1)
                 if ($LASTEXITCODE -eq 0 -and (Get-IntegrationSha $again)) { $truthSha = Get-IntegrationSha $again }
                 $fetchedAgain = @(git -C $Path fetch --quiet origin integration 2>&1)
@@ -3498,11 +3498,13 @@ function Sync-StagingIntegration {
             $moved = @(git -C $Path push --quiet "${SshHost}:$Bare" "+${truthSha}:$($script:CamelStagingMirrorRef)" 2>&1)
             $moveExit = $LASTEXITCODE
             if ($moveExit -eq 0) {
-                $moved = @(& $sshExe -o ConnectTimeout=20 $SshHost "git -C '$Bare' update-ref refs/heads/integration $truthSha && git -C '$Bare' update-ref -d '$($script:CamelStagingMirrorRef)'" 2>&1)
+                $moved = @(& $sshExe $script:CamelAliveOptions $SshHost "git -C '$Bare' update-ref refs/heads/integration $truthSha && git -C '$Bare' update-ref -d '$($script:CamelStagingMirrorRef)'" 2>&1)
                 $moveExit = $LASTEXITCODE
             }
             if ($moveExit -eq 0) { break }
-            if (-not ("$($moved -join "`n")" -match 'failed to update ref|non-fast-forward|(fetch first)|rejected')) { break }
+            # 255 is ssh's own exit: the connection ended, and the host may have moved the branch
+            # before it did. The second try reads the tip first and is done when it is there.
+            if ($moveExit -ne 255 -and -not ("$($moved -join "`n")" -match 'failed to update ref|non-fast-forward|(fetch first)|rejected')) { break }
         }
         if ($moveExit -eq 0 -and -not $afterSha) {
             $after = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
@@ -6339,7 +6341,7 @@ echo "[camel-remote] cleanup-only: host sweeps finished"
         $cleanupScriptFile = Join-Path $scratch 'cleanup-only.sh'
         Set-Content -LiteralPath $cleanupScriptFile -Value $cleanupOnlyScript -Encoding utf8 -NoNewline
         $remoteCleanup = "/tmp/camel-remote-$name-$($run.runId)-cleanup.sh"
-        $cleanupCopied = @(& $scpExe -q -o ConnectTimeout=20 $cleanupScriptFile "${sshHost}:$remoteCleanup" 2>&1)
+        $cleanupCopied = @(& $scpExe -q $script:CamelAliveOptions $cleanupScriptFile "${sshHost}:$remoteCleanup" 2>&1)
         if ($LASTEXITCODE -ne 0) {
             foreach ($cleanupLine in $cleanupCopied) { if ("$cleanupLine".Trim()) { Write-Host "[camel-remote] $cleanupLine" } }
             Write-Host '[camel-remote] the cleanup script could not be copied to the host'
@@ -6347,9 +6349,9 @@ echo "[camel-remote] cleanup-only: host sweeps finished"
         }
         $cleanupWait = Start-CamelWait -What "the host cleanup pass (ssh)" -Where "the host's checkouts and readings on $sshHost"
         try {
-            $cleanupOut = @(& $sshExe -o ConnectTimeout=20 $sshHost "bash '$remoteCleanup'" 2>&1 | ForEach-Object { "$_" })
+            $cleanupOut = @(& $sshExe $script:CamelAliveOptions $sshHost "bash '$remoteCleanup'" 2>&1 | ForEach-Object { "$_" })
         } finally {
-            & $sshExe -o ConnectTimeout=20 $sshHost "rm -f '$remoteCleanup'" 2>&1 | Out-Null
+            & $sshExe $script:CamelAliveOptions $sshHost "rm -f '$remoteCleanup'" 2>&1 | Out-Null
             Stop-CamelWait $cleanupWait
         }
         $cleanupExit = $LASTEXITCODE
@@ -10550,7 +10552,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     if ($scratchRef -ne '' -and $sshHost -ne '' -and $bare -ne '') {
         $refWait = Start-CamelWait -What "the removal of the scratch ref (ssh)" -Where "ref $scratchRef on $sshHost`:$bare"
         try {
-            & $sshExe -o ConnectTimeout=10 $sshHost "git -C `"$bare`" update-ref -d `"$scratchRef`" 2>/dev/null" | Out-Null
+            & $sshExe $script:CamelAliveOptions $sshHost "git -C `"$bare`" update-ref -d `"$scratchRef`" 2>/dev/null" | Out-Null
         } catch {
         } finally {
             Stop-CamelWait $refWait

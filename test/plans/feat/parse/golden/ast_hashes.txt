@@ -4116,6 +4116,7 @@ f081a3ea5e18853f ok test/cases/modules/graph_read.cml
 6a1cc1e619ff48ed ok test/cases/modules/graph_types.cml
 76321188a31c8a32 ok test/cases/modules/graph_view_node_count.cml
 1586bc554ecef2aa ok test/cases/modules/host_array_access.cml
+15277d7ccb1a2375 ok test/cases/modules/host_array_access_reshape.cml
 5e3212f50f16964e ok test/cases/modules/operator_faults.cml
 0869c6a75d9aa6e9 ok test/cases/modules/struct_predicates.cml
 4f387e8aa79fc0bf ok test/cases/modules/tag_reads.cml
@@ -6079,6 +6080,7 @@ ddf2d2678e1ce813 ok test/cases/runtime/ticks/planned_instants.cml
 f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 3fa5444fcf0eec87 ok test/cases/runtime/write_fault_read/write_fault_read.cml
 5274076502ce49e5 ok test/cases/tools/arrangeable_fill_access.cml
+eb8fdc507f788242 ok test/cases/tools/camel_cpp/module_exports.cml
 145f4411a9523543 ok test/cases/tools/debugger/fixtures/branch.cml
 93a3ea39f7724dcf ok test/cases/tools/debugger/fixtures/broken.cml
 f237d03f2d624723 ok test/cases/tools/debugger/fixtures/cache_origins.cml
