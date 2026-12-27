@@ -67,3 +67,8 @@ done = "vmap 有 first_with_as_param 规则，compositions.vmap_grad_f 转绿摘
 id = "C-1216-870"
 do = "jvp 前向规则：array:elements（transforms: jvp has no rule for array:elements，function=array::flatten），收 compositions.grad_vmap_f、compositions.grad_vjp_g_linear（860 两条正例据实测归此墙）。"
 done = "array:elements 有前向规则；两条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-877"
+do = "while 形态循环条件在 catch 后停循环（观察）：外层 producer 用 loop n=0 while n<3、内层 try 边界 catch 了 producer 的 fault 后，外层 while 下一次 loopTest 就停（该帧留了 fault 记录、条件测试读帧不读本轮值）；外层改 each 则正常。定是不是缺陷并修，或写明非缺陷依据。"
+done = "最小例（while 外层+内层 catch）行为给出：修好则四后端一致预期（round 0/1/2 继续、count 3、外层第 3 轮 fault 收成失败元素）；非缺陷则写明依据；-Changed NEW 0；规则 29/30；树净。"
