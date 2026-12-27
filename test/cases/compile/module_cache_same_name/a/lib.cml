@@ -1,0 +1,19 @@
+/**
+ * One of two modules named `lib`: here `P` holds one int and `E` has an `int` variant.
+ */
+
+export type P = { n: int }
+
+export type E = enum { A(int), B }
+
+export func make_p() => P {
+    return { n: 7 }
+}
+
+export func read_p(p: P) => int {
+    return p.n
+}
+
+export func make_e() => E {
+    return E::A(3)
+}

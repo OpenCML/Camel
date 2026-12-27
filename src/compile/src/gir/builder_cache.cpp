@@ -48,6 +48,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/stable.h"
+#include "camel/core/type/text.h"
 #include "camel/graph/graph_view.h"
 #include "camel/parse/ast/builder.h"
 #include "camel/parse/syntax/lexer.h"
@@ -287,7 +288,7 @@ struct PreparedGraphEffect {
 /// type of that mangle already in this process's table (the body's type was interned by the build
 /// that wrote it; a type whose body inferred it is rebuilt here by `withExitType`).
 bool prepareCachedGraphEffects(
-    const std::string &moduleName, const camel::compile::cache::UnitInterface &iface,
+    const std::string &moduleKey, const camel::compile::cache::UnitInterface &iface,
     const camel::compile::cache::UnitRecord &record,
     const std::vector<const DraftGraphBuilder *> &graphs,
     std::vector<PreparedGraphEffect> &prepared, std::string &why) {
@@ -363,7 +364,7 @@ bool prepareCachedGraphEffects(
         prepared.push_back(std::move(entry));
     }
     for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
-        if (entry.module != moduleName) {
+        if (entry.module != moduleKey) {
             why = "the cached interface names module '" + entry.module + "'";
             return false;
         }
@@ -523,112 +524,107 @@ bool Builder::trialLoadCachedBody(
 }
 
 camel::core::type::StableTypeContext Builder::stableTypeContext() const {
+    // The reader names a module by its identity (`moduleIdentityText`), the producer
+    // `typeIdentityText` names a declaration's module by: two units of one program may share a
+    // module name, and the description the writer wrote still names one of them. The table is
+    // taken once here, so a description's every named type asks one lookup instead of walking
+    // the program's units.
+    std::unordered_map<std::string, ModuleUnit *> unitsByIdentity;
+    for (ModuleUnit *unit : program_->unitOrder_) {
+        if (unit != nullptr && unit->module != nullptr) {
+            unitsByIdentity.emplace(
+                camel::core::type::moduleIdentityText(unit->module.get()),
+                unit);
+        }
+    }
     camel::core::type::StableTypeContext context;
-    context.named = [this](
+    context.named = [unitsByIdentity = std::move(unitsByIdentity)](
                         bool isEnum,
-                        std::string_view moduleName,
+                        std::string_view moduleIdentity,
                         std::string_view name,
                         std::span<camel::core::type::Type *const>
                             args,
                         std::string &detail) -> camel::core::type::Type * {
         const std::string typeName(name);
         const Reference reference(typeName);
-        std::size_t moduleMatches = 0;
-        for (ModuleUnit *unit : program_->unitOrder_) {
-            if (unit != nullptr && unit->module != nullptr && unit->module->name() == moduleName) {
-                ++moduleMatches;
-            }
-        }
-        if (moduleMatches == 0) {
-            detail = std::format("module '{}' is not one of this program's units", moduleName);
+        const auto foundUnit = unitsByIdentity.find(std::string(moduleIdentity));
+        if (foundUnit == unitsByIdentity.end()) {
+            detail = std::format("module '{}' is not one of this program's units", moduleIdentity);
             return nullptr;
         }
-        if (moduleMatches > 1) {
-            detail = std::format(
-                "more than one unit of this program is named '{}', so a type of it has no one "
-                "declaration to name",
-                moduleName);
+        ModuleUnit *unit                  = foundUnit->second;
+        camel::core::type::Type *declared = nullptr;
+        const auto found                  = unit->typeDecls.find(reference);
+        if (found != unit->typeDecls.end()) {
+            declared = found->second;
+        } else if (const auto exported = unit->module->getExportedType(reference)) {
+            declared = *exported;
+        }
+        if (declared == nullptr) {
+            detail = std::format("module '{}' declares no type '{}'", moduleIdentity, name);
             return nullptr;
         }
-        for (ModuleUnit *unit : program_->unitOrder_) {
-            if (unit == nullptr || unit->module == nullptr || unit->module->name() != moduleName) {
-                continue;
-            }
-            camel::core::type::Type *declared = nullptr;
-            const auto found                  = unit->typeDecls.find(reference);
-            if (found != unit->typeDecls.end()) {
-                declared = found->second;
-            } else if (const auto exported = unit->module->getExportedType(reference)) {
-                declared = *exported;
-            }
-            if (declared == nullptr) {
-                detail = std::format("module '{}' declares no type '{}'", moduleName, name);
-                return nullptr;
-            }
-            if (isEnum) {
-                camel::core::type::EnumType *enumType = camel::core::type::asEnumType(declared);
-                if (enumType == nullptr || enumType->decl() == nullptr) {
-                    detail = std::format(
-                        "module '{}' names '{}' as an enum and declares another kind of type",
-                        moduleName,
-                        name);
-                    return nullptr;
-                }
-                if (enumType->decl()->params().size() != args.size()) {
-                    detail = std::format(
-                        "enum '{}::{}' takes {} type argument(s) and the description gives {}",
-                        moduleName,
-                        name,
-                        enumType->decl()->params().size(),
-                        args.size());
-                    return nullptr;
-                }
-                if (enumType->decl()->generic() && args.empty()) {
-                    detail = std::format(
-                        "enum '{}::{}' is generic and the description names its prototype, not an "
-                        "instance",
-                        moduleName,
-                        name);
-                    return nullptr;
-                }
-                return camel::core::type::EnumType::get(enumType->decl(), args);
-            }
-            if (declared->code() != camel::core::type::TypeCode::Struct) {
+        if (isEnum) {
+            camel::core::type::EnumType *enumType = camel::core::type::asEnumType(declared);
+            if (enumType == nullptr || enumType->decl() == nullptr) {
                 detail = std::format(
-                    "module '{}' names '{}' as a struct and declares another kind of type",
-                    moduleName,
+                    "module '{}' names '{}' as an enum and declares another kind of type",
+                    moduleIdentity,
                     name);
                 return nullptr;
             }
-            auto *structType = static_cast<camel::core::type::StructType *>(declared);
-            if (structType->decl() == nullptr) {
+            if (enumType->decl()->params().size() != args.size()) {
                 detail = std::format(
-                    "struct '{}::{}' has no declaration to instantiate",
-                    moduleName,
-                    name);
-                return nullptr;
-            }
-            if (structType->decl()->params().size() != args.size()) {
-                detail = std::format(
-                    "struct '{}::{}' takes {} type argument(s) and the description gives {}",
-                    moduleName,
+                    "enum '{}::{}' takes {} type argument(s) and the description gives {}",
+                    moduleIdentity,
                     name,
-                    structType->decl()->params().size(),
+                    enumType->decl()->params().size(),
                     args.size());
                 return nullptr;
             }
-            if (structType->decl()->generic() && args.empty()) {
+            if (enumType->decl()->generic() && args.empty()) {
                 detail = std::format(
-                    "struct '{}::{}' is generic and the description names its prototype, not an "
+                    "enum '{}::{}' is generic and the description names its prototype, not an "
                     "instance",
-                    moduleName,
+                    moduleIdentity,
                     name);
                 return nullptr;
             }
-            return camel::core::type::StructType::get(structType->decl(), args);
+            return camel::core::type::EnumType::get(enumType->decl(), args);
         }
-        detail = std::format("module '{}' is not one of this program's units", moduleName);
-        return nullptr;
+        if (declared->code() != camel::core::type::TypeCode::Struct) {
+            detail = std::format(
+                "module '{}' names '{}' as a struct and declares another kind of type",
+                moduleIdentity,
+                name);
+            return nullptr;
+        }
+        auto *structType = static_cast<camel::core::type::StructType *>(declared);
+        if (structType->decl() == nullptr) {
+            detail = std::format(
+                "struct '{}::{}' has no declaration to instantiate",
+                moduleIdentity,
+                name);
+            return nullptr;
+        }
+        if (structType->decl()->params().size() != args.size()) {
+            detail = std::format(
+                "struct '{}::{}' takes {} type argument(s) and the description gives {}",
+                moduleIdentity,
+                name,
+                structType->decl()->params().size(),
+                args.size());
+            return nullptr;
+        }
+        if (structType->decl()->generic() && args.empty()) {
+            detail = std::format(
+                "struct '{}::{}' is generic and the description names its prototype, not an "
+                "instance",
+                moduleIdentity,
+                name);
+            return nullptr;
+        }
+        return camel::core::type::StructType::get(structType->decl(), args);
     };
     return context;
 }
@@ -943,23 +939,18 @@ void Builder::canonicalizeCacheableGraphs() {
         if (unit == nullptr || unit->module == nullptr || unit->failed) {
             continue;
         }
-        const auto found = program_->cacheUnits_.find(unit);
-        if (found == program_->cacheUnits_.end() || found->second.hit || found->second.written ||
-            !found->second.arrangementReady) {
-            continue;
-        }
-        if (context_->mainModule() == unit->module) {
+        // The writer's own refusals are asked first (`unitIsCacheWritable`): a unit the writer
+        // will refuse -- a unit whose record cannot carry its declarations, a unit whose function
+        // value holds a closure shape -- keeps the shape the program runs with, as it does without
+        // a cache.
+        if (!unitIsCacheWritable(*unit)) {
             continue;
         }
         // The graphs the unit's body carries that capture values get the one shape a cache body
         // takes: the captures are With parameters, the shape a direct call gives a function graph.
         // Whether the program that writes the unit called a function or not does not show in the
-        // body then. A rule-declaring unit is no exception: its body is cached like any other's
-        // (its rules are the top-level values the hit rebuilds, not identifiers in the body), and a
-        // hit's placeholders take the With shape, so the body it loads must have taken it too. A
-        // graph a function value was made of keeps the closure shape the value needs
-        // (`valueHoldsClosureShape`); the writer refuses that unit (writeUnitsToCache), so no body
-        // carries the other shape.
+        // body then. A graph a function value was made of keeps the closure shape the value needs
+        // (`valueHoldsClosureShape`), and the unit that holds one is refused above.
         for (const DraftGraphBuilder *graph : ownedGraphs(*unit)) {
             DraftGraphBuilder *const g = const_cast<DraftGraphBuilder *>(graph);
             if (g == nullptr || g->parameterized() || g->view().closureNodes().empty()) {
@@ -1136,6 +1127,7 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     std::string declaredDetail;
     if (camel::compile::cache::unitInterfaceFromExports(
             *unit.module,
+            context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name(),
             exports(),
             declared,
             declaredIface,
@@ -2502,6 +2494,7 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         std::string detail;
         if (!camel::compile::cache::unitInterfaceFromExports(
                 *unit.module,
+                context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name(),
                 exports(),
                 declared,
                 settled,
@@ -2763,7 +2756,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (accepted) {
         if (!reading.recordPresent || !reading.bodyPresent) {
             why = "the container carries no record and body";
-        } else if (reading.body.unit != unit.module->name()) {
+        } else if (reading.body.unit != context_->moduleIdentity(*unit.module)) {
             why = "the body names unit '" + reading.body.unit + "'";
         } else if (!bodySegmented || reading.body.segmentCount != bodySegments) {
             why = "the body's graphs are not its declared function graphs and its generic "
@@ -2881,7 +2874,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                 }
                 std::vector<PreparedGraphEffect> prepared;
                 if (why.empty() && !prepareCachedGraphEffects(
-                                       unit.module->name(),
+                                       context_->moduleIdentity(*unit.module),
                                        cachedIface,
                                        reading.record,
                                        declaredDrafts,
@@ -2947,10 +2940,11 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             // The declaration graph is a placeholder the encode may meet only where the body is
             // loaded later, at the declaration's number, so each one is marked with the unit
             // whose hit left it unbuilt: the encode refuses to write one of its own from it.
+            const std::string unitKey = context_->moduleIdentity(*unit.module);
             for (auto &declaration : unit.declarations) {
                 if (declaration != nullptr && declaration->graph != nullptr) {
                     declaration->state = BuildState::Built;
-                    declaration->graph->markCachedPlaceholder(unit.module->name());
+                    declaration->graph->markCachedPlaceholder(unitKey);
                 }
             }
             // The capture names the body recorded for each function graph are the top-level
@@ -3058,6 +3052,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     std::string detail;
     if (camel::compile::cache::unitInterfaceFromExports(
             *unit.module,
+            context_->moduleIdentity(*unit.module),
             exports(),
             declared,
             iface,
@@ -3370,10 +3365,9 @@ bool Builder::loadHitUnitBodiesForProgram(
     std::unordered_map<std::string, const ModuleUnit *> byName;
     for (const ModuleUnit *candidate : program_->unitOrder_) {
         if (candidate != nullptr && candidate->module != nullptr) {
-            byName.emplace(candidate->module->name(), candidate);
-            // An environment-table key and an external callee both name a unit by its module
-            // identity, which an environment table carries as its key; the unit's short name is
-            // what the placement of a hit unit's declaration graph records.
+            // An environment-table key, an external callee and the placement of a hit unit's
+            // declaration graph all name a unit by its module identity, which is what an
+            // environment table carries as its key; a module name is not a unit key.
             byName.emplace(context_->moduleIdentity(*candidate->module), candidate);
         }
     }
@@ -3535,7 +3529,7 @@ bool Builder::loadHitUnitBodiesForProgram(
     for (std::size_t u = 0; u < count; ++u) {
         const ModuleUnit *unit                      = units[u];
         const camel::compile::cache::UnitBody &body = *bodies[unit];
-        const std::string unitKey                   = unit->module->name();
+        const std::string unitKey                   = context_->moduleIdentity(*unit->module);
         std::vector<camel::compile::cache::UnitBodyOriginSource> originSources;
         std::string originWhy;
         const auto lookup = [this](
@@ -3761,7 +3755,7 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                         "a cached unit's graphs are not one stretch: " + unit->module->name());
                 }
             }
-            if (program_->loadedUnits_.find(unit->module->name()) != nullptr) {
+            if (program_->loadedUnits_.find(context_->moduleIdentity(*unit->module)) != nullptr) {
                 info.loaded = true;
                 continue;
             }
@@ -4041,13 +4035,109 @@ static std::vector<std::string> importFactLines(const camel::core::module::Modul
     }
     return lines;
 }
+std::string Builder::cacheRecordRefusal(
+    const ModuleUnit &unit, bool &declarationOnly,
+    std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
+    std::vector<camel::compile::cache::UnitRecord::RuleRow> *ruleRows) {
+    declarationOnly = false;
+    if (program_ == nullptr || unit.module == nullptr) {
+        return {};
+    }
+    std::vector<camel::compile::cache::UnitRecord::TagDecl> localTagRows;
+    auto &tags = tagRows != nullptr ? *tagRows : localTagRows;
+    std::string tagDetail;
+    bool tagRowsReady = true;
+    if (!unit.module->declaredTags().empty()) {
+        tagRowsReady =
+            tagDeclsOf(*unit.module, program_->nameTable_.find(unit.module.get()), tags, tagDetail);
+    }
+    std::size_t declaredFunctions = 0;
+    std::size_t builtFunctions    = 0;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration == nullptr || declaration->graph == nullptr ||
+            !camel::runtime::isValid(declaration->graph->graphId())) {
+            continue;
+        }
+        ++declaredFunctions;
+        if (declaration->state == BuildState::Built) {
+            ++builtFunctions;
+        }
+    }
+    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    const std::pair<DeclaredKind, bool> kinds[]         = {
+        {DeclaredKind::Bodies, !declared.empty()},
+        {DeclaredKind::Templates, !templateInterfaceFacts(unit).empty()},
+        {DeclaredKind::Types, !unit.typeDecls.empty()},
+        {DeclaredKind::Values, !unit.values.empty()},
+        {DeclaredKind::Imports, !importFactLines(*unit.module).empty()},
+        {DeclaredKind::Rules, unitRegistersRules(unit)},
+        {DeclaredKind::Tags, !unit.module->declaredTags().empty()},
+    };
+    std::string reason;
+    for (const auto &[kind, present] : kinds) {
+        if (!present || kRecordCarries[static_cast<std::size_t>(kind)]) {
+            continue;
+        }
+        reason = "its record cannot carry the declarations of this unit";
+        break;
+    }
+    if (reason.empty()) {
+        // A rule row is the rule's declared identity: a rule the body makes has none, and the
+        // writer leaves the whole unit unwritten naming it.
+        reason = ruleCacheReason(unit);
+    }
+    if (reason.empty() && ruleRows != nullptr) {
+        *ruleRows = ruleRowsOf(unit);
+    }
+    if (reason.empty() && builtFunctions != declaredFunctions && builtFunctions != 0) {
+        reason = "its declared function graphs have bodies the unit did not build here";
+    }
+    if (reason.empty() && !tagRowsReady) {
+        reason = "its tag declaration is not one a record can carry: " + tagDetail;
+    }
+    declarationOnly = reason.empty() && builtFunctions != declaredFunctions;
+    return reason;
+}
+
+bool Builder::unitIsCacheWritable(const ModuleUnit &unit) {
+    if (program_ == nullptr || context_ == nullptr || unit.module == nullptr || unit.failed) {
+        return false;
+    }
+    if (context_->mainModule() == unit.module) {
+        return false;
+    }
+    const auto found = program_->cacheUnits_.find(&unit);
+    if (found == program_->cacheUnits_.end() || found->second.hit || found->second.written ||
+        !found->second.arrangementReady) {
+        return false;
+    }
+    const auto &info = found->second;
+    if (!info.interfaceReady || !info.effectsReady || info.declaredInterfaceFingerprint.empty()) {
+        return false;
+    }
+    std::string imports;
+    if (!importsFingerprintOf(unit, imports)) {
+        return false;
+    }
+    for (const DraftGraphBuilder *graph : ownedGraphs(unit)) {
+        if (valueHoldsClosureShape(graph)) {
+            return false;
+        }
+    }
+    bool declarationOnly = false;
+    return cacheRecordRefusal(unit, declarationOnly, nullptr, nullptr).empty();
+}
+
 void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
     if (!cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
         return;
     }
     // The origin table stores each source file by its R1 module identity, never by a host path.
     // The writer knows the modules of this program, so this is the one point that can name an
-    // origin's file; a file no module owns leaves the unit uncached.
+    // origin's file; a file no module owns leaves the unit uncached. The table is built when the
+    // first body reaches its origin rows: a program whose units are all refused on write (a unit
+    // whose record cannot carry its declarations, a function value's closure shape) never pays for
+    // the identities and path normalisations of every module.
     std::unordered_map<std::string, std::string> originIdentitiesByPath;
     const auto normalPathKey = [](const std::string &text) -> std::string {
         if (text.empty()) {
@@ -4056,18 +4146,26 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         return camel::utils::genericPathToUtf8(
             std::filesystem::absolute(camel::utils::pathFromUtf8(text)).lexically_normal());
     };
-    for (ModuleUnit *known : program_->unitOrder_) {
-        if (known == nullptr || known->module == nullptr || known->module->path().empty()) {
-            continue;
+    bool originIdentitiesBuilt       = false;
+    const auto buildOriginIdentities = [&]() {
+        if (originIdentitiesBuilt) {
+            return;
         }
-        const std::string identity = context_->moduleIdentity(*known->module);
-        originIdentitiesByPath.emplace(known->module->path(), identity);
-        originIdentitiesByPath.emplace(normalPathKey(known->module->path()), identity);
-    }
-    const auto identityForPath = [&originIdentitiesByPath, &normalPathKey](
+        originIdentitiesBuilt = true;
+        for (ModuleUnit *known : program_->unitOrder_) {
+            if (known == nullptr || known->module == nullptr || known->module->path().empty()) {
+                continue;
+            }
+            const std::string identity = context_->moduleIdentity(*known->module);
+            originIdentitiesByPath.emplace(known->module->path(), identity);
+            originIdentitiesByPath.emplace(normalPathKey(known->module->path()), identity);
+        }
+    };
+    const auto identityForPath = [&originIdentitiesByPath, &normalPathKey, &buildOriginIdentities](
                                      std::string_view path,
                                      std::string &identity,
                                      std::string &detail) -> bool {
+        buildOriginIdentities();
         const std::string text(path);
         if (const auto found = originIdentitiesByPath.find(text);
             found != originIdentitiesByPath.end()) {
@@ -4119,37 +4217,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // A unit that declares tags is handled after its declarations are known: see the tag
         // guard below, which refuses the record exactly when the record would carry no declaration
         // for those tags.
-        // A type's nominal key is its module's name. Two units of one program sharing a name leave
-        // a description of that module's type with no one declaration to name, so no unit of such
-        // a program is written: the next run compiles from source instead of guessing which unit a
-        // type table entry meant.
-        std::string duplicatedModule;
-        for (ModuleUnit *left : program_->unitOrder_) {
-            if (left == nullptr || left->module == nullptr) {
-                continue;
-            }
-            for (ModuleUnit *right : program_->unitOrder_) {
-                if (right != nullptr && right != left && right->module != nullptr &&
-                    right->module->name() == left->module->name()) {
-                    duplicatedModule = left->module->name();
-                    break;
-                }
-            }
-            if (!duplicatedModule.empty()) {
-                break;
-            }
-        }
-        if (!duplicatedModule.empty()) {
-            const std::string reason = "two units of this program are named '" + duplicatedModule +
-                                       "', so a type of theirs has no one module to name";
-            CAMEL_LOG_INFO_S(
-                "Module",
-                "Module '{}' is not cached: {}.",
-                unit->module->name(),
-                reason);
-            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-            continue;
-        }
         if (unit->failed) {
             CAMEL_LOG_INFO_S(
                 "Module",
@@ -4373,7 +4440,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         bool declarationOnly  = false;
         const auto baseRecord = [&]() {
             camel::compile::cache::UnitRecord record;
-            record.unit                         = unit->module->name();
+            record.unit                         = context_->moduleIdentity(*unit->module);
             record.interfaceFingerprint         = info.interfaceFingerprint;
             record.declaredInterfaceFingerprint = info.declaredInterfaceFingerprint;
             record.effects                      = info.effects;
@@ -4422,71 +4489,16 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // written is a unit whose body registers a rule its module does not declare: a rule a body
         // makes has no declared name to write down, and the record refuses the whole unit with the
         // reason naming the rule (`ruleCacheReason`).
-        std::size_t declaredFunctions = 0;
-        std::size_t builtFunctions    = 0;
-        for (const auto &declaration : unit->declarations) {
-            if (declaration == nullptr || declaration->graph == nullptr ||
-                !camel::runtime::isValid(declaration->graph->graphId())) {
-                continue;
-            }
-            ++declaredFunctions;
-            if (declaration->state == BuildState::Built) {
-                ++builtFunctions;
-            }
-        }
-        {
-            std::string tagDetail;
-            bool tagRowsReady = true;
-            if (unit->module != nullptr && !unit->module->declaredTags().empty()) {
-                tagRowsReady = tagDeclsOf(
-                    *unit->module,
-                    program_->nameTable_.find(unit->module.get()),
-                    tagRows,
-                    tagDetail);
-            }
-            const std::pair<DeclaredKind, bool> kinds[] = {
-                {DeclaredKind::Bodies, !declared.empty()},
-                {DeclaredKind::Templates, !templateInterfaceFacts(*unit).empty()},
-                {DeclaredKind::Types, !unit->typeDecls.empty()},
-                {DeclaredKind::Values, !unit->values.empty()},
-                {DeclaredKind::Imports,
-                 unit->module != nullptr && !importFactLines(*unit->module).empty()},
-                {DeclaredKind::Rules, unitRegistersRules(*unit)},
-                {DeclaredKind::Tags,
-                 unit->module != nullptr && !unit->module->declaredTags().empty()},
-            };
-            std::string reason;
-            for (const auto &[kind, present] : kinds) {
-                if (!present || kRecordCarries[static_cast<std::size_t>(kind)]) {
-                    continue;
-                }
-                reason = "its record cannot carry the declarations of this unit";
-                break;
-            }
-            if (reason.empty()) {
-                // A rule row is the rule's declared identity: a rule the body makes has none, and
-                // the writer leaves the whole unit unwritten naming it.
-                reason = ruleCacheReason(*unit);
-            }
-            if (reason.empty()) {
-                ruleRows = ruleRowsOf(*unit);
-            }
-            if (reason.empty() && builtFunctions != declaredFunctions && builtFunctions != 0) {
-                reason = "its declared function graphs have bodies the unit did not build here";
-            }
-            if (reason.empty() && !tagRowsReady) {
-                reason = "its tag declaration is not one a record can carry: " + tagDetail;
-            }
-            if (!reason.empty()) {
-                CAMEL_LOG_INFO_S(
-                    "Module",
-                    "Module '{}' is not cached: {}.",
-                    unit->module->name(),
-                    reason);
-                camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-                continue;
-            }
-            declarationOnly = builtFunctions != declaredFunctions;
+        if (const std::string reason =
+                cacheRecordRefusal(*unit, declarationOnly, &tagRows, &ruleRows);
+            !reason.empty()) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: {}.",
+                unit->module->name(),
+                reason);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+            continue;
         }
         if (declarationOnly) {
             // The body of a declaration-only record carries no graph, so its own interface names
@@ -4509,7 +4521,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 continue;
             }
             camel::compile::cache::UnitBody declarationOnly;
-            declarationOnly.unit           = unit->module->name();
+            declarationOnly.unit           = context_->moduleIdentity(*unit->module);
             declarationOnly.interfaceBytes = noDeclarationsBytes.bytes;
             declarationOnly.segmentCount   = 0;
             const camel::compile::cache::UnitBodyEncoding encoded =
@@ -4644,7 +4656,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             return local;
         };
         camel::compile::cache::UnitBody body;
-        body.unit           = unit->module->name();
+        body.unit           = context_->moduleIdentity(*unit->module);
         body.interfaceBytes = info.interfaceBytes;
         // A unit with no function graph records no segment: its body is its interface and nothing
         // else. A unit with declared graphs records the one segment they are in, and a unit that

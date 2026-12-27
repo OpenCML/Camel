@@ -1,0 +1,14 @@
+/**
+ * Two directories hold a module named `lib`, each declaring types named `P` and `E` with
+ * different shapes; each `one` unit imports the `lib` beside it and reports the values its own
+ * `P` and `E` make. The two types must keep their own declarations when both units come from the
+ * module cache.
+ */
+
+import a.one as one_a
+import b.one as one_b
+
+func main() sync {
+    one_a::report()
+    one_b::report()
+}

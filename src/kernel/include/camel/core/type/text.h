@@ -22,6 +22,10 @@
 
 #include <string>
 
+namespace camel::core::module {
+class Module;
+}
+
 namespace camel::core::type {
 
 class Type;
@@ -43,6 +47,17 @@ std::string typeMangle(const Type *type);
  * printed name a diagnostic shows a reader stays `typeToString`.
  */
 std::string typeIdentityText(const Type *type);
+/// The identity of the module a named declaration belongs to: what `Context::moduleIdentity`
+/// gives the module (`@entry/a/lib.cml`, `@stdlib/prelude.cml`, ...), never a host path; empty when
+/// the module is null or has no context. Two units of one program may share a module name; their
+/// identities tell them apart. A record that describes a named type writes this identity in place
+/// of the module's name, and the same producer names the module in `typeIdentityText`.
+std::string moduleIdentityText(const module::Module *module);
+/// The identity text of a named declaration: the module's identity and the declaration's
+/// qualified name (`@entry/a/lib.cml::P`), the form `typeIdentityText` writes a named type in; a
+/// declaration whose module has no identity is named by its qualified name alone. One producer for
+/// the identity of a declaration in a type text, an instance key and a cache record.
+std::string declarationIdentityText(const module::Module *module, const std::string &name);
 /// Structural equality of two types (the same relation as `Type::equals`).
 bool typeEquals(const Type *a, const Type *b);
 /// The same walk with the effect qualifiers left out: two signatures that promise different things

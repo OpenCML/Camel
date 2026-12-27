@@ -1,0 +1,26 @@
+id = "compile.module_cache_same_name"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Two directories hold a module named `lib`, each declaring types named `P` and `E` with different shapes; each `one` unit imports the `lib` beside it and reports the values its own types make. The module cache keys a unit, and names a type's declaration, by its module's identity, not by the module's name, so both `lib` units are written and read: a cold run on a fresh cache and a warm run on the same cache print the same lines, the cold run records both `lib` units as misses and writes their containers, and the warm run takes both `lib` units and both `one` units from the cache. A run with the cache off prints the same lines."
+
+build = ["release"]
+
+# The case is `test/tools/module-cache-same-name.test.mjs`; the fixture is
+# `test/cases/compile/module_cache_same_name/`. A module cache that described a named type by its
+# module's name left two same-named modules with no one declaration to name, so no unit of such a
+# program was written; and a cache that keyed a unit's body, interface and loaded row by the module's
+# name gave the second `lib` the first one's row, so its body was never loaded on a hit. The case
+# holds the two declarations apart through a cold run, a warm run and a run with the cache off, and
+# the warm run's output can only be right if both `lib` bodies were loaded.
+
+[[tests]]
+name = "same_name.cold_and_warm"
+desc = "two `lib` units declaring same-named `P` and `E` types print their own reports cold, warm and with the cache off, and the warm run hits both `lib` units and both `one` units without a refused entry"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-same-name.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-same-name: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

@@ -33,25 +33,30 @@
 
 namespace camel::core::type {
 
+std::string moduleIdentityText(const module::Module *module) {
+    if (module == nullptr) {
+        return {};
+    }
+    const auto &context = module->context();
+    if (!context) {
+        return {};
+    }
+    return context->moduleIdentity(*module);
+}
+
+std::string declarationIdentityText(const module::Module *module, const std::string &name) {
+    const std::string moduleIdentity = moduleIdentityText(module);
+    if (moduleIdentity.empty()) {
+        return name;
+    }
+    return moduleIdentity + "::" + name;
+}
+
 namespace {
 
 /// How a type's text is spelled: as a program writes it, as its mangled name, or as the name it
 /// is known by across processes (text.h): the three walks here differ only in this.
 enum class TextForm : std::uint8_t { Spell, Mangle, Identity };
-
-/// How a named declaration is written in the identity form: the module it is declared in and its
-/// qualified name. The module is named by its identity (`Context::moduleIdentity`), which is the
-/// load-visible name of where the module came from and never a build-host path.
-std::string identityNameOf(const module::Module *module, const std::string &name) {
-    if (module == nullptr) {
-        return name;
-    }
-    const auto &context = module->context();
-    if (!context) {
-        return name;
-    }
-    return context->moduleIdentity(*module) + "::" + name;
-}
 
 /// How two resource clauses are compared inside the structural walk: `equals` compares them as
 /// they stand, and the relation a written type asks of a value lets a clause nobody wrote take
@@ -255,7 +260,7 @@ std::vector<TextItem> structParts(const StructType *record, TextForm form) {
             return parts;
         }
         parts.push_back(literal(
-            form == TextForm::Identity ? identityNameOf(decl->module(), decl->name())
+            form == TextForm::Identity ? declarationIdentityText(decl->module(), decl->name())
                                        : std::string(decl->name())));
         if (record->typeArgCount() == 0) {
             return parts;
@@ -538,7 +543,7 @@ std::vector<TextItem> enumParts(const EnumType *enumType, TextForm form) {
     // The identity form names the declaration's module as well: two modules may declare one name.
     parts.push_back(literal(
         form == TextForm::Identity
-            ? identityNameOf(enumType->decl()->module(), enumType->decl()->name())
+            ? declarationIdentityText(enumType->decl()->module(), enumType->decl()->name())
             : std::string(enumType->decl()->name())));
     if (enumType->paramCount() == 0) {
         return parts;

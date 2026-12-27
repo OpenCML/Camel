@@ -16,6 +16,7 @@
 #include "camel/core/type/native.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
+#include "camel/core/type/text.h"
 
 #include <algorithm>
 #include <cstring>
@@ -889,8 +890,12 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
                 detail = "a generic struct is named without its type arguments";
                 return false;
             }
+            // The declaration is named by its module's identity (`moduleIdentityText`, the producer
+            // `typeIdentityText` names a declaration's module by) and not by the module's name:
+            // two units of one program may share a name, and the reader still has one of them to
+            // name by the identity the writer wrote.
             appendByte(out, static_cast<std::uint8_t>(Tag::NamedStruct));
-            if (!appendText(out, decl->module()->name(), detail) ||
+            if (!appendText(out, moduleIdentityText(decl->module()), detail) ||
                 !appendText(out, decl->name(), detail) ||
                 !appendCount(out, structType->typeArgCount(), detail)) {
                 return false;
@@ -929,7 +934,7 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
             return false;
         }
         appendByte(out, static_cast<std::uint8_t>(Tag::NamedEnum));
-        if (!appendText(out, decl->module()->name(), detail) ||
+        if (!appendText(out, moduleIdentityText(decl->module()), detail) ||
             !appendText(out, decl->name(), detail) ||
             !appendCount(out, enumType->paramCount(), detail)) {
             return false;
@@ -1316,9 +1321,9 @@ bool decodeType(
     }
     case Tag::NamedStruct:
     case Tag::NamedEnum: {
-        std::string module;
+        std::string moduleIdentity;
         std::string name;
-        if (!takeText(in, module, detail) || !takeText(in, name, detail)) {
+        if (!takeText(in, moduleIdentity, detail) || !takeText(in, name, detail)) {
             return false;
         }
         std::uint32_t count = 0;
@@ -1337,16 +1342,16 @@ bool decodeType(
         if (context == nullptr || !context->named) {
             detail = std::format(
                 "the named type '{}::{}' needs a declaration table to be read",
-                module,
+                moduleIdentity,
                 name);
             return false;
         }
         std::string why;
-        type = context->named(tag == Tag::NamedEnum, module, name, args, why);
+        type = context->named(tag == Tag::NamedEnum, moduleIdentity, name, args, why);
         if (type == nullptr) {
             detail = why.empty() ? std::format(
                                        "the named type '{}::{}' is not declared in this program",
-                                       module,
+                                       moduleIdentity,
                                        name)
                                  : why;
             return false;
@@ -1357,7 +1362,7 @@ bool decodeType(
                       static_cast<const StructType *>(type)->decl() == nullptr)) {
             detail = std::format(
                 "the declaration table answered '{}::{}' with a different kind of type",
-                module,
+                moduleIdentity,
                 name);
             return false;
         }
