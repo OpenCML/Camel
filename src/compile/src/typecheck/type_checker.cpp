@@ -1049,7 +1049,11 @@ struct TypeChecker::Impl {
             if (existing != nullptr && existing->type != nullptr && forceOverlayWrites_ == 0) {
                 return nullptr;
             }
-            if (InstanceRecord *record = currentRecord(); record != nullptr) {
+            if (InstanceRecord *record = currentRecord();
+                record != nullptr && record->covers(owner, id)) {
+                // Only a node of the unit the record is for is kept in its table: a body read on
+                // demand walks nodes of another tree, whose node ids are that tree's own, and
+                // those stay in the overlay below rather than collide with the unit's node id.
                 const bool freshTable = record->records.empty();
                 auto &byPath          = record->records[typeOfRounds_];
                 if (freshTable) {
@@ -1090,7 +1094,9 @@ struct TypeChecker::Impl {
         if (id == gct::Tree::kInvalidNodeId) {
             return nullptr;
         }
-        if (const InstanceRecord *record = currentRecord(); record != nullptr) {
+        if (const InstanceRecord *record = currentRecord();
+            record != nullptr && record->covers(owner, id)) {
+            // The table keys records by the node id of the unit's own tree (see writableRecord).
             if (const auto round = record->records.find(typeOfRounds_);
                 round != record->records.end()) {
                 if (const auto found = round->second.find(id); found != round->second.end()) {
