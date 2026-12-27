@@ -1485,15 +1485,16 @@ inline bool loopTest(
         return true;
     }
     // The condition has no value because a node it depends on faulted: this repetition has no
-    // further round. The fault itself is recorded on the frame; stopping here is the same stop
-    // the test writes when the space is spent, so the round's body does not run.
+    // further round and its body does not run. The fault itself is recorded on the frame. The round
+    // count is left as it is -- the loop stays open -- so the give-back that unwinds the frame
+    // (`applyRefEntriesOfOpenLoops`, reached before the frame goes back to the pool) runs the
+    // loop's exit rows once; writing the stop here would hide them.
     const auto *graph = frame.graph();
     std::shared_ptr<const camel::runtime::ExecPlan> plan;
     if (graph != nullptr) {
         plan = graph->execPlan();
     }
     if (loopConditionFaulted(frame, loop, plan.get())) {
-        frame.set(loop.roundSlot, toSlot(int64_t{-1}));
         if (plan != nullptr && loop.position < plan->topo.size()) {
             markNodeFaulted(frame, plan->topo[loop.position]);
         }
@@ -1755,38 +1756,47 @@ inline bool loopTest(
     return false;
 }
 
+/// A filter whose result is a fault leaves the repetition: the loop node the round was in is marked
+/// faulted, and the round's own state is left for the give-back that unwinds the frame. Defined
+/// out of line (loop_frame.cpp): a round never takes this path, and the plan it reads would
+/// otherwise be a local in the native frame of every interpreter that inlines `loopFilter`
+/// (`NodeVMSchedPass::run` among them, whose frame is held once per recursion level).
+void markFilterFaulted(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop);
+
 /// The filter has run: true when the round's filter refused it, so the interpreter jumps to the
 /// event that ends the round. A refused round runs no body, keeps the state and hands out nothing;
 /// `loopEnd` reads the same result and advances the round without changing any of them.
 inline bool loopFilter(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
-    // A filter with no value refuses the round and stops the repetition: the filter is part of
-    // the round's condition, so there is no state to carry into another round.
+    // A filter with no value because a node it depends on faulted refuses the round and stops the
+    // repetition: the filter is part of the round's condition, so there is no state to carry into
+    // another round. The round count is left as it is -- the loop stays open -- so the give-back
+    // that unwinds the frame runs the loop's exit rows once (see `loopTest`).
     if (loop.filterResultNode != camel::runtime::kInvalidNodeRef &&
         nodeIsFaulted(frame, loop.filterResultNode)) {
-        frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{-1}));
-        if (const auto *graph = frame.graph(); graph != nullptr) {
-            const auto plan = graph->execPlan();
-            if (loop.position < plan->topo.size()) {
-                markNodeFaulted(frame, plan->topo[loop.position]);
-            }
-        }
+        markFilterFaulted(frame, loop);
         return true;
     }
     return !camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot));
 }
 
-/// A run that is unwinding abandons every loop it was still inside of. Each frame the pool holds
-/// that the fault unwinds (those inside the boundary that will catch it, when one is open: the
-/// frames below it go on running, and their loops with them) gives back what its open loops held --
-/// the values those slots name and the references they own
-/// -- because the run will not reach the loops' leaving branch, where `loopEnd` returns the same
-/// things on the normal path (camel/runtime/exec_plan.h, `applyRefEntriesOfOpenLoops`).
-///
-/// This lives here, beside `loopEnd`, because the ordering "give back before the frame goes back to
-/// the pool" is the loop's own knowledge and not a backend's: the twelve fault paths in nodevm,
-/// fastvm, gotovm, the JIT trampoline and the prl scheduler each carry a copy of that two-line
-/// sentence.
-void giveBackOpenLoopsOfEveryFrame(camel::core::context::FramePool &pool, bool parallelChains);
+/// A run that is unwinding abandons the loops it was still inside of. The frames it unwinds are
+/// those at and above `first` -- the frame it started at: its root frame when the pool holds one
+/// that is its own, or the position `FramePool::mark` gave when it entered (a borrowed root is the
+/// lender's, a root a store keeps is the store's; what it opened is above that position). The
+/// frames below `first` belong to activations that go on running, and their loops with them.
+/// Each such frame gives back what its open loops held: the values those slots name and the
+/// references they own, because the run will not reach the loops' leaving branch, where `loopEnd`
+/// returns the same things on the normal path (camel/runtime/exec_plan.h,
+/// `applyRefEntriesOfOpenLoops`). A fault departure leaves its loop open (its round count is not
+/// set to -1), so this give-back is the one place the exit rows run, once.
+void giveBackOpenLoopsOfEveryFrame(
+    camel::core::context::FramePool &pool, camel::core::context::Frame *first, bool parallelChains);
+
+/// The root frame of an activation a store keeps outside the pool, which the pool's walk cannot
+/// reach: the loops it still has open give back what they held, and what the frame itself still
+/// holds comes back with it. The store lets the frame go later and finds nothing left to give
+/// back, so a second call takes nothing.
+void giveBackStoredRoot(camel::core::context::Frame &root, bool parallelChains);
 
 /// The frame a fault abandons: give back what it held, then hand it back to the pool. One call,
 /// because the two cannot come apart -- after the release the slots the give-back reads are gone.
@@ -1911,8 +1921,10 @@ inline bool loopEnd(
     // loop node is asked the same question a bytecode backend asks of the node before its
     // instruction (fault_propagation.h, `faultGateSkipsNode`): a blocked loop node stops the
     // repetition here as the skipped LEND instruction stops it there. The node that ends the
-    // loop is marked here and by its caller (the node gate or the LEND instruction); the fault's
-    // frame gives back what the loop opened when it goes to the pool.
+    // loop is marked here and by its caller (the node gate or the LEND instruction). The loop is
+    // left open -- the round count stays what it was -- so the give-back that unwinds the frame
+    // (`applyRefEntriesOfOpenLoops`) runs the loop's exit rows once, before the frame goes back
+    // to the pool or before the store that keeps it lets it go.
     const auto *graph          = frame.graph();
     const bool loopNodeBlocked = graph != nullptr && heldPlan != nullptr &&
                                  loop.position < heldPlan->topo.size() &&
@@ -1922,15 +1934,14 @@ inline bool loopEnd(
          nodeIsFaulted(frame, loop.filterResultNode)) ||
         (loop.bodyResultNode != camel::runtime::kInvalidNodeRef &&
          nodeIsFaulted(frame, loop.bodyResultNode))) {
-        if (fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot)) >= 0) {
-            frame.set(loop.roundSlot, toSlot(int64_t{-1}));
-        }
         if (heldPlan != nullptr && loop.position < heldPlan->topo.size()) {
             markNodeFaulted(frame, heldPlan->topo[loop.position]);
         }
-        // The normal stop trims the state array and closes stream consumptions. A fault has no
-        // state to trim: the frame is giving the activation up, and its release returns all of
-        // it. Reading the state array here would read one the aborted round never filled.
+        // The round count is not written: the loop stays open for the give-back above to run
+        // the exit rows of. The normal stop trims the state array and closes stream consumptions;
+        // a fault has no state to trim: the frame is giving the activation up, and its release
+        // returns all of it. Reading the state array here would read one the aborted round never
+        // filled.
         return false;
     }
     const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));

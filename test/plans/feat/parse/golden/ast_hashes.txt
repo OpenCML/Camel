@@ -2529,6 +2529,8 @@ a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 c816c563e7467c04 ok test/cases/compile/stream/state_read_after_loop.cml
 5e510deee4c50050 ok test/cases/compile/stream/state_read_write_consumers.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
+f59a557e1f73f5e4 ok test/cases/compile/stream/stream_collect_fault_no_try.cml
+828053895422a8bf ok test/cases/compile/stream/stream_fault_collect_counts.cml
 afb88d802e61dc72 ok test/cases/compile/stream/stream_fault_position.cml
 5976297d06fa6ad9 ok test/cases/compile/stream/stream_of_sequence.cml
 f451cce4412e2636 ok test/cases/compile/stream/stream_type_resources.cml
@@ -2537,8 +2539,13 @@ f451cce4412e2636 ok test/cases/compile/stream/stream_type_resources.cml
 4a86618cedcd0007 ok test/cases/compile/stream/take_short_stream.cml
 19f68e2c0890ae7b ok test/cases/compile/stream/take_terminates.cml
 c2fd1bc4bc131d69 ok test/cases/compile/stream/try_stream.cml
+240623118c6f1c83 ok test/cases/compile/stream/try_stream_collect_each.cml
+1226928a705a3dac ok test/cases/compile/stream/try_stream_collect_fault.cml
+47eb8f9549b7acf6 ok test/cases/compile/stream/try_stream_collect_unfold.cml
 3551f3d158247d90 ok test/cases/compile/stream/try_stream_effects.cml
+f560d553f6dd2389 ok test/cases/compile/stream/try_stream_nested_collect.cml
 ff2f49e19cb024d8 ok test/cases/compile/stream/try_stream_outside.cml
+859c14ce8e7c5266 ok test/cases/compile/stream/try_stream_producer_collect.cml
 eea7b295505b8cef ok test/cases/compile/stream/tuple_stream.cml
 2599354078423461 ok test/cases/compile/stream/two_loops_consume.cml
 12128041732bee1c ok test/cases/compile/stream/type_alias.cml

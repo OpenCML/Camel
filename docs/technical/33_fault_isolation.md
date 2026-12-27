@@ -249,17 +249,26 @@ call(main) -> call(block) -> call(g) -> ... fault
 
 The boundary is opened **at the call site**, not inside the callee: the type the failed form is
 boxed at is the call site's declared result type, and the callee graph does not carry it. So the
-site that calls a graph whose exit is `FaultsBecomeErrors` takes the frame pool's floor before the
-callee's frame is acquired, opens the scope, calls, and on `Diagnostic` writes the error value into
-the call node's slot; on the normal path it boxes the value with `wrapExitResult`. Nothing else
-needs restoring: the activation asserts in debug builds that the recursion depth is what it was
-before the call.
+site that calls a graph whose exit is `FaultsBecomeErrors` acquires the callee's frame, opens the
+scope, calls, and on `Diagnostic` writes the error value into the call node's slot; on the normal
+path it boxes the value with `wrapExitResult`. Nothing else needs restoring: the activation
+asserts in debug builds that the recursion depth is what it was before the call.
 
-The floor is the part that keeps the caller running: without it the fault path's
-`giveBackOpenLoopsOfEveryFrame` gives back the loops of the caller's frames too, and a loop this
-call is in would stop after the round that faulted (`camel/core/context/frame.h`,
-`FramePool::IsolationFloor`). A frame acquired before the floor is taken would sit below it and
-never be given back.
+What keeps the caller's loops running is the activation's own start: an activation that leaves with
+a fault gives back the loops and releases the frames at and above its start -- its root frame when
+the pool holds one that is its own; the position the pool's top had when it entered otherwise (a
+borrowed root is the lender's, a root a store keeps is the store's, and what the activation opened
+is above that position). `giveBackOpenLoopsOfEveryFrame` and `FramePool::releaseFrom` take that one
+start (`camel/core/context/frame.h`), so the frames below it belong to activations that go on
+running and their loops are untouched. On `std::nvm` every activation is entered with a frame the
+pool acquired (all of its call sites acquire the root frame), so its start is always its root
+frame; the mark is what `std::fvm`'s nested activation keeps, where a root is borrowed from a lender
+or kept by a store. A root a store keeps is not in the pool: its own open loops
+and held counts are given back by `giveBackStoredRoot` (`camel/execute/loop_frame.h`), once, and the
+store finds nothing left when it lets the frame go. A floor kept on the pool itself
+(`FramePool::IsolationFloor`) is gone. A fault departure does not write the loop's round count to
+-1: the loop stays open, so the give-back runs its exit rows once, the same rows `loopEnd` runs on
+the normal leave.
 
 ### 3.3 `std::fvm`
 
@@ -321,8 +330,8 @@ Windows). Only Linux x86-64 was run. No JIT code was changed.
 
 | State | How |
 |---|---|
-| Frame pool (`FramePool`, `EachFramePool`) | every activation releases its own frames while the exception passes; the boundary's handler releases the callee frame if the callee did not |
-| The floor of the frame pool (`FramePool::IsolationFloor`) | the call site takes it before the callee's frame is acquired and drops it when the boundary is left, so `giveBackOpenLoopsOfEveryFrame` gives back the loops of the frames inside the boundary only: a loop the block stands in goes on with its next round |
+| Frame pool (`FramePool`, `EachFramePool`) | every activation releases its own frames while the exception passes -- the frames at and above its start (`FramePool::releaseFrom`); the boundary's handler releases the callee frame if the callee did not |
+| The activation's start (its root frame, or `FramePool::mark`'s position when its root is kept by a store) | each activation that leaves with a fault gives back the open loops of the frames it opened and no others (`giveBackOpenLoopsOfEveryFrame`), so a loop the block stands in goes on with its next round; a borrowed root is left to its lender |
 | Call depth (`currRecursionDepth_`; `stackDepth_`/`nestedCalls_`; `ThreadState::callDepth`) | decremented by the same handlers / RAII (`OpenCall`, `InheritedDepth`) |
 | Native stack | unwound by the exception |
 | Collector roots | frames are roots only while active in a pool; `RootHandle`s and `GcRegion`s are RAII. Temporaries of the boundary are unreachable once it is left. No new root interface was added |

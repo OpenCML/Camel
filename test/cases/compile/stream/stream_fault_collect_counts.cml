@@ -1,0 +1,76 @@
+/**
+ * The fault-in-the-middle shapes of this file -- a loop, `unfold` and an `each` over an array, each
+ * inside `try` and collected, and a collecting loop open inside a producer's own frame (which a
+ * store keeps outside the frame pool) when its round body faults -- run thirty turns over the
+ * counts the collector verifies (`--gc-check verify=both`, under `--gc-stress`). Every turn's
+ * frames, loop state, collected array and failed element come back once: a count leaked or given
+ * back twice fails the run, and so does a frame that crosses the fault wrong.
+ */
+
+func value(n: int) => int! {
+    if n == 2 then {
+        return error('AtTwo', 'the producer stopped at two')
+    } else {
+        return n
+    }
+}
+
+func step(n: int) => int {
+    let x = value(n)!
+    return x + 1
+}
+
+func pair(n: int) => (int, int)? {
+    let x = value(n)!
+    if x < 4 then {
+        return (x, x + 1)
+    } else {
+        return null
+    }
+}
+
+func valueOf(x: int) => int! {
+    if x == 2 then {
+        return error('AtTwo', 'the producer stopped at two')
+    } else {
+        return x
+    }
+}
+
+func mapped(x: int) => int {
+    let y = valueOf(x)!
+    return y + 1
+}
+
+func loopGen() => int.. {
+    return loop n = 0 while n < 5 do step(n)
+}
+
+func unfoldGen() => int.. {
+    return unfold(0, pair)
+}
+
+func eachGen() => int.. {
+    return each for x in [0, 1, 2, 3] do mapped(x)
+}
+
+// A producer whose own round body opens a collecting loop: the loop is open in the producer's
+// root frame, which a store keeps outside the frame pool when the producer yields.
+func producerGen() => int.. {
+    return loop n = 0 while n < 5 do {
+        let a = [valueOf(x)! for x in [0, 1, n]]
+        let k = a->len
+        n + 1 + k - 3
+    }
+}
+
+func main() sync {
+    loop for turn in 0..30 do {
+        let a = (try { loopGen() })->collect
+        let b = (try { unfoldGen() })->collect
+        let c = (try { eachGen() })->collect
+        let d = (try { producerGen() })->collect
+        println('turn', turn, 'counts', a->len, b->len, c->len, d->len)
+    }
+    println('end')
+}

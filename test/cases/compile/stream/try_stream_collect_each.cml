@@ -1,0 +1,38 @@
+/**
+ * An `each` over an array whose body faults at the third element, inside `try` and consumed by the
+ * collecting comprehension: the failed round becomes the failed element where the producer
+ * stopped, the two elements before it are collected, and the stream ends there. The `each`'s own
+ * loop and the consumer's collecting loop each give back what they held once on the way out.
+ */
+
+func value(n: int) => int! {
+    if n == 2 then {
+        return error('AtTwo', 'the producer stopped at two')
+    } else {
+        return n
+    }
+}
+
+func step(x: int) => int {
+    let y = value(x)!
+    return y * 10
+}
+
+func gen() => int.. {
+    return each for x in [0, 1, 2, 3] do step(x)
+}
+
+func show(value: int!) => string {
+    return match value {
+        case error e => 'error:' + e.kind
+        case v => format<v>('{}')
+    }
+}
+
+func main() sync {
+    let s = try { gen() }
+    let a = s->collect
+    println('count', a->len)
+    loop for e in a do println(show(e))
+    println('end')
+}
