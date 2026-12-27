@@ -11,6 +11,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
+#include "camel/core/type/text.h"
 
 #include <unordered_set>
 #include <vector>
@@ -670,5 +671,61 @@ std::string resourceBindingTextOf(const Type *type, size_t depth) {
 } // namespace
 
 std::string resourceBindingText(const Type *type) { return resourceBindingTextOf(type, 0); }
+
+namespace {
+
+/// `resourceBindingTextOf` in the identity form: the type's identity text with the fields or
+/// payloads of a named struct or enum written after it, each member named by the same form.
+std::string resourceBindingIdentityTextOf(const Type *type, size_t depth) {
+    if (type == nullptr) {
+        return "?";
+    }
+    std::string text = typeIdentityText(type);
+    if (depth > 8) {
+        return text;
+    }
+    if (type->code() == TypeCode::Struct) {
+        const auto *structure = static_cast<const StructType *>(type);
+        if (structure->named()) {
+            text += "{";
+            for (size_t i = 0; i < structure->size(); ++i) {
+                if (i > 0) {
+                    text += ", ";
+                }
+                text += structure->fieldName(i);
+                text += ": ";
+                text += resourceBindingIdentityTextOf(structure->typeAt(i), depth + 1);
+            }
+            text += "}";
+        }
+        return text;
+    }
+    if (type->code() == EnumType::typeCode()) {
+        const auto *enumeration = asEnumType(type);
+        if (enumeration != nullptr && enumeration->complete() && !enumeration->pending()) {
+            text += "{";
+            for (const EnumVariant &variant : enumeration->variants()) {
+                text += variant.name;
+                text += "(";
+                for (size_t i = 0; i < variant.fieldTypes.size(); ++i) {
+                    if (i > 0) {
+                        text += ", ";
+                    }
+                    text += resourceBindingIdentityTextOf(variant.fieldTypes[i], depth + 1);
+                }
+                text += ");";
+            }
+            text += "}";
+        }
+        return text;
+    }
+    return text;
+}
+
+} // namespace
+
+std::string resourceBindingIdentityText(const Type *type) {
+    return resourceBindingIdentityTextOf(type, 0);
+}
 
 } // namespace camel::core::type
