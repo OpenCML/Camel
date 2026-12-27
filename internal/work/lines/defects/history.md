@@ -1391,3 +1391,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T04:30+08:00 关卡 C-1216-696（d323532551）：改判：703 删 call 级拒绝并换 stream_param_call_grad 承接；19 探针形态表记 history；两类内错另开 697/698，p6 建议另开 699
 
 ## 2026-12-28T05:05+08:00 关卡 C-1216-957（23fa7b0845）：批十落点 23fa7b0845：泛型实例键含模块+限定名，同名 struct/enum 不再撞
+
+## 2026-12-28T05:12+08:00 关卡 C-1216-951（3c2f2016f4）：批十一落点 3c2f2016f43c：hessian 零方向/前导前缀，nested 两条与 hessian 四后端绿

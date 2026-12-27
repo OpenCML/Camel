@@ -14,11 +14,6 @@ do = "870 余墙 + split 侧家族（D-1227-109(a)）：nest_lambda 的闭包捕
 done = "nest_lambda 四后端转绿摘 known_fail（backends 扩四后端列规则 29）；fvm 那处核清图合法性（造的一方 or 后端没认）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
-id = "C-1216-951"
-do = "compositions.hessian_of_a_quadratic 四后端仍拒（not one of the leading ones）：callee 是 autodiff:grad 的答复（梯度闭包，码只在运行时建），F=<a,b>()=>float 的 liftSignature 1/2 同型、jvpKernel 分不出；按 951 方向先核签名再试，不按名例外。"
-done = "四后端转绿（五个数）或规格判拒并改期望（规则 29 列依据）；规则 30；guards/AST/traces；树净、枝尖 sha、merge-tree。"
-
-[[card]]
 id = "C-1216-958"
 do = "grad_vjp_g_linear 收尾：split 越切口（946）之后的新墙——jvp 前向规则缺 tensor:pick_at（`transforms: jvp has no rule for tensor:pick_at`，rulesets.jvp::linear_read<f32>，jvp.cml:1243，cause=rule）；补规则或按规格给出不该如此。"
 done = "grad_vjp_g_linear 四后端绿摘 known_fail（原负例→正例）；不靠放宽；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
