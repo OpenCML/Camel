@@ -80,3 +80,8 @@
 - 教训记：895 升格式版本的测试面没扫全（只改了 unitcache/main.cpp 与 module-cache-invalidation；unit-cache-readback 的 v2 字面量漏）；下回升版本先 `git grep` 旧版本字面量全树。
 ## 2026-12-27T29:40+08:00 readback 修法按 D-1227-190（正则 + 断言）；落 3f4bcd88a4；开 915
 - lane-fmt 同枝第二笔 67370c56db（不 amend；第一笔 0fed4f8c4c 写死 3→2 留在历史）：`:920` `const oldVersion = real.replace(/CAMELCMC \d+/, 'CAMELCMC 0')` + `check('the version stamp is in the container', oldVersion !== real, …)` + `putCache(oldVersion)`；本地 `unit-cache-readback: 65 checks, 0 failed`（64+1，新断言即那条 check）。**经 seat-2 快车道落 `3f4bcd88a490072f442283b5f715c64bcef58a4f`**（17:41:10，base 3fa4a29cff，1 文件 test/tools；builds 0、no compile、moved 9105→9105、traces 3 读 2）。**368 于 17:42 起**（seat-1 原盯 `CAMELCMC 3` 字面量判据对正则版不触发，已改按 3f4bcd88a4 内容核）。**915** 记此修；等 lane-fmt 冷/热 65/0 读数后关。
+## 2026-12-27T18:00+08:00 关卡 C-1216-915（3f4bcd88a4）：readback 的\
+
+## 2026-12-27T30:05+08:00 915 关；897 进行中
+- **915 关**（commit 3f4bcd88a4，remote origin）。lane-fmt 交回：枝 67370c56db（两笔；正则 + `oldVersion !== real` 断言）；本地 65 checks 0 failed；host 冷 run 20261227_174457_9896_4sqa（自有 build，清槽 build 143.2 s、plan 35.8 s）1/1 PASS、热 run 20261227_175612_8800_yx3m（build 1.5 s、plan 38.4 s）1/1 PASS；ast-hashes exit 0、doc-links exit 0、process-traces report-only 既有；guards 0 above baseline；merge-tree rc=0（树 2869347f5138）。规则 29 单列：原文写死 2→1，新文正则换 0 + 断言替换发生，依据 unit_cache.h kFormatVersion（3 起），非放宽。
+- 897 进行中（lane-fmt，`lane/C-1216-897-tag-in-record`）：写侧按声明种类列全、编译期穷尽、撤窄挡、tag 写进记录、roundtrip 回归。

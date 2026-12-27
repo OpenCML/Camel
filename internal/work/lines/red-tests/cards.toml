@@ -19,11 +19,6 @@ do = "慢红 pass_written.inventory.nvm：区间 (12-04 d68a519cbdc, e5a620e03c 
 done = "定位到提交并修（或按依据改期望，规则 29）；点名该条绿；guards/AST/traces；树净、枝尖 sha。"
 
 [[card]]
-id = "C-1216-901"
-do = "ref.content_survives_collection.{nvm,fvm,jit,prl} 贴界：CPU 18.7s/20s 限（margin 0.267），12-16 已有 .fvm timeout；基线对照同主机也首跑超时（3/4 重跑过，jit 首+重超）。把 timeout_ms 提到够 4x margin，或低负载实测后按依据调。"
-done = "该 4 条超时不再贴界（timeout_ms 留足 4x margin）；点名读数绿；规则 29 单列放宽；guards/AST/traces；树净、枝尖 sha。"
-
-[[card]]
 id = "C-1216-905"
 do = "G1/G6/G10/G17/G8/G9/G11 七组旧期望/校验器/记录：exemplars int[1]/int[2]、defun ` pure`、cpp rt::Str、inspect --copies 空格、docs 守卫、CacheBodyLoadFailed 缺例、cli NativeDeclarationNotLoaded。逐条判新输出/诊断对错：对则改期望/校验器/记录，错则修实现。"
 done = "七组逐条归因（陈旧期望或代码回归）并处理；改期望/校验器/记录单列规则29；各组点名前后读数；guards/AST/traces；树净 sha。"
