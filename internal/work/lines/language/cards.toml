@@ -15,16 +15,6 @@ do = "fillOpenResourcesWith：actual=nullptr 走 fillType 时元组支要 actual
 done = "该用例绿；isOpenResource、按实参填、按 global 填三读者对同一类型看到的位置集合相同，用一条类型表用例钉住；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
 
 [[card]]
-id = "C-1216-840"
-do = "operator_names.cpp 现在把 === 列为不可重载，与原则不符；改：=== 可重载并派生出 !==（重载 === 后 !== 随之可用）；未重载的类型行为不变。"
-done = "重载 === 后 !== 随之可用；未重载类型行为不变；正反例；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
-id = "C-1216-841"
-do = "库里写 static error \"…\" 报自己的错误，诊断带实例化链（设计 types/structure.cn.md 2.6）。判据：正例、嵌套实例链各一例。"
-done = "静态错误按 static error 报出且诊断带实例化链（正例+嵌套实例链各一例）；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-842"
 do = "read_lines 现在整读再切；改成流（标准输入与按行读文件是流来源）；读过就没的来源被消费不止一处时编译期警告。判据：大文件只读前几行即停、重复消费有警告。"
 done = "大文件只读前几行即停；来源重复消费编译期警告；正反例；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
