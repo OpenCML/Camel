@@ -48,7 +48,7 @@ import { print } from debug
 import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, conv2d_stated, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
-import { shape as array_shape } from array
+import { elements, shape as array_shape } from array
 import { download, upload } from tiles
 import { ruleset } from rewrite
 
@@ -503,6 +503,28 @@ export rule jvp_last_arr::<T>(xs: T[]) { last(xs) => func (dxs: T[]) {
 /// `d(copy(xs)) = copy(dxs)`: a copy moves no element, so the tangent of the copy is the copy of the tangent.
 export rule jvp_copy_arr::<T>(xs: T[...]) { copy_arr(xs) => func (dxs: T[...]) {
     copy_arr(dxs)
+} }
+
+/// The shape the flat view answers: one extent, the element count. A rule's right side cannot
+/// build an array (a construction on it is refused as not a straight line of computations), so the
+/// one-element list is written by this function and read as a value of the primal half.
+func flat_shape_of::<T>(xs: T[...]) => int[] {
+    return [numel(xs)]
+}
+
+/// `d(elements(xs)) = elements(dxs)`: the flat view puts the elements of an array of any rank in
+/// row-major order and computes nothing, so its tangent is the flat view of the tangent.
+///
+/// The tangent call is `reshape_stated` and not `elements`: the flat view forgets the extents it
+/// was given, and its adjoint has to reshape the cotangent back to them, so the extents are stated
+/// here -- a value of the primal -- and `reshape_stated_t` reads them and nothing of `dxs`, which
+/// is why the reverse half needs no law for `array:elements` itself. The tangent reshapes the
+/// array to its own element count (`flat_shape_of(xs)`); the reshape answers the open-rank
+/// spelling `T[...]`, and the law's answer is the tangent of a `T[]`, so the cast states that
+/// rank: without it the lifted code hands on `T[...]` where the split's backward half declares
+/// `T[]`.
+export rule jvp_elements::<T>(xs: T[...]) when is_float::<T>() { elements(xs) => func (dxs: T[...]) {
+    reshape_stated(dxs, flat_shape_of(xs), shape(xs)) as T[]
 } }
 
 /// `d(concat<axis>(a, b)) = concat<axis>(da, db)`: a join is linear in both parts, and the axis carries no

@@ -721,7 +721,7 @@ f51f8fe939910f2a ok showcase/i2-diffusion-step/step.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 a9c4474259ec4682 ok showcase/s1-stream-fib/fib.cml
 7225d50c12c4200f ok src/stdlib/analysis.cml
-efd552e23559c7a7 ok src/stdlib/array.cml
+10b1066a3fa67f2f ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 732c0d5eb346449f ok src/stdlib/bytes.cml
 a15d9d0fed2c0860 ok src/stdlib/ckpt.cml
@@ -771,7 +771,7 @@ d9204cb00f0ab8aa ok src/stdlib/vjp.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
 6ab6137d1efb4e2f no src/stdlib/nn/signatures/nn.cml
 2902973bf634a421 ok src/stdlib/rulesets/int8.cml
-cc2aad2147a1b35a ok src/stdlib/rulesets/jvp.cml
+3b6f6153609c115a ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 9def20f7395300fb ok src/stdlib/rulesets/transpose.cml
