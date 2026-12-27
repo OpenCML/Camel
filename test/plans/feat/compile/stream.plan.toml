@@ -2393,3 +2393,31 @@ verify_script = '''
   assert(elements <= 16, `producers executed ${elements} elements, beyond the two takes and their loops plus the four-element window`)
 }
 '''
+
+[[tests]]
+name = "stream.tailrec_producer_collect_fault"
+desc = "A recursive stream producer whose spread segment is the recursive call: the second round's own fault ends that call's frame with a fault and no stream, and the join's consumption hands the fault on as the stream's fault instead of reading a stream the frame does not hold. The collecting consumer keeps the rounds before it and reports the fault element."
+kind = "behavior"
+case = "../../../cases/compile/stream/tailrec_producer_collect_fault.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "count 3\n1\n2\nerror:AtTwo\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.tailrec_producer_collect_nocatch"
+desc = "The same recursive producer with no inner try and no inner stream: the second round's fault leaves the producer's own frame to the join's consumption, which hands it on to the collecting consumer outside the try; the elements before it stay."
+kind = "behavior"
+case = "../../../cases/compile/stream/tailrec_producer_collect_nocatch.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "count 3\n1\n2\nerror:AtTwo\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
