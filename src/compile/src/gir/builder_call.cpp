@@ -2516,32 +2516,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // A function with a `var` parameter given where a candidate calls its function argument
             // with values: the reason the arguments fit no candidate is that one argument, and the
             // report is made at it, as it is for an operator that calls a function argument.
-            for (size_t i = 0; i < withInputs.size() && i < withInputTypes.size(); ++i) {
-                Type *type = valueTypeOf(withInputTypes[i]);
-                if (type == nullptr || type->code() != TypeCode::Function ||
-                    withInputs[i].expr == nullptr) {
-                    continue;
-                }
-                const auto *func   = tt::as_ptr<FunctionType>(type);
-                bool takesVariable = false;
-                for (size_t p = 0; p < func->normTypesCount(); ++p) {
-                    takesVariable = takesVariable || func->normIsVarAt(p);
-                }
-                const bool called =
-                    std::ranges::any_of(candidates, [&](const generic_template_ptr_t &candidate) {
-                        return i < candidate->funcType->withTypesCount() &&
-                               candidate->funcType->withTypeAt(i)->code() == TypeCode::Function;
-                    });
-                if (takesVariable && called) {
-                    diags_->of(SemanticDiag::ArgumentsRejected)
-                        .atOrigin(withInputs[i].expr->origin())
-                        .commit(
-                            candidates.front()->name,
-                            type->toString(),
-                            "a generic function calls a function argument with values, and a "
-                            "function with a var parameter must be given a variable");
-                    throw BuildAbortException();
-                }
+            if (rejectVarFunctionArgument(candidates, withInputs, withInputTypes)) {
+                throw BuildAbortException();
             }
             yieldToPipe(gct);
             camel::compile::typecheck::reportNoMatchingFunction(
@@ -2570,8 +2546,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             withInputTypes,
             normInputTypes,
             gct,
-            expectedResult,
-            candidates.size() > 1);
+            expectedResult);
         if (targetGraph == nullptr) {
             // The instance does not compile for the types these arguments have, and a scope is
             // open that holds the attempt back (`SpeculativeInstantiation`): the call has no

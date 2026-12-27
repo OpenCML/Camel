@@ -1,0 +1,17 @@
+// A function with a `var` parameter handed to a generic function that calls its function
+// argument with values: `apply<bump>(3)`. The name carries one generic declaration, and the
+// refusal is reported at the argument `bump`, the same report a name with several declarations
+// gives.
+with <h: (x: T) => T>
+func apply::<T>(v: T) => T {
+    return h(v)
+}
+
+func bump(var x: int) => int sync {
+    x + 1
+}
+
+func main() => int sync {
+    println(apply<bump>(3))
+    return 0
+}
