@@ -32,3 +32,13 @@ done = "切 B 清单 1–5 做完；命中=跳过 parse 的口径覆盖；-Chang
 id = "C-1216-883"
 do = "882 下一步（D-1227-156①）：带模板的单位（含 types）也要能从缓存读回——templates/generic 声明的记录与读回、跳过 parse/gct/declare、types 提前声明。"
 done = "带模板单位（含 types）读回与整源解析等价；-Changed -Build release NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-890"
+do = "规则按名存记录、装入重编号（同算子按 URI 登记）：记录里按单位内名字存规则，装入时由程序重新编号；带规则的 opt、rules 因此可命中（p_opt 命中 8 单位仍不快，余时在它们）。"
+done = "带规则的 opt、rules 命中；五程序各量一次报墙钟 ms 与命中数（15 次中位，同 12-25 方法）；规则 29/30、guards/AST/traces、树净、枝尖 sha、merge-tree。"
+
+[[card]]
+id = "C-1216-891"
+do = "同名单位按模块路径认（不按短名）：两个同名 lib 不该让整组和 prelude 都落空；缓存键/查重改用模块路径。"
+done = "两同名 lib 程序里 prelude 与其余单位照常命中（除真冲突者写明）；五程序量一次报墙钟 ms 与命中数（15 次中位）；规则 29/30、guards/AST/traces、树净、枝尖 sha、merge-tree。"
