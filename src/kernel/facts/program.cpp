@@ -27,6 +27,7 @@
 #include "program_internal.h"
 
 #include "camel/core/oper_shape.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
@@ -2269,6 +2270,16 @@ struct SequenceUseAnalysis {
         }
         // The owner's answer names a callee by identity; a store without that hook falls back to
         // the view, whose adapter refuses a callee when it was built without a resolver.
+        if (calleeGraph == nullptr && view.kindOf(ref) == graph::NodeKind::Call) {
+            // A call through a function value keeps its callee in `with` 0; the owner names the
+            // graph a function value denotes when the program names it statically.
+            const std::span<const graph::NodeRef> with =
+                view.inputs(ref, graph::PortGroup::Context);
+            if (!with.empty() && graphs.functionTarget != nullptr && function.graph != nullptr) {
+                calleeGraph =
+                    graphs.functionTarget(*function.graph, static_cast<NodeId>(with.front()));
+            }
+        }
         if (calleeGraph == nullptr && !graphs.callee) {
             const graph::CalleeRef callee = view.calleeOf(ref);
             if (callee.kind == graph::CalleeRef::Kind::Value) {
@@ -2281,6 +2292,346 @@ struct SequenceUseAnalysis {
         const auto found = identities.find(calleeGraph);
         return found == identities.end() ? std::nullopt
                                          : std::optional<std::uint64_t>(found->second);
+    }
+
+    /// The value is the element itself, or a wrapper that carries its operand unchanged: a gate,
+    /// a cast, an entering or a refinement.
+    static bool sameElement(
+        const graph::GraphView &view, graph::NodeRef ref, graph::NodeRef element, int depth) {
+        if (ref == element) {
+            return true;
+        }
+        if (depth > 16 || ref == graph::kNoNode) {
+            return false;
+        }
+        const graph::NodeKind kind = view.kindOf(ref);
+        if (kind == graph::NodeKind::Gate ||
+            (kind == graph::NodeKind::Oper &&
+             camel::ops::takesItsOperandAsItsType(view.shapeOf(ref)))) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            return !inputs.empty() && sameElement(view, inputs.front(), element, depth + 1);
+        }
+        return false;
+    }
+
+    /// Whether the loop hands the sequence's elements on unchanged as the state of one carried
+    /// variable: a `for` loop over the parameter with one state, whose next value is the round's
+    /// element. The state after the last round is the last element the loop delivered, and the
+    /// state it starts from when it made no round.
+    bool identityLastLoop(
+        const Function &function, const graph::GraphView &view, graph::NodeRef loop,
+        graph::NodeRef parameter, int depth) {
+        if (depth > 32 || loop == graph::kNoNode || view.kindOf(loop) != graph::NodeKind::Loop) {
+            return false;
+        }
+        const graph::LoopForm form = view.loopFormOf(loop);
+        if (form.kind != camel::core::LoopKind::For ||
+            form.iterableForm != camel::core::LoopIterableForm::Array) {
+            return false;
+        }
+        const std::span<const graph::NodeRef> inputs = view.inputs(loop, graph::PortGroup::Normal);
+        if (inputs.size() != 2 ||
+            !fromParameter(function, view, inputs.front(), parameter, depth + 1)) {
+            return false;
+        }
+        const std::vector<graph::RegionId> regions = view.regionsOwnedBy(loop);
+        if (regions.size() != 1) {
+            return false;
+        }
+        const graph::RegionRecord body              = view.region(regions.front());
+        const std::span<const graph::NodeRef> ports = view.regionParameters(regions.front());
+        if (body.kind != graph::RegionKind::LoopBody || body.exit != graph::RegionExit::Value ||
+            body.result == graph::kNoNode || ports.size() != 2) {
+            return false;
+        }
+        return sameElement(view, body.result, ports.front(), 0);
+    }
+
+    /// Whether the value is an array construction that holds only the element: one written place,
+    /// that place is the element itself, and the array is a value of the graph (not an empty
+    /// literal whose elements are all the template's).
+    static bool elementOnlyArray(
+        const graph::GraphView &view, graph::NodeRef ref, graph::NodeRef element, int depth) {
+        if (depth > 16 || ref == graph::kNoNode) {
+            return false;
+        }
+        const graph::NodeKind kind = view.kindOf(ref);
+        if (kind == graph::NodeKind::Gate ||
+            (kind == graph::NodeKind::Oper &&
+             camel::ops::takesItsOperandAsItsType(view.shapeOf(ref)))) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            return !inputs.empty() && elementOnlyArray(view, inputs.front(), element, depth + 1);
+        }
+        if (kind != graph::NodeKind::Oper ||
+            view.shapeOf(ref) != camel::ops::OperShape::Construction) {
+            return false;
+        }
+        const camel::core::type::Type *type = view.typeOf(ref);
+        if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
+            return false;
+        }
+        const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
+        const std::span<const graph::NodeRef> with = view.inputs(ref, graph::PortGroup::Context);
+        if (norm.size() != 2 || with.size() > 1) {
+            return false;
+        }
+        if (with.size() == 1 && !isZeroIndex(view, with.front())) {
+            return false;
+        }
+        return sameElement(view, norm.back(), element, 0);
+    }
+
+    /// Whether the loop keeps the sequence's last element in a one-element array carried as its
+    /// one state: a `for` loop over the parameter whose next value is an array construction holding
+    /// only the round's element and that starts from the empty array the function writes. The state
+    /// after the last round holds the last element the loop delivered in its only place, and the
+    /// state it starts from when it made no round is the empty array, whose last place faults as
+    /// the last of the delivered empty sequence does.
+    bool elementArrayLastLoop(
+        const Function &function, const graph::GraphView &view, graph::NodeRef loop,
+        graph::NodeRef parameter, int depth) {
+        if (depth > 32 || loop == graph::kNoNode || view.kindOf(loop) != graph::NodeKind::Loop) {
+            return false;
+        }
+        const graph::LoopForm form = view.loopFormOf(loop);
+        if (form.kind != camel::core::LoopKind::For ||
+            form.iterableForm != camel::core::LoopIterableForm::Array) {
+            return false;
+        }
+        const std::span<const graph::NodeRef> inputs = view.inputs(loop, graph::PortGroup::Normal);
+        if (inputs.size() != 2 ||
+            !fromParameter(function, view, inputs.front(), parameter, depth + 1) ||
+            !isEmptySequence(function, view, inputs[1], 0)) {
+            return false;
+        }
+        const std::vector<graph::RegionId> regions = view.regionsOwnedBy(loop);
+        if (regions.size() != 1) {
+            return false;
+        }
+        const graph::RegionRecord body              = view.region(regions.front());
+        const std::span<const graph::NodeRef> ports = view.regionParameters(regions.front());
+        if (body.kind != graph::RegionKind::LoopBody || body.exit != graph::RegionExit::Value ||
+            body.result == graph::kNoNode || ports.size() != 2) {
+            return false;
+        }
+        return elementOnlyArray(view, body.result, ports.front(), 0);
+    }
+
+    /// The loop whose terminal state this value reads, or kNoNode: `access(ending(loop), 0)` where
+    /// the loop is an identity last loop over the parameter, or with `elementArray` a loop that
+    /// keeps the element in a one-element array as its state. The compiler writes that pair for
+    /// the state a carried variable has after the loop that delivered it as a stream.
+    graph::NodeRef lastStateLoop(
+        const Function &function, const graph::GraphView &view, graph::NodeRef ref,
+        graph::NodeRef parameter, int depth, bool elementArray = false) {
+        if (depth > 32 || ref == graph::kNoNode) {
+            return graph::kNoNode;
+        }
+        const auto accepts = [&](graph::NodeRef loop) {
+            return elementArray ? elementArrayLastLoop(function, view, loop, parameter, depth + 1)
+                                : identityLastLoop(function, view, loop, parameter, depth + 1);
+        };
+        const graph::NodeKind kind = view.kindOf(ref);
+        if (kind == graph::NodeKind::Gate ||
+            (kind == graph::NodeKind::Oper &&
+             view.operatorOf(ref) == camel::core::constructedOperators().cast)) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            return inputs.empty() ? graph::kNoNode
+                                  : lastStateLoop(
+                                        function,
+                                        view,
+                                        inputs.front(),
+                                        parameter,
+                                        depth + 1,
+                                        elementArray);
+        }
+        // A loop the compiler hands a state out of as its own value -- the value the carried name
+        // reads after the loop when the loop delivers no stream: the loop's value is the state the
+        // last round left (the terminal), and its type is that state's.
+        if (kind == graph::NodeKind::Loop) {
+            return accepts(ref) ? ref : graph::kNoNode;
+        }
+        if (kind != graph::NodeKind::Oper || view.shapeOf(ref) != camel::ops::OperShape::Access) {
+            return graph::kNoNode;
+        }
+        const std::span<const graph::NodeRef> norm   = view.inputs(ref, graph::PortGroup::Normal);
+        const std::span<const graph::NodeRef> member = view.inputs(ref, graph::PortGroup::Context);
+        if (norm.size() != 1 || member.size() != 1 || !isZeroIndex(view, member.front()) ||
+            view.kindOf(norm.front()) != graph::NodeKind::Oper) {
+            return graph::kNoNode;
+        }
+        camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+        const std::optional<camel::core::OperId> ending =
+            table.lookup(camel::core::kEndingOperatorUri);
+        if (!ending.has_value() || view.operatorOf(norm.front()) != *ending) {
+            return graph::kNoNode;
+        }
+        const std::span<const graph::NodeRef> ended =
+            view.inputs(norm.front(), graph::PortGroup::Normal);
+        if (ended.size() != 1) {
+            return graph::kNoNode;
+        }
+        return accepts(ended.front()) ? ended.front() : graph::kNoNode;
+    }
+
+    bool lastStateRead(
+        const Function &function, const graph::GraphView &view, graph::NodeRef ref,
+        graph::NodeRef parameter) {
+        return lastStateLoop(function, view, ref, parameter, 0) != graph::kNoNode;
+    }
+
+    /// The answer of `last` of the terminal state of a loop that kept the element in a one-element
+    /// array: the last element the loop delivered. A state read that is not the terminal state of
+    /// such a loop answers nothing.
+    camel::core::SequenceUse elementArrayAnswerUse(
+        const Function &function, const graph::GraphView &view, graph::NodeRef stateRead,
+        graph::NodeRef parameter) {
+        return lastStateLoop(function, view, stateRead, parameter, 0, true) != graph::kNoNode
+                   ? camel::core::SequenceUse::Last
+                   : camel::core::SequenceUse::None;
+    }
+
+    /// The value the graph itself writes for an empty sequence: the empty array constant, or a
+    /// call of a function with no parameter whose answer is that constant.
+    bool isEmptySequence(
+        const Function &function, const graph::GraphView &view, graph::NodeRef ref, int depth) {
+        if (depth > 16 || ref == graph::kNoNode) {
+            return false;
+        }
+        const graph::NodeKind kind = view.kindOf(ref);
+        if (kind == graph::NodeKind::Gate ||
+            (kind == graph::NodeKind::Oper &&
+             view.operatorOf(ref) == camel::core::constructedOperators().cast)) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            return !inputs.empty() && isEmptySequence(function, view, inputs.front(), depth + 1);
+        }
+        const camel::core::type::Type *type  = view.typeOf(ref);
+        const std::optional<slot_t> constant = view.constantOf(ref);
+        if (type != nullptr && type->code() == camel::core::type::TypeCode::Array && constant) {
+            const ::Array *array = camel::core::rtdata::fromSlot<::Array *>(*constant);
+            if (array != nullptr && array->size() == 0) {
+                return true;
+            }
+        }
+        if (kind != graph::NodeKind::Func && kind != graph::NodeKind::Call) {
+            return false;
+        }
+        const std::optional<std::uint64_t> callee = calleeIdentity(function, view, ref);
+        if (!callee) {
+            return false;
+        }
+        const auto found = program.functions.find(*callee);
+        if (found == program.functions.end() || found->second.view == nullptr) {
+            return false;
+        }
+        const Function &called             = found->second;
+        const graph::GraphView &calledView = *called.view;
+        if (!calledView.ports(graph::PortGroup::Normal).empty() ||
+            !calledView.ports(graph::PortGroup::Context).empty() ||
+            !calledView.ports(graph::PortGroup::Capture).empty()) {
+            return false;
+        }
+        const graph::NodeRef exit = calledView.exit();
+        return exit != graph::kNoNode && isEmptySequence(called, calledView, exit, depth + 1);
+    }
+
+    /// Whether the value asks the last element of a sequence the graph itself writes as empty: a
+    /// last reader with no default applied to it. That read has no answer, so a reader that takes
+    /// this arm when the state is absent is `last`: an empty stream is the fault `last` gives.
+    bool asksLastOfAnEmptySequence(
+        const Function &function, const graph::GraphView &view, graph::NodeRef ref, int depth) {
+        if (depth > 16 || ref == graph::kNoNode) {
+            return false;
+        }
+        const graph::NodeKind kind = view.kindOf(ref);
+        if (kind == graph::NodeKind::Gate ||
+            (kind == graph::NodeKind::Oper &&
+             view.operatorOf(ref) == camel::core::constructedOperators().cast)) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            return !inputs.empty() &&
+                   asksLastOfAnEmptySequence(function, view, inputs.front(), depth + 1);
+        }
+        if (kind != graph::NodeKind::Oper && kind != graph::NodeKind::Func) {
+            return false;
+        }
+        if (!view.inputs(ref, graph::PortGroup::Context).empty()) {
+            return false;
+        }
+        camel::core::SequenceUse use = camel::core::SequenceUse::None;
+        if (kind == graph::NodeKind::Oper) {
+            use = camel::core::OperatorTable::instance().sequenceUseOf(view.operatorOf(ref));
+        } else {
+            const std::optional<std::uint64_t> callee = calleeIdentity(function, view, ref);
+            if (!callee) {
+                return false;
+            }
+            use = of(*callee);
+        }
+        if (use != camel::core::SequenceUse::Last) {
+            return false;
+        }
+        const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
+        return !norm.empty() && isEmptySequence(function, view, norm.front(), depth + 1);
+    }
+
+    /// Whether the value is the test of a last state being absent: `tag_is_null(state)`.
+    bool isLastAbsentTest(
+        const Function &function, const graph::GraphView &view, graph::NodeRef ref,
+        graph::NodeRef parameter, int depth) {
+        if (depth > 32 || ref == graph::kNoNode) {
+            return false;
+        }
+        const graph::NodeKind kind = view.kindOf(ref);
+        if (kind == graph::NodeKind::Gate ||
+            (kind == graph::NodeKind::Oper &&
+             view.operatorOf(ref) == camel::core::constructedOperators().cast)) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            return !inputs.empty() &&
+                   isLastAbsentTest(function, view, inputs.front(), parameter, depth + 1);
+        }
+        if (kind != graph::NodeKind::Oper) {
+            return false;
+        }
+        camel::core::OperatorTable &table             = camel::core::OperatorTable::instance();
+        const std::optional<camel::core::OperId> test = table.lookup(camel::core::uri::TagIsNull);
+        const std::span<const graph::NodeRef> norm    = view.inputs(ref, graph::PortGroup::Normal);
+        if (!test.has_value() || view.operatorOf(ref) != *test || norm.size() != 1) {
+            return false;
+        }
+        return lastStateRead(function, view, norm.front(), parameter);
+    }
+
+    /// Whether the value reads the payload of a last state known to be present:
+    /// `tag_null_value(state)`.
+    bool isLastStatePayload(
+        const Function &function, const graph::GraphView &view, graph::NodeRef ref,
+        graph::NodeRef parameter, int depth) {
+        if (depth > 32 || ref == graph::kNoNode) {
+            return false;
+        }
+        const graph::NodeKind kind = view.kindOf(ref);
+        if (kind == graph::NodeKind::Gate ||
+            (kind == graph::NodeKind::Oper &&
+             view.operatorOf(ref) == camel::core::constructedOperators().cast)) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            return !inputs.empty() &&
+                   isLastStatePayload(function, view, inputs.front(), parameter, depth + 1);
+        }
+        if (kind != graph::NodeKind::Oper) {
+            return false;
+        }
+        const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
+        if (view.operatorOf(ref) != camel::core::oper::TagNullValue || norm.size() != 1) {
+            return false;
+        }
+        return lastStateRead(function, view, norm.front(), parameter);
     }
 
     camel::core::SequenceUse answerOf(
@@ -2308,12 +2659,37 @@ struct SequenceUseAnalysis {
                 fromParameter(function, view, norm.front(), parameter, 0)) {
                 return use;
             }
+            // The last element of a state a loop kept in a one-element array (`last` of the state
+            // read): the last element the loop delivered. Only a last reader answers this way.
+            if (use == camel::core::SequenceUse::Last && !norm.empty()) {
+                const camel::core::SequenceUse answer =
+                    elementArrayAnswerUse(function, view, norm.front(), parameter);
+                if (answer != camel::core::SequenceUse::None) {
+                    return answer;
+                }
+            }
             const std::optional<camel::core::OperId> indexArr =
                 table.lookup(camel::core::uri::IndexArr);
             if (indexArr.has_value() && oper == *indexArr && norm.size() >= 2 &&
                 fromParameter(function, view, norm[0], parameter, 0) &&
                 isZeroIndex(view, norm[1])) {
                 return camel::core::SequenceUse::First;
+            }
+            // The state a loop carried out of the sequence's elements, read as the compiler's
+            // terminal: `access(ending(loop), 0)`, the loop an identity last loop over the
+            // parameter. With the loop starting from the function's default (`with` parameter) the
+            // answer is the last element or that default, the default-carrying `last_or`.
+            if (view.shapeOf(ref) == camel::ops::OperShape::Access) {
+                const graph::NodeRef lastLoop = lastStateLoop(function, view, ref, parameter, 0);
+                if (lastLoop != graph::kNoNode) {
+                    const std::vector<graph::NodeRef> withs = view.ports(graph::PortGroup::Context);
+                    const std::span<const graph::NodeRef> loopIn =
+                        view.inputs(lastLoop, graph::PortGroup::Normal);
+                    if (withs.size() == 1 && loopIn.size() == 2 &&
+                        fromParameter(function, view, loopIn[1], withs.front(), 0)) {
+                        return camel::core::SequenceUse::LastOr;
+                    }
+                }
             }
             if (!norm.empty() && camel::ops::takesItsOperandAsItsType(view.shapeOf(ref))) {
                 return answerOf(function, view, norm.front(), parameter, depth + 1);
@@ -2322,20 +2698,70 @@ struct SequenceUseAnalysis {
         }
         if (kind == graph::NodeKind::Func) {
             const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
-            if (norm.empty() || !fromParameter(function, view, norm.front(), parameter, 0)) {
+            if (norm.empty()) {
                 return camel::core::SequenceUse::None;
             }
             const std::optional<std::uint64_t> callee = calleeIdentity(function, view, ref);
-            return callee ? of(*callee) : camel::core::SequenceUse::None;
+            const camel::core::SequenceUse use =
+                callee ? of(*callee) : camel::core::SequenceUse::None;
+            if (fromParameter(function, view, norm.front(), parameter, 0)) {
+                return use;
+            }
+            // A last reader of the state a loop kept in a one-element array: the last element the
+            // loop delivered (see elementArrayAnswerUse).
+            if (use == camel::core::SequenceUse::Last) {
+                return elementArrayAnswerUse(function, view, norm.front(), parameter);
+            }
+            return camel::core::SequenceUse::None;
+        }
+        if (kind == graph::NodeKind::Loop) {
+            // The value a loop hands out is the state it carried: an identity last loop's value is
+            // the last element read, or the function's default when the loop started from the
+            // `with` parameter (`last_or`).
+            if (!lastStateRead(function, view, ref, parameter)) {
+                return camel::core::SequenceUse::None;
+            }
+            const std::vector<graph::NodeRef> withs = view.ports(graph::PortGroup::Context);
+            const std::span<const graph::NodeRef> loopIn =
+                view.inputs(ref, graph::PortGroup::Normal);
+            if (withs.size() == 1 && loopIn.size() == 2 &&
+                fromParameter(function, view, loopIn[1], withs.front(), 0)) {
+                return camel::core::SequenceUse::LastOr;
+            }
+            return camel::core::SequenceUse::None;
         }
         if (kind == graph::NodeKind::Pick) {
             const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
-            if (norm.size() < 2 || answerOf(function, view, norm.front(), parameter, depth + 1) !=
-                                       camel::core::SequenceUse::Count) {
+            const std::span<const graph::NodeRef> arms = view.armResultsOf(ref);
+            if (norm.size() < 2 || arms.size() != 2) {
                 return camel::core::SequenceUse::None;
             }
-            const std::span<const graph::NodeRef> arms = view.armResultsOf(ref);
-            if (arms.size() != 2) {
+            // The end of a carried state that may be absent: the condition tests the last state
+            // the identity loop left, one arm reads that state's value, and the other arm answers
+            // when the loop made no round. An absent arm that is a last read of an empty sequence
+            // is the fault `last` gives; an absent arm that is the function's default is `last_or`.
+            if (isLastAbsentTest(function, view, norm.front(), parameter, depth + 1)) {
+                const bool firstPayload =
+                    isLastStatePayload(function, view, arms[0], parameter, depth + 1);
+                const bool secondPayload =
+                    isLastStatePayload(function, view, arms[1], parameter, depth + 1);
+                if (firstPayload != secondPayload) {
+                    const graph::NodeRef absent = firstPayload ? arms[1] : arms[0];
+                    if (!dependsOn(view, absent, parameter, 0)) {
+                        if (asksLastOfAnEmptySequence(function, view, absent, 0)) {
+                            return camel::core::SequenceUse::Last;
+                        }
+                        const std::vector<graph::NodeRef> withs =
+                            view.ports(graph::PortGroup::Context);
+                        if (withs.size() == 1 &&
+                            fromParameter(function, view, absent, withs.front(), 0)) {
+                            return camel::core::SequenceUse::LastOr;
+                        }
+                    }
+                }
+            }
+            if (answerOf(function, view, norm.front(), parameter, depth + 1) !=
+                camel::core::SequenceUse::Count) {
                 return camel::core::SequenceUse::None;
             }
             const camel::core::SequenceUse first =

@@ -131,10 +131,13 @@ each for p in pages do save(p.path, render(p))                 // 值是 void，
 ```camel
 with <op: (a: T, b: T) => T>
 export func pairwise_fold::<T>(xs: T[]) => T {
-    let top = (loop layer = xs while len(layer) > 1 do {
+    var top = xs
+    loop layer = xs while len(layer) > 1 do {
         let pairs = each for i in 0 .. len(layer) / 2 do op(layer[2 * i], layer[2 * i + 1])
-        if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
-    })->last_or<xs>
+        let next = if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
+        top = next
+        next
+    }
     if len(top) == 0 then fail('InvalidArgument', 'pairwise_fold of an empty array') else top[0]
 }
 ```
@@ -156,7 +159,7 @@ export func pairwise_fold::<T>(xs: T[]) => T {
 
 ### 8.3 `fold` 的内部
 
-`fold` 把输入当流遍历：全程只有一个状态在流动，不存各轮的序列；零轮时是初值。最后一项靠"只被取最后一项的序列不整个存下"这条性能承诺（`values.cn.md` 第 3.7 节）取得。
+`fold` 把输入当流遍历：全程只有一个状态在流动，不存各轮的序列；零轮时是初值。终值直接读循环的终值（`var acc = init; loop for x in xs do { acc = f(acc, x) }; acc`），不经序列的末项。
 
 ## 9. 归约的分组
 

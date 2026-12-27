@@ -27,27 +27,13 @@ func main(steps: int, batch: int, width: int) sync {
     let w = zeros::<f32>([width, 4])
     let loss_grad = grad(loss)
     let start = std::mem::blocks()
-    // The round's state goes into variables of the loop's own, not into the sequence the loop
-    // delivers: reading the last state of that sequence collects every round's state, and every
-    // state holds the model `next` a round made, so the live set would grow with the steps.
-    // `zeros` leaves the shape open; the loss fixes the second dimension at 4.
-    var wf: f32[?, 4] = w as f32[?, 4]
-    var peak = 0
-    var low = 1000000000000
-    var released = 0
-    var total = 0.0
-    loop for step in 0 .. steps do {
+    let states = loop i = steps, wf = w, peak = 0, low = 1000000000000, released = 0, total = 0.0 while i > 0 do {
         let g = loss_grad<wf>(X, labels)
         let next = sgd(wf, g, 0.5)
         let now = std::mem::blocks()
         let bytes = now.bytes
-        let nextPeak = if bytes > peak then bytes else peak
-        let nextLow = if bytes < low then bytes else low
-        total = total + loss<wf>(X, labels)
-        wf = next
-        peak = nextPeak
-        low = nextLow
-        released = now.frees - start.frees
+        (i - 1, next, if bytes > peak then bytes else peak, if bytes < low then bytes else low, now.frees - start.frees, total + loss<wf>(X, labels))
     }
+    let (iLeft, wf, peak, low, released, total) = states->last_or<(steps, w, 0, 1000000000000, 0, 0.0)>
     println('gc_training_peak base={} peak={} low={} released={} loss={}'->format<start.bytes, peak, low, released, total / float(steps)>)
 }

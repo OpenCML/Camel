@@ -106,10 +106,16 @@ func write_succeeded(r: void!) => bool pure {
 with <path: string>
 export func write_lines(lines: string.. uses fs) => void! uses var fs {
     let start = ''->write_text<path>
-    let state = (loop state: void! = start for line in lines while write_succeeded(state) do {
-        (line + '\n')->append_text<path>
-    })->last_or<start>
-    return state
+    // The state the loop carries is the result of the write before the round; a round leaves the
+    // result of appending its line, and the state it ends in is handed on. A stream with no line
+    // ends in the state the writes started from.
+    var ended = start
+    loop state: void! = start for line in lines while write_succeeded(state) do {
+        let next = (line + '\n')->append_text<path>
+        ended = next
+        next
+    }
+    return ended
 }
 
 // ---- questions about a path ----
