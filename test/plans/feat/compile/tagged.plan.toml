@@ -472,12 +472,13 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.fallible.opt_nvm"
+name = "pipeline.fallible"
 tier = "slow"
-desc = "The `T!` program gives the same result through `std::opt std::nvm`."
+desc = "The `T!` program gives the same result through `std::opt std::nvm` and through `std::cxx::inline std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/fallible.cml"
-args = ["${case}", "std::opt", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["opt_nvm", "inline_nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -525,37 +526,6 @@ const want = [
   "12",
   "0",
   "28",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
-
-[[tests]]
-name = "pipeline.fallible.inline_nvm"
-tier = "slow"
-desc = "The `T!` program gives the same result through `std::cxx::inline std::nvm`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/fallible.cml"
-args = ["${case}", "std::cxx::inline", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "5",
-  "error DivByZero: the divisor is zero",
-  "5",
-  "-1",
-  "ok 5",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 10",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 4",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
-  "ok 6",
-  "DivByZero: the divisor is zero at fallible.cml:9:16",
 ].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
