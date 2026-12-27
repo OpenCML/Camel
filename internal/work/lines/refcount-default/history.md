@@ -688,3 +688,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-28T05:05+08:00 关卡 C-1216-886（23fa7b0845）：批十落点 23fa7b0845：count 模式末次 give-back 释放 box，旧红转绿
 
 ## 2026-12-28T05:50+08:00 关卡 C-1216-955（977d8a785f）：917 落 977d8a785f6d：inline_opt 四后端绿（146 选择 136/10 只余旧红）；955 修在尖
+## 2026-12-28T07:35+08:00 D-1228-55：883 停下转 P78（开 997）；refcount-default 名额到 2
+- **D-1228-55（决策者 07:33）**：883 按 D-1228-45 after=970，prl-each 又在写（枝 lane/C-1216-883-template-units-readback 已有提交 5d96e04358，builder_cache.cpp 23 行）→ 已让其把改动说明交 lane-kernel-tidy、放下 883；空出接 **P78 → C-1216-997（refcount-default，do：循环状态里没改动的数组每轮被复制，判归因并修或按名拒）**，自绑 dev/lane/C-1216-997-loop-state-copy。**refcount-default 名额同意加到 2**（graph-fuse 974 + prl-each 997）。进行中 949（lane/C-1216-949-uncovered-zero：std/exec/slot_rows.cpp、rulesets/transpose.cml、str.cml、tiles/terminal_lift.cpp 等）与 948（批 A 在编：exec_plan.h/.cpp、fault_propagation.h、loop_frame.h、gotovm.cpp、trampoline.cpp、eval.cpp、nodevm.cpp）的文件先对一眼。下一趟晋级照旧：批 A、批 B 落完就起。
