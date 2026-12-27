@@ -1224,16 +1224,19 @@ class ExecPlan {
         Drop   = 2, // the source slot's reference is given back; the source slot is empty
         Make   = 3, // the node at this position makes its own value in the target slot (`to`)
         Read   = 4, // the node at this position reads the source slot (`from`)
-        Unpack = 5, // the tuple in `from` is unpacked into its members, one to each port slot
-                    // in `slotRowUnpackPorts[from.portsOffset ..< +from.portCount)`: whole action,
-                    // the tuple slot empties and every port fills; a tuple of more than one
-                    // reference or a constant keeps the tuple and copies each member instead
+        Unpack = 5, // the tuple in `from` is unpacked into its members, one to each target in
+                    // `slotRowUnpackPorts[from.portsOffset ..< +from.portCount)`: whole action,
+                    // the tuple slot empties and every port slot fills; a tuple of more than one
+                    // reference or a constant keeps the tuple and copies each member instead. A
+                    // target that is not a frame slot is where the member is installed (an
+                    // array's element), and leaves every frame slot's fullness as it was
     };
     /// Where a row reads from or writes to. `FrameSlot` is a data slot of this plan's frame; the
     /// other holders are outside the frame's slot table: a graph constant (source only), a callee's
     /// formal, an operator's operand (the value an in-place form hands over), the graph's result,
     /// a function value's capture (source only), a capture or member of the value the node at the
-    /// row's position makes (target only).
+    /// row's position makes (target only), an element of the array held in a frame slot (target
+    /// only: the value is installed into the container, which keeps its own reference).
     enum class SlotHolderKind : uint8_t {
         FrameSlot    = 0,
         Constant     = 1,
@@ -1242,10 +1245,11 @@ class ExecPlan {
         Return       = 4,
         Capture      = 5,
         Aggregate    = 6,
+        Element      = 7,
     };
     struct SlotRef {
         SlotHolderKind kind = SlotHolderKind::FrameSlot;
-        uint32_t index      = 0; // FrameSlot: the data slot; Constant/Operator: the node;
+        uint32_t index      = 0; // FrameSlot/Element: the data slot; Constant/Operator: the node;
                                  // CalleeFormal: the formal's ordinal; Capture/Aggregate: the
                                  // capture's or member's ordinal
     };

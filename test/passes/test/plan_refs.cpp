@@ -260,6 +260,7 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                 case ExecPlan::SlotHolderKind::Return: return std::string_view("return");
                 case ExecPlan::SlotHolderKind::Capture: return std::string_view("capture");
                 case ExecPlan::SlotHolderKind::Aggregate: return std::string_view("aggregate");
+                case ExecPlan::SlotHolderKind::Element: return std::string_view("element");
                 }
                 return std::string_view("?");
             };
