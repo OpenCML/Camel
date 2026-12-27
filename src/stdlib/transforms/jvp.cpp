@@ -623,9 +623,11 @@ camel::runtime::GraphId buildBoundaryLayer(
     for (size_t i = places; i < liftedType->normTypesCount(); ++i) {
         arguments.push_back(ports[i]);
     }
+    Type *const answerType = const_cast<Type *>(liftedType->exitType());
     const gc_node_ref_t liftedCode =
-        draft.addFuncNode(member, liftedType, 0, draft.allocateRuntimeSlot(liftedType));
-    const gc_node_ref_t call = draft.addCallNode(liftedType->exitType());
+        draft.addFuncNode(member, answerType, 0, draft.allocateRuntimeSlot(answerType));
+    draft.addDependency(member);
+    const gc_node_ref_t call = draft.addCallNode(answerType);
     draft.setNormInputs(call, arguments);
     draft.setWithInputs(call, std::vector<gc_node_ref_t>{liftedCode});
     draft.setExitNode(call);
