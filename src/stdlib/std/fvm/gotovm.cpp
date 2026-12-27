@@ -1237,7 +1237,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             camel::execute::loopRoundSafepoint(
                                 [&] { fastVmCallBoundarySafepoint(); }),
                             loopPlanOf(currFrame),
-                            parallelChains)) {
+                            parallelChains,
+                            true)) {
                         // A ranged run returns at every round, kept or not: the host owns the
                         // range's progress and must see the round boundary before the next round
                         // starts.
@@ -1270,18 +1271,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         *bc->loopPayload(),
                         camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }),
                         plan,
-                        parallelChains);
+                        parallelChains,
+                        true);
                     // The loop node has no instruction of its own; LEND is where its value is
                     // decided. A round that ended because a value it reads has no value leaves the
-                    // node with a fault, so its readers see a block and no stale value.
-                    const camel::runtime::ExecLoop &loop         = *bc->loopPayload();
-                    const camel::runtime::gc_node_ref_t loopNode = plan.topo[loop.position];
-                    if (camel::execute::nodeBlockedByFault(
-                            *currFrame,
-                            *currFrame->runtimeGraph(),
-                            loopNode)) {
-                        camel::execute::markNodeFaulted(*currFrame, loopNode);
-                    }
+                    // node with a fault, so its readers see a block and no stale value: `loopEnd`
+                    // marks the loop node in its fault branch (and the JIT's helper has no check
+                    // of its own), so the mark is the one the readers look for.
                     if (nextRound) {
                         pc = getJumpTargetPc(bc);
                         JUMP();

@@ -52,10 +52,16 @@ inline bool frameHasFaults(const camel::core::context::Frame &frame) noexcept {
     return state != nullptr && !state->empty();
 }
 
+/// Whether `node` has the frame's fault mark, asking the fault state the caller already holds: a
+/// loop end reads the state once a round and asks it several times (camel/execute/loop_frame.h).
+inline bool nodeIsFaultedFrom(
+    const camel::core::error::FaultState *state, camel::runtime::gc_node_ref_t node) noexcept {
+    return state != nullptr && state->marked(node);
+}
+
 inline bool nodeIsFaulted(
     const camel::core::context::Frame &frame, camel::runtime::gc_node_ref_t node) noexcept {
-    const auto *state = frame.faultState();
-    return state != nullptr && state->marked(node);
+    return nodeIsFaultedFrom(frame.faultState(), node);
 }
 
 inline void

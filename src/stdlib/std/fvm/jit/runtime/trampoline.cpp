@@ -585,7 +585,8 @@ slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc) {
             *bc.extra()->loop,
             camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }),
             camel::execute::planOf(*frame),
-            false);
+            false,
+            true);
         return more ? slot_t{1} : slot_t{0};
     });
 }
