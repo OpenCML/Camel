@@ -164,6 +164,17 @@ class Module : public std::enable_shared_from_this<Module> {
         size_t tokenEnd;
     };
 
+    /// One `import` statement as it was written: the full module path (with the `::` namespace
+    /// part when the import writes one), the `as` name when it has one, and the names imported by
+    /// name, each with the local name it binds and the name it takes from the module (the
+    /// import's namespace part included). The cache records these with the unit, and the read
+    /// before the source is parsed replays the import from them.
+    struct ImportFact {
+        std::string fullPath;
+        std::string asName;
+        std::vector<std::pair<std::string, std::string>> refs;
+    };
+
     /// A resource this module declares (design effects plan 3.2): `resource NAME` (an ambient
     /// resource of its own), `resource NAME unordered idempotent` (the equalities the accesses of a
     /// call satisfy -- design principles 3.3, "资源修饰词说明写满足哪些等式"), or
@@ -239,6 +250,8 @@ class Module : public std::enable_shared_from_this<Module> {
     std::vector<std::pair<Reference, NamedImport>> namedImports_;
     /// Every import of a module, in the order they were written (see noteImport).
     std::vector<ImportSite> importSites_;
+    /// Every import statement of a module, as it was written (see noteImportFact).
+    std::vector<ImportFact> importFacts_;
     /// Where each type this module declares was declared: the reference it was declared under in
     /// this module (see visitTypeDecl) to the origin of the declaration's name. The compiler
     /// fills it as it declares the types; the language server reads it to answer where a type
@@ -356,6 +369,12 @@ class Module : public std::enable_shared_from_this<Module> {
         size_t tokenEnd);
     /// Every import of a module this module has, in the order they were written.
     const std::vector<ImportSite> &importSites() const { return importSites_; }
+    /// Records an import statement with what it binds (see ImportFact).
+    void noteImportFact(
+        const std::string &fullPath, const std::string &asName,
+        std::vector<std::pair<std::string, std::string>> refs);
+    /// The import statements a module was written with, in the order they were written.
+    const std::vector<ImportFact> &importFacts() const { return importFacts_; }
     /// The names imported by name from more than one module, each with its imports in the
     /// order they were written.
     std::vector<std::pair<Reference, std::vector<NamedImport>>> namesImportedMoreThanOnce() const;
@@ -567,9 +586,15 @@ class ProgramExports {
     /// reads it by) and `runtimeGraph` is its runtime graph. A name recorded here is an export
     /// of this program like any other; a caller holding the table reads the graph from it rather
     /// than finding a graph of the program by name.
+    ///
+    /// `decoratedAnswer` says the graph is the zero-arg factory the decorators of the exported
+    /// function answered with: calling it gives the function value the name stands for, so a
+    /// caller wraps the name's function by calling that value with the caller's arguments, not
+    /// the graph's own (a decorated export has no parameters). The record is the one place a
+    /// reader of the export table learns that a recorded graph is such an answer.
     void exportGraph(
         const Module &module, const Reference &ref, std::shared_ptr<void> graph,
-        camel::runtime::GraphId runtimeGraph);
+        camel::runtime::GraphId runtimeGraph, bool decoratedAnswer = false);
 
     /// The compile graph recorded for the exported name `ref`, or null when this table records
     /// none for it.
@@ -579,6 +604,11 @@ class ProgramExports {
     /// records none for it.
     std::optional<camel::runtime::GraphId>
     exportedGraph(const Module &module, const Reference &ref) const;
+
+    /// Whether the graph recorded for the exported name `ref` is the zero-arg factory the
+    /// decorators of a decorated export answered with (`exportGraph`); false when this table
+    /// records no graph for the name or records the export's own function.
+    bool exportedDecoratedAnswer(const Module &module, const Reference &ref) const;
 
     /// Calls `visit` for every name `module` brings to this program: the ones this program
     /// declared, then the module's own (native) names that no program name hides.
@@ -615,6 +645,9 @@ class ProgramExports {
         struct Graph {
             std::shared_ptr<void> compile;
             camel::runtime::GraphId runtime = camel::runtime::GraphId::Invalid;
+            /// The graph is the zero-arg factory a decorated export's decorators answered with
+            /// (`ProgramExports::exportGraph`).
+            bool decoratedAnswer = false;
         };
         std::unordered_map<Reference, Graph> graphs;
     };

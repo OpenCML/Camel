@@ -1,0 +1,69 @@
+/**
+ * A right side that writes `static error` does not refuse the program: an ordinary rule builds
+ * its right side where it is applied, and a step the right side cannot do abandons that
+ * application -- the program keeps the call it could not rewrite (`3` at `a = 3`), `rewrites` is
+ * 0, and `why_not` gives the message the step wrote. A right side that does not fault still
+ * fires (`6` at `a = 3`).
+ */
+
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { Run, run, rewrite, why_not } from rewrite
+
+rule refuse(x: int) {
+    x + 0 => static error "the rule refuses this rewrite"
+}
+
+rule double(x: int) {
+    x + 0 => x * 2
+}
+
+func target(a: int) => int {
+    return a + 0
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func addsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'target')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func addIn(d: Graph) => Node spelling {
+    return addsIn(d)[0]
+}
+
+func main() sync {
+    println(target(3))
+}
+
+export func why_not_refused::<F>(p: F) => F! spelling sync {
+    return match p->run<[refuse], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            let answer = view d = r.result { r->why_not<refuse, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println('why_not error: ', e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}
+
+export func double_fires::<F>(p: F) => F! {
+    return p->rewrite<[double]>
+}

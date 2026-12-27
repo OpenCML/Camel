@@ -1,0 +1,33 @@
+/// Plan i32 equality decides which shape a device result has. Two i32 constants are compared
+/// with the operator's own host kernel: 2 == 2 takes the [1, 2] arm, 2 == 3 the [2, 1] arm, on
+/// the device and on the host alike.
+///
+/// Red when: equality of two plan i32 constants is refused as an operator with no device program.
+
+import tiles
+import { reshape } from tensor
+import { download, run_preferred_resident, source } from tiles
+
+func matched(x: f32[...]) => f32[...] {
+    let a: i32 = 2
+    let b: i32 = 2
+    return if a == b then reshape<[1, 2]>(x) + 1.0 else reshape<[2, 1]>(x) + 2.0
+}
+
+func unmatched(x: f32[...]) => f32[...] {
+    let a: i32 = 2
+    let b: i32 = 3
+    return if a == b then reshape<[1, 2]>(x) + 1.0 else reshape<[2, 1]>(x) + 2.0
+}
+
+func main() sync {
+    let x = [1.0, 2.0] as f32[2]
+    // Lines 0 and 1 are the device's and the host's value of `matched`, lines 2 and 3 of
+    // `unmatched`.
+    println(download(run_preferred_resident<matched>(x)))
+    println(matched(x))
+    println(download(run_preferred_resident<unmatched>(x)))
+    println(unmatched(x))
+    // The source of `matched`: the equality folded at specialization.
+    println(source<matched>(x))
+}

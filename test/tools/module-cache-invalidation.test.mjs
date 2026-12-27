@@ -14,10 +14,11 @@
  * The table is the one `docs/design/release/modules/cache.cn.md` asks for: a change to a function
  * body that leaves the interface alone does not invalidate the importer; a comment added elsewhere
  * does not; a change to the interface does; and a change to the arrangement facts of a declared
- * function -- whether a call of it may be arranged freely -- does, even when the interface bytes
- * stay the same. The arrangement row is the reason the record writes `interface` and the
- * arrangement facts separately: the test reads both out of the containers a run wrote and holds
- * the interface still while the arrangement facts move.
+ * function -- whether a call of it may be arranged freely -- does, since the arrangement facts are
+ * part of the interface and its fingerprint (units.cn.md 4.1, 4.2). The arrangement row reads the
+ * library's `interface` and its per-function `freelyArranged` flag out of the containers the run
+ * wrote: both move, and the dependent unit's own interface moves with them because the arrangement
+ * fact of the function that calls the changed one moves too.
  *
  * One more row covers the import closure: a unit that imports a unit which imports another must be
  * invalidated when the interface of the module two imports away moves, even though its own source
@@ -26,30 +27,38 @@
  *
  * The value rows are programs whose library and middle unit each hold a top-level value. A cached
  * unit's body holds its function graphs and not its values: a hit builds the values from their
- * declarations and hands the captures the body recorded to the cached graphs. Changing the
- * library's value therefore keeps the middle unit's entry -- its source, its interface and the
- * library's interface did not move -- while the answer it prints moves, because the value the hit
- * passes to the cached function is the one this run built. One value row has the middle unit read
- * the library's value itself; the other has it call a library function that reads the value, so
- * the cached caller hands the value to that callee as a With argument.
+ * declarations and hands the captures the body recorded to the cached graphs. An exported value
+ * names its type in the library's interface; when its initializer is a compile-time constant a
+ * caller folds in, the interface also counts the whole declaration text, so changing that constant
+ * moves the library's interface and the middle unit recompiles. The first value row is that case:
+ * the middle unit reads the constant itself, and the change both invalidates it and moves the
+ * answer it prints. The other value row has the library keep its constant unexported and the
+ * middle unit call a library function that reads it: the value has no row in the interface, the
+ * middle unit's entry stays, and the cached caller hands the new value to the callee as a With
+ * argument.
  *
  * The template rows are the same rule for a declaration that is not a graph. A generic function of
  * the library is a template: its body is what an importer builds its instances from, so a change
  * to the body is a change to the library's interface even when the signature stands still. The
  * template's body is read as a name-resolved declaration: a comment or spacing in it is not part of
- * it, an unexported function it names contributes its interface (signature, resources, captures)
- * and not its body, and an unexported template it names contributes its own digest. Each of those
- * is a row: the body itself invalidates, the comment does not, the helper's body does not while
- * its signature and the inner template's body do. One row has the middle unit build an instance of
- * the library's generic function: the instance graph is in the middle unit's body, under the
- * template's key, and the change to the template's body must refuse that body and print the answer
- * the new template body gives. A constant the body holds reaches the declaration
- * by its value and not its printed text: a double or a float whose digits a printed form would cut
- * short is two declarations. An unexported type the declaration names, in its body or only in its
- * signature, reaches by its declaration and so do the types that declaration names in turn. A type
- * a namespace holds is reached by the last part of its name. The program of those rows prints
- * what the template computes, and the unit in between only calls a function of the library: a
- * warm run before the change reads the unit in between back.
+ * that digest, an unexported function it names contributes its interface (signature, resources,
+ * captures) and not its body, and an unexported template it names contributes its own digest. Its
+ * catalogue row is the exception: a template's row is hashed by the raw source text of its
+ * declaration, because the positions an instance reports are relative to that declaration and a
+ * blank line or a comment added to it moves those positions (units.cn.md 4.3). So the body itself
+ * and a comment in it both invalidate, the helper's body does not while its signature and the
+ * inner template's body do. One row has the middle unit build an instance of the library's generic
+ * function: the instance graph is in the middle unit's body, under the template's key, and the
+ * change to the template's body must refuse that body and print the answer the new template body
+ * gives. A separate case has the template fault at run time: a blank line added to its body
+ * invalidates the library and the unit that built the instance, and the fault is reported at the
+ * line the shifted source has, the one a run with the cache off reports. A constant the body holds
+ * reaches the declaration by its value and not its printed text: a double or a float whose digits
+ * a printed form would cut short is two declarations. An unexported type the declaration names, in
+ * its body or only in its signature, reaches by its declaration and so do the types that
+ * declaration names in turn. A type a namespace holds is reached by the last part of its name. The
+ * program of those rows prints what the template computes, and the unit in between only calls a
+ * function of the library: a warm run before the change reads the unit in between back.
  *
  * The last row holds a string constant in a library body: an object in the graph's static area,
  * carried by the block and rebuilt by its reader. The change moves the library's own source key
@@ -252,9 +261,9 @@ func main() sync {
 }
 `
 
-// A library that exports a top-level value, and a unit in between that holds a value of its own
-// and reads the library's: the middle unit's function captures both values, and the change
-// rewrites the library's value while its interface and its graphs stay as they were.
+// A library that exports a top-level constant, and a unit in between that holds a value of its
+// own and reads the library's: the constant's whole text is part of the library's interface
+// (a caller may fold it in), so the change moves the interface and the middle unit recompiles.
 const VALUE_LIB = `export let factor: int = 5
 
 export func addf(x: int) => int {
@@ -317,7 +326,10 @@ func main() sync {
 // it, so the declaration -- body included -- is part of the library's interface. These rows hold
 // the signature still and move what the template's body is made of: the body itself, a comment in
 // it, the body or the signature of an unexported function it calls, and the body of an unexported
-// template it calls.
+// template it calls. A template's row is hashed by its raw source text (units.cn.md 4.2), because the
+// positions its instances report are relative to its declaration, so a comment or a blank line
+// added to the body is a change to the interface even though the digested declaration reads the
+// same.
 const TPL_LIB = `export func libv(x: int) => int {
     return x + 1
 }
@@ -339,7 +351,7 @@ const TPL_LIB_COMMENTED = `export func libv(x: int) => int {
 }
 
 export func pick::<T>(a: T, b: T) => T {
-    // a comment inside the declaration, which the declaration's digest does not carry
+    // a comment inside the declaration: no part of its digest, part of its raw text
     return a
 }
 `
@@ -616,7 +628,7 @@ const ROWS = [
     },
     {
         key: 'arrangement',
-        name: '排布事实变了（接口不变）：失效',
+        name: '排布事实变了（接口指纹随之变）：失效',
         files: { lib: LIB, mid: MID, main: MAIN },
         change: { lib: LIB_RECURSIVE },
         target: 'mid',
@@ -624,7 +636,7 @@ const ROWS = [
         invalidates: true,
         before: '12\n',
         after: '12\n',
-        interface: 'unchanged',
+        interface: 'changed',
         arrangement: 'changed',
     },
     {
@@ -642,15 +654,15 @@ const ROWS = [
     },
     {
         key: 'value',
-        name: '改库里的顶层值（接口与排布事实不变）：不失效，命中的缓存体读到新值',
+        name: '改库里的顶层值（编译期常量的整段文本进指纹）：失效',
         files: { lib: VALUE_LIB, mid: VALUE_MID, main: VALUE_MAIN },
         change: { lib: VALUE_LIB_FACTOR_CHANGED },
         target: 'mid',
         units: ['lib', 'mid'],
-        invalidates: false,
+        invalidates: true,
         before: '16\n',
         after: '17\n',
-        interface: 'unchanged',
+        interface: 'changed',
     },
     {
         key: 'value_callee',
@@ -678,15 +690,15 @@ const ROWS = [
     },
     {
         key: 'template_comment',
-        name: '在库泛型函数的体里加注释（声明不变）：不失效',
+        name: '在库泛型函数的体里加注释（模板按原文字散列）：失效',
         files: { lib: TPL_LIB, mid: MID, main: MAIN },
         change: { lib: TPL_LIB_COMMENTED },
         target: 'mid',
         units: ['lib', 'mid'],
-        invalidates: false,
+        invalidates: true,
         before: '12\n',
         after: '12\n',
-        interface: 'unchanged',
+        interface: 'changed',
     },
     {
         key: 'template_helper_body',
@@ -918,9 +930,14 @@ for (const row of ROWS) {
             : beforeRecord.record.interface === afterRecord.record.interface,
         `before ${beforeRecord.record.interface}, after ${afterRecord.record.interface}`
     )
+    // The arrangement of the changed function is part of the dependent's interface too: the
+    // function that calls it is no longer freely arrangeable, so the dependent's own interface
+    // moves on the arrangement row and only there.
+    const dependentInterfaceSame =
+        targetBeforeRecord.record.interface === targetAfterRecord.record.interface
     check(
-        `${row.name}: the dependent's own interface fingerprint is unchanged`,
-        targetBeforeRecord.record.interface === targetAfterRecord.record.interface,
+        `${row.name}: the dependent's own interface fingerprint is ${row.arrangement === 'changed' ? 'changed' : 'unchanged'}`,
+        row.arrangement === 'changed' ? !dependentInterfaceSame : dependentInterfaceSame,
         `before ${targetBeforeRecord.record.interface}, after ${targetAfterRecord.record.interface}`
     )
     check(
@@ -934,7 +951,7 @@ for (const row of ROWS) {
         const beforeFlags = beforeRecord.record.effects.map((effect) => effect.freelyArranged).join(',')
         const afterFlags = afterRecord.record.effects.map((effect) => effect.freelyArranged).join(',')
         check(
-            `${row.name}: the library's arrangement facts move while the interface stays`,
+            `${row.name}: the library's arrangement facts move with its interface`,
             beforeFlags === '1' &&
                 afterFlags !== beforeFlags &&
                 afterFlags.split(',').every((flag) => flag === '0'),
@@ -964,6 +981,83 @@ for (const row of ROWS) {
             again.stdout === row.after &&
             row.units.every((unit) => fateOf(again.stderr, unit) === 'cache.hit'),
         `exit ${again.status}, stdout ${JSON.stringify(again.stdout)}, rows ${describe(cacheRows(again.stderr))}`
+    )
+}
+
+// A template's instance reports its positions relative to the template's declaration (units.cn.md
+// 4.3), so its row is hashed by its raw source text (units.cn.md 4.2): a blank line added inside the
+// body moves every line an instance reports. The library's template indexes out of range at run
+// time, so both the library and the unit that built the instance are compiled and cached; a warm
+// run reads both back and reports the fault at the same line. After the blank line is added, the
+// library and the unit in between must both be compiled again, and the fault must be reported at
+// the new line, the one a run with the cache off reports.
+{
+    const dir = path.join(work, 'template_position')
+    const faultLib = `export func get::<T>(a: T[]) => T {
+    return a[2]
+}
+`
+    const shiftedLib = `export func get::<T>(a: T[]) => T {
+
+    return a[2]
+}
+`
+    const mid = `import { get } from lib
+
+export func midv() => int {
+    return get([1, 2])
+}
+`
+    const main = `import { midv } from mid
+
+func main() sync {
+    println(midv())
+}
+`
+    writeFiles(dir, { lib: faultLib, mid, main })
+    const cold = runIn(dir, ['--time-phases'])
+    check(
+        '模板的实例在运行期故障：冷运行写出库与中间单位，位置在 lib.cml:2:13',
+        cold.status !== 0 &&
+            cold.stderr.includes('lib.cml:2:13') &&
+            fateOf(cold.stderr, 'lib') === 'cache.miss' &&
+            fateOf(cold.stderr, 'mid') === 'cache.miss',
+        `exit ${cold.status}, stderr ${JSON.stringify(cold.stderr).slice(0, 600)}, rows ${describe(cacheRows(cold.stderr))}`
+    )
+    const warm = runIn(dir, ['--time-phases'])
+    check(
+        '模板的实例从缓存读回：库与中间单位都命中，故障位置仍正确',
+        warm.status !== 0 &&
+            warm.stderr.includes('lib.cml:2:13') &&
+            fateOf(warm.stderr, 'lib') === 'cache.hit' &&
+            fateOf(warm.stderr, 'mid') === 'cache.hit',
+        `exit ${warm.status}, stderr ${JSON.stringify(warm.stderr).slice(0, 600)}, rows ${describe(cacheRows(warm.stderr))}`
+    )
+
+    const libSource = path.join(dir, 'lib.cml')
+    const statBefore = fs.statSync(libSource)
+    writeFiles(dir, { lib: shiftedLib })
+    const stamp = new Date(Math.max(Date.now(), statBefore.mtimeMs) + 2000)
+    fs.utimesSync(libSource, stamp, stamp)
+
+    const shifted = runIn(dir, ['--time-phases'])
+    check(
+        '模板体里加一个空行：库与建过实例的单位都不再命中',
+        shifted.status !== 0 &&
+            fateOf(shifted.stderr, 'lib') !== 'cache.hit' &&
+            fateOf(shifted.stderr, 'mid') === 'cache.keymismatch',
+        `exit ${shifted.status}, rows ${describe(cacheRows(shifted.stderr))}`
+    )
+    check(
+        '模板体里加一个空行后：导入方报告故障在新的一行 lib.cml:3:13',
+        shifted.status !== 0 && shifted.stderr.includes('lib.cml:3:13'),
+        `exit ${shifted.status}, stderr ${JSON.stringify(shifted.stderr).slice(0, 600)}`
+    )
+    const fresh = runIn(dir, ['--no-cache'])
+    check(
+        '模板体里加一个空行后：关缓存的同一运行报告同一位置',
+        fresh.status !== 0 && fresh.stderr.includes('lib.cml:3:13'),
+        `exit ${fresh.status}, stderr ${JSON.stringify(fresh.stderr).slice(0, 600)}`
     )
 }
 
@@ -1232,6 +1326,44 @@ check(
         listingRules.detail.includes('declares the rule'),
     fateLine(listingWarm.stderr)
 )
+
+// A unit with no declarations is a record like any other: its catalogue is empty and its body holds
+// no graph. The reader declares it from its record before its source is read (units.cn.md 4.3), so
+// a warm run opens no parse, construction-tree or declaration row for it and prints what a run with
+// the cache off prints.
+{
+    const dir = path.join(work, 'empty-unit')
+    writeFiles(dir, {
+        lib: '// a library with no declaration\n',
+        main: 'import lib\n\nfunc main() sync {\n    println(7)\n}\n',
+    })
+    const cold = runIn(dir, ['--time-phases'])
+    const coldLib = phaseRows(cold.stderr).filter((row) => row.detail === 'lib')
+    check(
+        '空单位：冷运行读其源并写出记录',
+        cold.status === 0 &&
+            cold.stdout === '7\n' &&
+            fateOf(cold.stderr, 'lib') === 'cache.miss' &&
+            coldLib.some((row) => row.name === 'parse'),
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldLib)}`
+    )
+    const warm = runIn(dir, ['--time-phases'])
+    const warmLib = phaseRows(warm.stderr).filter((row) => row.detail === 'lib')
+    check(
+        '空单位：热运行从记录声明，不开 parse/gct/declare 行，命中且输出相同',
+        warm.status === 0 &&
+            warm.stdout === cold.stdout &&
+            fateOf(warm.stderr, 'lib') === 'cache.hit' &&
+            !warmLib.some((row) => row.name === 'parse' || row.name === 'gct' || row.name === 'declare'),
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(warmLib)}`
+    )
+    const uncached = runIn(dir, ['--no-cache'])
+    check(
+        '空单位：关缓存的运行与命中输出、退出码相同',
+        uncached.status === warm.status && uncached.stdout === warm.stdout,
+        `exit ${uncached.status}, stdout ${JSON.stringify(uncached.stdout)}`
+    )
+}
 
 // The fixture that writes a wrong rule on purpose: its unit is in error, so it is never cached and
 // never answered from a cache; it opens no card.

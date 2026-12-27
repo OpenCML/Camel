@@ -5,21 +5,6 @@ done = "等设计页定下图编辑里怎么把一段节点变成函数再写"
 hold = "等图编辑的设计定下"
 
 [[card]]
-id = "C-1216-848"
-do = "规则右边的 static error / static 做不了的路径（principles.cn.md:414、rules.cn.md:30）：这次应用作废、当作没匹配上（apply 交回 false），不是编译错；现路径未动未测。"
-done = "规则右边 static error / static 失败按这次应用作废处理（apply false、why_not 说明）；正反例；-Changed NEW 0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-862"
 do = "候选只按签名与 when 挑：builder_generics.cpp 仍按函数体能否编过挑候选；改为按签名+when 选，体编不过时报体里的错、不换候选；声明处 when 重叠检查不靠枚举。规则模板实例化与规则 when 谓词也各自开静默试编——同一件，收进本卡，排调用候选之后单独一笔。第二批、大；等前端去重完、有空位再接。"
 done = "候选仅由签名+when 定；体错报体错不换候选；声明处 when 重叠按声明判、不靠枚举；规则模板/规则 when 谓词同一件、排调用候选后单独一笔；新用例四后端；-Changed NEW 0；规则 29/30 齐。"
-
-[[card]]
-id = "C-1216-873"
-do = "847 类型函数应用文字两份：typecall.cpp writtenApplicationText 与 builder_type.cpp visitSpecType 手拼 display → 合成一份：visitSpecType 整理实参后调 writtenApplicationText；长度参数按形参名写、同一函数处理；加一例 Match<[rules]> 一类静态值参数的失败链，两条路同字。"
-done = "src 净行数为负；type_position_error 各条不变；新例两条路同字；-Changed NEW 0；规则 29/30；guards/AST/traces；四后端；树净；枝尖 sha。"
-
-[[card]]
-id = "C-1216-875"
-do = "858 残余：装饰导出的宿主包装——其图是装饰器答案（零参工厂图），wrapperOf 只按声明图直调、会生成错 C++；现保留旧行为（环境表 Plain 行=声明图）、属既有缺口 → 包装器识别装饰器答案（零参工厂）并生成正确调用。"
-done = "装饰导出经宿主回调一例跑通（wrapper 生成正确 C++）；-Changed NEW 0；规则 29/30；四后端；树净。"

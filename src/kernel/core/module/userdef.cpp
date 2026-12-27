@@ -126,6 +126,11 @@ bool UserDefinedModule::compile(CompileStage till) {
     } compiling(compiling_);
     if (stage_ == CompileStage::None) {
         CAMEL_LOG_INFO_S("Module", "Start compiling module '{}' from file '{}'.", name_, path_);
+        if (context_->mainModule().get() == this) {
+            // The entry program's build is under way from here: the modules it reaches while it
+            // compiles may be read from their records before their sources are read.
+            loader->beginEntryProgram(*this);
+        }
         // The built-in signatures are read with every program (the prelude's declaration file): by
         // the first module of the context that is compiled, whichever it is -- a session of the
         // Python binding has no entry module.
@@ -155,7 +160,10 @@ bool UserDefinedModule::compile(CompileStage till) {
         // The first of the three steps of loading (the graph model, 3.9.4): what the module
         // declares (its functions, its top-level values, its types) becomes known to the
         // program, and its exports readable, before any function body is built.
-        camel::utils::phase::Scope phaseScope("declare", name_);
+        std::unique_ptr<camel::utils::phase::Scope> phaseScope;
+        if (!loader->declaredBeforeParse(*this)) {
+            phaseScope = std::make_unique<camel::utils::phase::Scope>("declare", name_);
+        }
         if (!loader->declare(*this)) {
             CAMEL_LOG_INFO_S("Module", "Module '{}' failed to declare", name_);
             return false;

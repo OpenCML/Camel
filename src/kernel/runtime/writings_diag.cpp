@@ -412,9 +412,11 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
     // The right side is tried on a savepoint when the rule would otherwise be reported as having
     // made no step: a right side that cannot be built at these bindings abandons the application,
     // and this answer is where the reason is kept. The trial's own nodes and static calls go back
-    // with it; the values the match bound stay in the draft.
-    if (!effective->action && effective->lhs.kind != Pattern::Kind::Segment &&
-        effective->rhs.kind != Pattern::Kind::Segment) {
+    // with it; the values the match bound stay in the draft. A right side written as a block is
+    // tried too when the left side is not a block: none of its statements is an anchor of the
+    // match, so the block is built whole and the step that threw is what the answer reports. A
+    // block over a block keeps its anchors' place from the match, which this trial does not hold.
+    if (!effective->action && effective->lhs.kind != Pattern::Kind::Segment) {
         const DraftNodeHeader *header = draft_.header(node);
         if (header != nullptr) {
             DraftNodeInit base;

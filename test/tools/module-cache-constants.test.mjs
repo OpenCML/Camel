@@ -289,8 +289,9 @@ const AGGREGATE_EXPECTED = 'one\n7\n8\nhere\n3\n6\n'
 // refuses a constant whose type it cannot write -- a function constant is not an object constant
 // (the function-value constant is its own card). The write refuses the unit -- not an error, the
 // unit is compiled from source on every run (the design's "a unit with something that cannot be
-// written back is not written") -- the run says why in its cache row, no container is left, and the
-// answer is the one a run with the cache off prints.
+// written back is not written") -- the run says why in its cache row, no container for the unit is
+// left (the ambient modules the program declares, the prelude and the types they reach, have
+// records of their own written), and the answer is the one a run with the cache off prints.
 const FUNC_VALUE_LIB = `func twice(x: int) => int {
     return x + x
 }
@@ -330,7 +331,7 @@ const FUNC_VALUE_EXPECTED = '9\n'
                     row.detail.includes('not part of this block format') &&
                     row.detail.includes("(x: int) => int pure")
             ) &&
-            containersOf(rowsCache).length === 0,
+            !containersOf(rowsCache).some((name) => name.startsWith('lib-')),
         `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldRows)}, containers ${JSON.stringify(
             containersOf(rowsCache)
         )}`
@@ -344,7 +345,7 @@ const FUNC_VALUE_EXPECTED = '9\n'
             namesOf(warmRows).includes('gir') &&
             !namesOf(warmRows).includes('cache.hit') &&
             warmRows.some((row) => row.detail.includes('not part of this block format')) &&
-            containersOf(rowsCache).length === 0,
+            !containersOf(rowsCache).some((name) => name.startsWith('lib-')),
         `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(warmRows)}`
     )
     const bytesCache = path.join(dir, 'bytes-cmc')

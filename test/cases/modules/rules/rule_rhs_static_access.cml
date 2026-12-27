@@ -1,0 +1,63 @@
+/**
+ * An ordinary rule's right side that reads a tuple element at a key the matched call computes:
+ * the key is not known where the right side is built, so the application is void, the program
+ * keeps the call it could not rewrite (`6` at `a = 3`), and `why_not` names the key and the step.
+ */
+
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { Run, run, why_not } from rewrite
+
+func join(t: (int, int), k: int) => int {
+    return t.0 + t.1 + k
+}
+
+rule pick(h: (t: (int, int), k: int) => int, t: (int, int), k: int) {
+    h(t, k) + 0 => t.[k]
+}
+
+func target(a: int) => int {
+    return join((1, 2), a) + 0
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func addsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'target')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func addIn(d: Graph) => Node spelling {
+    return addsIn(d)[0]
+}
+
+func main() sync {
+    println(target(3))
+}
+
+export func why_not_runtime::<F>(p: F) => F! spelling sync {
+    return match p->run<[pick], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            let answer = view d = r.result { r->why_not<pick, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println('why_not error: ', e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}

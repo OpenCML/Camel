@@ -288,6 +288,9 @@ std::string escapeField(const std::string &text) {
         case '\r':
             escaped += "%0D";
             break;
+        case '\t':
+            escaped += "%09";
+            break;
         default:
             escaped += character;
             break;
@@ -494,7 +497,7 @@ bool prepareCacheDirectory(const std::string &directory, std::string &detail) {
     return true;
 }
 
-UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
+static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkImports) {
     if (!enabled()) {
         return miss(UnitCacheOutcome::Disabled, "the switch is off");
     }
@@ -621,13 +624,15 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
             return miss(UnitCacheOutcome::KeyMismatch, "the source content moved");
         }
     }
-    if (isUnset(keys.importsFingerprint)) {
-        return miss(
-            UnitCacheOutcome::KeyUnavailable,
-            "the imports' interface fingerprints were not computed for this read");
-    }
-    if (fieldOf(fields, "imports") != keys.importsFingerprint) {
-        return miss(UnitCacheOutcome::KeyMismatch, "an imported unit's interface moved");
+    if (checkImports) {
+        if (isUnset(keys.importsFingerprint)) {
+            return miss(
+                UnitCacheOutcome::KeyUnavailable,
+                "the imports' interface fingerprints were not computed for this read");
+        }
+        if (fieldOf(fields, "imports") != keys.importsFingerprint) {
+            return miss(UnitCacheOutcome::KeyMismatch, "an imported unit's interface moved");
+        }
     }
     if (isUnset(keys.compilerFingerprint)) {
         return miss(
@@ -738,6 +743,12 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
     return miss(UnitCacheOutcome::Unreadable, "the file holds a header and no unit");
 }
 
+UnitCacheReading readUnitCache(const UnitCacheKeys &keys) { return readUnitCacheWith(keys, true); }
+
+UnitCacheReading readUnitCacheBeforeImports(const UnitCacheKeys &keys) {
+    return readUnitCacheWith(keys, false);
+}
+
 std::string renderUnitRecord(const UnitRecord &record) {
     std::ostringstream text;
     text << "unit " << escapeField(record.unit) << '\n';
@@ -747,6 +758,16 @@ std::string renderUnitRecord(const UnitRecord &record) {
          << '\n';
     if (!record.declaredInterfaceFingerprint.empty()) {
         text << "declared-interface " << escapeField(record.declaredInterfaceFingerprint) << '\n';
+    }
+    if (!record.declaredInterface.empty()) {
+        const std::string hex = hexOfBytes(record.declaredInterface);
+        text << "declared-interface-bytes " << (hex.empty() ? std::string("-") : hex) << '\n';
+    }
+    for (const std::string &import : record.imports) {
+        text << "import " << escapeField(import) << '\n';
+    }
+    for (const std::string &unit : record.importUnits) {
+        text << "import-unit " << escapeField(unit) << '\n';
     }
     text << "top-segments " << record.topLevelSegments << '\n';
     text << "function-graphs " << record.functionGraphs << '\n';
@@ -819,6 +840,22 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
                 }
                 parsed.declaredInterfaceFingerprint = std::move(field);
             }
+        } else if (name == "declared-interface-bytes") {
+            if (value != "-") {
+                if (!bytesOfHex(value, parsed.declaredInterface)) {
+                    return false;
+                }
+            }
+        } else if (name == "import") {
+            if (!unescapeField(value, field)) {
+                return false;
+            }
+            parsed.imports.push_back(std::move(field));
+        } else if (name == "import-unit") {
+            if (!unescapeField(value, field)) {
+                return false;
+            }
+            parsed.importUnits.push_back(std::move(field));
         } else if (name == "effect") {
             std::istringstream fields(value);
             std::string idText;

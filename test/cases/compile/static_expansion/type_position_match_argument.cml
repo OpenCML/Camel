@@ -1,0 +1,22 @@
+/**
+ * A rule set has no spelling inside a type function's angle brackets: the value arguments a
+ * type function takes are `const` values, and a static rule set is the argument of the value
+ * type function `Match` alone, which computes the type it names. An application that takes
+ * `Match<[add_const, plus_zero]>` as its type argument names the type that application computed
+ * (`Match<add_const, plus_zero>`), not the rule set written back.
+ */
+
+import { Graph, Node } from graph
+import { Rule } from rewrite
+
+rule add_const(x: int, const k: int) { x + k => x + 1000 }
+rule plus_zero(x: int) { x + 0 => x }
+
+type Leaf<T> = match type T {
+    case _ => static error "leaves are numbers and arrays of numbers"
+}
+
+func main() {
+    let a: Leaf<Match<[add_const, plus_zero]>> = 1
+    println(a)
+}

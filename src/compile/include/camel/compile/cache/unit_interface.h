@@ -27,14 +27,15 @@
  * are carried beside the digest so that a reader can see what the digest was taken over; the
  * digest is the one field the fingerprint reads.
  *
- * After the templates come the unit's declaration facts (`unit_declarations.h`): the names,
- * signatures, types, values, tags and body-less declarations an importer reads without the
- * source, and the source slices of the declarations whose facts are parsed on first use. The
- * facts are a versioned block of their own; an interface that ends before them is an older one
- * and is read as a miss.
+ * After the templates come the unit's declaration facts (`unit_declarations.h`): one catalogue row
+ * per declaration the interface carries and the facts inferred for them. The facts are a
+ * versioned block of their own; an interface that ends before them is an older one and is read as
+ * a miss.
  *
- * The interface is part of a unit's own bytes, not a cache key. Its fingerprint is not computed
- * here and no cache key reads these bytes.
+ * The interface is part of a unit's own bytes, not a cache key. The fingerprint is not the hash of
+ * these bytes: it is the hash of the projection `interfaceFingerprintText` writes, which leaves out
+ * what the interface carries but does not count (a declaration's position, its namespace and
+ * `using` bindings, and the hash of the text a reader parses). No cache key reads these bytes.
  */
 #pragma once
 
@@ -54,9 +55,9 @@ namespace camel::compile::cache {
 inline constexpr std::string_view kInterfaceMagic = "CAMELCMI";
 
 /// The interface format's version. Raised when a field changes meaning, never when one is added;
-/// version 2 adds the declaration facts after the template section, so the bytes of an earlier
-/// interface end before their declaration facts and are read as a miss.
-inline constexpr std::uint32_t kInterfaceVersion = 2;
+/// version 3 carries the declaration catalogue and inferred facts after the template section, so
+/// the bytes of an earlier interface end before them and are read as a miss.
+inline constexpr std::uint32_t kInterfaceVersion = 3;
 
 /// A count of interface entries, and a bound on the local graph ids they name, that a corrupt
 /// count or id may not exceed. It is a limit on what a reader will allocate, not on what a module
@@ -107,10 +108,8 @@ struct UnitInterface {
     /// The exported generic templates, in canonical order: by module, qualified name, overload and
     /// signature. A duplicate key is refused.
     std::vector<UnitInterfaceTemplate> templates;
-    /// The unit's non-template declaration facts: the names, signatures, types, values, tags and
-    /// body-less declarations an importer reads, and the source slices of the declarations whose
-    /// facts are parsed on first use. `declarable` says whether these facts cover the unit's
-    /// whole declaration surface.
+    /// The unit's declaration catalogue and inferred facts: one row for each top-level declaration
+    /// the interface carries and the facts a consumer reads that the declaration does not write.
     UnitDeclarations declarations;
 };
 
@@ -134,6 +133,17 @@ UnitInterfaceEncoding encodeUnitInterface(const UnitInterface &iface);
 /// The inverse of `encodeUnitInterface`. False when `bytes` is not an interface this format
 /// writes, with `detail` naming the entry and field that decided it.
 bool decodeUnitInterface(std::string_view bytes, UnitInterface &iface, std::string &detail);
+
+/// The canonical text the interface fingerprint is the hash of: the entries (module, name and
+/// signature), the templates (module, name, overload, signature and digest) and the declaration
+/// facts' fingerprint fields, each fact length-prefixed and in canonical order. The catalogue rows
+/// enter with their names, kind, export forms, fingerprint text hash and load flag only: the
+/// position, the namespace, the `using` bindings and the parsed text's hash are no part of the
+/// fingerprint. The inferred facts enter whole.
+std::string interfaceFingerprintText(const UnitInterface &iface);
+
+/// The interface's fingerprint: `sha256:` and the hash of `interfaceFingerprintText`.
+std::string interfaceFingerprintOf(const UnitInterface &iface);
 
 /// The key a loaded unit's export table uses for one entry: the module, the qualified name and the
 /// signature, length-prefixed so that no two triples can produce the same key.

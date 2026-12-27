@@ -215,7 +215,7 @@ function container(fields) {
     const one = (name, value) => `${name} ${value}`
     return (
         [
-            `CAMELCMC ${fields.version ?? 1}`,
+            `CAMELCMC ${fields.version ?? 2}`,
             one('graph', fields.graph ?? 0),
             one('options', fields.options ?? '00000000'),
             one('size', fields.size ?? 0),
@@ -261,6 +261,14 @@ function run(extraArgs, entry = 'main.cml') {
 /** The `cache.*` rows of the report: one per unit the builder asked about. */
 function cacheRows(stderr) {
     return phaseRows(stderr).filter((row) => row.name.startsWith('cache.'))
+}
+
+/** The rows of the units this harness writes and reads: the ambient libraries' rows belong to
+ * the installation's own cache directory and are not this case's business. */
+function caseRows(stderr) {
+    return cacheRows(stderr).filter(
+        (row) => !row.detail.startsWith('types') && !row.detail.startsWith('prelude')
+    )
 }
 
 function phaseRows(stderr) {
@@ -719,13 +727,13 @@ check(
     'a cold run compiles every unit and says so',
     coldPhases.status === 0 &&
         coldPhases.stdout === EXPECTED_STDOUT &&
-        coldRows.length >= 2 &&
-        allNamed(coldRows, 'cache.miss'),
+        caseRows(coldPhases.stderr).length >= 2 &&
+        allNamed(caseRows(coldPhases.stderr), 'cache.miss'),
     `exit ${coldPhases.status}, stdout ${JSON.stringify(coldPhases.stdout)}, rows ${describe(coldRows)}`
 )
 check(
     'no cold row claims a unit was read back',
-    !coldRows.some((row) => row.name === 'cache.hit'),
+    !caseRows(coldPhases.stderr).some((row) => row.name === 'cache.hit'),
     describe(coldRows)
 )
 check(
@@ -909,7 +917,7 @@ check(
     `exit ${notContainers.status}, stdout ${JSON.stringify(notContainers.stdout)}, rows ${describe(cacheRows(notContainers.stderr))}`
 )
 
-putCache(real.replace('CAMELCMC 1', 'CAMELCMC 2'))
+putCache(real.replace('CAMELCMC 2', 'CAMELCMC 1'))
 const otherVersion = run(['--time-phases'])
 check(
     'a container of another version is a miss',
@@ -1232,7 +1240,7 @@ check(
     'the source key comes first: a container written for another size and no digest is a miss',
     sizeOnly.status === 0 &&
         cacheRows(sizeOnly.stderr).some((row) => row.name === 'cache.keymismatch') &&
-        !cacheRows(sizeOnly.stderr).some((row) => row.name === 'cache.hit'),
+        !caseRows(sizeOnly.stderr).some((row) => row.name === 'cache.hit'),
     `exit ${sizeOnly.status}, rows ${describe(cacheRows(sizeOnly.stderr))}`
 )
 
@@ -1242,7 +1250,7 @@ const contentStayed = run(['--time-phases'])
 check(
     'a source whose size moved but whose content did not is read past the source key and hits',
     contentStayed.status === 0 &&
-        cacheRows(contentStayed.stderr).some((row) => row.name === 'cache.hit') &&
+        caseRows(contentStayed.stderr).some((row) => row.name === 'cache.hit') &&
         !cacheRows(contentStayed.stderr).some((row) => row.name === 'cache.keymismatch'),
     `exit ${contentStayed.status}, rows ${describe(cacheRows(contentStayed.stderr))}`
 )
@@ -1354,7 +1362,7 @@ check(
         coldRoot.stdout === EXPECTED_STDOUT &&
         rooted.length === 1 &&
         !fs.existsSync(path.join(work, '__cmc__')) &&
-        allNamed(coldRootRows, 'cache.miss'),
+        allNamed(caseRows(coldRoot.stderr), 'cache.miss'),
     `exit ${coldRoot.status}, stdout ${JSON.stringify(coldRoot.stdout)}, root ${JSON.stringify(rooted)}, rows ${describe(coldRootRows)}`
 )
 const warmRoot = run([`--cache-dir=${root}`, '--time-phases'])
