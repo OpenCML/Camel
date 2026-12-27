@@ -259,13 +259,12 @@ TEST(Handles, AllNineTypesAdoptTheirObject) {
         EXPECT_EQ(array->count(), 1);
     }
 
-    camel::runtime::Program program;
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
-    Function *function = Function::create(
-        &program,
+    Function *function      = Function::create(
         makeTestGraph(camel::runtime::GraphId{1}),
         emptyClosure,
-        autoSpace());
+        autoSpace(),
+        nullptr);
     checkHandleCounts<Fn<int64_t(int64_t)>>(function);
     {
         Fn<int64_t(int64_t)> handle(function);
@@ -577,14 +576,13 @@ TEST(NativeTarget, GraphPathStillRequiresItsScopeAndKeepsOriginalErrors) {
     using camel::core::type::Type;
 
     auto context = invokeContext();
-    camel::runtime::Program program;
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
     Type *valueType         = Type::Int64();
     Function *graph         = Function::create(
-        &program,
         makeTestGraph(camel::runtime::GraphId{1}, {valueType}),
         emptyClosure,
-        autoSpace());
+        autoSpace(),
+        nullptr);
     Fn<int64_t(int64_t)> function(graph);
     const std::span<const slot_t> empty;
 
@@ -664,7 +662,6 @@ TEST(NativeTarget, MetadataCloneEqualsPrintAndRegionMaking) {
     EXPECT_EQ(raw->target().native.normalCount, 1u);
     EXPECT_EQ(raw->target().native.withCount, 1u);
     EXPECT_EQ(raw->graph(), nullptr);
-    EXPECT_EQ(raw->program(), nullptr);
     EXPECT_EQ(raw->target().graph.graph, nullptr);
     EXPECT_EQ(raw->tupleType(), closureType);
     EXPECT_EQ(raw->closureType(), closureType);
@@ -699,20 +696,18 @@ TEST(NativeTarget, MetadataCloneEqualsPrintAndRegionMaking) {
     EXPECT_FALSE(a->equals(c, nullptr));
 
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
-    camel::runtime::Program program;
-    Function *graph = Function::create(
-        &program, makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, autoSpace());
+    Function *graph         = Function::create(
+        makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, autoSpace(), nullptr);
     Fn<int64_t(int64_t)> handleGraph(graph);
     EXPECT_FALSE(a->equals(graph, nullptr));
 
     Function *otherGraphInSameProgram = Function::create(
-        &program, makeTestGraph(camel::runtime::GraphId{2}), emptyClosure, autoSpace());
+        makeTestGraph(camel::runtime::GraphId{2}), emptyClosure, autoSpace(), nullptr);
     Fn<int64_t(int64_t)> handleOtherGraphInSameProgram(otherGraphInSameProgram);
     EXPECT_FALSE(graph->equals(otherGraphInSameProgram, nullptr));
 
-    camel::runtime::Program otherProgram;
     Function *otherGraph = Function::create(
-        &otherProgram, makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, autoSpace());
+        makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, autoSpace(), nullptr);
     Fn<int64_t(int64_t)> handleOtherGraph(otherGraph);
     EXPECT_FALSE(graph->equals(otherGraph, nullptr));
 
@@ -739,9 +734,7 @@ TEST(NativeTarget, RebindRejectsNativeTarget) {
     target.entry = &nativeZero;
     Function *raw = Function::createNative(target, emptyClosure, autoSpace());
     Fn<int64_t()> function(raw);
-    camel::runtime::Program program;
-    EXPECT_DEATH(
-        raw->rebind(&program, makeTestGraph(camel::runtime::GraphId{1})), "native target");
+    EXPECT_DEATH(raw->rebind(makeTestGraph(camel::runtime::GraphId{1})), "native target");
 }
 
 } // namespace

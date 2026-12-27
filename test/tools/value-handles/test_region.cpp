@@ -254,10 +254,9 @@ TEST(Region, FunctionCloneMarksAndNotesItsCompleteAllocation) {
     using camel::core::type::Type;
 
     Region region;
-    camel::runtime::Program program;
     TupleType *closureType = TupleType::create(std::vector<Type *>{Type::Int64()});
     Function *source = Function::create(
-        &program, makeTestGraph(camel::runtime::GraphId{1}), closureType, region);
+        makeTestGraph(camel::runtime::GraphId{1}), closureType, region, nullptr);
     source->tuple()->data()[0] = camel::core::rtdata::toSlot(int64_t{7});
     ASSERT_EQ(region.objectCount(), 1u);
 
@@ -275,7 +274,7 @@ TEST(Region, FunctionCloneMarksAndNotesItsCompleteAllocation) {
 
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
     Function *emptySource = Function::create(
-        &program, makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, region);
+        makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, region, nullptr);
     ASSERT_EQ(region.objectCount(), beforeCount + 2);
     const size_t emptyBeforeCount = region.objectCount();
     const size_t emptyBeforeBytes = region.objectBytes();

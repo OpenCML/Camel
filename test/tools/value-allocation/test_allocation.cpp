@@ -470,14 +470,13 @@ TEST(ValueAllocation, ArrayViewAndWrapCarrySite) {
 
 TEST(ValueAllocation, FunctionAndInlineClosureCarrySite) {
     const auto site = std::source_location::current();
-    camel::runtime::Program program;
     type::TupleType *emptyClosure = type::TupleType::create(std::vector<type::Type *>{});
     Function *function        = Function::createAt(
         site,
-        &program,
         makeTestGraph(camel::runtime::GraphId{1}),
         emptyClosure,
-        mm::autoSpace());
+        mm::autoSpace(),
+        nullptr);
     ASSERT_NE(function, nullptr);
     expectSite("Function", function, site);
     EXPECT_EQ(function->count(), 1);

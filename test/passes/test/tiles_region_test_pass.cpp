@@ -71,16 +71,16 @@ void checkBindingKinds(core::context::Context &context) {
     draft.setReturnNode(output, runtime::GCReturnKind::Self);
     auto *graph    = draft.encode("tiles.test.binding", "tiles.test.binding");
     auto *function = ::Function::create(
-        runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
         graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
-        core::mm::autoSpace());
-    const auto prototype = compileTypes(function, context.factsStore());
+        core::mm::autoSpace(),
+        runtime::makeProgram(context, nullptr, std::span(&graph, 1))->valueTable(graph));
+    const auto prototype = compileTypes(function, context.factsStore(), context);
     const auto before    = compilationExtractions();
     for (uint64_t bits : {0x8000000000000000ULL, 0x7ff8000000001234ULL, 0x3ff0000000000001ULL}) {
         const double value = std::bit_cast<double>(bits);
         const auto host =
-            prepareProgram(function, {{td::toSlot(value), scalar}}, context.factsStore(), true);
+            prepareProgram(function, {{td::toSlot(value), scalar}}, context.factsStore(), context, true);
         if (host.nodes.at(host.parameterInputs.at(0)).scalarBits != bits ||
             host.nodes.at(host.outputs.at(1)).attributes !=
                 std::vector<int64_t>{std::bit_cast<int64_t>(3.5)})
@@ -93,6 +93,7 @@ void checkBindingKinds(core::context::Context &context) {
                 function,
                 {{td::toSlot(wrapper), DeviceType::get(scalar)}},
                 context.factsStore(),
+                context,
                 true);
             if (bound.nodes.at(bound.parameterInputs.at(0)).resident != resident ||
                 bound.nodes.at(bound.outputs.at(1)).attributes !=
@@ -106,7 +107,7 @@ void checkBindingKinds(core::context::Context &context) {
     }
     if (compilationExtractions() != before)
         throw std::runtime_error("f64/resident template bindings extracted the graph again");
-    const auto unbound = compileTypes(function, context.factsStore());
+    const auto unbound = compileTypes(function, context.factsStore(), context);
     for (auto inputNode : unbound.parameterInputs) {
         const auto &node = unbound.nodes.at(inputNode);
         if (hostData(node) || node.resident)
@@ -132,17 +133,17 @@ void checkInvocationTemplate(core::context::Context &context) {
     draft.setReturnNode(input, runtime::GCReturnKind::Self);
     auto *graph    = draft.encode("tiles.test.open_shape", "tiles.test.open_shape");
     auto *function = ::Function::create(
-        runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
         graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
-        core::mm::autoSpace());
+        core::mm::autoSpace(),
+        runtime::makeProgram(context, nullptr, std::span(&graph, 1))->valueTable(graph));
     markQueuedRegion(function, context.factsStore());
 
     const auto before = compilationExtractions();
     auto check        = [&](std::vector<float> values, size_t extractions) {
         const Shape shape{static_cast<int64_t>(values.size())};
         auto input       = hostLeafValue(type, shape, DType::F32, std::as_bytes(std::span(values)));
-        const auto bound = prepareProgram(function, {{input, type}}, context.factsStore());
+        const auto bound = prepareProgram(function, {{input, type}}, context.factsStore(), context);
         const auto &output = bound.nodes.at(bound.outputs.at(0));
         if (output.data != values || output.shape != shape ||
             compilationExtractions() != before + extractions)
@@ -181,19 +182,19 @@ void checkIntegerArrayBindings(core::context::Context &context) {
     draft.setReturnNode(output, runtime::GCReturnKind::Self);
     auto *graph    = draft.encode("tiles.test.i64_binding", "tiles.test.i64_binding");
     auto *function = ::Function::create(
-        runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
         graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
-        core::mm::autoSpace());
+        core::mm::autoSpace(),
+        runtime::makeProgram(context, nullptr, std::span(&graph, 1))->valueTable(graph));
 
     const auto bytes         = std::as_bytes(std::span(&number, 1));
     const auto hostValue     = hostLeafValue(arrayType, {1}, DType::I64, bytes);
     const auto resident      = retainHostValue({1}, DType::I64, bytes);
     const auto residentValue = td::toSlot(testResidentValue(resident));
     const Argument rate{td::toSlot(0.125), scalar};
-    const auto host = compile(function, {{hostValue, arrayType}, rate}, context.factsStore());
+    const auto host = compile(function, {{hostValue, arrayType}, rate}, context.factsStore(), context);
     const auto bound =
-        compile(function, {{residentValue, DeviceType::get(arrayType)}, rate}, context.factsStore());
+        compile(function, {{residentValue, DeviceType::get(arrayType)}, rate}, context.factsStore(), context);
     if (host.parameterInputs != bound.parameterInputs || host.outputs != bound.outputs ||
         host.source() != bound.source() ||
         host.nodes.at(host.parameterInputs.at(0)).integerData != std::vector<int64_t>{number} ||
@@ -228,11 +229,11 @@ void checkNestedBindings(core::context::Context &context) {
     draft.setReturnNode(output, runtime::GCReturnKind::Self);
     auto *graph    = draft.encode("tiles.test.tree_binding", "tiles.test.tree_binding");
     auto *function = ::Function::create(
-        runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
         graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
-        core::mm::autoSpace());
-    const auto prototype = compileTypes(function, context.factsStore());
+        core::mm::autoSpace(),
+        runtime::makeProgram(context, nullptr, std::span(&graph, 1))->valueTable(graph));
+    const auto prototype = compileTypes(function, context.factsStore(), context);
     if (prototype.parameterInputCounts != std::vector<size_t>{3, 1} ||
         prototype.outputs != std::vector<size_t>{
                                  prototype.parameterInputs.at(3),
@@ -252,6 +253,7 @@ void checkNestedBindings(core::context::Context &context) {
             function,
             {{td::toSlot(record), treeType}, {td::toSlot(fourth), wide}},
             context.factsStore(),
+            context,
             true);
         const auto &inputs = bound.parameterInputs;
         if (bound.nodes.at(inputs.at(0)).scalarBits != std::bit_cast<uint64_t>(first) ||
@@ -264,7 +266,7 @@ void checkNestedBindings(core::context::Context &context) {
     bind(6.0, -9007199254740993LL, 8.0f, 10.0);
     if (compilationExtractions() != before)
         throw std::runtime_error("compiled parameter tree reread its graph when rebinding");
-    const auto unbound = compileTypes(function, context.factsStore());
+    const auto unbound = compileTypes(function, context.factsStore(), context);
     for (size_t input : unbound.parameterInputs)
         if (hostData(unbound.nodes.at(input)) || unbound.nodes.at(input).resident)
             throw std::runtime_error("compiled parameter tree retained invocation data");
@@ -273,7 +275,7 @@ void checkNestedBindings(core::context::Context &context) {
 void checkInvalidation(::Function *function, core::context::Context &context) {
     namespace ty     = core::type;
     namespace td     = core::rtdata;
-    const auto first = compileTypes(function, context.factsStore());
+    const auto first = compileTypes(function, context.factsStore(), context);
     size_t leaf      = 0;
     auto zero        = [&](auto &&self, ty::Type *type) -> slot_t {
         if (!ty::tree::isInternal(type)) {
@@ -302,8 +304,8 @@ void checkInvalidation(::Function *function, core::context::Context &context) {
     }
     const auto before = compilationExtractions();
     context.factsStore().invalidateGraph(function->graph());
-    (void)prepareProgram(function, args, context.factsStore(), true);
-    (void)prepareProgram(function, args, context.factsStore(), true);
+    (void)prepareProgram(function, args, context.factsStore(), context, true);
+    (void)prepareProgram(function, args, context.factsStore(), context, true);
     if (compilationExtractions() != before + 1)
         throw std::runtime_error("compiled region invalidation failed to rebuild once");
     auto &operators      = core::OperatorTable::instance();
@@ -311,13 +313,13 @@ void checkInvalidation(::Function *function, core::context::Context &context) {
     operators.declareSemantics(contract.uri, *contract.declaration);
     if (hasCompiledScope(function, context.factsStore()))
         throw std::runtime_error("declaration epoch did not invalidate the template");
-    (void)prepareProgram(function, args, context.factsStore(), true);
-    (void)prepareProgram(function, args, context.factsStore(), true);
+    (void)prepareProgram(function, args, context.factsStore(), context, true);
+    (void)prepareProgram(function, args, context.factsStore(), context, true);
     if (compilationExtractions() != before + 2)
         throw std::runtime_error("compiled region declaration epoch failed to rebuild once");
     runtime::RuntimeGraphDraftSession session(
         context.shared_from_this(),
-        function->program(),
+        context.programOfRuntimeGraphForFacts(*function->graph(), function->envTable()),
         function->graph());
     auto &draft  = session.rootDraft().edit();
     bool changed = false;
@@ -334,18 +336,18 @@ void checkInvalidation(::Function *function, core::context::Context &context) {
         throw std::runtime_error("compiled region revision test has no operator");
     const auto *revised   = session.commit();
     auto *revisedFunction = ::Function::create(
-        revised,
         revised->root(),
         function->tupleType(),
-        core::mm::autoSpace());
+        core::mm::autoSpace(),
+        revised->valueTable(revised->root()));
     if (hasCompiledScope(revisedFunction, context.factsStore()))
         throw std::runtime_error("numeric permissions did not invalidate the template");
-    (void)prepareProgram(revisedFunction, args, context.factsStore(), true);
-    (void)prepareProgram(revisedFunction, args, context.factsStore(), true);
+    (void)prepareProgram(revisedFunction, args, context.factsStore(), context, true);
+    (void)prepareProgram(revisedFunction, args, context.factsStore(), context, true);
     if (compilationExtractions() != before + 3)
         throw std::runtime_error("compiled region numeric permission revision was reused");
     // Leave the original graph's template usable by subsequent calls.
-    (void)compileTypes(function, context.factsStore());
+    (void)compileTypes(function, context.factsStore(), context);
 }
 // What an i64 element does before a position can live on the device: eight bytes an element in a
 // plan, i64 values in the kernel expression layer (that layer carries i64 for loop-domain elements
@@ -386,10 +388,10 @@ void checkContentGuard(core::context::Context &context, const runtime::Program *
     auto &facts  = context.factsStore();
     const auto functionOf = [&](const runtime::Program *program, runtime::GCGraph *graph) {
         return ::Function::create(
-            program,
             graph,
             ty::TupleType::create(std::vector<ty::Type *>{}),
-            core::mm::autoSpace());
+            core::mm::autoSpace(),
+            program != nullptr ? program->valueTable(graph) : nullptr);
     };
     const auto operatorOf = [](runtime::GCGraph *graph) -> std::optional<runtime::gc_node_ref_t> {
         for (runtime::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id) {
@@ -520,10 +522,10 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
             std::vector<::Function *> templates;
             for (auto *graph : session.collectReachableRuntimeGraphs()) {
                 auto *function = ::Function::create(
-                    result,
                     graph,
                     core::type::TupleType::create(std::vector<core::type::Type *>{}),
-                    core::mm::autoSpace());
+                    core::mm::autoSpace(),
+                    result != nullptr ? result->valueTable(graph) : nullptr);
                 if (hasCompiledScope(function, context_->factsStore()))
                     templates.push_back(function);
             }
@@ -531,7 +533,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
                 throw std::runtime_error("outlined callee lost its compiled graph fact");
             checkInvalidation(templates.front(), *context_);
             for (auto *function : templates)
-                (void)compileTypes(function, context_->factsStore());
+                (void)compileTypes(function, context_->factsStore(), *context_);
         }
         os << "TILES_OUTLINED " << count << '\n';
         // Why each operator node of the result is in no region, in the analysis's own words. The

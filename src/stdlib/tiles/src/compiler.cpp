@@ -606,11 +606,10 @@ class Compiler {
         const std::shared_ptr<camel::core::context::Context> &context)
         : Compiler(store, graphs, nullptr, context) {}
     /// A compiler opened on a function value: the closure the value reaches is the base.
-    Compiler(camel::facts::Store &store, const ::Function *function)
-        : Compiler(
-              store, rt::ResourceOwner{}, function,
-              function != nullptr && function->program() != nullptr ? function->program()->context()
-                                                                    : nullptr) {}
+    Compiler(
+        camel::facts::Store &store, const ::Function *function,
+        const std::shared_ptr<camel::core::context::Context> &context)
+        : Compiler(store, rt::ResourceOwner{}, function, context) {}
 
     bool readsGraphs() const { return runtimeOwner_.callee != nullptr; }
     std::unordered_set<rt::GCGraph *> active;
@@ -1026,13 +1025,10 @@ class Compiler {
         if (home == nullptr) {
             return call(g, with, norm, captures, rt::ResourceOwner{});
         }
-        const auto context =
-            context_ != nullptr
-                ? context_
-                : (home->program() != nullptr ? home->program()->context() : nullptr);
-        if (context == nullptr) {
+        if (context_ == nullptr) {
             throw std::runtime_error("tiles: a function value call needs its closure context");
         }
+        const auto &context = context_;
         camel::runtime::GraphDraftGroup closure(
             context,
             home,
@@ -3441,11 +3437,12 @@ std::string loopEligibility(
 
 static Program compileInputs(
     Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts,
-    bool fromTypes, std::span<ty::Type *const> parameterTypes = {}) {
+    camel::core::context::Context &context, bool fromTypes,
+    std::span<ty::Type *const> parameterTypes = {}) {
     if (!function || !function->graph())
         throw std::runtime_error("expected a function graph");
     ++extractions;
-    Compiler c(facts, function);
+    Compiler c(facts, function, context.shared_from_this());
     const auto metadata = shapeParameters(function, facts);
     for (auto port : function->graph()->normPorts())
         c.program.parameterTypesOnly.push_back(readsOnlyArrayType(*function->graph(), port));
@@ -3537,14 +3534,16 @@ static Program compileInputs(
     generate(c.program, {}, fromTypes ? InputBindings::Deferred : InputBindings::Required);
     return std::move(c.program);
 }
-Program
-compile(Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts) {
-    return compileInputs(function, arguments, facts, false);
+Program compile(
+    Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts,
+    camel::core::context::Context &context) {
+    return compileInputs(function, arguments, facts, context, false);
 }
 size_t compilationExtractions() { return extractions; }
 Program compileRegionTemplate(
-    Function *function, camel::facts::Store &facts, std::span<ty::Type *const> parameterTypes) {
-    return compileInputs(function, {}, facts, true, parameterTypes);
+    Function *function, camel::facts::Store &facts, camel::core::context::Context &context,
+    std::span<ty::Type *const> parameterTypes) {
+    return compileInputs(function, {}, facts, context, true, parameterTypes);
 }
 void bindRegionArguments(
     Program &program, const std::vector<Argument> &arguments, camel::facts::Store &facts) {

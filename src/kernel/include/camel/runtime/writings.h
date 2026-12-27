@@ -578,7 +578,8 @@ std::optional<SeveralWritings> severalWritingsOf(
 
 /// The same read for a function value: the graphs its calls use, with each name resolved in the
 /// table that owns the graph or in the table the value carried. A graph an environment table names
-/// but no call of the value reaches is not read.
+/// but no call of the value reaches is not read. The graphs are decoded in the program the context
+/// names for the value's graph and table; a value no program names is not read.
 std::optional<SeveralWritings>
 severalWritingsOf(const Function &function, camel::core::context::Context *context = nullptr);
 

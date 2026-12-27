@@ -1722,7 +1722,6 @@ Function *makeBoundFunction(
         table = target.program->rootTable();
     }
     auto *function = Function::create(
-        target.program,
         targetGraph,
         target.closureType,
         camel::core::mm::autoSpace(),

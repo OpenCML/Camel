@@ -206,7 +206,6 @@ slot_t runBind(
         table = program.rootTable();
     }
     auto *function = ::Function::create(
-        &program,
         target,
         target->closureTupleType(),
         camel::core::mm::autoSpace(),

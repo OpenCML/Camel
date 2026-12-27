@@ -210,7 +210,6 @@ TransposeMemo &transposeMemoOf(Context &ctx) {
 slot_t transposeMemberValue(
     ::Function *source, const camel::runtime::Program *program, camel::runtime::GCGraph *graph) {
     auto *result = ::Function::create(
-        program,
         graph,
         source->tupleType(),
         mm::autoSpace(),

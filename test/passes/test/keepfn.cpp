@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A function value of the heap keeps its Program: the pass makes one of the largest graph, has
- * the program replaced by a commit, collects the graph space between passes, and reads through
- * the function value -- its graph, its Program and its environment table (the table the graph's
- * function values carry). Under count mode the value is a root of the graph space because the
- * pass's count on it exceeds the references the constant pools and the values they reach make;
- * under mark-sweep the root handle traces it. The value's Program trace keeps the Program either
- * way. The pass then drops the value and collects again, and reads whether the program went with
- * it. Prints "KEEPFN alive=<0|1> freed=<0|1> graph=<name> table=<0|1> read=<0|1>" for the plan.
+ * A function value of the heap keeps its graph and its environment table, not the Program it was
+ * made in: the pass makes one of the largest graph, has the program replaced by a commit, collects
+ * the graph space between passes, and reads through the function value -- its graph and its
+ * environment table (the table the graph's function values carry). Under count mode the value is
+ * a root of the graph space because the pass's count on it exceeds the references the constant
+ * pools and the values they reach make; under mark-sweep the root handle traces it. The value's
+ * trace keeps the graph and the table alive, and the Program it was made in is freed once the
+ * runtime program moved on: a value names no Program. The pass then drops the value and collects
+ * again, and reads whether the program went with it. Prints
+ * "KEEPFN alive=<0|1> freed=<0|1> graph=<name> table=<0|1> read=<0|1>" for the plan.
  */
 
 #include "camel/passes/test/keepfn.h"
@@ -51,10 +53,11 @@ const Function *KeepFnTestPass::apply(const camel::runtime::Program *program, st
     }
     // A program the pipeline made (not the one the context was given), then the function value
     // of its graph, then the program that replaces it: the session that made `middle` ends before
-    // the value is made, so from then on the value's Program trace keeps `middle` -- under count
-    // mode the pass's count on the value makes it a root of the graph space (no pool holds it),
-    // and under mark-sweep the root handle traces it; a build that left the value unrooted would
-    // lose `middle` at the collection.
+    // the value is made, so from then on the value's trace is what keeps its graph and table
+    // alive -- under count mode the pass's count on the value makes it a root of the graph space
+    // (no pool holds it), and under mark-sweep the root handle traces it; a build that left the
+    // value unrooted would lose the graph at the collection. The Program `middle` is named by the
+    // value no longer, and is freed when the second commit lets the runtime program move on.
     const Program *middle = nullptr;
     GCGraph *edited       = nullptr;
     {
@@ -68,7 +71,7 @@ const Function *KeepFnTestPass::apply(const camel::runtime::Program *program, st
     auto &heap = camel::core::mm::autoSpace();
     auto *emptyClosure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
-    auto *function = ::Function::create(middle, edited, emptyClosure, heap);
+    auto *function = ::Function::create(edited, emptyClosure, heap, middle->valueTable(edited));
 
     const Program *next = nullptr;
     bool alive          = false;
@@ -86,9 +89,10 @@ const Function *KeepFnTestPass::apply(const camel::runtime::Program *program, st
 
         const auto *kept  = held.getAs<::Function>();
         const auto *graph = kept->graph();
-        alive = camel::core::mm::graphSpace().isAllocated(
-                    const_cast<Program *>(kept->program())) &&
-                graph != nullptr && kept->program()->contains(graph);
+        // The value names its graph, not a Program: the graph lives through the value's trace,
+        // and `middle` (nothing else holds it) was freed when the runtime program moved on.
+        alive = graph != nullptr &&
+                camel::core::mm::graphSpace().isAllocated(const_cast<GCGraph *>(graph));
         graphName = graph != nullptr ? graph->name() : "?";
         // The table the value carries, read through the value itself: the root's closure reaches
         // it (count mode) and the trace reaches it (mark-sweep), so it is still allocated and one
@@ -109,10 +113,9 @@ const Function *KeepFnTestPass::apply(const camel::runtime::Program *program, st
     }
 
     // The value is let go and collected again: the pass's count is given back with it, so the
-    // value is no root anymore and the program is freed. A program that outlived a value no one
-    // holds would leak one program per committed function value; under mark-sweep the value is
-    // swept by the collection that follows its release, so the collection that frees `middle` is
-    // the one after that.
+    // value is no root anymore and its graph and table are freed with it. `middle` was already
+    // freed when the runtime program moved on: no function value holds a program. Under
+    // mark-sweep the value is swept by the collection that follows its release.
     function->releaseCount();
     context_->collectRuntimeGraphs();
     heap.majorGC();

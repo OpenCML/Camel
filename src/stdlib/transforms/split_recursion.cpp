@@ -33,14 +33,15 @@ std::string sourceNameOf(std::string_view lifted) {
 
 /// The calls `graph` makes to the graph `target`, in node order, each read the way the function
 /// value `origin` reads its names: `origin` is the value whose closure holds `graph`.
-std::vector<gc_node_ref_t>
-callsTo(const rt::GCGraph &graph, GraphId target, const ::Function &origin) {
+std::vector<gc_node_ref_t> callsTo(
+    const rt::GCGraph &graph, GraphId target, const ::Function &origin,
+    const camel::runtime::Program *owner) {
     std::vector<gc_node_ref_t> calls;
     for (const camel::graph::NodeRef ref : graph.view().nodes()) {
         if (graph.view().kindOf(ref) != camel::graph::NodeKind::Func) {
             continue;
         }
-        const rt::GCGraph *callee = rt::calleeOf(origin, graph, ref);
+        const rt::GCGraph *callee = rt::calleeOf(origin, owner, graph, ref);
         if ((callee != nullptr ? callee->id() : graph.calleeIdOf(ref)) == target) {
             calls.push_back(ref);
         }
@@ -99,7 +100,9 @@ bool isLastInItsRegion(const rt::GCGraph &graph, gc_node_ref_t call) {
 
 /// Whether `from` reaches the graph `target` through its calls, each read the way the function
 /// value `origin` reads its names.
-bool reaches(const rt::GCGraph &from, GraphId target, const ::Function &origin) {
+bool reaches(
+    const rt::GCGraph &from, GraphId target, const ::Function &origin,
+    const camel::runtime::Program *owner) {
     std::unordered_set<GraphId> visited{from.id()};
     std::vector<const rt::GCGraph *> stack{&from};
     while (!stack.empty()) {
@@ -109,7 +112,7 @@ bool reaches(const rt::GCGraph &from, GraphId target, const ::Function &origin) 
             if (at->view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee = rt::calleeOf(origin, *at, ref);
+            const rt::GCGraph *callee = rt::calleeOf(origin, owner, *at, ref);
             const GraphId calleeId    = callee != nullptr ? callee->id() : at->calleeIdOf(ref);
             if (calleeId == target) {
                 return true;
@@ -125,8 +128,10 @@ bool reaches(const rt::GCGraph &from, GraphId target, const ::Function &origin) 
 /// The function a call of the lifted graph `graph` means, as the user wrote it: the callee itself
 /// for a call of an ordinary graph, the graph a lifted callee was lifted from. Names are read the
 /// way the function value `origin` reads them.
-GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const ::Function &origin) {
-    const rt::GCGraph *callee = rt::calleeOf(origin, graph, call);
+GraphId meantCalleeOf(
+    const rt::GCGraph &graph, gc_node_ref_t call, const ::Function &origin,
+    const camel::runtime::Program *owner) {
+    const rt::GCGraph *callee = rt::calleeOf(origin, owner, graph, call);
     const GraphId calleeId    = callee != nullptr ? callee->id() : graph.calleeIdOf(call);
     return callee != nullptr && rt::isValid(callee->lineage()) ? callee->lineage() : calleeId;
 }
@@ -144,10 +149,10 @@ camel::source::origin_id_t userOriginOf(
     if (!rt::isValid(function.lineage())) {
         return own;
     }
+    const camel::runtime::Program *owner =
+        ctx.programOfRuntimeGraphForFacts(*origin.graph(), origin.envTable());
     const rt::GCGraph *written = nullptr;
-    for (const auto &[graph, home] : rt::reachableGraphTables(
-             origin,
-             ctx.programOfRuntimeGraphForFacts(*origin.graph(), origin.envTable()))) {
+    for (const auto &[graph, home] : rt::reachableGraphTables(origin, owner)) {
         (void)home;
         if (graph != nullptr && graph->id() == function.lineage()) {
             written = graph;
@@ -157,20 +162,20 @@ camel::source::origin_id_t userOriginOf(
     if (written == nullptr) {
         return own;
     }
-    const GraphId meant = meantCalleeOf(function, at, origin);
+    const GraphId meant = meantCalleeOf(function, at, origin, owner);
     size_t ordinal      = 0;
     for (const camel::graph::NodeRef ref : function.view().nodes()) {
         if (ref == at) {
             break;
         }
         if (function.view().kindOf(ref) == camel::graph::NodeKind::Func &&
-            meantCalleeOf(function, ref, origin) == meant) {
+            meantCalleeOf(function, ref, origin, owner) == meant) {
             ++ordinal;
         }
     }
     for (const camel::graph::NodeRef ref : written->view().nodes()) {
         if (written->view().kindOf(ref) == camel::graph::NodeKind::Func &&
-            meantCalleeOf(*written, ref, origin) == meant && ordinal-- == 0) {
+            meantCalleeOf(*written, ref, origin, owner) == meant && ordinal-- == 0) {
             const auto origin = static_cast<camel::source::origin_id_t>(written->nodeOrigin(ref));
             return origin != camel::source::kInvalidOriginId ? origin : own;
         }
@@ -185,7 +190,9 @@ bool refuseRecursion(
     camel::core::context::Context &ctx) {
     const std::string name                     = std::string(function.name());
     const std::string source                   = sourceNameOf(name);
-    const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id(), origin);
+    const camel::runtime::Program *owner =
+        ctx.programOfRuntimeGraphForFacts(*origin.graph(), origin.envTable());
+    const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id(), origin, owner);
     std::string construct;
     std::string sentence;
     gc_node_ref_t at = rt::kInvalidNodeRef;
@@ -216,8 +223,8 @@ bool refuseRecursion(
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee = rt::calleeOf(origin, function, ref);
-            if (callee != nullptr && reaches(*callee, function.id(), origin)) {
+            const rt::GCGraph *callee = rt::calleeOf(origin, owner, function, ref);
+            if (callee != nullptr && reaches(*callee, function.id(), origin, owner)) {
                 at        = ref;
                 construct = "mutually recursive calls";
                 sentence  = "transforms: split cannot cut '" + source + "': it and '" +
@@ -233,9 +240,9 @@ bool refuseRecursion(
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee = rt::calleeOf(origin, function, ref);
+            const rt::GCGraph *callee = rt::calleeOf(origin, owner, function, ref);
             if (callee != nullptr && callee != &function &&
-                reaches(*callee, callee->id(), origin)) {
+                reaches(*callee, callee->id(), origin, owner)) {
                 return refuseRecursion(*callee, origin, os, refusal, ctx);
             }
         }

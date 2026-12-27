@@ -718,7 +718,6 @@ class VmapHost final : public WalkHost {
         }
         const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
         auto *functionValue     = ::Function::create(
-            entry->instances[at].program,
             callee,
             closureType,
             mm::autoSpace(),
@@ -817,7 +816,6 @@ class VmapHost final : public WalkHost {
         }
         const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
         auto *functionValue     = ::Function::create(
-            entry->instances[at].program,
             callee,
             closureType,
             mm::autoSpace(),
@@ -1051,7 +1049,9 @@ VmapGraph buildVmapGraph(
     // the node VM refuses a direct call whose graph the program does not hold.
     return buildVmapGraph(
         context,
-        function != nullptr ? function->program() : nullptr,
+        function != nullptr && function->graph() != nullptr
+            ? context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            : nullptr,
         function != nullptr ? function->graph() : nullptr,
         captured,
         os,
