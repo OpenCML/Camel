@@ -1127,7 +1127,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // A region consumption is opened by the back end that opens it: this run opens one
                 // with the interpreter that runs the producer (`openRegion`).
                 camel::core::exec::setRegionOpener(&openRegionOnFastVm);
-                camel::execute::loopBegin(*currFrame, *bc->loopPayload());
+                camel::execute::loopBegin(
+                    *currFrame,
+                    *bc->loopPayload(),
+                    camel::execute::planOf(*currFrame));
                 // A repetition the plan can arrange freely is offered to the host's pool: the host
                 // runs its rounds by ranges and leaves the value in the frame. The range frames
                 // are copies, so the loop's own frame keeps its round at zero until the host says
@@ -1176,7 +1179,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 const bool refused =
                     (bc->flags & BytecodeHeader::kLoopFilter) != 0
                         ? camel::execute::loopFilter(*currFrame, *bc->loopPayload())
-                        : camel::execute::loopTest(*currFrame, *bc->loopPayload());
+                        : camel::execute::loopTest(
+                              *currFrame,
+                              *bc->loopPayload(),
+                              camel::execute::planOf(*currFrame));
                 if (refused) {
                     pc = getJumpTargetPc(bc);
                     JUMP();
@@ -1203,7 +1209,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             *producing,
                             camel::execute::loopRoundSafepoint(
                                 [&] { fastVmCallBoundarySafepoint(); }),
-                            nullptr,
+                            camel::execute::planOf(*currFrame),
                             parallelChains)) {
                         // A ranged run returns at every round, kept or not: the host owns the
                         // range's progress and must see the round boundary before the next round
@@ -1235,7 +1241,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         *currFrame,
                         *bc->loopPayload(),
                         camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }),
-                        nullptr,
+                        camel::execute::planOf(*currFrame),
                         parallelChains);
                     // The loop node has no instruction of its own; LEND is where its value is
                     // decided. A round that ended because a value it reads has no value leaves the
@@ -2672,7 +2678,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                     // The first pull starts the construct: `loopBegin` lays the repetition's state
                     // and the space its rounds iterate down in this frame, once, and later pulls
                     // go on from the round the last one stopped after.
-                    camel::execute::loopBegin(*frame_, *loop_);
+                    camel::execute::loopBegin(*frame_, *loop_, camel::execute::planOf(*frame_));
                     started_ = true;
                 }
                 if (loop_->runWindow > 1) {

@@ -123,10 +123,12 @@ inline void printExecPlanCountsIfWanted() {
         const camel::profile::counters::ThreadCounts total = camel::profile::counters::totals();
         std::fprintf(
             stderr,
-            "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu jitInlineRc=%llu\n",
+            "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu planFacts=%llu "
+            "jitInlineRc=%llu\n",
             static_cast<unsigned long long>(total.execPlanOf),
             static_cast<unsigned long long>(total.execPlanCacheHits),
             static_cast<unsigned long long>(total.planOwnerSwitches),
+            static_cast<unsigned long long>(total.planFactsAsked),
             static_cast<unsigned long long>(total.jitInlineRc));
     }
 }
@@ -185,6 +187,17 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
         }
     }
     return plan;
+}
+
+/// The plan of the graph version `graph` is, borrowed from that version's own record: the answer
+/// `graph->execPlan()` gives, without asking the fact store for it again. A back end that is about
+/// to run another graph (the callee's entry rows, the tier question about a graph it is entering)
+/// reads the callee's plan here. The record holds the fact store's share, and the record lives
+/// with the version, which its frames keep alive, so the borrow needs no count of its own.
+inline const camel::runtime::ExecPlan &planOf(const camel::runtime::GCGraph &graph) {
+    const camel::runtime::FrameLayout *layout = graph.frameLayout();
+    GUARD(layout != nullptr, "a graph was asked for its plan but has no version record");
+    return camel::runtime::execPlanAtVersion(*layout);
 }
 
 /// The site of a bytecode call: bytecode holds the instruction's destination slot where the node
@@ -259,10 +272,10 @@ faultOfInputs(const OperatorCallSite &site) {
 /// gone). The node VM's operator path is the one that stores after the rows; its call and
 /// construction paths store before the rows run and clear the slot there.
 ///
-/// Only a value the count owns has rows that run (`isCountedType`); a row at the position of any
-/// other value is inert and the value is still live in its slot. The frame's slot type is the
-/// authority, the same question `applyRefEntriesAtPosition` asks; the node's type is the fallback
-/// only when the frame or the slot is unavailable.
+/// Only a value the count owns has rows (`isCountedType`); a value whose type the count does not
+/// own has none, and the value is still live in its slot. The frame's slot type is the authority,
+/// the same question `applyRefEntriesAtPosition` asks; the node's type is the fallback only when
+/// the frame or the slot is unavailable.
 inline bool positionReleasesProducedValue(
     const camel::runtime::ExecPlan &plan, uint32_t position,
     const camel::core::context::Frame *frame = nullptr) {

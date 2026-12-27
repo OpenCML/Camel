@@ -57,22 +57,24 @@ verify_script = '''
       .test(l)), 'every summary line has its shape: ' + summaries.join(' | '))
   const main = summaries.find(l => l.startsWith('PLAN_REFS main '))
   assert(main !== undefined, 'the main graph is read: ' + summaries.join(' | '))
-  // The reading this entry pins. The count reaches every traced value, so the array `main`
-  // builds and the loop that builds it are values of the table too: eleven values, one read that
-  // takes a hold of its own (`copies`), twelve references back at their values' own last uses,
-  // and nothing kept -- the program's result is a constant. Every operator result is a value of
-  // its own, so the two loop-state constructions are counted once as produced, not as further
+  // The reading this entry pins. The table counts the values whose types the count owns -- the box
+  // `kept`, the tuples and arrays the loop builds and carries, the array the comprehension
+  // builds -- and lays no row for any other: a scalar answer (an element, a length, a
+  // `state::get`) is no value the count owns. Seven values, one read that takes a hold of its own
+  // (`copies`), eight references back at their values' own last uses, and nothing kept -- the
+  // program's result is a constant. Every operator result of a counted type is a value of its
+  // own, so the two loop-state constructions are counted once as produced, not as further
   // holders of their template, and an operator answer that an operand already carries is produced
   // by its node. The array holds its fields with its own count, so the references the fields
   // carried come back with it and there are no rows deferred to its death. A change to the rule,
   // to the walk, or to how many times a value is read moves one of these numbers.
-  assert(/ produced 11 copies 1 give-backs 12 kept 0 handoffs 0 incoming 0 /.test(main),
-    'the main graph counts eleven values, one read takes a hold, twelve references come back ' +
+  assert(/ produced 7 copies 1 give-backs 8 kept 0 handoffs 0 incoming 0 /.test(main),
+    'the main graph counts seven values, one read takes a hold, eight references come back ' +
       'at their last uses, and none is handed on: ' + main)
   const rootLine = summaries.find(l => l.startsWith('PLAN_REFS __root__ '))
   assert(rootLine !== undefined &&
-    / produced 1 copies 0 give-backs 0 kept 1 handoffs 0 incoming 0 /.test(rootLine),
-    'the root graph keeps what it makes: ' + (rootLine || 'none'))
+    / produced 0 copies 0 give-backs 0 kept 0 handoffs 0 incoming 0 /.test(rootLine),
+    'the root graph makes no value the count owns, so it keeps none: ' + (rootLine || 'none'))
 }
 '''
 
@@ -101,11 +103,12 @@ verify_script = '''
   // more references than the one it is born with, and one of those three reads is the closure
   // capture. A capture is a use at the BIND that builds the closure, and the closure holds its own
   // count on what it carries: the producer's reference comes back there and the closure keeps the
-  // value live. Eleven values, two copies, thirteen references back at their last uses, nothing kept.
-  // Only the value read more than once takes copies; the capture and the later reads borrow their
-  // reference until the last use.
-  assert(/ produced 11 copies 2 give-backs 13 kept 0 handoffs 0 incoming 0 /.test(main),
-    'the main graph counts eleven values, two copies for the value read three times, thirteen ' +
+  // value live. Two values, two copies, four references back at their last uses, nothing kept: the
+  // box and the value the BIND makes are the values the count owns, and the scalar the call answers
+  // is not. Only the value read more than once takes copies; the capture and the later reads borrow
+  // their reference until the last use.
+  assert(/ produced 2 copies 2 give-backs 4 kept 0 handoffs 0 incoming 0 /.test(main),
+    'the main graph counts two values, two copies for the value read three times, four ' +
       'references come back at their last uses: ' + main)
   // One of the box's references comes back at the BIND that captures it; the closure holds its own
   // count, and the later reads give their own references back.
@@ -115,19 +118,20 @@ verify_script = '''
   assert(Number.isFinite(bindAt) && captureRow !== undefined,
     'the captured value comes back where the closure captures it: the BIND at ' + bindAt +
       ' rows ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' ')).join(' | '))
-  // A graph that keeps its result and hands two of its values on: one value it makes, three
-  // copies, one reference back, and two handoffs that move a reference without changing its count.
-  const keepsItsResult = summaries.filter(l =>
-    / produced 1 copies 3 give-backs 1 kept 1 handoffs 2 incoming 0 /.test(l))
-  assert(keepsItsResult.length >= 1,
-    'a graph whose result is one of its values hands two references on and keeps one: ' +
+  // A graph that makes no value the count owns: the two values it passes on are held by copies of
+  // their own and handed on at the call, so it produces none, gives none back and keeps none; the
+  // handoffs move a reference without changing its count.
+  const handsTwoOn = summaries.filter(l =>
+    / produced 0 copies 2 give-backs 0 kept 0 handoffs 2 incoming 0 /.test(l))
+  assert(handsTwoOn.length >= 1,
+    'a graph whose result is not counted hands two references on and keeps none: ' +
       summaries.join(' | '))
 }
 '''
 
 [[tests]]
 name = "plan_refs.last_use_column"
-desc = "Route 4's column, pinned: for a value the plan counts, the position after which it is never read again. The `burn` graph of the counted-box case makes a box at position 1 and reads it at position 2, so the column answers 2 and the entry that hands the producing reference back sits there; the last value `main` makes has no reader at all and answers `none`, which is an answer: its reference comes back at its own position. The count reaches every value on the heap, so `main`'s column names the array it builds and the loop that builds it as well as the box; the entries printed beside the table must balance row by row (`produced + incoming + retains == give-backs + handoffs + kept`)."
+desc = "Route 4's column, pinned: for a value the plan counts, the position after which it is never read again. The `burn` graph of the counted-box case makes a box at position 1 and reads it at position 2, so the column answers 2 and the entry that hands the producing reference back sits there; a counted value `main` makes and nothing reads answers `none`, which is an answer: its reference comes back at its own position. The count reaches the values whose types it owns, so `main`'s column names the arrays the loop builds as well as the box, while a scalar answer has no row and no column; the entries printed beside the table must balance row by row (`produced + incoming + retains == give-backs + handoffs + kept`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
 args = ["${case}", "test::plan_refs"]
@@ -148,11 +152,11 @@ verify_script = '''
   const entries = out.split('\n').filter(l => l.startsWith('PLAN_REF_ENTRIES '))
   const handBack = entries.find(l => l === 'PLAN_REF_ENTRIES burn at 2 give value 1 x1')
   assert(handBack !== undefined, 'the producing reference comes back at the last use: ' + entries.join(' | '))
-  // The last value `main` makes has no reader at all, and says so instead of naming a position.
-  const unread = lastUses.find(l => l === 'PLAN_LAST_USE main at 21 value 21 last-use none')
+  // A value `main` makes that has no reader at all says so instead of naming a position.
+  const unread = lastUses.find(l => l === 'PLAN_LAST_USE main at 5 value 5 last-use none')
   assert(unread !== undefined,
     'a value nothing reads answers none: ' + lastUses.join(' | '))
-  assert(entries.find(l => l === 'PLAN_REF_ENTRIES main at 21 give value 21 x1') !== undefined,
+  assert(entries.find(l => l === 'PLAN_REF_ENTRIES main at 5 give value 5 x1') !== undefined,
     'and its reference comes back where it is made: ' + entries.join(' | '))
   const balances = entries.filter(l => l.includes(' retains ') && l.includes(' balanced '))
   assert(balances.length > 0 && balances.every(l => l.endsWith(' balanced yes')),

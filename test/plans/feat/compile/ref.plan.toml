@@ -841,7 +841,7 @@ verify_script = '''
 [[tests]]
 name = "ref.foreach_gives_back"
 tier = "slow"
-desc = "A `foreach` whose element function captures a reference: the BIND that builds the closure is the captured handle's last use, so the plan gives the handle's producing reference back there and the closure holds its own count; the operator's position gives back the closure and the array, with no packed or marked operator row. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one reads `released=1 live=0 disposed=0`."
+desc = "A `foreach` whose element function captures a reference: the BIND that builds the closure is the captured handle's last use, so the plan gives the handle's producing reference back there and the closure holds its own count; the operator's position retains the array and hands the closure and the array on, and the call's own answer is a scalar the count does not own, so the plan lays no row for it, with no packed or marked operator row. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one reads `released=1 live=0 disposed=0`."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -863,9 +863,10 @@ verify_script = '''
     'no marked operator carries a reference back: ' + (marked.join(' | ') || 'none'))
   const main = lines.find(l => l.startsWith('PLAN_REFS main produced '))
   assert(main !== undefined &&
-    /^PLAN_REFS main produced 3 copies 1 give-backs 2 kept 0 handoffs 2 incoming 0 /.test(main),
-    'main makes the box and the closure, retains one copy of the array constant, and hands the ' +
-      'box, the array and the closure to the operator: ' + (main || 'none'))
+    /^PLAN_REFS main produced 2 copies 1 give-backs 1 kept 0 handoffs 2 incoming 0 /.test(main),
+    'main makes the box and the closure, retains one copy of the array constant, hands the box, ' +
+      'the array and the closure to the operator, and gives the box back at the BIND: ' +
+      (main || 'none'))
   // The captured handle's producing reference comes back at the BIND, before the operator: the
   // closure keeps its own count on it, so no reference is deferred to the closure's death.
   const bind = lines.find(l => /^PLAN_REFS main at \d+ value \d+ kind BIND /.test(l))
@@ -875,19 +876,21 @@ verify_script = '''
   assert(Number.isFinite(bindAt) && capture,
     'the captured handle comes back where the closure captures it: the BIND at ' + bindAt +
       ' rows ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' ')).join(' | '))
-  // The operator's position hands the closure and the array to the callee, and gives the call's
-  // own result back; the box is not handed off again there.
-  const fn = lines.find(l => /^PLAN_REFS main at \d+ value \d+ kind FUNC /.test(l))
-  const fnAt = Number(fn?.match(/ at (\d+) /)?.[1])
-  const fnValue = Number(fn?.match(/ value (\d+) kind FUNC /)?.[1])
+  // The operator's position hands the closure and the array to the callee: the closure is the value
+  // the BIND made, and the array is retained and handed on together with it; the box is not handed
+  // off again there. The call's own answer is a scalar the count does not own, so it has no row.
+  const handoff = lines.find(l =>
+    l.startsWith('PLAN_REF_ENTRIES main at ') && l.endsWith(' handoff value ' + bindValue + ' x1'))
+  const fnAt = Number(handoff?.match(/ at (\d+) /)?.[1])
   const arrayRow = lines.find(l => l.startsWith('PLAN_REF_ENTRIES main at ' + fnAt + ' retain '))
   const arrayValue = Number(arrayRow?.match(/ retain value (\d+) /)?.[1])
   const atFn = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + fnAt + ' '))
   assert(Number.isFinite(fnAt) && Number.isFinite(arrayValue) &&
     atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' handoff value ' + bindValue + ' x1') &&
     atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' handoff value ' + arrayValue + ' x1') &&
-    atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' give value ' + fnValue + ' x1'),
-    'the operator hands the closure and the array on, not the box: ' + atFn.join(' | '))
+    !atFn.some(l => / give /.test(l)),
+    'the operator hands the closure and the array on, not the box, and gives nothing back: ' +
+      atFn.join(' | '))
   // The run: the marking collector keeps the one box live until the exit disposes it.
   const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
   assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
@@ -939,7 +942,7 @@ verify_script = '''
 [[tests]]
 name = "ref.fold_takes_its_initial"
 tier = "slow"
-desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, and the node's own value takes the box's producing reference over, so there is no give-back row for the box at the operator's position and no marked operator row. The FUNC that captures the box gives the box back at position 4, the operator gives the closure back at 5, and the result and the last value come back at 6. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one asserts `released=1 live=0 disposed=0`, and its read is green because the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
+desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, and the node's own value takes the box's producing reference over, so there is no give-back row for the box at the operator's position and no marked operator row. The FUNC that captures the box hands the box's producing reference on at position 4, the operator gives the closure back at 5; the result and the last value are scalars the count does not own, so they have no row. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one asserts `released=1 live=0 disposed=0`, and its read is green because the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -961,11 +964,11 @@ verify_script = '''
     'no marked operator carries a reference back: ' + (marked.join(' | ') || 'none'))
   const main = lines.find(l => l.startsWith('PLAN_REFS main produced '))
   assert(main !== undefined &&
-    /^PLAN_REFS main produced 4 copies 2 give-backs 3 kept 0 handoffs 3 incoming 0 /.test(main),
-    'main makes the box, the closure and the result, hands the box, the array and the closure to ' +
-      'the callee, and gives the result and the last value back: ' + (main || 'none'))
+    /^PLAN_REFS main produced 2 copies 2 give-backs 1 kept 0 handoffs 3 incoming 0 /.test(main),
+    'main makes the box and the closure, hands the box, the array and the closure to the callee, ' +
+      'and gives the closure back: ' + (main || 'none'))
   // The FUNC that takes the accumulator hands the box's producing reference on, and hands the
-  // array and closure over together; the result is given back at 5, so nothing is given at 4.
+  // array and closure over together; the closure is given back at 5, so nothing is given at 4.
   assert(lines.includes('PLAN_REF_ENTRIES main at 4 handoff value 1 x1') &&
     !lines.includes('PLAN_REF_ENTRIES main at 4 give value 4 x1') &&
     lines.includes('PLAN_REF_ENTRIES main at 4 handoff value 2 x1') &&
@@ -980,9 +983,8 @@ verify_script = '''
   assert(lines.includes('PLAN_REF_ENTRIES main at 5 give value 4 x1'),
     'the operator gives the result back: ' +
       lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 5 ')).join(' | '))
-  assert(lines.includes('PLAN_REF_ENTRIES main at 6 give value 5 x1') &&
-    lines.includes('PLAN_REF_ENTRIES main at 6 give value 6 x1'),
-    'the result and the last value give their references back: ' +
+  assert(!lines.some(l => l.startsWith('PLAN_REF_ENTRIES main at 6 ')),
+    'the result and the last value are scalars the count does not own, so they have no row: ' +
       lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 6 ')).join(' | '))
   // The run: the marking collector keeps the one box live until the exit disposes it.
   const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))

@@ -236,8 +236,7 @@ inline bool graphHasLoopRegions(const camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
-    const auto plan = graph->execPlan();
-    return !plan->loops.empty();
+    return !camel::execute::planOf(*graph).loops.empty();
 }
 
 /// The call count the tier rule is given for an entry graph. An entry graph is not called: the
@@ -258,9 +257,8 @@ inline bool graphHandsOutStream(const camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
-    const auto plan = graph->execPlan();
-    bool delivers   = false;
-    for (const camel::runtime::ExecLoop &loop : plan->loops) {
+    bool delivers = false;
+    for (const camel::runtime::ExecLoop &loop : camel::execute::planOf(*graph).loops) {
         if (loop.delivers) {
             delivers = true;
             break;
@@ -741,7 +739,7 @@ void FastVMSchedPass::populateMarkedCallFrame(
     // references it owns for its formals and runs their entry rows here, where every other entry
     // into a graph does, so the bytecode that starts at the first node reads a formal the plan
     // counts.
-    camel::runtime::applyBorrowedIncomingFormals(*targetGraph->execPlan(), calleeFrame);
+    camel::runtime::applyBorrowedIncomingFormals(camel::execute::planOf(*targetGraph), calleeFrame);
 }
 
 namespace {
@@ -1137,11 +1135,11 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
             for (camel::runtime::GCGraph *graph : camel::runtime::collectReachableGraphs(
                      *program,
                      const_cast<camel::runtime::GCGraph *>(reachableRoot))) {
-                const auto plan = graph->execPlan();
-                if (!plan->joins.empty()) {
+                const auto &plan = camel::execute::planOf(*graph);
+                if (!plan.joins.empty()) {
                     hasJoin = true;
                 }
-                for (const camel::runtime::ExecLoop &loop : plan->loops) {
+                for (const camel::runtime::ExecLoop &loop : plan.loops) {
                     if (loop.keyed) {
                         hasKeyedEach = true;
                     }
@@ -1431,7 +1429,7 @@ slot_t FastVMSchedPass::invoke(
     // A kernel that runs the function value it was handed passes its operands borrowed: the callee
     // takes one reference per counted formal and runs the formal's entry rows before the first
     // instruction, as a call site's `prepareCallFrame` does for the caller that transfers.
-    camel::runtime::applyBorrowedIncomingFormals(*graph->execPlan(), frame);
+    camel::runtime::applyBorrowedIncomingFormals(camel::execute::planOf(*graph), frame);
 
     // One call on top of the calls already open in the program that asked for it, counted the way
     // a call through a function value is: it runs on the native stack and the recursion limit is
@@ -1502,11 +1500,11 @@ void FastVMSchedPass::runFaultBoundaryNested(
     const slot_t value =
         camel::execute::runAcrossBoundary(camel::execute::exitValueType(*calleeGraph), true, [&] {
             fillFrame(calleeFrame);
-            const auto calleePlan = calleeGraph->execPlan();
+            const camel::runtime::ExecPlan &calleePlan = camel::execute::planOf(*calleeGraph);
             camel::execute::prepareCallFrameForSlot(
                 callerFrame,
                 self,
-                *calleePlan,
+                calleePlan,
                 calleeFrame,
                 parallelChains);
             try {

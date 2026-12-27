@@ -472,17 +472,17 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
         bool hasKeyedEach = false;
         for (camel::runtime::GCGraph *reachable :
              camel::runtime::collectReachableGraphs(*program, graph)) {
-            const auto reachablePlan = reachable->execPlan();
+            const camel::runtime::ExecPlan &reachablePlan = camel::execute::planOf(*reachable);
             // The plan's own print of its fork points, when the run asks for it: what a scheduler
             // reads about the rounds of every repetition (camel/execute/fork_points.h). Off by
             // default, so every other run's output stays as it was.
             if (options_.planPrint) {
-                camel::runtime::printForkPoints(*reachablePlan, stderr);
+                camel::runtime::printForkPoints(reachablePlan, stderr);
             }
-            if (!reachablePlan->joins.empty()) {
+            if (!reachablePlan.joins.empty()) {
                 hasJoin = true;
             }
-            for (const camel::runtime::ExecLoop &loop : reachablePlan->loops) {
+            for (const camel::runtime::ExecLoop &loop : reachablePlan.loops) {
                 if (loop.keyed) {
                     hasKeyedEach = true;
                 }

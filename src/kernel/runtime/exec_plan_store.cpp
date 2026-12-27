@@ -24,6 +24,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/graph/graph_view.h"
+#include "camel/profile/counters.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/storage_reuse.h"
@@ -64,6 +65,9 @@ facts::KindId execPlanKind() {
 }
 
 std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph) {
+    if constexpr (camel::profile::kProfile) {
+        ++camel::profile::counters::thread().planFactsAsked;
+    }
     const facts::KindId kind = execPlanKind();
     if (kind == facts::kNoKind) {
         throw std::logic_error(
