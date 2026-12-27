@@ -123,11 +123,11 @@ pairwiseOrderings(const rt::ResourceOwner &owner, const rt::GCGraph &graph) {
 }
 
 /// The order question asked both ways on one graph and held together: the pairs the walk reads as
-/// unordered (`unorderedOrderPairs`, the commit's reading over the whole body) against the pairs
-/// the pairwise loop reads as unordered. Each side names a pair canonically (the smaller node
-/// first) and sorts its list, so the two compare as sets. A graph on which they disagree is printed
-/// with its name and both sets and fails the pass: the graph is not cut down to either answer, and
-/// the two sets are reported as they are.
+/// unordered (`unorderedOrderPairsIn` over every node, the commit's reading over the whole body)
+/// against the pairs the pairwise loop reads as unordered. Each side names a pair canonically (the
+/// smaller node first) and sorts its list, so the two compare as sets. A graph on which they
+/// disagree is printed with its name and both sets and fails the pass: the graph is not cut down to
+/// either answer, and the two sets are reported as they are.
 void checkOrderReading(
     std::ostream &os, std::string_view name, const rt::ResourceOwner &owner, const rt::GCGraph &graph,
     const std::vector<PairwiseOrdering> &pairwise) {
@@ -139,8 +139,13 @@ void checkOrderReading(
     }
     std::sort(byPairs.begin(), byPairs.end());
     byPairs.erase(std::unique(byPairs.begin(), byPairs.end()), byPairs.end());
+    std::vector<rt::gc_node_ref_t> everyNode;
+    everyNode.reserve(static_cast<size_t>(graph.nodeCount()));
+    for (rt::gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        everyNode.push_back(ref);
+    }
     const std::vector<std::pair<rt::gc_node_ref_t, rt::gc_node_ref_t>> byWalk =
-        rt::unorderedOrderPairs(owner, graph);
+        rt::unorderedOrderPairsIn(owner, graph, everyNode);
     if (byPairs == byWalk) {
         return;
     }

@@ -75,7 +75,8 @@ enum class EffectContribution : uint8_t {
     Callee = 3,
     /// A loop: its condition, filter and body are regions of this graph, and what faults, or may
     /// not end, in a round is what they say; the walk visits them. The loop's own running adds its
-    /// form and its space (effect_walk_detail.h, `loopFormEffect`): a `while` has no bound to read
+    /// form and its space (camel/facts/loop_effect.h, `loopFormEffect`): a `while` has no bound
+    /// to read
     /// and may not end; a `for` over an array or an interval ends with it; a `for` over a stream
     /// pulls an element a round, which runs the producer's body there, and the stream may fault
     /// and need not end.
