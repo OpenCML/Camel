@@ -321,7 +321,7 @@ node_handle_t Builder::intervalValue(
         return nullptr;
     }
     const slot_t empty =
-        camel::core::rtdata::toSlot(::Struct::create(3, camel::core::mm::autoSpace()));
+        camel::core::rtdata::toSlot(::Struct::create(3, staticValueAllocator(currGraph_)));
     node_handle_t tmpl =
         currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, rangeType));
     node_handle_t stepField = valueNodeOf(visit(stepNode));

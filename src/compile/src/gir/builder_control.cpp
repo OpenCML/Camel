@@ -736,7 +736,7 @@ node_handle_t Builder::branchArmTuple(
     std::vector<size_t> slots(count);
     std::iota(slots.begin(), slots.end(), size_t{0});
     const slot_t empty =
-        camel::core::rtdata::toSlot(::Tuple::create(count, camel::core::mm::autoSpace()));
+        camel::core::rtdata::toSlot(::Tuple::create(count, staticValueAllocator(currGraph_)));
     node_handle_t source = draft.ref(draft.materializeStaticValue(empty, tupleType));
     node_handle_t filled = fillNodeOf(source, tupleType, components);
     draft.setInsertRegion(outerRegion);
@@ -2481,7 +2481,7 @@ node_handle_t Builder::attachVisibleLoopState(
     } else {
         Type *valueType = static_cast<Type *>(TupleType::create(states));
         const slot_t empty =
-            camel::core::rtdata::toSlot(::Tuple::create(count, camel::core::mm::autoSpace()));
+            camel::core::rtdata::toSlot(::Tuple::create(count, staticValueAllocator(currGraph_)));
         // Two steps, because the two halves are not the same side: writing the static value is an
         // edit, and reading the node it produced is a view.
         const auto emptyNode = currGraph_->edit().materializeStaticValue(empty, valueType);
@@ -4553,8 +4553,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             intervalTo                 = rangeBoundNumber(intervalTo, expr);
             if (intervalFrom != nullptr && intervalTo != nullptr) {
                 Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
-                const slot_t shape =
-                    camel::core::rtdata::toSlot(::Tuple::create(2, camel::core::mm::autoSpace()));
+                const slot_t shape = camel::core::rtdata::toSlot(
+                    ::Tuple::create(2, staticValueAllocator(currGraph_)));
                 auto &draft        = currGraph_->transaction().edit();
                 node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
                 sequence           = fillNodeOf(tmpl, boundsType, {intervalFrom, intervalTo});
@@ -4586,7 +4586,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // written in the head takes: a round is then the round's own number.
             Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
             const slot_t shape =
-                camel::core::rtdata::toSlot(::Tuple::create(2, camel::core::mm::autoSpace()));
+                camel::core::rtdata::toSlot(::Tuple::create(2, staticValueAllocator(currGraph_)));
             auto &draft        = currGraph_->transaction().edit();
             node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
             sequence           = fillNodeOf(tmpl, boundsType, {zeroNode, count});
@@ -4744,8 +4744,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 node_handle_t zeroNode = currGraph_->addStaticDataNode(zero);
                 rememberConstant(zeroNode, zero);
                 Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
-                const slot_t shape =
-                    camel::core::rtdata::toSlot(::Tuple::create(2, camel::core::mm::autoSpace()));
+                const slot_t shape = camel::core::rtdata::toSlot(
+                    ::Tuple::create(2, staticValueAllocator(currGraph_)));
                 auto &draft        = currGraph_->transaction().edit();
                 node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
                 sequence           = fillNodeOf(tmpl, boundsType, {zeroNode, count});
@@ -4858,7 +4858,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 }
                 if (oneName) {
                     const slot_t shape = camel::core::rtdata::toSlot(
-                        ::Tuple::create(fields.size(), camel::core::mm::autoSpace()));
+                        ::Tuple::create(fields.size(), staticValueAllocator(currGraph_)));
                     auto &draft = currGraph_->transaction().edit();
                     node_handle_t tmpl =
                         draft.ref(draft.materializeStaticValue(shape, tupleRoundType));
@@ -5074,7 +5074,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 }
             }
             const slot_t empty = camel::core::rtdata::toSlot(
-                ::Tuple::create(stateCount, camel::core::mm::autoSpace()));
+                ::Tuple::create(stateCount, staticValueAllocator(currGraph_)));
             node_handle_t source = bodyDraft.ref(bodyDraft.materializeStaticValue(empty, nextType));
             for (node_handle_t &component : components) {
                 GUARD(
@@ -5126,7 +5126,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             const uint32_t outerRegion = draft.insertRegion();
             draft.setInsertRegion(bodyPart->region);
             const slot_t empty =
-                camel::core::rtdata::toSlot(::Tuple::create(0, camel::core::mm::autoSpace()));
+                camel::core::rtdata::toSlot(::Tuple::create(0, staticValueAllocator(currGraph_)));
             node_handle_t nothing = draft.ref(draft.materializeStaticValue(empty, stateType));
             registerNodeOrigin(context_, nothing, gct->loopBody(), "gir.loop.state");
             if (bodyPart->output != nullptr && bodyPart->output != bodyPart->value) {
@@ -5390,8 +5390,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             const size_t count = resolved.size();
             std::vector<size_t> slots(count);
             std::iota(slots.begin(), slots.end(), size_t{0});
-            const slot_t empty =
-                camel::core::rtdata::toSlot(::Tuple::create(count, camel::core::mm::autoSpace()));
+            const slot_t empty = camel::core::rtdata::toSlot(
+                ::Tuple::create(count, staticValueAllocator(currGraph_)));
             node_handle_t source = draft.ref(draft.materializeStaticValue(empty, valueType));
             result               = fillNodeOf(source, valueType, resolved);
             registerNodeOrigin(context_, result, gct->loopBody(), "gir.loop.split");
@@ -5477,7 +5477,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             const uint32_t outerRegion = bodyDraft.insertRegion();
             bodyDraft.setInsertRegion(bodyPart->region);
             const slot_t empty = camel::core::rtdata::toSlot(
-                ::Tuple::create(componentTypes.size(), camel::core::mm::autoSpace()));
+                ::Tuple::create(componentTypes.size(), staticValueAllocator(currGraph_)));
             node_handle_t source =
                 bodyDraft.ref(bodyDraft.materializeStaticValue(empty, valueTupleType));
             std::vector<node_handle_t> components;
@@ -6042,7 +6042,7 @@ node_handle_t Builder::buildCollectedLoop(
         if (intervalFrom != nullptr && intervalTo != nullptr) {
             Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
             const slot_t shape =
-                camel::core::rtdata::toSlot(::Tuple::create(2, camel::core::mm::autoSpace()));
+                camel::core::rtdata::toSlot(::Tuple::create(2, staticValueAllocator(currGraph_)));
             auto &draft        = currGraph_->transaction().edit();
             node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
             sequence           = fillNodeOf(tmpl, boundsType, {intervalFrom, intervalTo});
@@ -6063,7 +6063,7 @@ node_handle_t Builder::buildCollectedLoop(
     node_handle_t initial = nullptr;
     if (keepsValue) {
         const slot_t empty = camel::core::rtdata::toSlot(
-            ::Array::create(camel::core::mm::autoSpace(), asArrayType(loopType), size_t{0}));
+            ::Array::create(staticValueAllocator(currGraph_), asArrayType(loopType), size_t{0}));
         initial =
             currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, loopType));
     }
@@ -6187,7 +6187,7 @@ node_handle_t Builder::buildCollectedLoop(
         const uint32_t outerRegion = draft.insertRegion();
         draft.setInsertRegion(loopBody->region);
         const slot_t nothingKept =
-            camel::core::rtdata::toSlot(::Tuple::create(0, camel::core::mm::autoSpace()));
+            camel::core::rtdata::toSlot(::Tuple::create(0, staticValueAllocator(currGraph_)));
         node_handle_t nothing = draft.ref(draft.materializeStaticValue(nothingKept, loopType));
         registerNodeOrigin(context_, nothing, gct->eachBody(), "gir.loop.state");
         if (loopBody->output != nullptr && loopBody->output != loopBody->value) {
@@ -6297,7 +6297,7 @@ std::vector<Type *> Builder::collectLoopAppends(
         const uint32_t outerRegion = draft.insertRegion();
         draft.setInsertRegion(body->region);
         const slot_t empty =
-            camel::core::rtdata::toSlot(::Tuple::create(1, camel::core::mm::autoSpace()));
+            camel::core::rtdata::toSlot(::Tuple::create(1, staticValueAllocator(currGraph_)));
         node_handle_t source = draft.ref(draft.materializeStaticValue(empty, resultType));
         node_handle_t result = fillNodeOf(source, resultType, {noStateValue});
         draft.setInsertRegion(outerRegion);
@@ -6633,9 +6633,9 @@ std::vector<Type *> Builder::collectLoopAppends(
                 const bool isStruct = part.type->code() == TypeCode::Struct;
                 const slot_t empty =
                     isStruct ? camel::core::rtdata::toSlot(
-                                   ::Struct::create(count, camel::core::mm::autoSpace()))
+                                   ::Struct::create(count, staticValueAllocator(currGraph_)))
                              : camel::core::rtdata::toSlot(
-                                   ::Tuple::create(count, camel::core::mm::autoSpace()));
+                                   ::Tuple::create(count, staticValueAllocator(currGraph_)));
                 node_handle_t source = draft.ref(draft.materializeStaticValue(empty, part.type));
                 return fillNodeOf(source, part.type, values);
             };
@@ -6643,7 +6643,7 @@ std::vector<Type *> Builder::collectLoopAppends(
                 row = buildRow(*rowRoot);
             } else {
                 const slot_t empty = camel::core::rtdata::toSlot(
-                    ::Tuple::create(forceStates, camel::core::mm::autoSpace()));
+                    ::Tuple::create(forceStates, staticValueAllocator(currGraph_)));
                 node_handle_t source = draft.ref(draft.materializeStaticValue(empty, rowType));
                 std::vector<node_handle_t> parts(
                     roundValues.begin(),
@@ -6675,7 +6675,7 @@ std::vector<Type *> Builder::collectLoopAppends(
     const uint32_t outerRegion = draft.insertRegion();
     draft.setInsertRegion(body->region);
     const slot_t empty = camel::core::rtdata::toSlot(
-        ::Tuple::create(resultTypes.size(), camel::core::mm::autoSpace()));
+        ::Tuple::create(resultTypes.size(), staticValueAllocator(currGraph_)));
     node_handle_t source = draft.ref(draft.materializeStaticValue(empty, resultType));
     node_handle_t result = fillNodeOf(source, resultType, components);
     draft.setInsertRegion(outerRegion);

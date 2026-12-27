@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "camel/core/mm/gen.h"
+#include "camel/core/mm.h"
 #include "camel/core/mm/value_size.h"
 
 #include "camel/core/mm/root_handle.h"
@@ -214,7 +214,8 @@ bool GenerationalAllocatorWithGC::knownObjectPointer(
         return true;
     }
 
-    if (graphSpace().contains(object) || permSpace().contains(object)) {
+    if (graphSpace().contains(object) || permSpace().contains(object) ||
+        metaSpace().contains(object)) {
         return true;
     }
     return false;

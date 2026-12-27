@@ -1834,8 +1834,10 @@ node_handle_t Builder::fillStaticValues(
     core::mm::NoCollectionScope guard;
     const bool tuple = type->code() == TypeCode::Tuple;
     const slot_t empty =
-        tuple ? core::rtdata::toSlot(::Tuple::create(values.size(), core::mm::autoSpace()))
-              : core::rtdata::toSlot(::Struct::create(values.size(), core::mm::autoSpace()));
+        tuple
+            ? core::rtdata::toSlot(::Tuple::create(values.size(), staticValueAllocator(currGraph_)))
+            : core::rtdata::toSlot(
+                  ::Struct::create(values.size(), staticValueAllocator(currGraph_)));
     auto &draft = currGraph_->transaction().edit();
     auto base   = draft.ref(draft.materializeStaticValue(empty, type));
     std::vector<node_handle_t> parts;

@@ -67,7 +67,7 @@ node_handle_t Builder::expandTreeCall(
         Type *type = TupleType::create(types);
         core::mm::NoCollectionScope guard;
         const slot_t empty =
-            core::rtdata::toSlot(::Tuple::create(values.size(), core::mm::autoSpace()));
+            core::rtdata::toSlot(::Tuple::create(values.size(), staticValueAllocator(currGraph_)));
         auto &draft = currGraph_->transaction().edit();
         auto base   = draft.ref(draft.materializeStaticValue(empty, type));
         std::vector<node_handle_t> parts;
