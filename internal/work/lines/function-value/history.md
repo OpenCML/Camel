@@ -308,3 +308,21 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 amed.program 为本程序或 previous；不能，就在说明里写清为什么根图不会有第三方的值。不改别的。
   - **C-1216-857 闭包程序的键漏了制造它的程序（排在 C-1216-568 之前）**：C-1216-675 落地后 closureProgramFor（program.cpp）按（图版本，环境表）查，注释也说由这一对唯一确定；但 holdClosureOf 还读 unction.program()：表属于制造者时用它整套表、值没有表时直接用它的表、eachable.cpp 把它的所有表当种子。两个程序共用同一图版本、表相同或都为空而其余表不同时，后来的值会拿到先来者的闭包，按名调用可能落到旧版本。**先写一例**：提交前后两个程序共用一张未改的图，图里按名调用的函数在提交里变了，两个值先后各调一次。能重现就修：闭包只由值自己带的图与表定出，变换产生的图在产出处带上自己的表，不靠制造者兜底，也不要把程序加进键。不能重现就写明哪一处保证了一致。**顺带核一件**：建闭包时持进程级锁并会分配，别的工作线程在等这把锁时若触发回收会不会互等，附 prl 下的证据。
 - 车道 = lane-nvm-residual（function-value 常驻线）：854（循环走流）交回后接 **857（先）→ 856**；两张卡都从当尖起、各一树一枝、绑定 dev/<卡号>。
+## 2026-12-27T09:21+08:00 关卡 C-1216-857（234c8937a2）：568 落 234c8937 后 function.program() 已不存在（git grep 无命中）→ 852 一句关：核过、已不在、关；无提交，探针已撤、树净。
+
+## 2026-12-27T10:08+08:00 C-1216-857 关：568 落点 234c8937 后 function.program() 已不存在
+- 857（闭包程序键缺制造者，排在 568 前）：568（S5 wrap）落 234c8937a247；git grep 'function\.program\|function->program' origin/integration -- src test/** rc=1 无命中 → 857 一句关（核过、已不在、关）。无提交；探针工作作废、树净（porcelain 0）、本地/宿主 build run 已停。
+- lane-moved-witness 转做 D-1227-87 补点（649 的 	ableReachedByGraph 空回落 rootTable 是否在猜）：649 代码尚未在尖（c53f409d2f 非祖先），先从当尖按同一 loop 探明哪种图返回 null、根表对不对，结论先报；改法待 649 落点 113 后在尖上另枝（或随 649 换底枝，待定）。
+## 2026-12-27T10:45+08:00 D-1227-93：857 关早了；新卡 C-1216-861（函数值自带完整的表，闭包程序只由图和表决定）
+- 决策者：**857 按"没有 function.program() 了"关掉，关早了**——键漏了制造者这件事还在，只是换了写法。读 234c8937a2：program.cpp:421 closureProgramFor 先按（图，表）去找一个 owner，再用 owner 的整套表建闭包程序（:253、:263 两支），结果却只按（图，表）存进图上的 closures → 两程序共用同一图与表、整套表不同，后来的那个拿到先来的闭包；表为空的函数值仍存在（lambda 没有模块表；程序还没挂表）→ skipClosurePrograms、找两遍 owner、closureRootTable 三层挑选；closureProgramFillMutex 进程级静态锁、运行期状态应归 Context。
+- **新卡 861 do**（200 字）：857 关早了…先交表：哪几处造空表函数值、哪几图名字只有 owner 整套表能解析，各几处；大先报。
+- **新卡 861 done**（189 字）：1. 函数值一造出就带表：lambda 与变换造出的图取持有它的图的表；createAt/createConstantAt/createNative 以外不接受空表，空=内部错误；**C-1216-649 的"查不到回落根表"一并在这里消掉**。2. 一张表自己就能解析到它的图按名字够到的一切：变换从别的模块带进来的名字，在变换产出时写进新表，不靠 owner 整套表补。3. 闭包程序只由（图，表）决定：删 owner 查找、skipClosurePrograms、closureRootTable 及只服务它们的参数；锁与缓存归 Context。先交表；判据：最小例子（两程序共用图与表、其余表不同、各得各的结果）四后端；prl 下闭包程序仍会被回收；-Changed NEW 0；净行数为负。
+- 派：lane-moved-witness（857 原车道，现正探 D-1227-87 tableReachedByGraph 回落）接 861，**D-1227-87 折进 861 第 1 条**；先交表。
+## 2026-12-27T11:05+08:00 C-1216-856 交回（lane-frontend-typing@2f750cbb12）：根图入口值改指 看值名的是哪个程序
+- **枝/树**：lane/C-1216-856-root-value-rebind，尖 2f750cbb128b6661a2762597a64f9b927158503e（前一笔 35bda605b9），基 249ad56342，树 refcount-base 净；6 文件 +269/−7（program.cpp 11/6、root_rebind.cpp 218/0、root_rebind.h 18/0、pass_kernels.test.generated.cpp 1/0、.h 2/1、held_function_values.plan.toml 19/0）。对当尖 4affcd87141e merge-tree **rc=0**（树 76b9e1d2d5），behind 40 → **按 D-1227-94① 不换底、不重读**；旧读数基 249ad56342。
+- **重现**（① 问到的读数：能重现）：main 为程序自己的 root，main 静态槽 2 的值读是常量 dd，常量由第三程序 T=transform 造、图号 add 在本程序/T/提交结果里都有；第一笔提交保留值在原程序 T（读数 value-before=constant/transform），第二笔只改 add（add=new）→ 根值被改指到提交产生的程序（改前 value-program=self），修后仍指 T（value-program=other value-graph=kept）。结论：rootEntry 只看"持有者是根图"不够，还须看值名的是哪个程序；**修**：src/kernel/runtime/program.cpp#rebindFunctionValuesInSlot rootEntry 再加 
+amed.program==&program || named.program==previous（条件+说明改写）。program.h 无需改（与修后一致）。
+- **新用例**：	est/passes/test/root_rebind.cpp（test:rootrebind，构造并读上述最小用例）+ 头 + generated；plan 	est/plans/feat/runtime/held_function_values.plan.toml 新条目 untime.held_function_values.root_value_keeps_its_program。
+- **读数**：目标计划 17 total / 11 pass / 0 fail / 6 skip（6=后端不在选择里）；host 直跑 camel case.cml test::rootrebind std::nop exit 0，stdout ROOTREBIND root=main slot=2 value-program=other value-graph=kept add=new value-before=constant/transform。-Changed（基 249ad56342，run 20261227_092636_29768_d8l0）：7296/7239/34/23，[NEW] 0 new red(s) against promotion 362, 0 more owned by a standing card；TREE clean；RUN_EXIT=1（34 既有红）；provenance tip 2f750cbb12、binary built 09:14:43 sha256 e5db950a707e；doc-links 0。阳性对照：改前 c68b3969c9（run 085817_62868_1imj）FAIL value-program=self；改后 other；rootEntry 对"值名本程序/previous"原路径照旧，同计划 17 条过、-Changed 里 camel_optimize.root_value_keeps_its_table PASS；无既有期望改动。
+- **规则 29**：无既有期望/说明改动；仅新增一条期望与 program.cpp 注释改写，依据 program.h#rebindFunctionValuesInSlot（值指别的程序保持原名）与设计原则 9.12；无放宽。规则 30：不涉 src/compile。guards 0、traces 0、doc-links 0。
+- **派批**：856 点名 **117**（编译批；排 115+116 之后）；838 的豁免计数/大图指令数遗留由 lane-prl-each 接手（D-1227-80）。
