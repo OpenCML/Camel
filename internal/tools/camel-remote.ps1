@@ -7934,9 +7934,10 @@ if [ -n "`$build_here" ]; then
         slot_note="`$restored_note"
     fi
     if [ -n "`$slot_note" ]; then export CAMEL_TREE_RESTORED="`${CAMEL_TREE_RESTORED:+`$CAMEL_TREE_RESTORED; }`$slot_note"; fi
-    find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -print0 |
-        while IFS= read -r -d '' one; do remove_trees "`$one"; done
-    [ -z "`$(find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -print -quit)" ] ||
+    # Directories an ended case left without the write permission are given it back first.
+    find "`$slot_tree" -mindepth 1 \( -path "`$slot_tree/build" -o -path "`$slot_tree/out" \) -prune -o \
+        -type d ! -perm -u+rwx -exec chmod u+rwx {} \;
+    find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -exec rm -rf {} + ||
         { echo "[camel-remote] the slot tree `$slot_tree could not be emptied; nothing was built or planned" >&2; exit 2; }
     stage_end slot-tree-clear
     # Which tar it is, and whether it takes --exclude, is said here rather than discovered halfway
