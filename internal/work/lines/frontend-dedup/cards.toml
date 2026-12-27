@@ -27,3 +27,8 @@ done = "上述 7 例 miss 0；13 目录仍 0；-Changed NEW 0；规则 29/30；g
 id = "C-1216-938"
 do = "855 记录留到程序结束（releaseAll/releaseRecords 删）后的数：标准库最大单位与 p_opt、p_multi 在 5bf7e4bbba 与 e05a0cf2e3 的峰值内存与检查阶段 CPU；涨过一成则只留真会被再次建图的实例，其余照旧放掉。"
 done = "前后数（峰存+检查 CPU）；涨超一成则只留会再建图的实例、其余放掉并报数；规则 29/30；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-939"
+do = "913 宽图残余线性 ×5 在类型检查：typecheck resolveStage/collectCandidates/resolveOverload、gir::Builder::bindArguments、EncodeSession::run→DraftGraphAdapter::inputs 的逐节点采样；查线性来源并修（N/2N 判缩放）；时限不动。"
+done = "残值归到具体一处并修（或按依据改期望/时限，规则 29）；点名前后数；规则 30；-Changed NEW 0；guards/AST/traces；树净 sha。"
