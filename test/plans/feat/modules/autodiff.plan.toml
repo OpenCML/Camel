@@ -1103,6 +1103,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "loop_filter_grad"
+desc = "The derivative of a loop whose head filters its rounds: the filter test is read from the loop's filter region rather than through an input of the LOOP, so the forward graph the derivative builds keeps its nodes. A scalar state and an array state that collects the kept rounds both add the captured parameter only on the kept rounds (the elements 1.0 and 3.0), giving value 8.0 and gradient 4.0 at w = 2.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/loop_filter_grad.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "loop_filter_grad sum d=4.0 vg=(8.0, 4.0)\nloop_filter_grad array d=4.0 vg=(8.0, 4.0)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "loop_grad_sum.macro"
 desc = "The same summation loop differentiated ahead of time by std::macro: the macro evaluator's collecting loop is the tape and the reverse pass runs over it."
 kind = "behavior"
