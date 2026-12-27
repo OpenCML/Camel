@@ -262,7 +262,6 @@ const byUri = new Map(ops.map((o) => [o.uri, o]))
 // append on a loop state is `:struct/append_arr_owned`, which this case's program does not have.
 const expect = {
   'std:op/assn_l': 'write variable norm 0 whole; result same 0',
-  'std:op/assn_add_l': 'rmw variable norm 0 whole; result same 0',
   'std:io/println': 'write ambient console; external',
   'std:io/eprintln': 'write ambient console; external',
   'io:input': 'rmw ambient console; write ambient console; external',

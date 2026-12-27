@@ -8,9 +8,8 @@
  * The form is `a = a op b` (design principles 4.2): the builder rewrites every compound
  * assignment into the plain operator and the assignment it would otherwise be written as
  * (`Builder::compoundAssignmentByRebinding`), so what a narrow `op=` follows is `:op/add_bf` and
- * its siblings, and the five `:op/assn_*` narrow operators are the group's fallback rather than
- * this path. Removing `:op/assn_pow`'s arm changes nothing here; removing the plain arm is what
- * turns the line red, and that is the one this case pins.
+ * its siblings, the rules the prelude declares. That path is the one this case pins; no
+ * `:op/assn_*` arm is behind it.
  *
  * Each form is asserted against the binary operator written beside it, and each pair is pinned by
  * the two bytes of the stored element:

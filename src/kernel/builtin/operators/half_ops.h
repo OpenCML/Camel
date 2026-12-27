@@ -42,14 +42,3 @@ slot_t __builtin__lt_f6__(ArgsView &with, ArgsView &norm, camel::core::context::
 slot_t __builtin__le_f6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__gt_f6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__ge_f6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-
-slot_t __builtin__assn_add_bf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_sub_bf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_mul_bf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_div_bf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_pow_bf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_add_f6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_sub_f6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_mul_f6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_div_f6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_pow_f6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
