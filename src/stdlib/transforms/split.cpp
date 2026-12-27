@@ -884,6 +884,46 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
     return nullptr;
 }
 
+/// The lifted graph a boundary layer calls, or null when `graph` is not a boundary layer.
+///
+/// `jvp(f)` answers at the boundary a source program writes with `Jvp<F>`, whose value places are
+/// the source's own; when `f` has a function parameter the answer is a layer that lifts each
+/// function argument once and calls the lifted graph (`jvp.cpp#buildBoundaryLayer`). The cut cuts
+/// the lifted graph: its halves are the halves of the code the layer calls. The layer is read by
+/// its structure, not by its name: a boundary `Jvp<F>` whose exit is a call of a graph whose
+/// signature is `F`'s lifted form.
+const rt::GCGraph *boundarySourceOf(const rt::GCGraph &graph, const rt::Program *program) {
+    const FunctionType *const type = graph.funcType();
+    if (type == nullptr || !type->isInstanceOfTypeFunction("Jvp")) {
+        return nullptr;
+    }
+    if (!type->nominalValueArguments().empty() &&
+        (!type->nominalValueArguments().front().isInt() ||
+         type->nominalValueArguments().front().number != 0)) {
+        return nullptr;
+    }
+    const auto layout = liftedCallLayoutOf(type, type->normTypesCount());
+    if (!layout.has_value() || layout->valuesFunction == nullptr) {
+        return nullptr;
+    }
+    FunctionType *const source = const_cast<FunctionType *>(layout->valuesFunction);
+    if (!liftValuesAreFunctions(source)) {
+        return nullptr;
+    }
+    const gc_node_ref_t exit = ungated(&graph, graph.exitNodeRef());
+    if (exit >= graph.nodeCount() || graph.node(exit) == nullptr ||
+        graph.node(exit)->kind != camel::runtime::GCNodeKind::Func) {
+        return nullptr;
+    }
+    const rt::GCGraph *const target = calleeGraphOf(graph, program, exit);
+    FunctionType *const lifted      = liftSignature(source);
+    if (target == nullptr || target->funcType() == nullptr || lifted == nullptr ||
+        !target->funcType()->equals(lifted)) {
+        return nullptr;
+    }
+    return target;
+}
+
 LiftedMemberCall
 liftedMemberCallAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t callee) {
     const std::optional<MemberRead> read = memberReadOf(graph, callee);
@@ -6208,7 +6248,15 @@ SplitGraph buildSplitGraph(
         context,
         function,
         context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
-    return buildSplitGraph(context, function, closure.program(), function->graph(), os);
+    // A boundary layer's cut is the cut of the lifted graph it calls; the layer only lifted the
+    // function arguments on their way in (`boundarySourceOf`).
+    const rt::GCGraph *const source = boundarySourceOf(*function->graph(), closure.program());
+    return buildSplitGraph(
+        context,
+        function,
+        closure.program(),
+        const_cast<rt::GCGraph *>(source != nullptr ? source : function->graph()),
+        os);
 }
 
 } // namespace camel::transforms
