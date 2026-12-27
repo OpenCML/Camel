@@ -12,3 +12,8 @@ done = "overloadValueFor 不再遍历候选按 expected 选；-Changed 无新红
 id = "C-1216-904"
 do = "构建期求值合成一份：const_eval_call.cpp evaluateCall 与 builder_when.cpp evaluateCallAtBuildTime 两套（按名字/算子/体）可能折出不同答案。留一套，名字与目标由调用处给；删 builder_when.cpp 那份；880 查出的缺记录先在其处修。判据：同一表达式在常量/数组长度/when 条件三处答案与拒绝理由一致，各一例。"
 done = "两套合一（evaluateCall 唯一）；三处同答案同理由各一例四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净、枝尖 sha。"
+
+[[card]]
+id = "C-1216-916"
+do = "898 遗留用例：同签名 when 分叉作函数值（两个同签名函数以 when 区分，按名字作值选到 Selected 的那个）与未选中/无记录时回退报\"无单一函数值\"的负例；先在无修树上证明会红。"
+done = "新用例点名前后读数（无修红、有修绿）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
