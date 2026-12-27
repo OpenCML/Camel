@@ -1,0 +1,20 @@
+/**
+ * A call that cannot be a compile-time constant is refused, naming the call and what stands in the
+ * way. `eff(1)` writes a `var` parameter, so it is not a constant; here it stands where a `constas`
+ * value is required and the refusal is FoldCallHasEffects: "its parameter 'x' is a 'var'". The same
+ * call is refused with the same reason in an array length and in a `when` condition
+ * (positions_refused_extent, positions_refused_when).
+ */
+
+func eff(var x: int) => int {
+    x = x + 1
+    return x
+}
+
+func label(constas n: int) => int {
+    return n
+}
+
+func main() sync {
+    println(label(eff(1)))
+}

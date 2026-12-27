@@ -149,3 +149,54 @@ assert(sites.length === 2, `main reads ${label[0].name} at ${sites.length} site(
 }
 """
 timeout_ms = 8000
+[[tests]]
+name = "fold_calls.positions_value"
+desc = "One call, one answer: the build-time evaluator reads `next(8)` at each of the three places a compile-time constant is required -- a `constas` value, an array length in a signature, and a `when` condition -- and gives 9 at each: `label(next(8))` prints 9, the result type `f32[next(8)]` is the declared `f32[9]`, and `when next(8) == 9` holds so the declaration applies."
+kind = "behavior"
+case = "../../../cases/compile/fold_calls/positions_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "9\n9\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "fold_calls.positions_refused_constas"
+desc = "A call that is refused at a `constas` value is refused with the reason its evaluation gives: `eff(1)` writes a `var` parameter, so `label(eff(1))` is FoldCallHasEffects and the message names the parameter."
+kind = "negative"
+case = "../../../cases/compile/fold_calls/positions_refused_constas.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallHasEffects"
+expect_diagnostic_line = 19
+expect_output_contains = ["The call of 'eff' cannot be evaluated at build time", "its parameter 'x' is a 'var'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "fold_calls.positions_refused_extent"
+desc = "The same call in an array length: `eff(1)` writes a `var` parameter, so the extent `f32[eff(1)]` is refused where the call is written, with the reason the other positions give."
+kind = "negative"
+case = "../../../cases/compile/fold_calls/positions_refused_extent.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallHasEffects"
+expect_diagnostic_line = 12
+expect_output_contains = ["The call of 'eff' cannot be evaluated at build time", "its parameter 'x' is a 'var'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "fold_calls.positions_refused_when"
+desc = "The same call in a `when` condition: `eff(1)` writes a `var` parameter, so the condition is refused where the declaration is instantiated, with the reason the other positions give."
+kind = "negative"
+case = "../../../cases/compile/fold_calls/positions_refused_when.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhenConditionNotConstant"
+expect_diagnostic_line = 12
+expect_output_contains = ["The 'when' condition of 'bad' cannot be evaluated", "its parameter 'x' is a 'var'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

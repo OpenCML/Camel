@@ -1,0 +1,18 @@
+/**
+ * The same call in a `when` condition: `eff(1)` writes a `var` parameter, so it is not a
+ * compile-time constant, and the condition is refused where the declaration is instantiated with
+ * the reason the other positions give: "its parameter 'x' is a 'var'".
+ */
+
+func eff(var x: int) => int {
+    x = x + 1
+    return x
+}
+
+func bad(x: int) => int when eff(1) == 2 {
+    return x
+}
+
+func main() sync {
+    println(bad(1))
+}
