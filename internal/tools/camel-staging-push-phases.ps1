@@ -134,34 +134,3 @@ function Complete-StagingPushPhases {
         Write-Host ("[camel-remote] staging push phases: {0} (+{1} s)" -f ($words -join ' '), $elapsed)
     }
 }
-
-function Send-StagingPushPhasesToHost {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)][AllowNull()]$Record,
-        [Parameter(Mandatory = $true)][string]$SshExe,
-        [Parameter(Mandatory = $true)][string]$SshHost,
-        [Parameter(Mandatory = $true)][string]$ScpExe,
-        [Parameter(Mandatory = $true)][string]$RemoteDir,
-        [string[]]$SshArguments = @(),
-        [string[]]$ScpArguments = @()
-    )
-    if (-not $Record -or -not (Test-Path -LiteralPath $Record.Path)) { return }
-    # Both calls happen after the push has returned: they are the record's journey, not a step of the
-    # push, and the gate is already released. A copy that cannot be made is said out loud and does not
-    # fail the run -- the file is still on this workstation, and a reading that exists in one place is
-    # worth more than a run turned red by its own bookkeeping.
-    # A connection that opens and then says nothing is given up after half a minute: the run waits here.
-    $bounded = @('-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3')
-    try {
-        $null = & $SshExe @bounded @SshArguments $SshHost "mkdir -p $RemoteDir" 2>&1
-        & $ScpExe @bounded @ScpArguments -q $Record.Path ("{0}:{1}/staging-push.phases" -f $SshHost, $RemoteDir) 2>&1 | Out-Null
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "[camel-remote] staging push phases: also kept at $RemoteDir/staging-push.phases"
-        } else {
-            Write-Host "[camel-remote] staging push phases: the copy to ${SshHost}:$RemoteDir could not be made (scp exit $LASTEXITCODE); the record is at $($Record.Path)"
-        }
-    } catch {
-        Write-Host "[camel-remote] staging push phases: the copy to ${SshHost}:$RemoteDir could not be made ($($_.Exception.Message)); the record is at $($Record.Path)"
-    }
-}
