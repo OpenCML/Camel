@@ -47,3 +47,8 @@ done = "两同名 lib 程序里 prelude 与其余单位照常命中（除真冲�
 id = "C-1216-895"
 do = "安装 stdlib/__cmc__ 的 prelude.cmc 被写成坏单位缓存（826 的 986da9bc39：declared-never-built 的 ambient prelude 写缺体记录）：range_count 返 0、when 报无体。记录明写有无体；声明记录只可声明期用、要体处遇它算未命中走源码（读侧写侧都判）；缺体报内部错；抬格式版本废旧记录。"
 done = "14 条点名绿（含 range×5、prelude_signatures、rules_conditions、tag_reads×4、opt_saturate、pass_call×2）；两条次序回归（原生 prelude→import Range 及反向）过；--no-cache 与冷/热逐例同；guards/AST/traces；规则29/30；树净、sha。"
+
+[[card]]
+id = "C-1216-897"
+do = "缓存读回丢 export tag 声明：tag_reads.all_six×4 在 --no-cache 绿、缓存命中红（TagUndeclared）；删 schedule/std/graph/columns.cmc 后首跑绿、二跑红；cache 代码无 tag 声明序列化（seat-2 证据）。修：tag 声明进记录并读回，或含 tag 声明的单位不命中/不写；补往返回归。"
+done = "tag_reads×4 在冷/热缓存与 --no-cache 下全绿且原文一致；新回归过；guards/AST/traces；规则29/30；树净、sha。"
