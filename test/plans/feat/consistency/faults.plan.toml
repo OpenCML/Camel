@@ -421,6 +421,26 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "fault.array_index_negative_constant"
+desc = "A constant negative index of an array whose length is in its type is a fault, not a position counted from the end: the program compiles and faults at the bracket on every back end, because the compile-time error is for a position past the extent (design principles 3.9, 5.4)."
+kind = "negative"
+case = "../../../cases/consistency/faults/array_index_negative_constant.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 15
+expect_output_contains = ["Index -1 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "fault.slice_out_of_range"
 desc = "A slice whose end is past the end of the array, bounds only known at run time: a fault, as an index out of range is (design principles 3.9). It was cut to the array on all four back ends."
 kind = "negative"
@@ -1242,6 +1262,26 @@ expect_diagnostic_line = 8
 expect_diagnostic_column = 15
 expect_output_contains = ["index 5 is outside axis 0 of extent 3"]
 expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "opt.fault.array_index_negative_constant"
+desc = "A constant negative index of an array whose length is in its type is a fault at the bracket: a negative position is not counted from the end and is not rejected where it is written, with or without the optimizing passes (design principles 3.9, 5.4)."
+kind = "negative"
+case = "../../../cases/consistency/faults/array_index_negative_constant.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 15
+expect_output_contains = ["Index -1 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_stdout_starts_with = '''before
+'''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

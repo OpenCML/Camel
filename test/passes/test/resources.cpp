@@ -21,8 +21,12 @@
 #include <array>
 #include <format>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -30,6 +34,134 @@ namespace {
 using camel::core::OperatorTable;
 using namespace camel::core::sem;
 namespace rt = camel::runtime;
+
+/// One conflicting pair of nodes of one graph, with whether and how the graph orders it: what the
+/// pairwise reading below answers, and what the `RESOURCES order` lines print from.
+struct PairwiseOrdering {
+    rt::gc_node_ref_t first  = rt::kInvalidNodeRef; // the one the graph runs first, when it orders them
+    rt::gc_node_ref_t second = rt::kInvalidNodeRef;
+    rt::ConflictKind why     = rt::ConflictKind::None;
+    /// The graph orders them (a path from first to second).
+    bool ordered = false;
+    /// The path is a data path (dependsOn): their order needs no control edge.
+    bool byData = false;
+};
+
+/// Whether `a` and `b` lie in different arms of one branch: never both run. The arms a node is in
+/// are the Arm regions around it.
+bool exclusive(const rt::GCGraph &graph, rt::gc_node_ref_t a, rt::gc_node_ref_t b) {
+    std::vector<std::pair<rt::gc_node_ref_t, uint32_t>> armsOfA; // (PICK, arm)
+    for (uint32_t r = graph.nodeRegion(a); r != 0 && r < graph.regionCount();
+         r          = graph.region(r)->parent) {
+        const rt::GCRegion &region = *graph.region(r);
+        if (region.kind == rt::GCRegionKind::Arm) {
+            armsOfA.emplace_back(region.owner, region.index);
+        }
+    }
+    for (uint32_t r = graph.nodeRegion(b); r != 0 && r < graph.regionCount();
+         r          = graph.region(r)->parent) {
+        const rt::GCRegion &region = *graph.region(r);
+        if (region.kind != rt::GCRegionKind::Arm) {
+            continue;
+        }
+        for (const auto &[pick, arm] : armsOfA) {
+            if (pick == region.owner && arm != region.index) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Every conflicting pair of nodes of `graph`, by node order, except pairs in different arms of one
+/// branch (they never both run) and pairs one thing stands for: the pairwise reading the order check
+/// made before it read the graph by resource, kept here as the pass's own and as the control the
+/// commit's walk is held to. The order between two accesses is asked of the two nodes that stand
+/// for them in the innermost control region both are judged in (`orderStandingPair`): a node inside
+/// a loop stands there as the loop node, so two loops' bodies are ordered when their loops are. A
+/// pair the graph does not order (ordered = false) is two effects on one resource the program left
+/// unordered (design principles 15, undecided: writes through references outside a sync block).
+std::vector<PairwiseOrdering>
+pairwiseOrderings(const rt::ResourceOwner &owner, const rt::GCGraph &graph) {
+    std::vector<rt::gc_node_ref_t> touching;
+    for (rt::gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        if (!rt::resourcesOf(owner, graph, ref).none()) {
+            touching.push_back(ref);
+        }
+    }
+    std::vector<PairwiseOrdering> pairs;
+    for (size_t i = 0; i < touching.size(); ++i) {
+        for (size_t j = i + 1; j < touching.size(); ++j) {
+            if (exclusive(graph, touching[i], touching[j])) {
+                continue; // different arms of one branch: they never both run
+            }
+            const rt::ResourceConflict c =
+                rt::resourceConflict(owner, graph, touching[i], touching[j]);
+            if (!c) {
+                continue;
+            }
+            const std::optional<std::pair<rt::gc_node_ref_t, rt::gc_node_ref_t>> stands =
+                rt::orderStandingPair(graph, touching[i], touching[j]);
+            if (!stands) {
+                continue; // one thing stands for both: owner and member, or two regions of one owner
+            }
+            const auto &[standsFirst, standsSecond] = *stands;
+            PairwiseOrdering o{.first = touching[i], .second = touching[j], .why = c.kind};
+            if (rt::orderedBefore(graph, standsFirst, standsSecond)) {
+                o.ordered = true;
+                o.byData  = rt::dependsOn(graph, standsSecond, standsFirst);
+            } else if (rt::orderedBefore(graph, standsSecond, standsFirst)) {
+                o.first   = touching[j];
+                o.second  = touching[i];
+                o.ordered = true;
+                o.byData  = rt::dependsOn(graph, standsFirst, standsSecond);
+            }
+            pairs.push_back(o);
+        }
+    }
+    return pairs;
+}
+
+/// The order question asked both ways on one graph and held together: the pairs the walk reads as
+/// unordered (`unorderedOrderPairs`, the commit's reading over the whole body) against the pairs
+/// the pairwise loop reads as unordered. Each side names a pair canonically (the smaller node
+/// first) and sorts its list, so the two compare as sets. A graph on which they disagree is printed
+/// with its name and both sets and fails the pass: the graph is not cut down to either answer, and
+/// the two sets are reported as they are.
+void checkOrderReading(
+    std::ostream &os, std::string_view name, const rt::ResourceOwner &owner, const rt::GCGraph &graph,
+    const std::vector<PairwiseOrdering> &pairwise) {
+    std::vector<std::pair<rt::gc_node_ref_t, rt::gc_node_ref_t>> byPairs;
+    for (const PairwiseOrdering &o : pairwise) {
+        if (!o.ordered) {
+            byPairs.emplace_back(std::min(o.first, o.second), std::max(o.first, o.second));
+        }
+    }
+    std::sort(byPairs.begin(), byPairs.end());
+    byPairs.erase(std::unique(byPairs.begin(), byPairs.end()), byPairs.end());
+    const std::vector<std::pair<rt::gc_node_ref_t, rt::gc_node_ref_t>> byWalk =
+        rt::unorderedOrderPairs(owner, graph);
+    if (byPairs == byWalk) {
+        return;
+    }
+    const auto text = [](const std::vector<std::pair<rt::gc_node_ref_t, rt::gc_node_ref_t>> &pairs) {
+        std::string out;
+        for (const auto &[x, y] : pairs) {
+            if (!out.empty()) {
+                out += ",";
+            }
+            out += std::to_string(x) + "-" + std::to_string(y);
+        }
+        return out.empty() ? std::string("<none>") : out;
+    };
+    const std::string message = std::format(
+        "order reading mismatch on graph '{}': walk unordered <{}>, pairwise unordered <{}>",
+        name,
+        text(byWalk),
+        text(byPairs));
+    os << "RESOURCES order-reading mismatch " << message << "\n";
+    throw std::runtime_error(message);
+}
 
 /// Declares `resources` for `uri` and prints whether the table accepted them.
 void attempt(
@@ -404,7 +536,8 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
                << (callee != nullptr ? callee->name() : std::string("<unresolved>")) << ": "
                << rt::toString(rt::resourcesOf(owner, *graph, ref)) << "\n";
         }
-        for (const rt::RequiredOrdering &o : rt::requiredOrderings(owner, *graph)) {
+        const std::vector<PairwiseOrdering> pairs = pairwiseOrderings(owner, *graph);
+        for (const PairwiseOrdering &o : pairs) {
             os << "RESOURCES synth order " << name << " " << o.first << " " << o.second << " "
                << rt::conflictKindName(o.why) << " " << (o.ordered ? "ordered" : "unordered");
             if (o.ordered) {
@@ -412,6 +545,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
             }
             os << "\n";
         }
+        checkOrderReading(os, graph->name(), owner, *graph, pairs);
     }
     // An effect outside the program that names no resource at all: the node carries the global
     // identity, and the pair with the named resource beside it is a pair of resources, in the order
@@ -427,7 +561,8 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
             os << "RESOURCES synth node unnamed-global " << ref << " "
                << label(synthetic, *graph, ref) << ": " << rt::toString(r) << "\n";
         }
-        for (const rt::RequiredOrdering &o : rt::requiredOrderings(owner, *graph)) {
+        const std::vector<PairwiseOrdering> pairs = pairwiseOrderings(owner, *graph);
+        for (const PairwiseOrdering &o : pairs) {
             os << "RESOURCES synth order unnamed-global " << o.first << " " << o.second << " "
                << rt::conflictKindName(o.why) << " " << (o.ordered ? "ordered" : "unordered");
             if (o.ordered) {
@@ -435,6 +570,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
             }
             os << "\n";
         }
+        checkOrderReading(os, graph->name(), owner, *graph, pairs);
     }
 }
 
@@ -680,7 +816,8 @@ const Function *ResourcesTestPass::apply(const camel::runtime::Program *program,
         }
         os << "RESOURCES footprint " << g->name() << " "
            << rt::toString(rt::footprintOf(owner, *g)) << "\n";
-        for (const rt::RequiredOrdering &o : rt::requiredOrderings(owner, *g)) {
+        const std::vector<PairwiseOrdering> pairs = pairwiseOrderings(owner, *g);
+        for (const PairwiseOrdering &o : pairs) {
             os << "RESOURCES order " << g->name() << " " << o.first << " " << o.second << " "
                << rt::conflictKindName(o.why) << " " << (o.ordered ? "ordered" : "unordered");
             if (o.ordered) {
@@ -688,6 +825,7 @@ const Function *ResourcesTestPass::apply(const camel::runtime::Program *program,
             }
             os << "\n";
         }
+        checkOrderReading(os, g->name(), owner, *g, pairs);
     }
     syntheticGraphs(os, *program);
     return passResultFunction(program);

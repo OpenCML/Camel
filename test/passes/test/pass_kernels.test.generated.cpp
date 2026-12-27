@@ -117,6 +117,8 @@ std::size_t installAll() {
     camelRegisterPass_nodeBodyWithoutPayloadKernel();
     camelRegisterPass_nodeInputLimitKernel();
     camelRegisterPass_nodePortsKernel();
+    camelRegisterPass_openResourceFillTableKernel();
+    camelRegisterPass_openResourceHostKernel();
     camelRegisterPass_operSelectionKernel();
     camelRegisterPass_operShapeKernel();
     camelRegisterPass_operatorRecordsKernel();

@@ -5,16 +5,6 @@ done = "等设计页定下图编辑里怎么把一段节点变成函数再写"
 hold = "等图编辑的设计定下"
 
 [[card]]
-id = "C-1216-835"
-do = "数组字面量的长度进类型，常量下标越界在编译期报错（现在只有元组报）。正反例各一，负下标按参考页。"
-done = "常量下标越界编译错误（正例过、反例报）；负下标按参考页；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
-
-[[card]]
-id = "C-1216-834"
-do = "fillOpenResourcesWith：actual=nullptr 走 fillType 时元组支要 actualTuple、fillFunction 要 actual → 导出函数形参为元组/回调时子句仍 Generic、isOpenResource 说未定。先最少用例（宿主调函数元组导出函数）再改：逐成员重建类型一份走图，两用法只叶取值不同；去 withGlobal/actual 开关。"
-done = "该用例绿；isOpenResource、按实参填、按 global 填三读者对同一类型看到的位置集合相同，用一条类型表用例钉住；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
-
-[[card]]
 id = "C-1216-842"
 do = "read_lines 现在整读再切；改成流（标准输入与按行读文件是流来源）；读过就没的来源被消费不止一处时编译期警告。判据：大文件只读前几行即停、重复消费有警告。"
 done = "大文件只读前几行即停；来源重复消费编译期警告；正反例；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
@@ -33,3 +23,13 @@ done = "规则右边 static error / static 失败按这次应用作废处理（a
 id = "C-1216-858"
 do = "575 抽查三处：① 先修：fromHost/toHost 把 e 原样写多次致回调重复调用→先绑局部名再转换；四返回类型+交给 C++ 的函数值各一例。② moduleExports 按名找导出图→读编译单位导出表，删整段与 isHostInstanceOf。③ internal() 与 ProgramValues::type 重复→::program:: 做 type 参数，删分支。"
 done = "三处改完；新用例绿（回调各只执行一次）；camel_cpp 计划无新红；-Changed NEW 0；②③ 净行数为负并报出；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-862"
+do = "候选只按签名与 when 挑：builder_generics.cpp 仍按函数体能否编过挑候选；改为按签名+when 选，体编不过时报体里的错、不换候选；声明处 when 重叠检查不靠枚举。规则模板实例化与规则 when 谓词也各自开静默试编——同一件，收进本卡，排调用候选之后单独一笔。第二批、大；等前端去重完、有空位再接。"
+done = "候选仅由签名+when 定；体错报体错不换候选；声明处 when 重叠按声明判、不靠枚举；规则模板/规则 when 谓词同一件、排调用候选后单独一笔；新用例四后端；-Changed NEW 0；规则 29/30 齐。"
+
+[[card]]
+id = "C-1216-864"
+do = "835 把负常量下标改成了运行期故障；types.cn.md：常量下标越出已知长度即编译期错误，切片端点两侧同→globals.cpp、layout_ops.cpp、utility_ops.cpp 恢复两侧都查、注释照新文字；数组/张量/take 负常量用例改回编译期报错，留一条长度未知负下标运行期故障；take 条目与 moved-entries 改回原名；报错文字同一份、可收成一个函数。"
+done = "三处两侧都查；负常量用例改回编译期报错（数组/张量/take），留一条长度未知负下标运行期故障；take 条目与 moved-entries 改回原名；报错文字同一份；四后端；-Changed NEW 0；期望改动按规则 29 单列（收回 835 的 take_negative_faults）。"

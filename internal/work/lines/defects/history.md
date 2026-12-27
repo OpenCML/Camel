@@ -1000,3 +1000,18 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-27T08:20+08:00 C-1216-852 关：落 c2ea9c0c1ccf（845+852 批 08:11:04）
 - 852（lane/C-1216-852-nested-grad-expectation @ c0757796d3 合入 d3f3a4b44c25）随批落 c2ea9c0c1ccf857088f90c2396c020fe1ad88f38（08:11:04）；autodiff.refuses_nested_grad 期望改到 783 步2 新句（a call through a function member of a lifted answer…）；规则 29 单列已交（1 文件 +3/−3，plan feat/modules/autodiff_library_reverse.plan.toml，依据 docs/test-plans.md:1937）；-Changed 149/145/4 NEW 0；转绿由 371 核对。
 ## 2026-12-27T08:12+08:00 关卡 C-1216-852（c2ea9c0c1c）：852 落 c2ea9c0c1ccf（08:11:04，852@c0757796d3）；autodiff.refuses_nested_grad 期望改到新句，规则 29 单列（依据 docs/test-plans.md:1937）；-Changed 149/145/4 NEW 0；转绿由 371 核。
+
+## 2026-12-27T12:40+08:00 D-1227-103③：826 散列口径——模板与规则用原文字散列
+- 决策者：**散列按记号序列算，普通函数头、类型、值可以；模板与规则不行**——它们的位置相对自己的声明记，声明里多一个换行，导入方缓存的实例报的行号就错了；**这两类用原文字散列**；**加一例：模板体里加空行后，导入方的故障位置仍对**。
+## 2026-12-27T12:55+08:00 860 结论（lane-p6-audit，12 条）：B 2 条、A 10 条；开 865（X）、866（Y）；825 补一条
+- 按 integration 尖 `a94ef516df` 原文逐条判，0 条删；**B（改正常负例、摘 mark）2 条**：compositions.grad_vmap_f（尾句钉 reject 的 cannot differentiate through this call of a function value + the function is computed at run time；依据 nested-transforms.cn.md:3/:17/:100、:110 清单无 grad(vmap(f))）、compositions.grad_vjp_g_zero（尾句改 852 同形状的 the function is the result of a call of + is not a function that is named or built in it；desc 去已删 m6 页引用）。**张力**：program-transforms/README.cn.md:174 仍写 M6 三组（含 grad(vmap(f))）数已钉——已报决策者，默认 B、若裁 A 再改；`second_order_refused_vjp.cml` 头那句与实测 Func 尾句相悖 → 同笔改并进规则 29 清单。
+- **A 10 条去处**：**新卡 X \`C-1216-865\`（defects）闭包规则组**（捕获切向未跨切口）：nested.nest_cube、nested.nest_quartic、compositions.nested_grad_through_a_binding、compositions.hessian_of_a_quadratic；**新卡 Y \`C-1216-866\`（defects）**：vmap 对 first_with_as_param 的规则 → compositions.vmap_grad_f；**825** 补 compositions.grad_of_grad_quartic（do 已改）；668：nested.nest_named、nested.hessian、nested.confusion（jvp 前向规则墙）；825：compositions.grad_of_grad_quartic、nested.nest_lambda（带切向的值交 with 参数墙）。
+- **owner 写法**：中性描述+`path#Symbol`，不写 lane 名/卡号/日期；去处只进 860 结论。**1、3 的 .cml 头注释**同笔改与负例一致并重录 AST（`-UpdateAstHashes -AstOnly`）。
+- **顺序**：859 重交（决策者不收 sitecustomize，改 benchmarks/common/camel.py 一处）落批 → 860 从新尖开 `lane/C-1216-860` 枝（card=860、dev）→ 去标记探针（12 条原文）→ 写计划/注释 → 带标记终跑（XFAIL 12 展开 18）→ guards/plan-fields/AST/traces/doc-links → 交回 12 行结论 + 规则 29 原文→新文→依据。
+## 2026-12-27T13:00+08:00 D-1227-104：860 两条 B 不收、都是正例（推翻默认）
+- 决策者：**两条 B 都不收，都是正例**。nested-transforms 第 3、17 行在"为什么今天做不到"那一节，说的是要修掉的缺陷、不是裁定；**裁定在 2.2、2.5 与第 5 节验收：代码已知的函数值一律递归进去，只有调用哪个函数由运行时数据决定才拒绝**；vmap(sq)、vjp(g) 的代码都是已知的。
+- **1. compositions.grad_vmap_f**：期望仍是 **2、4、6**；**grad 改从 vjp 导入**（与 vmap_grad_f 同一套）；先跑，绿就摘 mark、红就按新读到的那堵墙归卡（多半 866 或 668）；验收清单已补 grad(vmap(f))。
+- **2. compositions.grad_vjp_g_zero**：程序是一阶导，**正确答案 2、2、2、2**（不是 0、不是拒绝）；同样改用 vjp 的 grad、期望 2、2、2、2；文件名、说明、头注释照实改；红了归卡。
+- **3. 旧引擎自己的拒绝只留 `second_order_refused_vjp` 一条钉住**、随旧引擎删除；它的头注释照实测改、可同笔。
+- **4. 其余 10 条去处同意**；known_fail 原因一两句说清哪堵墙、长篇经过删掉。
+- **教训**：第 17 行那类"今天"的描述不能当裁定引用，以后引设计页先看所在小节标题。

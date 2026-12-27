@@ -2975,7 +2975,7 @@ echo "readings kept: `$kept run director(ies) under `$root/.readings (not remove
     # One line per thing that happened: the script now names every run it saved before removing the
     # checkout, and an array interpolated into one string would join them with spaces -- the save list
     # (and the kept count after it) would arrive as one unreadable line exactly when it is longest.
-    $cleanWait = Start-CamelWait -What "the host checkout clean-up (ssh)" -Where "checkout $name on $sshHost"
+    $cleanWait = Start-CamelWait -LimitSeconds 1800 -What "the host checkout clean-up (ssh)" -Where "checkout $name on $sshHost"
     try {
         $freed = @(& $sshExe $script:CamelAliveOptions $sshHost $cleanScript 2>&1 | ForEach-Object { "$_" })
     } finally {
@@ -4203,8 +4203,7 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     # The moments of the push are recorded as it runs (`camel-staging-push-phases.ps1`): which one a slow
     # push never got past is the one thing that says where to look next, and it cannot be read after the
     # run is gone. The record is written on this workstation, one line per moment, flushed as it is
-    # taken, so a push that hangs leaves the file stopped at the moment it reached; it is copied to the
-    # run's host directory after the push has returned, the gate already released.
+    # taken, so a push that hangs leaves the file stopped at the moment it reached.
     $pushPhases = New-StagingPushPhases -Path (Join-Path $cfg.stateDir ("staging-push-{0}.phases" -f $run.runId)) -Run $run.runId
     $pushGate = Enter-CamelPushGate
     Add-StagingPushPhase -Record $pushPhases -Phase 'gate'
@@ -6461,7 +6460,7 @@ echo "[camel-remote] cleanup-only: host sweeps finished"
             Write-Host '[camel-remote] the cleanup script could not be copied to the host'
             exit 2
         }
-        $cleanupWait = Start-CamelWait -What "the host cleanup pass (ssh)" -Where "the host's checkouts and readings on $sshHost"
+        $cleanupWait = Start-CamelWait -LimitSeconds 3600 -What "the host cleanup pass (ssh)" -Where "the host's checkouts and readings on $sshHost"
         try {
             $cleanupOut = @(& $sshExe $script:CamelAliveOptions $sshHost "bash '$remoteCleanup'" 2>&1 | ForEach-Object { "$_" })
         } finally {
