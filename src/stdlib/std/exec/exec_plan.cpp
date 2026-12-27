@@ -4555,7 +4555,9 @@ const char *slotRowsRefusalOf(
             }
             if (loop.delivers) {
                 if (loop.hasCond) {
-                    return "loop-deliver-cond";
+                    // A repetition that delivers the rounds of a condition: the rows below answer
+                    // it where they can and refuse the rest by name.
+                    continue;
                 }
                 if (loop.collectionCount != 0) {
                     return "loop-deliver-collect";
@@ -5176,15 +5178,139 @@ void planSlotRows(
                     }
                 }
                 if (lastReader) {
-                    dropsAt[testPos].push_back(
+                    // The path that leaves runs the repetition's first position and then the
+                    // positions before the test: the row that gives the space back stands on the
+                    // first position, so the leaving path gives it back whichever region the
+                    // test follows.
+                    dropsAt[loop.begin].push_back(
                         Row{.kind  = Kind::Drop,
                             .from  = slotRef(loop.iterableSlot),
                             .scope = exitScope});
                 }
                 loopOwnedValues.push_back(iterableNode);
             }
+            if (loop.delivers) {
+                // A repetition that delivers its rounds hands a run to the consumer: the frame
+                // writes the run's recipe into the repetition's own slot where the repetition
+                // stands and runs no round of its own, and the rounds run when a consumer asks.
+                // The rows are the slot made on the path that leaves the repetition (this frame
+                // has no round to run, so no row runs on both paths), the values the recipe keeps
+                // read and given back there -- the graph's parameters -- the space and the body's
+                // outer values written above, and the value placed by the walk below. The body's
+                // and the condition's own nodes ask for no row here: this frame runs neither.
+                const auto refuseDeliver = [&](const char *why) {
+                    plan.slotRowRefusal = why;
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                };
+                if (loop.position >= count || loop.begin > loop.testAt ||
+                    loop.testAt >= loop.position || plan.topo[loop.position] >= graph.nodeCount()) {
+                    refuseDeliver("loop-deliver-order");
+                    return;
+                }
+                if (loop.guard) {
+                    refuseDeliver("loop-deliver-guard");
+                    return;
+                }
+                if (loop.handsOutARun) {
+                    refuseDeliver("loop-deliver-run");
+                    return;
+                }
+                if (loop.hasSpaceCap) {
+                    refuseDeliver("loop-deliver-spacecap");
+                    return;
+                }
+                for (const ExecBranch &branch : plan.branches) {
+                    if ((branch.head >= loop.begin && branch.head <= loop.position) ||
+                        (branch.merge >= loop.begin && branch.merge <= loop.position)) {
+                        refuseDeliver("loop-deliver-bodybranch");
+                        return;
+                    }
+                    for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                        const uint32_t entry = plan.branchArmEntries[branch.armBegin + arm];
+                        const uint32_t tail  = plan.branchArmTails[branch.armBegin + arm];
+                        if (entry < branch.merge && entry <= loop.begin && loop.begin <= tail) {
+                            refuseDeliver("loop-deliver-inarm");
+                            return;
+                        }
+                    }
+                }
+                for (const ExecLoop &other : plan.loops) {
+                    if (&other == &loop) {
+                        continue;
+                    }
+                    if (other.begin <= loop.position && loop.begin <= other.position) {
+                        refuseDeliver("loop-deliver-nested");
+                        return;
+                    }
+                }
+                const size_t lead = loop.iterates ? 1u : 0u;
+                if (norm.size() < lead + loop.stateCount ||
+                    norm.size() - lead - loop.stateCount > 1) {
+                    refuseDeliver("loop-deliver-inputs");
+                    return;
+                }
+                const size_t bound = norm.size() - lead - loop.stateCount;
+                if ((bound != 0) != loop.hasSpaceCap) {
+                    refuseDeliver("loop-deliver-inputs");
+                    return;
+                }
+                // The values the recipe keeps and the frame holds: read once where the repetition
+                // stands, and given back on the path that leaves it. The space is the one the
+                // repetition's own rows above read and give back, so it is not taken twice.
+                const auto capture = [&](const gc_node_ref_t value) {
+                    if (value >= nodeCount || value == iterableNode ||
+                        !valueIsCounted(graph.view(), value)) {
+                        return;
+                    }
+                    // A value the frame does not hold in a slot of its own -- a constant of the
+                    // static area, whose index names no frame cell -- is kept by the holder the
+                    // recipe names for it, and the frame writes no row for it.
+                    const gc_data_idx_t slot =
+                        value < plan.dataIndexByRef.size() ? plan.dataIndexByRef[value] : 0;
+                    if (slot <= 0) {
+                        return;
+                    }
+                    for (const Use &use : usesOf[value]) {
+                        if (use.position == loop.position && use.scope == exitScope &&
+                            !use.install) {
+                            return;
+                        }
+                    }
+                    usesOf[value].push_back(
+                        Use{.position = loop.position,
+                            .install  = false,
+                            .target   = {},
+                            .scope    = exitScope});
+                };
+                for (size_t j = 0; j < loop.stateCount; ++j) {
+                    const gc_node_ref_t initial = valueBehindGates(graph, norm[lead + bound + j]);
+                    if (valueIsCounted(graph.view(), initial)) {
+                        // The state a round starts from is a value the recipe keeps: the frame's
+                        // rows for it are the state's own, written where the state's family writes
+                        // them, and these rows do not write them.
+                        refuseDeliver("loop-deliver-state");
+                        return;
+                    }
+                }
+                for (const gc_node_ref_t port : graph.normPorts()) {
+                    capture(port);
+                }
+                for (const gc_node_ref_t port : graph.withPorts()) {
+                    capture(port);
+                }
+                // The body's and the condition's nodes: this frame runs neither, so none of them
+                // is the walk's to place.
+                for (uint32_t at = loop.begin; at < loop.position; ++at) {
+                    const gc_node_ref_t nodeAt = plan.topo[at];
+                    if (nodeAt < nodeCount && loopPortMark[nodeAt] == 0) {
+                        loopPortMark[nodeAt] = 1;
+                        loopOwnedValues.push_back(nodeAt);
+                    }
+                }
+            }
             const auto ports = graph.view().regionParameters(loop.bodyRegion);
-            if (ports.empty()) {
+            if (ports.empty() && !loop.delivers) {
                 continue;
             }
             if (loop.join != ExecLoop::Join::Loop) {
@@ -5209,7 +5335,7 @@ void planSlotRows(
             // for the rounds after), and the reference comes back on the path that leaves the
             // repetition its last use is in. The walk below does not place such a value.
             {
-                const gc_node_ref_t element = ports.front();
+                const gc_node_ref_t element = ports.empty() ? kInvalidNodeRef : ports.front();
                 const gc_node_ref_t statePort =
                     loop.stateCount == 1 && ports.size() >= 2 ? ports[1] : kInvalidNodeRef;
                 const auto scopeOfPosition = [&](uint32_t position) -> uint32_t {
@@ -5244,8 +5370,8 @@ void planSlotRows(
                     }
                     const gc_data_idx_t vSlot =
                         v < plan.dataIndexByRef.size() ? plan.dataIndexByRef[v] : 0;
-                    if (vSlot == 0) {
-                        continue; // no slot: the walk writes no row for it
+                    if (vSlot <= 0) {
+                        continue; // no frame slot: the walk writes no row for it
                     }
                     if (bodyOuterHeld[v] != 0) {
                         continue;
@@ -5271,6 +5397,33 @@ void planSlotRows(
                     dropsAt[loop.position].push_back(
                         Row{.kind = Kind::Drop, .from = slotRef(vSlot), .scope = exitScope});
                 }
+            }
+            if (loop.delivers) {
+                // The value: the slot is made on the path that leaves the repetition. A value
+                // with no reader comes back there; a value the walk places is full from there.
+                if (valueIsCounted(graph.view(), loopNode)) {
+                    if (loop.stateSlot <= 0) {
+                        plan.slotRowRefusal = "loop-deliver-slots";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    makesAt[loop.position].push_back(
+                        Row{.kind = Kind::Make, .to = slotRef(loop.stateSlot), .scope = exitScope});
+                    if (usesOf[loopNode].empty()) {
+                        if (loopIterableOf[loopNode] == 0) {
+                            dropsAt[loop.position].push_back(
+                                Row{.kind  = Kind::Drop,
+                                    .from  = slotRef(loop.stateSlot),
+                                    .scope = exitScope});
+                        }
+                        loopPortMark[loopNode] = 1;
+                        loopOwnedValues.push_back(loopNode);
+                    } else {
+                        arrivesFull[loopNode] = 1;
+                    }
+                }
+                continue;
             }
             if (loop.join != ExecLoop::Join::Loop) {
                 // An EACH whose rounds fill the node's own value: the value's slot is the array
@@ -8010,13 +8163,17 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
             // A repetition the table answered (rule 4): the round path runs the rows on the round
             // scope (the test true path, the body and the rows the repetition runs at its position)
             // from the round entry and must give the same state back; the exit path runs the rows
-            // on the exit scope (the test false path and the exit rows at the repetition's
-            // position) from the round entry, so the path that takes no round leaves the same state
-            // as the path that finishes one. A row carries one scope and the answered repetitions
-            // stand at the top level, with no branch inside their body.
+            // on the exit scope (the test false path, the condition's positions and the exit rows
+            // at the repetition's position) from the round entry, so the path that takes no round
+            // leaves the same state as the path that finishes one. A repetition whose condition
+            // puts the test after the condition runs the condition's positions on both paths; one
+            // whose test stands at its first position runs none between the first position and
+            // the test. A row carries one scope and the answered repetitions stand at the top
+            // level, with no branch inside their body.
             const ExecLoop *loopHere = nullptr;
             for (const ExecLoop &loop : loops) {
-                if (loop.begin == position && loop.testAt == loop.begin) {
+                if (loop.begin == position && loop.begin <= loop.testAt &&
+                    loop.testAt < loop.position) {
                     loopHere = &loop;
                     break;
                 }
