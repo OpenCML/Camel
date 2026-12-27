@@ -50,8 +50,8 @@ done = "探针错则修、对则说明；判断收一处且无按类型名；spl
 
 [[card]]
 id = "C-1216-917"
-do = "取循环末态把每轮状态全留内存：prelude.cml:1653/1664 的 last/last_or 是 collect 再取末；改成逐个走只留当前（fold/尾递归；last 先取首个再走、空流仍 IndexOutOfRange），不许 collect；查优化里认 collect+last 形状处一并改到新形状。"
-done = "gc_training_peak 恢复原 last_or 写法与循环变量写法两种都留、都过；步数加倍峰值不变；四后端；benchmarks 循环用例点名前后不慢；规则29/30、guards/AST/traces、树净 sha。"
+do = "917 重定：先量三例（标量状态、元组状态、gc_training_peak 原 last_or 写法）各 N 与 2N 步峰值；峰值随步数长的那例指出哪个读者被判 Whole、哪一行、哪一笔引入（查 12-16 d66afda46a）；在判丢那处修让原写法重新只留末态，两种写法用例都留；last 单遍（不许 first 再走）；列认不出形状而全留的情形。"
+done = "三例 N/2N 峰值与归因（读者/行/引入提交）；判丢处修法；两种写法用例都留且绿；last 单遍（效应流驱动一遍）；认不出的形状清单；四后端；benches 不慢；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
 id = "C-1216-920"
