@@ -2,7 +2,7 @@ id = "feat.bindings.python_shapes"
 order = 961
 tier = "fast"
 tags = ["feat", "bindings", "python", "arrays", "diagnostics"]
-desc = "The Python boundary checks an array argument's rank and extents against the parameter type: a two-dimensional value does not enter `f32[]`, a value of another stated extent does not enter `f32[3]`, and an open-rank parameter keeps its prefix and accepts the ranks it states; a refusal is `ArgumentNotConvertible` and names both shapes. A transposed or reversed strided view is copied into a compact array first, then checked by the same shape rule and read at the positions it addresses."
+desc = "The Python boundary checks an array argument's rank and extents against the parameter type: a two-dimensional value does not enter `f32[]`, a value of another stated extent does not enter `f32[3]`, and an open-rank parameter keeps its prefix and accepts the ranks it states; a refusal is `ArgumentNotConvertible` and names both shapes."
 
 [defaults]
 kind = "behavior"
@@ -12,7 +12,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "python_shapes.rank_extents"
-desc = "A contiguous f32 capsule of shape [3, 4] handed to an `f32[]` parameter and one of shape [4] handed to `f32[3]` are refused with the argument's and the parameter's shapes in the message; a copied [4, 3] transpose is refused the same way, `f32[2, ...]` checks its prefix, `f32[3]`, `f32[2, 3]`, `f32[2, ...]` and `f32[...]` still reach their functions, and a transposed or reversed view reads the elements its strides address after the copy."
+desc = "A [3, 4] capsule handed to an `f32[]` parameter and a [4] capsule handed to `f32[3]` are refused with both shapes in the message; a copied [4, 3] transpose is refused the same way, `f32[2, ...]` checks its prefix, `f32[3]`, `f32[2, 3]`, `f32[2, ...]` and `f32[...]` reach their functions, and a transposed or reversed view reads the elements its strides address after the copy."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/bindings/python_shapes.py"
