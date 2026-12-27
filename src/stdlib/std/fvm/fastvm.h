@@ -699,7 +699,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         data_arr_t wargs, ctx::Frame &currFrame, bool resultIsDropped);
     /// A call whose callee graph's exit turns faults into errors, for a call site that fills the
     /// callee frame its own way: the frames of the call are the ones a fault inside it unwinds and
-    /// the caller's are not (`FramePool::IsolationFloor`, taken before the frame is acquired), the
+    /// the caller's are not (the callee's activation knows its start, the frame acquired here), the
     /// callee runs in an activation of its own, and the exit is the kernel's -- a fault becomes the
     /// failed form of the result and a value is boxed by the type the graph's exit node carries.
     /// The plan's rows at the call's position run on both paths, the way the return instruction

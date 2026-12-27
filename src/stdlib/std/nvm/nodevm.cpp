@@ -446,6 +446,40 @@ std::optional<camel::core::OperId> yieldOperatorId() {
     return id;
 }
 
+/// The site a faulted activation reports at, built where the activation is already leaving: the
+/// site (a `std::string` task label among its fields) is not kept in the native frame every
+/// recursion level of the interpreter holds, which a raised recursion limit
+/// (`--max-recursion-depth`, `--native-stack-guard off`) sizes tightly. Called from the catch that
+/// has already given back the activation's loops and released its frames.
+__attribute__((noinline)) camel::core::error::ExecutionSite callFaultSite(
+    camel::source::source_context_ptr_t sourceContext, Frame *frame,
+    camel::runtime::GCGraph *runtimeGraph, gc_node_ref_t faultNodeRef, size_t depth) {
+    auto *faultRuntimeGraph = frame ? frame->runtimeGraph() : runtimeGraph;
+    auto site               = camel::core::error::makeGraphExecutionSite(
+        sourceContext,
+        faultRuntimeGraph ? faultRuntimeGraph : static_cast<camel::runtime::GCGraph *>(nullptr),
+        depth);
+    if (runtimeGraph && faultNodeRef != camel::runtime::kInvalidNodeRef) {
+        if (const uint64_t origin = runtimeGraph->nodeOrigin(faultNodeRef)) {
+            site.cachedOrigin = origin;
+        }
+    }
+    return site;
+}
+
+/// The memory-limit report, built out of the activation's native frame for the reason above. The
+/// activity stays empty: what the diagnostic says is the space's own sentence, and it does not
+/// change with the place the report is made at; the place is the node the execution was at.
+__attribute__((noinline)) camel::core::mm::MemoryExhausted memoryExhaustedAt(
+    const camel::core::mm::MemoryExhausted &exhausted, camel::runtime::GCGraph *runtimeGraph,
+    gc_node_ref_t faultNodeRef) {
+    uint64_t origin = camel::source::kInvalidOriginId;
+    if (runtimeGraph != nullptr && faultNodeRef != camel::runtime::kInvalidNodeRef) {
+        origin = runtimeGraph->nodeOrigin(faultNodeRef);
+    }
+    return exhausted.during(std::string(), origin);
+}
+
 } // namespace
 slot_t NodeVMSchedPass::call(
     camel::runtime::GCGraph *rootRuntimeGraph, Frame *rootFrame,
@@ -488,6 +522,17 @@ slot_t NodeVMSchedPass::call(
                 walk.frame->runtimeDataLayout()->size()));
     }
 
+    // The frames this activation opens start at its root frame: every call this pass opens is
+    // entered with a frame the pool acquired (`applyFrom`, `applyWithFunction`, `callGraph`, the
+    // operator invoker and the call nodes), so the root frame is the pool's own frame and the
+    // activation's catch gives back and releases from it; the frames of the activation that called
+    // it, still running below, keep their loops and the values in them. A root a store keeps is
+    // never this pass's root frame: the walk a store holds is resumed by its activity on `run`,
+    // and the store gives its frame, its loops and its held counts back when the activity is let
+    // go (`ActiveFrameStore`). No mark is kept here: a local live over the call would enlarge
+    // every recursion level of the interpreter, and a native stack at its depth limit
+    // (`--max-recursion-depth`, `--native-stack-guard off`) is measured in tens of bytes per
+    // level.
     try {
         const WalkOutcome outcome = run(walk);
 
@@ -703,46 +748,42 @@ slot_t NodeVMSchedPass::call(
         // happened. The loop driver and the bytecode engine carry their origin out of the same
         // failure the same way (`MemoryExhausted::during`). The frames come back as on every other
         // way out of an activation.
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, false);
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, walk.rootFrame, false);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
-        framePool_.releaseTo(walk.rootFrame);
-        uint64_t origin = camel::source::kInvalidOriginId;
-        if (walk.runtimeGraph != nullptr && walk.faultNodeRef != kInvalidNodeRef) {
-            origin = walk.runtimeGraph->nodeOrigin(walk.faultNodeRef);
-        }
-        // The activity stays empty: what the diagnostic says is the space's own sentence, and it
-        // does not change with the place the report is made at.
-        throw exhausted.during(std::string(), origin);
+        framePool_.releaseFrom(walk.rootFrame);
+        throw memoryExhaustedAt(exhausted, walk.runtimeGraph, walk.faultNodeRef);
     } catch (const RuntimeFault &fault) {
         // The loops this activation is still inside give back what they held: the run is unwinding
         // past `loopEnd`, and the frames are released below, so the slots this can read are gone a
-        // line later (camel/execute/loop_frame.h, `giveBackOpenLoopsOfEveryFrame`).
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, false);
+        // line later (camel/execute/loop_frame.h, `giveBackOpenLoopsOfEveryFrame`). Only the
+        // frames at and above the activation's own start unwind; the caller's frames keep their
+        // loops.
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, walk.rootFrame, false);
         // A debugger stops here, while every frame of the stack is still alive.
         if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
             observer->faultRaised(fault, faultIsCaughtByBoundary(fault));
         }
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
-        framePool_.releaseTo(walk.rootFrame);
-        auto sourceContext      = context_ ? context_->sourceContext() : nullptr;
-        auto *faultRuntimeGraph = walk.frame ? walk.frame->runtimeGraph() : walk.runtimeGraph;
-        auto site               = makeGraphExecutionSite(
-            sourceContext,
-            faultRuntimeGraph ? faultRuntimeGraph : static_cast<camel::runtime::GCGraph *>(nullptr),
-            currRecursionDepth_);
-        if (walk.runtimeGraph && walk.faultNodeRef != kInvalidNodeRef) {
-            if (const uint64_t origin = walk.runtimeGraph->nodeOrigin(walk.faultNodeRef)) {
-                site.cachedOrigin = origin;
-            }
-        }
-        throw reportRuntimeFault(*context_, fault, site);
+        framePool_.releaseFrom(walk.rootFrame);
+        // The site the report names is built out of line (`callFaultSite`): the activation is
+        // already leaving, and the site is not kept in the native frame every recursion level of
+        // the interpreter holds.
+        throw reportRuntimeFault(
+            *context_,
+            fault,
+            callFaultSite(
+                context_ ? context_->sourceContext() : nullptr,
+                walk.frame,
+                walk.runtimeGraph,
+                walk.faultNodeRef,
+                currRecursionDepth_));
     } catch (Diagnostic &) {
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, false);
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, walk.rootFrame, false);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
-        framePool_.releaseTo(walk.rootFrame);
+        framePool_.releaseFrom(walk.rootFrame);
         throw;
     } catch (...) {
         // Every other exception a native operator throws leaves this device the same way a fault
@@ -757,30 +798,29 @@ slot_t NodeVMSchedPass::call(
         // whose top is the next frame's address, so a frame that is not released leaves the top
         // above a frame that is still in use and the next acquire hands that frame out twice; the
         // slots of the two activations then overwrite each other.
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, false);
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, walk.rootFrame, false);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
-        framePool_.releaseTo(walk.rootFrame);
+        framePool_.releaseFrom(walk.rootFrame);
         throw;
     }
 }
 
-/// The frame of a callee activation, acquired above an isolation floor for the scope of the call.
-/// Every activation a call opens is acquired this way, whether or not the call crosses a fault
-/// boundary: a fault such an activation ends with is handed to the caller's call node, which goes
-/// on with the nodes that do not depend on it, so unwinding must give back only this activation's
-/// frames. The floor is set before the frame is acquired and given back when the scope ends. No
-/// lambda wraps the call, so the C++ stack a recursion layer holds is the call's own. A tail call
-/// opens no activation; it runs in a frame the call that opened it acquired here, under that
-/// call's floor.
+/// The frame of a callee activation, acquired for the scope of the call. Every activation a call
+/// opens is acquired this way, whether or not the call crosses a fault boundary: a fault such an
+/// activation ends with is handed to the caller's call node, which goes on with the nodes that do
+/// not depend on it, so unwinding must give back only this activation's frames. The activation's
+/// catch knows its start by this frame (its `walk.rootFrame`, or the position the pool's top had
+/// when the activation entered when its root is a frame a store keeps), so no mark is stored here.
+/// No lambda wraps the call, so the C++ stack a recursion layer holds is the call's own. A tail
+/// call opens no activation; it runs in a frame the call that opened it acquired here.
 class CallFrameScope {
   public:
     CallFrameScope(camel::core::context::FramePool &pool, const camel::runtime::FrameLayout *layout)
-        : floor_(pool), frame_(pool.acquire(layout)) {}
+        : frame_(pool.acquire(layout)) {}
     camel::core::context::Frame *get() const { return frame_; }
 
   private:
-    camel::core::context::FramePool::IsolationFloor floor_;
     camel::core::context::Frame *frame_;
 };
 

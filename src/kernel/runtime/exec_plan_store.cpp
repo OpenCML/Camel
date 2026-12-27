@@ -398,6 +398,36 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
     }
 }
 
+/// The frames an activation unwinds, from the top down: those at and above `first`
+/// (`FramePool::foreachUnwinding`). Defined here rather than in frame.h so that the walk over the
+/// pool and the list it fills stay out of the native frame of every activation that can be in the
+/// middle of a fault: `NodeVMSchedPass::call` and the fast VM's entry both call it from a catch,
+/// and a recursive interpreter's native stack holds one such frame per level, which a raised
+/// recursion limit (`--max-recursion-depth`, `--native-stack-guard off`) sizes tightly.
+void FramePool::releaseFrom(Frame *first) {
+    if (first == nullptr) {
+        return;
+    }
+    const auto *from = reinterpret_cast<const std::byte *>(first);
+    if (from < base_ || from > top_) {
+        return;
+    }
+    std::vector<Frame *> active;
+    forEachActiveFrame([&](Frame *one) { active.push_back(one); });
+    for (auto it = active.rbegin(); it != active.rend(); ++it) {
+        Frame *one = *it;
+        if (!isActive(one)) {
+            continue;
+        }
+        const auto *at = reinterpret_cast<const std::byte *>(one);
+        if (at < from) {
+            break;
+        }
+        one->releaseHeldCounts();
+        release(one);
+    }
+}
+
 /// A new value comes to a slot that held an old one. The frame's count for the old value -- the
 /// producing reference it took (the slot the plan names with `frameHeldBase`, unless the value is
 /// borrowed or the loop owns its base) and the copies its Retain rows took and its give-back rows

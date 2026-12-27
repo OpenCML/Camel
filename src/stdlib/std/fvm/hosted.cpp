@@ -408,12 +408,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
     ctx::Frame *savedBorrowed      = borrowedRootFrame_;
     const FastVmEachHook savedHook = eachHook_;
     // A range is its own fault boundary on the thread it runs on: when one of its rounds faults,
-    // the interpreter gives back the open loops of every frame in this pool and releases what it
-    // holds. Frames below this floor belong to the activation that owns the repetition -- the
-    // caller itself when it runs a range inline, or the chain it is part of -- and are not
-    // unwinding: the repetition catches the fault and reports it as a value. The floor keeps
-    // their state slot and held counts alive; only the range's own callee frames are above it.
-    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
+    // the interpreter gives back the open loops of the frames the range's activation unwinds and
+    // releases what it holds. The activation's start is `frame` -- the caller's own frame, which
+    // the range borrows (`borrowedRootFrame_`) -- so the frames below it belong to the activation
+    // that owns the repetition (the caller itself when it runs a range inline, or the chain it is
+    // part of) and are not unwinding: the repetition catches the fault and reports it as a value,
+    // and their state slots and held counts stay alive. Only the frames above the borrowed root
+    // are the range's own.
     nestedCalls_       = openCalls > stackDepth_ ? openCalls - stackDepth_ : 0;
     eachRangeLoop_     = &loop;
     borrowedRootFrame_ = frame;
