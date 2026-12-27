@@ -457,3 +457,4 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - **931 随 931+856 批落 `076e63b27a33`**（22:31:38；builder_generics.cpp +73）；卡已关（点名 46/46 PASS；-Changed NEW 0 27 红全 366 表；规则 30 两处一处；guards/AST/traces）。**lane-kernel-tidy 转 939**（完工后起 934，从含 931 的尖）。
 - **939 采样误伤**（已报 seat-1）：`pgrep -n -x camel` 打错别车道两趟（rc=130 SIGINT 非真红）；已改只对 gdb 子进程。E 仍在采样归因。
 - **932 commit 2 `dbca359125` 落枝**（读回按规则表在否切 claim/ownRule、同种规则对象、overlap/一致性读回不再查、addCachedRule；冷/暖五程序与流预热 rc=0、输出一致、prelude decls=146/546；自测 204/65/3/103、guards 过、树净）；commit 3 做签名懒解码中。
+## 2026-12-27T22:35+08:00 关卡 C-1216-931（076e63b27a）：落 076e63b27a33；builder_generics.cpp +73：genericValueFor 读检查器 Value 记录（选中模板+绑定）、歧义文从记录取；点名 46/46 PASS；-Changed NEW 0（27 红全 366 表）；规则 29 不变、规则 30 两处一处；guards/AST/traces；树净。
