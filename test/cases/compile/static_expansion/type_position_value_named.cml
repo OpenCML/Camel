@@ -1,0 +1,20 @@
+/**
+ * A value the application still waits for is written by the name the declaration gave the
+ * parameter (`Leaf<bool, const true, const n>`): the value of `n` is a call's, so the type that
+ * fails states the parameter name, and the value the call binds is the one a signature's own
+ * result type takes (`type_position_value_chain.cml`).
+ */
+
+type Leaf<T, constas flag: bool, constas n: int> = match type T {
+    case bool when flag => static error "leaves are numbers and arrays of numbers"
+    case _ => int[n]
+}
+
+func probe(constas n: int) => int {
+    let y: Leaf<bool, const true, const n> = 1
+    return 1
+}
+
+func main() {
+    println(probe(4))
+}

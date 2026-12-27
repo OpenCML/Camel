@@ -136,28 +136,6 @@ Type *labelApplication(
                           : function->withNominalApplication(name, arguments, values);
 }
 
-/// The application as the declaration and every use write it (`Leaf<bool>`, `Buf<f32, const 4>`):
-/// its type arguments in written order, then its compile-time values in the order of the value
-/// parameters. This is what a `static error` chain names the application with.
-std::string writtenApplicationText(
-    const TypeFunctionType &function, std::span<Type *const> types,
-    std::span<const TypeValue> values) {
-    std::string text = function.name() + "<";
-    bool first       = true;
-    for (Type *type : types) {
-        text += (first ? "" : ", ") + (type != nullptr ? type->toString() : std::string("?"));
-        first = false;
-    }
-    for (const TypeValue &value : values) {
-        // A static value (`Match<[rules]>`) is written as itself, without the `const` a
-        // compile-time extent parameter is written with.
-        text +=
-            std::string(first ? "" : ", ") + (value.isStatic() ? "" : "const ") + value.toString();
-        first = false;
-    }
-    return text + ">";
-}
-
 std::mutex &registryMutex() {
     static std::mutex mutex;
     return mutex;
@@ -188,6 +166,24 @@ TypeCallType::ValueTypeFunctionEvaluator registeredValueEvaluator(std::string_vi
 }
 
 } // namespace
+
+std::string writtenApplicationText(
+    std::string_view name, std::span<Type *const> types, std::span<const TypeValue> values) {
+    std::string text = std::string(name) + "<";
+    bool first       = true;
+    for (Type *type : types) {
+        text += (first ? "" : ", ") + (type != nullptr ? type->toString() : std::string("?"));
+        first = false;
+    }
+    for (const TypeValue &value : values) {
+        // A static value (`Match<[rules]>`) is written as itself, without the `const` a
+        // compile-time extent parameter is written with.
+        text +=
+            std::string(first ? "" : ", ") + (value.isStatic() ? "" : "const ") + value.toString();
+        first = false;
+    }
+    return text + ">";
+}
 
 void TypeCallType::registerTypeFunction(std::string_view name, TypeFunctionEvaluator evaluator) {
     std::lock_guard<std::mutex> lock(registryMutex());
@@ -277,7 +273,7 @@ Type *TypeCallType::evaluate(
             // after the applications the body itself reached (reference/types.cn.md 8.3).
             applied = annotateStaticErrorApplication(
                 applied,
-                writtenApplicationText(*function, written, {}));
+                writtenApplicationText(function->name(), written, {}));
         }
         return labelApplication(function->name(), written, applied);
     }
@@ -576,7 +572,7 @@ Type *TypeCallType::evaluateWithValues(std::span<const TypeValue> values) const 
         // after the applications the body itself reached (reference/types.cn.md 8.3).
         applied = annotateStaticErrorApplication(
             applied,
-            writtenApplicationText(*function, typeArguments, values));
+            writtenApplicationText(function->name(), typeArguments, values));
     }
     return applied;
 }
@@ -600,24 +596,14 @@ std::string describeTypeWithValues(const Type *type) {
     if (name == kExpandName || name.starts_with(kLengthsTag)) {
         return type->toString();
     }
-    const bool functional = name == kTypeApplyName && !params.empty() &&
-                            params.front() != nullptr &&
-                            params.front()->code() == TypeCode::TypeFunc;
-    std::string text   = functional
-                             ? static_cast<const TypeFunctionType *>(params.front())->name() + "<"
-                             : (name == kPackName ? std::string("pack") : name) + "<";
-    const size_t first = name == kTypeApplyName ? 1 : 0;
-    for (size_t i = first; i < params.size(); ++i) {
-        text += (i > first ? ", " : "");
-        text += params[i] != nullptr ? params[i]->toString() : std::string("?");
+    if (name == kTypeApplyName && !params.empty() && params.front() != nullptr &&
+        params.front()->code() == TypeCode::TypeFunc) {
+        return writtenApplicationText(
+            static_cast<const TypeFunctionType *>(params.front())->name(),
+            params.subspan(1),
+            values);
     }
-    for (size_t i = 0; i < values.size(); ++i) {
-        text += (params.size() > first || i > 0 ? ", " : "");
-        // A static value (`Match<[rules]>`) is written as itself, without the `const` a
-        // compile-time extent parameter is written with.
-        text += (values[i].isStatic() ? "" : "const ") + values[i].toString();
-    }
-    return text + ">";
+    return writtenApplicationText(name == kPackName ? "pack" : name, params, values);
 }
 
 std::string TypeCallType::toString() const {

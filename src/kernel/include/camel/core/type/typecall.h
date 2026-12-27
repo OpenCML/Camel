@@ -391,6 +391,16 @@ bool containsGuardedTypeMatch(Type *type);
 /// left.
 bool describeUnevaluatedTypeCall(Type *type, std::string &what, std::string &why);
 
+/// A type function application as the declaration and every use write it: its name, its type
+/// arguments in written order, then its compile-time values in the order of the declaration's value
+/// parameters (`Leaf<bool>`, `Buf<f32, const 4>`). A compile-time value is written with `const`, a
+/// static value (`Match<[rules]>`) as itself, and a value the application still waits for with the
+/// name the use gave (`Buf<T, const n>`). The `static error` chain, the build's report of a
+/// concrete application and `describeTypeWithValues` all ask here, so one application has one
+/// spelling.
+std::string writtenApplicationText(
+    std::string_view name, std::span<Type *const> types, std::span<const TypeValue> values);
+
 /// The type as a report names it: an application's values are written the way the source writes
 /// them (`Out2<int, const true>`), and a type that keeps none says what `toString` says. The
 /// `const` is not in `TypeCallType::toString` -- every other report shares that text -- so a report
